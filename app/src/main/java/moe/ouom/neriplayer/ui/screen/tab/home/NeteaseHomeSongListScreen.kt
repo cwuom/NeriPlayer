@@ -182,8 +182,10 @@ fun NeteaseHomeSongListScreen(
 
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsStateWithLifecycle()
-    val favoriteSongLookup = remember(allPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+    val favoriteSongLookup by remember(allPlaylists, context) {
+        lazy(LazyThreadSafetyMode.NONE) {
+            FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+        }
     }
     var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
@@ -366,7 +368,7 @@ fun NeteaseHomeSongListScreen(
                         song = song,
                         isCurrentSong = currentSong?.sameIdentityAs(song) == true,
                         animatePlayingIndicator = isPlaying,
-                        isFavorite = favoriteSongLookup.contains(song),
+                        isFavorite = { favoriteSongLookup.contains(song) },
                         onFavoriteToggle = ::toggleSongFavorite,
                         showCover = true,
                         selectionMode = selectionMode,
