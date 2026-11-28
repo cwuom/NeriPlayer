@@ -70,7 +70,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -305,7 +304,8 @@ fun BiliPlaylistDetailScreen(
         items = ui.videos,
         tokens = { video ->
             listOf(video.title, video.uploader, video.bvid, video.id.toString())
-        }
+        },
+        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
     )
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
@@ -315,7 +315,6 @@ fun BiliPlaylistDetailScreen(
         coverUrl = displayHeaderCoverUrl,
         offlineMode = offlineMode
     )
-    val density = LocalDensity.current
     val searchVisible = shouldShowPlaylistSearch(
         showSearch = showSearch,
         selectionMode = selectionMode
@@ -332,39 +331,18 @@ fun BiliPlaylistDetailScreen(
     )
     // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
     val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress by remember(
-        listState,
-        density,
-        playlistHeroHeight,
-        twoPane
-    ) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 1f
-            resolvePlaylistChromeCollapseProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                expandedHeroHeightPx = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.index == 0 }?.size ?: with(density) {
-                    playlistHeroHeight.roundToPx()
-                }
-            )
-        }
-    }
+    val playlistChromeCollapseProgress = rememberPlaylistChromeCollapseProgress(
+        listState = listState,
+        heroHeight = playlistHeroHeight,
+        twoPane = twoPane
+    )
     val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
         playlistChromeCollapseProgress
     )
-    val dockedSearchRevealProgress by remember(listState, density, twoPane) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 0f
-            resolvePlaylistDockedSearchRevealProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                revealDistancePx = with(density) {
-                    PlaylistModernDockedSearchSlotHeight.roundToPx()
-                }
-            )
-        }
-    }
+    val dockedSearchRevealProgress = rememberPlaylistDockedSearchRevealProgress(
+        listState = listState,
+        enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
+    )
     val searchDockedVisualProgress = resolvePlaylistEasedProgress(
         dockedSearchRevealProgress
     )
@@ -636,9 +614,10 @@ fun BiliPlaylistDetailScreen(
                     .windowInsetsPadding(WindowInsets.navigationBars)
                 ) {
                     val activeSong = currentSong
-                    val currentVideoIndex = displayedVideos.indexOfFirst { video ->
-                        activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                            activeSong.id == video.id
+                    val currentVideoIndex = remember(displayedVideos, activeSong) {
+                        if (activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true) {
+                            displayedVideos.indexOfFirst { it.id == activeSong.id }
+                        } else -1
                     }
 
                     PlaylistModernVisualColorsProvider(
@@ -1167,7 +1146,7 @@ internal fun VideoRow(
             context = context,
             data = thumbnailUrl,
             sizePx = 192,
-            allowHardware = false,
+            crossfade = false,
             offlineMode = offlineMode
         )
     }

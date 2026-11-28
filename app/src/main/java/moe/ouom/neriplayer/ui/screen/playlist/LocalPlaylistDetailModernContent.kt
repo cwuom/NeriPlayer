@@ -545,7 +545,10 @@ internal fun LocalPlaylistDetailModernContent(
                             selected = songKey in selectedKeysState.value,
                             current = currentSongLookup.contains(song),
                             playing = isPlaying,
-                            downloaded = songKey in downloadedSongKeys,
+                            downloaded = remember(song, downloadedSongKeys, downloadPresenceVersion) {
+                                songKey in downloadedSongKeys ||
+                                    GlobalDownloadManager.findDownloadedSongCached(song) != null
+                            },
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
                             modifier = Modifier.graphicsLayer {
@@ -555,7 +558,11 @@ internal fun LocalPlaylistDetailModernContent(
                             onClick = {
                                 if (selectionMode) toggleSelect(songKey)
                                 else {
-                                    val pos = queueIndexBySongKey[songKey] ?: -1
+                                    val pos = if (displayedSongs === tabSongs) {
+                                        revIndex
+                                    } else {
+                                        tabSongs.indexOfLast { it.stableKey() == songKey }
+                                    }
                                     if (pos >= 0) onSongClick(tabSongs, pos)
                                 }
                             },

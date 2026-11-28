@@ -30,7 +30,6 @@ import android.app.Application
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +42,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -79,7 +77,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,15 +84,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -106,7 +100,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -127,7 +120,7 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedRes
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -136,7 +129,6 @@ import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.format.formatDuration
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 
@@ -191,6 +183,7 @@ fun YouTubeMusicPlaylistDetailScreen(
         loading = ui.loading
     )
     val currentSong by PlayerManager.currentSongFlow.collectAsState()
+    val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsState()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsState()
     val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsState()
     val repeatMode by PlayerManager.repeatModeFlow.collectAsState()
@@ -307,7 +300,6 @@ fun YouTubeMusicPlaylistDetailScreen(
         coverUrl = resolvedPlaylist.coverUrl,
         offlineMode = offlineMode
     )
-    val density = LocalDensity.current
     val searchVisible = shouldShowPlaylistSearch(
         showSearch = showSearch,
         selectionMode = selectionMode
@@ -324,39 +316,18 @@ fun YouTubeMusicPlaylistDetailScreen(
     )
     // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
     val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress by remember(
-        listState,
-        density,
-        playlistHeroHeight,
-        twoPane
-    ) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 1f
-            resolvePlaylistChromeCollapseProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                expandedHeroHeightPx = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.index == 0 }?.size ?: with(density) {
-                    playlistHeroHeight.roundToPx()
-                }
-            )
-        }
-    }
+    val playlistChromeCollapseProgress = rememberPlaylistChromeCollapseProgress(
+        listState = listState,
+        heroHeight = playlistHeroHeight,
+        twoPane = twoPane
+    )
     val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
         playlistChromeCollapseProgress
     )
-    val dockedSearchRevealProgress by remember(listState, density, twoPane) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 0f
-            resolvePlaylistDockedSearchRevealProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                revealDistancePx = with(density) {
-                    PlaylistModernDockedSearchSlotHeight.roundToPx()
-                }
-            )
-        }
-    }
+    val dockedSearchRevealProgress = rememberPlaylistDockedSearchRevealProgress(
+        listState = listState,
+        enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
+    )
     val searchDockedVisualProgress = resolvePlaylistEasedProgress(
         dockedSearchRevealProgress
     )
@@ -440,9 +411,10 @@ fun YouTubeMusicPlaylistDetailScreen(
     val displayedTracks = rememberPlaylistSearchResults(
         query = searchQuery,
         items = visibleTracks,
-        tokens = { song -> song.playlistSearchValues(searchContext) }
+        tokens = { song -> song.playlistSearchValues(searchContext) },
+        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
     )
-    val currentIndex = displayedTracks.indexOfFirst { it.sameIdentityAs(currentSong) }
+    val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
     val heroSubtitle = listOfNotNull(
         resolvedPlaylist.creatorName.takeIf { it.isNotBlank() },
         resolvedPlaylist.subtitle.takeIf { it.isNotBlank() },
@@ -844,6 +816,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                     offlineMode = offlineMode
                                 ) {
                                     YouTubeMusicSongRow(
+                                        downloadPresenceVersion = downloadPresenceVersion,
                                         index = index + 1,
                                         song = song,
                                         isCurrentSong = isCurrent,
@@ -1117,6 +1090,7 @@ private fun EmptyBlock(text: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun YouTubeMusicSongRow(
+    downloadPresenceVersion: Int,
     index: Int,
     song: SongItem,
     isCurrentSong: Boolean,
@@ -1158,8 +1132,8 @@ internal fun YouTubeMusicSongRow(
             selected = selected,
             onToggleSelect = onToggleSelect
         )
-        YouTubeMusicSongRowCover(
-            coverUrl = rememberSongDisplayCoverUrl(song),
+        PlaylistSongRowThumbnail(
+            coverUrl = rememberOnlineSongRowCoverUrl(song, downloadPresenceVersion),
             contentDescription = displayName,
             offlineMode = offlineMode
         )
@@ -1244,36 +1218,6 @@ private fun YouTubeMusicSongRowLeading(
     }
 }
 
-@Composable
-private fun YouTubeMusicSongRowCover(
-    coverUrl: String?,
-    contentDescription: String,
-    offlineMode: Boolean
-) {
-    if (!coverUrl.isNullOrBlank()) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(neriRoundedShape(10.dp))
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = neriRoundedShape(10.dp)
-                )
-        ) {
-            AsyncImage(
-                model = offlineCachedImageRequest(
-                    context = LocalContext.current,
-                    data = coverUrl,
-                    offlineMode = offlineMode
-                ),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-    }
-}
 
 @Composable
 private fun YouTubeMusicSongRowTrailing(

@@ -47,7 +47,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.mapSaver
@@ -57,8 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.screen.artist.NeteaseArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.BiliUploaderDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorNavigationScreen
@@ -107,7 +104,6 @@ import moe.ouom.neriplayer.ui.util.restoreBiliPlaylist
 import moe.ouom.neriplayer.ui.util.restoreAlbumSummary
 import moe.ouom.neriplayer.ui.util.restorePlaylistSummary
 import moe.ouom.neriplayer.ui.util.restoreYouTubeMusicPlaylist
-import moe.ouom.neriplayer.util.media.CoverArtColorCache
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum as MusicServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist as MusicServerArtist
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
@@ -333,52 +329,12 @@ internal fun LibraryHostScreen(
     var selectedTab by rememberSaveable { mutableStateOf(LibraryTab.LOCAL) }
     val libraryStateHolder = rememberSaveableStateHolder()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pendingNeteaseCoverWarmupJob by remember { mutableStateOf<Job?>(null) }
-    var pendingNeteaseCoverWarmupToken by remember { mutableIntStateOf(0) }
-
-    fun cancelPendingNeteaseCoverWarmup() {
-        pendingNeteaseCoverWarmupToken += 1
-        pendingNeteaseCoverWarmupJob?.cancel()
-        pendingNeteaseCoverWarmupJob = null
-    }
-
-    fun openAfterNeteaseCoverWarmup(
-        coverUrl: String?,
-        item: LibrarySelectedItem
-    ) {
-        val token = pendingNeteaseCoverWarmupToken + 1
-        pendingNeteaseCoverWarmupToken = token
-        pendingNeteaseCoverWarmupJob?.cancel()
-        pendingNeteaseCoverWarmupJob = scope.launch {
-            CoverArtColorCache.preload(context, coverUrl, offlineMode)
-            if (pendingNeteaseCoverWarmupToken == token) {
-                selected = item
-                pendingNeteaseCoverWarmupJob = null
-            }
-        }
-    }
 
     fun openLibrarySelectedItem(item: LibrarySelectedItem) {
-        when (item) {
-            is LibrarySelectedItem.Netease -> {
-                openAfterNeteaseCoverWarmup(item.playlist.picUrl, item)
-            }
-            is LibrarySelectedItem.NeteaseAlbum -> {
-                openAfterNeteaseCoverWarmup(item.album.picUrl, item)
-            }
-            is LibrarySelectedItem.NeteaseArtistAlbum -> {
-                openAfterNeteaseCoverWarmup(item.album.picUrl, item)
-            }
-            else -> {
-                cancelPendingNeteaseCoverWarmup()
-                selected = item
-            }
-        }
+        selected = item
     }
 
     fun closeSelectedDetail() {
-        cancelPendingNeteaseCoverWarmup()
         skipDetailCloseAnimation = false
         val parent = creatorParents.lastOrNull()
         if (parent != null) {
@@ -392,13 +348,11 @@ internal fun LibraryHostScreen(
     fun openNeteaseArtist(artist: NeteaseArtistSummary) {
         val currentArtist = (selected as? LibrarySelectedItem.NeteaseArtist)?.artist
         if (currentArtist?.id == artist.id) return
-        cancelPendingNeteaseCoverWarmup()
         skipDetailCloseAnimation = false
         selected = LibrarySelectedItem.NeteaseArtist(artist)
     }
 
     fun closeDeletedLocalPlaylist() {
-        cancelPendingNeteaseCoverWarmup()
         skipDetailCloseAnimation = true
         selected = null
     }
@@ -412,7 +366,6 @@ internal fun LibraryHostScreen(
     // 根页面持有分页与各平台列表的选择，回顶交给它判断当前列表
     val libraryRootReselectRequests = remember { MainTabReselectRequests() }
     MainTabReselectEffect(reselectRequests) {
-        cancelPendingNeteaseCoverWarmup()
         if (selected != null) {
             skipDetailCloseAnimation = false
             creatorParents = emptyList()
@@ -642,6 +595,7 @@ internal fun LibraryHostScreen(
                                 )
                             },
                             onNeteasePlaylistClick = { playlist ->
+                                if (selected != null) return@LibraryScreen
                                 skipDetailCloseAnimation = false
                                 captureLibraryScrollPosition(
                                     sourceForFavoriteAwareDestination(
@@ -669,6 +623,7 @@ internal fun LibraryHostScreen(
                                 openLibrarySelectedItem(LibrarySelectedItem.NeteaseCloud)
                             },
                             onNeteaseAlbumClick = { album ->
+                                if (selected != null) return@LibraryScreen
                                 skipDetailCloseAnimation = false
                                 captureLibraryScrollPosition(
                                     sourceForFavoriteAwareDestination(
@@ -865,6 +820,7 @@ internal fun LibraryHostScreen(
                                     onSongClick = onSongClick,
                                     offlineMode = offlineMode,
                                     onAlbumClick = { album ->
+                                        if (selected != current) return@NeteaseArtistDetailScreen
                                         openLibrarySelectedItem(
                                             LibrarySelectedItem.NeteaseArtistAlbum(
                                                 current.artist,

@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -52,6 +55,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.ui.util.directSongRowArtwork
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import java.util.LinkedHashMap
@@ -86,13 +90,45 @@ internal fun rememberLocalPlaylistArtworkIdle(
 }
 
 @Composable
+internal fun PlaylistSongRowThumbnail(coverUrl: String?, contentDescription: String, offlineMode: Boolean) {
+    if (coverUrl.isNullOrBlank()) return
+    SongRowThumbnail(coverUrl, contentDescription, offlineMode)
+    Spacer(Modifier.width(12.dp))
+}
+
+@Composable
+private fun SongRowThumbnail(coverUrl: String, contentDescription: String?, offlineMode: Boolean) {
+    val context = LocalContext.current
+    val sizePx = with(LocalDensity.current) { 48.dp.roundToPx() }
+    val request = remember(context, coverUrl, sizePx, offlineMode) {
+        fastScrollableImageRequest(context, coverUrl, sizePx, crossfade = false, offlineMode = offlineMode)
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(48.dp)
+            .clip(neriRoundedShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    )
+}
+
+@Composable
 internal fun LocalPlaylistSongArtwork(
     song: SongItem,
     offlineMode: Boolean,
     resolveLocalFallback: Boolean,
     downloadPresenceVersion: Int,
-    allowEmbeddedCoverFallback: Boolean
+    allowEmbeddedCoverFallback: Boolean,
+    downloaded: Boolean? = null
 ) {
+    val directCover = remember(song, downloaded) {
+        if (downloaded == false) directSongRowArtwork(song, downloaded = false) else null
+    }
+    if (directCover != null) {
+        SongRowThumbnail(directCover, contentDescription = null, offlineMode = offlineMode)
+        return
+    }
     val requestedCoverUrl = rememberSongDisplayCoverUrl(
         song = song,
         resolveLocalFallback = resolveLocalFallback,

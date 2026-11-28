@@ -53,6 +53,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -63,7 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,9 +117,10 @@ import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassOverscrollBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.drawAdvancedGlassOverscrollBackdrop
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.data.model.artwork.CoverArtColorSample
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
 import moe.ouom.neriplayer.util.media.normalizeCoverArtColorCacheKey
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.math.roundToInt
@@ -240,6 +243,19 @@ internal fun resolvePlaylistDockedSearchRevealProgress(
     if (revealDistancePx <= 0) return 1f
     return (firstVisibleItemScrollOffsetPx.toFloat() / revealDistancePx)
         .coerceIn(0f, 1f)
+}
+
+@Composable
+internal fun rememberPlaylistDockedSearchRevealProgress(listState: LazyListState, enabled: Boolean): Float {
+    if (!enabled) return 0f
+    val distancePx = with(LocalDensity.current) { PlaylistModernDockedSearchSlotHeight.roundToPx() }
+    return remember(listState, distancePx) {
+        derivedStateOf {
+            resolvePlaylistDockedSearchRevealProgress(
+                listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, distancePx
+            )
+        }
+    }.value
 }
 
 internal fun resolvePlaylistDockedSearchGlassColor(
@@ -371,6 +387,12 @@ internal fun shouldBuildPlaylistSearchIndex(
     searchVisible: Boolean,
     query: String
 ): Boolean = searchVisible || query.isNotBlank()
+
+@Composable
+internal fun rememberPlayingSongIndex(songs: List<SongItem>, currentSong: SongItem?): Int =
+    remember(songs, currentSong) {
+        if (currentSong == null) -1 else songs.indexOfFirst { it.sameIdentityAs(currentSong) }
+    }
 
 @Composable
 private fun playlistSearchLocaleTags(): String {
@@ -570,6 +592,22 @@ internal fun resolvePlaylistChromeCollapseProgress(
         .coerceIn(0f, 1f)
 }
 
+@Composable
+internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, heroHeight: Dp, twoPane: Boolean): Float {
+    if (twoPane) return 1f
+    val fallbackHeightPx = with(LocalDensity.current) { heroHeight.roundToPx() }
+    return remember(listState, fallbackHeightPx) {
+        derivedStateOf {
+            val firstIndex = listState.firstVisibleItemIndex
+            // 头部已经滚出屏幕后，只需观察它何时重新出现。
+            if (firstIndex > 0) return@derivedStateOf 1f
+            val heightPx = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.size
+                ?: fallbackHeightPx
+            resolvePlaylistChromeCollapseProgress(firstIndex, listState.firstVisibleItemScrollOffset, heightPx)
+        }
+    }.value
+}
+
 internal fun interpolatePlaylistDp(
     start: Dp,
     end: Dp,
@@ -624,7 +662,7 @@ private data class PlaylistSearchGlassStyle(
     val unfocusedBorderColor: Color
 )
 
-private val LocalPlaylistHeroVisualColors = staticCompositionLocalOf<PlaylistHeroVisualColors?> {
+private val LocalPlaylistHeroVisualColors = compositionLocalOf<PlaylistHeroVisualColors?> {
     null
 }
 
@@ -636,13 +674,14 @@ private fun rememberResolvedPlaylistHeroVisualColors(
     val context = LocalContext.current
     val isDarkTheme = playlistModernUsesDarkSurface()
     val normalizedCoverModel = normalizeLocalPlaylistHeaderCoverModel(coverUrl)
-    val colorCacheKey = normalizeCoverArtColorCacheKey(normalizedCoverModel)
-        ?: normalizedCoverModel
+    val colorCacheKey = remember(normalizedCoverModel) {
+        normalizeCoverArtColorCacheKey(normalizedCoverModel) ?: normalizedCoverModel
+    }
     val fallbackArgb = resolvePlaylistHeroFallbackSeedArgb(isDarkTheme)
     val cachedColorSample = remember(colorCacheKey) {
         CoverArtColorCache.peek(normalizedCoverModel)
     }
-    val colorSampleState = remember {
+    val colorSampleState = remember(colorCacheKey) {
         mutableStateOf(cachedColorSample)
     }
     val hasCoverModel = !coverUrl.isNullOrBlank()
@@ -663,30 +702,26 @@ private fun rememberResolvedPlaylistHeroVisualColors(
         cachedSample = cachedColorSample,
         loadedSample = colorSampleState
     )
+    val backgroundTarget = remember(coverColorArgb, fallbackArgb, isDarkTheme) {
+        Color(resolvePlaylistHeroBackgroundArgb(coverColorArgb, fallbackArgb, isDarkTheme))
+    }
+    val accentTarget = remember(coverColorArgb, fallbackArgb, isDarkTheme) {
+        Color(resolvePlaylistHeroAccentArgb(coverColorArgb, fallbackArgb, isDarkTheme))
+    }
     val backgroundColor by animateColorAsState(
-        targetValue = Color(
-            resolvePlaylistHeroBackgroundArgb(
-                coverColorArgb = coverColorArgb,
-                fallbackArgb = fallbackArgb,
-                isDarkTheme = isDarkTheme
-            )
-        ),
+        targetValue = backgroundTarget,
         animationSpec = tween(360, easing = FastOutSlowInEasing),
         label = "playlist-hero-background"
     )
     val accentColor by animateColorAsState(
-        targetValue = Color(
-            resolvePlaylistHeroAccentArgb(
-                coverColorArgb = coverColorArgb,
-                fallbackArgb = fallbackArgb,
-                isDarkTheme = isDarkTheme
-            )
-        ),
+        targetValue = accentTarget,
         animationSpec = tween(360, easing = FastOutSlowInEasing),
         label = "playlist-hero-accent"
     )
     val readableAccentColor by animateColorAsState(
-        targetValue = resolveReadablePlaylistAccentColor(accentColor, isDarkTheme),
+        targetValue = remember(accentTarget, isDarkTheme) {
+            resolveReadablePlaylistAccentColor(accentTarget, isDarkTheme)
+        },
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "playlist-readable-accent"
     )
@@ -1131,14 +1166,7 @@ internal fun PlaylistModernHeroHeader(
         // 横屏平板高度有限, 封面按屏高封顶, 首屏仍能露出播放按钮和第一首歌
         val maxCoverByHeight = (configuration.screenHeightDp * PlaylistHeroCoverMaxHeightFraction).dp
         val heroCoverRequest = remember(context, normalizedCoverModel, offlineMode) {
-            offlineCachedImageRequest(
-                context = context,
-                data = normalizedCoverModel,
-                sizePx = 480,
-                allowHardware = false,
-                crossfade = true,
-                offlineMode = offlineMode
-            )
+            playlistHeroCoverRequest(context, normalizedCoverModel, offlineMode)
         }
         Column(
             modifier = Modifier
@@ -1281,7 +1309,9 @@ internal fun PlaylistModernHeroSearchField(
         modifier = modifier.fillMaxWidth(),
         shape = PlaylistSearchFieldShape,
         fallbackColor = Color.White.copy(alpha = 0.16f),
-        tintColor = Color.White.copy(alpha = 0.28f)
+        tintColor = Color.White.copy(alpha = 0.28f),
+        // 头部是不透明的实色。它已经盖住了场景背景的模糊结果。
+        sampleBackdrop = false
     ) {
         OutlinedTextField(
             value = resolvedInputState.value,
@@ -1524,7 +1554,9 @@ internal fun PlaylistModernActionSheet(
                 shape = shape,
                 fallbackColor = fallbackColor,
                 tintColor = tintColor,
-                enabled = glassEnabled
+                enabled = glassEnabled,
+                // 操作栏只采样场景背景。没有壁纸时，模糊纯色不会改变像素。
+                sampleBackdrop = hasCustomBackground
             ) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Box(modifier = Modifier.widthIn(max = PlaylistWideContentMaxWidth).fillMaxWidth()) {

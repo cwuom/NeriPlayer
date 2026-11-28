@@ -251,6 +251,7 @@ internal fun selectedSongsInSourceOrder(
     songs: List<SongItem>,
     selectedKeys: Set<String>
 ): List<SongItem> {
+    if (selectedKeys.isEmpty()) return emptyList()
     return songs.filter { it.stableKey() in selectedKeys }
 }
 
@@ -809,12 +810,13 @@ fun LocalPlaylistDetailScreen(
             var blockSync by remember(playlistId) { mutableStateOf(false) }
             var pendingOrderIdentities by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
             LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities) {
-                val repoIdentities = playlist.songs.map { it.identity() }
                 val wanted = pendingOrderIdentities
                 if (!blockSync) {
-                    localSongs.clear()
-                    localSongs.addAll(playlist.songs)
-                } else if (wanted != null && wanted == repoIdentities) {
+                    if (localSongs.toList() != playlist.songs) {
+                        localSongs.clear()
+                        localSongs.addAll(playlist.songs)
+                    }
+                } else if (wanted != null && wanted == playlist.songs.map { it.identity() }) {
                     localSongs.clear()
                     localSongs.addAll(playlist.songs)
                     pendingOrderIdentities = null
@@ -1162,16 +1164,6 @@ fun LocalPlaylistDetailScreen(
                     }
                 }
             }
-            val downloadedSongKeys = remember(baseQueue, downloadedSongsBySongKey) {
-                buildSet {
-                    addAll(downloadedSongsBySongKey.keys)
-                    baseQueue.forEach { song ->
-                        if (GlobalDownloadManager.findDownloadedSongCached(song) != null) {
-                            add(song.stableKey())
-                        }
-                    }
-                }
-            }
             val visibleDownloads = remember(downloadedPlaybackSongs, contentPreferences.hideExplicit, contentPreferences.hideMusicVideos) {
                 contentPreferences.visiblePlaylistSongs(downloadedPlaybackSongs)
             }
@@ -1183,15 +1175,6 @@ fun LocalPlaylistDetailScreen(
                 )
             } else {
                 baseQueue
-            }
-            val queueIndexBySongKey by remember(tabSongs) {
-                derivedStateOf {
-                    buildMap(tabSongs.size) {
-                        tabSongs.forEachIndexed { index, song ->
-                            put(song.stableKey(), index)
-                        }
-                    }
-                }
             }
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,
@@ -1266,10 +1249,15 @@ fun LocalPlaylistDetailScreen(
                 }
             }
 
-            val totalDurationMs by remember(tabSongs) {
-                derivedStateOf { tabSongs.sumOf { it.durationMs } }
+            val totalDurationMs = remember(tabSongs) {
+                var total = 0L
+                for (song in tabSongs) {
+                    if (song.durationMs <= 0L) return@remember null
+                    total += song.durationMs
+                }
+                total
             }
-            val totalDurationText = if (tabSongs.any { it.durationMs <= 0L }) {
+            val totalDurationText = if (totalDurationMs == null) {
                 stringResource(CoreCommonR.string.local_playlist_duration_loading)
             } else {
                 formatTotalDuration(context, totalDurationMs)
@@ -1296,20 +1284,7 @@ fun LocalPlaylistDetailScreen(
             val currentSongLookup = remember(currentSong) {
                 SongIdentityLookup(listOfNotNull(currentSong))
             }
-            val currentIndexInSource = remember(tabSongs, currentSong) {
-                tabSongs.indexOfFirst { it.sameIdentityAs(currentSong) }
-            }
-            val currentIndexInDisplay = remember(
-                currentIndexInSource,
-                currentSong,
-                displayedSongs
-            ) {
-                if (currentIndexInSource >= 0) {
-                    displayedSongs.indexOfFirst { it.sameIdentityAs(currentSong) }
-                } else {
-                    -1
-                }
-            }
+            val currentIndexInDisplay = rememberPlayingSongIndex(displayedSongs, currentSong)
             val selectedSongsForAction by remember(tabSongs, selectedKeysState.value) {
                 derivedStateOf {
                     selectedSongsInSourceOrder(tabSongs, selectedKeysState.value)
@@ -1602,7 +1577,7 @@ fun LocalPlaylistDetailScreen(
                 selectedKeysState = selectedKeysState,
                 selectedSongsForAction = selectedSongsForAction,
                 selectedDownloadedSongsForAction = selectedDownloadedSongsForAction,
-                downloadedSongKeys = downloadedSongKeys,
+                downloadedSongKeys = downloadedSongsBySongKey.keys,
                 playlistPlayCount = playlistPlayCount,
                 hasCustomBackground = hasCustomBackground,
                 tabSongs = tabSongs,
@@ -1614,7 +1589,6 @@ fun LocalPlaylistDetailScreen(
                 visibleMetadataProcessingState = visibleMetadataProcessingState,
                 favoriteSongLookup = favoriteSongLookup,
                 currentSongLookup = currentSongLookup,
-                queueIndexBySongKey = queueIndexBySongKey,
                 canReorderCurrentSongs = canReorderCurrentSongs,
                 reorderState = reorderState,
                 currentIndexInDisplay = currentIndexInDisplay,

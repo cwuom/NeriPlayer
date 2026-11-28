@@ -160,16 +160,17 @@ class AdvancedGlassSurfaceRenderTest {
 
     @Test
     fun bottomNavigationSamplesContentAtItsActualWindowPosition() {
+        val contentBackdrop = AdvancedGlassBackdrop()
+        val stripeColor = mutableStateOf(Color.Blue)
         setContent {
             MaterialTheme {
                 val backgroundBackdrop = rememberAdvancedGlassBackdrop()
-                val contentBackdrop = rememberAdvancedGlassBackdrop()
                 AdvancedGlassHost(
                     controller = enabledController(),
                     backgroundBackdrop = backgroundBackdrop,
                     contentBackdrop = contentBackdrop
                 ) {
-                    Box(modifier = Modifier.size(160.dp, 120.dp)) {
+                    Box(modifier = Modifier.size(160.dp, 240.dp)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -188,7 +189,7 @@ class AdvancedGlassSurfaceRenderTest {
                                     .fillMaxWidth()
                                     .height(44.dp)
                                     .align(Alignment.BottomCenter)
-                                    .background(Color.Blue)
+                                    .background(stripeColor.value)
                             )
                         }
                         AdvancedGlassSurface(
@@ -213,6 +214,12 @@ class AdvancedGlassSurfaceRenderTest {
             "bottom glass did not transmit the blue content behind it: $pixel",
             pixel.blue > pixel.red + 0.15f
         )
+        composeRule.runOnIdle {
+            stripeColor.value = Color.Green
+        }
+        val updated = capturePixels(BottomGlassTag)
+        val green = updated[updated.width / 2, updated.height / 2]
+        assertTrue("bottom glass kept stale content: $green", green.green > green.blue + 0.15f)
     }
 
     @Test

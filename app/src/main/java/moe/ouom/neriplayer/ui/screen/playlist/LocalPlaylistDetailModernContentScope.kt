@@ -77,7 +77,6 @@ internal class LocalPlaylistDetailModernContentScope(
     val visibleMetadataProcessingState: LocalMetadataProcessingState,
     val favoriteSongLookup: FavoriteSongLookup,
     val currentSongLookup: SongIdentityLookup,
-    val queueIndexBySongKey: Map<String, Int>,
     val canReorderCurrentSongs: Boolean,
     val reorderState: LocalPlaylistReorderState,
     val currentIndexInDisplay: Int,

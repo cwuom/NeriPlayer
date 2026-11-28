@@ -25,7 +25,6 @@ package moe.ouom.neriplayer.ui
 
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
@@ -188,7 +187,6 @@ import moe.ouom.neriplayer.ui.navigation.biliPlaylistSourceRoute
 import moe.ouom.neriplayer.ui.navigation.biliUploaderSourceRoute
 import moe.ouom.neriplayer.ui.navigation.localPlaylistSourceRoute
 import moe.ouom.neriplayer.ui.navigation.mainTabDetailContentOffsetEasing
-import moe.ouom.neriplayer.ui.navigation.navigationGson
 import moe.ouom.neriplayer.ui.navigation.neteaseAlbumSourceRoute
 import moe.ouom.neriplayer.ui.navigation.neteasePlaylistSourceRoute
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabLayerTransitionState
@@ -1428,51 +1426,26 @@ private fun NeriAppContent(
 
                 latestOnLauncherShortcutRequestConsumed(request)
             }
-            suspend fun preloadNeteaseDetailRouteCover(route: String) {
-                val coverUrl = runCatching {
-                    when {
-                        route.startsWith("playlist_detail/") -> {
-                            val json = Uri.decode(route.substringAfter("playlist_detail/"))
-                            navigationGson.fromJson(json, PlaylistSummary::class.java).picUrl
-                        }
-                        route.startsWith("netease_album_detail/") -> {
-                            val json = Uri.decode(route.substringAfter("netease_album_detail/"))
-                            navigationGson.fromJson(json, AlbumSummary::class.java).picUrl
-                        }
-                        else -> null
-                    }
-                }.getOrNull()
-                CoverArtColorCache.preload(context, coverUrl, offlineMode)
-            }
             fun navigateToNeteaseAlbum(
                 album: AlbumSummary,
                 afterNavigate: () -> Unit = {}
             ) {
-                scope.launch {
-                    CoverArtColorCache.preload(context, album.picUrl, offlineMode)
-                    navController.navigate(neteaseAlbumSourceRoute(album)) {
-                        launchSingleTop = true
-                    }
-                    afterNavigate()
+                navController.navigate(neteaseAlbumSourceRoute(album)) {
+                    launchSingleTop = true
                 }
+                afterNavigate()
             }
             fun navigateToNeteasePlaylist(playlist: PlaylistSummary) {
                 if (playlist.id <= 0L) return
-                scope.launch {
-                    CoverArtColorCache.preload(context, playlist.picUrl, offlineMode)
-                    navController.navigate(neteasePlaylistSourceRoute(playlist)) {
-                        launchSingleTop = true
-                    }
+                navController.navigate(neteasePlaylistSourceRoute(playlist)) {
+                    launchSingleTop = true
                 }
             }
             fun navigateToPlaybackSourceRoute(route: String) {
-                scope.launch {
-                    preloadNeteaseDetailRouteCover(route)
-                    showNowPlayingLyrics = false
-                    showNowPlaying = false
-                    navController.navigate(route) {
-                        launchSingleTop = true
-                    }
+                showNowPlayingLyrics = false
+                showNowPlaying = false
+                navController.navigate(route) {
+                    launchSingleTop = true
                 }
             }
             fun navigateToNeteaseArtist(artist: NeteaseArtistSummary) = navController.navigateToNeteaseArtist(artist)
