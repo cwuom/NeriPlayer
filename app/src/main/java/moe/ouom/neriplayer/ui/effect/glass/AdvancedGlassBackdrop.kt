@@ -12,17 +12,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RenderEffect
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
+
+internal data class AdvancedGlassBackdropFilter(val effect: RenderEffect, val topPx: Int)
 
 @Stable
 internal class AdvancedGlassBackdrop internal constructor() {
     internal var positionInWindow: Offset by mutableStateOf(Offset.Unspecified)
     internal var scaleInWindow: Offset by mutableStateOf(Offset(1f, 1f))
-    internal var renderEffect: RenderEffect? by mutableStateOf(null)
+    internal var filter: AdvancedGlassBackdropFilter? by mutableStateOf(null)
+    internal val renderEffect: RenderEffect? get() = filter?.effect
     internal var localBlurPlan: AdvancedGlassLocalBlurPlan? by mutableStateOf(null)
     internal var freezeLocalBlurFrame: Boolean by mutableStateOf(false)
     /** Read at mask resolution time; positions in window drift apart while the IME pans the window. */
@@ -80,20 +88,43 @@ internal fun Modifier.captureAdvancedGlassBackdrop(
         backdrop.scaleInWindow = coordinates.advancedGlassScaleInWindow()
     }
     .graphicsLayer {
-        val effect = backdrop.renderEffect
+        val effect = backdrop.filter?.takeIf { it.topPx == 0 }?.effect
         compositingStrategy = resolveAdvancedGlassCompositingStrategy(effect != null)
         renderEffect = effect
     }
-    .drawWithContent {
-        val plan = backdrop.localBlurPlan
-        if (plan == null || Build.VERSION.SDK_INT < ADVANCED_GLASS_BACKEND_MIN_SDK) {
-            drawContent()
+    .drawWithCache {
+        val filter = backdrop.filter
+        val height = size.height.roundToInt()
+        if (filter != null && filter.topPx in 1 until height) {
+            val source = obtainGraphicsLayer()
+            val strip = obtainGraphicsLayer().apply {
+                clip = true
+                renderEffect = filter.effect
+            }
+            val top = filter.topPx.toFloat()
+            val stripSize = IntSize(size.width.roundToInt(), height - filter.topPx)
+            onDrawWithContent {
+                // 只录一次页面。上半屏直接显示，下半屏用同一份内容采样玻璃。
+                source.record { this@onDrawWithContent.drawContent() }
+                clipRect(bottom = top) { drawLayer(source) }
+                strip.record(size = stripSize) {
+                    translate(top = -top) { drawLayer(source) }
+                }
+                translate(top = top) { drawLayer(strip) }
+            }
         } else {
-            backdrop.localBlurRenderer(plan.rendererCacheKey).render(
-                scope = this,
-                plan = plan,
-                freezeFrame = backdrop.freezeLocalBlurFrame
-            )
+            onDrawWithContent {
+                val plan = backdrop.localBlurPlan
+                if (plan == null || Build.VERSION.SDK_INT < ADVANCED_GLASS_BACKEND_MIN_SDK) {
+                    drawContent()
+                } else {
+                    backdrop.localBlurRenderer(plan.rendererCacheKey).render(
+                        scope = this,
+                        plan = plan,
+                        freezeFrame = backdrop.freezeLocalBlurFrame
+                    )
+                }
+            }
         }
     }
 

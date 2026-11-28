@@ -41,6 +41,17 @@ class AdvancedGlassNumericGuardsTest {
     }
 
     @Test
+    fun `content strip includes the uppermost mask and its blur and lens samples`() {
+        val bar = AdvancedGlassRenderRegion(0f, 960f, 450f, 1010f, AdvancedGlassCornerRadii.Zero)
+        val player = bar.copy(top = 800.5f, bottom = 940f)
+        val regions = listOf(bar, player)
+        assertEquals(739, glassContentFilterTop(regions, 20f, AdvancedGlassLensSpec.None))
+        val lens = AdvancedGlassLensSpec(0.5f, 20f, 1f, 0.1f)
+        assertEquals(729, glassContentFilterTop(regions, 20f, lens))
+        assertEquals(0, glassContentFilterTop(listOf(bar.copy(top = 40f)), 20f, lens))
+    }
+
+    @Test
     fun `region local profiles ignore non finite radii`() {
         listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).forEach { radius ->
             assertEquals(1, AdvancedGlassRenderProfile.UltraLow.downscaleFactorFor(radius))

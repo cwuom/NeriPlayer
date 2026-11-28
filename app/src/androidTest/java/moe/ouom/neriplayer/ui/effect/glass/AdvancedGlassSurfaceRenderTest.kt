@@ -208,6 +208,7 @@ class AdvancedGlassSurfaceRenderTest {
 
         composeRule.waitForIdle()
         val image = capturePixels(BottomGlassTag)
+        composeRule.runOnIdle { assertTrue((contentBackdrop.filter?.topPx ?: 0) > 0) }
         val pixel = image[image.width / 2, image.height / 2]
 
         assertTrue(
