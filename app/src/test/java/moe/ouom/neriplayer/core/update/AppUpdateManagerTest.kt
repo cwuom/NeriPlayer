@@ -224,6 +224,27 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `a cancelled check finishing late never overwrites a newer result`() = runTest {
+        val manager = manager()
+        val gate = CompletableDeferred<Unit>()
+        feed = {
+            gate.await()
+            AppUpdateTestFixtures.feed()
+        }
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        manager.discardResult()
+
+        feed = { AppUpdateTestFixtures.feed() }
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(manager.state.value is AppUpdateState.Available)
+    }
+
+    @Test
     fun `startup cleanup leaves an active download alone`() = runTest {
         val manager = availableManager()
         packages.gate = CompletableDeferred()

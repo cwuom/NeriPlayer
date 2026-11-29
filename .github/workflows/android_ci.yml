@@ -686,6 +686,19 @@ jobs:
               --prerelease --latest=false --title "$title" --notes "$notes"
             exit 0
           fi
+          # 发布串行但不保证按提交先后完成：已发布的构建更新时，不让旧构建把渠道拉回去
+          current_dir="${RUNNER_TEMP}/ci-channel-current"
+          if gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json 2>/dev/null; then
+            if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
+          import json, sys
+          current, candidate = (json.load(open(path))["build_timestamp"] for path in sys.argv[1:3])
+          sys.exit(0 if candidate >= current else 1)
+          PY
+            then
+              echo "::notice::ci-build already serves a newer build; skipping ${version}."
+              exit 0
+            fi
+          fi
           previous_assets="$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
           # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
           gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber

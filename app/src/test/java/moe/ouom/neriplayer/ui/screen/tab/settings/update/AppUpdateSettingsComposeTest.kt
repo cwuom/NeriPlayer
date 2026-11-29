@@ -56,12 +56,13 @@ class AppUpdateSettingsComposeTest {
 
     @Test
     fun `failed download can retry or check for a newer build`() {
-        setCard(AppUpdateState.Failed(AppUpdateError.Network, AppUpdateTestFixtures.candidate()))
+        setCard(AppUpdateState.Failed(AppUpdateError.Network, AppUpdateTestFixtures.candidate().copy(pageUrl = "https://github.com/x")))
 
         composeRule.onNodeWithText(text(R.string.app_update_action_retry)).performClick()
         composeRule.onNodeWithText(text(R.string.app_update_action_check)).performClick()
+        composeRule.onNodeWithText(text(R.string.app_update_action_release_page)).performClick()
 
-        assertEquals(listOf("retry", "check"), calls)
+        assertEquals(listOf("retry", "check", "page:https://github.com/x"), calls)
     }
 
     @Test

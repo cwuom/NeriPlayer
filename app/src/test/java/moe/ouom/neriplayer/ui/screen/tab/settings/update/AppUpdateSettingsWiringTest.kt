@@ -68,7 +68,7 @@ class AppUpdateSettingsWiringTest {
             AppUpdateState.UpToDate("v", currentIsNewer = false, checkedAt = 0) to
                 (R.string.app_update_status_up_to_date to AppUpdateTone.Positive),
             AppUpdateState.UpToDate("v", currentIsNewer = true, checkedAt = 0) to
-                (R.string.app_update_status_newer_than_channel to AppUpdateTone.Positive),
+                (R.string.app_update_status_up_to_date to AppUpdateTone.Positive),
             AppUpdateState.NoCompatibleBuild("v") to (R.string.app_update_status_incompatible to AppUpdateTone.Warning),
             AppUpdateState.Available(candidate) to (R.string.app_update_status_available to AppUpdateTone.Accent),
             AppUpdateState.AvailableExternally(AppUpdateExternalBuild("v", "c", null, "u", 1)) to
@@ -86,6 +86,10 @@ class AppUpdateSettingsWiringTest {
             val presentation = appUpdateStatusPresentation(state)
             assertEquals(state.toString(), pair, presentation.titleRes to presentation.tone)
         }
+        assertEquals(
+            R.string.app_update_status_newer_than_channel,
+            appUpdateStatusPresentation(AppUpdateState.UpToDate("v", currentIsNewer = true, checkedAt = 0)).detailRes
+        )
         assertEquals(
             R.string.app_update_error_rate_limited,
             appUpdateStatusPresentation(AppUpdateState.Failed(AppUpdateError.RateLimited)).detailRes

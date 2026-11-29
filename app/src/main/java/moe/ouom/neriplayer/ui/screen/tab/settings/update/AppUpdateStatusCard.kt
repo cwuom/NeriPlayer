@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.R
@@ -93,11 +94,15 @@ internal fun AppUpdateStatusCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Text(
-                    text = statusSubtitle(state, channel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                statusSubtitleLines(state, channel).forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         presentation.detailRes?.let { detail ->
@@ -129,22 +134,28 @@ internal fun AppUpdateStatusCard(
     }
 }
 
+/** 版本一行、通道与检查时间一行，长版本号截断而不是把整段挤成多行 */
 @Composable
-private fun statusSubtitle(state: AppUpdateState, channel: AppUpdateChannel): String {
+private fun statusSubtitleLines(state: AppUpdateState, channel: AppUpdateChannel): List<String> {
+    val context = LocalContext.current
     val current = stringResource(R.string.app_update_current_version, BuildConfig.VERSION_NAME)
-    val channelLabel = stringResource(channel.labelRes())
-    val latest = when (state) {
-        is AppUpdateState.UpToDate -> stringResource(R.string.app_update_latest_version, state.latestVersion)
-        is AppUpdateState.NoCompatibleBuild -> stringResource(R.string.app_update_latest_version, state.latestVersion)
-        else -> state.offeredVersion?.let { stringResource(R.string.app_update_latest_version, it) }
+    val latestVersion = when (state) {
+        is AppUpdateState.UpToDate -> state.latestVersion
+        is AppUpdateState.NoCompatibleBuild -> state.latestVersion
+        else -> state.offeredVersion
     }
+    val latest = latestVersion?.let { stringResource(R.string.app_update_latest_version, it) }
+    // 用具体时间而不是“几分钟前”，页面长时间停留也不会显示过时的相对时间
     val checked = (state as? AppUpdateState.UpToDate)?.let {
         stringResource(
             R.string.app_update_checked_at,
-            DateUtils.getRelativeTimeSpanString(it.checkedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+            DateUtils.formatDateTime(context, it.checkedAt, DateUtils.FORMAT_SHOW_TIME)
         )
     }
-    return listOfNotNull(current, latest, channelLabel, checked).joinToString(" · ")
+    return listOf(
+        listOfNotNull(current, latest).joinToString(" · "),
+        listOfNotNull(stringResource(channel.labelRes()), checked).joinToString(" · ")
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -208,10 +219,12 @@ internal fun AppUpdateProgressBar(progress: AppUpdateProgress) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStatusActions) {
     val pageUrl = state.candidate?.pageUrl
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 失败时最多三个按钮，窄屏下自动换行
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (state) {
             is AppUpdateState.Available -> MiuixSettingsButton(onClick = actions.onUpdate) {
                 Text(stringResource(R.string.app_update_action_update))
@@ -241,7 +254,8 @@ private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStat
             MiuixSettingsOutlinedButton(onClick = actions.onCheck) {
                 Text(stringResource(R.string.app_update_action_check))
             }
-        } else if (pageUrl != null) {
+        }
+        if (pageUrl != null) {
             MiuixSettingsOutlinedButton(onClick = { actions.onOpenReleasePage(pageUrl) }) {
                 Text(stringResource(R.string.app_update_action_release_page))
             }

@@ -95,7 +95,8 @@ internal class ApkDeltaPatchFile private constructor(
                 val range = InflateRange(value[0], value[1], value[2])
                 requireSize(range.compressedSize)
                 requireSize(range.uncompressedSize)
-                if (range.offset < position || range.offset + range.compressedSize > fileSize) {
+                // 先确认起点在文件内再用减法比较长度，避免 Long 加法回绕绕过检查
+                if (range.offset !in position..fileSize || range.compressedSize > fileSize - range.offset) {
                     throw ApkDeltaException("Inflate plan is out of order")
                 }
                 position = range.offset + range.compressedSize
@@ -110,7 +111,7 @@ internal class ApkDeltaPatchFile private constructor(
                 val range = DeflateRange(value[0], value[1], value[2], value[3].toInt())
                 requireSize(range.uncompressedSize)
                 requireSize(range.compressedSize)
-                if (range.blobOffset < position || range.end > blobSize) {
+                if (range.blobOffset !in position..blobSize || range.uncompressedSize > blobSize - range.blobOffset) {
                     throw ApkDeltaException("Deflate plan is out of order")
                 }
                 position = range.end

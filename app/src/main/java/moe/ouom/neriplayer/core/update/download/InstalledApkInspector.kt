@@ -30,15 +30,16 @@ internal class InstalledApkInspector(
 
     private fun sha256(file: File): String? {
         val key = "${file.path}:${file.length()}:${file.lastModified()}"
-        if (key != cachedKey) {
-            cachedSha256 = try {
-                ApkDeltaPatcher.sha256(file)
-            } catch (_: IOException) {
-                null
-            }
-            cachedKey = key
+        if (key == cachedKey) return cachedSha256
+        // 只缓存成功的摘要；临时读取失败时下次检查再试，增量包仍有机会匹配
+        val sha256 = try {
+            ApkDeltaPatcher.sha256(file)
+        } catch (_: IOException) {
+            return null
         }
-        return cachedSha256
+        cachedKey = key
+        cachedSha256 = sha256
+        return sha256
     }
 
     companion object {

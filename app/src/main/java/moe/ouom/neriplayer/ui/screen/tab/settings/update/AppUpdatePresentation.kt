@@ -39,8 +39,10 @@ internal fun appUpdateStatusPresentation(state: AppUpdateState): AppUpdateStatus
         )
         is AppUpdateState.UpToDate -> AppUpdateStatusPresentation(
             Icons.Rounded.CheckCircle,
-            if (state.currentIsNewer) R.string.app_update_status_newer_than_channel else R.string.app_update_status_up_to_date,
-            null, AppUpdateTone.Positive
+            R.string.app_update_status_up_to_date,
+            // 标题保持短句，“本机比通道更新”放在说明里，避免长标题挤满卡片
+            R.string.app_update_status_newer_than_channel.takeIf { state.currentIsNewer },
+            AppUpdateTone.Positive
         )
         is AppUpdateState.NoCompatibleBuild -> AppUpdateStatusPresentation(
             Icons.Rounded.ErrorOutline, R.string.app_update_status_incompatible, null, AppUpdateTone.Warning

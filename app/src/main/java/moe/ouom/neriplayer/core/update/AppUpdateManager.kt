@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -73,6 +76,12 @@ internal class AppUpdateManager(
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
 
+    // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
+    private val checkGeneration = AtomicInteger()
+
+    // 下载和启动清理共用：清理拿不到锁说明有下载在用这些文件
+    private val fileLock = Mutex()
+
     fun check() {
         // 状态在协程内才切到 Checking，连点时靠 Job 判断避免重复请求
         if (state.value.isBusy || checkJob?.isActive == true) return
@@ -81,6 +90,7 @@ internal class AppUpdateManager(
 
     /** 换通道后旧通道的检查结果不再成立：进行中的检查直接取消，下载和安装不打断 */
     fun discardResult() {
+        checkGeneration.incrementAndGet()
         checkJob?.cancel()
         val current = state.value
         if (!current.isBusy || current is AppUpdateState.Checking) {
@@ -91,8 +101,12 @@ internal class AppUpdateManager(
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
     suspend fun checkForStartupPrompt(): AppUpdateCandidate? {
         // Activity 重建时会再次调用；下载或安装进行中不能清掉它正在用的临时文件
-        if (!state.value.isBusy && downloadJob?.isActive != true) {
-            withContext(io) { clearStaleDownloads() }
+        if (!state.value.isBusy && fileLock.tryLock()) {
+            try {
+                withContext(io) { clearStaleDownloads() }
+            } finally {
+                fileLock.unlock()
+            }
         }
         val settings = preferences.first()
         val now = clock()
@@ -119,8 +133,10 @@ internal class AppUpdateManager(
             mutableState.value = AppUpdateState.Downloading(candidate, initialProgress(candidate, settings, installed))
             var apk: File? = null
             try {
-                apk = packages.obtain(candidate, installed.file, settings.deltaEnabled) { progress ->
-                    mutableState.value = AppUpdateState.Downloading(candidate, progress)
+                apk = fileLock.withLock {
+                    packages.obtain(candidate, installed.file, settings.deltaEnabled) { progress ->
+                        mutableState.value = AppUpdateState.Downloading(candidate, progress)
+                    }
                 }
                 beginInstall(candidate, apk)
                 installer.install(apk)
@@ -183,37 +199,31 @@ internal class AppUpdateManager(
 
     private suspend fun runCheck(): AppUpdateCandidate? {
         val settings = preferences.first()
-        mutableState.value = AppUpdateState.Checking
+        val generation = checkGeneration.incrementAndGet()
+        fun publish(next: AppUpdateState) {
+            if (checkGeneration.get() == generation) mutableState.value = next
+        }
+        publish(AppUpdateState.Checking)
         return try {
             val result = resolve(settings.channel)
             // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
             if (preferences.first().channel != settings.channel) {
-                mutableState.value = AppUpdateState.Idle
+                publish(AppUpdateState.Idle)
                 return null
             }
             when (result) {
-                is AppUpdateCheckResult.Available -> {
-                    mutableState.value = AppUpdateState.Available(result.candidate)
-                    result.candidate
-                }
-                is AppUpdateCheckResult.AvailableExternally -> {
-                    mutableState.value = AppUpdateState.AvailableExternally(result.build)
-                    null
-                }
-                is AppUpdateCheckResult.UpToDate -> {
-                    mutableState.value = AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock())
-                    null
-                }
-                is AppUpdateCheckResult.NoCompatibleBuild -> {
-                    mutableState.value = AppUpdateState.NoCompatibleBuild(result.latestVersion)
-                    null
-                }
+                is AppUpdateCheckResult.Available -> publish(AppUpdateState.Available(result.candidate))
+                is AppUpdateCheckResult.AvailableExternally -> publish(AppUpdateState.AvailableExternally(result.build))
+                is AppUpdateCheckResult.UpToDate ->
+                    publish(AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock()))
+                is AppUpdateCheckResult.NoCompatibleBuild -> publish(AppUpdateState.NoCompatibleBuild(result.latestVersion))
             }
+            (result as? AppUpdateCheckResult.Available)?.candidate?.takeIf { checkGeneration.get() == generation }
         } catch (error: CancellationException) {
-            mutableState.value = AppUpdateState.Idle
+            publish(AppUpdateState.Idle)
             throw error
         } catch (error: Exception) {
-            mutableState.value = failure(error, null, null)
+            publish(failure(error, null, null))
             null
         }
     }

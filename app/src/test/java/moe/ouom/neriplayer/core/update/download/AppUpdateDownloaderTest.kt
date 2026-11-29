@@ -6,7 +6,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -51,7 +52,7 @@ class AppUpdateDownloaderTest {
                 requested += name
                 val body = files[name] ?: return MockResponse(code = 404)
                 val response = MockResponse.Builder().code(200).body(Buffer().write(body))
-                if (slowBody) response.throttleBody(256, 1, TimeUnit.SECONDS)
+                if (slowBody) response.throttleBody(160 * 1024, 1, TimeUnit.SECONDS)
                 return response.build()
             }
         }
@@ -139,13 +140,18 @@ class AppUpdateDownloaderTest {
     @Test
     fun `cancelling interrupts a stalled download right away`() = runBlocking {
         slowBody = true
-        val started = System.nanoTime()
-        val job = launch(Dispatchers.IO) { downloader().obtain(candidate(), null, true) {} }
-        delay(300)
+        // 2 MiB 以 160 KiB/s 下发要十几秒，第一份进度在 128 KiB 时就会到
+        files["large.apk"] = ByteArray(2 shl 20)
+        val large = candidate().copy(apk = download("large.apk"))
+        val reading = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.IO) { downloader().obtain(large, null, true) { reading.complete(Unit) } }
+        // 收到第一份进度才说明响应体已经在读，此时取消才能证明能打断阻塞中的读取
+        withTimeout(10_000) { reading.await() }
+        val cancelled = System.nanoTime()
         job.cancelAndJoin()
 
         // 慢速响应要几十秒才能读完，取消应在读取中途立即生效
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 5_000)
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cancelled) < 2_000)
         assertTrue(directory.list().isNullOrEmpty())
     }
 

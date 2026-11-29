@@ -112,6 +112,10 @@ class ApkDeltaPatcherTest {
                 base.readBytes(), byteArrayOf(1), 1, listOf(Triple(0L, 1L, 0L)), ByteArray(0), byteArrayOf(1),
                 deflate = listOf(listOf(0L, 1L, 1L, 6L), listOf(0L, 1L, 1L, 6L))
             ).readBytes(),
+            "overflow" to writePatch(
+                base.readBytes(), byteArrayOf(1), 1, listOf(Triple(0L, 1L, 0L)), ByteArray(0), byteArrayOf(1),
+                deflate = listOf(listOf(Long.MAX_VALUE - 1, 2L, 1L, 6L))
+            ).readBytes(),
             "size" to writePatch(
                 base.readBytes(), byteArrayOf(1), 1, listOf(Triple(0L, 1L, 0L)), ByteArray(0), byteArrayOf(1),
                 blobSizeOverride = Long.MAX_VALUE

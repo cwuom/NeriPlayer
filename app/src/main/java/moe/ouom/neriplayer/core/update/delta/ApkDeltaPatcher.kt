@@ -36,7 +36,9 @@ internal class ApkDeltaPatcher(private val bufferSize: Int = 64 * 1024) {
             }
             onProgress(BASE_VERIFIED)
             oldBlob = File.createTempFile("delta-base", ".blob", workDir)
-            expandBase(base, plan.oldInflate, oldBlob)
+            expandBase(base, plan.oldInflate, oldBlob) { fraction ->
+                onProgress(BASE_VERIFIED + (BASE_EXPANDED - BASE_VERIFIED) * fraction)
+            }
             onProgress(BASE_EXPANDED)
             val digest = MessageDigest.getInstance("SHA-256")
             RecompressingOutputStream(
@@ -60,11 +62,13 @@ internal class ApkDeltaPatcher(private val bufferSize: Int = 64 * 1024) {
         }
     }
 
-    private fun expandBase(base: File, ranges: List<InflateRange>, destination: File) {
+    /** 每展开一个条目报告一次进度，调用方借此在展开阶段也能及时响应取消 */
+    private fun expandBase(base: File, ranges: List<InflateRange>, destination: File, onProgress: (Float) -> Unit) {
         FileInputStream(base).buffered(bufferSize).use { input ->
             BufferedOutputStream(destination.outputStream(), bufferSize).use { sink ->
                 var position = 0L
-                ranges.forEach { range ->
+                ranges.forEachIndexed { index, range ->
+                    onProgress(index.toFloat() / ranges.size)
                     copyExactly(input, range.offset - position, sink)
                     inflateExactly(input, range, sink)
                     position = range.offset + range.compressedSize
@@ -182,7 +186,17 @@ internal class ApkDeltaPatcher(private val bufferSize: Int = 64 * 1024) {
     private fun openStream(patch: File, offset: Long, length: Long): InputStream {
         val raw = FileInputStream(patch)
         raw.channel.position(offset)
-        return InflaterInputStream(BoundedInputStream(raw, length), Inflater(true), bufferSize)
+        val inflater = Inflater(true)
+        // 自带的 Inflater 不会被 InflaterInputStream.close() 释放，关闭时手动 end 掉原生 zlib 状态
+        return object : InflaterInputStream(BoundedInputStream(raw, length), inflater, bufferSize) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    inflater.end()
+                }
+            }
+        }
     }
 
     private fun copyExactly(

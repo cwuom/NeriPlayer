@@ -5,7 +5,7 @@
     <string name="app_update_status_idle_desc">Updates come from GitHub Releases and are verified with SHA-256 before installing</string>
     <string name="app_update_status_checking">Checking for updates…</string>
     <string name="app_update_status_up_to_date">You are up to date</string>
-    <string name="app_update_status_newer_than_channel">This build is newer than the latest one on this channel</string>
+    <string name="app_update_status_newer_than_channel">This build is newer than the latest one on this channel, so nothing is downgraded</string>
     <string name="app_update_status_available">New version available</string>
     <string name="app_update_status_available_ci">New CI build available</string>
     <string name="app_update_status_external_desc">It is not synced to in-app updates yet. Sign in to GitHub to download the neri-apk artifact</string>
