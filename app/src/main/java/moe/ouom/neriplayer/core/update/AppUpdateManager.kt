@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -133,9 +134,11 @@ internal class AppUpdateManager(
             mutableState.value = AppUpdateState.Downloading(candidate, initialProgress(candidate, settings, installed))
             var apk: File? = null
             try {
+                val job = coroutineContext.job
                 apk = fileLock.withLock {
                     packages.obtain(candidate, installed.file, settings.deltaEnabled) { progress ->
-                        mutableState.value = AppUpdateState.Downloading(candidate, progress)
+                        // 取消后迟到的进度不能把状态改回“下载中”
+                        if (job.isActive) mutableState.value = AppUpdateState.Downloading(candidate, progress)
                     }
                 }
                 beginInstall(candidate, apk)

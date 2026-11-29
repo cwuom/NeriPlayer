@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.core.update.download
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -14,7 +17,8 @@ import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
-import moe.ouom.neriplayer.network.http.awaitResponse
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -128,15 +132,55 @@ internal class AppUpdateDownloader(
         val partial = File(destination.path + PARTIAL_SUFFIX)
         val request = Request.Builder().url(download.url).header("User-Agent", userAgent).build()
         try {
-            // awaitResponse 在协程取消时立即 cancel 请求，阻塞中的读取会马上中断
-            client.newCall(request).awaitResponse { response -> writeVerified(response, download, partial, onBytes) }
+            executeUntilWriterStops(client.newCall(request)) { response, cancelled ->
+                writeVerified(response, download, partial, cancelled) { done -> if (!cancelled()) onBytes(done) }
+            }
             if (!partial.renameTo(destination)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move ${download.name}")
         } finally {
             partial.delete()
         }
     }
 
-    private fun writeVerified(response: Response, download: AppUpdateDownload, partial: File, onBytes: (Long) -> Unit) {
+    /**
+     * 取消时立即断开连接，但要等 OkHttp 回调里的写入真正退出后才返回：
+     * 否则调用方删掉临时文件、释放文件锁之后，写入线程还可能继续写文件或上报进度
+     */
+    private suspend fun executeUntilWriterStops(call: Call, write: (Response, () -> Boolean) -> Unit) {
+        val cancelled = AtomicBoolean(false)
+        val finished = CompletableDeferred<Throwable?>()
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                finished.complete(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val error = try {
+                    response.use { write(it, cancelled::get) }
+                    null
+                } catch (error: Exception) {
+                    error
+                }
+                finished.complete(error)
+            }
+        })
+        val error = try {
+            finished.await()
+        } catch (cancellation: CancellationException) {
+            cancelled.set(true)
+            call.cancel()
+            withContext(NonCancellable) { finished.await() }
+            throw cancellation
+        }
+        if (error != null) throw error
+    }
+
+    private fun writeVerified(
+        response: Response,
+        download: AppUpdateDownload,
+        partial: File,
+        cancelled: () -> Boolean,
+        onBytes: (Long) -> Unit
+    ) {
         // 资源已被新构建替换时提示重新检查，而不是反复下载失效的链接
         if (response.code == 404) throw AppUpdateException(AppUpdateError.NoRelease, "${download.name} is no longer published")
         if (!response.isSuccessful) throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code}")
@@ -149,6 +193,7 @@ internal class AppUpdateDownloader(
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    if (cancelled()) throw IOException("Download cancelled")
                     done += count
                     if (done > download.size) throw AppUpdateException(AppUpdateError.Verification, "Download is larger than expected")
                     digest.update(buffer, 0, count)

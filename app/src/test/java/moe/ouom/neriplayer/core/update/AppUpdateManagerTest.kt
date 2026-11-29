@@ -142,6 +142,20 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `progress arriving after cancel does not revive the download`() = runTest {
+        val manager = availableManager()
+        packages.gate = CompletableDeferred()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+
+        manager.cancelDownload()
+        testScheduler.advanceUntilIdle()
+        checkNotNull(packages.lastProgress)(AppUpdateProgress(AppUpdateProgress.Stage.Download, 90, 100, false))
+
+        assertTrue(manager.state.value is AppUpdateState.Available)
+    }
+
+    @Test
     fun `failed download keeps the candidate and retry downloads again`() = runTest {
         val manager = availableManager()
         packages.failure = AppUpdateException(AppUpdateError.Verification)
@@ -354,6 +368,7 @@ class AppUpdateManagerTest {
         var calls = 0
         var failure: Exception? = null
         var gate: CompletableDeferred<Unit>? = null
+        var lastProgress: ((AppUpdateProgress) -> Unit)? = null
         val preferDelta = mutableListOf<Boolean>()
 
         override suspend fun obtain(
@@ -364,6 +379,7 @@ class AppUpdateManagerTest {
         ): File {
             calls++
             this.preferDelta += preferDelta
+            lastProgress = onProgress
             onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, 50, 100, false))
             gate?.await()
             failure?.let { throw it }
