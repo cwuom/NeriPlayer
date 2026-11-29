@@ -24,6 +24,15 @@
 - [ ] 没有提交密钥、Token 或其他敏感信息 / No secrets, tokens, or other sensitive information are committed
 - [ ] UI 变更已附截图或录屏（如适用）/ UI changes include screenshots or recordings (if applicable)
 
+## AI 协助 / AI assistance
+
+- [ ] 未使用 AI Agent 协助开发 / No AI agent was used for this change
+- [ ] 使用了 AI Agent 协助开发 / An AI agent assisted with this change
+
+使用的 AI 模型 / AI model(s) used:
+
+<!-- 使用了 AI Agent 时填写模型名称和版本，多个模型用逗号分隔 / If an AI agent was used, list the model name and version; separate multiple models with commas -->
+
 ## 其他信息 / Additional information
 
 <!-- 补充与审查相关的其他信息或截图 / Add any extra details or screenshots related to the review -->
