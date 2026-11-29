@@ -185,12 +185,13 @@ internal fun PhoneSettingsPageTransitionHost(
         label = "settings_page_switch",
         previewEasing = if (iosPush) IOS_PUSH_GESTURE_EASING else LinearEasing
     )
+    val zOrder = remember { SettingsPageZOrder() }
     pageTransition.AnimatedContent(
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
             val forward = isForwardSettingsPageTransition(initialState, targetState)
             val transform = if (iosPush) {
-                iosPushContentTransform(forward)
+                iosPushContentTransform(forward, zOrder.targetZIndex(initialState, targetState, forward))
             } else {
                 isolatedAdvancedGlassHorizontalTransition(forward)
             }
@@ -231,6 +232,21 @@ internal fun PhoneSettingsPageTransitionHost(
                 }
             }
         }
+    }
+}
+
+/**
+ * AnimatedContent 只在页面进场时读一次 zIndex。从子页返回时父页会以返回方向重新进场，
+ * 若按方向固定取 ±1，它再返回上一级时会和上一级同层，上一级被画到它上面。
+ * 这里和 Navigation Compose 一样相对离开的页面加减一层
+ */
+internal class SettingsPageZOrder {
+    private val zIndices = HashMap<SettingsPage?, Float>()
+
+    fun targetZIndex(initial: SettingsPage?, target: SettingsPage?, forward: Boolean): Float {
+        val initialZIndex = zIndices.getOrPut(initial) { 0f }
+        if (target == initial) return initialZIndex
+        return (if (forward) initialZIndex + 1f else initialZIndex - 1f).also { zIndices[target] = it }
     }
 }
 
