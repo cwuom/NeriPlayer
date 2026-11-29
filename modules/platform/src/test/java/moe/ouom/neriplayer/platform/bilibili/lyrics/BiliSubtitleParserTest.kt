@@ -153,12 +153,16 @@ class BiliSubtitleParserTest {
                 BiliSubtitleCue(3_000L, 4_000L, "♫♪ 啦啦♪啦 🎵"),
                 BiliSubtitleCue(4_000L, 5_000L, "♪ 第一行 ♪\n♪ 第二行 ♪"),
                 BiliSubtitleCue(5_000L, 6_000L, "🎵\uFE0F"),
-                BiliSubtitleCue(6_000L, 7_000L, "🎵\uFE0F 副歌 🎵\uFE0F")
+                BiliSubtitleCue(6_000L, 7_000L, "🎵\uFE0F 副歌 🎵\uFE0F"),
+                BiliSubtitleCue(7_000L, 8_000L, "♪ 我爱你❤\uFE0F ♪")
             )
         )
 
-        assertEquals(listOf("苍山的月亮又圆了", "啦啦♪啦", "第一行\n第二行", "副歌"), entries.map { it.text })
-        assertEquals(listOf(1_000L, 3_000L, 4_000L, 6_000L), entries.map { it.startTimeMs })
+        assertEquals(
+            listOf("苍山的月亮又圆了", "啦啦♪啦", "第一行\n第二行", "副歌", "我爱你❤\uFE0F"),
+            entries.map { it.text }
+        )
+        assertEquals(listOf(1_000L, 3_000L, 4_000L, 6_000L, 7_000L), entries.map { it.startTimeMs })
     }
 
     @Test

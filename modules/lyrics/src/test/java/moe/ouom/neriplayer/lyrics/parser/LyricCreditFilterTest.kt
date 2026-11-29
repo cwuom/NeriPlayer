@@ -240,6 +240,7 @@ class LyricCreditFilterTest {
             "星曜计划 原创企划",
             "听国潮，上酷狗",
             "【黑胶复刻】",
+            "已获得独家授权",
             "酷狗黑胶复刻版",
             "此歌曲为没有填词的纯音乐，请您欣赏",
             "纯音乐，请欣赏",
@@ -255,6 +256,7 @@ class LyricCreditFilterTest {
             "酷狗在叫",
             "纯音乐里的你",
             "我们已获得自由；不需要谁的授权",
+            "我们已获得自由却不需要谁的授权",
             "黑胶复刻着我们的回忆"
         ).forEach { assertFalse(it, isLyricCreditOrNoticeLine(it)) }
     }
@@ -276,6 +278,7 @@ class LyricCreditFilterTest {
         val lyrics = listOf(
             entry("Hello - it's me", 1_000L),
             entry("酷狗音乐 就是歌多", 2_000L),
+            entry("酷狗星曜计划", 2_500L),
             entry("I was wondering", 3_000L)
         )
 
