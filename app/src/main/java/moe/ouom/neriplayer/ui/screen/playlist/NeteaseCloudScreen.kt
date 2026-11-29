@@ -180,6 +180,7 @@ fun NeteaseCloudScreen(
     }
 
     val currentSong by PlayerManager.currentSongFlow.collectAsState()
+    val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsState()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsState()
     val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsState()
     val repeatMode by PlayerManager.repeatModeFlow.collectAsState()
@@ -520,6 +521,7 @@ fun NeteaseCloudScreen(
                             contentType = { _, _ -> "netease_cloud_song" }
                         ) { index, song ->
                             SongRow(
+                                downloadPresenceVersion = downloadPresenceVersion,
                                 index = index + 1,
                                 song = song,
                                 isCurrentSong = currentSong?.sameIdentityAs(song) == true,

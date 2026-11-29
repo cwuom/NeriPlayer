@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /** Material: 左封面右文字, 标题大而粗, 元信息拆成一排可换行的胶囊 */
@@ -145,8 +148,7 @@ private fun PlaylistHeroCover(
     Box(
         modifier = Modifier
             .size(size)
-            .shadow(elevation, shape)
-            .clip(shape)
+            .shadow(elevation, shape, clip = true)
             .background(placeholderColor),
         contentAlignment = Alignment.Center
     ) {
@@ -166,6 +168,9 @@ private fun PlaylistHeroCover(
 }
 
 internal const val PlaylistHeroCoverTag = "playlist-hero-cover"
+
+internal fun playlistHeroCoverRequest(context: Context, model: String, offlineMode: Boolean): ImageRequest =
+    offlineCachedImageRequest(context = context, data = model, sizePx = 480, offlineMode = offlineMode)
 
 /** 头部元信息的一枚胶囊; 带 [contentDescription] 时读屏只读它, 用于只显示数字的项 */
 @Immutable

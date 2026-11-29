@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.floor
 
 private const val LIQUID_GLASS_REFRACTION = 0.42f
 private val LIQUID_GLASS_EDGE_BAND = 14.dp
@@ -271,7 +272,8 @@ internal fun AdvancedGlassHost(
                 radiusPx = blurRadiusPx,
                 renderRegions = renderRegionState.content,
                 renderEffectSession = contentRenderEffectSession,
-                lens = lensSpec
+                lens = lensSpec,
+                cropAboveRegions = true
             )
         }
     }
@@ -339,8 +341,8 @@ internal fun AdvancedGlassHost(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            backgroundBackdrop.renderEffect = null
-            contentBackdrop.renderEffect = null
+            backgroundBackdrop.filter = null
+            contentBackdrop.filter = null
             backgroundBackdrop.localBlurPlan = null
             contentBackdrop.localBlurPlan = null
             backgroundBackdrop.invalidateLocalBlurRenderer()
@@ -373,7 +375,7 @@ internal fun AdvancedGlassHost(
 @Composable
 private fun ApplyBackdropEffect(
     backdrop: AdvancedGlassBackdrop,
-    effectResult: Result<androidx.compose.ui.graphics.RenderEffect?>,
+    effectResult: Result<AdvancedGlassBackdropFilter?>,
     retainCurrentEffect: Boolean,
     allowOneFrameHandoff: Boolean
 ) {
@@ -387,7 +389,7 @@ private fun ApplyBackdropEffect(
     if (retainCurrentEffect && backdrop.renderEffect != null) {
         return
     }
-    if (nextEffect === backdrop.renderEffect) {
+    if (nextEffect === backdrop.filter) {
         return
     }
     val shouldHoldPrevious = allowOneFrameHandoff &&
@@ -396,11 +398,11 @@ private fun ApplyBackdropEffect(
     if (shouldHoldPrevious) {
         LaunchedEffect(backdrop, effectResult) {
             withFrameNanos { }
-            backdrop.renderEffect = null
+            backdrop.filter = null
         }
     } else {
         SideEffect {
-            backdrop.renderEffect = nextEffect
+            backdrop.filter = nextEffect
         }
     }
 }
@@ -413,7 +415,7 @@ private fun ApplyLocalBlurPlan(
     allowOneFrameHandoff: Boolean
 ) {
     if (backdrop.renderEffect != null) {
-        SideEffect { backdrop.renderEffect = null }
+        SideEffect { backdrop.filter = null }
     }
     val currentPlan = backdrop.localBlurPlan
     if (
@@ -481,18 +483,34 @@ private fun buildBackdropEffect(
     radiusPx: Float,
     renderRegions: List<AdvancedGlassRenderRegion>,
     renderEffectSession: AdvancedGlassRenderEffectSession,
-    lens: AdvancedGlassLensSpec
-): Result<androidx.compose.ui.graphics.RenderEffect?> {
+    lens: AdvancedGlassLensSpec,
+    cropAboveRegions: Boolean = false
+): Result<AdvancedGlassBackdropFilter?> {
     if (!controller.isBaseBlurEnabled ||
         renderRegions.isEmpty()
     ) {
         return Result.success(null)
     }
     return runCatching {
+        val activeLens = if (controller.isLiquidGlassEnabled) lens else AdvancedGlassLensSpec.None
+        val topPx = if (cropAboveRegions) glassContentFilterTop(renderRegions, radiusPx, activeLens) else 0
+        val localRegions = if (topPx == 0) renderRegions else renderRegions.map {
+            it.copy(top = it.top - topPx, bottom = it.bottom - topPx)
+        }
         renderEffectSession.update(
             radiusPx = radiusPx,
-            regions = renderRegions,
-            lens = if (controller.isLiquidGlassEnabled) lens else AdvancedGlassLensSpec.None
-        )
+            regions = localRegions,
+            lens = activeLens
+        )?.let { AdvancedGlassBackdropFilter(it, topPx) }
     }
+}
+
+internal fun glassContentFilterTop(
+    regions: List<AdvancedGlassRenderRegion>,
+    radiusPx: Float,
+    lens: AdvancedGlassLensSpec
+): Int {
+    // 保留高斯模糊采样边界、透镜折射位移和圆角的抗锯齿像素。
+    val samplingMargin = 3f * radiusPx + lens.refraction * lens.edgeBandPx + 1f
+    return floor(regions.minOf { it.top } - samplingMargin).toInt().coerceAtLeast(0)
 }

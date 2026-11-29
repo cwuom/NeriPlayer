@@ -23,7 +23,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/10
  */
 
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
 import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
@@ -39,7 +38,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +51,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -97,7 +94,6 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
 import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,7 +102,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -114,12 +109,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -133,7 +126,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,7 +156,7 @@ import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
-import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -172,7 +164,6 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.format.formatPlayCount
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 import kotlin.random.Random
@@ -361,13 +352,13 @@ fun DetailScreen(
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
 
     val currentSong by PlayerManager.currentSongFlow.collectAsState()
+    val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsState()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsState()
     val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsState()
     val repeatMode by PlayerManager.repeatModeFlow.collectAsState()
     val listState = rememberSaveable(playlistId, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
@@ -473,39 +464,18 @@ fun DetailScreen(
     )
     // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
     val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress by remember(
-        listState,
-        density,
-        playlistHeroHeight,
-        twoPane
-    ) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 1f
-            resolvePlaylistChromeCollapseProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                expandedHeroHeightPx = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.index == 0 }?.size ?: with(density) {
-                    playlistHeroHeight.roundToPx()
-                }
-            )
-        }
-    }
+    val playlistChromeCollapseProgress = rememberPlaylistChromeCollapseProgress(
+        listState = listState,
+        heroHeight = playlistHeroHeight,
+        twoPane = twoPane
+    )
     val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
         playlistChromeCollapseProgress
     )
-    val dockedSearchRevealProgress by remember(listState, density, twoPane) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 0f
-            resolvePlaylistDockedSearchRevealProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                revealDistancePx = with(density) {
-                    PlaylistModernDockedSearchSlotHeight.roundToPx()
-                }
-            )
-        }
-    }
+    val dockedSearchRevealProgress = rememberPlaylistDockedSearchRevealProgress(
+        listState = listState,
+        enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
+    )
     val searchDockedVisualProgress = resolvePlaylistEasedProgress(
         dockedSearchRevealProgress
     )
@@ -764,7 +734,8 @@ fun DetailScreen(
                     val displayedTracks = rememberPlaylistSearchResults(
                         query = searchQuery,
                         items = ui.tracks,
-                        tokens = { song -> song.playlistSearchValues(searchContext) }
+                        tokens = { song -> song.playlistSearchValues(searchContext) },
+                        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
                     )
                     val trackCount = ui.header?.trackCount ?: ui.tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)
@@ -812,7 +783,7 @@ fun DetailScreen(
                         PlayerManager.setShuffle(shuffle)
                         onSongClick(ui.tracks, startIndex)
                     }
-                    val currentIndex = displayedTracks.indexOfFirst { it.sameIdentityAs(currentSong) }
+                    val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
 
                     Box(
                         modifier = Modifier
@@ -971,6 +942,7 @@ fun DetailScreen(
                                         ) {
                                             val isFavoriteSong = favoriteSongLookup.contains(item)
                                             SongRow(
+                                                downloadPresenceVersion = downloadPresenceVersion,
                                                 index = index + 1,
                                                 song = item,
                                                 isCurrentSong = currentSong?.sameIdentityAs(item) == true,
@@ -1170,6 +1142,7 @@ private fun RetryChip(onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SongRow(
+    downloadPresenceVersion: Int,
     index: Int,
     song: SongItem,
     isCurrentSong: Boolean,
@@ -1208,7 +1181,9 @@ internal fun SongRow(
             selected = selected,
             onToggleSelect = onToggleSelect
         )
-        SongRowCover(song = song, showCover = showCover, offlineMode = offlineMode)
+        if (showCover) {
+            PlaylistSongRowThumbnail(rememberOnlineSongRowCoverUrl(song, downloadPresenceVersion), song.displayName(), offlineMode)
+        }
 
         Column(Modifier.weight(1f)) {
             Text(
@@ -1285,35 +1260,6 @@ private fun SongRowLeading(
                 textAlign = TextAlign.Center
             )
         }
-    }
-}
-
-@Composable
-private fun SongRowCover(song: SongItem, showCover: Boolean, offlineMode: Boolean) {
-    val itemContext = LocalContext.current
-    val displayCoverUrl = rememberSongDisplayCoverUrl(song)
-    if (showCover && !displayCoverUrl.isNullOrBlank()) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(neriRoundedShape(10.dp))
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = neriRoundedShape(10.dp)
-                )
-        ) {
-            AsyncImage(
-                model = offlineCachedImageRequest(
-                    context = itemContext,
-                    data = displayCoverUrl,
-                    offlineMode = offlineMode
-                ),
-                contentDescription = song.displayName(),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        Spacer(Modifier.width(12.dp))
     }
 }
 

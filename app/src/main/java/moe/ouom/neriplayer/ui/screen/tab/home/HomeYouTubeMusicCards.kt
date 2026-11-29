@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.home
 
+import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -83,7 +84,7 @@ internal fun InternationalHomeArtworkCard(
         }
     )
     val cover = if (entry is InternationalHomeEntry.Track) {
-        rememberHomeOnlineSongCoverUrl(entry.song, downloadPresenceVersion)
+        rememberOnlineSongRowCoverUrl(entry.song, downloadPresenceVersion)
     } else entry.item.coverUrl
     var menuMounted by remember(entry.item) { mutableStateOf(false) }
     var showMenu by remember(entry.item) { mutableStateOf(false) }

@@ -68,6 +68,7 @@ class NeteaseCollectionSongRowTest {
         composeRule.setContent {
             MaterialTheme {
                 SongRow(
+                    downloadPresenceVersion = 0,
                     index = 4,
                     song = song(id = 21L, coverUrl = "https://example.invalid/netease.jpg"),
                     isCurrentSong = false,
@@ -119,6 +120,7 @@ class NeteaseCollectionSongRowTest {
         composeRule.setContent {
             MaterialTheme {
                 SongRow(
+                    downloadPresenceVersion = 0,
                     index = 4,
                     song = song(id = 22L, coverUrl = "https://example.invalid/hidden.jpg"),
                     isCurrentSong = true,
@@ -156,6 +158,7 @@ class NeteaseCollectionSongRowTest {
         composeRule.setContent {
             MaterialTheme {
                 SongRow(
+                    downloadPresenceVersion = 0,
                     index = 1,
                     song = current,
                     isCurrentSong = false,

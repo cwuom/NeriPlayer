@@ -32,7 +32,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -77,8 +76,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.playlistModernCollapsedTopBarConte
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernDockedSearchGlassColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernSearchVisibilityProgress
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistModernHeroBackgroundColor
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistChromeCollapseProgress
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDockedSearchRevealProgress
+import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistChromeCollapseProgress
+import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistDockedSearchRevealProgress
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDockedSearchSlotProgress
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistHeaderSearchAlpha
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistSelectionTopBarColor
@@ -176,23 +175,10 @@ internal fun PlaylistModernDetailFrame(
             )
             val searchSlotProgress = searchVisibilityProgress.coerceIn(0f, 1f)
             val searchVisibilityEased = FastOutSlowInEasing.transform(searchSlotProgress)
-            val searchDockedRevealProgress by remember(
-                listState,
-                density,
-                twoPane
-            ) {
-                derivedStateOf {
-                    if (twoPane) return@derivedStateOf 0f
-                    resolvePlaylistDockedSearchRevealProgress(
-                        firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                        firstVisibleItemScrollOffsetPx =
-                            listState.firstVisibleItemScrollOffset,
-                        revealDistancePx = with(density) {
-                            PlaylistModernDockedSearchSlotHeight.roundToPx()
-                        }
-                    )
-                }
-            }
+            val searchDockedRevealProgress = rememberPlaylistDockedSearchRevealProgress(
+                listState = listState,
+                enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
+            )
             val searchDockedVisualProgress = FastOutSlowInEasing.transform(
                 searchDockedRevealProgress
             )
@@ -215,25 +201,11 @@ internal fun PlaylistModernDetailFrame(
                 end = PlaylistModernHeroSearchHeight,
                 fraction = searchVisibilityEased
             )
-            val playlistChromeCollapseProgress by remember(
-                listState,
-                density,
-                playlistHeroHeight,
-                twoPane
-            ) {
-                derivedStateOf {
-                    if (twoPane) return@derivedStateOf 1f
-                    resolvePlaylistChromeCollapseProgress(
-                        firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                        firstVisibleItemScrollOffsetPx =
-                            listState.firstVisibleItemScrollOffset,
-                        expandedHeroHeightPx = listState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { it.index == 0 }?.size ?: with(density) {
-                            playlistHeroHeight.roundToPx()
-                        }
-                    )
-                }
-            }
+            val playlistChromeCollapseProgress = rememberPlaylistChromeCollapseProgress(
+                listState = listState,
+                heroHeight = playlistHeroHeight,
+                twoPane = twoPane
+            )
             val playlistChromeVisualProgress =
                 FastOutSlowInEasing.transform(playlistChromeCollapseProgress)
             val headerSearchAlpha = resolvePlaylistHeaderSearchAlpha(

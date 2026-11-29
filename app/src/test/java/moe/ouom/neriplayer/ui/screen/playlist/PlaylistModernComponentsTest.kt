@@ -3,10 +3,14 @@ package moe.ouom.neriplayer.ui.screen.playlist
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
@@ -39,11 +45,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.outlined.Repeat
 import moe.ouom.neriplayer.data.model.artwork.CoverArtColorSample
+import moe.ouom.neriplayer.data.model.SongItem
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrops
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRegionRegistry
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
+import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdrops
+import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
+import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassDepth
+import moe.ouom.neriplayer.ui.theme.CleanDesignTokens
+import moe.ouom.neriplayer.ui.theme.LocalNeriDesign
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -60,6 +78,85 @@ class PlaylistModernComponentsTest {
     val composeRule = createComposeRule()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test
+    fun `clean playlist samples only the visible wallpaper behind the action sheet`() {
+        val registry = AdvancedGlassRegionRegistry()
+        val backdrop = AdvancedGlassBackdrop().apply { positionInWindow = Offset.Zero }
+        val backdrops = AdvancedGlassBackdrops(backdrop, AdvancedGlassBackdrop(), registry)
+        var hasWallpaper by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalNeriDesign provides CleanDesignTokens,
+                LocalAdvancedGlassController provides AdvancedGlassController(35, true, true, true),
+                LocalAdvancedGlassBackdrops provides backdrops
+            ) {
+                MaterialTheme(colorScheme = lightColorScheme()) {
+                    Column {
+                        PlaylistModernHeroSearchField("", {}, "Search")
+                        PlaylistModernActionSheet(null, offlineMode = true, hasCustomBackground = hasWallpaper) {
+                            Text("depth=${LocalAdvancedGlassDepth.current}")
+                        }
+                    }
+                }
+            }
+        }
+        fun assertSheet(expectedRegions: Int) {
+            composeRule.onNodeWithText("depth=1").assertExists()
+            composeRule.runOnIdle {
+                assertEquals(List(expectedRegions) { AdvancedGlassRole.PlaylistSheet }, registry.regions.map { it.role })
+            }
+        }
+        assertSheet(0)
+        composeRule.runOnIdle { hasWallpaper = true }
+        assertSheet(1)
+        composeRule.runOnIdle { hasWallpaper = false }
+        assertSheet(0)
+    }
+
+    @Test
+    fun `scrolling a long playlist reuses the playing position until the song or results change`() {
+        val tracks = List(1_000) {
+            SongItem(it.toLong(), "Song $it", "Artist", "Album", 0L, 1000L, null)
+        }
+        var reads = 0
+        val counted = object : AbstractList<SongItem>() {
+            override val size = tracks.size
+            override fun get(index: Int): SongItem {
+                reads++
+                return tracks[index]
+            }
+        }
+        var playing by mutableStateOf<SongItem?>(null)
+        var filtered by mutableStateOf(false)
+        composeRule.setContent {
+            val scroll = rememberLazyListState()
+            val songs = if (filtered) listOf(tracks.last()) else counted
+            val index = rememberPlayingSongIndex(songs, playing)
+            Column {
+                Text("playing=$index top=${scroll.firstVisibleItemIndex}")
+                LazyColumn(state = scroll, modifier = Modifier.height(100.dp).testTag("songs")) {
+                    items(songs.size) { Text("Row $it") }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("playing=-1 top=0").assertExists()
+        composeRule.runOnIdle {
+            assertEquals(0, reads)
+            playing = tracks.last()
+        }
+        composeRule.onNodeWithText("playing=999 top=0").assertExists()
+        val readsBeforeScroll = composeRule.runOnIdle { reads }
+        assertEquals(tracks.size, readsBeforeScroll)
+        composeRule.onNodeWithTag("songs").performScrollToIndex(300)
+        composeRule.onNodeWithText("playing=999 top=300").assertExists()
+        composeRule.runOnIdle {
+            assertEquals(readsBeforeScroll, reads)
+            filtered = true
+        }
+        composeRule.onNodeWithText("playing=0 top=0").assertExists()
+    }
 
     @Test
     fun `playback actions route playback mode changes and disable empty playlists`() {
@@ -332,11 +429,15 @@ class PlaylistModernComponentsTest {
     fun `search results return all items until the index filters the query`() {
         var query by mutableStateOf("")
         var buildIndex by mutableStateOf(false)
+        val indexedTokens = AtomicInteger()
         composeRule.setContent {
             val results = rememberPlaylistSearchResults(
                 query = query,
                 items = SEARCH_ITEMS,
-                tokens = { listOf(it) },
+                tokens = {
+                    indexedTokens.incrementAndGet()
+                    listOf(it)
+                },
                 buildIndex = buildIndex
             )
             Text(results.joinToString(","), modifier = Modifier.testTag("results"))
@@ -344,6 +445,7 @@ class PlaylistModernComponentsTest {
 
         query = "beta"
         composeRule.onNodeWithTag("results").assert(hasText("Alpha,Beta"))
+        assertEquals(0, indexedTokens.get())
         buildIndex = true
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasTestTag("results") and hasText("Beta")).fetchSemanticsNodes().isNotEmpty()

@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.tab.home
 
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.util.directSongRowArtwork
+import org.junit.Assert.assertNull
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -98,29 +101,12 @@ class HomeCleanComponentsTest {
 
     @Test
     fun remoteCoverFastPathSkipsDownloadedAndLocalCovers() {
-        assertTrue(
-            shouldUseHomeOnlineRemoteCoverFastPath(
-                directCover = "https://example.com/cover.jpg",
-                hasDownloadedCopy = false
-            )
-        )
-        assertFalse(
-            shouldUseHomeOnlineRemoteCoverFastPath(
-                directCover = "https://example.com/cover.jpg",
-                hasDownloadedCopy = true
-            )
-        )
-        assertFalse(
-            shouldUseHomeOnlineRemoteCoverFastPath(
-                directCover = "content://media/external/audio/albumart/1",
-                hasDownloadedCopy = false
-            )
-        )
-        assertFalse(
-            shouldUseHomeOnlineRemoteCoverFastPath(
-                directCover = null,
-                hasDownloadedCopy = false
-            )
-        )
+        val url = "https://example.com/cover.jpg"
+        val song = SongItem(1L, "Track", "Artist", "Netease", 0L, 1000L, url)
+        assertEquals(url, directSongRowArtwork(song, downloaded = false))
+        assertNull(directSongRowArtwork(song, downloaded = true))
+        assertNull(directSongRowArtwork(song.copy(coverUrl = "file:///music/cover.jpg"), downloaded = false))
+        assertNull(directSongRowArtwork(song.copy(coverUrl = null), downloaded = false))
+        assertNull(directSongRowArtwork(song.copy(mediaUri = "content://media/external/audio/media/1"), downloaded = false))
     }
 }

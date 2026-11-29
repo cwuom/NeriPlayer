@@ -7,7 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Size
@@ -48,7 +48,7 @@ internal data class AdvancedGlassOverscrollBackdrop(
 )
 
 internal val LocalAdvancedGlassOverscrollBackdrop =
-    staticCompositionLocalOf<AdvancedGlassOverscrollBackdrop?> { null }
+    compositionLocalOf<AdvancedGlassOverscrollBackdrop?> { null }
 
 internal object AdvancedGlassOverscrollFactory : OverscrollFactory {
     override fun createOverscrollEffect(): OverscrollEffect = AdvancedGlassOverscrollEffect()

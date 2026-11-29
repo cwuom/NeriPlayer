@@ -89,6 +89,7 @@ internal fun AdvancedGlassSurface(
     tintColor: Color = Color.Unspecified,
     enabled: Boolean = true,
     suppressInactiveNavigationSurface: Boolean = false,
+    sampleBackdrop: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val controller = LocalAdvancedGlassController.current
@@ -142,7 +143,7 @@ internal fun AdvancedGlassSurface(
     )
     val registersBackdrop = canRenderGlass && shouldRegisterAdvancedGlassRegion(
         sceneActive = sceneActive,
-        backdropRegistrationEnabled = backdropRegistrationEnabled,
+        backdropRegistrationEnabled = backdropRegistrationEnabled && sampleBackdrop,
         belongsToActiveNavigationScreen = belongsToActiveNavigationScreen,
         belongsToPrewarmedNavigationScreen = belongsToPrewarmedNavigationScreen
     )

@@ -94,7 +94,8 @@ internal fun PlaylistModernSongRow(
                     offlineMode = offlineMode,
                     resolveLocalFallback = resolveArtworkFallback,
                     downloadPresenceVersion = downloadPresenceVersion,
-                    allowEmbeddedCoverFallback = resolveArtworkFallback
+                    allowEmbeddedCoverFallback = resolveArtworkFallback,
+                    downloaded = downloaded
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

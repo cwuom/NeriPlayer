@@ -146,7 +146,6 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMedia
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.ui.util.shouldAllowCollapsingTopAppBar
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -163,7 +162,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
-import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -173,7 +172,6 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
 import moe.ouom.neriplayer.platform.youtube.api.parser.YouTubeMusicParser
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
-import moe.ouom.neriplayer.util.media.isRemoteImageSource
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import kotlin.math.ceil
 import kotlin.math.min
@@ -799,31 +797,6 @@ internal fun SectionErrorState(detail: String) {
     }
 }
 
-internal fun shouldUseHomeOnlineRemoteCoverFastPath(
-    directCover: String?,
-    hasDownloadedCopy: Boolean
-): Boolean = !hasDownloadedCopy &&
-    !directCover.isNullOrBlank() &&
-    isRemoteImageSource(directCover)
-
-@Composable
-internal fun rememberHomeOnlineSongCoverUrl(
-    song: SongItem,
-    downloadPresenceVersion: Int
-): String? {
-    val directCover = remember(song.customCoverUrl, song.coverUrl, song.originalCoverUrl) {
-        song.displayCoverUrl()?.trim()?.takeIf(String::isNotBlank)
-    }
-    val hasDownloadedCopy = remember(song, downloadPresenceVersion) {
-        GlobalDownloadManager.hasDownloadedSongCached(song)
-    }
-    return if (shouldUseHomeOnlineRemoteCoverFastPath(directCover, hasDownloadedCopy)) {
-        directCover
-    } else {
-        rememberSongDisplayCoverUrl(song)
-    }
-}
-
 @Composable
 private fun SongRowMini(
     index: Int,
@@ -836,7 +809,7 @@ private fun SongRowMini(
     offlineMode: Boolean
 ) {
     val context = LocalContext.current
-    val coverUrl = rememberHomeOnlineSongCoverUrl(song, downloadPresenceVersion)
+    val coverUrl = rememberOnlineSongRowCoverUrl(song, downloadPresenceVersion)
     val coverRequest = remember(context, coverUrl, offlineMode) {
         coverUrl?.let { url ->
             fastScrollableImageRequest(
