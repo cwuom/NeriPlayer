@@ -7,6 +7,8 @@
     <string name="app_update_status_up_to_date">已是最新版本</string>
     <string name="app_update_status_newer_than_channel">当前构建比该通道的最新版本更新</string>
     <string name="app_update_status_available">发现新版本</string>
+    <string name="app_update_status_available_ci">发现新的 CI 构建</string>
+    <string name="app_update_status_external_desc">它还没同步到应用内更新，需要登录 GitHub 下载 neri-apk 产物</string>
     <string name="app_update_status_incompatible">该通道没有适合本设备的安装包</string>
     <string name="app_update_status_downloading">正在下载安装包</string>
     <string name="app_update_status_downloading_delta">正在下载增量包</string>
@@ -22,6 +24,7 @@
     <string name="app_update_progress_bytes">%1$s / %2$s</string>
     <string name="app_update_action_check">检查更新</string>
     <string name="app_update_action_update">下载并安装</string>
+    <string name="app_update_action_download_github">在 GitHub 下载</string>
     <string name="app_update_action_cancel">取消下载</string>
     <string name="app_update_action_retry">重试</string>
     <string name="app_update_action_release_page">发布页</string>

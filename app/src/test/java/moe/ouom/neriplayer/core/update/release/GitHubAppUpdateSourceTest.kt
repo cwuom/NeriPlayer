@@ -98,6 +98,18 @@ class GitHubAppUpdateSourceTest {
     }
 
     @Test
+    fun `latest master CI run skips runs whose APK artifact expired`() = runTest {
+        val runs = """{"workflow_runs":[${run(2, "bbbb")},${run(1, "aaaa")}]}"""
+        routes = mapOf(
+            "/repos/cwuom/NeriPlayer/actions/workflows/android_ci.yml/runs?branch=master&event=push&status=success&per_page=3" to json(runs),
+            "/repos/cwuom/NeriPlayer/actions/runs/2/artifacts" to json("""{"artifacts":[{"name":"neri-apk","expired":true}]}"""),
+            "/repos/cwuom/NeriPlayer/actions/runs/1/artifacts" to json("""{"artifacts":[{"name":"gradle-test-reports"},{"name":"neri-apk","expired":false}]}""")
+        )
+
+        assertEquals("aaaa", source().latestSuccessfulRun()?.headSha)
+    }
+
+    @Test
     fun `unreadable delta manifest falls back to full packages`() = runTest {
         routes = mapOf(
             "/repos/cwuom/NeriPlayer/releases/latest" to json(release("NeriPlayer-bbbb", withManifest = true)),
@@ -127,6 +139,10 @@ class GitHubAppUpdateSourceTest {
         return """{"tag_name":"$tag","name":"$tag","body":"notes","html_url":"https://github.com/x",
             "draft":false,"prerelease":${tag != "NeriPlayer-bbbb"},"assets":[${assets.joinToString(",")}]}"""
     }
+
+    private fun run(id: Long, sha: String) =
+        """{"id":$id,"head_sha":"$sha","run_number":$id,"run_started_at":"2026-11-29T02:42:19Z",
+            "created_at":"2026-11-29T02:42:00Z","html_url":"https://github.com/runs/$id","display_title":"t"}"""
 
     private fun asset(name: String) =
         """{"name":"$name","browser_download_url":"${server.url("/assets/$name")}","size":10}"""

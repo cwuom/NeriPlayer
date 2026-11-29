@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.update.download.InstalledApkInspector
 import moe.ouom.neriplayer.core.update.install.AppUpdateInstallStatus
 import moe.ouom.neriplayer.core.update.install.AppUpdateInstaller
 import moe.ouom.neriplayer.core.update.install.AppUpdatePackageInstaller
+import moe.ouom.neriplayer.core.update.release.AppUpdateCiRunSource
 import moe.ouom.neriplayer.core.update.release.AppUpdateResolver
 import moe.ouom.neriplayer.core.update.release.AppUpdateSource
 import moe.ouom.neriplayer.core.update.release.GitHubAppUpdateSource
@@ -52,6 +53,7 @@ internal class AppUpdateManager(
     private val preferences: Flow<AppUpdatePreferences>,
     private val memory: AppUpdateMemory,
     private val source: AppUpdateSource,
+    private val ciRuns: AppUpdateCiRunSource = AppUpdateCiRunSource { null },
     private val installedApk: () -> InstalledApk,
     private val packages: AppUpdatePackageSource,
     private val installer: AppUpdatePackageInstaller,
@@ -183,17 +185,20 @@ internal class AppUpdateManager(
         val settings = preferences.first()
         mutableState.value = AppUpdateState.Checking
         return try {
-            val feed = source.fetch(settings.channel)
-            val installed = withContext(io) { installedApk() }
+            val result = resolve(settings.channel)
             // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
             if (preferences.first().channel != settings.channel) {
                 mutableState.value = AppUpdateState.Idle
                 return null
             }
-            when (val result = AppUpdateResolver.resolve(settings.channel, feed, localBuild, installed)) {
+            when (result) {
                 is AppUpdateCheckResult.Available -> {
                     mutableState.value = AppUpdateState.Available(result.candidate)
                     result.candidate
+                }
+                is AppUpdateCheckResult.AvailableExternally -> {
+                    mutableState.value = AppUpdateState.AvailableExternally(result.build)
+                    null
                 }
                 is AppUpdateCheckResult.UpToDate -> {
                     mutableState.value = AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock())
@@ -211,6 +216,18 @@ internal class AppUpdateManager(
             mutableState.value = failure(error, null, null)
             null
         }
+    }
+
+    private suspend fun resolve(channel: AppUpdateChannel): AppUpdateCheckResult {
+        val feed = try {
+            source.fetch(channel)
+        } catch (error: AppUpdateException) {
+            // ci-build 由合并后的 master 推送创建；在那之前直接读 master 的 CI 运行
+            if (channel != AppUpdateChannel.Ci || error.error != AppUpdateError.NoRelease) throw error
+            val run = ciRuns.latestSuccessfulRun() ?: throw error
+            return AppUpdateResolver.resolveCiRun(run, localBuild)
+        }
+        return AppUpdateResolver.resolve(channel, feed, localBuild, withContext(io) { installedApk() })
     }
 
     /**
@@ -270,11 +287,13 @@ internal class AppUpdateManager(
                 ::AppUpdatePreferences
             )
             val inspector = InstalledApkInspector(context)
+            val gitHub = GitHubAppUpdateSource(client, userAgent)
             return AppUpdateManager(
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 preferences = preferences,
                 memory = AppUpdateStateStore(context),
-                source = GitHubAppUpdateSource(client, userAgent),
+                source = gitHub,
+                ciRuns = gitHub,
                 installedApk = inspector::inspect,
                 packages = downloader,
                 installer = AppUpdateInstaller(context),

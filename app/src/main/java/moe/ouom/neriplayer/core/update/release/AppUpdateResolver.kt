@@ -5,9 +5,11 @@ import moe.ouom.neriplayer.core.update.AppUpdateCheckResult
 import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.core.update.AppUpdateExternalBuild
 import moe.ouom.neriplayer.core.update.InstalledApk
 import moe.ouom.neriplayer.core.update.LocalBuild
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import java.time.Instant
 
 internal data class AppUpdateFeedSnapshot(
     val release: GitHubRelease,
@@ -17,6 +19,8 @@ internal data class AppUpdateFeedSnapshot(
 
 /** 只做判定，不碰网络与文件，方便覆盖各种发布状态 */
 internal object AppUpdateResolver {
+    private const val SHORT_SHA = 9
+    private const val SHORT_SHA_MIN = 7
 
     fun pickNightly(releases: List<GitHubRelease>): GitHubRelease? =
         releases.firstOrNull { !it.draft && it.tagName.startsWith(AppUpdateFeed.NIGHTLY_TAG_PREFIX) }
@@ -52,6 +56,23 @@ internal object AppUpdateResolver {
                 apk = AppUpdateDownload(artifact.name, apkAsset.downloadUrl, artifact.size, artifact.sha256),
                 delta = pickDelta(feed, artifact, installed.sha256)
             )
+        )
+    }
+
+    /** 同一提交视为已是最新；否则 CI 开始时间晚于本机构建才算更新 */
+    fun resolveCiRun(run: GitHubWorkflowRun, local: LocalBuild): AppUpdateCheckResult {
+        val version = "${run.headSha.take(SHORT_SHA)} · #${run.runNumber}"
+        val localCommit = local.versionName.substringBefore('.')
+        if (localCommit.length >= SHORT_SHA_MIN && run.headSha.startsWith(localCommit)) {
+            return AppUpdateCheckResult.UpToDate(version, currentIsNewer = false)
+        }
+        val startedAt = runCatching { Instant.parse(run.runStartedAt ?: run.createdAt).toEpochMilli() }
+            .getOrElse { throw AppUpdateException(AppUpdateError.InvalidMetadata, "Invalid CI run time", it) }
+        if (startedAt <= local.buildTimestamp) {
+            return AppUpdateCheckResult.UpToDate(version, currentIsNewer = true)
+        }
+        return AppUpdateCheckResult.AvailableExternally(
+            AppUpdateExternalBuild(version, run.headSha, run.title, run.htmlUrl, startedAt)
         )
     }
 

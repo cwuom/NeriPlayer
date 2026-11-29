@@ -37,8 +37,19 @@ internal data class AppUpdateCandidate(
     val delta: AppUpdateDownload?
 )
 
+/** 已通过 CI 但还没同步到 ci-build 的 master 构建；产物需要登录 GitHub 才能下载 */
+internal data class AppUpdateExternalBuild(
+    val version: String,
+    val commit: String,
+    val title: String?,
+    val pageUrl: String,
+    val startedAt: Long
+)
+
 internal sealed interface AppUpdateCheckResult {
     data class Available(val candidate: AppUpdateCandidate) : AppUpdateCheckResult
+
+    data class AvailableExternally(val build: AppUpdateExternalBuild) : AppUpdateCheckResult
 
     /** [currentIsNewer] 为 true 时说明本机构建比该通道最新版本还新，比如从 Nightly 切回正式版 */
     data class UpToDate(val latestVersion: String, val currentIsNewer: Boolean) : AppUpdateCheckResult

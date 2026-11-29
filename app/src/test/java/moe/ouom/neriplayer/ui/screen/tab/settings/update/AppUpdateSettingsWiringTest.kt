@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.update
 import java.io.File
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.update.AppUpdateError
+import moe.ouom.neriplayer.core.update.AppUpdateExternalBuild
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures
 import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
@@ -70,6 +71,8 @@ class AppUpdateSettingsWiringTest {
                 (R.string.app_update_status_newer_than_channel to AppUpdateTone.Positive),
             AppUpdateState.NoCompatibleBuild("v") to (R.string.app_update_status_incompatible to AppUpdateTone.Warning),
             AppUpdateState.Available(candidate) to (R.string.app_update_status_available to AppUpdateTone.Accent),
+            AppUpdateState.AvailableExternally(AppUpdateExternalBuild("v", "c", null, "u", 1)) to
+                (R.string.app_update_status_available_ci to AppUpdateTone.Accent),
             AppUpdateState.Downloading(candidate, progress) to
                 (R.string.app_update_status_downloading_delta to AppUpdateTone.Accent),
             AppUpdateState.Downloading(candidate, progress.copy(stage = AppUpdateProgress.Stage.Patch)) to

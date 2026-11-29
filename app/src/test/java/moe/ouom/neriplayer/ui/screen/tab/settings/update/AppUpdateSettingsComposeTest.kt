@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.update.AppUpdateError
+import moe.ouom.neriplayer.core.update.AppUpdateExternalBuild
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures
 import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
@@ -61,6 +62,16 @@ class AppUpdateSettingsComposeTest {
         composeRule.onNodeWithText(text(R.string.app_update_action_check)).performClick()
 
         assertEquals(listOf("retry", "check"), calls)
+    }
+
+    @Test
+    fun `master CI build opens its run on GitHub`() {
+        setCard(AppUpdateState.AvailableExternally(AppUpdateExternalBuild("bbbbbbbbb · #9", "b", null, "https://github.com/runs/9", 1)))
+
+        composeRule.onNodeWithText(text(R.string.app_update_status_available_ci)).assertExists()
+        composeRule.onNodeWithText(text(R.string.app_update_action_download_github)).performClick()
+
+        assertEquals(listOf("page:https://github.com/runs/9"), calls)
     }
 
     @Test

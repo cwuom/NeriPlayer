@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.deltaManifest
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.feed
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.installed
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.local
+import moe.ouom.neriplayer.core.update.LocalBuild
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -85,6 +86,31 @@ class AppUpdateResolverTest {
         assertEquals(x86, AppUpdateResolver.pickArtifact(listOf(universal, x86), listOf("x86_64", "arm64-v8a")))
         assertEquals(universal, AppUpdateResolver.pickArtifact(listOf(universal, x86), listOf("arm64-v8a")))
         assertNull(AppUpdateResolver.pickArtifact(listOf(x86), listOf("armeabi-v7a")))
+    }
+
+    @Test
+    fun `master CI runs compare by commit first and start time second`() {
+        fun run(sha: String, startedAt: String?) =
+            GitHubWorkflowRun(1, sha, 1583, startedAt, "2026-11-29T02:00:00Z", "https://github.com/x/runs/1", "fix: x")
+        val local = LocalBuild("uuid", buildTimestamp = 1_795_000_000_000L, versionName = "2986103fb.11291052")
+
+        assertEquals(
+            AppUpdateCheckResult.UpToDate("2986103fb · #1583", currentIsNewer = false),
+            AppUpdateResolver.resolveCiRun(run("2986103fb4d6", "2030-01-01T00:00:00Z"), local)
+        )
+        assertEquals(
+            AppUpdateCheckResult.UpToDate("aaaaaaaaa · #1583", currentIsNewer = true),
+            AppUpdateResolver.resolveCiRun(run("aaaaaaaaaaaa", "2026-01-01T00:00:00Z"), local)
+        )
+        val newer = AppUpdateResolver.resolveCiRun(run("bbbbbbbbbbbb", null), local) as AppUpdateCheckResult.AvailableExternally
+        assertEquals("bbbbbbbbb · #1583", newer.build.version)
+        assertEquals("https://github.com/x/runs/1", newer.build.pageUrl)
+        try {
+            AppUpdateResolver.resolveCiRun(run("cccccccccccc", "not a time"), local)
+            fail("Invalid run time was accepted")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.InvalidMetadata, error.error)
+        }
     }
 
     @Test

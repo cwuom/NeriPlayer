@@ -10,6 +10,9 @@ internal object AppUpdateFeed {
     const val DELTA_MANIFEST_ASSET = "delta-manifest.json"
     const val NIGHTLY_TAG_PREFIX = "nightly-"
     const val CI_TAG = "ci-build"
+    const val CI_WORKFLOW = "android_ci.yml"
+    const val CI_BRANCH = "master"
+    const val CI_APK_ARTIFACT = "neri-apk"
 
     val json = Json { ignoreUnknownKeys = true }
 }
@@ -34,6 +37,28 @@ internal data class GitHubReleaseAsset(
     @SerialName("browser_download_url") val downloadUrl: String,
     val size: Long = 0
 )
+
+@Serializable
+internal data class GitHubWorkflowRuns(
+    @SerialName("workflow_runs") val runs: List<GitHubWorkflowRun> = emptyList()
+)
+
+@Serializable
+internal data class GitHubWorkflowRun(
+    val id: Long,
+    @SerialName("head_sha") val headSha: String,
+    @SerialName("run_number") val runNumber: Int,
+    @SerialName("run_started_at") val runStartedAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("html_url") val htmlUrl: String,
+    @SerialName("display_title") val title: String? = null
+)
+
+@Serializable
+internal data class GitHubArtifacts(val artifacts: List<GitHubArtifact> = emptyList())
+
+@Serializable
+internal data class GitHubArtifact(val name: String, val expired: Boolean = false)
 
 @Serializable
 internal data class BuildMetadata(

@@ -7,6 +7,8 @@
     <string name="app_update_status_up_to_date">You are up to date</string>
     <string name="app_update_status_newer_than_channel">This build is newer than the latest one on this channel</string>
     <string name="app_update_status_available">New version available</string>
+    <string name="app_update_status_available_ci">New CI build available</string>
+    <string name="app_update_status_external_desc">It is not synced to in-app updates yet. Sign in to GitHub to download the neri-apk artifact</string>
     <string name="app_update_status_incompatible">This channel has no package for this device</string>
     <string name="app_update_status_downloading">Downloading the update</string>
     <string name="app_update_status_downloading_delta">Downloading the delta update</string>
@@ -22,6 +24,7 @@
     <string name="app_update_progress_bytes">%1$s / %2$s</string>
     <string name="app_update_action_check">Check for updates</string>
     <string name="app_update_action_update">Download and install</string>
+    <string name="app_update_action_download_github">Download on GitHub</string>
     <string name="app_update_action_cancel">Cancel download</string>
     <string name="app_update_action_retry">Retry</string>
     <string name="app_update_action_release_page">Release page</string>

@@ -18,6 +18,8 @@ internal sealed interface AppUpdateState {
 
     data class Available(val candidate: AppUpdateCandidate) : AppUpdateState
 
+    data class AvailableExternally(val build: AppUpdateExternalBuild) : AppUpdateState
+
     data class Downloading(
         val candidate: AppUpdateCandidate,
         val progress: AppUpdateProgress
@@ -44,6 +46,10 @@ internal val AppUpdateState.candidate: AppUpdateCandidate?
         is AppUpdateState.Failed -> candidate
         else -> null
     }
+
+/** 界面上展示的新版本号：应用内可装的候选版本或只能在 GitHub 下载的 CI 构建 */
+internal val AppUpdateState.offeredVersion: String?
+    get() = candidate?.version ?: (this as? AppUpdateState.AvailableExternally)?.build?.version
 
 internal val AppUpdateState.isBusy: Boolean
     get() = this is AppUpdateState.Checking || this is AppUpdateState.Downloading || this is AppUpdateState.Installing

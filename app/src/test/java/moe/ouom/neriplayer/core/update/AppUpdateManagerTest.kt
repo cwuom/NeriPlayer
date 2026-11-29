@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
 import moe.ouom.neriplayer.core.update.install.AppUpdateInstallStatus
 import moe.ouom.neriplayer.core.update.install.AppUpdatePackageInstaller
 import moe.ouom.neriplayer.core.update.release.AppUpdateFeedSnapshot
+import moe.ouom.neriplayer.core.update.release.GitHubWorkflowRun
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,6 +33,7 @@ class AppUpdateManagerTest {
     private val fetched = mutableListOf<AppUpdateChannel>()
     private var feed: suspend () -> AppUpdateFeedSnapshot = { AppUpdateTestFixtures.feed() }
     private var cleanups = 0
+    private var ciRun: GitHubWorkflowRun? = null
     // 重试安装要求文件仍在，测试里放一个真实临时文件
     private val apk = File.createTempFile("update", ".apk").apply { deleteOnExit() }
     private val packages = FakePackages()
@@ -248,6 +250,35 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `CI channel reads master runs until the rolling release exists`() = runTest {
+        preferences.value = preferences.value.copy(channel = AppUpdateChannel.Ci)
+        feed = { throw AppUpdateException(AppUpdateError.NoRelease) }
+        ciRun = GitHubWorkflowRun(7, "f".repeat(40), 9, "2030-01-01T00:00:00Z", "2030-01-01T00:00:00Z", "https://github.com/runs/7")
+        val manager = manager()
+
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertEquals("https://github.com/runs/7", (manager.state.value as AppUpdateState.AvailableExternally).build.pageUrl)
+
+        ciRun = null
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateError.NoRelease, (manager.state.value as AppUpdateState.Failed).error)
+    }
+
+    @Test
+    fun `other channels never fall back to CI runs`() = runTest {
+        feed = { throw AppUpdateException(AppUpdateError.NoRelease) }
+        ciRun = GitHubWorkflowRun(7, "f".repeat(40), 9, "2030-01-01T00:00:00Z", "2030-01-01T00:00:00Z", "https://github.com/runs/7")
+        val manager = manager()
+
+        manager.check()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(AppUpdateError.NoRelease, (manager.state.value as AppUpdateState.Failed).error)
+    }
+
+    @Test
     fun `installer callbacks drive confirmation, abort and failure`() = runTest {
         val manager = availableManager()
         manager.downloadAndInstall()
@@ -288,6 +319,7 @@ class AppUpdateManagerTest {
             fetched += channel
             feed()
         },
+        ciRuns = { ciRun },
         installedApk = { installed() },
         packages = packages,
         installer = installer,

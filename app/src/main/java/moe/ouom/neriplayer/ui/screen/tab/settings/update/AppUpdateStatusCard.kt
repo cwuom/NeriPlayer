@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.core.update.candidate
+import moe.ouom.neriplayer.core.update.offeredVersion
 import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -135,7 +136,7 @@ private fun statusSubtitle(state: AppUpdateState, channel: AppUpdateChannel): St
     val latest = when (state) {
         is AppUpdateState.UpToDate -> stringResource(R.string.app_update_latest_version, state.latestVersion)
         is AppUpdateState.NoCompatibleBuild -> stringResource(R.string.app_update_latest_version, state.latestVersion)
-        else -> state.candidate?.let { stringResource(R.string.app_update_latest_version, it.version) }
+        else -> state.offeredVersion?.let { stringResource(R.string.app_update_latest_version, it) }
     }
     val checked = (state as? AppUpdateState.UpToDate)?.let {
         stringResource(
@@ -214,6 +215,11 @@ private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStat
         when (state) {
             is AppUpdateState.Available -> MiuixSettingsButton(onClick = actions.onUpdate) {
                 Text(stringResource(R.string.app_update_action_update))
+            }
+            is AppUpdateState.AvailableExternally -> MiuixSettingsButton(
+                onClick = { actions.onOpenReleasePage(state.build.pageUrl) }
+            ) {
+                Text(stringResource(R.string.app_update_action_download_github))
             }
             is AppUpdateState.Downloading -> MiuixSettingsOutlinedButton(onClick = actions.onCancel) {
                 Text(stringResource(R.string.app_update_action_cancel))

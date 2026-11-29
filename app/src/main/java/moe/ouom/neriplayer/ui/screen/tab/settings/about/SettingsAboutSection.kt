@@ -68,7 +68,7 @@ import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.update.AppUpdateManager
-import moe.ouom.neriplayer.core.update.candidate
+import moe.ouom.neriplayer.core.update.offeredVersion
 import moe.ouom.neriplayer.core.update.download.InstalledApkInspector
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
@@ -141,7 +141,7 @@ private fun SettingsAboutUpdateEntry() {
     val channelValue by remember(repository) { repository.flow(schema.updateChannel) }.collectAsState(null)
     val presentation = appUpdateStatusPresentation(state)
     val highlighted = presentation.tone == AppUpdateTone.Accent
-    val detail = state.candidate?.version ?: stringResource(AppUpdateChannel.fromStorage(channelValue).labelRes())
+    val detail = state.offeredVersion ?: stringResource(AppUpdateChannel.fromStorage(channelValue).labelRes())
     val navigate = LocalSettingsPageNavigator.current
 
     ListItem(

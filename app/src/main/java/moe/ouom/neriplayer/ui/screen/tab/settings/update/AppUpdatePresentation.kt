@@ -48,6 +48,10 @@ internal fun appUpdateStatusPresentation(state: AppUpdateState): AppUpdateStatus
         is AppUpdateState.Available -> AppUpdateStatusPresentation(
             Icons.Rounded.NewReleases, R.string.app_update_status_available, null, AppUpdateTone.Accent
         )
+        is AppUpdateState.AvailableExternally -> AppUpdateStatusPresentation(
+            Icons.Rounded.NewReleases, R.string.app_update_status_available_ci,
+            R.string.app_update_status_external_desc, AppUpdateTone.Accent
+        )
         is AppUpdateState.Downloading -> AppUpdateStatusPresentation(
             Icons.Rounded.CloudDownload, state.progress.titleRes(), null, AppUpdateTone.Accent
         )

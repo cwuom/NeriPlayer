@@ -19,6 +19,11 @@ internal fun interface AppUpdateSource {
     suspend fun fetch(channel: AppUpdateChannel): AppUpdateFeedSnapshot
 }
 
+/** ci-build 还没发布时的兜底：读 master 最近一次成功且产物未过期的 CI 运行 */
+internal fun interface AppUpdateCiRunSource {
+    suspend fun latestSuccessfulRun(): GitHubWorkflowRun?
+}
+
 /**
  * Reads the public release feed of the repository. Only the release list goes through the
  * rate-limited REST API; metadata files are plain release asset downloads.
@@ -28,7 +33,7 @@ internal class GitHubAppUpdateSource(
     private val userAgent: String,
     private val apiBase: HttpUrl = "https://api.github.com/".toHttpUrl(),
     private val repository: String = DEFAULT_REPOSITORY
-) : AppUpdateSource {
+) : AppUpdateSource, AppUpdateCiRunSource {
 
     override suspend fun fetch(channel: AppUpdateChannel): AppUpdateFeedSnapshot {
         val release = when (channel) {
@@ -42,6 +47,20 @@ internal class GitHubAppUpdateSource(
             ?: throw AppUpdateException(AppUpdateError.InvalidMetadata, "Release has no build metadata")
         val metadata = assetJson(metadataAsset.downloadUrl, BuildMetadata.serializer())
         return AppUpdateFeedSnapshot(release, metadata, deltaManifest(release))
+    }
+
+    override suspend fun latestSuccessfulRun(): GitHubWorkflowRun? {
+        val runs = apiJson(
+            "actions/workflows/${AppUpdateFeed.CI_WORKFLOW}/runs?branch=${AppUpdateFeed.CI_BRANCH}" +
+                "&event=push&status=success&per_page=$CI_RUN_PAGE_SIZE",
+            GitHubWorkflowRuns.serializer()
+        )?.runs.orEmpty()
+        // 产物 90 天后过期，跳过已经没有安装包可下的运行
+        return runs.firstOrNull { run ->
+            apiJson("actions/runs/${run.id}/artifacts", GitHubArtifacts.serializer())
+                ?.artifacts.orEmpty()
+                .any { it.name == AppUpdateFeed.CI_APK_ARTIFACT && !it.expired }
+        }
     }
 
     private suspend fun releaseOrNull(path: String): GitHubRelease? =
@@ -116,6 +135,7 @@ internal class GitHubAppUpdateSource(
         const val DEFAULT_REPOSITORY = "cwuom/NeriPlayer"
         private const val GITHUB_API_VERSION = "2022-11-28"
         private const val NIGHTLY_PAGE_SIZE = 20
+        private const val CI_RUN_PAGE_SIZE = 3
         private const val MAX_JSON_BYTES = 4 shl 20
         private const val TAG = "AppUpdate"
     }

@@ -171,6 +171,8 @@ Release builds ship the baseline / startup profiles in `app/src/release/generate
 
 In-app updates read GitHub Releases only: Release uses `releases/latest`, Nightly uses the newest `nightly-*` prerelease, and CI uses the rolling `ci-build` prerelease.
 
+- Until `ci-build` exists, the CI channel reads the latest successful Android CI run on master whose `neri-apk` artifact has not expired, comparing by commit and then start time. Artifacts need a GitHub login, so the app only links to the run.
+
 - Every release needs `build-metadata.json`. The app compares `build_uuid` and `build_timestamp` to decide whether a build is newer, and picks the APK by ABI.
 - After staging, `manual_release.yml` runs `.github/scripts/apk_delta.py release` against the previous build of the same channel to produce `*.npdelta` files and `delta-manifest.json`.
   - A Release is diffed against the latest Release; a Nightly is diffed against the previous Nightly, which is pruned afterwards.

@@ -171,6 +171,8 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 应用内更新只读 GitHub Releases：正式版取 `releases/latest`，Nightly 取最新的 `nightly-*` 预发布，CI 取滚动预发布 `ci-build`。
 
+- `ci-build` 尚未创建时，CI 通道改读 master 最近一次成功且 `neri-apk` 未过期的 Android CI 运行，按提交与开始时间判断新旧；产物需要登录才能下载，所以只提供跳转 GitHub 的入口。
+
 - 每个发布都需要 `build-metadata.json`；应用按 `build_uuid` 与 `build_timestamp` 判断新旧，按 ABI 选安装包。
 - `manual_release.yml` 在暂存产物后，以上一个同通道版本为基线调用 `.github/scripts/apk_delta.py release` 生成 `*.npdelta` 与 `delta-manifest.json`。
   - 正式版的基线是最新正式版，Nightly 的基线是即将被清理的上一个 Nightly。
