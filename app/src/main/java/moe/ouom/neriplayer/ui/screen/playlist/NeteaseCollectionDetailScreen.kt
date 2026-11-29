@@ -376,8 +376,10 @@ fun DetailScreen(
     // 多选与导出到本地歌单
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsState()
-    val favoriteSongLookup = remember(allPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+    val favoriteSongLookup by remember(allPlaylists, context) {
+        lazy(LazyThreadSafetyMode.NONE) {
+            FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+        }
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -940,14 +942,13 @@ fun DetailScreen(
                                             coverUrl = displayCoverUrl,
                                             offlineMode = offlineMode
                                         ) {
-                                            val isFavoriteSong = favoriteSongLookup.contains(item)
                                             SongRow(
                                                 downloadPresenceVersion = downloadPresenceVersion,
                                                 index = index + 1,
                                                 song = item,
                                                 isCurrentSong = currentSong?.sameIdentityAs(item) == true,
                                                 animatePlayingIndicator = isPlaying,
-                                                isFavorite = isFavoriteSong,
+                                                isFavorite = { favoriteSongLookup.contains(item) },
                                                 onFavoriteToggle = ::toggleSongFavorite,
                                                 showCover = ui.header?.isAlbum == false,
                                                 selectionMode = selectionMode,
@@ -1147,7 +1148,7 @@ internal fun SongRow(
     song: SongItem,
     isCurrentSong: Boolean,
     animatePlayingIndicator: Boolean,
-    isFavorite: Boolean,
+    isFavorite: () -> Boolean,
     onFavoriteToggle: (SongItem, Boolean) -> Unit,
     showCover: Boolean,
     selectionMode: Boolean,
@@ -1286,13 +1287,14 @@ private fun SongRowTrailing(
 @Composable
 private fun SongRowMoreMenu(
     song: SongItem,
-    isFavorite: Boolean,
+    isFavorite: () -> Boolean,
     onFavoriteToggle: (SongItem, Boolean) -> Unit,
     onPlayNext: () -> Unit,
     onAddToQueueEnd: () -> Unit,
     onCopySongInfo: () -> Unit
 ) {
-    var showMoreMenu by remember { mutableStateOf(false) }
+    // Null until first opened. Keep the menu composed on dismissal for its exit animation.
+    var showMoreMenu by remember { mutableStateOf<Boolean?>(null) }
     Box {
         IconButton(
             onClick = { showMoreMenu = true }
@@ -1304,10 +1306,12 @@ private fun SongRowMoreMenu(
             )
         }
 
+        val expanded = showMoreMenu ?: return@Box
         DropdownMenu(
-            expanded = showMoreMenu,
+            expanded = expanded,
             onDismissRequest = { showMoreMenu = false }
         ) {
+            val favorite = isFavorite()
             DropdownMenuItem(
                 text = { Text(stringResource(CoreCommonR.string.local_playlist_play_next)) },
                 leadingIcon = {
@@ -1338,7 +1342,7 @@ private fun SongRowMoreMenu(
                 text = {
                     Text(
                         stringResource(
-                            if (isFavorite) {
+                            if (favorite) {
                                 CoreCommonR.string.favorite_remove
                             } else {
                                 CoreCommonR.string.favorite_add
@@ -1348,7 +1352,7 @@ private fun SongRowMoreMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isFavorite) {
+                        imageVector = if (favorite) {
                             Icons.Filled.Favorite
                         } else {
                             Icons.Outlined.FavoriteBorder
@@ -1357,7 +1361,7 @@ private fun SongRowMoreMenu(
                     )
                 },
                 onClick = {
-                    onFavoriteToggle(song, isFavorite)
+                    onFavoriteToggle(song, favorite)
                     showMoreMenu = false
                 }
             )

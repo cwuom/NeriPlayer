@@ -192,7 +192,9 @@ fun NeteaseCloudScreen(
     val favoriteSongs = remember(playlists, context) {
         FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty()
     }
-    val favoriteLookup = remember(favoriteSongs) { FavoriteSongLookup(favoriteSongs) }
+    val favoriteLookup by remember(favoriteSongs) {
+        lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup(favoriteSongs) }
+    }
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavorite: Boolean) {
@@ -526,7 +528,7 @@ fun NeteaseCloudScreen(
                                 song = song,
                                 isCurrentSong = currentSong?.sameIdentityAs(song) == true,
                                 animatePlayingIndicator = isPlaying,
-                                isFavorite = favoriteLookup.contains(song),
+                                isFavorite = { favoriteLookup.contains(song) },
                                 onFavoriteToggle = ::toggleSongFavorite,
                                 showCover = true,
                                 selectionMode = selectionMode,

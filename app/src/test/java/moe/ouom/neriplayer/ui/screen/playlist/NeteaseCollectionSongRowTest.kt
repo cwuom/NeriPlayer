@@ -65,6 +65,7 @@ class NeteaseCollectionSongRowTest {
     fun `browse mode row plays on click and runs each menu action once`() {
         val snackbarHostState = SnackbarHostState()
         var isFavorite by mutableStateOf(false)
+        var favoriteChecks = 0
         composeRule.setContent {
             MaterialTheme {
                 SongRow(
@@ -73,7 +74,10 @@ class NeteaseCollectionSongRowTest {
                     song = song(id = 21L, coverUrl = "https://example.invalid/netease.jpg"),
                     isCurrentSong = false,
                     animatePlayingIndicator = false,
-                    isFavorite = isFavorite,
+                    isFavorite = {
+                        favoriteChecks++
+                        isFavorite
+                    },
                     onFavoriteToggle = { item, favorite -> events += "favorite:${item.name}:$favorite" },
                     showCover = true,
                     selectionMode = false,
@@ -95,6 +99,7 @@ class NeteaseCollectionSongRowTest {
         composeRule.onNodeWithContentDescription("Track").assertExists()
         composeRule.onNodeWithText("Track").performClick()
         composeRule.onNodeWithText("Track").performTouchInput { longClick() }
+        composeRule.runOnIdle { assertEquals(0, favoriteChecks) }
 
         chooseMenuItem(CoreCommonR.string.local_playlist_play_next)
         chooseMenuItem(CoreCommonR.string.playlist_add_to_end)
@@ -125,7 +130,7 @@ class NeteaseCollectionSongRowTest {
                     song = song(id = 22L, coverUrl = "https://example.invalid/hidden.jpg"),
                     isCurrentSong = true,
                     animatePlayingIndicator = true,
-                    isFavorite = false,
+                    isFavorite = { false },
                     onFavoriteToggle = { _, _ -> events += "favorite" },
                     showCover = false,
                     selectionMode = true,
@@ -163,7 +168,7 @@ class NeteaseCollectionSongRowTest {
                     song = current,
                     isCurrentSong = false,
                     animatePlayingIndicator = false,
-                    isFavorite = false,
+                    isFavorite = { false },
                     onFavoriteToggle = { _, _ -> },
                     showCover = true,
                     selectionMode = false,
