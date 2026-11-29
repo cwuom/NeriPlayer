@@ -200,6 +200,12 @@ internal class AppUpdateManager(
         mutableConfirmation.compareAndSet(intent, null)
     }
 
+    /** 确认页拉不起来时会话不会再回调，转为安装失败让用户重试，而不是一直停在安装中 */
+    fun onConfirmationUnavailable() {
+        val installing = state.value as? AppUpdateState.Installing ?: return
+        mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate, installing.apk, null)
+    }
+
     private suspend fun runCheck(): AppUpdateCandidate? {
         val settings = preferences.first()
         val generation = checkGeneration.incrementAndGet()
