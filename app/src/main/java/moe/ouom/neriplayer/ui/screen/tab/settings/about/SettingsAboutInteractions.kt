@@ -38,7 +38,7 @@ internal class SettingsAboutVersionTapOwner(
     }
 }
 
-private class SettingsAboutPageActions(
+internal class SettingsAboutActions(
     private val context: Context,
     private val resources: Resources,
     tapCount: MutableIntState,
@@ -64,24 +64,24 @@ private class SettingsAboutPageActions(
         onShowMessage(copiedMessage)
     }
 
-    fun onOpenGitHubRepo() {
-        if (!context.tryStartActivity(Intent(Intent.ACTION_VIEW, "https://github.com/cwuom/NeriPlayer".toUri()))) {
+    fun onOpenUrl(url: String) {
+        if (!context.tryStartActivity(Intent(Intent.ACTION_VIEW, url.toUri()))) {
             onShowMessage(resources.getString(CoreCommonR.string.error_no_app_for_action))
         }
     }
 }
 
 @Composable
-internal fun SettingsAboutPageContent(
+internal fun rememberSettingsAboutActions(
     devModeEnabled: Boolean,
     onDevModeChange: (Boolean) -> Unit,
     onInlineMessageChange: (String) -> Unit,
     onShowMessage: (String) -> Unit
-) {
+): SettingsAboutActions {
     val context = LocalContext.current
     val resources = LocalResources.current
     val tapCount = remember { mutableIntStateOf(0) }
-    val actions = SettingsAboutPageActions(
+    return SettingsAboutActions(
         context = context,
         resources = resources,
         tapCount = tapCount,
@@ -89,11 +89,5 @@ internal fun SettingsAboutPageContent(
         onDevModeChange = onDevModeChange,
         onInlineMessageChange = onInlineMessageChange,
         onShowMessage = onShowMessage
-    )
-    SettingsAboutContent(
-        devModeEnabled = devModeEnabled,
-        onVersionClick = actions::onVersionClick,
-        onCopyValue = actions::onCopyValue,
-        onOpenGitHubRepo = actions::onOpenGitHubRepo
     )
 }

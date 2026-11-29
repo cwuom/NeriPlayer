@@ -167,6 +167,27 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   ```
 - CI 不运行生成和基准，Release 构建直接使用已提交的 profile。
 
+#### 应用内更新与增量包
+
+应用内更新只读 GitHub Releases：正式版取 `releases/latest`，Nightly 取最新的 `nightly-*` 预发布，CI 取滚动预发布 `ci-build`。
+
+- `ci-build` 尚未创建时，CI 通道改读 master 最近一次成功且 `neri-apk` 未过期的 Android CI 运行，按提交与开始时间判断新旧；产物需要登录才能下载，所以只提供跳转 GitHub 的入口。
+
+- 每个发布都需要 `build-metadata.json`；应用按 `build_uuid` 与 `build_timestamp` 判断新旧，按 ABI 选安装包。
+- `manual_release.yml` 在暂存产物后，以上一个同通道版本为基线调用 `.github/scripts/apk_delta.py release` 生成 `*.npdelta` 与 `delta-manifest.json`。
+  - 正式版的基线是最新正式版，Nightly 的基线是即将被清理的上一个 Nightly。
+- `android_ci.yml` 的 `publish-ci-channel` 只在 master 推送且全部门禁通过后运行：先上传新 APK 与补丁，最后覆盖元数据，再移动 `ci-build` 标签并删除旧文件。
+- NPDELTA1 先解压旧、新 APK 中的 deflate 条目，用 `bsdiff` 对比解压后的内容，记录每个条目复现原字节所需的压缩级别。端上按同一级别重新压缩。
+  - 只有标准 zlib 能逐字节复现的条目才会解压对比；其余条目按原始字节对比。
+  - 每个补丁发布前都会在 CI 中回放，结果与目标 APK 的 SHA-256 一致才会上传。
+- 补丁生成失败不影响发布；应用在补丁缺失、基线不匹配或合成后校验失败时，都会改为下载完整 APK。
+- 本地验证补丁：
+  ```bash
+  python3 -B .github/scripts/apk_delta.py generate --old old.apk --new new.apk --output new.npdelta
+  python3 -B .github/scripts/apk_delta.py apply --old old.apk --patch new.npdelta --output rebuilt.apk
+  ```
+  未安装 `bsdiff` 时脚本回退到只复制相同块的简易对比，补丁会明显变大，只适合验证格式。
+
 ---
 
 ### 项目结构与当前实现 / Project Layout

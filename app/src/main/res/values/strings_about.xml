@@ -2,4 +2,19 @@
 <resources>
     <!-- About -->
     <string name="about_app_footer">NeriPlayer • GPLv3 • 由你可爱地驱动</string>
+    <string name="about_tagline">让音乐按你的方式响起</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">构建信息</string>
+    <string name="about_section_project">项目</string>
+    <string name="about_source_code">源代码</string>
+    <string name="about_releases">发布与更新日志</string>
+    <string name="about_releases_desc">所有正式版与每夜版</string>
+    <string name="about_issues">问题反馈</string>
+    <string name="about_issues_desc">在 GitHub 提交问题或建议</string>
+    <string name="about_license">开源许可</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">第三方许可</string>
+    <string name="about_third_party_desc">应用使用的开源组件及其许可</string>
+    <string name="about_copyright">© NeriPlayer developers</string>
 </resources>

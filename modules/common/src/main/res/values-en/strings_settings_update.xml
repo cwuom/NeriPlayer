@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings / App updates -->
+    <string name="settings_app_update">App updates</string>
+    <string name="settings_app_update_desc">Automatic checks, channels, and delta updates</string>
+    <string name="settings_app_update_check">Check automatically</string>
+    <string name="settings_app_update_check_desc">Check for new releases at launch and let you know. You can still check manually when this is off</string>
+    <string name="settings_app_update_channel">Update channel</string>
+    <string name="settings_app_update_channel_desc">Which builds you receive</string>
+    <string name="settings_app_update_delta">Delta updates</string>
+    <string name="settings_app_update_delta_desc">Download only what changed since your version, and fall back to the full APK if the patch cannot be applied</string>
+</resources>

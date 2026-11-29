@@ -49,10 +49,11 @@ class SettingsNavigationPolicyTest {
     }
 
     @Test
-    fun `account cards own their introduction while other detail pages keep their header`() {
-        assertFalse(shouldShowSettingsDetailHeader(SettingsPage.Accounts))
-        SettingsPage.entries.filterNot { it == SettingsPage.Accounts }.forEach { page ->
-            assertTrue(shouldShowSettingsDetailHeader(page))
+    fun `account cards and the about hero own their introduction while other detail pages keep their header`() {
+        val ownHeader = setOf(SettingsPage.Accounts, SettingsPage.About)
+        ownHeader.forEach { page -> assertFalse(shouldShowSettingsDetailHeader(page)) }
+        SettingsPage.entries.filterNot { it in ownHeader }.forEach { page ->
+            assertTrue(page.name, shouldShowSettingsDetailHeader(page))
         }
     }
 

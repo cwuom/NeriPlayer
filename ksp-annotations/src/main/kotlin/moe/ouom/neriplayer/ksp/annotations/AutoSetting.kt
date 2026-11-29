@@ -231,6 +231,7 @@ enum class AutoSettingIcon {
     Storage,
     Subtitles,
     Sync,
+    SystemUpdate,
     Tab,
     Translate,
     Tune,

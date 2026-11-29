@@ -178,6 +178,7 @@ fun StartupOnboardingScreen(
     val followSystemDark by repo.followSystemDarkFlow.collectAsStateWithLifecycle(initialValue = true)
     val forceDark by repo.forceDarkFlow.collectAsStateWithLifecycle(initialValue = false)
     val dynamicColor by repo.dynamicColorFlow.collectAsStateWithLifecycle(initialValue = true)
+    val updateCheckEnabled by autoSettings.updateCheckEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val seedColor by repo.themeSeedColorFlow.collectAsStateWithLifecycle(initialValue = ThemeDefaults.DEFAULT_SEED_COLOR_HEX)
     val paletteStyleValue by repo.themePaletteStyleFlow.collectAsStateWithLifecycle(
         initialValue = ThemeDefaults.DEFAULT_PALETTE_STYLE
@@ -678,6 +679,9 @@ fun StartupOnboardingScreen(
                     permissionRequestActive = true
                     permissionNavigationBlocked = true
                     localMediaPermissionLauncher.launch(localMediaPermission)
+                },
+                updateCheck = StartupUpdateCheckOption(updateCheckEnabled) { enabled ->
+                    scope.launch { autoSettings.setUpdateCheckEnabled(enabled) }
                 }
             )
             StartupStep.PlaybackControls -> if (tabletLandscape) {

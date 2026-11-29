@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -81,6 +82,7 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.TrafficManagement -> SettingsPageGlyph(Icons.Rounded.DataUsage, Green)
     SettingsPage.Backup -> SettingsPageGlyph(Icons.Rounded.CloudSync, Blue)
     SettingsPage.ListenTogether -> SettingsPageGlyph(Icons.Rounded.Headphones, Pink)
+    SettingsPage.AppUpdate -> SettingsPageGlyph(Icons.Rounded.SystemUpdate, Green)
     SettingsPage.About -> SettingsPageGlyph(Icons.Rounded.Info, Graphite)
 }
 

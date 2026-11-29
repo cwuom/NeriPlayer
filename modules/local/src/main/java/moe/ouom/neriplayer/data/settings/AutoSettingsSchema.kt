@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_YOUT
 import moe.ouom.neriplayer.data.settings.playback.DEFAULT_PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES
 import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPreference
 import moe.ouom.neriplayer.data.settings.playback.PlaybackSettingsSection
+import moe.ouom.neriplayer.data.settings.update.AppUpdateSettingsSection
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
@@ -1991,4 +1992,7 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.PlaylistPlay
         )
     }
+
+    @AutoSettingsSection(order = 120)
+    object appUpdate : AppUpdateSettingsSection() { val metadata = appUpdateSectionMetadata() }
 }

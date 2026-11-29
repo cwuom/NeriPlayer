@@ -110,7 +110,10 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.miuixSettingsSectionCardItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
-import moe.ouom.neriplayer.ui.screen.tab.settings.about.SettingsAboutPageContent
+import moe.ouom.neriplayer.ui.screen.tab.settings.about.SettingsAboutHighlight
+import moe.ouom.neriplayer.ui.screen.tab.settings.about.settingsAboutPageItems
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdatePageHighlight
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.settingsAppUpdatePageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsUiStyleSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.BackgroundImagePickerPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSettingsPage
@@ -1181,15 +1184,28 @@ internal fun SettingsScreen(
                             }
                         },
 
-                        SettingsPage.About to {
-                            miuixSettingsSectionCardItem("${selectedPage.name}:content") {
-                                SettingsAboutPageContent(
-                                    devModeEnabled = appearanceState.theme.devModeEnabled,
-                                    onDevModeChange = appearanceActions.onDevModeChange,
-                                    onInlineMessageChange = { inlineMsg = UiText.Literal(it) },
-                                    onShowMessage = ::showSettingsMessage
+                        SettingsPage.AppUpdate to {
+                            settingsAppUpdatePageItems(
+                                AppUpdatePageHighlight(
+                                    settingsHighlightTargetId,
+                                    settingsHighlightPulse,
+                                    onSettingsHighlightFinished
                                 )
-                            }
+                            )
+                        },
+
+                        SettingsPage.About to {
+                            settingsAboutPageItems(
+                                devModeEnabled = appearanceState.theme.devModeEnabled,
+                                onDevModeChange = appearanceActions.onDevModeChange,
+                                onInlineMessageChange = { inlineMsg = UiText.Literal(it) },
+                                onShowMessage = ::showSettingsMessage,
+                                highlight = SettingsAboutHighlight(
+                                    settingsHighlightTargetId,
+                                    settingsHighlightPulse,
+                                    onSettingsHighlightFinished
+                                )
+                            )
                         }
                     )
                     pageItems.getValue(selectedPage).invoke(this)

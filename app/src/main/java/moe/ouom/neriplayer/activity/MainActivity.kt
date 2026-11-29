@@ -160,6 +160,7 @@ import moe.ouom.neriplayer.navigation.launcherShortcutActionFromIntentAction
 import moe.ouom.neriplayer.ui.dialog.MobileDataDownloadInterruptionDialog
 import moe.ouom.neriplayer.ui.dialog.startupDebugBuildWarningPrompt
 import moe.ouom.neriplayer.ui.dialog.startupPreviewThemePrompt
+import moe.ouom.neriplayer.ui.dialog.StartupAppUpdatePrompt
 import moe.ouom.neriplayer.ui.NeriApp
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlaySurfaceScale
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlayNavigationBarHidden
@@ -1265,6 +1266,10 @@ class MainActivity : ComponentActivity() {
                                             canShowDialog = startupDialogsAvailable && !debugBuildWarningPending
                                         )
                                         StartupSyncUpgradePrompt(
+                                            canShowDialog = startupDialogsAvailable &&
+                                                !debugBuildWarningPending && !previewThemePromptPending
+                                        )
+                                        StartupAppUpdatePrompt(
                                             canShowDialog = startupDialogsAvailable &&
                                                 !debugBuildWarningPending && !previewThemePromptPending
                                         )

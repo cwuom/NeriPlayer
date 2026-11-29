@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -151,6 +152,10 @@ internal enum class SettingsPage(
         descriptionRes = CoreCommonR.string.settings_listen_together_expand,
         icon = Icons.Outlined.Cloud
     ),
+    AppUpdate(
+        AutoSettingsSchema.appUpdate.metadata,
+        Icons.Outlined.SystemUpdate
+    ),
     About(
         titleRes = CoreCommonR.string.settings_about,
         descriptionRes = CoreCommonR.string.settings_about_desc,
@@ -216,5 +221,7 @@ internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.MusicServers -> SettingsPage.Accounts
     SettingsPage.StorageCacheDetails -> SettingsPage.Storage
     SettingsPage.XiaomiSuperIsland -> SettingsPage.ExternalLyrics
+    // 只从关于页进入，返回时回到关于页而不是设置首页
+    SettingsPage.AppUpdate -> SettingsPage.About
     else -> null
 }
