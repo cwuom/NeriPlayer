@@ -58,7 +58,7 @@ import moe.ouom.neriplayer.core.player.debug.playWhenReadyChangeReasonName
 import moe.ouom.neriplayer.core.player.debug.playbackSuppressionReasonName
 import moe.ouom.neriplayer.core.player.debug.playbackStateName
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
-import moe.ouom.neriplayer.core.player.audio.processing.PlaybackVolumeNormalizationState
+import moe.ouom.neriplayer.core.player.audio.loudness.PlaybackLoudnessMemory
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackRouteDiagnostics
@@ -335,6 +335,7 @@ private fun PlayerManager.prepareInitializationSession(app: Application, effecti
         "initialize(): maxCacheSize=$effectiveMaxCacheSize, app=${app.packageName}, stack=[${debugStackHint()}]"
     )
     application = app
+    PlaybackLoudnessMemory.attach(app)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.ensureInitialized(app)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.playerHost =
         moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
@@ -1021,7 +1022,11 @@ private fun PlayerManager.initializePlaybackEngine(app: Application, effectiveMa
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            PlaybackVolumeNormalizationState.resetForNewTrack()
+            // 曲目与实际音源都在 setMediaItem 之前写好, 这里取到的就是新曲目
+            PlaybackLoudnessMemory.startTrack(
+                song = mediaItem?.let { _currentSongFlow.value },
+                source = mediaItem?.let { _currentPlaybackAudioInfo.value?.source }
+            )
             resetPlaybackRuntimeWatchdog(reason = "media_item_transition")
             _playbackPositionMs.value = player.currentPosition.coerceAtLeast(0L)
             maybeBackfillCurrentSongDurationFromPlayer()
@@ -1409,6 +1414,11 @@ private fun PlayerManager.observePlaybackSettings() {
             )
         }
     }
+    PlaybackLoudnessMemory.observeTuning(
+        ioScope,
+        settingsRepo.playbackLoudnessMaxBoostDbFlow,
+        settingsRepo.playbackLoudnessSourceOffsetsFlow
+    )
     mainScope.launch {
         settingsRepo.audioEffectsSettingsFlow.collect(audioEffectsOwner::applyStored)
     }

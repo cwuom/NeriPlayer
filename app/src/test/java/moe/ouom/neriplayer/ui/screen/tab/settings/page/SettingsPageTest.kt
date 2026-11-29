@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSections
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -580,6 +581,38 @@ class SettingsPageTest {
     }
 
     @Test
+    fun loudnessTuningRowsAreSearchableAndAnchoredToTheAudioOutputCard() {
+        val entries = buildSettingsSearchEntries(settingsStringResources())
+
+        assertTrue(
+            searchSettingsEntries(entries, "最大提升").any {
+                it.targetId == "setting:playback_loudness_max_boost_db"
+            }
+        )
+        assertEquals(
+            listOf(PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID),
+            searchSettingsEntries(entries, "分源基准偏移").map { it.targetId }
+        )
+        assertTrue(
+            "per-source sliders live in one dialog and must not show up as separate results",
+            entries.none { it.targetId.startsWith("setting:playback_loudness_offset_") }
+        )
+        listOf(
+            "setting:playback_loudness_max_boost_db",
+            PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID
+        ).forEach { targetId ->
+            assertEquals(
+                targetId,
+                settingsSearchScrollAnchor(
+                    page = SettingsPage.Playback,
+                    targetId = "setting:playback_volume_normalization_enabled"
+                ).itemIndex,
+                settingsSearchScrollAnchor(page = SettingsPage.Playback, targetId = targetId).itemIndex
+            )
+        }
+    }
+
+    @Test
     fun dynamicIslandLyricsSettingIsSearchable() {
         val entries = buildSettingsSearchEntries(settingsStringResources())
 
@@ -840,7 +873,11 @@ class SettingsPageTest {
             CoreCommonR.string.settings_export_config_desc to "导出设置、登录信息和同步配置",
             CoreCommonR.string.settings_import_config_desc to "从配置文件恢复设置、登录信息和同步配置",
             CoreCommonR.string.settings_dynamic_island_lyrics_enabled to "灵动岛歌词",
-            CoreCommonR.string.settings_dynamic_island_lyrics_enabled_desc to "即使没有连接蓝牙设备，也会上传蓝牙歌词元数据"
+            CoreCommonR.string.settings_dynamic_island_lyrics_enabled_desc to "即使没有连接蓝牙设备，也会上传蓝牙歌词元数据",
+            CoreCommonR.string.settings_playback_loudness_max_boost to "最大提升",
+            CoreCommonR.string.settings_playback_loudness_source_offsets to "分源基准偏移",
+            CoreCommonR.string.settings_playback_loudness_offset_netease to "网易云音乐",
+            CoreCommonR.string.settings_playback_loudness_offset_bilibili to "哔哩哔哩"
         )
     }
 }

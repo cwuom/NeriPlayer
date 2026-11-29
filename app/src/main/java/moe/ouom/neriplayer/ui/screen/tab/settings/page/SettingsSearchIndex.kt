@@ -292,6 +292,8 @@ private fun playbackCardIndex(targetId: String): Int {
     return when (targetId) {
         "setting:playback_high_resolution_output_enabled",
         "setting:playback_volume_normalization_enabled",
+        "setting:playback_loudness_max_boost_db",
+        "manual:playback_loudness_source_offsets",
         "setting:playback_volume_balance",
         "setting:usb_exclusive_playback",
         "setting:allow_mixed_playback",
@@ -855,6 +857,13 @@ internal fun manualSettingsSearchEntries(resources: Resources, internationalEnab
             aliases = listOf("nickname", "name", "uuid", "shenfen", "nicheng", "yiqiting")
         ),
         entry(
+            page = SettingsPage.Playback,
+            titleRes = CoreCommonR.string.settings_playback_loudness_source_offsets,
+            descriptionRes = CoreCommonR.string.settings_playback_loudness_source_offsets_desc,
+            id = "playback_loudness_source_offsets",
+            aliases = listOf("loudness", "offset", "bilibili", "netease", "youtube", "fenyuan", "响度")
+        ),
+        entry(
             page = SettingsPage.Storage,
             titleRes = CoreCommonR.string.settings_clear_cache,
             descriptionRes = CoreCommonR.string.settings_clear_cache_desc,
@@ -1187,6 +1196,7 @@ private val SettingSearchAliases = mapOf(
     "playback_crossfade_in_duration_ms" to listOf("crossfade duration", "xiayishou danru"),
     "playback_crossfade_out_duration_ms" to listOf("crossfade duration", "dangqianqu danchu"),
     "playback_volume_normalization_enabled" to listOf("normalization", "loudness", "yinliang yizhi"),
+    "playback_loudness_max_boost_db" to listOf("replaygain", "loudness", "boost", "zuida tisheng"),
     "playback_high_resolution_output_enabled" to listOf("32 bit", "float", "hires", "gao jiexi"),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),

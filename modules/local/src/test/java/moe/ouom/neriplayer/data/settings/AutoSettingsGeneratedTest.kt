@@ -250,6 +250,15 @@ class AutoSettingsGeneratedTest {
             "high resolution output should be exportable",
             "playback_high_resolution_output_enabled" in booleanKeyNames
         )
+        listOf(
+            "playback_loudness_max_boost_db",
+            "playback_loudness_offset_netease_db",
+            "playback_loudness_offset_bilibili_db",
+            "playback_loudness_offset_youtube_music_db",
+            "playback_loudness_offset_local_db"
+        ).forEach { keyName ->
+            assertTrue("loudness tuning should be exportable: $keyName", keyName in intKeyNames)
+        }
         assertTrue(
             "theme string should be exportable",
             "theme_color_palette_v2" in stringKeyNames
@@ -533,8 +542,17 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(45, settings.size)
-        assertEquals(45, settings.map { it.keyName }.toSet().size)
+        assertEquals(50, settings.size)
+        assertEquals(50, settings.map { it.keyName }.toSet().size)
+        assertEquals(
+            SettingUiType.Custom,
+            AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
+        )
+        // 分源偏移在同一个对话框里编辑, 不应作为独立条目出现在设置搜索中
+        assertEquals(
+            SettingUiType.None,
+            AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_BILIBILI_DB).ui
+        )
         assertTrue(settings.any { it.keyName == "netease_play_history_sync_enabled" })
         assertTrue(settings.any { it.keyName == "bili_play_history_sync_enabled" })
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)

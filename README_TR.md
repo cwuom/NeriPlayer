@@ -136,7 +136,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 - **Çok kaynaklı ve yerel oynatma**: NetEase Cloud Music, Bilibili, YouTube Music ve yerel sesler tek bir kuyruğu paylaşır.
 - **Oynatma yedeği (fallback)**: NetEase önce kaliteyi düşürür; Bilibili yedeği açıkken adaylar başlık, sanatçı ve süreye göre eşleştirilir ve tekrarlanan hatalar atlanır.
 - **YouTube Music uyumluluğu**: Geçerli kimlik çerezleri korunur ve döndürülür; önbelleğe alınmış bir `player.js` veya oynatma adayı başarısız olursa, oynatma EJS / HLS'ye geri döner.
-- **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, ses yüksekliği dengeleme ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
+- **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
 - **USB özel çıktısı**: UAC1.0 ve UAC2.0 Type I PCM DAC'lere bit-kusursuz (bit-perfect) çıktı; USB takılma olaylarına yanıt verme kapatılabilir.
 - **DLNA / UPnP yayını**: **Now Playing** (Şu An Çalınıyor) çıktı sayfasından yerel ağ (LAN) oynatıcılarını tarayın veya manuel olarak ekleyin; kayıpsız FLAC doğrudan aktarımı, WAV uyumluluk yedeği ve uyarlanabilir doğrudan akış desteğiyle.
 - **Arka planda oynatma**: Uygulama değiştirdiğinizde veya NeriPlayer'ı Son Kullanılanlar'dan kaydırıp kapattığınızda müzik ön plan medya servisi üzerinden çalmaya devam eder.

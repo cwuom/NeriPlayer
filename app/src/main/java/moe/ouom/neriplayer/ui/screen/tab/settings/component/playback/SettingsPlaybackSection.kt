@@ -375,6 +375,20 @@ internal fun SettingsPlaybackSection(
                     onHighlightFinished = onHighlightFinished
                 )
 
+                PlaybackLoudnessMaxBoostSetting(
+                    repository = autoSettingsRepository,
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
+
+                PlaybackLoudnessSourceOffsetsSetting(
+                    repository = autoSettingsRepository,
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
+
                 VolumeBalanceSliderListItem(
                     balance = playbackVolumeBalance,
                     onBalanceChange = onPlaybackVolumeBalanceChange,

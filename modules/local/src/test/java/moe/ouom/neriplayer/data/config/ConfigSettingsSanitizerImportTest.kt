@@ -106,6 +106,9 @@ class ConfigSettingsSanitizerImportTest {
                     SettingsKeys.PLAYBACK_LOUDNESS_GAIN_MB.name to 2_000,
                     SettingsKeys.DOWNLOAD_PARALLELISM.name to 0,
                     SettingsKeys.PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES.name to 45,
+                    SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB.name to 7,
+                    SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_BILIBILI_DB.name to 20,
+                    SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_NETEASE_DB.name to -20,
                     SettingsKeys.USB_EXCLUSIVE_FOREGROUND_BUFFER_MS.name to 123,
                     "unknown_int_setting" to 1
                 )
@@ -118,6 +121,9 @@ class ConfigSettingsSanitizerImportTest {
                 SettingsKeys.PLAYBACK_LOUDNESS_GAIN_MB.name to 1_500,
                 SettingsKeys.DOWNLOAD_PARALLELISM.name to 1,
                 SettingsKeys.PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES.name to 60,
+                SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB.name to 6,
+                SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_BILIBILI_DB.name to 6,
+                SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_NETEASE_DB.name to -6,
                 SettingsKeys.USB_EXCLUSIVE_FOREGROUND_BUFFER_MS.name to 123
             ),
             sanitized.ints
@@ -130,7 +136,10 @@ class ConfigSettingsSanitizerImportTest {
         val ints = mapOf(
             SettingsKeys.PLAYBACK_LOUDNESS_GAIN_MB.name to 300,
             SettingsKeys.DOWNLOAD_PARALLELISM.name to 4,
-            SettingsKeys.PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES.name to 30
+            SettingsKeys.PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES.name to 30,
+            SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB.name to 0,
+            SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_YOUTUBE_MUSIC_DB.name to -3,
+            SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_LOCAL_DB.name to 2
         )
         val warnings = mutableListOf<String>()
 

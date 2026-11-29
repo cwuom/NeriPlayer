@@ -99,6 +99,7 @@ import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_PITCH
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_LOUDNESS_GAIN_MB
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_SPEED
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_VOLUME_BALANCE
+import moe.ouom.neriplayer.data.model.playback.PlaybackLoudnessSourceOffsets
 import moe.ouom.neriplayer.data.model.playback.PlaybackEqualizerPresetId
 import moe.ouom.neriplayer.data.model.playback.decodePlaybackEqualizerBandLevels
 import moe.ouom.neriplayer.data.model.playback.encodePlaybackEqualizerBandLevels
@@ -302,6 +303,24 @@ class SettingsRepository(private val context: Context) {
 
     val playbackServiceIdleShutdownMinutesFlow: Flow<Int> =
         autoSettingsRepository.playbackServiceIdleShutdownMinutesFlow
+
+    val playbackLoudnessMaxBoostDbFlow: Flow<Int> =
+        autoSettingsRepository.playbackLoudnessMaxBoostDbFlow
+
+    val playbackLoudnessSourceOffsetsFlow: Flow<PlaybackLoudnessSourceOffsets> =
+        combine(
+            autoSettingsRepository.playbackLoudnessOffsetNeteaseDbFlow,
+            autoSettingsRepository.playbackLoudnessOffsetBilibiliDbFlow,
+            autoSettingsRepository.playbackLoudnessOffsetYoutubeMusicDbFlow,
+            autoSettingsRepository.playbackLoudnessOffsetLocalDbFlow
+        ) { netease, bilibili, youtubeMusic, local ->
+            PlaybackLoudnessSourceOffsets(
+                neteaseDb = netease,
+                bilibiliDb = bilibili,
+                youtubeMusicDb = youtubeMusic,
+                localDb = local
+            )
+        }.distinctUntilChanged()
 
     val preferHighRefreshRateFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.general.preferHighRefreshRate)

@@ -8,6 +8,9 @@ import java.nio.ByteBuffer
 
 @UnstableApi
 class VolumeNormalizationAudioProcessor(
+    // 放在 stateProvider 之前, 让既有的尾随 lambda 写法仍然绑定到 stateProvider
+    private val measurementReporter: (String?, LoudnessMeasurement?) -> Unit =
+        PlaybackVolumeNormalizationState::reportMeasurement,
     private val stateProvider: () -> PlaybackVolumeNormalizationSnapshot =
         PlaybackVolumeNormalizationState::current
 ) : BaseAudioProcessor() {
@@ -18,6 +21,9 @@ class VolumeNormalizationAudioProcessor(
     private var sampleRate = 0
     private var channelCount = 0
     private var appliedGeneration = Long.MIN_VALUE
+    private var appliedSeedRevision = Long.MIN_VALUE
+    private var appliedTrackKey: String? = null
+    private var nextReportAtSeconds = PERIODIC_REPORT_SECONDS
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (
@@ -26,7 +32,13 @@ class VolumeNormalizationAudioProcessor(
         ) {
             return AudioFormat.NOT_SET
         }
-        normalizer = selectNormalizer(inputAudioFormat.encoding) ?: return AudioFormat.NOT_SET
+        val selected = selectNormalizer(inputAudioFormat.encoding) ?: return AudioFormat.NOT_SET
+        if (selected !== normalizer) {
+            // 换了采样格式就换了一个全新的归一化器, 先交出旧测量再按种子重新起播
+            reportFreshMeasurement()
+            appliedGeneration = Long.MIN_VALUE
+        }
+        normalizer = selected
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         return inputAudioFormat
@@ -49,9 +61,19 @@ class VolumeNormalizationAudioProcessor(
 
         val outputBuffer = replaceOutputBuffer(inputSize)
         val state = stateProvider()
+        normalizer.updateTuning(state.sourceGain, state.maxGain)
         if (state.generation != appliedGeneration) {
-            normalizer.reset()
+            reportFreshMeasurement()
             appliedGeneration = state.generation
+            appliedTrackKey = state.trackKey
+            applySeed(state)
+        } else if (state.seedRevision != appliedSeedRevision) {
+            // 种子晚到时只在刚起播的几秒内采用, 之后实际测量已经比标签更可信
+            if (normalizer.freshDurationSeconds < RESEED_WINDOW_SECONDS) {
+                applySeed(state)
+            } else {
+                appliedSeedRevision = state.seedRevision
+            }
         }
         if (!state.enabled) {
             outputBuffer.put(inputBuffer)
@@ -67,12 +89,36 @@ class VolumeNormalizationAudioProcessor(
             stats = reusableStats
         )
         outputBuffer.flip()
+        if (normalizer.freshDurationSeconds >= nextReportAtSeconds) {
+            // 定期回写, 进程被杀或一直单曲循环时也不会丢掉整首的测量
+            reportFreshMeasurement()
+            nextReportAtSeconds = normalizer.freshDurationSeconds + PERIODIC_REPORT_SECONDS
+        }
+    }
+
+    private fun applySeed(state: PlaybackVolumeNormalizationSnapshot) {
+        normalizer.reset(state.seed, sampleRate, channelCount)
+        appliedSeedRevision = state.seedRevision
+        nextReportAtSeconds = PERIODIC_REPORT_SECONDS
+    }
+
+    private fun reportFreshMeasurement() {
+        measurementReporter(appliedTrackKey, normalizer.freshMeasurement())
     }
 
     override fun onReset() {
+        reportFreshMeasurement()
         sampleRate = 0
         channelCount = 0
         normalizer.reset()
         appliedGeneration = Long.MIN_VALUE
+        appliedSeedRevision = Long.MIN_VALUE
+        appliedTrackKey = null
+        nextReportAtSeconds = PERIODIC_REPORT_SECONDS
+    }
+
+    private companion object {
+        const val RESEED_WINDOW_SECONDS = 3f
+        const val PERIODIC_REPORT_SECONDS = 30f
     }
 }

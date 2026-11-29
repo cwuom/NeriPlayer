@@ -20,6 +20,8 @@ import moe.ouom.neriplayer.data.model.playback.normalizePlaybackLoudnessGainMb
 import moe.ouom.neriplayer.data.model.playback.normalizePlaybackPitch
 import moe.ouom.neriplayer.data.model.playback.normalizePlaybackSpeed
 import moe.ouom.neriplayer.data.model.playback.normalizePlaybackVolumeBalance
+import moe.ouom.neriplayer.data.settings.playback.PlaybackLoudnessMaxBoostPreference
+import moe.ouom.neriplayer.data.settings.playback.PlaybackLoudnessSourceOffsetPreference
 import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPreference
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
@@ -127,6 +129,13 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
                     normalizeDownloadParallelism(value)
                 SettingsKeys.PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES.name ->
                     PlaybackServiceIdleShutdownPreference.normalize(value)
+                SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB.name ->
+                    PlaybackLoudnessMaxBoostPreference.normalize(value)
+                SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_NETEASE_DB.name,
+                SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_BILIBILI_DB.name,
+                SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_YOUTUBE_MUSIC_DB.name,
+                SettingsKeys.PLAYBACK_LOUDNESS_OFFSET_LOCAL_DB.name ->
+                    PlaybackLoudnessSourceOffsetPreference.normalize(value)
                 else -> value
             }
             if (normalized != value) {
