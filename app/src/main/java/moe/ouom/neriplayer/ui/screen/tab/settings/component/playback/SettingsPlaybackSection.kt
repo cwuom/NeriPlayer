@@ -377,6 +377,7 @@ internal fun SettingsPlaybackSection(
 
                 PlaybackLoudnessMaxBoostSetting(
                     repository = autoSettingsRepository,
+                    enabled = playbackVolumeNormalizationEnabled,
                     highlightTargetId = highlightTargetId,
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished
@@ -384,6 +385,7 @@ internal fun SettingsPlaybackSection(
 
                 PlaybackLoudnessSourceOffsetsSetting(
                     repository = autoSettingsRepository,
+                    enabled = playbackVolumeNormalizationEnabled,
                     highlightTargetId = highlightTargetId,
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished

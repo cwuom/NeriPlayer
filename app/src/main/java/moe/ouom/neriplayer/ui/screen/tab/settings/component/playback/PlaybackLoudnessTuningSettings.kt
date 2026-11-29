@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,9 +49,16 @@ import kotlin.math.roundToInt
 
 internal const val PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID = "manual:playback_loudness_source_offsets"
 
+// 与 Material 禁用内容的透明度一致; 两项只在响度均衡开启时生效, 关闭时整行变灰且不可点
+private const val DISABLED_CONTENT_ALPHA = 0.38f
+
+private fun Modifier.loudnessTuningEnabled(enabled: Boolean): Modifier =
+    alpha(if (enabled) 1f else DISABLED_CONTENT_ALPHA)
+
 @Composable
 internal fun PlaybackLoudnessMaxBoostSetting(
     repository: AutoSettingsRepository,
+    enabled: Boolean,
     highlightTargetId: String?,
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
@@ -63,6 +71,8 @@ internal fun PlaybackLoudnessMaxBoostSetting(
 
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.playback.playbackLoudnessMaxBoostDb,
+        modifier = Modifier.loudnessTuningEnabled(enabled),
+        enabled = enabled,
         trailingContent = { Text(maxBoostLabel(selectedDb, markDefault = false)) },
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
@@ -70,7 +80,7 @@ internal fun PlaybackLoudnessMaxBoostSetting(
         onClick = { showDialog = true }
     )
 
-    if (!showDialog) return
+    if (!showDialog || !enabled) return
 
     MiuixSettingsDialog(
         onDismissRequest = { showDialog = false },
@@ -121,6 +131,7 @@ private class SourceOffsetRow(
 @Composable
 internal fun PlaybackLoudnessSourceOffsetsSetting(
     repository: AutoSettingsRepository,
+    enabled: Boolean,
     highlightTargetId: String?,
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
@@ -159,13 +170,14 @@ internal fun PlaybackLoudnessSourceOffsetsSetting(
 
     ListItem(
         modifier = Modifier
+            .loudnessTuningEnabled(enabled)
             .settingsHighlightTarget(
                 targetId = PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID,
                 highlightTargetId = highlightTargetId,
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             )
-            .settingsItemClickable(onClick = { showDialog = true }),
+            .settingsItemClickable(enabled = enabled, onClick = { showDialog = true }),
         leadingContent = {
             Icon(
                 imageVector = Icons.Outlined.GraphicEq,
@@ -193,7 +205,7 @@ internal fun PlaybackLoudnessSourceOffsetsSetting(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 
-    if (!showDialog) return
+    if (!showDialog || !enabled) return
 
     MiuixSettingsDialog(
         onDismissRequest = { showDialog = false },
