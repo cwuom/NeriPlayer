@@ -340,6 +340,38 @@ class AppUpdateManagerTest {
         assertEquals(AppUpdateState.Idle, manager.state.value)
     }
 
+    @Test
+    fun `confirmation that cannot be shown becomes a retryable install failure`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        val confirmation = Intent()
+        manager.onInstallStatus(AppUpdateInstallStatus.PendingUserAction, null, confirmation)
+        manager.consumeConfirmation(confirmation)
+
+        manager.onConfirmationUnavailable()
+
+        val failed = manager.state.value as AppUpdateState.Failed
+        assertEquals(AppUpdateError.Install, failed.error)
+        assertEquals(apk, failed.apk)
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, packages.calls)
+        assertEquals(listOf(apk, apk), installer.installed)
+    }
+
+    @Test
+    fun `late confirmation failure does not overwrite a finished install`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        manager.onInstallStatus(AppUpdateInstallStatus.Success, null, null)
+
+        manager.onConfirmationUnavailable()
+
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
     private suspend fun TestScope.availableManager(): AppUpdateManager = manager().also {
         it.check()
         testScheduler.advanceUntilIdle()

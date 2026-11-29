@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.dialog
 
-import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +26,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.R
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.startup.AppStartupWorkGate
 import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateManager
@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateNoteBullet
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
+import moe.ouom.neriplayer.util.platform.tryStartActivity
 
 /**
  * 启动时的正式版更新提醒。只有开启更新检测、选择正式版通道且未跳过该版本时才会出现；
@@ -60,16 +61,12 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         offer = manager.checkForStartupPrompt()
     }
 
-    LaunchedEffect(confirmation, isResumed) {
-        val intent = confirmation ?: return@LaunchedEffect
-        if (!isResumed) return@LaunchedEffect
-        manager.consumeConfirmation(intent)
-        try {
-            context.startActivity(intent)
-        } catch (error: ActivityNotFoundException) {
-            NPLogger.e("AppUpdate", "系统安装确认页不可用", error)
-        }
-    }
+    AppUpdateConfirmationEffect(
+        confirmation = confirmation,
+        isResumed = isResumed,
+        onConsumed = manager::consumeConfirmation,
+        onUnavailable = manager::onConfirmationUnavailable
+    )
 
     val candidate = offer ?: return
     // 安装交给系统确认页后弹窗功成身退
@@ -86,6 +83,26 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         },
         onDismiss = { dismissed = true }
     )
+}
+
+/**
+ * 前台时拉起系统安装确认页。应用语言和一加密度修正会把 LocalContext 换成配置 Context，
+ * 从它直接启动 Activity 会因缺少 FLAG_ACTIVITY_NEW_TASK 崩溃，所以优先用宿主 Activity
+ */
+@Composable
+internal fun AppUpdateConfirmationEffect(
+    confirmation: Intent?,
+    isResumed: Boolean,
+    onConsumed: (Intent) -> Unit,
+    onUnavailable: () -> Unit
+) {
+    val host = LocalActivity.current ?: LocalContext.current
+    LaunchedEffect(confirmation, isResumed) {
+        val intent = confirmation ?: return@LaunchedEffect
+        if (!isResumed) return@LaunchedEffect
+        onConsumed(intent)
+        if (!host.tryStartActivity(intent)) onUnavailable()
+    }
 }
 
 @Composable
