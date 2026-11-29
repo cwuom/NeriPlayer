@@ -239,7 +239,8 @@ class LyricCreditFilterTest {
             "酷狗星曜计划",
             "星曜计划 原创企划",
             "听国潮，上酷狗",
-            "黑胶复刻",
+            "【黑胶复刻】",
+            "酷狗黑胶复刻版",
             "此歌曲为没有填词的纯音乐，请您欣赏",
             "纯音乐，请欣赏",
             "此歌曲由Vemus未音APP.制作 音乐创作如此简单！",
@@ -252,8 +253,22 @@ class LyricCreditFilterTest {
             "未经风雨 不得不长大",
             "我们已获得了自由 在没有授权的世界",
             "酷狗在叫",
-            "纯音乐里的你"
+            "纯音乐里的你",
+            "我们已获得自由；不需要谁的授权",
+            "黑胶复刻着我们的回忆"
         ).forEach { assertFalse(it, isLyricCreditOrNoticeLine(it)) }
+    }
+
+    @Test
+    fun `promotion lines right after the first sung line do not turn it into a title`() {
+        val lyrics = listOf(
+            entry("故事的小黄花", 1_000L),
+            entry("酷狗音乐 就是歌多", 2_000L),
+            entry("酷狗星曜计划", 3_000L),
+            entry("从出生那年就飘着", 4_000L)
+        )
+
+        assertEquals(listOf("故事的小黄花", "从出生那年就飘着"), lyrics.withoutLyricCredits().map { it.text })
     }
 
     @Test

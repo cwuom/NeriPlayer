@@ -50,8 +50,15 @@ private fun isLeadingTitleLine(texts: List<String>, kinds: List<LyricCreditLineK
     if (kinds.firstOrNull() != LyricCreditLineKind.LYRIC || texts[0].trim().length > MAX_TITLE_LINE_LENGTH) {
         return false
     }
-    val followedByCredits = kinds.size > 2 && kinds[1].isStrongCredit() && kinds[2].isStrongCredit()
+    val followedByCredits = kinds.size > 2 &&
+        isTitleEvidence(texts[1], kinds[1]) &&
+        isTitleEvidence(texts[2], kinds[2])
     return followedByCredits || TitleArtistSeparatorRegex.containsMatchIn(texts[0])
+}
+
+/** 平台宣传语可能插在任意两句之间, 不能据此把它前面的正文认成标题 */
+private fun isTitleEvidence(text: String, kind: LyricCreditLineKind): Boolean {
+    return kind.isStrongCredit() && !isLyricPromotionNotice(text.trim().lowercase())
 }
 
 internal fun lyricCreditRemovalMask(kinds: List<LyricCreditLineKind>): BooleanArray {
@@ -158,7 +165,11 @@ private fun isLyricNoticeText(line: String): Boolean {
     val lower = line.lowercase()
     return LyricNoticePhrases.any { lower.contains(it) } ||
         LyricNoticePrefixRegex.containsMatchIn(lower) ||
-        LyricPromotionNoticeRegex.containsMatchIn(lower)
+        isLyricPromotionNotice(lower)
+}
+
+private fun isLyricPromotionNotice(lower: String): Boolean {
+    return LyricPromotionNoticeRegex.containsMatchIn(lower)
 }
 
 private fun stripEnclosingBrackets(line: String): String {
@@ -230,8 +241,9 @@ private val LyricPromotionNoticeRegex = Regex(
         // 只认"未经许可/授权/同意"开头的声明, 避免误伤"未经风雨 不得不"这类正文
         """未经.{0,12}(?:许可|授权|同意|允许).*?(?:不得|禁止|请勿|翻唱|盗版)""",
         """本作品声明.*?著作权权利保留.*?不得""",
-        """本作品.*?授权""",
-        """已获得[^\s,，.。]{0,20}授权""",
+        // 授权主体不跨空白和标点, "已获得自由；不需要谁的授权"这类正文不算声明
+        """本作品[^\s\p{P}]{0,20}授权""",
+        """已获得[^\s\p{P}]{0,20}授权""",
         """版权所有\s*未经\s*许可\s*请勿\s*使用""",
         """本字幕由\s*tme\s*ai\s*技术生成""",
         """部分素材源自网络""",
@@ -246,7 +258,7 @@ private val LyricPromotionNoticeRegex = Regex(
         """本歌曲来自.{0,2}飓风计划""",
         """10亿现金激励.{0,2}千亿流量扶持""",
         """此歌曲由\s*vemus\s*未音\s*app""",
-        """黑胶复刻""",
+        """^[\p{P}\s]*(?:酷狗(?:音乐)?\s*)?黑胶复刻(?:版|计划)?[\p{P}\s]*$""",
         """此歌曲为没有填词的纯音乐""",
         """纯音乐\s*[,，]?\s*请(?:您)?欣赏""",
         """想听的歌在评\s*论区"""

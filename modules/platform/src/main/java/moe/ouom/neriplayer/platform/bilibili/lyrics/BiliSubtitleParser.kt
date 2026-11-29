@@ -9,8 +9,8 @@ import org.json.JSONObject
 private const val SUBTITLE_AI_LANGUAGE_PREFIX = "ai-"
 private const val SECONDS_TO_MS = 1000.0
 
-// AI 字幕会给每句首尾加音符表示"正在唱", 这些符号不是歌词内容
-private val SubtitleEdgeMusicNotesRegex = Regex("""^[\s♩♪♫♬🎵🎶]+|[\s♩♪♫♬🎵🎶]+$""")
+// AI 字幕会给每句首尾加音符表示"正在唱", 这些符号不是歌词内容; 🎵 后可能跟着表情/文本变体选择符
+private val SubtitleEdgeMusicNotesRegex = Regex("""^[\s♩♪♫♬🎵🎶\uFE0E\uFE0F]+|[\s♩♪♫♬🎵🎶\uFE0E\uFE0F]+$""")
 
 /**
  * 把 `subtitle_url` 补全为可直接请求的地址。
