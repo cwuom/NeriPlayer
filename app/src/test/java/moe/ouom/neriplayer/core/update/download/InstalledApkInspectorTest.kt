@@ -13,9 +13,9 @@ class InstalledApkInspectorTest {
     val temporary = TemporaryFolder()
 
     @Test
-    fun `installed single ABI package decides the preferred ABI`() {
+    fun `installed ABI comes first and other device ABIs stay as fallbacks`() {
         assertEquals(
-            listOf("armeabi-v7a"),
+            listOf("armeabi-v7a", "arm64-v8a", "armeabi"),
             InstalledApkInspector.abiPreference(setOf("armeabi-v7a"), listOf("arm64-v8a", "armeabi-v7a", "armeabi"))
         )
     }

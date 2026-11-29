@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.feed
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.installed
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.local
 import moe.ouom.neriplayer.core.update.LocalBuild
+import moe.ouom.neriplayer.core.update.download.InstalledApkInspector
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,6 +56,17 @@ class AppUpdateResolverTest {
         listOf(otherBase, unknownBase, staleManifest, missingAsset).forEach { result ->
             assertNull((result as AppUpdateCheckResult.Available).candidate.delta)
         }
+    }
+
+    @Test
+    fun `32-bit install on an arm64 device still gets the arm64-only CI build`() {
+        val preference = InstalledApkInspector.abiPreference(setOf("armeabi-v7a"), listOf("arm64-v8a", "armeabi-v7a", "armeabi"))
+
+        val result = AppUpdateResolver.resolve(
+            AppUpdateChannel.Ci, feed(artifacts = listOf(artifact("arm64-v8a"))), local, installed(abis = preference)
+        )
+
+        assertEquals("NeriPlayer-bbbbbbbb.11020000-arm64-v8a.apk", (result as AppUpdateCheckResult.Available).candidate.apk.name)
     }
 
     @Test

@@ -45,9 +45,14 @@ internal class InstalledApkInspector(
     companion object {
         private val NATIVE_LIBRARY = Regex("lib/([^/]+)/[^/]+\\.so")
 
-        /** 已安装包带了哪些 ABI 就优先同款，否则按设备支持顺序 */
-        fun abiPreference(apkAbis: Set<String>, supportedAbis: List<String>): List<String> =
-            supportedAbis.filter { it in apkAbis }.ifEmpty { supportedAbis }
+        /**
+         * 已安装包的 ABI 排在前面，设备支持的其余 ABI 作为后备：
+         * 例如 arm64 设备装着 32 位包时，只提供 arm64 包的 CI 通道仍能给出完整包
+         */
+        fun abiPreference(apkAbis: Set<String>, supportedAbis: List<String>): List<String> {
+            val (installed, others) = supportedAbis.partition { it in apkAbis }
+            return installed + others
+        }
 
         fun nativeAbis(file: File): Set<String> = try {
             ZipFile(file).use { zip ->
