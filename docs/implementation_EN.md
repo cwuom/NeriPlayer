@@ -299,6 +299,7 @@ Capabilities:
 
 - Original, translated, phonetic and word-timed lyrics, lyric sharing and manual editing.
 - Besides platform lyrics, LRCLIB is integrated as an external lyrics client.
+- Parsing drops credit lines at the start and end, plus copyright notices and platform promotion lines (such as those Kugou or Kuwo insert) anywhere; when nothing else is left, the original lyrics are kept.
 
 The Match entry in the lyrics editor:
 
@@ -319,7 +320,7 @@ Source preference (`Settings > Lyrics Settings > Source Preference`):
 
 Other lyric sources:
 
-- **Bilibili CC subtitles**: a standalone setting, on by default, effective after signing in to Bilibili.
+- **Bilibili CC subtitles**: a standalone setting, on by default, effective after signing in to Bilibili. Music notes such as ♪ around each AI subtitle line are removed, and cues that hold only notes do not become lyric lines.
 - **Phonetic completion**: when the active source has no phonetics, they are filled in from NetEase while the current source's original and translated text is kept.
 - Phonetics supplied by the source, and phonetics edited or cleared by the user, take precedence over completion.
 
