@@ -210,6 +210,60 @@ class LyricCreditFilterTest {
     }
 
     @Test
+    fun `platform promotion and licensing notices are removed anywhere`() {
+        val lrc = """
+            [00:00.00]晴天 - 周杰伦
+            [00:01.00]词：周杰伦
+            [00:02.00]曲：周杰伦
+            [00:03.00]酷狗音乐 就是歌多
+            [00:04.00]本作品已获得独家授权
+            [00:15.00]故事的小黄花
+            [00:20.00]酷狗音乐『万物皆可DJ』企划
+            [00:25.00]从出生那年就飘着
+            [03:30.00]未经许可 请勿翻唱
+            [03:31.00]想听的歌在评 论区
+        """.trimIndent()
+
+        assertEquals(listOf("故事的小黄花", "从出生那年就飘着"), parseNeteaseLrc(lrc).map { it.text })
+    }
+
+    @Test
+    fun `promotion notice rules cover the reported phrases`() {
+        listOf(
+            "未经著作权人书面许可，不得以任何方式使用",
+            "未经许可，禁止翻唱",
+            "本作品声明：著作权权利保留，不得擅自使用",
+            "本字幕由TME AI技术生成",
+            "部分素材源自网络",
+            "酷我音乐 特别出品",
+            "酷狗星曜计划",
+            "星曜计划 原创企划",
+            "听国潮，上酷狗",
+            "黑胶复刻",
+            "此歌曲为没有填词的纯音乐，请您欣赏",
+            "纯音乐，请欣赏",
+            "此歌曲由Vemus未音APP.制作 音乐创作如此简单！",
+            "『听DJ, 到中国酷狗』",
+            "本歌曲来自〖飓风计划〗",
+            "10亿现金激励，千亿流量扶持！",
+            "版权所有 未经 许可 请勿 使用"
+        ).forEach { assertTrue(it, isLyricCreditOrNoticeLine(it)) }
+        listOf(
+            "未经风雨 不得不长大",
+            "我们已获得了自由 在没有授权的世界",
+            "酷狗在叫",
+            "纯音乐里的你"
+        ).forEach { assertFalse(it, isLyricCreditOrNoticeLine(it)) }
+    }
+
+    @Test
+    fun `pure music notice alone is kept so the lyric view is not emptied`() {
+        val lyrics = listOf(entry("纯音乐，请欣赏", 0L))
+
+        assertSame(lyrics, lyrics.withoutLyricCredits())
+    }
+
+    @Test
     fun `generic list overload filters arbitrary line types`() {
         val lines = listOf("作词：某某", "正文一", "正文二", "版权所有")
 

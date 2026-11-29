@@ -9,6 +9,9 @@ import org.json.JSONObject
 private const val SUBTITLE_AI_LANGUAGE_PREFIX = "ai-"
 private const val SECONDS_TO_MS = 1000.0
 
+// AI 字幕会给每句首尾加音符表示"正在唱", 这些符号不是歌词内容
+private val SubtitleEdgeMusicNotesRegex = Regex("""^[\s♩♪♫♬🎵🎶]+|[\s♩♪♫♬🎵🎶]+$""")
+
 /**
  * 把 `subtitle_url` 补全为可直接请求的地址。
  *
@@ -189,7 +192,7 @@ private fun subtitleSecondsToMs(seconds: Double): Long? {
 }
 
 /**
- * 把字幕条目映射为歌词行，过滤空行与重复行，并保证每行有可显示的时间宽度。
+ * 把字幕条目映射为歌词行，过滤空行、纯音符行与重复行，并保证每行有可显示的时间宽度。
  */
 internal fun toBiliSubtitleLyricEntries(cues: List<BiliSubtitleCue>): List<LyricEntry> {
     if (cues.isEmpty()) return emptyList()
@@ -197,7 +200,7 @@ internal fun toBiliSubtitleLyricEntries(cues: List<BiliSubtitleCue>): List<Lyric
     var previousStartMs: Long? = null
     var previousText: String? = null
     for (cue in cues.sortedBy { it.startTimeMs }) {
-        val text = cue.content.trim()
+        val text = cue.content.withoutEdgeMusicNotes()
         if (text.isEmpty()) continue
         if (cue.startTimeMs == previousStartMs && text == previousText) continue
         entries += LyricEntry(
@@ -209,4 +212,11 @@ internal fun toBiliSubtitleLyricEntries(cues: List<BiliSubtitleCue>): List<Lyric
         previousText = text
     }
     return entries
+}
+
+private fun String.withoutEdgeMusicNotes(): String {
+    return lineSequence()
+        .map { it.replace(SubtitleEdgeMusicNotesRegex, "") }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
 }

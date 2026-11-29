@@ -156,7 +156,9 @@ private fun isEnglishCreditWord(word: String): Boolean {
 
 private fun isLyricNoticeText(line: String): Boolean {
     val lower = line.lowercase()
-    return LyricNoticePhrases.any { lower.contains(it) } || LyricNoticePrefixRegex.containsMatchIn(lower)
+    return LyricNoticePhrases.any { lower.contains(it) } ||
+        LyricNoticePrefixRegex.containsMatchIn(lower) ||
+        LyricPromotionNoticeRegex.containsMatchIn(lower)
 }
 
 private fun stripEnclosingBrackets(line: String): String {
@@ -221,6 +223,35 @@ private val EnglishByCreditRegex = Regex("""^([A-Za-z][A-Za-z&/ ]{1,40}?)\s+by\s
 private val EnglishWordRegex = Regex("""[a-z]+""")
 private val TitleArtistSeparatorRegex = Regex("""\s[-–—]\s""")
 private val LyricNoticePrefixRegex = Regex("""^(?:©|℗|copyright\s*(?:©|\(c\)))""")
+
+/** 酷狗/酷我等平台插在歌词里的授权声明和宣传语, 输入已转小写 */
+private val LyricPromotionNoticeRegex = Regex(
+    listOf(
+        // 只认"未经许可/授权/同意"开头的声明, 避免误伤"未经风雨 不得不"这类正文
+        """未经.{0,12}(?:许可|授权|同意|允许).*?(?:不得|禁止|请勿|翻唱|盗版)""",
+        """本作品声明.*?著作权权利保留.*?不得""",
+        """本作品.*?授权""",
+        """已获得[^\s,，.。]{0,20}授权""",
+        """版权所有\s*未经\s*许可\s*请勿\s*使用""",
+        """本字幕由\s*tme\s*ai\s*技术生成""",
+        """部分素材源自网络""",
+        """酷我音乐.*?特别出品""",
+        """酷狗.*?星曜计划""",
+        """星曜计划.*?企划""",
+        """酷狗.*?国潮""",
+        """听国潮.*?酷狗""",
+        """酷狗音乐.*?就是歌多""",
+        """万物皆可\s*dj.{0,2}企划""",
+        """听\s*dj\s*[,，]\s*到中国酷狗""",
+        """本歌曲来自.{0,2}飓风计划""",
+        """10亿现金激励.{0,2}千亿流量扶持""",
+        """此歌曲由\s*vemus\s*未音\s*app""",
+        """黑胶复刻""",
+        """此歌曲为没有填词的纯音乐""",
+        """纯音乐\s*[,，]?\s*请(?:您)?欣赏""",
+        """想听的歌在评\s*论区"""
+    ).joinToString("|")
+)
 
 private const val OpeningBrackets = "【[(（「『〖<《"
 private const val ClosingBrackets = "】])）」』〗>》"

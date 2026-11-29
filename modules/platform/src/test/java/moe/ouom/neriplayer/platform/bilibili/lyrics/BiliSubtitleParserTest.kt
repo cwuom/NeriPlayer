@@ -145,6 +145,21 @@ class BiliSubtitleParserTest {
     }
 
     @Test
+    fun `ai subtitle music notes around a line are dropped`() {
+        val entries = toBiliSubtitleLyricEntries(
+            listOf(
+                BiliSubtitleCue(1_000L, 2_000L, "♪ 苍山的月亮又圆了 ♪"),
+                BiliSubtitleCue(2_000L, 3_000L, "♪"),
+                BiliSubtitleCue(3_000L, 4_000L, "♫♪ 啦啦♪啦 🎵"),
+                BiliSubtitleCue(4_000L, 5_000L, "♪ 第一行 ♪\n♪ 第二行 ♪")
+            )
+        )
+
+        assertEquals(listOf("苍山的月亮又圆了", "啦啦♪啦", "第一行\n第二行"), entries.map { it.text })
+        assertEquals(listOf(1_000L, 3_000L, 4_000L), entries.map { it.startTimeMs })
+    }
+
+    @Test
     fun `human tracks match by primary language while ai tracks need an exact match`() {
         assertTrue(matchesBiliSubtitleLanguage("zh-Hans", "zh-CN"))
         assertTrue(matchesBiliSubtitleLanguage("zh-TW", "zh-Hant"))
