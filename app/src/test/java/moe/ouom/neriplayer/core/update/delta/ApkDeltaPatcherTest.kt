@@ -6,6 +6,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.Random
 import java.util.zip.Deflater
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -104,6 +105,39 @@ class ApkDeltaPatcherTest {
     }
 
     @Test
+    fun `base entries whose output ends on a buffer boundary still expand`() {
+        // 高压缩率且解压长度贴近缓冲整数倍的条目里，zlib 读完输入后仍可能压着待输出数据
+        val header = byteArrayOf(0x50, 0x4b, 0x03, 0x04)
+        val base = ByteArrayOutputStream()
+        val blob = ByteArrayOutputStream()
+        val oldInflate = mutableListOf<List<Long>>()
+        val newDeflate = mutableListOf<List<Long>>()
+        (0L until DENSE_ENTRY_SAMPLES).forEach { seed ->
+            val plain = compressiblePayload(seed)
+            val compressed = deflate(plain, 6)
+            base.write(header)
+            blob.write(header)
+            oldInflate += listOf(base.size().toLong(), compressed.size.toLong(), plain.size.toLong())
+            newDeflate += listOf(blob.size().toLong(), plain.size.toLong(), compressed.size.toLong(), 6L)
+            base.write(compressed)
+            blob.write(plain)
+        }
+        val baseBytes = base.toByteArray()
+        val blobSize = blob.size().toLong()
+        // 恒等补丁：展开后的旧 blob 原样作为新 blob，再按原级别压回得到原包
+        val patch = writePatch(
+            baseBytes, baseBytes, blobSize, listOf(Triple(blobSize, 0L, 0L)), ByteArray(blobSize.toInt()), ByteArray(0),
+            deflate = newDeflate, oldInflate = oldInflate
+        )
+        val baseFile = temporary.newFile("dense.apk").apply { writeBytes(baseBytes) }
+        val output = temporary.newFile("dense-rebuilt.apk")
+
+        patcher.apply(baseFile, patch, output, temporary.newFolder("dense"))
+
+        assertArrayEquals(baseBytes, output.readBytes())
+    }
+
+    @Test
     fun `malformed headers are rejected`() {
         val base = temporary.newFile("old.bin").apply { writeBytes(byteArrayOf(1)) }
         val cases = mapOf(
@@ -154,7 +188,8 @@ class ApkDeltaPatcherTest {
         diff: ByteArray,
         extra: ByteArray,
         deflate: List<List<Long>> = emptyList(),
-        blobSizeOverride: Long? = null
+        blobSizeOverride: Long? = null,
+        oldInflate: List<List<Long>> = emptyList()
     ): File {
         val control = ByteBuffer.allocate(triples.size * 24).order(ByteOrder.LITTLE_ENDIAN)
         triples.forEach { (copy, literal, seek) -> control.putLong(copy).putLong(literal).putLong(seek) }
@@ -163,7 +198,7 @@ class ApkDeltaPatcherTest {
             {"format":1,
              "old":{"size":${base.size},"sha256":"${sha256(base)}"},
              "new":{"size":${target.size},"sha256":"${sha256(target)}"},
-             "old_inflate":[],
+             "old_inflate":${oldInflate.joinToString(",", "[", "]") { it.joinToString(",", "[", "]") }},
              "new_deflate":${deflate.joinToString(",", "[", "]") { it.joinToString(",", "[", "]") }},
              "new_blob_size":${blobSizeOverride ?: blobSize},
              "streams":{"control":${streams[0].size},"diff":${streams[1].size},"extra":${streams[2].size}}}
@@ -189,4 +224,29 @@ class ApkDeltaPatcherTest {
 
     private fun sha256(data: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+    /** 长短不一的重复段和小字母表文本，长度落在 512 字节缓冲整数倍附近 */
+    private fun compressiblePayload(seed: Long): ByteArray {
+        val random = Random(seed)
+        val size = 512 * (4 + (seed % 8).toInt()) + 1 + (seed % 97).toInt()
+        val data = ByteArray(size)
+        var index = 0
+        while (index < size) {
+            if (random.nextInt(4) == 0) {
+                val run = minOf(size - index, 50 + random.nextInt(400))
+                data.fill(random.nextInt(4).toByte(), index, index + run)
+                index += run
+            } else {
+                val count = minOf(size - index, 1 + random.nextInt(12))
+                repeat(count) { data[index + it] = ('a'.code + random.nextInt(16)).toByte() }
+                index += count
+            }
+        }
+        return data
+    }
+
+    private companion object {
+        // 512 字节缓冲下约 1% 的样本会撞上待输出数据，取足够多让不同 JDK 的 zlib 都能覆盖到
+        const val DENSE_ENTRY_SAMPLES = 400L
+    }
 }

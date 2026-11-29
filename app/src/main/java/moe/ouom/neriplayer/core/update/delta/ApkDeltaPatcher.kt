@@ -86,17 +86,22 @@ internal class ApkDeltaPatcher(private val bufferSize: Int = 64 * 1024) {
         var produced = 0L
         try {
             while (!inflater.finished()) {
-                if (inflater.needsInput()) {
-                    if (unread == 0L) throw ApkDeltaException("Base APK entry ends early")
-                    val count = input.read(compressed, 0, minOf(unread, compressed.size.toLong()).toInt())
-                    if (count < 0) throw EOFException("Base APK ends inside an entry")
-                    inflater.setInput(compressed, 0, count)
-                    unread -= count
-                }
                 val count = inflater.inflate(plain)
-                produced += count
-                if (produced > range.uncompressedSize) throw ApkDeltaException("Base APK entry is larger than recorded")
-                sink.write(plain, 0, count)
+                if (count > 0) {
+                    produced += count
+                    if (produced > range.uncompressedSize) throw ApkDeltaException("Base APK entry is larger than recorded")
+                    sink.write(plain, 0, count)
+                    continue
+                }
+                if (inflater.finished()) break
+                // 输出缓冲写满时 zlib 可能已读完输入但仍压着待输出数据，此时 needsInput 也为真，
+                // 所以只在 inflate 产不出数据时才补输入，和 InflaterInputStream 一致
+                if (!inflater.needsInput()) throw ApkDeltaException("Base APK entry is corrupt")
+                if (unread == 0L) throw ApkDeltaException("Base APK entry ends early")
+                val read = input.read(compressed, 0, minOf(unread, compressed.size.toLong()).toInt())
+                if (read < 0) throw EOFException("Base APK ends inside an entry")
+                inflater.setInput(compressed, 0, read)
+                unread -= read
             }
             if (produced != range.uncompressedSize || unread != 0L || inflater.remaining != 0) {
                 throw ApkDeltaException("Base APK entry does not match the patch plan")
