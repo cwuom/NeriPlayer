@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.R
@@ -98,9 +97,7 @@ internal fun AppUpdateStatusCard(
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -134,7 +131,7 @@ internal fun AppUpdateStatusCard(
     }
 }
 
-/** 版本一行、通道与检查时间一行，长版本号截断而不是把整段挤成多行 */
+/** 当前与最新版本各占一行、完整显示，通道与检查时间放在最后一行 */
 @Composable
 private fun statusSubtitleLines(state: AppUpdateState, channel: AppUpdateChannel): List<String> {
     val context = LocalContext.current
@@ -152,8 +149,9 @@ private fun statusSubtitleLines(state: AppUpdateState, channel: AppUpdateChannel
             DateUtils.formatDateTime(context, it.checkedAt, DateUtils.FORMAT_SHOW_TIME)
         )
     }
-    return listOf(
-        listOfNotNull(current, latest).joinToString(" · "),
+    return listOfNotNull(
+        current,
+        latest,
         listOfNotNull(stringResource(channel.labelRes()), checked).joinToString(" · ")
     )
 }

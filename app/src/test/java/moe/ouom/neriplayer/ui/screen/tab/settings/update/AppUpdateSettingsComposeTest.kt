@@ -20,8 +20,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
+// 卡片在真实页面里位于可滚动列表中；测试里没有滚动容器，给足高度让展开按钮落在屏幕内
 @RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h1600dp")
 class AppUpdateSettingsComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
