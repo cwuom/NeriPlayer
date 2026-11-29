@@ -213,6 +213,36 @@ jobs:
             --apk-dir app/build/outputs/apk/release --output-dir release-assets \
             --expected-abis arm64-v8a,armeabi-v7a,x86,x86_64
 
+      - name: Build delta patches from the previous build
+        # 增量包只是下载优化：生成失败时照常发布完整 APK，App 会回退到完整包
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$NIGHTLY_TAG" ]]; then
+            base_tag="$(gh api "repos/${REPO}/releases?per_page=30" \
+              --jq '[.[] | select(.draft | not) | select(.tag_name | startswith("nightly-"))][0].tag_name // empty')"
+          else
+            base_tag="$(gh api "repos/${REPO}/releases/latest" --jq '.tag_name' 2>/dev/null || true)"
+          fi
+          if [[ -z "$base_tag" ]]; then
+            echo "::notice::No previous build to diff against; skipping delta patches."
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bsdiff
+          base_dir="${RUNNER_TEMP}/delta-base"
+          output_dir="${RUNNER_TEMP}/delta-output"
+          gh release download "$base_tag" --repo "$REPO" --dir "$base_dir" \
+            --pattern 'build-metadata.json' --pattern '*.apk'
+          python3 -B .release-tooling/.github/scripts/apk_delta.py release \
+            --base-dir "$base_dir" --target-dir release-assets --output-dir "$output_dir"
+          # 全部补丁都回放校验通过后才放进发布目录，避免留下没有清单的半成品
+          mv "$output_dir"/* release-assets/
+          echo "Delta patches built against \`${base_tag}\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@v6

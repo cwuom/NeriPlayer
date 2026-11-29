@@ -619,6 +619,88 @@ jobs:
           --metadata-file build/release-artifacts/build-metadata.json --status published
           --expected-sha "$EXPECTED_SHA" --expected-build-uuid "$EXPECTED_BUILD_UUID"
 
+  # Actions 产物需要登录才能下载，App 的 CI 更新渠道改从这个滚动预发布读取
+  publish-ci-channel:
+    name: Publish CI update channel
+    needs:
+      - build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: ${{ success() && github.repository == 'cwuom/NeriPlayer' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    permissions:
+      contents: write
+    concurrency:
+      group: ci-update-channel-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      CHANNEL_TAG: ci-build
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download published CI APKs
+        uses: actions/download-artifact@v7
+        with:
+          name: neri-apk
+          path: build/ci-channel
+
+      - name: Verify CI APK checksums
+        working-directory: build/ci-channel
+        run: sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Build delta patches from the current CI channel build
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ! gh release view "$CHANNEL_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "::notice::The CI channel has no previous build; skipping delta patches."
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bsdiff
+          base_dir="${RUNNER_TEMP}/delta-base"
+          output_dir="${RUNNER_TEMP}/delta-output"
+          gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$base_dir" \
+            --pattern 'build-metadata.json' --pattern '*.apk'
+          python3 -B .github/scripts/apk_delta.py release \
+            --base-dir "$base_dir" --target-dir build/ci-channel --output-dir "$output_dir"
+          mv "$output_dir"/* build/ci-channel/
+
+      - name: Publish to the rolling CI release
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd build/ci-channel
+          version="$(python3 -c 'import json; print(json.load(open("build-metadata.json"))["build_version"])')"
+          title="NeriPlayer CI ${version}"
+          notes="Rolling CI build of ${TARGET_SHA}. It is replaced after every master push that passes CI and is not a stable release."
+          if ! gh release view "$CHANNEL_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release create "$CHANNEL_TAG" ./* --repo "$REPO" --target "$TARGET_SHA" \
+              --prerelease --latest=false --title "$title" --notes "$notes"
+            exit 0
+          fi
+          previous_assets="$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
+          # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
+          gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber
+          metadata_files=(SHA256SUMS.txt build-metadata.txt)
+          [[ -f delta-manifest.json ]] && metadata_files+=(delta-manifest.json)
+          gh release upload "$CHANNEL_TAG" "${metadata_files[@]}" build-metadata.json --repo "$REPO" --clobber
+          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
+          gh release edit "$CHANNEL_TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --latest=false
+          while read -r asset; do
+            if [[ -n "$asset" && ! -e "$asset" ]]; then
+              gh release delete-asset "$CHANNEL_TAG" "$asset" --repo "$REPO" --yes
+            fi
+          done <<< "$previous_assets"
+          echo "CI channel now serves \`${version}\` (${TARGET_SHA})" >> "$GITHUB_STEP_SUMMARY"
+
   upload-telegram:
     needs:
       - build
