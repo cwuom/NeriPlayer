@@ -1,0 +1,75 @@
+package moe.ouom.neriplayer.core.update.release
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** GitHub Release 与发布流水线写出的 build-metadata.json / delta-manifest.json */
+internal object AppUpdateFeed {
+    const val METADATA_ASSET = "build-metadata.json"
+    const val DELTA_MANIFEST_ASSET = "delta-manifest.json"
+    const val NIGHTLY_TAG_PREFIX = "nightly-"
+    const val CI_TAG = "ci-build"
+
+    val json = Json { ignoreUnknownKeys = true }
+}
+
+@Serializable
+internal data class GitHubRelease(
+    @SerialName("tag_name") val tagName: String,
+    val name: String? = null,
+    val body: String? = null,
+    @SerialName("html_url") val htmlUrl: String? = null,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+    @SerialName("published_at") val publishedAt: String? = null,
+    val assets: List<GitHubReleaseAsset> = emptyList()
+) {
+    fun asset(name: String): GitHubReleaseAsset? = assets.firstOrNull { it.name == name }
+}
+
+@Serializable
+internal data class GitHubReleaseAsset(
+    val name: String,
+    @SerialName("browser_download_url") val downloadUrl: String,
+    val size: Long = 0
+)
+
+@Serializable
+internal data class BuildMetadata(
+    @SerialName("build_uuid") val buildUuid: String,
+    @SerialName("build_timestamp") val buildTimestamp: Long,
+    @SerialName("build_version") val buildVersion: String,
+    @SerialName("target_sha") val targetSha: String = "",
+    val artifacts: List<BuildArtifact> = emptyList()
+)
+
+@Serializable
+internal data class BuildArtifact(
+    val name: String,
+    val abis: List<String> = emptyList(),
+    val size: Long,
+    val sha256: String
+)
+
+@Serializable
+internal data class DeltaManifest(
+    @SerialName("build_uuid") val buildUuid: String,
+    val patches: List<DeltaManifestPatch> = emptyList()
+)
+
+@Serializable
+internal data class DeltaManifestPatch(
+    val name: String,
+    val size: Long,
+    val sha256: String,
+    val from: DeltaManifestFile,
+    val to: DeltaManifestFile
+)
+
+@Serializable
+internal data class DeltaManifestFile(
+    val name: String,
+    val size: Long,
+    val sha256: String
+)

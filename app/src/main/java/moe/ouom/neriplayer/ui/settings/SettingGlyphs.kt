@@ -86,6 +86,17 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Feedback
+import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VpnKeyOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Warning
@@ -139,6 +150,10 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "playback_service_idle_shutdown_minutes" -> g(Icons.Rounded.PowerSettingsNew, Red)
     "prefer_high_refresh_rate" -> g(Icons.Rounded.Speed, Orange)
     "always_record_logs_enabled" -> g(Icons.Rounded.BugReport, Graphite)
+    // app updates
+    "app_update_check_enabled" -> g(Icons.Rounded.SystemUpdate, Green)
+    "app_update_channel" -> g(Icons.Rounded.Layers, Indigo)
+    "app_update_delta_enabled" -> g(Icons.Rounded.Compress, Teal)
     "internationalization_enabled", "internationalization" -> g(Icons.Rounded.Language, Teal)
     "language" -> g(Icons.Rounded.Translate, Blue)
     "youtube_enabled" -> g(Icons.Rounded.SmartDisplay, Red)
@@ -258,6 +273,15 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "listen_together_server" -> g(Icons.Rounded.Dns, Teal)
     "listen_together_nickname" -> g(Icons.Rounded.Badge, Orange)
     "about_debug" -> g(Icons.Rounded.BugReport, Graphite)
+    "about_version" -> g(Icons.Rounded.Update, Graphite)
+    "about_update" -> g(Icons.Rounded.SystemUpdate, Green)
+    "about_build_uuid" -> g(Icons.Rounded.Fingerprint, Indigo)
+    "about_build_time" -> g(Icons.Rounded.Schedule, Orange)
+    "about_source_code" -> g(Icons.Rounded.Code, Slate)
+    "about_releases" -> g(Icons.Rounded.NewReleases, Blue)
+    "about_issues" -> g(Icons.Rounded.Feedback, Red)
+    "about_license" -> g(Icons.Rounded.Gavel, Teal)
+    "about_third_party" -> g(Icons.Rounded.Description, Mint)
     else -> null
 }
 

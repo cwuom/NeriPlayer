@@ -206,6 +206,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **脱机模式**：自动感知网络状态，脱机时只使用本地文件与缓存。
 - **安全模式**：JVM / Native 崩溃或系统 ANR 后进入安全模式，可导出日志。
 - **开发者模式**：连点版本号 7 次，启用调试探针与日志查看器。
+- **应用内更新**：在「设置 → 关于 → 软件更新」随时手动检查，可选正式版、Nightly、CI 三个通道。自动检查默认关闭，可在初次设置或该页面开启，只对正式版生效；优先下载增量包，安装前校验 SHA-256，失败时自动改用完整安装包。
 
 ---
 
@@ -234,6 +235,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 
 1. 前往 [Android CI](https://github.com/cwuom/NeriPlayer/actions/workflows/android_ci.yml)，下载最近一次成功构建的 Artifacts 并解压。
 2. 或访问 Telegram 频道 [NeriPlayer CI Builds](https://t.me/neriplayer_ci)。
+3. 或在应用内「设置 → 关于 → 软件更新」选择 CI 通道。master 每次通过 CI 后，安装包会同步到滚动预发布 [`ci-build`](https://github.com/cwuom/NeriPlayer/releases/tag/ci-build)。
 
 > master 分支 CI 默认上传 `arm64-v8a` APK。
 

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
@@ -213,6 +214,7 @@ private fun autoSettingsIconVector(icon: AutoSettingIcon): ImageVector? {
         AutoSettingIcon.Storage -> Icons.Outlined.Storage
         AutoSettingIcon.Subtitles -> Icons.Outlined.Subtitles
         AutoSettingIcon.Sync -> Icons.Outlined.Sync
+        AutoSettingIcon.SystemUpdate -> Icons.Outlined.SystemUpdate
         AutoSettingIcon.Tab -> Icons.Outlined.Tab
         AutoSettingIcon.Translate -> Icons.Outlined.Translate
         AutoSettingIcon.Tune -> Icons.Outlined.Tune

@@ -147,6 +147,7 @@ internal fun settingsPageForSection(section: String): SettingsPage? {
         AutoSettingsSections.storage -> SettingsPage.Storage
         AutoSettingsSections.backup -> SettingsPage.Backup
         AutoSettingsSections.playback -> SettingsPage.Playback
+        AutoSettingsSections.appUpdate -> SettingsPage.AppUpdate
         else -> null
     }
 }
@@ -228,6 +229,10 @@ internal fun settingsSearchScrollAnchor(
 
     return when (page) {
         SettingsPage.Accounts -> SettingsSearchScrollAnchor(itemIndex = 0)
+        // 第 1 项是状态卡片，开关和通道都在其后的设置卡片里
+        SettingsPage.AppUpdate -> SettingsSearchScrollAnchor(itemIndex = 2)
+        // 关于页没有通用页头：0 品牌区、1 更新入口、2 标题、3 构建信息
+        SettingsPage.About -> SettingsSearchScrollAnchor(itemIndex = 3)
         SettingsPage.Language -> when (targetId) {
             "manual:youtube_content_hide_explicit", "manual:youtube_content_hide_videos" -> SettingsSearchScrollAnchor(itemIndex = 2)
             else -> SettingsSearchScrollAnchor(itemIndex = 1)
@@ -985,6 +990,7 @@ private val PageSearchAliases = mapOf(
     SettingsPage.Downloads to listOf("download", "downloads", "threads", "parallel", "concurrency", "xiazai"),
     SettingsPage.Backup to listOf("backup", "sync", "github", "webdav", "import", "export", "beifen"),
     SettingsPage.ListenTogether to listOf("listen together", "room", "worker", "server", "yiqiting", "LAN", "Wi-Fi", "局域网", "一起听"),
+    SettingsPage.AppUpdate to listOf("update", "upgrade", "release", "nightly", "ci", "delta", "gengxin", "shengji", "增量"),
     SettingsPage.About to listOf("about", "version", "debug", "guanyu")
 )
 

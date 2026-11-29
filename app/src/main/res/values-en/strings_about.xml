@@ -2,4 +2,19 @@
 <resources>
     <!-- About -->
     <string name="about_app_footer">NeriPlayer • GPLv3 • Powered by You</string>
+    <string name="about_tagline">Music, played your way</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">Build</string>
+    <string name="about_section_project">Project</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_releases">Releases and changelogs</string>
+    <string name="about_releases_desc">Every Release and Nightly build</string>
+    <string name="about_issues">Report an issue</string>
+    <string name="about_issues_desc">Open an issue or a suggestion on GitHub</string>
+    <string name="about_license">License</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">Third-party licenses</string>
+    <string name="about_third_party_desc">Open source components used in the app and their licenses</string>
+    <string name="about_copyright">© NeriPlayer developers</string>
 </resources>

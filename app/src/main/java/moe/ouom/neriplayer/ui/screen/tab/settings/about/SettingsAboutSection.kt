@@ -20,187 +20,318 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.about
  * If not, see <https://www.gnu.org/licenses/>.
  *
  * File: moe.ouom.neriplayer.ui.screen.tab.settings.about/SettingsAboutSection
- * Updated: 2026/3/23
+ * Updated: 2026/11/29
  */
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Update
-import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.BuildConfig
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.update.AppUpdateManager
+import moe.ouom.neriplayer.core.update.candidate
+import moe.ouom.neriplayer.core.update.download.InstalledApkInspector
+import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.LocalSettingsPageNavigator
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.miuixSettingsSectionCardItem
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateChip
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateTone
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.appUpdateStatusPresentation
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.labelRes
+import moe.ouom.neriplayer.ui.settings.SettingRowIcon
 import moe.ouom.neriplayer.util.format.convertTimestampToDate
-import moe.ouom.neriplayer.R as AppR
 
-internal fun LazyListScope.settingsAboutSection(
+internal object NeriPlayerLinks {
+    const val REPOSITORY = "https://github.com/cwuom/NeriPlayer"
+    const val RELEASES = "$REPOSITORY/releases"
+    const val ISSUES = "$REPOSITORY/issues"
+    const val LICENSE = "$REPOSITORY/blob/master/LICENSE"
+    const val THIRD_PARTY_LICENSES = "$REPOSITORY/blob/master/THIRD_PARTY_LICENSES.md"
+}
+
+internal class SettingsAboutHighlight(
+    val targetId: String?,
+    val pulse: Int,
+    val onFinished: (() -> Unit)?
+)
+
+internal fun LazyListScope.settingsAboutPageItems(
     devModeEnabled: Boolean,
-    onVersionClick: () -> Unit,
-    onCopyValue: (String) -> Unit = {},
-    onOpenGitHubRepo: () -> Unit
+    onDevModeChange: (Boolean) -> Unit,
+    onInlineMessageChange: (String) -> Unit,
+    onShowMessage: (String) -> Unit,
+    highlight: SettingsAboutHighlight
 ) {
-    item {
-        SettingsAboutContent(
-            devModeEnabled = devModeEnabled,
-            onVersionClick = onVersionClick,
-            onCopyValue = onCopyValue,
-            onOpenGitHubRepo = onOpenGitHubRepo
-        )
+    item(key = "About:hero") {
+        val context = LocalContext.current
+        val abis by produceState<String?>(null, context) {
+            value = withContext(Dispatchers.IO) {
+                context.applicationInfo.sourceDir?.let { InstalledApkInspector.nativeAbis(File(it)) }
+                    ?.sorted()?.joinToString(" · ")?.ifBlank { null }
+            }
+        }
+        SettingsAboutHero(installedAbis = abis)
     }
+    miuixSettingsSectionCardItem("About:update") { SettingsAboutUpdateEntry() }
+    item(key = "About:build-title") { MiuixSettingsSectionIntro(stringResource(R.string.about_section_build)) }
+    miuixSettingsSectionCardItem("About:build") {
+        val actions = rememberSettingsAboutActions(devModeEnabled, onDevModeChange, onInlineMessageChange, onShowMessage)
+        SettingsAboutBuildRows(devModeEnabled, actions, highlight)
+    }
+    item(key = "About:project-title") { MiuixSettingsSectionIntro(stringResource(R.string.about_section_project)) }
+    miuixSettingsSectionCardItem("About:project") {
+        val actions = rememberSettingsAboutActions(devModeEnabled, onDevModeChange, onInlineMessageChange, onShowMessage)
+        SettingsAboutProjectRows(actions)
+    }
+    item(key = "About:footer") { SettingsAboutFooter() }
 }
 
 @Composable
-internal fun SettingsAboutContent(
-    devModeEnabled: Boolean,
-    onVersionClick: () -> Unit,
-    onCopyValue: (String) -> Unit,
-    onOpenGitHubRepo: () -> Unit
-) {
-    SettingsAboutIntroItem()
-    SettingsBuildUuidItem(onCopyValue)
-    SettingsVersionItem(
-        devModeEnabled = devModeEnabled,
-        onVersionClick = onVersionClick,
-        onCopyValue = onCopyValue
-    )
-    SettingsBuildTimeItem(onCopyValue)
-    SettingsGitHubItem(onOpenGitHubRepo = onOpenGitHubRepo)
-}
+private fun SettingsAboutUpdateEntry() {
+    val context = LocalContext.current
+    val manager = remember(context) { AppUpdateManager.get(context) }
+    val repository = rememberAutoSettingSpecRepository()
+    val schema = AutoSettingsSchema.appUpdate
+    val state by manager.state.collectAsState()
+    val channelValue by remember(repository) { repository.flow(schema.updateChannel) }.collectAsState(null)
+    val presentation = appUpdateStatusPresentation(state)
+    val highlighted = presentation.tone == AppUpdateTone.Accent
+    val detail = state.candidate?.version ?: stringResource(AppUpdateChannel.fromStorage(channelValue).labelRes())
+    val navigate = LocalSettingsPageNavigator.current
 
-@Composable
-private fun SettingsAboutIntroItem() {
     ListItem(
+        modifier = Modifier.settingsItemClickable { navigate?.invoke(SettingsPage.AppUpdate) },
         leadingContent = {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(CoreCommonR.string.settings_about),
-                tint = MaterialTheme.colorScheme.onSurface
+            SettingRowIcon(
+                key = "about_update",
+                imageVector = Icons.Outlined.SystemUpdate,
+                contentDescription = null,
+                tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
         },
-        headlineContent = {
+        headlineContent = { Text(stringResource(CoreCommonR.string.settings_app_update)) },
+        supportingContent = {
             Text(
-                text = stringResource(CoreCommonR.string.settings_about),
-                style = MaterialTheme.typography.titleMedium
+                text = "${stringResource(presentation.titleRes)} · $detail",
+                color = if (highlighted) MaterialTheme.colorScheme.primary else Color.Unspecified
             )
         },
-        supportingContent = { Text(stringResource(AppR.string.about_app_footer)) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (highlighted) {
+                    Icon(
+                        imageVector = Icons.Outlined.NewReleases,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 }
 
 @Composable
-private fun SettingsBuildUuidItem(onCopyValue: (String) -> Unit) {
-    val buildUuid = BuildConfig.BUILD_UUID
-
-    ListItem(
-        leadingContent = {
-            Icon(
-                imageVector = Icons.Outlined.Verified,
-                contentDescription = stringResource(CoreCommonR.string.settings_build_uuid),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        headlineContent = {
-            Text(
-                text = stringResource(CoreCommonR.string.settings_build_uuid),
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        supportingContent = { Text(buildUuid) },
-        modifier = androidx.compose.ui.Modifier.settingsItemClickable {
-            onCopyValue(buildUuid)
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
-}
-
-@Composable
-private fun SettingsVersionItem(
+private fun SettingsAboutBuildRows(
     devModeEnabled: Boolean,
-    onVersionClick: () -> Unit,
-    onCopyValue: (String) -> Unit
+    actions: SettingsAboutActions,
+    highlight: SettingsAboutHighlight
 ) {
-    val suffix = if (devModeEnabled) {
+    val versionSuffix = if (devModeEnabled) {
         " (${stringResource(CoreCommonR.string.settings_version_debug_suffix)})"
     } else {
         ""
     }
-    val versionName = "${BuildConfig.VERSION_NAME}$suffix"
-
-    ListItem(
-        leadingContent = {
-            Icon(
-                imageVector = Icons.Outlined.Update,
-                contentDescription = stringResource(CoreCommonR.string.settings_version),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        headlineContent = {
-            Text(
-                text = stringResource(CoreCommonR.string.common_version),
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        supportingContent = { Text(versionName) },
-        modifier = androidx.compose.ui.Modifier.settingsItemClickable {
-            onCopyValue(versionName)
-            onVersionClick()
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
-}
-
-@Composable
-private fun SettingsBuildTimeItem(onCopyValue: (String) -> Unit) {
+    val versionName = BuildConfig.VERSION_NAME + versionSuffix
     val buildTime = convertTimestampToDate(BuildConfig.BUILD_TIMESTAMP)
+    AboutRow(
+        glyphKey = "about_version",
+        icon = Icons.Outlined.Update,
+        title = stringResource(CoreCommonR.string.common_version),
+        supporting = versionName,
+        modifier = Modifier.settingsHighlightTarget(
+            targetId = "manual:about_debug",
+            highlightTargetId = highlight.targetId,
+            highlightPulse = highlight.pulse,
+            onHighlightFinished = highlight.onFinished
+        ),
+        onClick = {
+            actions.onCopyValue(versionName)
+            actions.onVersionClick()
+        }
+    )
+    AboutRow(
+        glyphKey = "about_build_uuid",
+        icon = Icons.Outlined.Verified,
+        title = stringResource(CoreCommonR.string.settings_build_uuid),
+        supporting = BuildConfig.BUILD_UUID,
+        monospace = true,
+        onClick = { actions.onCopyValue(BuildConfig.BUILD_UUID) }
+    )
+    AboutRow(
+        glyphKey = "about_build_time",
+        icon = Icons.Outlined.Timer,
+        title = stringResource(CoreCommonR.string.common_build_time),
+        supporting = buildTime,
+        onClick = { actions.onCopyValue(buildTime) }
+    )
+}
 
+@Composable
+private fun SettingsAboutProjectRows(actions: SettingsAboutActions) {
+    AboutRow(
+        glyphKey = "about_source_code",
+        icon = Icons.Outlined.Code,
+        title = stringResource(R.string.about_source_code),
+        supporting = stringResource(CoreCommonR.string.settings_github_repo_url),
+        external = true,
+        onClick = { actions.onOpenUrl(NeriPlayerLinks.REPOSITORY) }
+    )
+    AboutRow(
+        glyphKey = "about_releases",
+        icon = Icons.Outlined.NewReleases,
+        title = stringResource(R.string.about_releases),
+        supporting = stringResource(R.string.about_releases_desc),
+        external = true,
+        onClick = { actions.onOpenUrl(NeriPlayerLinks.RELEASES) }
+    )
+    AboutRow(
+        glyphKey = "about_issues",
+        icon = Icons.Outlined.BugReport,
+        title = stringResource(R.string.about_issues),
+        supporting = stringResource(R.string.about_issues_desc),
+        external = true,
+        onClick = { actions.onOpenUrl(NeriPlayerLinks.ISSUES) }
+    )
+    AboutRow(
+        glyphKey = "about_license",
+        icon = Icons.Outlined.Gavel,
+        title = stringResource(R.string.about_license),
+        supporting = stringResource(R.string.about_license_desc),
+        external = true,
+        onClick = { actions.onOpenUrl(NeriPlayerLinks.LICENSE) }
+    )
+    AboutRow(
+        glyphKey = "about_third_party",
+        icon = Icons.Outlined.Description,
+        title = stringResource(R.string.about_third_party),
+        supporting = stringResource(R.string.about_third_party_desc),
+        external = true,
+        onClick = { actions.onOpenUrl(NeriPlayerLinks.THIRD_PARTY_LICENSES) }
+    )
+}
+
+@Composable
+private fun AboutRow(
+    glyphKey: String,
+    icon: ImageVector,
+    title: String,
+    supporting: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    monospace: Boolean = false,
+    external: Boolean = false
+) {
     ListItem(
+        modifier = modifier.settingsItemClickable(onClick = onClick),
         leadingContent = {
-            Icon(
-                imageVector = Icons.Outlined.Timer,
-                contentDescription = stringResource(CoreCommonR.string.settings_build_time),
+            SettingRowIcon(
+                key = glyphKey,
+                imageVector = icon,
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface
             )
         },
-        headlineContent = {
+        headlineContent = { Text(title) },
+        supportingContent = {
             Text(
-                text = stringResource(CoreCommonR.string.common_build_time),
-                style = MaterialTheme.typography.titleMedium
+                text = supporting,
+                fontFamily = if (monospace) FontFamily.Monospace else null,
+                style = if (monospace) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
             )
         },
-        supportingContent = { Text(buildTime) },
-        modifier = androidx.compose.ui.Modifier.settingsItemClickable {
-            onCopyValue(buildTime)
+        trailingContent = if (external) {
+            {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            null
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 }
 
 @Composable
-private fun SettingsGitHubItem(onOpenGitHubRepo: () -> Unit) {
-    ListItem(
-        leadingContent = {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_github),
-                contentDescription = stringResource(CoreCommonR.string.common_github),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        headlineContent = { Text(stringResource(CoreCommonR.string.common_github)) },
-        supportingContent = { Text(stringResource(CoreCommonR.string.settings_github_repo_url)) },
-        modifier = androidx.compose.ui.Modifier.settingsItemClickable(onClick = onOpenGitHubRepo),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
+private fun SettingsAboutFooter() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AppUpdateChip(stringResource(R.string.about_app_footer))
+        Text(
+            text = stringResource(R.string.about_copyright),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center
+        )
+    }
 }

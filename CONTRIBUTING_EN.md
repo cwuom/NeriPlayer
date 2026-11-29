@@ -167,6 +167,25 @@ Release builds ship the baseline / startup profiles in `app/src/release/generate
   ```
 - CI does not run generation or benchmarks; release builds use the committed profiles.
 
+#### In-app updates and delta packages
+
+In-app updates read GitHub Releases only: Release uses `releases/latest`, Nightly uses the newest `nightly-*` prerelease, and CI uses the rolling `ci-build` prerelease.
+
+- Every release needs `build-metadata.json`. The app compares `build_uuid` and `build_timestamp` to decide whether a build is newer, and picks the APK by ABI.
+- After staging, `manual_release.yml` runs `.github/scripts/apk_delta.py release` against the previous build of the same channel to produce `*.npdelta` files and `delta-manifest.json`.
+  - A Release is diffed against the latest Release; a Nightly is diffed against the previous Nightly, which is pruned afterwards.
+- `publish-ci-channel` in `android_ci.yml` runs only for master pushes that pass every gate. It uploads the new APK and patches first, overwrites the metadata last, then moves the `ci-build` tag and deletes stale files.
+- NPDELTA1 inflates the deflated entries of both APKs, diffs the inflated content with `bsdiff`, and records the compression level that reproduces each entry. The device deflates those entries again at the same level.
+  - Only entries that stock zlib reproduces byte for byte are inflated for diffing; other entries are diffed as raw bytes.
+  - CI replays every patch before uploading it and publishes it only when the result matches the SHA-256 of the target APK.
+- A failed patch build never blocks a release. The app downloads the full APK whenever a patch is missing, was built for another base, or fails verification after patching.
+- To check a patch locally:
+  ```bash
+  python3 -B .github/scripts/apk_delta.py generate --old old.apk --new new.apk --output new.npdelta
+  python3 -B .github/scripts/apk_delta.py apply --old old.apk --patch new.npdelta --output rebuilt.apk
+  ```
+  Without `bsdiff` installed, the script falls back to a copy-only diff. Patches get much larger, so use it only to check the format.
+
 ---
 
 ### Project Layout

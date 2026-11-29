@@ -1,0 +1,286 @@
+package moe.ouom.neriplayer.core.update
+
+import android.content.Intent
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.installed
+import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.local
+import moe.ouom.neriplayer.core.update.download.AppUpdatePackageSource
+import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
+import moe.ouom.neriplayer.core.update.install.AppUpdateInstallStatus
+import moe.ouom.neriplayer.core.update.install.AppUpdatePackageInstaller
+import moe.ouom.neriplayer.core.update.release.AppUpdateFeedSnapshot
+import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AppUpdateManagerTest {
+    private val preferences = MutableStateFlow(AppUpdatePreferences(true, AppUpdateChannel.Release, true))
+    private val memory = FakeMemory()
+    private val fetched = mutableListOf<AppUpdateChannel>()
+    private var feed: () -> AppUpdateFeedSnapshot = { AppUpdateTestFixtures.feed() }
+    // 重试安装要求文件仍在，测试里放一个真实临时文件
+    private val apk = File.createTempFile("update", ".apk").apply { deleteOnExit() }
+    private val packages = FakePackages()
+    private val installer = FakeInstaller()
+    private val now = 10 * AppUpdatePolicy.AUTOMATIC_CHECK_INTERVAL_MS
+
+    @Test
+    fun `manual check publishes the newer release`() = runTest {
+        val manager = manager()
+
+        manager.check()
+        testScheduler.advanceUntilIdle()
+
+        val state = manager.state.value as AppUpdateState.Available
+        assertEquals(AppUpdateTestFixtures.REMOTE_UUID, state.candidate.buildUuid)
+        assertEquals(listOf(AppUpdateChannel.Release), fetched)
+    }
+
+    @Test
+    fun `turning off automatic checks keeps manual checks working`() = runTest {
+        preferences.value = preferences.value.copy(enabled = false)
+        val manager = manager()
+
+        assertNull(manager.checkForStartupPrompt())
+        assertTrue(fetched.isEmpty())
+
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value is AppUpdateState.Available)
+        assertEquals(listOf(AppUpdateChannel.Release), fetched)
+    }
+
+    @Test
+    fun `check results cover up to date, incompatible and failures`() = runTest {
+        val manager = manager()
+        val cases = listOf<Pair<() -> AppUpdateFeedSnapshot, (AppUpdateState) -> Boolean>>(
+            { AppUpdateTestFixtures.feed(timestamp = 1L) } to { it is AppUpdateState.UpToDate && it.currentIsNewer },
+            { AppUpdateTestFixtures.feed(artifacts = listOf(AppUpdateTestFixtures.artifact("x86"))) } to
+                { it is AppUpdateState.NoCompatibleBuild },
+            { throw AppUpdateException(AppUpdateError.RateLimited) } to
+                { it is AppUpdateState.Failed && it.error == AppUpdateError.RateLimited },
+            { throw IOException("offline") } to { it is AppUpdateState.Failed && it.error == AppUpdateError.Network },
+            { throw IllegalStateException("bug") } to { it is AppUpdateState.Failed && it.error == AppUpdateError.Unknown }
+        )
+        cases.forEach { (source, expectation) ->
+            feed = source
+            manager.check()
+            testScheduler.advanceUntilIdle()
+            assertTrue(manager.state.value.toString(), expectation(manager.state.value))
+        }
+    }
+
+    @Test
+    fun `startup prompt checks the release channel once per interval and honours skipped builds`() = runTest {
+        val manager = manager()
+
+        val first = manager.checkForStartupPrompt()
+        assertEquals(AppUpdateTestFixtures.REMOTE_UUID, first?.buildUuid)
+        assertEquals(now, memory.lastCheck)
+
+        assertNull(manager.checkForStartupPrompt())
+        assertEquals(1, fetched.size)
+
+        memory.lastCheck = 0L
+        manager.skip(checkNotNull(first))
+        assertNull(manager.checkForStartupPrompt())
+        assertTrue(manager.state.value is AppUpdateState.Available)
+    }
+
+    @Test
+    fun `preview channels never prompt at startup`() = runTest {
+        preferences.value = preferences.value.copy(channel = AppUpdateChannel.Nightly)
+
+        assertNull(manager().checkForStartupPrompt())
+        assertTrue(fetched.isEmpty())
+    }
+
+    @Test
+    fun `download hands the verified APK to the installer`() = runTest {
+        val manager = availableManager()
+
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+
+        val installing = manager.state.value as AppUpdateState.Installing
+        assertEquals(apk, installing.apk)
+        assertEquals(AppUpdateTestFixtures.REMOTE_UUID, installing.candidate.buildUuid)
+        assertEquals(listOf(apk), installer.installed)
+        assertEquals(listOf(true), packages.preferDelta)
+    }
+
+    @Test
+    fun `progress is published while downloading and cancel returns to the offer`() = runTest {
+        val manager = availableManager()
+        packages.gate = CompletableDeferred()
+
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        val downloading = manager.state.value as AppUpdateState.Downloading
+        assertEquals(50L, downloading.progress.completedBytes)
+
+        manager.cancelDownload()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value is AppUpdateState.Available)
+        assertTrue(installer.installed.isEmpty())
+    }
+
+    @Test
+    fun `failed download keeps the candidate and retry downloads again`() = runTest {
+        val manager = availableManager()
+        packages.failure = AppUpdateException(AppUpdateError.Verification)
+
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        val failed = manager.state.value as AppUpdateState.Failed
+        assertEquals(AppUpdateError.Verification, failed.error)
+        assertEquals(AppUpdateTestFixtures.REMOTE_UUID, failed.candidate?.buildUuid)
+
+        packages.failure = null
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, packages.calls)
+        assertTrue(manager.state.value is AppUpdateState.Installing)
+    }
+
+    @Test
+    fun `repeated taps start one check and one download`() = runTest {
+        val manager = manager()
+        manager.check()
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, fetched.size)
+
+        packages.gate = CompletableDeferred()
+        manager.downloadAndInstall()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, packages.calls)
+    }
+
+    @Test
+    fun `failed install submission keeps the verified APK for retry`() = runTest {
+        val manager = availableManager()
+        installer.failure = AppUpdateException(AppUpdateError.Install, "session rejected")
+
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(apk, (manager.state.value as AppUpdateState.Failed).apk)
+
+        installer.failure = null
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, packages.calls)
+        assertEquals(listOf(apk), installer.installed)
+    }
+
+    @Test
+    fun `installer callbacks drive confirmation, abort and failure`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        val confirmation = Intent()
+
+        manager.onInstallStatus(AppUpdateInstallStatus.PendingUserAction, null, confirmation)
+        assertSame(confirmation, manager.pendingConfirmation.value)
+        manager.consumeConfirmation(confirmation)
+        assertNull(manager.pendingConfirmation.value)
+
+        manager.onInstallStatus(AppUpdateInstallStatus.Aborted, null, null)
+        val aborted = manager.state.value as AppUpdateState.Failed
+        assertEquals(apk, aborted.apk)
+
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, packages.calls)
+        assertEquals(listOf(apk, apk), installer.installed)
+        manager.onInstallStatus(AppUpdateInstallStatus.Failed, "INSTALL_FAILED_UPDATE_INCOMPATIBLE", null)
+        assertEquals("INSTALL_FAILED_UPDATE_INCOMPATIBLE", (manager.state.value as AppUpdateState.Failed).detail)
+
+        manager.onInstallStatus(AppUpdateInstallStatus.Success, null, null)
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
+    private suspend fun TestScope.availableManager(): AppUpdateManager = manager().also {
+        it.check()
+        testScheduler.advanceUntilIdle()
+    }
+
+    // backgroundScope 的任务不会被 advanceUntilIdle 推进，这里用同一调度器上的独立作用域
+    private fun TestScope.manager() = AppUpdateManager(
+        scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+        preferences = preferences,
+        memory = memory,
+        source = { channel ->
+            fetched += channel
+            feed()
+        },
+        installedApk = { installed() },
+        packages = packages,
+        installer = installer,
+        localBuild = local,
+        clock = { now },
+        io = StandardTestDispatcher(testScheduler)
+    )
+
+    private inner class FakePackages : AppUpdatePackageSource {
+        var calls = 0
+        var failure: Exception? = null
+        var gate: CompletableDeferred<Unit>? = null
+        val preferDelta = mutableListOf<Boolean>()
+
+        override suspend fun obtain(
+            candidate: AppUpdateCandidate,
+            base: File?,
+            preferDelta: Boolean,
+            onProgress: (AppUpdateProgress) -> Unit
+        ): File {
+            calls++
+            this.preferDelta += preferDelta
+            onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, 50, 100, false))
+            gate?.await()
+            failure?.let { throw it }
+            return apk
+        }
+    }
+
+    private class FakeInstaller : AppUpdatePackageInstaller {
+        val installed = mutableListOf<File>()
+        var failure: Exception? = null
+
+        override suspend fun install(apk: File) {
+            failure?.let { throw it }
+            installed += apk
+        }
+    }
+
+    private class FakeMemory : AppUpdateMemory {
+        var lastCheck = 0L
+        var skipped: String? = null
+
+        override suspend fun lastAutomaticCheckAt(): Long = lastCheck
+
+        override suspend fun setLastAutomaticCheckAt(timestamp: Long) {
+            lastCheck = timestamp
+        }
+
+        override suspend fun skippedBuildUuid(): String? = skipped
+
+        override suspend fun setSkippedBuildUuid(buildUuid: String?) {
+            skipped = buildUuid
+        }
+    }
+}

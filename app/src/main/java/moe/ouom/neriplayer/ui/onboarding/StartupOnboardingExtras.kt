@@ -11,6 +11,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -105,7 +108,8 @@ internal fun StartupPermissionContent(
     notificationPermissionGranted: Boolean,
     localMediaPermissionGranted: Boolean,
     onRequestNotificationPermission: () -> Unit,
-    onRequestLocalMediaPermission: () -> Unit
+    onRequestLocalMediaPermission: () -> Unit,
+    updateCheck: StartupUpdateCheckOption? = null
 ) {
     PermissionGuidanceItem(
         icon = Icons.Rounded.NotificationsActive,
@@ -128,6 +132,10 @@ internal fun StartupPermissionContent(
         granted = localMediaPermissionGranted,
         onRequest = onRequestLocalMediaPermission
     )
+    updateCheck?.let { option ->
+        Spacer(Modifier.height(12.dp))
+        StartupUpdateCheckItem(option)
+    }
     Spacer(Modifier.height(16.dp))
     Text(
         text = stringResource(AppR.string.onboarding_permissions_hint),
@@ -313,6 +321,68 @@ private fun LearningGuideItem(
                     color = colors.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+/** 更新检测默认关闭，引导页给一次显式开启的机会 */
+internal class StartupUpdateCheckOption(
+    val enabled: Boolean,
+    val onEnabledChange: (Boolean) -> Unit
+)
+
+@Composable
+private fun StartupUpdateCheckItem(option: StartupUpdateCheckOption) {
+    val colors = MaterialTheme.colorScheme
+    OnboardingGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = OnboardingCardShape,
+        color = colors.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .toggleable(
+                    value = option.enabled,
+                    role = Role.Switch,
+                    onValueChange = option.onEnabledChange
+                )
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val tile by animateColorAsState(
+                targetValue = if (option.enabled) colors.primary else colors.primaryContainer,
+                animationSpec = tween(320),
+                label = "startup_update_tile"
+            )
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(tile, OnboardingControlShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (option.enabled) colors.onPrimary else colors.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(AppR.string.onboarding_update_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(AppR.string.onboarding_update_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            Switch(checked = option.enabled, onCheckedChange = null)
         }
     }
 }
