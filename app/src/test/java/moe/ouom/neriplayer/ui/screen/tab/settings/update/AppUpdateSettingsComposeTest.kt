@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures
 import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
@@ -50,6 +51,16 @@ class AppUpdateSettingsComposeTest {
         composeRule.onNodeWithText("DLNA").assertExists()
 
         assertEquals(listOf("update", "page:https://github.com/cwuom/NeriPlayer/releases/tag/x"), calls)
+    }
+
+    @Test
+    fun `failed download can retry or check for a newer build`() {
+        setCard(AppUpdateState.Failed(AppUpdateError.Network, AppUpdateTestFixtures.candidate()))
+
+        composeRule.onNodeWithText(text(R.string.app_update_action_retry)).performClick()
+        composeRule.onNodeWithText(text(R.string.app_update_action_check)).performClick()
+
+        assertEquals(listOf("retry", "check"), calls)
     }
 
     @Test

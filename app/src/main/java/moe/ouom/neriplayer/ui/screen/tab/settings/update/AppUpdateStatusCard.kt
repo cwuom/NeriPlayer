@@ -230,7 +230,12 @@ private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStat
                 Text(stringResource(R.string.app_update_action_check))
             }
         }
-        if (pageUrl != null) {
+        if (state is AppUpdateState.Failed && state.candidate != null) {
+            // 候选版本可能已被新构建替换，失败后允许重新拉取发布信息
+            MiuixSettingsOutlinedButton(onClick = actions.onCheck) {
+                Text(stringResource(R.string.app_update_action_check))
+            }
+        } else if (pageUrl != null) {
             MiuixSettingsOutlinedButton(onClick = { actions.onOpenReleasePage(pageUrl) }) {
                 Text(stringResource(R.string.app_update_action_release_page))
             }

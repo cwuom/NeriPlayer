@@ -30,7 +30,8 @@ class AppUpdateManagerTest {
     private val preferences = MutableStateFlow(AppUpdatePreferences(true, AppUpdateChannel.Release, true))
     private val memory = FakeMemory()
     private val fetched = mutableListOf<AppUpdateChannel>()
-    private var feed: () -> AppUpdateFeedSnapshot = { AppUpdateTestFixtures.feed() }
+    private var feed: suspend () -> AppUpdateFeedSnapshot = { AppUpdateTestFixtures.feed() }
+    private var cleanups = 0
     // 重试安装要求文件仍在，测试里放一个真实临时文件
     private val apk = File.createTempFile("update", ".apk").apply { deleteOnExit() }
     private val packages = FakePackages()
@@ -76,7 +77,7 @@ class AppUpdateManagerTest {
             { throw IllegalStateException("bug") } to { it is AppUpdateState.Failed && it.error == AppUpdateError.Unknown }
         )
         cases.forEach { (source, expectation) ->
-            feed = source
+            feed = { source() }
             manager.check()
             testScheduler.advanceUntilIdle()
             assertTrue(manager.state.value.toString(), expectation(manager.state.value))
@@ -188,6 +189,65 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `a check that finishes after a channel switch is discarded`() = runTest {
+        val manager = manager()
+        feed = {
+            preferences.value = preferences.value.copy(channel = AppUpdateChannel.Ci)
+            AppUpdateTestFixtures.feed()
+        }
+
+        manager.check()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `discarding the result cancels an in-flight check`() = runTest {
+        val manager = manager()
+        val gate = CompletableDeferred<Unit>()
+        feed = {
+            gate.await()
+            AppUpdateTestFixtures.feed()
+        }
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateState.Checking, manager.state.value)
+
+        manager.discardResult()
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `startup cleanup leaves an active download alone`() = runTest {
+        val manager = availableManager()
+        packages.gate = CompletableDeferred()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+
+        manager.checkForStartupPrompt()
+
+        assertEquals(0, cleanups)
+        assertTrue(manager.state.value is AppUpdateState.Downloading)
+    }
+
+    @Test
+    fun `an unpublished package drops the offer so the user checks again`() = runTest {
+        val manager = availableManager()
+        packages.failure = AppUpdateException(AppUpdateError.NoRelease, "gone")
+
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+
+        val failed = manager.state.value as AppUpdateState.Failed
+        assertEquals(AppUpdateError.NoRelease, failed.error)
+        assertNull(failed.candidate)
+    }
+
+    @Test
     fun `installer callbacks drive confirmation, abort and failure`() = runTest {
         val manager = availableManager()
         manager.downloadAndInstall()
@@ -233,6 +293,7 @@ class AppUpdateManagerTest {
         installer = installer,
         localBuild = local,
         clock = { now },
+        clearStaleDownloads = { cleanups++ },
         io = StandardTestDispatcher(testScheduler)
     )
 

@@ -77,17 +77,21 @@ internal class AppUpdateManager(
         checkJob = scope.launch { runCheck() }
     }
 
-    /** 换通道或关闭检测后，旧通道的检查结果不再成立；下载和安装中的流程不打断 */
+    /** 换通道后旧通道的检查结果不再成立：进行中的检查直接取消，下载和安装不打断 */
     fun discardResult() {
+        checkJob?.cancel()
         val current = state.value
-        if (!current.isBusy) {
+        if (!current.isBusy || current is AppUpdateState.Checking) {
             mutableState.value = AppUpdateState.Idle
         }
     }
 
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
     suspend fun checkForStartupPrompt(): AppUpdateCandidate? {
-        withContext(io) { clearStaleDownloads() }
+        // Activity 重建时会再次调用；下载或安装进行中不能清掉它正在用的临时文件
+        if (!state.value.isBusy && downloadJob?.isActive != true) {
+            withContext(io) { clearStaleDownloads() }
+        }
         val settings = preferences.first()
         val now = clock()
         if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
@@ -123,8 +127,10 @@ internal class AppUpdateManager(
                 throw error
             } catch (error: Exception) {
                 ensureActive()
-                // 安装会话提交失败时保留已校验的安装包，重试不必重新下载
-                mutableState.value = failure(error, candidate, apk)
+                // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
+                // 资源已下架时丢弃候选版本，让界面引导重新检查
+                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease
+                mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
             }
         }
     }
@@ -179,6 +185,11 @@ internal class AppUpdateManager(
         return try {
             val feed = source.fetch(settings.channel)
             val installed = withContext(io) { installedApk() }
+            // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
+            if (preferences.first().channel != settings.channel) {
+                mutableState.value = AppUpdateState.Idle
+                return null
+            }
             when (val result = AppUpdateResolver.resolve(settings.channel, feed, localBuild, installed)) {
                 is AppUpdateCheckResult.Available -> {
                     mutableState.value = AppUpdateState.Available(result.candidate)

@@ -3,6 +3,12 @@ package moe.ouom.neriplayer.core.update.download
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -34,6 +40,8 @@ class AppUpdateDownloaderTest {
     private val requested = CopyOnWriteArrayList<String>()
     private val files = mutableMapOf<String, ByteArray>()
     private lateinit var directory: File
+    @Volatile
+    private var slowBody = false
 
     @Before
     fun setUp() {
@@ -42,7 +50,9 @@ class AppUpdateDownloaderTest {
                 val name = request.url.encodedPath.removePrefix("/")
                 requested += name
                 val body = files[name] ?: return MockResponse(code = 404)
-                return MockResponse.Builder().code(200).body(Buffer().write(body)).build()
+                val response = MockResponse.Builder().code(200).body(Buffer().write(body))
+                if (slowBody) response.throttleBody(256, 1, TimeUnit.SECONDS)
+                return response.build()
             }
         }
         server.start()
@@ -111,6 +121,31 @@ class AppUpdateDownloaderTest {
         } catch (error: AppUpdateException) {
             assertEquals(AppUpdateError.Verification, error.error)
         }
+        assertTrue(directory.list().isNullOrEmpty())
+    }
+
+    @Test
+    fun `a package that is no longer published asks for a new check`() = runTest {
+        val missing = candidate().let { it.copy(apk = it.apk.copy(url = server.url("/missing.apk").toString())) }
+
+        try {
+            downloader().obtain(missing, null, true) {}
+            fail("Missing package was accepted")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.NoRelease, error.error)
+        }
+    }
+
+    @Test
+    fun `cancelling interrupts a stalled download right away`() = runBlocking {
+        slowBody = true
+        val started = System.nanoTime()
+        val job = launch(Dispatchers.IO) { downloader().obtain(candidate(), null, true) {} }
+        delay(300)
+        job.cancelAndJoin()
+
+        // 慢速响应要几十秒才能读完，取消应在读取中途立即生效
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 5_000)
         assertTrue(directory.list().isNullOrEmpty())
     }
 

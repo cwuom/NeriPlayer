@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.update.AppUpdateCandidate
@@ -15,8 +14,10 @@ import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
+import moe.ouom.neriplayer.network.http.awaitResponse
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 internal data class AppUpdateProgress(
     val stage: Stage,
@@ -126,41 +127,42 @@ internal class AppUpdateDownloader(
     private suspend fun download(download: AppUpdateDownload, destination: File, onBytes: (Long) -> Unit) {
         val partial = File(destination.path + PARTIAL_SUFFIX)
         val request = Request.Builder().url(download.url).header("User-Agent", userAgent).build()
-        val call = client.newCall(request)
-        val cancellation = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }
         try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            call.execute().use { response ->
-                if (!response.isSuccessful) throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code}")
-                partial.outputStream().buffered().use { output ->
-                    response.body.byteStream().use { input ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        var reported = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            done += count
-                            if (done > download.size) throw AppUpdateException(AppUpdateError.Verification, "Download is larger than expected")
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                            if (done - reported >= PROGRESS_STEP_BYTES) {
-                                reported = done
-                                currentCoroutineContext().ensureActive()
-                                onBytes(done)
-                            }
-                        }
+            // awaitResponse 在协程取消时立即 cancel 请求，阻塞中的读取会马上中断
+            client.newCall(request).awaitResponse { response -> writeVerified(response, download, partial, onBytes) }
+            if (!partial.renameTo(destination)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move ${download.name}")
+        } finally {
+            partial.delete()
+        }
+    }
+
+    private fun writeVerified(response: Response, download: AppUpdateDownload, partial: File, onBytes: (Long) -> Unit) {
+        // 资源已被新构建替换时提示重新检查，而不是反复下载失效的链接
+        if (response.code == 404) throw AppUpdateException(AppUpdateError.NoRelease, "${download.name} is no longer published")
+        if (!response.isSuccessful) throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code}")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var done = 0L
+        var reported = 0L
+        partial.outputStream().buffered().use { output ->
+            response.body.byteStream().use { input ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    done += count
+                    if (done > download.size) throw AppUpdateException(AppUpdateError.Verification, "Download is larger than expected")
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                    if (done - reported >= PROGRESS_STEP_BYTES) {
+                        reported = done
+                        onBytes(done)
                     }
                 }
             }
-            onBytes(done)
-            if (done != download.size || digest.digest().toHex() != download.sha256) {
-                throw AppUpdateException(AppUpdateError.Verification, "${download.name} checksum mismatch")
-            }
-            if (!partial.renameTo(destination)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move ${download.name}")
-        } finally {
-            cancellation.dispose()
-            partial.delete()
+        }
+        onBytes(done)
+        if (done != download.size || digest.digest().toHex() != download.sha256) {
+            throw AppUpdateException(AppUpdateError.Verification, "${download.name} checksum mismatch")
         }
     }
 
