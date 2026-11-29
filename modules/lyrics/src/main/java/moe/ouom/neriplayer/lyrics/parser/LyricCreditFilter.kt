@@ -6,7 +6,8 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
  * 歌词里的制作信息与版权声明行
  *
  * 角色行 (作词/制作人/OP 等) 只在开头或结尾连续的制作信息区内删除, 正文中间的冒号行一律保留;
- * 翻唱/版权声明这类不可能是歌词的句子在任何位置都删除
+ * 翻唱/版权声明这类不可能是歌词的句子在任何位置都删除;
+ * 平台宣传语同样任何位置都删除, 但它可能插在任意两句之间, 所以不能作为边缘制作信息区的锚点
  */
 internal enum class LyricCreditLineKind {
     BLANK,
@@ -19,6 +20,9 @@ internal enum class LyricCreditLineKind {
 
     /** 翻唱、版权、翻译来源等声明 */
     NOTICE,
+
+    /** 酷狗/酷我等平台插入的授权声明和宣传语 */
+    PROMOTION,
     LYRIC
 }
 
@@ -34,7 +38,8 @@ fun <T> List<T>.withoutLyricCredits(textOf: (T) -> String): List<T> {
 }
 
 fun isLyricCreditOrNoticeLine(text: String): Boolean {
-    return classifyLyricCreditLine(text).isStrongCredit()
+    val kind = classifyLyricCreditLine(text)
+    return kind.isStrongCredit() || kind == LyricCreditLineKind.PROMOTION
 }
 
 internal fun classifyLyricCreditLines(texts: List<String>): List<LyricCreditLineKind> {
@@ -50,19 +55,12 @@ private fun isLeadingTitleLine(texts: List<String>, kinds: List<LyricCreditLineK
     if (kinds.firstOrNull() != LyricCreditLineKind.LYRIC || texts[0].trim().length > MAX_TITLE_LINE_LENGTH) {
         return false
     }
-    val followedByCredits = kinds.size > 2 &&
-        isTitleEvidence(texts[1], kinds[1]) &&
-        isTitleEvidence(texts[2], kinds[2])
+    val followedByCredits = kinds.size > 2 && kinds[1].isStrongCredit() && kinds[2].isStrongCredit()
     return followedByCredits || TitleArtistSeparatorRegex.containsMatchIn(texts[0])
 }
 
-/** 平台宣传语可能插在任意两句之间, 不能据此把它前面的正文认成标题 */
-private fun isTitleEvidence(text: String, kind: LyricCreditLineKind): Boolean {
-    return kind.isStrongCredit() && !isLyricPromotionNotice(text.trim().lowercase())
-}
-
 internal fun lyricCreditRemovalMask(kinds: List<LyricCreditLineKind>): BooleanArray {
-    val removed = BooleanArray(kinds.size) { kinds[it] == LyricCreditLineKind.NOTICE }
+    val removed = BooleanArray(kinds.size) { kinds[it].isRemovedAnywhere() }
     for (index in 0..leadingCreditBlockEnd(kinds)) {
         removed[index] = true
     }
@@ -114,7 +112,13 @@ private fun LyricCreditLineKind.isStrongCredit(): Boolean {
 }
 
 private fun LyricCreditLineKind.isCreditGap(): Boolean {
-    return this == LyricCreditLineKind.BLANK || this == LyricCreditLineKind.WEAK_CREDIT
+    return this == LyricCreditLineKind.BLANK ||
+        this == LyricCreditLineKind.WEAK_CREDIT ||
+        this == LyricCreditLineKind.PROMOTION
+}
+
+private fun LyricCreditLineKind.isRemovedAnywhere(): Boolean {
+    return this == LyricCreditLineKind.NOTICE || this == LyricCreditLineKind.PROMOTION
 }
 
 internal fun classifyLyricCreditLine(text: String): LyricCreditLineKind {
@@ -122,6 +126,7 @@ internal fun classifyLyricCreditLine(text: String): LyricCreditLineKind {
     return when {
         trimmed.isEmpty() -> LyricCreditLineKind.BLANK
         isLyricNoticeText(trimmed) -> LyricCreditLineKind.NOTICE
+        isLyricPromotionText(trimmed) -> LyricCreditLineKind.PROMOTION
         else -> classifyLyricRoleLine(stripEnclosingBrackets(trimmed))
     }
 }
@@ -163,13 +168,11 @@ private fun isEnglishCreditWord(word: String): Boolean {
 
 private fun isLyricNoticeText(line: String): Boolean {
     val lower = line.lowercase()
-    return LyricNoticePhrases.any { lower.contains(it) } ||
-        LyricNoticePrefixRegex.containsMatchIn(lower) ||
-        isLyricPromotionNotice(lower)
+    return LyricNoticePhrases.any { lower.contains(it) } || LyricNoticePrefixRegex.containsMatchIn(lower)
 }
 
-private fun isLyricPromotionNotice(lower: String): Boolean {
-    return LyricPromotionNoticeRegex.containsMatchIn(lower)
+private fun isLyricPromotionText(line: String): Boolean {
+    return LyricPromotionNoticeRegex.containsMatchIn(line.lowercase())
 }
 
 private fun stripEnclosingBrackets(line: String): String {

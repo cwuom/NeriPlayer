@@ -272,6 +272,30 @@ class LyricCreditFilterTest {
     }
 
     @Test
+    fun `promotion line cannot anchor removal of a dashed first lyric`() {
+        val lyrics = listOf(
+            entry("Hello - it's me", 1_000L),
+            entry("酷狗音乐 就是歌多", 2_000L),
+            entry("I was wondering", 3_000L)
+        )
+
+        assertEquals(listOf("Hello - it's me", "I was wondering"), lyrics.withoutLyricCredits().map { it.text })
+    }
+
+    @Test
+    fun `promotion line inside the leading credit block is removed with it`() {
+        val lyrics = listOf(
+            entry("晴天 - 周杰伦", 0L),
+            entry("酷狗音乐 就是歌多", 0L),
+            entry("词：周杰伦", 0L),
+            entry("故事的小黄花", 15_638L)
+        )
+
+        assertEquals(listOf("故事的小黄花"), lyrics.withoutLyricCredits().map { it.text })
+        assertEquals(LyricCreditLineKind.PROMOTION, classifyLyricCreditLine("酷狗星曜计划"))
+    }
+
+    @Test
     fun `pure music notice alone is kept so the lyric view is not emptied`() {
         val lyrics = listOf(entry("纯音乐，请欣赏", 0L))
 
