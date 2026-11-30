@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortStatusChip
 import moe.ouom.neriplayer.ui.screen.playlist.sort.directionLabelRes
 import moe.ouom.neriplayer.ui.screen.playlist.sort.labelRes
 import moe.ouom.neriplayer.ui.screen.playlist.sort.localPlaylistSortHint
+import moe.ouom.neriplayer.ui.screen.playlist.sort.waitingForStats
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -846,6 +847,7 @@ internal fun LocalPlaylistDetailModernContent(
                     LocalPlaylistSortSheet(
                         order = sort.order,
                         canOrganize = sort.canOrganize && !blockSync,
+                        statsLoading = sort.order.waitingForStats(sort.statsByKey),
                         onOrderChange = sort.onOrderChange,
                         onSaveAsCustomOrder = sort.onSaveAsCustomOrder,
                         onDismissRequest = { showSortSheet = false }

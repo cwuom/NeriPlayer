@@ -96,10 +96,13 @@ private suspend fun LocalPlaylistRepository.revertHistoryEntries(
             val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
             // 合并记录里每次提交都要按从新到旧单独反向，否则先后删除的歌单会被当成一次删除恢复
             scoped.groupBy { it.commit }.toSortedMap(reverseOrder()).values.forEach { commitChanges ->
+                // 先删掉这次新出现的歌单，记录的删除下标针对的是没有它们的列表；
+                // 一次同步把 [A,B,C] 变成 [X,A,C] 时，先插回 B 再删 X 会得到 [B,A,C]
+                commitChanges.asReversed().filter { it.created }.forEach { change -> count(revertChange(change)) }
                 // 同一次提交删除的多个歌单一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
                 val deleted = commitChanges.filter { it.deleted }
                 if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
-                commitChanges.asReversed().filterNot { it.deleted }.forEach { change -> count(revertChange(change)) }
+                commitChanges.asReversed().filterNot { it.created || it.deleted }.forEach { change -> count(revertChange(change)) }
             }
         }
     }

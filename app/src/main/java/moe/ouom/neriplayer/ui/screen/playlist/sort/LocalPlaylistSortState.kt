@@ -73,7 +73,7 @@ internal fun rememberSortedLocalPlaylistSongs(
     albumOf: (SongItem) -> String
 ): List<SongItem> {
     // 统计还没读到时结果必然等于自定义顺序，跳过这次无意义的排序
-    val waitingForStats = order.field.usesPlaybackStats && statsByKey == null
+    val waitingForStats = order.waitingForStats(statsByKey)
     if (order.field == LocalPlaylistSortField.CUSTOM || waitingForStats || songs.size <= LOCAL_PLAYLIST_SYNC_SORT_LIMIT) {
         return remember(songs, order, statsByKey, waitingForStats) {
             if (waitingForStats) songs else sortSongs(songs, order, statsByKey, albumOf)
@@ -84,6 +84,10 @@ internal fun rememberSortedLocalPlaylistSongs(
     }
     return sorted.value
 }
+
+/** 按播放统计排序但统计还在读取中；这时排序结果只是原顺序，不能当真 */
+internal fun LocalPlaylistSortOrder.waitingForStats(statsByKey: Map<String, LocalPlaylistSongPlayStats>?): Boolean =
+    field.usesPlaybackStats && statsByKey == null
 
 internal fun sortSongs(
     songs: List<SongItem>,

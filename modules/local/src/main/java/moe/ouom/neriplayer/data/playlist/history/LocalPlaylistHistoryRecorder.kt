@@ -104,6 +104,24 @@ class LocalPlaylistHistoryRecorder internal constructor(
         done.await()
     }
 
+    /** 当前最新一条记录的 id；修改前取一次，修改后据此确认记录确实是这次写入的 */
+    suspend fun latestEntryId(): Long? {
+        awaitIdle()
+        return _summaries.value.maxOfOrNull { it.id }
+    }
+
+    /**
+     * [boundary] 之后新写入的、指定歌单和操作的记录
+     *
+     * 写记录失败只记日志不报错，只按操作类型找会误认更早的同类记录；记录 id 单调递增，用边界排除旧记录
+     */
+    suspend fun entryRecordedAfter(boundary: Long?, action: LocalPlaylistHistoryAction, playlistId: Long): Long? {
+        awaitIdle()
+        return _summaries.value.firstOrNull {
+            (boundary == null || it.id > boundary) && it.action == action && playlistId in it.playlistIds
+        }?.id
+    }
+
     suspend fun load(entryId: Long): LocalPlaylistHistoryEntry? {
         awaitIdle()
         return withContext(Dispatchers.IO) { store.readEntry(entryId) }

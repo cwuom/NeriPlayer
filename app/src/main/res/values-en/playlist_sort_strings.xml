@@ -36,6 +36,7 @@
 
     <string name="playlist_sort_save_custom">Apply sort permanently</string>
     <string name="playlist_sort_save_custom_summary">Save as custom order</string>
+    <string name="playlist_sort_save_waiting_stats">Loading play stats…</string>
     <string name="playlist_sort_organize_unavailable">The downloaded list can\'t be reordered</string>
 
     <string name="playlist_sort_saved">Sort applied permanently</string>

@@ -168,6 +168,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
 import moe.ouom.neriplayer.ui.screen.playlist.sort.sortSongs
+import moe.ouom.neriplayer.ui.screen.playlist.sort.waitingForStats
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.local.media.displayAlbum
@@ -1621,6 +1622,7 @@ fun LocalPlaylistDetailScreen(
                         )
                         return@launch
                     }
+                    val historyBoundary = repo.history?.latestEntryId()
                     blockSync = true
                     pendingOrderIdentities = newIdentities
                     localSongs.clear()
@@ -1641,13 +1643,13 @@ fun LocalPlaylistDetailScreen(
                         )
                         return@launch
                     }
-                    // 记下这次写入对应的操作记录，提示条上的撤销走记录撤销，记录里会显示成"撤销：永久应用排序"
-                    val historyEntryId = repo.history?.let { history ->
-                        history.awaitIdle()
-                        history.summaries.value.firstOrNull {
-                            it.action == LocalPlaylistHistoryAction.APPLY_SORT && playlistId in it.playlistIds
-                        }?.id
-                    }
+                    // 记下这次写入对应的操作记录，提示条上的撤销走记录撤销，记录里会显示成"撤销：永久应用排序"；
+                    // 记录没写成时回退到按快照校验的反向重排，不能误撤更早的一次排序
+                    val historyEntryId = repo.history?.entryRecordedAfter(
+                        historyBoundary,
+                        LocalPlaylistHistoryAction.APPLY_SORT,
+                        playlistId
+                    )
                     snackbarHostState.currentSnackbarData?.dismiss()
                     val action = snackbarHostState.showSnackbar(
                         message = composeResources.getString(successMessageRes),
@@ -1684,7 +1686,10 @@ fun LocalPlaylistDetailScreen(
                 onSaveAsCustomOrder = {
                     val order = sortOrder
                     val stats = sortStats
-                    persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
+                    // 统计还没读到时排出来就是原顺序，写进去等于什么都没排却报告成功
+                    if (!order.waitingForStats(stats)) {
+                        persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
+                    }
                 }
             )
 

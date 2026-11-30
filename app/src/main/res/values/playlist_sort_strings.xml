@@ -36,6 +36,7 @@
 
     <string name="playlist_sort_save_custom">永久应用排序</string>
     <string name="playlist_sort_save_custom_summary">保存为自定义顺序</string>
+    <string name="playlist_sort_save_waiting_stats">正在读取播放统计…</string>
     <string name="playlist_sort_organize_unavailable">已下载列表的顺序不能修改</string>
 
     <string name="playlist_sort_saved">已永久应用排序</string>

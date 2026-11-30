@@ -239,6 +239,7 @@ internal fun LocalPlaylistSortStatusChip(
 internal fun LocalPlaylistSortSheet(
     order: LocalPlaylistSortOrder,
     canOrganize: Boolean,
+    statsLoading: Boolean,
     onOrderChange: (LocalPlaylistSortOrder) -> Unit,
     onSaveAsCustomOrder: () -> Unit,
     onDismissRequest: () -> Unit
@@ -311,8 +312,11 @@ internal fun LocalPlaylistSortSheet(
             SortOrganizeRow(
                 icon = Icons.Outlined.Save,
                 title = stringResource(AppR.string.playlist_sort_save_custom),
-                summary = stringResource(AppR.string.playlist_sort_save_custom_summary),
-                enabled = canOrganize && !order.isCustomOrder,
+                summary = stringResource(
+                    if (statsLoading) AppR.string.playlist_sort_save_waiting_stats
+                    else AppR.string.playlist_sort_save_custom_summary
+                ),
+                enabled = canOrganize && !order.isCustomOrder && !statsLoading,
                 onClick = { dismissThen(onSaveAsCustomOrder) }
             )
         }

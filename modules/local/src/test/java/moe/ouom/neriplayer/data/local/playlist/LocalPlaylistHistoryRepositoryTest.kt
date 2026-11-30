@@ -373,6 +373,47 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertEquals(names.size, names.values.map { it.lowercase() }.toSet().size)
     }
 
+    @Test
+    fun `undoing a sync that created and deleted playlists restores the original order`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("B")
+        f.repository.createPlaylist("C")
+        val order = f.repository.playlists.value.map { it.id }
+        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val current = f.repository.playlists.value
+        // 一次同步：[A,B,C] -> [X,A,C]
+        val remote = listOf(LocalPlaylist(id = 9_000L, name = "X")) + current.filter { it.id != order[1] }
+        assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(remote, version))
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(f.latestId()).status)
+
+        assertEquals(order, f.repository.playlists.value.map { it.id })
+    }
+
+    @Test
+    fun `a failed history write is not mistaken for an older entry of the same kind`() = runBlocking {
+        val f = fixture()
+        val identities = { f.repository.playlists.value.single().songs.map { it.identity() } }
+        withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.APPLY_SORT) {
+            f.repository.reorderSongs(PLAYLIST_ID, identities().reversed())
+        }
+        val boundary = f.history.latestEntryId()
+        assertEquals(
+            boundary,
+            f.history.entryRecordedAfter(null, LocalPlaylistHistoryAction.APPLY_SORT, PLAYLIST_ID)
+        )
+        // 让之后的记录写不进去
+        val entries = File(tempFolder.root, "history/entries")
+        entries.deleteRecursively()
+        entries.writeText("blocked")
+
+        withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.APPLY_SORT) {
+            f.repository.reorderSongs(PLAYLIST_ID, identities().reversed())
+        }
+
+        assertNull(f.history.entryRecordedAfter(boundary, LocalPlaylistHistoryAction.APPLY_SORT, PLAYLIST_ID))
+    }
+
     private companion object {
         const val PLAYLIST_ID = 42L
     }

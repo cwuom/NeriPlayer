@@ -5,7 +5,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalPlaylistSortPolicyTest {
@@ -145,5 +147,13 @@ class LocalPlaylistSortPolicyTest {
             LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false),
             nextLocalPlaylistSortOrder(byCount, LocalPlaylistSortField.TITLE)
         )
+    }
+
+    @Test
+    fun `stats sorts are not ready until their stats arrive`() {
+        val byPlays = LocalPlaylistSortOrder(LocalPlaylistSortField.PLAY_COUNT, descending = false)
+        assertTrue(byPlays.waitingForStats(null))
+        assertFalse(byPlays.waitingForStats(emptyMap()))
+        assertFalse(LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false).waitingForStats(null))
     }
 }
