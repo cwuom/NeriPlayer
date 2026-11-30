@@ -29,9 +29,12 @@ data class LocalPlaylistHistoryRevertResult(
 
 private enum class StepOutcome { APPLIED, SKIPPED, NOOP }
 
-/** 撤销单条记录 */
-suspend fun LocalPlaylistRepository.undoHistoryEntry(entryId: Long): LocalPlaylistHistoryRevertResult =
-    revertHistoryEntries(listOf(entryId), LocalPlaylistHistoryAction.UNDO)
+/**
+ * 撤销单条记录；从某个歌单的视图里撤销时传入该歌单，
+ * 共享记录只撤销这个歌单的部分，其他歌单保持不变
+ */
+suspend fun LocalPlaylistRepository.undoHistoryEntry(entryId: Long, playlistScope: Long? = null): LocalPlaylistHistoryRevertResult =
+    revertHistoryEntries(listOf(entryId), LocalPlaylistHistoryAction.UNDO, playlistScope)
 
 /**
  * 回退到某条记录之前：从最新往回依次反向应用这之后的每一条记录
@@ -68,18 +71,26 @@ private suspend fun LocalPlaylistRepository.revertHistoryEntries(
     var applied = 0
     var skipped = 0
     // 一次撤销拆成多次提交，同一批次号让记录合并为一条，之后可以整体再撤销
-    val hint = LocalPlaylistHistoryHint(action, revertOf = entries.map { it.id }, batchId = recorder.newBatchId())
+    val hint = LocalPlaylistHistoryHint(
+        action,
+        revertOf = entries.map { it.id },
+        batchId = recorder.newBatchId(),
+        revertScope = playlistScope
+    )
+    fun count(outcome: StepOutcome) {
+        when (outcome) {
+            StepOutcome.APPLIED -> applied++
+            StepOutcome.SKIPPED -> skipped++
+            StepOutcome.NOOP -> Unit
+        }
+    }
     withContext(hint) {
         entries.forEach { entry ->
-            entry.changes.asReversed()
-                .filter { playlistScope == null || it.playlistId == playlistScope }
-                .forEach { change ->
-                    when (revertChange(change)) {
-                        StepOutcome.APPLIED -> applied++
-                        StepOutcome.SKIPPED -> skipped++
-                        StepOutcome.NOOP -> Unit
-                    }
-                }
+            val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
+            // 一次删除多个歌单时一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
+            val deleted = scoped.filter { it.deleted }
+            if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
+            scoped.asReversed().filterNot { it.deleted }.forEach { change -> count(revertChange(change)) }
         }
     }
     recorder.awaitIdle()
@@ -101,20 +112,27 @@ private suspend fun LocalPlaylistRepository.revertChange(change: LocalPlaylistHi
         else if (deletePlaylistsWithResult(listOf(playlist.id)).isNotEmpty()) StepOutcome.APPLIED
         else StepOutcome.SKIPPED
     }
-    change.deleted -> restoreDeletedPlaylistFromHistory(change)
+    change.deleted -> restoreDeletedPlaylistsFromHistory(listOf(change))
     else -> revertPlaylistEdits(change)
 }
 
-private suspend fun LocalPlaylistRepository.restoreDeletedPlaylistFromHistory(change: LocalPlaylistHistoryChange): StepOutcome {
-    if (currentPlaylist(change.playlistId) != null) return StepOutcome.NOOP
-    val snapshot = change.deletedPlaylist ?: return StepOutcome.SKIPPED
-    // 删除后可能新建了同名歌单，恢复时沿用新建歌单的重名规则
-    val restored = snapshot.copy(
-        name = sanitizePlaylistName(snapshot.name, excludedPlaylistId = snapshot.id),
-        songs = snapshot.songs.toMutableList()
-    )
-    val ok = restoreDeletedPlaylists(listOf(LocalPlaylistDeleteResult(restored, change.deletedIndex.coerceAtLeast(0))))
-    return if (ok) StepOutcome.APPLIED else StepOutcome.SKIPPED
+private suspend fun LocalPlaylistRepository.restoreDeletedPlaylistsFromHistory(
+    changes: List<LocalPlaylistHistoryChange>
+): StepOutcome {
+    val pending = changes.filter { currentPlaylist(it.playlistId) == null }
+    if (pending.isEmpty()) return StepOutcome.NOOP
+    val results = pending.mapNotNull { change ->
+        val snapshot = change.deletedPlaylist ?: return@mapNotNull null
+        // 删除后可能新建了同名歌单，恢复时沿用新建歌单的重名规则
+        val restored = snapshot.copy(
+            name = sanitizePlaylistName(snapshot.name, excludedPlaylistId = snapshot.id),
+            songs = snapshot.songs.toMutableList()
+        )
+        LocalPlaylistDeleteResult(restored, change.deletedIndex.coerceAtLeast(0))
+    }
+    if (results.isEmpty()) return StepOutcome.SKIPPED
+    val ok = restoreDeletedPlaylists(results)
+    return if (ok && results.size == pending.size) StepOutcome.APPLIED else StepOutcome.SKIPPED
 }
 
 private suspend fun LocalPlaylistRepository.revertPlaylistEdits(change: LocalPlaylistHistoryChange): StepOutcome {

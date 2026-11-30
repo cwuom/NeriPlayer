@@ -75,7 +75,9 @@ data class LocalPlaylistHistoryEntry(
     val changes: List<LocalPlaylistHistoryChange>,
     val revertOf: List<Long> = emptyList(),
     /** 来自云同步合并而不是本机操作；旧记录缺这个字段时按本机处理 */
-    val fromSync: Boolean = false
+    val fromSync: Boolean = false,
+    /** 只撤销了被撤销记录里某一个歌单的部分时记下该歌单，用来区分整条撤销和单歌单撤销 */
+    val revertScope: Long? = null
 )
 
 /** 索引里的轻量摘要，列表页只读这一份，详情按需解压 */
@@ -96,18 +98,38 @@ data class LocalPlaylistHistorySummary(
     val sizeBytes: Long = 0L,
     val fromSync: Boolean = false,
     /** 这条记录里新出现的歌单；撤销它会删除这些歌单，界面据此先确认。旧索引缺字段时为 null */
-    val createdPlaylistIds: List<Long>? = null
+    val createdPlaylistIds: List<Long>? = null,
+    /**
+     * 共享记录（一次同步或导入改了多个歌单）只在某个歌单里被撤销时，按歌单记下撤销它的记录；
+     * 键是歌单 id 的字符串，避免 JSON 数字键的类型歧义
+     */
+    val partiallyRevertedBy: Map<String, Long>? = null
 ) {
-    fun normalized(): LocalPlaylistHistorySummary =
-        if (createdPlaylistIds == null) copy(createdPlaylistIds = emptyList()) else this
+    fun normalized(): LocalPlaylistHistorySummary = copy(
+        createdPlaylistIds = createdPlaylistIds ?: emptyList(),
+        partiallyRevertedBy = partiallyRevertedBy ?: emptyMap()
+    )
+
+    /** 在指定歌单的视图里，这条记录是被哪条记录撤销的；全局视图只认整条撤销 */
+    fun revertingEntryFor(playlistId: Long?): Long? =
+        revertedBy ?: playlistId?.let { partiallyRevertedBy?.get(it.toString()) }
 }
+
+/** 撤销记录指向的目标：只撤销了其中一个歌单时记为部分撤销，否则整条标记为已撤销 */
+internal fun LocalPlaylistHistorySummary.markRevertedBy(reverter: Long, scope: Long?): LocalPlaylistHistorySummary =
+    if (scope == null || playlistIds.all { it == scope }) {
+        copy(revertedBy = reverter)
+    } else {
+        copy(partiallyRevertedBy = partiallyRevertedBy.orEmpty() + (scope.toString() to reverter))
+    }
 
 /** 调用方在提交前标注的操作语义，随协程上下文传到仓库提交点 */
 class LocalPlaylistHistoryHint(
     val action: LocalPlaylistHistoryAction?,
     val revertOf: List<Long> = emptyList(),
     val batchId: Long? = null,
-    val fromSync: Boolean = false
+    val fromSync: Boolean = false,
+    val revertScope: Long? = null
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<LocalPlaylistHistoryHint>
 }

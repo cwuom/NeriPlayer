@@ -270,6 +270,50 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertEquals(listOf(freshId), f.history.summaries.value.first().createdPlaylistIds)
     }
 
+    @Test
+    fun `undoing a batch playlist deletion restores the original playlist order`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("B")
+        f.repository.createPlaylist("C")
+        val order = f.repository.playlists.value.map { it.id }
+        f.repository.deletePlaylistsWithResult(order.take(2))
+
+        f.repository.undoHistoryEntry(f.latestId())
+
+        assertEquals(order, f.repository.playlists.value.map { it.id })
+    }
+
+    @Test
+    fun `scoped rollback marks a shared entry reverted only for that playlist`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("Other")
+        val otherId = f.repository.playlists.value.first { it.name == "Other" }.id
+        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val remote = f.repository.playlists.value.map { playlist ->
+            when (playlist.id) {
+                PLAYLIST_ID -> playlist.copy(name = "Mix Remote")
+                otherId -> playlist.copy(name = "Other Remote")
+                else -> playlist
+            }
+        }
+        assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(remote, version))
+        val syncId = f.latestId()
+
+        f.repository.rollbackHistoryBefore(syncId, PLAYLIST_ID)
+        val rollbackId = f.latestId()
+        val sync = f.history.summaries.value.first { it.id == syncId }
+
+        assertNull(sync.revertedBy)
+        assertEquals(rollbackId, sync.revertingEntryFor(PLAYLIST_ID))
+        assertNull(sync.revertingEntryFor(otherId))
+        assertEquals("Mix", f.repository.playlists.value.first { it.id == PLAYLIST_ID }.name)
+
+        // 在 A 的视图里重做只重新应用 A 的部分
+        f.repository.undoHistoryEntry(rollbackId)
+        assertEquals("Mix Remote", f.repository.playlists.value.first { it.id == PLAYLIST_ID }.name)
+        assertEquals("Other Remote", f.repository.playlists.value.first { it.id == otherId }.name)
+    }
+
     private companion object {
         const val PLAYLIST_ID = 42L
     }

@@ -200,7 +200,7 @@ internal fun LocalPlaylistHistorySheet(
     val filtered = remember(sourceScoped, effectiveCategory) {
         filterLocalPlaylistHistory(sourceScoped, LocalPlaylistHistorySourceFilter.ALL, effectiveCategory)
     }
-    val revertedIds = remember(allSummaries) { effectivelyRevertedIds(allSummaries) }
+    val revertedIds = remember(allSummaries, playlistId) { effectivelyRevertedIds(allSummaries, playlistId) }
     val summariesById = remember(allSummaries) { allSummaries.associateBy { it.id } }
     val listItems = remember(filtered) { groupHistoryByDay(filtered, resources) }
     var expandedId by remember { mutableStateOf<Long?>(null) }
@@ -240,7 +240,8 @@ internal fun LocalPlaylistHistorySheet(
             pendingConfirm = PendingHistoryConfirm.UndoCreate(summary, doomed.first().name, doomed.size, songCount)
             return
         }
-        run(summary.id) { repository.undoHistoryEntry(summary.id) }
+        // 在单个歌单的视图里只撤销这个歌单的部分，共享记录里的其他歌单不受影响
+        run(summary.id) { repository.undoHistoryEntry(summary.id, playlistId) }
     }
 
     ModalBottomSheet(
@@ -363,6 +364,7 @@ internal fun LocalPlaylistHistorySheet(
                                     title = historyTitle(resources, summary, summariesById),
                                     accent = accent,
                                     reverted = summary.id in revertedIds,
+                                    canRedo = summary.revertingEntryFor(playlistId) != null,
                                     showPlaylistName = playlistId == null,
                                     expanded = expandedId == summary.id,
                                     busy = busyId == summary.id,
@@ -379,7 +381,7 @@ internal fun LocalPlaylistHistorySheet(
                                     onToggle = { expandedId = if (expandedId == summary.id) null else summary.id },
                                     onUndo = { undo(summary) },
                                     onRedo = {
-                                        val by = summary.revertedBy ?: return@HistoryRow
+                                        val by = summary.revertingEntryFor(playlistId) ?: return@HistoryRow
                                         run(summary.id) { repository.undoHistoryEntry(by) }
                                     },
                                     onRollback = { pendingConfirm = PendingHistoryConfirm.Rollback(summary, rollbackSteps) }
@@ -426,7 +428,7 @@ internal fun LocalPlaylistHistorySheet(
                         is PendingHistoryConfirm.Rollback ->
                             run(confirm.summary.id) { repository.rollbackHistoryBefore(confirm.summary.id, playlistId) }
                         is PendingHistoryConfirm.UndoCreate ->
-                            run(confirm.summary.id) { repository.undoHistoryEntry(confirm.summary.id) }
+                            run(confirm.summary.id) { repository.undoHistoryEntry(confirm.summary.id, playlistId) }
                         PendingHistoryConfirm.Clear -> scope.launch {
                             try {
                                 history.clear(playlistId)
@@ -561,6 +563,7 @@ private fun HistoryRow(
     title: String,
     accent: Color,
     reverted: Boolean,
+    canRedo: Boolean,
     showPlaylistName: Boolean,
     expanded: Boolean,
     busy: Boolean,
@@ -644,7 +647,7 @@ private fun HistoryRow(
                             maxLines = 1,
                             softWrap = false
                         )
-                        if (summary.revertedBy != null) {
+                        if (canRedo) {
                             HapticTextButton(onClick = onRedo, enabled = enabled, contentPadding = HistoryActionPadding) {
                                 Text(stringResource(AppR.string.playlist_history_redo), color = accent, maxLines = 1, softWrap = false)
                             }
@@ -834,11 +837,15 @@ private fun historySubtitle(
 }
 
 /** 被撤销、且撤销它的那条没有再被撤销的记录才算"已撤销" */
-internal fun effectivelyRevertedIds(summaries: List<LocalPlaylistHistorySummary>): Set<Long> {
+internal fun effectivelyRevertedIds(
+    summaries: List<LocalPlaylistHistorySummary>,
+    playlistId: Long? = null
+): Set<Long> {
     val byId = summaries.associateBy { it.id }
     val memo = HashMap<Long, Boolean>()
     fun reverted(id: Long, depth: Int): Boolean = memo.getOrPut(id) {
-        val by = byId[id]?.revertedBy ?: return@getOrPut false
+        // 歌单视图里，只在这个歌单被撤销的共享记录也算已撤销
+        val by = byId[id]?.revertingEntryFor(playlistId) ?: return@getOrPut false
         // 撤销它的记录已被淘汰时，按已撤销处理
         val revertingEntry = byId[by] ?: return@getOrPut true
         depth > MAX_REVERT_CHAIN || !reverted(revertingEntry.id, depth + 1)

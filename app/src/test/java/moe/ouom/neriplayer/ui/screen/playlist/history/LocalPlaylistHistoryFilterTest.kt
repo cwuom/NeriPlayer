@@ -44,6 +44,17 @@ class LocalPlaylistHistoryFilterTest {
     }
 
     @Test
+    fun `a shared entry undone in one playlist only looks undone in that playlist`() {
+        val shared = summary(1, LocalPlaylistHistoryAction.RENAME, fromSync = true)
+            .copy(playlistIds = listOf(1L, 2L), partiallyRevertedBy = mapOf("1" to 2L))
+        val rollback = summary(2, LocalPlaylistHistoryAction.ROLLBACK).copy(revertOf = listOf(1L))
+        val all = listOf(rollback, shared)
+        assertEquals(setOf(1L), effectivelyRevertedIds(all, playlistId = 1L))
+        assertEquals(emptySet<Long>(), effectivelyRevertedIds(all, playlistId = 2L))
+        assertEquals(emptySet<Long>(), effectivelyRevertedIds(all))
+    }
+
+    @Test
     fun `an undo that was itself undone leaves the original active`() {
         val chain = listOf(
             summary(3, LocalPlaylistHistoryAction.UNDO, revertedBy = null).copy(revertOf = listOf(2L)),

@@ -134,7 +134,13 @@ class LocalPlaylistHistoryRecorder internal constructor(
                 // 单条记录原子改写；索引写失败时这些记录只是少了该歌单的部分，仍然一致
                 val rewritten = entry.copy(changes = kept)
                 val size = store.writeEntry(rewritten)
-                next.map { if (it.id == summary.id) rewritten.toSummary(size).copy(revertedBy = it.revertedBy) else it }
+                next.map {
+                    if (it.id == summary.id) {
+                        rewritten.toSummary(size).copy(revertedBy = it.revertedBy, partiallyRevertedBy = it.partiallyRevertedBy)
+                    } else {
+                        it
+                    }
+                }
             }
         }
         // 先提交索引再删文件：索引失败时被删记录仍完整可用，多余文件下次启动按孤儿清理
@@ -172,7 +178,8 @@ class LocalPlaylistHistoryRecorder internal constructor(
             action = action,
             changes = changes,
             revertOf = hint?.revertOf.orEmpty(),
-            fromSync = fromSync
+            fromSync = fromSync,
+            revertScope = hint?.revertScope
         )
         persist(entry, replacing = null)
         hint?.batchId?.let { lastBatch = it to entry.id } ?: run { lastBatch = null }
@@ -237,7 +244,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
         var next = _summaries.value.filterNot { it.id == replacing }
         if (entry.revertOf.isNotEmpty()) {
             val reverted = entry.revertOf.toHashSet()
-            next = next.map { if (it.id in reverted) it.copy(revertedBy = entry.id) else it }
+            next = next.map { if (it.id in reverted) it.markRevertedBy(entry.id, entry.revertScope) else it }
         }
         next = listOf(summary) + next
         val kept = pruneLocalPlaylistHistory(next, limits, entry.time)

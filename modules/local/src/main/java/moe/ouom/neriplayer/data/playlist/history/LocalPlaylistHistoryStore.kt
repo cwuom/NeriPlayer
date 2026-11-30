@@ -54,11 +54,13 @@ internal class LocalPlaylistHistoryStore(
             val id = file.name.removeSuffix(ENTRY_SUFFIX).toLongOrNull() ?: return@mapNotNull null
             readEntry(id)?.let { it to file.length() }
         }
-        val revertedBy = HashMap<Long, Long>()
-        entries.sortedBy { it.first.id }.forEach { (entry, _) -> entry.revertOf.forEach { revertedBy[it] = entry.id } }
-        return entries
-            .map { (entry, size) -> entry.toSummary(size).copy(revertedBy = revertedBy[entry.id]) }
-            .sortedByDescending { it.id }
+        val summaries = entries.associate { (entry, size) -> entry.id to entry.toSummary(size) }.toMutableMap()
+        entries.map { it.first }.sortedBy { it.id }.forEach { entry ->
+            entry.revertOf.forEach { target ->
+                summaries[target]?.let { summaries[target] = it.markRevertedBy(entry.id, entry.revertScope) }
+            }
+        }
+        return summaries.values.sortedByDescending { it.id }
     }
 
     fun writeIndex(summaries: List<LocalPlaylistHistorySummary>) {
