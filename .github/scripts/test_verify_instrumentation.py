@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -30,6 +31,19 @@ class InstrumentationReportsTest(unittest.TestCase):
         self.write(4, "app", [(verification.LYRICS_CLASS, name) for name in verification.LYRICS_CASES])
         self.write(5, "app", [(verification.ROTATION_CLASS, name) for name in verification.ROTATION_CASES])
         self.write(6, "app", [(GLASS_CLASS, name) for name in GLASS_CASES])
+        self.expected = {
+            "app": sorted([f"ExampleTest#case{shard}" for shard in range(4)] + [
+                f"{class_name}#{name}" for class_name, names in (
+                    (verification.LYRICS_CLASS, verification.LYRICS_CASES),
+                    (verification.ROTATION_CLASS, verification.ROTATION_CASES),
+                    (GLASS_CLASS, GLASS_CASES),
+                ) for name in names
+            ]),
+            "libraries": sorted(f"{module}:{module}.Test#libraryCase" for module in verification.LIBRARY_MODULES),
+        }
+        self.inventory = self.root / "android-instrumented-test-reports-0/build/reports/emulator-host/expected-instrumentation.json"
+        self.inventory.parent.mkdir(parents=True, exist_ok=True)
+        self.inventory.write_text(json.dumps(self.expected))
 
     def write(self, shard, module, cases, skipped=False, result_tag=None, result_text=None, result_type=None):
         output = self.root / f"android-instrumented-test-reports-{shard}" / module
@@ -50,7 +64,49 @@ class InstrumentationReportsTest(unittest.TestCase):
     def test_accepts_complete_disjoint_test_routes(self):
         inventory = verification.validate_reports(self.root)
         self.assertEqual(len(inventory["app"]), 12)
-        self.assertEqual(len(inventory["libraries"]), 4)
+        self.assertEqual(len(inventory["libraries"]), 5)
+
+    def test_registered_routes_cover_all_repository_libraries_with_instrumentation_sources(self):
+        root = Path(__file__).resolve().parents[2]
+        self.assertTrue(verification.validate_library_routes(root, list(verification.MODULE_TASKS)))
+
+    def test_accepts_sync_cases_in_the_library_lane(self):
+        cases = [("SyncTransportTest", f"syncCase{index}") for index in range(7)]
+        self.write(0, "modules/sync", cases)
+        self.expected["libraries"].remove("modules/sync:modules/sync.Test#libraryCase")
+        self.expected["libraries"].extend(f"modules/sync:{name}#{method}" for name, method in cases)
+        self.inventory.write_text(json.dumps(self.expected))
+        inventory = verification.validate_reports(self.root)
+        self.assertEqual(len(inventory["libraries"]), 11)
+
+
+    def test_rejects_ordinary_case_missing_from_a_nonempty_shard(self):
+        self.expected["app"].append("ExampleTest#silentlyOmitted")
+        self.inventory.write_text(json.dumps(self.expected))
+        with self.assertRaisesRegex(ValueError, "Missing.*silentlyOmitted"):
+            verification.validate_reports(self.root)
+
+    def test_rejects_library_case_missing_from_a_nonempty_module(self):
+        self.expected["libraries"].append("modules/local:LocalTest#silentlyOmitted")
+        self.inventory.write_text(json.dumps(self.expected))
+        with self.assertRaisesRegex(ValueError, "Missing.*silentlyOmitted"):
+            verification.validate_reports(self.root)
+
+    def test_rejects_case_not_in_independently_discovered_inventory(self):
+        self.write(0, "app", [("ExampleTest", "case0"), ("ExampleTest", "unlisted")])
+        with self.assertRaisesRegex(ValueError, "Unexpected.*unlisted"):
+            verification.validate_reports(self.root)
+
+    def test_requires_nonempty_unique_independent_inventory(self):
+        for value in [None, {}, {"app": [], "libraries": []},
+                      {"app": ["ExampleTest#case0", "ExampleTest#case0"], "libraries": ["library:Test#case"]}]:
+            with self.subTest(value=value):
+                if value is None:
+                    self.inventory.unlink(missing_ok=True)
+                else:
+                    self.inventory.write_text(json.dumps(value))
+                with self.assertRaises((OSError, ValueError)):
+                    verification.validate_reports(self.root)
 
     def test_requires_lan_library_cases_on_shard_zero(self):
         self.write(0, "modules/ltwlan", [])
@@ -60,12 +116,12 @@ class InstrumentationReportsTest(unittest.TestCase):
     def test_counts_agp_assumption_failures_without_type_as_skipped(self):
         self.write(0, "app", [("ExampleTest", "case0")], result_tag="failure",
                    result_text="org.junit.AssumptionViolatedException: 需要至少 600dp 可用宽度的平板宿主\n\tat org.junit.Assume.assumeTrue(Assume.java:68)")
-        self.write(0, "modules/local", [("LocalTest", "case")], result_tag="failure",
+        self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], result_tag="failure",
                    result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)")
         inventory = verification.validate_reports(self.root)
-        self.assertEqual(inventory["skipped"], {"ExampleTest#case0", "modules/local:LocalTest#case"})
+        self.assertEqual(inventory["skipped"], {"ExampleTest#case0", "modules/local:modules/local.Test#libraryCase"})
         self.assertEqual(len(inventory["app"]), 12)
-        self.assertEqual(len(inventory["libraries"]), 4)
+        self.assertEqual(len(inventory["libraries"]), 5)
 
     def test_explicit_assumption_type_is_authoritative(self):
         self.write(0, "app", [("ExampleTest", "case0")], result_tag="failure",
@@ -117,9 +173,9 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_counts_explicit_shared_and_library_skips(self):
         self.write(1, "app", [("ExampleTest", "case1")], skipped=True)
-        self.write(0, "modules/local", [("LocalTest", "case")], skipped=True)
+        self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], skipped=True)
         inventory = verification.validate_reports(self.root)
-        self.assertEqual(inventory["skipped"], {"ExampleTest#case1", "modules/local:LocalTest#case"})
+        self.assertEqual(inventory["skipped"], {"ExampleTest#case1", "modules/local:modules/local.Test#libraryCase"})
 
     def test_rejects_duplicate_shared_cases(self):
         self.write(1, "app", [("ExampleTest", "case0")])

@@ -953,21 +953,25 @@ adb logcat | grep NeriPlayer
 
 自动 CI：
 
-- 候选 APK 与测试并行构建，打包前运行 Native Release host 检查。
-- 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。
+- 候选 APK 与测试并行构建，打包前运行 Native USB 三组 host profile 及 DSP 的普通、ASan/UBSan 检查。
+- 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。0 号分片先按 `modules/**/src/androidTest/{java,kotlin}` 的实际源码校验库路由，再独立枚举 app 和库的非手动测试清单，最终执行并集必须与该清单完全一致。新增含仪器源码的库未登记或未进入分片会失败，性能采集模块 `baselineprofile` 单独验证。
+- 清单枚举把 app 和全部受检库的 connected 任务合并到一次 Gradle 调用，使用 `log=true` 与 `--no-parallel` 在同一模拟器上串行发现。先清理全部目标报告，再统一归档；每个模块都必须有非空报告，成功后清除发现报告，避免混入实际执行结果。
+- 独立兼容作业在 API 34 手机上执行旧 WAL 冻结回退用例，在 API 35 平板上执行首次启动布局用例。两条 lane 使用 `log=false`，只允许指定用例实际通过，skip 或前置条件不满足均失败；报告不加入普通分片并集，由最终聚合门禁单独复核。
 
 手动 Release：
 
-- 针对 `target_ref` 实际检出的源码，依次运行 JVM 测试、lint、可用的模块边界检查与 Native Release host 检查。
+- 正式版与 Nightly 在解码签名前及发布前，要求 `target_ref` 实际提交 SHA 对应的最新 Android CI 已成功完成，且同一轮次的 `Verify and publish APK` 聚合门禁成功；不接受 PR 合并提交、其它 SHA 或更早的成功结果。
+- 针对实际检出的源码，依次运行 JVM 测试、lint、可用的模块边界检查、USB 三组 host profile，以及 DSP 的普通与 ASan/UBSan 检查。Native 检查直接运行，不依赖另一个工作流的路径触发结果。
 - 验证报告以目标提交 SHA 命名。
 - `test_release` 默认为 `true`，生成未签名测试 APK 与草稿预发布。
 - `test_release` 设为 `false` 时，构建签名 APK 并正式发布。
-- 不含完整主 CI 的模拟器、Worker 与 CRAP 矩阵。
-- 历史版本使用对应的新旧 Native 测试入口，存在测试设施但缺少配置时拒绝发布。
+- 不重复运行主 CI 的模拟器、Worker 与 CRAP 矩阵，通过确切 SHA 的成功结果复用验证。未签名草稿不要求已有远端 CI 结果。
+- 分支、tag 或 SHA 均先解析为完整提交 SHA。历史版本使用对应的新旧 Native 测试入口，存在测试设施或 DSP 源码但缺少测试配置时拒绝发布；正式发布仍需该 SHA 的成功主 CI 聚合门禁。
 
 额外验证：
 
-- 模拟器、sanitizer 和真实 DAC 验证按变更风险执行。
+- API 28 等旧系统、其它平板场景与真实 DAC 验证按变更风险补充；常规模拟器分片使用 API 35 手机配置，兼容作业只覆盖上述两条指定回归。
+- 独立 Native CI 的四 ABI Debug 编译不在主 CI 聚合门禁的依赖图内；主 CI 通常打包 arm64 Release，手动/夜间发行实际编译并校验四个 ABI 的 Release APK。
 - 真实硬件不是每次发布的前置条件。
 
 #### 提交前检查
@@ -1022,6 +1026,7 @@ adb logcat | grep NeriPlayer
    ```
    - 内存 / 未定义行为检查使用独立构建目录，并传入 `-DDSP_TEST_SANITIZER=asan-ubsan`。
    - USB 的 sanitizer profile 不运行 DSP 测试。
+   - Native CI、候选 APK 打包与手动/夜间发行通过 `.github/scripts/run_native_host_tests.py` 自动执行 DSP 的两组检查。
 8. 修改一起听 Worker 时：
    ```bash
    npm ci --prefix np-submodule/NeriPlayer-LTW

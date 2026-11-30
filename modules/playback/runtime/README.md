@@ -26,6 +26,7 @@
 ### 音频缓存
 
 - 音频保存在 `filesDir/media_cache`，旧的 `cacheDir/media_cache` 整体迁移并保留 UID，继续使用应用数据库中的缓存索引
+- 旧版按 URL 保存且可验证版本的 YouTube 资源保留原 key 回读，签名更新后继续复用，不复制音频文件
 - 与用户数据一样由应用管理，系统清理临时缓存不会回收这里的音频
 - 容量修改即时应用；设置为 0 停止后续缓存使用，保留已有音频以便重新启用
 - 可用磁盘空间低于 256 MiB 时停止新增缓存写入，保留已有音频并继续播放
@@ -87,6 +88,19 @@
 - 退出前台或销毁服务时取消待发通知与确认任务
 - 初次前台提升立即执行
 
+### 分段读取与字节预取
+
+- `206` 的 Content-Length 只表示当前分段，文件总长仅取有效 Content-Range 或可信 URL 长度，总长未知时继续读取后续分段
+- 通用预取复用原 HTTP 工厂的鉴权和流量适配，使用独立 Call 集合取消自己的请求
+- 预取等待已有缓存写入者，避免绕过缓存重复下载；专属 worker 的阻塞打开、读取和缓存等待可中断，数据源在该 worker 结束中断区后关闭
+
+### DLNA 输入与暂存
+
+- 本地文件、content URI 和 HTTP 外部封面在读取时限制为 8 MiB，已知长度超限时提前拒绝
+- content URI 音频每次准备时重新读取，以内容摘要保存不可变快照，同 URI 更新和并发准备不会覆盖正在投送的旧字节
+- 相同内容的快照共享现有暂存缓存，由路径保护和 LRU 清理，单个媒体流注销不会删除共享快照
+- 源文件和派生文件在准备开始至 `Ready.close()` 期间持有可重复关闭的租约；投送和预取通过 `use` 交接给活动流或队列路径保护，失败和取消释放租约
+
 ### 兼容
 
 - [UsbExclusiveNativeBridge](src/main/java/moe/ouom/neriplayer/core/player/usb/transport/UsbExclusiveNativeBridge.kt) 的完整类名、native 方法名及 FFmpeg 回调须与 JNI 和 [consumer R8 规则](consumer-rules.pro) 一致
@@ -130,6 +144,7 @@
 ### Audio cache
 
 - Audio lives in `filesDir/media_cache`; the old directory moves as a whole with its UID and continues using the cache index in the app database
+- Verifiable YouTube resources stored under legacy URL keys remain readable after signature refreshes without copying audio files
 - App storage keeps audio outside system temporary-cache cleanup
 - Capacity changes apply immediately; zero disables subsequent cache use while preserving existing audio
 - New cache writes stop when available disk space drops below 256 MiB; existing audio remains available and playback continues
@@ -190,6 +205,19 @@ Media notifications:
 - A silent system drop is retried a limited number of times
 - Leaving foreground or destroying the service cancels pending publications and confirmations
 - Initial foreground promotion runs immediately
+
+### Range reads and byte prefetch
+
+- A `206` Content-Length describes only the current segment. Total resource length comes from a valid Content-Range or trusted URL length; unknown totals continue through later segments
+- Generic prefetch reuses the original HTTP factory's authentication and traffic adapters, with a separate Call set for cancelling only its requests
+- Prefetch waits for existing cache writers instead of downloading uncached duplicates. Its dedicated worker can interrupt blocking open, read, and cache waits, then closes the source outside the interruption block
+
+### DLNA input and staging
+
+- External artwork from files, content URIs, and HTTP is limited to 8 MiB while reading; known oversized inputs are rejected before reading
+- Content URI audio is read again for each preparation and staged as an immutable snapshot keyed by its content hash, so source updates and concurrent preparations do not overwrite bytes already being cast
+- Identical snapshots share the existing staging cache and its pinned-path/LRU cleanup; unregistering one media stream does not delete a shared snapshot
+- Sources and derived files hold an idempotent preparation lease until `Ready.close()`; casting and prequeue use `use` to hand ownership to active/queued path pins, while failures and cancellation release the lease
 
 ### Compatibility
 

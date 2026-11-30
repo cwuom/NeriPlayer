@@ -12,10 +12,14 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -48,6 +52,37 @@ import org.mockito.Mockito.`when`
 
 class PlayHistoryRepositoryPersistenceTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun `backup history merge retains playback queued before it acquires the repository lock`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        var primary = listOf(entry(1))
+        `when`(room.readIfRoomPrimary()).thenAnswer { primary }
+        doAnswer { invocation -> primary = invocation.getArgument(1); Unit }
+            .`when`(room).writeIncremental(anyList(), anyList(), anyLong())
+        Fixture(room, this).use { fixture ->
+            val repository = fixture.repository
+            val lock = PlayHistoryRepository::class.java.getDeclaredField("historyMutex")
+                .also { it.isAccessible = true }.get(repository) as Mutex
+            lock.lock()
+            val restoring = try {
+                repository.record(entry(3).toSongItem(), now = 3)
+                runCurrent()
+                async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                    repository.mergeRestoredHistory(listOf(entry(2)))
+                }
+            } finally {
+                lock.unlock()
+            }
+            runCurrent()
+            restoring.await()
+
+            assertEquals(listOf(3L, 2L, 1L), repository.syncSnapshot().map { it.id })
+            Fixture(room).use { reopened ->
+                assertEquals(listOf(3L, 2L, 1L), reopened.repository.syncSnapshot().map { it.id })
+            }
+        }
+    }
 
     @Test
     fun `record keeps saved history and old deletion when secure cleanup is unavailable and retries after recovery`() = runTest {

@@ -3,18 +3,63 @@
 package moe.ouom.neriplayer.core.player.engine.datasource
 
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheKeyFactory
 import java.net.URI
 import java.net.URLDecoder
 import java.security.MessageDigest
 
 internal object PlaybackCacheKeyFactory : CacheKeyFactory {
+    fun withLegacyAliases(cache: Cache): CacheKeyFactory = LegacyPlaybackCacheKeyFactory(cache)
+
     override fun buildCacheKey(dataSpec: DataSpec): String {
         if (dataSpec.key != null || dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET) {
             return CacheKeyFactory.DEFAULT.buildCacheKey(dataSpec)
         }
         return reusablePlaybackResourceCacheKey(dataSpec.uri.toString())
             ?: CacheKeyFactory.DEFAULT.buildCacheKey(dataSpec)
+    }
+}
+
+private class LegacyPlaybackCacheKeyFactory(private val cache: Cache) : CacheKeyFactory {
+    private var aliases: Map<String, List<String>>? = null
+
+    override fun buildCacheKey(dataSpec: DataSpec): String {
+        val canonical = PlaybackCacheKeyFactory.buildCacheKey(dataSpec)
+        if (dataSpec.key != null || dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET ||
+            canonical == dataSpec.uri.toString()
+        ) return canonical
+        return synchronized(cache) {
+            // 首次实际请求可验证的媒体资源时再索引，避免播放器启动时扫描旧缓存
+            val indexed = aliases ?: cache.keys.mapNotNull { key ->
+                reusablePlaybackResourceCacheKey(key)?.let { it to key }
+            }.groupBy({ it.first }, { it.second }).also { aliases = it }
+            val candidates = indexed[canonical] ?: return@synchronized canonical
+            var selected = canonical
+            var covered = cachedCoverage(canonical, dataSpec) ?: -1L
+            for (candidate in candidates) {
+                val candidateCoverage = cachedCoverage(candidate, dataSpec) ?: continue
+                if (candidateCoverage > covered) {
+                    selected = candidate
+                    covered = candidateCoverage
+                }
+            }
+            selected
+        }
+    }
+
+    private fun cachedCoverage(key: String, dataSpec: DataSpec): Long? {
+        val spans = cache.getCachedSpans(key).filter { span ->
+            val file = span.file
+            file != null && file.isFile && file.length() == span.length
+        }
+        if (spans.isEmpty()) return null
+        val end = if (dataSpec.length < 0L) Long.MAX_VALUE else {
+            (dataSpec.position + dataSpec.length).takeIf { it >= 0L } ?: Long.MAX_VALUE
+        }
+        return spans.sumOf { span ->
+            (minOf(end, span.position + span.length) - maxOf(dataSpec.position, span.position)).coerceAtLeast(0L)
+        }
     }
 }
 

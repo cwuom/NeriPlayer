@@ -3,7 +3,6 @@
 package moe.ouom.neriplayer.core.player.prefetch
 
 import androidx.core.net.toUri
-import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheDataSink
@@ -15,7 +14,6 @@ import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSou
 import moe.ouom.neriplayer.core.player.engine.datasource.SpaceAwareCacheDataSink
 import moe.ouom.neriplayer.core.player.lifecycle.shouldUsePlaybackMediaCache
 
-private const val MEDIA_PREFETCH_BUFFER_BYTES = 64 * 1024
 private const val MEDIA_PREFETCH_MIN_BYTES = 256L * 1024L
 
 internal suspend fun PlayerManager.prefetchIntoPlayerCache(
@@ -30,48 +28,34 @@ internal suspend fun PlayerManager.prefetchIntoPlayerCache(
     if (playbackDemandArbiter.shouldYieldPrefetch(cacheKey)) {
         return@withContext 0L
     }
-    val cacheDataSource = CacheDataSource.Factory()
-        .setCache(mediaCache)
-        .setUpstreamDataSourceFactory(upstreamFactory)
-        .setCacheReadDataSourceFactory(
-            CacheReadTrafficDataSource.Factory(PlayerDependencies.repositories.trafficStatsRepo)
-        )
-        .setCacheWriteDataSinkFactory(
-            SpaceAwareCacheDataSink.Factory(CacheDataSink.Factory().setCache(mediaCache)) {
-                playbackMediaCacheOwner?.canWriteCache != false
-            }
-        )
-        .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
-        .createDataSource()
-    val dataSpec = DataSpec.Builder()
-        .setUri(url.toUri())
-        .setKey(cacheKey)
-        .setPosition(0L)
-        .setLength(requestedBytes)
-        .build()
-    val buffer = ByteArray(MEDIA_PREFETCH_BUFFER_BYTES)
-    var totalRead = 0L
+    val calls = PrefetchCallFactory(PlayerDependencies.repositories.sharedOkHttpClient)
     try {
-        cacheDataSource.open(dataSpec)
-        while (totalRead < requestedBytes) {
-            if (!shouldUsePlaybackMediaCache(currentCacheSize) ||
-                playbackMediaCacheOwner?.canWriteCache == false ||
-                playbackDemandArbiter.shouldYieldPrefetch(cacheKey)
-            ) {
-                break
-            }
-            val bytesToRead = minOf(
-                buffer.size.toLong(),
-                requestedBytes - totalRead
-            ).toInt()
-            val read = cacheDataSource.read(buffer, 0, bytesToRead)
-            if (read == C.RESULT_END_OF_INPUT || read < 0) {
-                break
-            }
-            totalRead += read.toLong()
+        val cacheDataSource = CacheDataSource.Factory()
+            .setCache(mediaCache)
+            .setUpstreamDataSourceFactory(upstreamFactory.forMediaPrefetch(calls))
+            .setCacheReadDataSourceFactory(
+                CacheReadTrafficDataSource.Factory(PlayerDependencies.repositories.trafficStatsRepo)
+            )
+            .setCacheWriteDataSinkFactory(
+                SpaceAwareCacheDataSink.Factory(CacheDataSink.Factory().setCache(mediaCache)) {
+                    playbackMediaCacheOwner?.canWriteCache != false
+                }
+            )
+            // 复用已有写入者的结果，等待由专属 worker 中断，避免绕过缓存重复下载
+            .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
+            .createDataSource()
+        val dataSpec = DataSpec.Builder()
+            .setUri(url.toUri())
+            .setKey(cacheKey)
+            .setPosition(0L)
+            .setLength(requestedBytes)
+            .build()
+        readServerPrefetch(cacheDataSource, dataSpec, requestedBytes, calls) {
+            shouldUsePlaybackMediaCache(currentCacheSize) &&
+                playbackMediaCacheOwner?.canWriteCache != false &&
+                !playbackDemandArbiter.shouldYieldPrefetch(cacheKey)
         }
     } finally {
-        runCatching { cacheDataSource.close() }
+        calls.cancel()
     }
-    totalRead
 }

@@ -141,6 +141,29 @@ class StorageAudioCacheClearTest {
     }
 
     @Test
+    fun `zero retention protects the current legacy URL alias after its signature refreshes`() = withCache { cache ->
+        val oldUrl = "https://rr1.googlevideo.com/videoplayback" +
+            "?source=youtube&id=media&itag=140&lmt=123456&mime=audio%2Fmp4&sig=first"
+        val refreshedUrl = oldUrl.replace("rr1", "rr2").replace("sig=first", "sig=second")
+        val logicalKey = "ytmusic-media-high"
+        store(cache, oldUrl, 11)
+        store(cache, oldUrl.replace("itag=140", "itag=251"), 13)
+        store(cache, logicalKey, 5)
+        store(cache, "old-unknown", 7)
+        val plan = StorageCacheRetentionPlan(
+            emptyList(), song(12).copy(mediaUri = "https://music.youtube.com/watch?v=media", audioId = "media"),
+            setOf(logicalKey, refreshedUrl), 7L, false
+        )
+
+        assertEquals(20L, estimateAudioStorageCache(cache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped))
+        val result = clearAudioStorageCache(cache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
+
+        assertTrue(result.success)
+        assertEquals(20L, result.freedBytes)
+        assertEquals(setOf(oldUrl, logicalKey), cache.keys)
+    }
+
+    @Test
     fun `unmapped legacy resources are protected when retaining recent songs`() = withCache { cache ->
         store(cache, "bili-auto-BVold-9-high", 19)
         store(cache, "netease-123-exhigh", 17)

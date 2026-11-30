@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryHint
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryStore
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.mapping.fromSongItemOrNull
 import moe.ouom.neriplayer.data.sync.identity.stableKey
@@ -106,6 +111,12 @@ internal fun shouldRewriteLegacyPlaylistsAfterInitialLoad(
     return migrationRequired && allowMigrationWrite && !roomPromotedDuringLoad
 }
 
+internal data class PlaylistRestoreResult<T>(
+    val playlists: List<LocalPlaylist>,
+    val restoredPlaylistIds: Set<Long>,
+    val result: T
+)
+
 class LocalPlaylistRepository private constructor(
     internal val context: Context,
     file: File = File(context.filesDir, "local_playlists.json"),
@@ -117,7 +128,9 @@ class LocalPlaylistRepository private constructor(
     internal val storage: LocalPlaylistStorage = LocalPlaylistFileStorage(file, context.filesDir),
     internal val providedSyncMutationStore: LocalPlaylistSyncMutationStore? = null,
     internal val providedAutoSyncTrigger: (() -> Unit)? = null,
-    internal val roomStore: LocalPlaylistRoomStore? = null
+    internal val roomStore: LocalPlaylistRoomStore? = null,
+    /** 本机歌单操作记录；测试和不需要记录的实例传 null */
+    val history: LocalPlaylistHistoryRecorder? = null
 ) {
     private val neteasePlaylistSync by lazy {
         NeteasePlaylistSync(pause = { Thread.sleep(it) }) { message ->
@@ -333,8 +346,8 @@ class LocalPlaylistRepository private constructor(
         )
     }
 
-    suspend fun createPlaylistWithScannedSongs(name: String, songs: List<SongItem>): LocalPlaylist {
-        return createPlaylistWithSongs(
+    suspend fun createPlaylistWithScannedSongs(name: String, songs: List<SongItem>): LocalPlaylist = withScanImportHint {
+        createPlaylistWithSongs(
             name = name,
             songs = hydrateScannedSongIdentitiesForPersistence(songs),
             hydrateLocalMetadata = false,
@@ -522,7 +535,17 @@ class LocalPlaylistRepository private constructor(
         }
     }
 
-    suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean {
+    suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
+        restoreDeletedSongs(deleteResults, allowFavorites = false)
+
+    /**
+     * [allowFavorites] 只给操作记录的撤销用：收藏平时走 addToFavorites，那里会把添加时间改成现在，
+     * 撤销删除要保留原来的添加时间，同时照常换新同步成员令牌
+     */
+    internal suspend fun restoreDeletedSongs(
+        deleteResults: List<LocalPlaylistSongDeleteResult>,
+        allowFavorites: Boolean
+    ): Boolean {
         return withContext(Dispatchers.IO) {
             if (deleteResults.isEmpty()) return@withContext false
             commitPlaylistMutation {
@@ -538,7 +561,9 @@ class LocalPlaylistRepository private constructor(
 
                 val currentPlaylist = current.firstOrNull { it.id == playlistId }
                     ?: return@commitPlaylistMutation false
+                val restoringFavorites = allowFavorites && FavoritesPlaylist.isSystemPlaylist(currentPlaylist, context)
                 if (
+                    !restoringFavorites &&
                     !isLocalFilesPlaylist(currentPlaylist.id, currentPlaylist.name) &&
                     SystemLocalPlaylists.isSystemPlaylist(currentPlaylist, context)
                 ) {
@@ -802,8 +827,8 @@ class LocalPlaylistRepository private constructor(
     suspend fun addScannedSongsToPlaylistWithResult(
         playlistId: Long,
         songs: List<SongItem>
-    ): LocalPlaylistSongAddResult {
-        return addSongsToPlaylistWithResult(
+    ): LocalPlaylistSongAddResult = withScanImportHint {
+        addSongsToPlaylistWithResult(
             playlistId = playlistId,
             songs = hydrateScannedSongIdentitiesForPersistence(songs),
             hydrateLocalMetadata = false,
@@ -848,12 +873,18 @@ class LocalPlaylistRepository private constructor(
 
     suspend fun addScannedSongsToLocalFilesPlaylistWithResult(
         songs: List<SongItem>
-    ): LocalPlaylistSongAddResult {
-        return addSongsToLocalFilesPlaylistWithResult(
+    ): LocalPlaylistSongAddResult = withScanImportHint {
+        addSongsToLocalFilesPlaylistWithResult(
             songs = hydrateScannedSongIdentitiesForPersistence(songs),
             hydrateLocalMetadata = false,
             preserveScannedSourceAddedAt = true
         )
+    }
+
+    /** 扫描导入在操作记录里单独标注；外层已有标注（例如撤销）时不覆盖 */
+    private suspend fun <T> withScanImportHint(block: suspend () -> T): T {
+        if (currentCoroutineContext()[LocalPlaylistHistoryHint] != null) return block()
+        return withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_SCAN, block)
     }
 
     suspend fun refreshScannedLocalSongMetadata(
@@ -1200,6 +1231,22 @@ class LocalPlaylistRepository private constructor(
         }
     }
 
+    internal suspend fun <T> restorePlaylists(
+        merge: (List<LocalPlaylist>) -> PlaylistRestoreResult<T>
+    ): T = commitPlaylistMutation {
+        // 合并和提交共用仓库锁，不能把锁外捕获的歌单覆盖回最新状态
+        val restored = merge(_playlists.value)
+        currentCoroutineContext().ensureActive()
+        publishLocked(
+            playlists = mergeExternalPlaylists(restored.playlists),
+            triggerSync = true,
+            syncMutation = LocalPlaylistSyncMutation(
+                restoredPlaylistIds = restored.restoredPlaylistIds.sorted()
+            )
+        )
+        restored.result
+    }
+
     internal suspend fun <T> withCommittedSyncSnapshot(read: () -> T): T {
         return commitPlaylistMutation {
             flushPendingSyncMutationBeforeSync()
@@ -1227,11 +1274,13 @@ class LocalPlaylistRepository private constructor(
                 if (syncMutationStore.getSyncMutationVersion() != expectedMutationVersion) {
                     return@commitPlaylistMutation false
                 }
-                publishLocked(
-                    playlists = mergeExternalPlaylists(playlists, preserveExplicitLocalSources = true),
-                    triggerSync = false,
-                    markLocalMutation = false
-                )
+                withContext(LocalPlaylistHistoryHint(action = null, fromSync = true)) {
+                    publishLocked(
+                        playlists = mergeExternalPlaylists(playlists, preserveExplicitLocalSources = true),
+                        triggerSync = false,
+                        markLocalMutation = false
+                    )
+                }
                 true
             }
         }
@@ -1342,6 +1391,9 @@ class LocalPlaylistRepository private constructor(
                     context = appContext,
                     roomStore = LocalPlaylistRoomStore(
                         database = NeriUserDataDatabase.getInstance(appContext)
+                    ),
+                    history = LocalPlaylistHistoryRecorder(
+                        LocalPlaylistHistoryStore(File(appContext.filesDir, "playlist_history"))
                     )
                 ).also { INSTANCE = it }
             }
@@ -1356,7 +1408,8 @@ class LocalPlaylistRepository private constructor(
             storage: LocalPlaylistStorage = LocalPlaylistFileStorage(file, context.filesDir),
             syncMutationStore: LocalPlaylistSyncMutationStore? = null,
             autoSyncTrigger: (() -> Unit)? = null,
-            roomStore: LocalPlaylistRoomStore? = null
+            roomStore: LocalPlaylistRoomStore? = null,
+            history: LocalPlaylistHistoryRecorder? = null
         ): LocalPlaylistRepository {
             return LocalPlaylistRepository(
                 context = context,
@@ -1368,7 +1421,8 @@ class LocalPlaylistRepository private constructor(
                 providedSyncMutationStore =
                     syncMutationStore ?: InMemoryLocalPlaylistSyncMutationStore(),
                 providedAutoSyncTrigger = autoSyncTrigger,
-                roomStore = roomStore
+                roomStore = roomStore,
+                history = history
             )
         }
     }

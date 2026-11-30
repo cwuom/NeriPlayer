@@ -7,14 +7,17 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorDetail
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorHeader
@@ -22,7 +25,6 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItemType
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSection
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -39,14 +41,8 @@ class YouTubeMusicCreatorDetailStartTest {
     private val failures = ConcurrentHashMap<String, Exception>()
     private val viewModels = mutableListOf<YouTubeMusicCreatorDetailViewModel>()
 
-    @After
-    fun tearDown() {
-        viewModels.forEach { it.viewModelScope.cancel() }
-        Dispatchers.resetMain()
-    }
-
     @Test
-    fun `a loaded creator is only reloaded when a refresh is forced`() = runTest {
+    fun `a loaded creator is only reloaded when a refresh is forced`() = runViewModelTest {
         val viewModel = viewModel()
 
         viewModel.start(creatorA)
@@ -67,7 +63,7 @@ class YouTubeMusicCreatorDetailStartTest {
     }
 
     @Test
-    fun `switching creators drops the previous detail while the next one loads`() = runTest {
+    fun `switching creators drops the previous detail while the next one loads`() = runViewModelTest {
         val viewModel = viewModel()
         viewModel.start(creatorA)
         viewModel.awaitLoaded()
@@ -79,7 +75,7 @@ class YouTubeMusicCreatorDetailStartTest {
     }
 
     @Test
-    fun `starting the same creator before it loads replaces the pending request`() = runTest {
+    fun `starting the same creator before it loads replaces the pending request`() = runViewModelTest {
         val viewModel = viewModel()
 
         viewModel.start(creatorA)
@@ -90,7 +86,7 @@ class YouTubeMusicCreatorDetailStartTest {
     }
 
     @Test
-    fun `playback requests wait for a creator and a restart cancels the pending queue`() = runTest {
+    fun `playback requests wait for a creator and a restart cancels the pending queue`() = runViewModelTest {
         val viewModel = viewModel()
         val section = YouTubeMusicCreatorSection(title = "Songs", items = listOf(song))
 
@@ -109,7 +105,7 @@ class YouTubeMusicCreatorDetailStartTest {
     }
 
     @Test
-    fun `a failed refresh keeps the shown detail and reports the failure`() = runTest {
+    fun `a failed refresh keeps the shown detail and reports the failure`() = runViewModelTest {
         `when`(application.getString(CoreCommonR.string.youtube_creator_load_failed, "offline"))
             .thenReturn("Load failed: offline")
         `when`(application.getString(CoreCommonR.string.youtube_creator_load_failed, "IllegalStateException"))
@@ -130,8 +126,22 @@ class YouTubeMusicCreatorDetailStartTest {
         assertEquals(UiText.Resource(CoreCommonR.string.youtube_creator_load_failed, listOf("IllegalStateException")), viewModel.awaitLoaded().error)
     }
 
-    private fun TestScope.viewModel(): YouTubeMusicCreatorDetailViewModel {
+    private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            block()
+        } finally {
+            try {
+                val jobs = viewModels.map { checkNotNull(it.viewModelScope.coroutineContext[Job]) }
+                jobs.forEach { it.cancel() }
+                withContext(NonCancellable) { jobs.joinAll() }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
+    private fun viewModel(): YouTubeMusicCreatorDetailViewModel {
         return YouTubeMusicCreatorDetailViewModel(application) { creator ->
             loads += creator.browseId
             failures[creator.browseId]?.let { throw it }

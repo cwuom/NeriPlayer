@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
+import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
@@ -109,7 +110,8 @@ private class AudioStorageCacheRetention(
     private val prefixes = retainedSongs.flatMap(::legacySongCachePrefixes)
 
     fun retains(key: String, owners: Set<String>): Boolean =
-        key in protectedKeys || owners.any(identities::contains) ||
+        key in protectedKeys || reusablePlaybackResourceCacheKey(key)?.let(protectedKeys::contains) == true ||
+            owners.any(identities::contains) ||
             (owners.isEmpty() && prefixes.any(key::startsWith)) ||
             (preserveUnmapped && owners.isEmpty() && !isRecognizedSongCacheKey(key))
 }

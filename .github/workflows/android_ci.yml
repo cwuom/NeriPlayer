@@ -160,10 +160,10 @@ jobs:
             emulator_gpu: swiftshader
             build_tasks: >-
               :database:assembleDebugAndroidTest :local:assembleDebugAndroidTest :ltwlan:assembleDebugAndroidTest
-              :playback:runtime:assembleDebugAndroidTest :app:assembleDebug :app:assembleDebugAndroidTest
+              :playback:runtime:assembleDebugAndroidTest :sync:assembleDebugAndroidTest :app:assembleDebug :app:assembleDebugAndroidTest
             module_tests: >-
               :database:connectedDebugAndroidTest :local:connectedDebugAndroidTest :ltwlan:connectedDebugAndroidTest
-              :playback:runtime:connectedDebugAndroidTest
+              :playback:runtime:connectedDebugAndroidTest :sync:connectedDebugAndroidTest
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.numShards=4
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=0
@@ -290,6 +290,7 @@ jobs:
           ANDROID_SERIAL: emulator-5554
           INSTRUMENTATION_MODULE_TASKS: ${{ matrix.module_tests }}
           INSTRUMENTATION_APP_ARGUMENTS: ${{ matrix.app_test_arguments }}
+          INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 0 && 'true' || 'false' }}
           # 少量失败用例各自单独重跑一次，必须全部通过并以警告标注为不稳定用例
           INSTRUMENTATION_FLAKY_RETRY_LIMIT: 3
         with: &connected-emulator
@@ -434,6 +435,100 @@ jobs:
             build/reports/emulator-host/**
           if-no-files-found: ignore
 
+  android-compatibility-tests:
+    name: Android compatibility (${{ matrix.lane }})
+    needs: ci-tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    env:
+      ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
+      ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
+      ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: api34-wal
+            api_level: 34
+            profile: pixel_6
+            module_dir: modules/local
+            build_tasks: ":local:assembleDebugAndroidTest"
+          - lane: api35-tablet
+            api_level: 35
+            profile: medium_tablet
+            module_dir: app
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Prepare CI Gradle wrapper and repositories
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        uses: ./.github/actions/android-ndk
+
+      - name: Enable KVM
+        run: |
+          sudo sh -c 'echo "KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"" > /etc/udev/rules.d/99-kvm4all.rules'
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build targeted compatibility test APKs
+        run: >-
+          ./gradlew ${{ matrix.build_tasks }} --no-daemon --no-parallel
+          -Pkotlin.compiler.execution.strategy=in-process --warning-mode all --stacktrace
+
+      - name: Verify Android emulator SDK payload
+        shell: bash
+        run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
+          python3 -B .github/scripts/prepare_android_emulator.py
+
+      - name: Run targeted compatibility regression
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_SERIAL: emulator-5554
+        with:
+          api-level: ${{ matrix.api_level }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
+          script: python3 -B .github/scripts/compatibility_tests.py run --lane ${{ matrix.lane }}
+
+      - name: Upload compatibility reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-compatibility-test-reports-${{ matrix.lane }}
+          path: |
+            ${{ matrix.module_dir }}/build/reports/androidTests/connected/**
+            ${{ matrix.module_dir }}/build/outputs/androidTest-results/connected/**
+            build/reports/compatibility/${{ matrix.lane }}/**
+          if-no-files-found: warn
+          retention-days: 14
+
   worker-check:
     name: Worker check
     runs-on: ubuntu-latest
@@ -508,11 +603,21 @@ jobs:
       - name: Install Android NDK
         uses: ./.github/actions/android-ndk
 
-      - name: Verify Native USB behavior before packaging
+      - name: Verify Native USB and DSP behavior before packaging
         run: |
-          tools_pub/usb-async-lab host-test \
-            --manifest modules/native/src/main/cpp/tests/usb/config/run-manifest.example.yaml \
-            --profile release-werror-asserts
+          python3 -B .github/scripts/run_native_host_tests.py \
+            --usb-profile release-werror-asserts --usb-profile asan-ubsan --usb-profile tsan \
+            --dsp-sanitizer none --dsp-sanitizer asan-ubsan
+
+      - name: Upload Native packaging gate reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-packaging-reports
+          path: |
+            build/reports/native-dsp/**
+            build/reports/native-usb/**
+          if-no-files-found: warn
 
       - name: Build unsigned Release
         if: env.NERI_SIGNING_MODE == 'unsigned'
@@ -559,6 +664,7 @@ jobs:
       - gradle-tests
       - worker-check
       - android-instrumented-tests
+      - android-compatibility-tests
       - release-build
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -596,6 +702,24 @@ jobs:
         run: >-
           python3 -B .github/scripts/verify_instrumentation.py build/instrumentation-reports
           --inventory-output build/instrumentation-inventory.json
+
+      - name: Download separate compatibility reports
+        uses: actions/download-artifact@v7
+        with:
+          pattern: android-compatibility-test-reports-*
+          path: build/compatibility-reports
+
+      - name: Verify targeted compatibility regressions
+        run: >-
+          python3 -B .github/scripts/compatibility_tests.py verify
+          --reports-root build/compatibility-reports --output build/compatibility-inventory.json
+
+      - name: Upload compatibility inventory
+        uses: actions/upload-artifact@v6
+        with:
+          name: compatibility-inventory
+          path: build/compatibility-inventory.json
+          if-no-files-found: error
 
       - name: Upload test inventory
         uses: actions/upload-artifact@v6

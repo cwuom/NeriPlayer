@@ -17,6 +17,7 @@ import java.io.IOException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.core.player.engine.datasource.SpaceAwareCacheDataSink
+import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
 
 internal class PlaybackMediaCacheOwner(
     private val directory: File,
@@ -32,6 +33,7 @@ internal class PlaybackMediaCacheOwner(
     private val lock = Any()
     private var mediaCache: SimpleCache? = null
     private var evictor: LivePlaybackCacheEvictor? = null
+    private var cacheAwareKeys: CacheKeyFactory = PlaybackCacheKeyFactory
     private var lastFailureAt: Long? = null
     private var closed = false
 
@@ -90,7 +92,7 @@ internal class PlaybackMediaCacheOwner(
             if (cache == null) upstream.createDataSource() else {
                 val factory = CacheDataSource.Factory()
                     .setCache(cache)
-                    .setCacheKeyFactory(cacheKeys)
+                    .setCacheKeyFactory(if (cacheKeys === PlaybackCacheKeyFactory) cacheAwareKeys else cacheKeys)
                     .setCacheReadDataSourceFactory(cacheRead)
                     .setCacheWriteDataSinkFactory(
                         SpaceAwareCacheDataSink.Factory(CacheDataSink.Factory().setCache(cache)) { canWriteCache }
@@ -113,6 +115,7 @@ internal class PlaybackMediaCacheOwner(
             mediaCache.also {
                 mediaCache = null
                 evictor = null
+                cacheAwareKeys = PlaybackCacheKeyFactory
             }
         }
         try {
@@ -135,6 +138,7 @@ internal class PlaybackMediaCacheOwner(
         }
         persistMediaCacheIdentity(path, opened.uid)
         evictor = nextEvictor
+        cacheAwareKeys = PlaybackCacheKeyFactory.withLegacyAliases(opened)
         mediaCache = opened
         activeDirectory = path
         lastFailureAt = null

@@ -42,6 +42,7 @@ jobs:
     if: needs.check.outputs.tag != ''
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/manual_release.yml
     with:
       nightly_tag: ${{ needs.check.outputs.tag }}

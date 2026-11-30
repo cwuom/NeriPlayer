@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
+import androidx.compose.material.icons.outlined.History
+import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Favorite
@@ -168,6 +170,7 @@ internal fun LocalPlaylistList(
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteSelectedConfirm by rememberSaveable { mutableStateOf(false) }
+    var showPlaylistHistory by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val defaultPlaylistName = composeResources.getString(CoreCommonR.string.library_create_playlist_default)
     val maxNameLength = LocalPlaylistRepository.MAX_PLAYLIST_NAME_LENGTH
@@ -504,9 +507,27 @@ internal fun LocalPlaylistList(
                     leadingContent = {
                         LibraryCoverPlaceholder(icon = Icons.Rounded.Add, tone = LibraryCoverTone.Accent)
                     },
+                    // 全部本地歌单的操作记录放在这里，已删除的歌单也能找回
+                    trailingContent = {
+                        HapticIconButton(
+                            onClick = { showPlaylistHistory = true },
+                            enabled = !selectionMode
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.History,
+                                contentDescription = stringResource(AppR.string.playlist_history_open)
+                            )
+                        }
+                    },
                     colors = ListItemDefaults.colors(
                         containerColor = Color.Transparent
                     )
+                )
+            }
+            if (showPlaylistHistory) {
+                LocalPlaylistHistorySheet(
+                    playlistId = null,
+                    onDismissRequest = { showPlaylistHistory = false }
                 )
             }
 

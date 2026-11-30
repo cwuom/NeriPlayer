@@ -11,6 +11,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.NoOpCacheEvictor
@@ -113,6 +115,48 @@ class PlaybackMediaCachePersistenceTest {
             read(owner.createDataSourceFactory(upstream(opens), FileDataSource.Factory()).createDataSource(), KEY)
             assertEquals(0, opens.get())
         } finally {
+            owner.close()
+        }
+    }
+
+    @Test
+    fun legacyYoutubeUrlKeysSurviveDirectoryUpgradeAndSignatureRefresh() = withOwnedStorage { storage, provider, _ ->
+        val original = "https://rr1.googlevideo.com/videoplayback" +
+            "?source=youtube&id=media&itag=140&lmt=123456&mime=audio%2Fmp4&sq=4&expire=100&sig=first"
+        val refreshed = original.replace("rr1", "rr2").replace("expire=100", "expire=200")
+            .replace("sig=first", "sig=second")
+        val legacy = SimpleCache(storage.legacyDirectory, NoOpCacheEvictor(), provider)
+        val oldSource = CacheDataSource.Factory().setCache(legacy).setCacheKeyFactory(CacheKeyFactory.DEFAULT)
+            .setUpstreamDataSourceFactory(upstream(AtomicInteger())).createDataSource()
+        val uid: Long
+        try {
+            read(oldSource, null, original)
+            uid = legacy.uid
+        } finally {
+            oldSource.close()
+            legacy.release()
+        }
+
+        prepareStoredMediaCacheIdentities(storage)
+        val prepared = storage.prepare()
+        assertEquals(storage.primaryDirectory, prepared.activeDirectory)
+        assertFalse(storage.legacyDirectory.exists())
+        val owner = PlaybackMediaCacheOwner(prepared.activeDirectory, provider, -1L)
+        val opens = AtomicInteger()
+        val source = owner.createDataSourceFactory(upstream(opens), FileDataSource.Factory(), PlaybackCacheKeyFactory)
+            .createDataSource()
+        try {
+            read(source, null, original)
+            assertEquals(0, opens.get())
+            read(source, null, refreshed)
+            assertEquals(0, opens.get())
+            val cache = requireNotNull(owner.acquireCache())
+            assertEquals(uid, cache.uid)
+            assertEquals(setOf(original), cache.keys)
+            read(source, null, refreshed.replace("itag=140", "itag=251"))
+            assertEquals(1, opens.get())
+        } finally {
+            source.close()
             owner.close()
         }
     }

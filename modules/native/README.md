@@ -74,6 +74,7 @@ done
 
 - 使用 Ninja，每次运行创建独立构建目录
 - 检查断言、编译警告、测试结果、源码指纹及本次运行产生的资源
+- 进程表先在内存中完成采样，再启动过滤管道，避免把采样助手误判为泄漏；真实 Bash 子进程仍在审计范围内
 - 三组 profile 使用同一组测试，详见 [host gate contract](src/main/cpp/tests/usb/config/host-gate-contract.md)
 - 运行 32 个 Native 测试及 5 个 runner 自检/失败关闭检查，每项超时 60 秒
 - host 模型测试和 ABI 编译不能证明真实 DAC 的播放、断连或恢复行为，这些需单独验证
@@ -81,8 +82,9 @@ done
 #### DSP host 测试
 
 - 由独立的 CMake 工程运行，超时 120 秒
-- Native CI 目前自动执行 USB 三组 profile 和 Android ABI 编译
-- 上面的 DSP 命令需要单独执行
+- Native CI 自动执行 USB 三组 profile、DSP 普通与 ASan/UBSan 测试，以及 Android ABI 编译
+- 主 CI 候选打包和手动/夜间发行通过 `.github/scripts/run_native_host_tests.py` 复用两组 DSP 检查，CTest 不允许空测试集合
+- 本地验证可单独运行上面的 DSP 命令
 
 ## English
 
@@ -156,6 +158,7 @@ done
 
 - Uses Ninja and a fresh build directory for each run
 - Checks assertions, compiler warnings, test results, source fingerprints, and resources created by the run
+- Captures the process table in memory before starting the filter pipeline, so sampling helpers do not look like leaks; real Bash children remain in scope
 - All three profiles use the same test inventory, see the [host gate contract](src/main/cpp/tests/usb/config/host-gate-contract.md)
 - Runs 32 native tests and 5 runner self-check/fail-closed checks, each with a 60-second timeout
 - Host model tests and ABI compilation do not establish real-DAC playback, disconnect, or recovery behavior, which needs separate validation
@@ -163,5 +166,6 @@ done
 #### DSP host tests
 
 - Run from a separate CMake project with a 120-second timeout
-- Native CI currently runs the three USB profiles and Android ABI compilation
-- Run the DSP commands above separately
+- Native CI runs the three USB profiles, DSP tests with and without ASan/UBSan, and Android ABI compilation
+- Main CI candidate packaging and manual/Nightly releases reuse both DSP checks through `.github/scripts/run_native_host_tests.py`; CTest rejects an empty test suite
+- For local verification, run the DSP commands above independently
