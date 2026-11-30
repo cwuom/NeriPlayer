@@ -421,7 +421,10 @@ snapshot_repo_processes() {
         ancestors+="${current_pid} "
         current_pid="$(ps -o ppid= -p "${current_pid}" 2>/dev/null | tr -d ' ')"
     done
-    ps -axo pid=,ppid=,ucomm=,command= 2>/dev/null |
+    # 先完成采样再启动过滤管道，避免把尚未 exec 的 bash 助手误记为泄漏
+    local process_snapshot
+    process_snapshot="$(exec ps -axo pid=,ppid=,ucomm=,command= 2>/dev/null)" || return 1
+    printf '%s\n' "${process_snapshot}" |
         awk -v repo="${REPO_ROOT}" -v self="$$" -v ancestors="${ancestors}" '
             function descendsFromRunner(pid, current, depth) {
                 current = parent[pid]

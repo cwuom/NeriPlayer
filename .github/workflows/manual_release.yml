@@ -44,6 +44,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Guard release destination
         env:
@@ -81,6 +82,14 @@ jobs:
 
       - name: Exclude CI tooling from the target source fingerprint
         run: printf '\n/.release-tooling/\n' >> "$(git rev-parse --git-path info/exclude)"
+
+      - name: Require full Android CI for the exact release commit
+        if: ${{ !inputs.test_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -B .release-tooling/.github/scripts/verify_release_gates.py
+          --repository "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)"
 
       - name: Prepare shared build identity
         id: identity
@@ -157,27 +166,11 @@ jobs:
             python3 -B tools_pub/quality/module_boundaries.py
           fi
 
-      - name: Verify Native USB behavior
+      - name: Verify Native USB and DSP behavior
         run: |
-          native_manifest=""
-          for candidate in \
-            modules/native/src/main/cpp/tests/usb/config/run-manifest.example.yaml \
-            app/src/main/cpp/tests/usb/config/run-manifest.example.yaml; do
-            if [[ -f "${candidate}" ]]; then
-              native_manifest="${candidate}"
-              break
-            fi
-          done
-          if [[ -n "${native_manifest}" ]]; then
-            tools_pub/usb-async-lab host-test \
-              --manifest "${native_manifest}" \
-              --profile release-werror-asserts
-          elif [[ -f tools_pub/usb-async-lab ]]; then
-            echo "Native USB host test manifest is missing from this target ref." >&2
-            exit 1
-          else
-            echo "::notice::This target ref predates the Native USB host tests."
-          fi
+          python3 -B .release-tooling/.github/scripts/run_native_host_tests.py \
+            --usb-profile release-werror-asserts --usb-profile asan-ubsan --usb-profile tsan \
+            --dsp-sanitizer none --dsp-sanitizer asan-ubsan
 
       - name: Build signed Release APKs
         if: ${{ !inputs.test_release }}
@@ -251,9 +244,11 @@ jobs:
           path: |
             **/build/test-results/**/*.xml
             **/build/reports/lint-results-debug.*
-            .report/usb/execution/**/host-release-werror-asserts/**/ctest.xml
-            .report/usb/execution/**/host-release-werror-asserts/**/host-test.log
-            .report/usb/execution/**/host-release-werror-asserts/**/source-context.txt
+            build/reports/native-dsp/**
+            build/reports/native-usb/**
+            .report/usb/execution/**/host-*/**/ctest.xml
+            .report/usb/execution/**/host-*/**/host-test.log
+            .report/usb/execution/**/host-*/**/source-context.txt
           include-hidden-files: true
           if-no-files-found: warn
 
@@ -303,6 +298,14 @@ jobs:
             release-assets/*
             release-notes.md
           if-no-files-found: error
+
+      - name: Recheck full Android CI before publication
+        if: ${{ !inputs.test_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -B .release-tooling/.github/scripts/verify_release_gates.py
+          --repository "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)"
 
       - name: Create GitHub release
         env:

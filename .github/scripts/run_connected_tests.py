@@ -5,6 +5,7 @@ every retried case must pass and is reported as flaky.
 """
 
 import copy
+import json
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,9 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from verify_instrumentation import case_is_skipped, is_assumption_failure
+from verify_instrumentation import (
+    EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, validate_library_routes,
+)
 
 # 测试仓库与主仓库共用脚本，未显式开启时保持严格模式
 FLAKY_RETRY_LIMIT_ENV = "INSTRUMENTATION_FLAKY_RETRY_LIMIT"
@@ -25,12 +28,6 @@ TEST_CLASS = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 TEST_METHOD = re.compile(r"[A-Za-z_$][\w$]*")
 
 
-MODULE_TASKS = {
-    ":database:connectedDebugAndroidTest": "modules/database",
-    ":local:connectedDebugAndroidTest": "modules/local",
-    ":ltwlan:connectedDebugAndroidTest": "modules/ltwlan",
-    ":playback:runtime:connectedDebugAndroidTest": "modules/playback/runtime",
-}
 GRADLE_FLAGS = [
     "-Pandroid.testInstrumentationRunnerArguments.notAnnotation=moe.ouom.neriplayer.testing.ManualInstrumentedTest",
     "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process", "--warning-mode", "all", "--stacktrace",
@@ -143,7 +140,7 @@ def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-
             for path in sorted(directory.rglob("*")):
                 if path.is_file():
                     evidence.write(path, prefix + path.relative_to(root).as_posix())
-    print(f"Archived failure evidence: {archive.relative_to(root)}", flush=True)
+    print(f"Archived instrumentation evidence: {archive.relative_to(root)}", flush=True)
     return archive
 
 
@@ -218,6 +215,32 @@ def app_inventory(root: Path, app_arguments: list[str], command) -> set[tuple]:
     return set(read_cases(root, ["app"]))
 
 
+def collect_full_inventory(root: Path, module_tasks: list[str], command):
+    # 独立发现所有非手动用例，不沿用分片和专用宿主的 class 过滤，才能发现所有路由共同漏掉的测试
+    expected = {"app": [], "libraries": []}
+    output = root / EXPECTED_INVENTORY
+    output.unlink(missing_ok=True)
+    libraries = validate_library_routes(root, module_tasks)
+    selections = [(":app:connectedDebugAndroidTest", "app"), *(
+        (task, module) for task, module in MODULE_TASKS.items() if module in libraries
+    )]
+    modules = [module for _, module in selections]
+    clear_reports(root, modules)
+    result = command(["./gradlew", *(task for task, _ in selections), LOG_ONLY, *GRADLE_FLAGS, "--no-parallel"])
+    archive_reports(root, modules, "full-instrumentation-inventory.zip")
+    if result:
+        raise ValueError("Could not discover the complete test inventory")
+    cases = read_cases(root, modules)
+    for module, class_name, name in cases:
+        group = "app" if module == "app" else "libraries"
+        identity = f"{class_name}#{name}"
+        expected[group].append(identity if module == "app" else f"{module}:{identity}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps({group: sorted(cases) for group, cases in expected.items()}, indent=2) + "\n",
+                      encoding="utf-8")
+    clear_reports(root, modules)
+
+
 def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], original: dict,
                        failed: list[tuple], app_arguments: list[str], command) -> int:
     first_attempt = archive_reports(root, modules, "flaky-retry-attempt-1.zip")
@@ -287,6 +310,8 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
                     return result, False
             return command(["./gradlew", ":app:connectedDebugAndroidTest", *app_arguments, *GRADLE_FLAGS]), True
 
+        if env.get("INSTRUMENTATION_COLLECT_FULL_INVENTORY") == "true":
+            collect_full_inventory(root, module_tasks, command)
         clear_reports(root, modules)
         result, app_ran = lane()
         if not app_ran:

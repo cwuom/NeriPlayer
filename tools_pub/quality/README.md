@@ -44,7 +44,7 @@
 
 `:local:verifySyncIntegrationCrap` 运行同步 Android 适配的 JVM 测试，是 `:local` 全量门禁之外的补充。
 
-14 个自有库登记在 [gradle/owned-modules.txt](../../gradle/owned-modules.txt)，模块职责见 [实现概览](../../docs/implementation.md#模块结构)。
+自有库统一登记在 [gradle/owned-modules.txt](../../gradle/owned-modules.txt)，模块职责见 [实现概览](../../docs/implementation.md#模块结构)。
 
 - **Kotlin/Java 模块**：完整收集覆盖率，独立 CRAP 任务使用统一阈值和各自源码范围
 - **`:native` 模块**：纯 Native Android library，仅参与模块登记、结构与 lint 检查

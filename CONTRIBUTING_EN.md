@@ -953,21 +953,25 @@ adb logcat | grep NeriPlayer
 
 Automatic CI:
 
-- Candidate APKs build in parallel with tests, and the Native Release host check runs before packaging.
-- Final publication waits for the JVM, lint, Worker, and emulator jobs, then verifies candidate artifact identity and test reports.
+- Candidate APKs build in parallel with tests. All three Native USB host profiles and DSP checks with and without ASan/UBSan run before packaging.
+- Final publication waits for the JVM, lint, Worker, and emulator jobs, then verifies candidate artifact identity and test reports. Shard zero validates library routes against actual sources under `modules/**/src/androidTest/{java,kotlin}`, then independently discovers all non-manual app and library tests; the union of executed cases must match that inventory exactly. A new instrumented library fails when unregistered or omitted from the lane; `baselineprofile` is a separate performance collection target.
+- Inventory discovery batches the app and all selected library connected tasks into one Gradle invocation with `log=true` and `--no-parallel`, using the same emulator serially. It clears all target reports first and archives them together. Every module must produce a nonempty report; successful discovery removes those reports so they cannot count as executed tests.
+- Separate compatibility jobs execute the legacy WAL frozen fallback case on an API 34 phone and the first-start layout case on an API 35 tablet. Both lanes use `log=false` and require exactly the target case to pass; skipped cases and unmet assumptions fail. Their reports stay outside the regular shard union and receive a separate check in the final aggregate gate.
 
 Manual Release:
 
-- Runs JVM tests, lint, available module-boundary checks, and the Native Release host check against the source actually checked out at `target_ref`.
+- Before decoding signing material and again before publication, formal and Nightly releases require the latest Android CI run for the exact target SHA to have succeeded, including its `Verify and publish APK` aggregate gate in that attempt. PR merge runs, other SHAs, and older successful runs are not accepted.
+- Runs JVM tests, lint, available module-boundary checks, all three USB host profiles, and DSP checks with and without ASan/UBSan against the checked-out source. Native checks run directly rather than depending on another workflow's path filters.
 - Verification reports are named after the target commit SHA.
 - `test_release` defaults to `true` and produces an unsigned test APK and a draft pre-release.
 - With `test_release` set to `false`, it builds a signed APK and publishes formally.
-- The full main CI emulator, Worker, and CRAP matrix is not included.
-- Historical refs use their matching old or new native test entry. A release is refused when test infrastructure exists but its configuration is missing.
+- The main CI emulator, Worker, and CRAP matrix is reused through the exact SHA's successful run rather than repeated. Unsigned drafts do not require a prior remote CI run.
+- Branches, tags, and SHA inputs are resolved to a full commit SHA. Historical refs use their matching old or new Native test entry. Missing test configuration fails closed when test infrastructure or DSP sources exist; formal releases still require the successful main CI aggregate gate for that SHA.
 
 Extra verification:
 
-- Emulator, sanitizer, and real-DAC verification run according to change risk.
+- Older Android versions such as API 28, other tablet scenarios, and real DACs need additional verification according to change risk. Regular emulator shards use an API 35 phone configuration; the compatibility jobs cover only the two targeted regressions above.
+- The independent Native CI four-ABI Debug build is outside the main CI aggregate dependency graph. Main CI normally packages arm64 Release, while manual/Nightly releases build and verify Release APKs for all four ABIs.
 - Real hardware is not a prerequisite for every release.
 
 #### Pre-submit checks
@@ -1022,6 +1026,7 @@ Complete at least the following checks before submitting.
    ```
    - For memory and undefined-behavior checks, use a separate build directory with `-DDSP_TEST_SANITIZER=asan-ubsan`.
    - USB sanitizer profiles do not run DSP tests.
+   - Native CI, candidate APK packaging, and manual/Nightly releases automatically run both DSP checks through `.github/scripts/run_native_host_tests.py`.
 8. For Listen Together Worker changes:
    ```bash
    npm ci --prefix np-submodule/NeriPlayer-LTW
