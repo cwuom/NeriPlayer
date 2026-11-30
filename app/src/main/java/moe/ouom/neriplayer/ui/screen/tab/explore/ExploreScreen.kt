@@ -448,6 +448,9 @@ fun ExploreScreen(
     onPlayParts: (VideoBasicInfo, Int, String) -> Unit = { _, _, _ -> },
     onServerAlbumClick: (ServerAlbum) -> Unit = {},
     onServerArtistClick: (ServerArtist) -> Unit = {},
+    serverListState: LazyListState = rememberLazyListState(),
+    serverScrollContextKey: String? = null,
+    onServerScrollContextKeyChange: (String?) -> Unit = {},
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
@@ -551,7 +554,6 @@ fun ExploreScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val searchPanelHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
     val youtubeGridState = rememberLazyGridState()
-    val serverListState = rememberLazyListState()
     val tagChipSelectedAlpha = if (backgroundImageUri == null) 1f else 0.86f
     val tagChipUnselectedAlpha = if (backgroundImageUri == null) 1f else 0.74f
     val tagChipBorderAlpha = if (backgroundImageUri == null) 1f else 0.58f
@@ -988,6 +990,8 @@ fun ExploreScreen(
                         snackbarHostState = snackbarHostState,
                         offlineMode = offlineMode,
                         listState = serverListState,
+                        scrollContextKey = serverScrollContextKey,
+                        onScrollContextKeyChange = onServerScrollContextKeyChange,
                         onSongClick = onSongClick,
                         onSongPlayPreservingQueue = onSongPlayPreservingQueue,
                         onSongPlayNext = onSongPlayNext,

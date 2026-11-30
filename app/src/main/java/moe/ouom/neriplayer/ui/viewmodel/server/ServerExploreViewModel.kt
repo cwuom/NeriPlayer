@@ -73,7 +73,7 @@ internal class ServerExploreViewModel(
                             sections = enabled.map(::ServerExploreSection),
                             selectedProfileId = it.selectedProfileId?.takeIf { id -> enabled.any { p -> p.id == id } }
                         ) }
-                        loadVisible()
+                        loadVisible(debounce = state.value.query.isNotEmpty())
                     }
                 }
             } catch (cancelled: CancellationException) {

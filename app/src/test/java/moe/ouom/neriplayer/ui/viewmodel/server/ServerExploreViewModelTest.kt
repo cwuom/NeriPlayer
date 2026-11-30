@@ -223,4 +223,27 @@ class ServerExploreViewModelTest {
         assertEquals(listOf(saved), vm.state.value.sections.single().page.songs)
         assertFalse(vm.state.value.sections.single().loading)
     }
+
+    @Test fun `profile update with active query debounces instead of querying immediately`() = runTest(dispatcher) {
+        profiles.value = emptyList()
+        vm.setContext("jazz", true); advanceTimeBy(300); runCurrent()
+        assertTrue(requests.isEmpty())
+
+        profiles.value = listOf(first)
+        runCurrent()
+        assertTrue(requests.isEmpty())
+
+        advanceTimeBy(300); runCurrent()
+        assertEquals(1, requests.size)
+        assertEquals("jazz", requests.single().key.value)
+        requests.single().result.resume(ServerBrowsePage()); runCurrent()
+
+        vm.setContext("", true); runCurrent()
+        assertEquals(2, requests.size)
+        requests.last().result.resume(ServerBrowsePage()); runCurrent()
+
+        profiles.value = listOf(first, second)
+        runCurrent()
+        assertEquals(4, requests.size)
+    }
 }

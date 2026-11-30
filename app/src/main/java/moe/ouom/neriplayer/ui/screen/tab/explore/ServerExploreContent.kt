@@ -49,6 +49,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -56,12 +59,14 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongs
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbumDiscovery
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
@@ -79,6 +84,14 @@ import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreState
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreViewModel
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
+internal fun serverExploreScrollContextKey(query: String, state: ServerExploreState): String =
+    "${query.trim()}|${state.category.name}|${state.discovery.name}|${state.selectedProfileId.orEmpty()}"
+
+internal fun shouldResetServerExploreScroll(
+    previousContextKey: String?,
+    currentContextKey: String
+): Boolean = previousContextKey != null && previousContextKey != currentContextKey
+
 @Composable
 internal fun ServerExploreTab(
     query: String,
@@ -89,6 +102,8 @@ internal fun ServerExploreTab(
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
     offlineMode: Boolean,
     listState: LazyListState,
+    scrollContextKey: String? = null,
+    onScrollContextKeyChange: (String?) -> Unit = {},
     onSongClick: (List<SongItem>, Int) -> Unit,
     onSongPlayPreservingQueue: (SongItem) -> Unit,
     onSongPlayNext: (SongItem) -> Unit,
@@ -100,6 +115,20 @@ internal fun ServerExploreTab(
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val playlists by repo.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
+    val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
+    val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val savedPlaylistSongs = remember(playlists) { playlists.flatMap { it.songs } }
+    val resolveSongs = remember(savedPlaylistSongs, queue, currentSong) {
+        { songs: List<SongItem> ->
+            resolveServerDisplaySongs(
+                songs = songs,
+                savedSongs = savedPlaylistSongs,
+                queuedSongs = queue,
+                currentSong = currentSong
+            )
+        }
+    }
     ServerExploreContent(
         query = query,
         active = active,
@@ -142,7 +171,10 @@ internal fun ServerExploreTab(
         onAlbumClick = onAlbumClick,
         onArtistClick = onArtistClick,
         offlineMode = offlineMode,
-        listState = listState
+        listState = listState,
+        scrollContextKey = scrollContextKey,
+        onScrollContextKeyChange = onScrollContextKeyChange,
+        resolveSongs = resolveSongs
     )
 }
 
@@ -158,6 +190,9 @@ internal fun ServerExploreContent(
     onArtistClick: (ServerArtist) -> Unit = {},
     offlineMode: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    scrollContextKey: String? = null,
+    onScrollContextKeyChange: (String?) -> Unit = {},
+    resolveSongs: (List<SongItem>) -> List<SongItem> = { it },
     vm: ServerExploreViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -165,8 +200,20 @@ internal fun ServerExploreContent(
     val isAlbumGrid = state.query.isBlank() && !isRandomMix
     LaunchedEffect(vm, query, active) { vm.setContext(query, active) }
     DisposableEffect(vm) { onDispose { vm.setContext(query, false) } }
-    LaunchedEffect(state.query, state.category, state.discovery, state.selectedProfileId) {
-        listState.scrollToItem(0)
+    val currentScrollContextKey = serverExploreScrollContextKey(query, state)
+    var localScrollContextKey by remember { mutableStateOf(scrollContextKey) }
+    val activeScrollContextKey = scrollContextKey ?: localScrollContextKey
+    LaunchedEffect(currentScrollContextKey, activeScrollContextKey) {
+        if (shouldResetServerExploreScroll(activeScrollContextKey, currentScrollContextKey)) {
+            listState.scrollToItem(0)
+        }
+        if (activeScrollContextKey != currentScrollContextKey) {
+            localScrollContextKey = currentScrollContextKey
+            onScrollContextKeyChange(currentScrollContextKey)
+        }
+    }
+    val displaySongsByProfile = remember(state.sections, resolveSongs) {
+        state.sections.associate { it.profile.id to resolveSongs(it.page.songs) }
     }
     Column(Modifier.fillMaxSize().exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)) {
         ServerExploreFilters(state, vm)
@@ -208,7 +255,8 @@ internal fun ServerExploreContent(
                         section.error?.let { error ->
                             item(key = "$id:error") { SearchLoadMoreErrorRow(stringResource(error)) { vm.retry(id) } }
                         }
-                        if (isRandomMix && section.page.songs.isNotEmpty()) {
+                        val displaySongs = displaySongsByProfile[id].orEmpty()
+                        if (isRandomMix && displaySongs.isNotEmpty()) {
                             item(key = "$id:random-header") {
                                 ServerRandomPlaylistHeader(
                                     title = if (state.sections.size > 1) {
@@ -216,16 +264,16 @@ internal fun ServerExploreContent(
                                     } else {
                                         stringResource(CoreCommonR.string.server_explore_random)
                                     },
-                                    songs = section.page.songs,
+                                    songs = displaySongs,
                                     loading = section.loading,
                                     offlineMode = offlineMode,
                                     shuffleTestTag = "serverRandomShuffle:$id",
-                                    onPlayAll = { onPlaySongs(section.page.songs, 0) },
+                                    onPlayAll = { onPlaySongs(displaySongs, 0) },
                                     onShuffle = { vm.refresh(id) }
                                 )
                             }
                         }
-                        itemsIndexed(section.page.songs, key = { _, song -> "$id:song:${song.stableKey()}" }) { index, song ->
+                        itemsIndexed(displaySongs, key = { _, song -> "$id:song:${song.stableKey()}" }) { index, song ->
                             SongRow(
                                 ExploreSongRowState(
                                     index = index + 1,
@@ -234,7 +282,7 @@ internal fun ServerExploreContent(
                                     favoriteActionEnabled = favoriteActionEnabled,
                                     offlineMode = offlineMode
                                 ),
-                                songActions(song, section.page.songs, index)
+                                songActions(song, displaySongs, index)
                             )
                         }
                         if (isAlbumGrid && section.page.albums.isNotEmpty()) {
@@ -273,11 +321,24 @@ internal fun ServerExploreContent(
                         }
                         if (section.isEmptyResult()) {
                             item(key = "$id:empty") {
-                                Text(
-                                    stringResource(CoreCommonR.string.search_no_result),
+                                Column(
                                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        stringResource(CoreCommonR.string.search_no_result),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isRandomMix) {
+                                        HapticTextButton(
+                                            onClick = { vm.refresh(id) },
+                                            enabled = !section.loading,
+                                            modifier = Modifier.testTag("serverRandomEmptyShuffle:$id")
+                                        ) {
+                                            Text(stringResource(CoreCommonR.string.server_explore_shuffle))
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (section.page.hasMore && section.error == null) item(key = "$id:more") {

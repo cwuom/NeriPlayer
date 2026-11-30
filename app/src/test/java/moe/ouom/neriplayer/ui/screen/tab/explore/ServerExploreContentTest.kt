@@ -3,7 +3,12 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -22,6 +27,7 @@ import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
@@ -33,13 +39,17 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbumDiscovery
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
+import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreState
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -139,22 +149,34 @@ class ServerExploreContentTest {
         compose.runOnIdle { assertEquals("First server artist", clickedArtists.single().name) }
     }
 
-    private fun show(
-        query: String = "",
-        onPlaySongs: (List<SongItem>, Int) -> Unit = { _, _ -> },
-        onAlbumClick: (ServerAlbum) -> Unit = {},
-        onArtistClick: (ServerArtist) -> Unit = {},
+    private fun mockRepository(
+        profilesList: List<SubsonicProfile>,
         loader: (ServerBrowseKey) -> ServerBrowsePage
-    ) {
+    ): SubsonicRepository {
         val accounts = Mockito.mock(SubsonicAccounts::class.java)
-        Mockito.`when`(accounts.profiles).thenReturn(MutableStateFlow(listOf(first, second)))
-        val repository = Mockito.mock(SubsonicRepository::class.java) { call ->
+        Mockito.`when`(accounts.profiles).thenReturn(MutableStateFlow(profilesList))
+        return Mockito.mock(SubsonicRepository::class.java) { call ->
             when (call.method.name) {
                 "getAccounts" -> accounts
                 "browse" -> loader(call.arguments[0] as ServerBrowseKey).also { requests += call.arguments[0] as ServerBrowseKey }
                 else -> null
             }
         }
+    }
+
+    private fun show(
+        query: String = "",
+        songActions: (SongItem, List<SongItem>, Int) -> ExploreSongRowActions = { _, _, _ -> noOpSongActions() },
+        onPlaySongs: (List<SongItem>, Int) -> Unit = { _, _ -> },
+        onAlbumClick: (ServerAlbum) -> Unit = {},
+        onArtistClick: (ServerArtist) -> Unit = {},
+        listState: LazyListState? = null,
+        scrollContextKey: String? = null,
+        onScrollContextKeyChange: (String?) -> Unit = {},
+        resolveSongs: (List<SongItem>) -> List<SongItem> = { it },
+        loader: (ServerBrowseKey) -> ServerBrowsePage
+    ) {
+        val repository = mockRepository(listOf(first, second), loader)
         compose.runOnIdle { vm = ServerExploreViewModel(repository) }
         compose.setContent {
             MaterialTheme {
@@ -163,18 +185,22 @@ class ServerExploreContentTest {
                     active = true,
                     isFavoriteSong = { false },
                     favoriteActionEnabled = false,
-                    songActions = { _, _, _ -> noOpSongActions() },
+                    songActions = songActions,
                     onPlaySongs = onPlaySongs,
                     onAlbumClick = onAlbumClick,
                     onArtistClick = onArtistClick,
+                    listState = listState ?: rememberLazyListState(),
+                    scrollContextKey = scrollContextKey,
+                    onScrollContextKeyChange = onScrollContextKeyChange,
+                    resolveSongs = resolveSongs,
                     vm = vm
                 )
             }
         }
     }
 
-    private fun noOpSongActions(): ExploreSongRowActions = ExploreSongRowActions(
-        onClick = {}, onPlayNow = {}, onPlayNext = {}, onAddToQueueEnd = {},
+    private fun noOpSongActions(onClick: () -> Unit = {}): ExploreSongRowActions = ExploreSongRowActions(
+        onClick = onClick, onPlayNow = {}, onPlayNext = {}, onAddToQueueEnd = {},
         onDownload = {}, onToggleFavorite = {}, onCopyInfo = {}
     )
 
@@ -205,4 +231,127 @@ class ServerExploreContentTest {
     }
 
     private fun label(id: Int): String = context.getString(id)
+
+    @Test fun `resolveSongs overrides song row display, play all, and row click actions`() {
+        val playedBatches = mutableListOf<Pair<List<SongItem>, Int>>()
+        val clickedActions = mutableListOf<Pair<SongItem, List<SongItem>>>()
+        show(
+            songActions = { song, list, _ ->
+                noOpSongActions { clickedActions += song to list }
+            },
+            onPlaySongs = { songs, index -> playedBatches += songs to index },
+            resolveSongs = { songs ->
+                songs.map { song ->
+                    song.copy(customName = "Edited ${song.name}", customArtist = "Edited Artist")
+                }
+            }
+        ) { key ->
+            val profile = if (key.profileId == first.id) first else second
+            if (key.kind == "discover-random") {
+                ServerBrowsePage(songs = listOf(song(profile, "raw-1", "${profile.label} raw")))
+            } else {
+                page(key)
+            }
+        }
+        waitForAlbum("First server album")
+        compose.onNodeWithTag("serverExploreModes").performScrollToNode(hasText(label(CoreCommonR.string.server_explore_random)))
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_random)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            vm.state.value.sections.any { it.page.songs.any { song -> song.name == "First server raw" } }
+        }
+        compose.onNodeWithText("Edited First server raw").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals("Edited First server raw", clickedActions.single().first.customName)
+            assertEquals("Edited First server raw", clickedActions.single().second.single().customName)
+        }
+        compose.onAllNodesWithText(label(CoreCommonR.string.player_play_all)).onFirst().performClick()
+        compose.runOnIdle {
+            assertEquals(1, playedBatches.size)
+            assertEquals("Edited First server raw", playedBatches.single().first.single().customName)
+            assertEquals(0, playedBatches.single().second)
+        }
+    }
+
+    @Test fun `empty random mix renders inline shuffle button and refreshes`() {
+        show { key ->
+            if (key.kind == "discover-random") ServerBrowsePage() else page(key)
+        }
+        waitForAlbum("First server album")
+        compose.onNodeWithTag("serverExploreModes").performScrollToNode(hasText(label(CoreCommonR.string.server_explore_random)))
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_random)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            requests.count { it.kind == "discover-random" } == 2 &&
+                vm.state.value.sections.all { !it.loading && it.page.songs.isEmpty() }
+        }
+        compose.onNodeWithTag("serverRandomEmptyShuffle:${first.id}").assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            requests.count { it.kind == "discover-random" && it.profileId == first.id } == 2
+        }
+    }
+
+    @Test fun `scroll context helpers and hoisted listState preserve offset across reattach and reset on filter change`() {
+        val state = ServerExploreState(
+            query = " jazz ",
+            category = ServerLibraryCategory.ARTISTS,
+            discovery = ServerAlbumDiscovery.RANDOM,
+            selectedProfileId = first.id
+        )
+        assertEquals("jazz|ARTISTS|RANDOM|${first.id}", serverExploreScrollContextKey(" jazz ", state))
+        assertFalse(shouldResetServerExploreScroll(null, "a"))
+        assertFalse(shouldResetServerExploreScroll("a", "a"))
+        assertTrue(shouldResetServerExploreScroll("a", "b"))
+
+        val repository = mockRepository(listOf(first)) { key ->
+            if (key.kind == "discover-random") {
+                ServerBrowsePage(songs = listOf(song(first, "r1", "Random Track")))
+            } else {
+                ServerBrowsePage(
+                    albums = (1..60).map { idx ->
+                        ServerAlbum(first.id, "alb-$idx", "Album $idx", "Artist", null, 2)
+                    }
+                )
+            }
+        }
+        compose.runOnIdle { vm = ServerExploreViewModel(repository) }
+        val listState = LazyListState()
+        var visible by mutableStateOf(true)
+        var savedContextKey by mutableStateOf<String?>(null)
+        compose.setContent {
+            MaterialTheme {
+                if (visible) {
+                    ServerExploreContent(
+                        query = "",
+                        active = true,
+                        isFavoriteSong = { false },
+                        favoriteActionEnabled = false,
+                        songActions = { _, _, _ -> noOpSongActions() },
+                        listState = listState,
+                        scrollContextKey = savedContextKey,
+                        onScrollContextKeyChange = { savedContextKey = it },
+                        vm = vm
+                    )
+                }
+            }
+        }
+        waitForAlbum("Album 1")
+        compose.runOnIdle { runBlocking { listState.scrollToItem(4) } }
+        compose.waitForIdle()
+        val scrolledIndex = listState.firstVisibleItemIndex
+        assertTrue(scrolledIndex > 0)
+
+        visible = false
+        compose.waitForIdle()
+        visible = true
+        compose.waitForIdle()
+        assertEquals(scrolledIndex, listState.firstVisibleItemIndex)
+
+        compose.onNodeWithTag("serverExploreModes").performScrollToNode(hasText(label(CoreCommonR.string.server_explore_random)))
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_random)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            vm.state.value.sections.any { it.page.songs.any { song -> song.name == "Random Track" } }
+        }
+        compose.waitForIdle()
+        assertEquals(0, listState.firstVisibleItemIndex)
+        assertEquals("|SONGS|RANDOM|", savedContextKey)
+    }
 }
