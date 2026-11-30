@@ -65,8 +65,9 @@ private class CleanPressIndicationNode(
         }
         scale(cleanPressScale(progress, size, density)) {
             this@draw.drawContent()
-            drawCleanPressHighlight(progress, highlightColor.value)
         }
+        // 高亮沿宿主的原轮廓裁剪，随内容内收会在固定圆角内露出矩形边缘
+        drawCleanPressHighlight(progress, highlightColor.value)
     }
 }
 

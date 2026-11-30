@@ -1138,16 +1138,18 @@ private fun LyricMatchResultCard(
     onClick: () -> Unit
 ) {
     val candidate = result.candidate
+    val shape = if (NeriDesign.isClean) NeriDesign.tokens.cardShape else MaterialTheme.shapes.medium
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("lyrics-match-result-${candidate.id}")
+            .clip(shape)
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (NeriDesign.isClean) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
         ),
-        shape = if (NeriDesign.isClean) NeriDesign.tokens.cardShape else MaterialTheme.shapes.medium
+        shape = shape
     ) {
         Column(
             modifier = Modifier
