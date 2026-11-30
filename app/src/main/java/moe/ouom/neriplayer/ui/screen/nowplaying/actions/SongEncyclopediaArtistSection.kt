@@ -78,7 +78,7 @@ internal fun SongEncyclopediaArtistSection(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SongEncyclopediaArtistAvatar(artist, Modifier.encyclopediaClickable(onOpenArtist))
+                SongEncyclopediaArtistAvatar(artist, Modifier.clip(CircleShape).encyclopediaClickable(onOpenArtist))
                 Spacer(Modifier.size(12.dp))
                 Column(
                     modifier = Modifier.weight(1f).encyclopediaClickable(onOpenArtist),
