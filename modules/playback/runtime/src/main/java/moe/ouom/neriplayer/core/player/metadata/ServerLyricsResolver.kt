@@ -49,9 +49,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
     ): EditableLyricMatchSource? {
         val key = Key(song.stableKey(), song.name, song.artist, song.album, song.durationMs,
             preferWordTimed, cacheGeneration, profileRevision)
-        return synchronized(cache) {
-            cache[key]?.takeIf { clockNanos() - it.savedAt in 0 until 60_000_000_000L }?.result?.matchedSource
-        }
+        return synchronized(cache) { cache[key]?.result?.matchedSource }
     }
 
     suspend fun resolve(
@@ -60,12 +58,15 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         cacheGeneration: Long,
         profileRevision: Long?,
         serverLyrics: suspend () -> List<LyricEntry>,
-        matchLyrics: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch>
+        matchLyrics: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch>,
+        reuseExpiredEntry: Boolean = false
     ): ServerLyricsResult {
         val key = Key(song.stableKey(), song.name, song.artist, song.album, song.durationMs,
             preferWordTimed, cacheGeneration, profileRevision)
         synchronized(cache) {
-            cache[key]?.takeIf { clockNanos() - it.savedAt in 0 until 60_000_000_000L }?.let { return it.result }
+            cache[key]?.takeIf {
+                reuseExpiredEntry || clockNanos() - it.savedAt in 0 until 60_000_000_000L
+            }?.let { return it.result }
         }
         var serverFailure: Exception? = null
         val original = try {
@@ -136,6 +137,9 @@ fun peekResolvedServerLyricSource(
     preferWordTimed: Boolean
 ): LyricSourcePreference? {
     if (!song.isServerSong()) return null
+    if (song.lyricSyncEdited == true || resolveStoredLyricText(song.matchedLyric, song.originalLyric) != null) {
+        return null
+    }
     val repository = runCatching { PlayerDependencies.repositories.subsonicRepository }.getOrNull() ?: return null
     val ref = ServerSongRef.from(song) ?: return null
     val revision = repository.accounts.profile(ref.profileId)?.revision
@@ -159,7 +163,8 @@ private fun EditableLyricMatchSource.toLyricSourcePreference(): LyricSourcePrefe
 internal suspend fun resolveServerLyrics(
     song: SongItem,
     preferWordTimed: Boolean,
-    matcher: EditableLyricsMatcher
+    matcher: EditableLyricsMatcher,
+    reuseExpiredEntry: Boolean = false
 ): ServerLyricsResult {
     val repository = PlayerDependencies.repositories.subsonicRepository
     repository?.accounts?.load()
@@ -170,7 +175,8 @@ internal suspend fun resolveServerLyrics(
         PlayerLyricsProvider.currentLyricsCacheGeneration(),
         ref?.let { repository?.accounts?.profile(it.profileId)?.revision },
         serverLyrics = { repository?.lyrics(song).orEmpty() },
-        matchLyrics = matcher::matchLyrics
+        matchLyrics = matcher::matchLyrics,
+        reuseExpiredEntry = reuseExpiredEntry
     )
 }
 
@@ -180,7 +186,7 @@ internal suspend fun resolveServerTranslatedLyrics(
     matcher: EditableLyricsMatcher
 ): List<LyricEntry> {
     return try {
-        resolveServerLyrics(song, preferWordTimed, matcher).translatedLyrics
+        resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true).translatedLyrics
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
@@ -200,7 +206,7 @@ internal suspend fun resolveServerRomanizedLyrics(
     )
     if (embedded.isNotEmpty()) return embedded
     val resolved = try {
-        resolveServerLyrics(song, preferWordTimed, matcher)
+        resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

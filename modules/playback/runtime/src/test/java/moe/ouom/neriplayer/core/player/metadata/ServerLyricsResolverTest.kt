@@ -202,4 +202,30 @@ class ServerLyricsResolverTest {
         assertNull(native.matchedSource)
         assertNull(resolver.peekMatchedSource(other, true, 0, 0))
     }
+
+    @Test fun `companion lookup stays pinned to active bundle after ttl while primary refreshes`() = runTest {
+        var now = 0L
+        val resolver = ServerLyricsResolver(clockNanos = { now })
+        val firstMatch = match()
+        val qqCandidate = RankedEditableLyricMatch(
+            candidate = EditableLyricMatchCandidate(
+                "456", EditableLyricMatchSource.QQ_MUSIC, "Song", "Artist", "Album", 180_000,
+                "[00:01.00]QQ", translatedLyrics = "[00:01.00]QQ翻译"
+            ),
+            score = 95, durationDeltaMs = 0, confidence = EditableLyricMatchConfidence.HIGH
+        )
+        var current = listOf(firstMatch)
+        val initial = resolver.resolve(song, true, 0, 0, { emptyList() }, { current })
+        assertEquals(EditableLyricMatchSource.CLOUD_MUSIC, initial.matchedSource)
+
+        now = 61_000_000_000L
+        current = listOf(qqCandidate)
+        val companion = resolver.resolve(song, true, 0, 0, { emptyList() }, { error("must reuse active bundle") }, reuseExpiredEntry = true)
+        assertEquals(initial, companion)
+        assertEquals(EditableLyricMatchSource.CLOUD_MUSIC, resolver.peekMatchedSource(song, true, 0, 0))
+
+        val refreshed = resolver.resolve(song, true, 0, 0, { emptyList() }, { current }, reuseExpiredEntry = false)
+        assertEquals(EditableLyricMatchSource.QQ_MUSIC, refreshed.matchedSource)
+        assertEquals(listOf("QQ翻译"), refreshed.translatedLyrics.map { it.text })
+    }
 }

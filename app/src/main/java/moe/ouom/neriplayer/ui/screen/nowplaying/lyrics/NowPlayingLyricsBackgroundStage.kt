@@ -3,12 +3,10 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.metadata.shouldTryPreferredLyricSource
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 
 internal data class NowPlayingLyricsBackgroundInputs(
@@ -109,22 +107,11 @@ private suspend fun resolveNowPlayingBackgroundLyrics(
     val netease = readNeteaseFallback(inputs, sources)
     val raw = buildBackgroundRawLyrics(inputs, netease)
     val original = resolveBackgroundOriginal(inputs, raw, sources)
-    val song = inputs.song
-    val resolvedServerSource = if (
-        song != null &&
-        song.isServerSong() &&
-        song.confirmedLyricFor(ManagedLyricVariant.ORIGINAL) == null &&
-        (raw.original.isNullOrBlank() || shouldBypassCollapsedStoredLyric(raw.original)) &&
-        original.isNotEmpty()
-    ) {
-        peekResolvedServerLyricSource(song, inputs.preferWordTimedLyrics)
-    } else {
-        null
-    }
+    val resolvedServerSource = resolveBackgroundServerLyricSource(inputs, raw, original)
     val translated = resolveBackgroundTranslated(inputs, raw, sources)
     val phonetic = resolveBackgroundPhonetic(inputs, netease, sources)
     return overlayConfirmedUserLyrics(
-        song,
+        inputs.song,
         buildBackgroundLyricsState(raw, original, translated, phonetic, preferredSource = resolvedServerSource)
     )
 }

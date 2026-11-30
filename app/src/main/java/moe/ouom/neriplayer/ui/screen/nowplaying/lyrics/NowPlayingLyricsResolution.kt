@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.metadata.resolveLyricTextForPlayback
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -225,6 +227,19 @@ private suspend fun readOnlinePhoneticUnlessLocal(
 ): List<LyricEntry> {
     if (song == null || (song.isLocalSong() && !isLanSessionSong(song))) return emptyList()
     return sources.onlineRomanized(song)
+}
+
+internal fun resolveBackgroundServerLyricSource(
+    inputs: NowPlayingLyricsBackgroundInputs,
+    raw: NowPlayingBackgroundRawLyrics,
+    original: List<LyricEntry>,
+    peekSource: (SongItem, Boolean) -> LyricSourcePreference? = ::peekResolvedServerLyricSource
+): LyricSourcePreference? {
+    val song = inputs.song?.takeIf(SongItem::isServerSong) ?: return null
+    if (original.isEmpty()) return null
+    if (song.confirmedLyricFor(ManagedLyricVariant.ORIGINAL) != null) return null
+    if (!raw.original.isNullOrBlank() && !shouldBypassCollapsedStoredLyric(raw.original)) return null
+    return peekSource(song, inputs.preferWordTimedLyrics)
 }
 
 internal fun buildBackgroundLyricsState(

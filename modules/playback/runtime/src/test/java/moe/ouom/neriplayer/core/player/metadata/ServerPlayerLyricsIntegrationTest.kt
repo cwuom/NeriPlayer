@@ -193,6 +193,9 @@ class ServerPlayerLyricsIntegrationTest {
         serverResult = listOf(LyricEntry("server", 1000, 2000))
         assertEquals(listOf("server"), original(nativeSong).map { it.text })
         org.junit.Assert.assertNull(peekResolvedServerLyricSource(nativeSong, preferWordTimed = true))
+
+        org.junit.Assert.assertNull(peekResolvedServerLyricSource(song.copy(matchedLyric = "[00:01.00]edited"), preferWordTimed = true))
+        org.junit.Assert.assertNull(peekResolvedServerLyricSource(song.copy(lyricSyncEdited = true, matchedLyric = ""), preferWordTimed = true))
     }
 
     private suspend fun original(value: SongItem = song, preference: LyricSourcePreference = LyricSourcePreference.Automatic) =
