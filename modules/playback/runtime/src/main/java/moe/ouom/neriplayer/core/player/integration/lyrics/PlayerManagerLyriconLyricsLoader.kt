@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -26,10 +27,12 @@ internal object PlayerManagerLyriconLyricsLoader : LyriconLyricsLoader {
             // The playback page owns retry feedback. A server outage must not crash this output job.
             return
         }
+        val resolvedSource = preferred?.source
+            ?: peekResolvedServerLyricSource(song, PlayerManager.preferWordTimedLyrics)
         currentCoroutineContext().ensureActive()
         val translatedLyrics = preferred?.translatedLyrics
             ?: PlayerManager.getTranslatedLyrics(song, skipPreferredSource = true)
         currentCoroutineContext().ensureActive()
-        publish(lyrics, translatedLyrics, preferred?.source)
+        publish(lyrics, translatedLyrics, resolvedSource)
     }
 }

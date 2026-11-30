@@ -184,4 +184,22 @@ class ServerLyricsResolverTest {
         assertNull(resolveKnownNeteaseLyricSongId(song.copy(id = 1234, album = SongSourceTags.NETEASE + " special edition")))
         assertEquals(4321L, resolveKnownNeteaseLyricSongId(song.copy(matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "4321")))
     }
+
+    @Test fun `matched source is preserved only for online fallback results`() = runTest {
+        val resolver = ServerLyricsResolver()
+        val kugouMatch = RankedEditableLyricMatch(
+            candidate = EditableLyricMatchCandidate(
+                "kg-1", EditableLyricMatchSource.KUGOU, "Song", "Artist", "Album", 180_000, "[00:01.00]Kugou"
+            ),
+            score = 100, durationDeltaMs = 0, confidence = EditableLyricMatchConfidence.HIGH
+        )
+        val fallback = resolver.resolve(song, true, 0, 0, { emptyList() }, { listOf(kugouMatch) })
+        assertEquals(EditableLyricMatchSource.KUGOU, fallback.matchedSource)
+        assertEquals(EditableLyricMatchSource.KUGOU, resolver.peekMatchedSource(song, true, 0, 0))
+
+        val other = song.copy(name = "Server Owned")
+        val native = resolver.resolve(other, true, 0, 0, { listOf(LyricEntry("native", 0, 1000)) }, { error("unused") })
+        assertNull(native.matchedSource)
+        assertNull(resolver.peekMatchedSource(other, true, 0, 0))
+    }
 }

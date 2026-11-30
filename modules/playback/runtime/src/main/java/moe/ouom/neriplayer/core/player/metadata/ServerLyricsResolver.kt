@@ -14,6 +14,8 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
@@ -24,7 +26,8 @@ internal data class ServerLyricsResult(
     val translatedLyrics: List<LyricEntry> = emptyList(),
     val romanizedLyrics: List<LyricEntry> = emptyList(),
     val matchedOnline: Boolean = false,
-    val neteaseSongId: Long? = null
+    val neteaseSongId: Long? = null,
+    val matchedSource: EditableLyricMatchSource? = null
 )
 
 /** Reuse the local-song matcher; keep all tracks from the same accepted candidate together. */
@@ -37,6 +40,19 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
     private val cache = LinkedHashMap<Key, Entry>(16, .75f, true)
 
     fun clear() = synchronized(cache) { cache.clear() }
+
+    fun peekMatchedSource(
+        song: SongItem,
+        preferWordTimed: Boolean,
+        cacheGeneration: Long,
+        profileRevision: Long?
+    ): EditableLyricMatchSource? {
+        val key = Key(song.stableKey(), song.name, song.artist, song.album, song.durationMs,
+            preferWordTimed, cacheGeneration, profileRevision)
+        return synchronized(cache) {
+            cache[key]?.takeIf { clockNanos() - it.savedAt in 0 until 60_000_000_000L }?.result?.matchedSource
+        }
+    }
 
     suspend fun resolve(
         song: SongItem,
@@ -107,13 +123,38 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
                 it.timelineFit != EditableLyricTimelineFit.OVERFLOWS }
         ) ?: return null
         return ServerLyricsResult(accepted.lyrics, accepted.translatedLyrics, accepted.romanizedLyrics,
-            matchedOnline = true, neteaseSongId = accepted.neteaseSongId)
+            matchedOnline = true, neteaseSongId = accepted.neteaseSongId, matchedSource = accepted.source)
     }
 }
 
 private val sharedServerLyricsResolver = ServerLyricsResolver()
 
 internal fun clearServerLyricsCache() = sharedServerLyricsResolver.clear()
+
+fun peekResolvedServerLyricSource(
+    song: SongItem,
+    preferWordTimed: Boolean
+): LyricSourcePreference? {
+    if (!song.isServerSong()) return null
+    val repository = runCatching { PlayerDependencies.repositories.subsonicRepository }.getOrNull() ?: return null
+    val ref = ServerSongRef.from(song) ?: return null
+    val revision = repository.accounts.profile(ref.profileId)?.revision
+    return sharedServerLyricsResolver.peekMatchedSource(
+        song = song,
+        preferWordTimed = preferWordTimed,
+        cacheGeneration = PlayerLyricsProvider.currentLyricsCacheGeneration(),
+        profileRevision = revision
+    )?.toLyricSourcePreference()
+}
+
+private fun EditableLyricMatchSource.toLyricSourcePreference(): LyricSourcePreference? = when (this) {
+    EditableLyricMatchSource.CLOUD_MUSIC -> LyricSourcePreference.CloudMusic
+    EditableLyricMatchSource.QQ_MUSIC -> LyricSourcePreference.QqMusic
+    EditableLyricMatchSource.KUGOU -> LyricSourcePreference.Kugou
+    EditableLyricMatchSource.LRCLIB -> LyricSourcePreference.LrcLib
+    EditableLyricMatchSource.AMLL_TTML -> LyricSourcePreference.AmllTtml
+    EditableLyricMatchSource.YOUTUBE_MUSIC -> null
+}
 
 internal suspend fun resolveServerLyrics(
     song: SongItem,

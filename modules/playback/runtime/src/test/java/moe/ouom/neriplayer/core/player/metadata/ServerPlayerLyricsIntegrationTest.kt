@@ -183,6 +183,18 @@ class ServerPlayerLyricsIntegrationTest {
         }
     }
 
+    @Test fun `resolved server lyric source tracks fallback provider and clears for server lyrics`() = runTest {
+        matchedSource = EditableLyricMatchSource.KUGOU
+        assertEquals(listOf("original"), original().map { it.text })
+        assertEquals(LyricSourcePreference.Kugou, peekResolvedServerLyricSource(song, preferWordTimed = true))
+
+        val nativeRef = ServerSongRef(profile.id, "native")
+        val nativeSong = song.copy(name = "Native Track", audioId = nativeRef.audioId, mediaUri = nativeRef.mediaUri)
+        serverResult = listOf(LyricEntry("server", 1000, 2000))
+        assertEquals(listOf("server"), original(nativeSong).map { it.text })
+        org.junit.Assert.assertNull(peekResolvedServerLyricSource(nativeSong, preferWordTimed = true))
+    }
+
     private suspend fun original(value: SongItem = song, preference: LyricSourcePreference = LyricSourcePreference.Automatic) =
         PlayerLyricsProvider.getLyrics(value, application, netease, neteaseCache, mock<YouTubeMusicClient>(),
             mock<LrcLibLyricsRepository>(), matcher, mock<AmllLyricsRepository>(), true, true, preference, youtubeCache, "bili",

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.player.metadata.resolveLyricTextForPlayback
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
@@ -230,7 +231,8 @@ internal fun buildBackgroundLyricsState(
     raw: NowPlayingBackgroundRawLyrics,
     original: List<LyricEntry>,
     translated: List<LyricEntry>,
-    phonetic: List<LyricEntry>
+    phonetic: List<LyricEntry>,
+    preferredSource: LyricSourcePreference? = null
 ): LoadedLyricsState = LoadedLyricsState(
     rawLyrics = raw.original.takeUnless(::shouldBypassCollapsedStoredLyric),
     rawTranslatedLyrics = raw.translated.takeUnless(::shouldBypassCollapsedStoredLyric),
@@ -240,7 +242,8 @@ internal fun buildBackgroundLyricsState(
     phoneticLyrics = phonetic,
     plainLyrics = original.flattenWordTimedEntries(),
     plainTranslatedLyrics = translated.flattenWordTimedEntries(),
-    embeddedPhoneticLyrics = buildPhoneticLyricEntries(raw.original, original)
+    embeddedPhoneticLyrics = buildPhoneticLyricEntries(raw.original, original),
+    preferredSource = preferredSource
 )
 
 internal fun LoadedLyricsState.hasDisplayableContent(): Boolean =

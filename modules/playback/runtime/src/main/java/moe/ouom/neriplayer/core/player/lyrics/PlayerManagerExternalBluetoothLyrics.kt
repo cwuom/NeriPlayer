@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.findExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.metadata.msUntilNextExternalLyricLine
 import moe.ouom.neriplayer.core.player.metadata.findFloatingTranslatedLyricLine
+import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.metadata.resolveExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS
@@ -104,7 +105,7 @@ private fun PlayerManager.startExternalBluetoothTranslationLoad(
     externalBluetoothTranslationLoadJob?.cancel()
     val translationRequestId = ++externalTranslationRequestId
     val lyricRequest = externalLyricRequest
-    val skipPreferredSource = externalBluetoothPreferredLyricSource == null
+    val skipPreferredSource = externalBluetoothPreferredLyricSource != defaultLyricSource
     externalBluetoothTranslationLoadJob = ioScope.launch {
         val translatedLyrics = loadExternalTranslatedLyrics(
             song,
@@ -140,7 +141,9 @@ private suspend fun PlayerManager.loadExternalLyrics(
     LanSharedPresentationStore.forSong(song)?.let { return it.lyrics.map(::restoreLanLyricLine) to null }
     return try {
         val preferred = getPreferredLyricSourceResult(song, defaultLyricSource)
-        (preferred?.lyrics ?: getLyrics(song, skipPreferredSource = true)) to preferred?.source
+        val lyrics = preferred?.lyrics ?: getLyrics(song, skipPreferredSource = true)
+        val resolvedSource = preferred?.source ?: peekResolvedServerLyricSource(song, preferWordTimedLyrics)
+        lyrics to resolvedSource
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Throwable) {
