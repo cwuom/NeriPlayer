@@ -1,0 +1,154 @@
+package moe.ouom.neriplayer.core.player.metadata
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
+import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class ServerLyricsResolverTest {
+    private val ref = ServerSongRef("00000000-0000-0000-0000-000000000001", "track")
+    private val song = SongItem(ref.numericId, "Song", "Artist", "Album", 0, 180_000, null,
+        channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+
+    private fun match(title: String = "Song", artist: String = "Artist", durationMs: Long = 180_000,
+                      confidence: EditableLyricMatchConfidence = EditableLyricMatchConfidence.HIGH,
+                      fit: EditableLyricTimelineFit = EditableLyricTimelineFit.FITS) = RankedEditableLyricMatch(
+        candidate = EditableLyricMatchCandidate("123", EditableLyricMatchSource.CLOUD_MUSIC,
+            title, artist, "Album", durationMs, "[00:01.00]First\n[00:03.00]Second",
+            translatedLyrics = "[00:01.00]第一行\n[00:03.00]第二行"),
+        score = 100, durationDeltaMs = kotlin.math.abs(durationMs - song.durationMs), confidence = confidence,
+        timelineFit = fit
+    )
+
+    @Test fun `server lyrics take precedence and never call the online matcher`() = runTest {
+        val original = listOf(LyricEntry("server", 0, 1000))
+        val resolved = ServerLyricsResolver().resolve(song, true, 0, 0,
+            serverLyrics = { original }, matchLyrics = { error("must not match") })
+        assertEquals(original, resolved.lyrics)
+        assertFalse(resolved.matchedOnline)
+        assertTrue(resolved.translatedLyrics.isEmpty())
+    }
+
+    @Test fun `missing lyrics reuse matcher metadata sources and one candidate for all tracks`() = runTest {
+        var requested: EditableLyricMatchRequest? = null
+        val resolved = ServerLyricsResolver().resolve(song, false, 0, 0, serverLyrics = { emptyList() },
+            matchLyrics = { requested = it; listOf(match()) })
+        assertEquals("Song", requested?.trackName)
+        assertEquals("Artist", requested?.artistName)
+        assertEquals("Album", requested?.albumName)
+        assertEquals(180_000L, requested?.durationMs)
+        assertEquals(false, requested?.preferWordTimed)
+        assertEquals(setOf(EditableLyricMatchSource.CLOUD_MUSIC, EditableLyricMatchSource.QQ_MUSIC,
+            EditableLyricMatchSource.KUGOU, EditableLyricMatchSource.LRCLIB), requested?.sources)
+        assertEquals(listOf("First", "Second"), resolved.lyrics.map { it.text })
+        assertEquals(listOf("第一行", "第二行"), resolved.translatedLyrics.map { it.text })
+        assertEquals(123L, resolved.neteaseSongId)
+        assertTrue(resolved.matchedOnline)
+    }
+
+    @Test fun `mismatched title artist duration confidence and overflowing timelines are rejected`() = runTest {
+        val rejected = listOf(match(title = "Unrelated"), match(artist = "Someone Else"),
+            match(durationMs = 900_000), match(confidence = EditableLyricMatchConfidence.LOW),
+            match(confidence = EditableLyricMatchConfidence.MEDIUM), match(fit = EditableLyricTimelineFit.OVERFLOWS))
+        for (candidate in rejected) {
+            val resolved = ServerLyricsResolver().resolve(song, true, 0, 0,
+                serverLyrics = { emptyList() }, matchLyrics = { listOf(candidate) })
+            assertTrue(candidate.toString(), resolved.lyrics.isEmpty())
+        }
+    }
+
+    @Test fun `server failure can recover online but remains retryable when no match exists`() = runTest {
+        val error = java.io.IOException("server failed")
+        val recovered = ServerLyricsResolver().resolve(song, true, 0, 0,
+            serverLyrics = { throw error }, matchLyrics = { listOf(match()) })
+        assertTrue(recovered.matchedOnline)
+        try {
+            ServerLyricsResolver().resolve(song, true, 0, 0,
+                serverLyrics = { throw error }, matchLyrics = { emptyList() })
+            fail("server failure was hidden")
+        } catch (actual: java.io.IOException) { assertSame(error, actual) }
+    }
+
+    @Test fun `online failure and empty results are not cached as successful lyrics`() = runTest {
+        val resolver = ServerLyricsResolver()
+        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { throw java.io.IOException() }).lyrics.isEmpty())
+        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { emptyList() }).lyrics.isEmpty())
+        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { listOf(match()) }).matchedOnline)
+    }
+
+    @Test fun `successful result is reused but metadata settings revision generation and ttl invalidate it`() = runTest {
+        var now = 0L
+        var reads = 0
+        val resolver = ServerLyricsResolver { now }
+        val server: suspend () -> List<LyricEntry> = { reads++; emptyList() }
+        val online: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch> = { listOf(match()) }
+        val first = resolver.resolve(song, true, 0, 0, server, online)
+        assertEquals(first, resolver.resolve(song, true, 0, 0, server, online))
+        assertEquals(1, reads)
+        resolver.resolve(song.copy(album = "Other release"), true, 0, 0, server, online)
+        resolver.resolve(song, false, 0, 0, server, online)
+        resolver.resolve(song, true, 1, 0, server, online)
+        resolver.resolve(song, true, 0, 1, server, online)
+        now = 60_000_000_001L
+        resolver.resolve(song, true, 0, 0, server, online)
+        assertEquals(6, reads)
+        resolver.clear()
+        resolver.resolve(song, true, 0, 0, server, online)
+        assertEquals(7, reads)
+    }
+
+    @Test fun `equal track ids on distinct servers cannot share cached lyrics`() = runTest {
+        val resolver = ServerLyricsResolver()
+        val other = ServerSongRef("00000000-0000-0000-0000-000000000002", ref.songId)
+        val otherSong = song.copy(id = other.numericId, audioId = other.audioId, mediaUri = other.mediaUri)
+        resolver.resolve(song, true, 0, 0, { listOf(LyricEntry("first", 0, 1000)) }, { error("unused") })
+        val result = resolver.resolve(otherSong, true, 0, 0, { listOf(LyricEntry("second", 0, 1000)) }, { error("unused") })
+        assertEquals("second", result.lyrics.single().text)
+    }
+
+    @Test fun `cancellation never becomes an online fallback or a cached result`() = runTest {
+        val resolver = ServerLyricsResolver()
+        var matched = false
+        val deferred = async {
+            resolver.resolve(song, true, 0, 0, { throw CancellationException("left song") }, { matched = true; listOf(match()) })
+        }
+        runCurrent()
+        assertTrue(deferred.isCancelled)
+        assertFalse(matched)
+        val entered = CompletableDeferred<Unit>()
+        val pending = CompletableDeferred<List<RankedEditableLyricMatch>>()
+        val online = async {
+            resolver.resolve(song, true, 0, 0, { emptyList() }, { entered.complete(Unit); pending.await() })
+        }
+        entered.await(); online.cancel(); runCurrent()
+        val result = resolver.resolve(song, true, 0, 0, { emptyList() }, { listOf(match()) })
+        assertTrue(result.matchedOnline)
+    }
+
+    @Test fun `incomplete identity leaves automatic matching to manual editor`() = runTest {
+        for (incomplete in listOf(song.copy(name = ""), song.copy(artist = ""), song.copy(durationMs = 0))) {
+            assertTrue(ServerLyricsResolver().resolve(incomplete, true, 0, 0,
+                { emptyList() }, { error("insufficient identity") }).lyrics.isEmpty())
+        }
+    }
+
+    @Test fun `server album names never turn surrogate ids into netease lyric ids`() {
+        assertNull(resolveKnownNeteaseLyricSongId(song.copy(id = 1234, album = SongSourceTags.NETEASE + " special edition")))
+        assertEquals(4321L, resolveKnownNeteaseLyricSongId(song.copy(matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "4321")))
+    }
+}

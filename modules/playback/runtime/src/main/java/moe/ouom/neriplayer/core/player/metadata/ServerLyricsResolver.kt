@@ -1,0 +1,157 @@
+package moe.ouom.neriplayer.core.player.metadata
+
+import android.util.LruCache
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
+import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
+import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
+import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+
+internal data class ServerLyricsResult(
+    val lyrics: List<LyricEntry>,
+    val translatedLyrics: List<LyricEntry> = emptyList(),
+    val romanizedLyrics: List<LyricEntry> = emptyList(),
+    val matchedOnline: Boolean = false,
+    val neteaseSongId: Long? = null
+)
+
+/** Reuse the local-song matcher; keep all tracks from the same accepted candidate together. */
+internal class ServerLyricsResolver(private val clockNanos: () -> Long = System::nanoTime) {
+    private data class Key(
+        val identity: String, val title: String, val artist: String, val album: String,
+        val durationMs: Long, val wordTimed: Boolean, val generation: Long, val profileRevision: Long?
+    )
+    private data class Entry(val result: ServerLyricsResult, val savedAt: Long)
+    private val cache = LinkedHashMap<Key, Entry>(16, .75f, true)
+
+    fun clear() = synchronized(cache) { cache.clear() }
+
+    suspend fun resolve(
+        song: SongItem,
+        preferWordTimed: Boolean,
+        cacheGeneration: Long,
+        profileRevision: Long?,
+        serverLyrics: suspend () -> List<LyricEntry>,
+        matchLyrics: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch>
+    ): ServerLyricsResult {
+        val key = Key(song.stableKey(), song.name, song.artist, song.album, song.durationMs,
+            preferWordTimed, cacheGeneration, profileRevision)
+        synchronized(cache) {
+            cache[key]?.takeIf { clockNanos() - it.savedAt in 0 until 60_000_000_000L }?.let { return it.result }
+        }
+        var serverFailure: Exception? = null
+        val original = try {
+            serverLyrics()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            serverFailure = error
+            emptyList()
+        }
+        val result = if (original.any { it.text.isNotBlank() }) {
+            ServerLyricsResult(original)
+        } else {
+            match(song, preferWordTimed, matchLyrics) ?: run {
+                serverFailure?.let { throw it }
+                return ServerLyricsResult(emptyList())
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        synchronized(cache) {
+            cache[key] = Entry(result, clockNanos())
+            while (cache.size > 40) cache.remove(cache.keys.first())
+        }
+        return result
+    }
+
+    private suspend fun match(
+        song: SongItem,
+        preferWordTimed: Boolean,
+        loader: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch>
+    ): ServerLyricsResult? {
+        // Automatic attachment requires enough identity information; the editor still permits manual search.
+        if (song.durationMs <= 0 || song.name.isBlank() || song.artist.isBlank()) return null
+        val request = EditableLyricMatchRequest(
+            keyword = listOf(song.name, song.artist).joinToString(" "),
+            trackName = song.name, artistName = song.artist, albumName = song.album,
+            durationMs = song.durationMs, preferWordTimed = preferWordTimed,
+            sources = setOf(EditableLyricMatchSource.CLOUD_MUSIC, EditableLyricMatchSource.QQ_MUSIC,
+                EditableLyricMatchSource.KUGOU, EditableLyricMatchSource.LRCLIB)
+        )
+        val candidates = try {
+            loader(request)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        val accepted = PlayerLyricsProvider.selectFirstUsableAutomaticExternalLyrics(
+            expectedDurationMs = song.durationMs,
+            expectedTitle = song.name,
+            expectedArtist = song.artist,
+            matches = candidates.filter { it.confidence == EditableLyricMatchConfidence.HIGH &&
+                it.timelineFit != EditableLyricTimelineFit.OVERFLOWS }
+        ) ?: return null
+        return ServerLyricsResult(accepted.lyrics, accepted.translatedLyrics, accepted.romanizedLyrics,
+            matchedOnline = true, neteaseSongId = accepted.neteaseSongId)
+    }
+}
+
+private val sharedServerLyricsResolver = ServerLyricsResolver()
+
+internal fun clearServerLyricsCache() = sharedServerLyricsResolver.clear()
+
+internal suspend fun resolveServerLyrics(
+    song: SongItem,
+    preferWordTimed: Boolean,
+    matcher: EditableLyricsMatcher
+): ServerLyricsResult {
+    val repository = PlayerDependencies.repositories.subsonicRepository
+    repository?.accounts?.load()
+    val ref = ServerSongRef.from(song)
+    return sharedServerLyricsResolver.resolve(
+        song,
+        preferWordTimed,
+        PlayerLyricsProvider.currentLyricsCacheGeneration(),
+        ref?.let { repository?.accounts?.profile(it.profileId)?.revision },
+        serverLyrics = { repository?.lyrics(song).orEmpty() },
+        matchLyrics = matcher::matchLyrics
+    )
+}
+
+internal suspend fun resolveServerRomanizedLyrics(
+    song: SongItem,
+    preferWordTimed: Boolean,
+    matcher: EditableLyricsMatcher,
+    neteaseClient: NeteaseClient,
+    neteaseLyricsCache: LruCache<Long, NeteaseLyricsCacheEntry>
+): List<LyricEntry> {
+    val embedded = parseEmbeddedPhoneticLyrics(
+        resolveStoredLyricText(song.matchedLyric, song.originalLyric).orEmpty()
+    )
+    if (embedded.isNotEmpty()) return embedded
+    val resolved = resolveServerLyrics(song, preferWordTimed, matcher)
+    if (resolved.romanizedLyrics.isNotEmpty() || !resolved.matchedOnline) {
+        return resolved.romanizedLyrics
+    }
+    return loadNeteaseRomanizedFallback(
+        song,
+        preferWordTimed,
+        matcher,
+        neteaseClient,
+        neteaseLyricsCache,
+        resolved.neteaseSongId
+    )
+}
