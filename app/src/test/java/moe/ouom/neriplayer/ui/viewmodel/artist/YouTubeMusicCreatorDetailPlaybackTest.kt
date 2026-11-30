@@ -9,9 +9,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -27,9 +31,9 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItemType
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItemsPage
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSection
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 
@@ -41,14 +45,8 @@ class YouTubeMusicCreatorDetailPlaybackTest {
     }
     private val viewModels = mutableListOf<YouTubeMusicCreatorDetailViewModel>()
 
-    @After
-    fun tearDown() {
-        viewModels.forEach { it.viewModelScope.cancel() }
-        Dispatchers.resetMain()
-    }
-
     @Test
-    fun `playing a section song loads the remaining pages and emits the queue`() = runTest {
+    fun `playing a section song loads the remaining pages and emits the queue`() = runViewModelTest {
         val viewModel = loadedViewModel()
         val requestedTitles = mutableListOf<String>()
         viewModel.fetchCreatorItems = { _, title ->
@@ -77,7 +75,7 @@ class YouTubeMusicCreatorDetailPlaybackTest {
     }
 
     @Test
-    fun `a section without playable songs reports a section error`() = runTest {
+    fun `a section without playable songs reports a section error`() = runViewModelTest {
         val viewModel = loadedViewModel()
         val section = YouTubeMusicCreatorSection(title = "Albums", items = listOf(song(1).copy(videoId = "")))
 
@@ -96,7 +94,7 @@ class YouTubeMusicCreatorDetailPlaybackTest {
     }
 
     @Test
-    fun `a slow section load shows loading and ignores taps until the queue arrives`() = runTest {
+    fun `a slow section load shows loading and ignores taps until the queue arrives`() = runViewModelTest {
         val viewModel = loadedViewModel()
         val gate = CompletableDeferred<Unit>()
         val requestedTitles = mutableListOf<String>()
@@ -128,7 +126,7 @@ class YouTubeMusicCreatorDetailPlaybackTest {
     }
 
     @Test
-    fun `cancelled queue cleanup after refresh keeps the newer queue loading`() = runTest {
+    fun `cancelled queue cleanup after refresh keeps the newer queue loading`() = runViewModelTest {
         val viewModel = loadedViewModel()
         val oldStarted = CompletableDeferred<Unit>()
         val newStarted = CompletableDeferred<Unit>()
@@ -176,8 +174,7 @@ class YouTubeMusicCreatorDetailPlaybackTest {
     }
 
     @Test
-    fun `detail refresh completion preserves a queue started from the retained detail`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+    fun `detail refresh completion preserves a queue started from the retained detail`() = runViewModelTest {
         val refreshGate = CompletableDeferred<Unit>()
         var loads = 0
         val viewModel = YouTubeMusicCreatorDetailViewModel(application) { creator ->
@@ -215,8 +212,79 @@ class YouTubeMusicCreatorDetailPlaybackTest {
         }
     }
 
-    private suspend fun TestScope.loadedViewModel(): YouTubeMusicCreatorDetailViewModel {
+    @Test
+    fun `test cleanup joins blocked queue IO before resetting Main`() {
+        val queueStarted = CompletableDeferred<Unit>()
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        val cleanupFinished = CompletableDeferred<Unit>()
+        var owner: Job? = null
+        var scheduler: TestCoroutineScheduler? = null
+        try {
+            runViewModelTest {
+                scheduler = testScheduler
+                val viewModel = loadedViewModel()
+                owner = viewModel.viewModelScope.coroutineContext[Job]
+                viewModel.fetchCreatorItems = { _, _ ->
+                    queueStarted.complete(Unit)
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) {
+                            cleanupStarted.complete(Unit)
+                            releaseCleanup.await()
+                            cleanupFinished.complete(Unit)
+                        }
+                    }
+                }
+                backgroundScope.launch {
+                    cleanupStarted.await()
+                    releaseCleanup.complete(Unit)
+                }
+                val section = YouTubeMusicCreatorSection(
+                    title = "Songs",
+                    items = listOf(song(1)),
+                    moreEndpoint = YouTubeMusicCreatorBrowseEndpoint("UC_a", "songs")
+                )
+                viewModel.playSectionSong(section, song(1))
+                queueStarted.await()
+            }
+
+            assertTrue("queue IO cleanup must finish before the test scope returns", cleanupFinished.isCompleted)
+            assertTrue("the owned ViewModel job must be joined", owner?.isCompleted == true)
+        } finally {
+            val pendingOwner = owner?.takeUnless { it.isCompleted }
+            if (pendingOwner == null) {
+                releaseCleanup.complete(Unit)
+            } else {
+                val dispatcher = StandardTestDispatcher(checkNotNull(scheduler))
+                Dispatchers.setMain(dispatcher)
+                try {
+                    releaseCleanup.complete(Unit)
+                    runTest(dispatcher) { pendingOwner.cancelAndJoin() }
+                } finally {
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+    }
+
+    private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            block()
+        } finally {
+            try {
+                val jobs = viewModels.map { checkNotNull(it.viewModelScope.coroutineContext[Job]) }
+                jobs.forEach { it.cancel() }
+                withContext(NonCancellable) { jobs.joinAll() }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
+    private suspend fun loadedViewModel(): YouTubeMusicCreatorDetailViewModel {
         val viewModel = YouTubeMusicCreatorDetailViewModel(application) { creator -> detail(creator) }
             .also(viewModels::add)
         viewModel.start(creator("UC_a"))
