@@ -346,7 +346,7 @@ internal suspend fun PlayerManager.tryReadVerifiedOfflineCacheResult(
     forceRefresh: Boolean = false,
     shouldApplyCacheMutation: () -> Boolean = { true }
 ): SongUrlResult.Success? {
-    if (cacheKey.isBlank()) return null
+    if (cacheKey.isBlank() || playbackMediaCacheOwner?.maxCacheSize == 0L) return null
     val cacheKeyIsUnsafe = loadPlaybackCacheKeySafety(cacheKey)
     val cacheIntegrity = if (forceRefresh) {
         NPLogger.d(

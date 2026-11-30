@@ -10,10 +10,13 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheDataSink
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
+import moe.ouom.neriplayer.core.player.engine.datasource.SpaceAwareCacheDataSink
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lifecycle.shouldUsePlaybackMediaCache
 import moe.ouom.neriplayer.core.player.runtime.prefetch.canPrefetchServerMedia
@@ -92,7 +95,8 @@ internal suspend fun PlayerManager.canStartServerPrefetch(cacheKey: String): Boo
     if (nextKey != cacheKey) return@withContext false
     val connectivity = application.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     val unmetered = runCatching { connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered }.getOrDefault(false)
-    canPrefetchServerMedia(cache != null && shouldUsePlaybackMediaCache(currentCacheSize), unmetered,
+    canPrefetchServerMedia(cache != null && shouldUsePlaybackMediaCache(currentCacheSize) &&
+        playbackMediaCacheOwner?.canWriteCache != false, unmetered,
         player.isPlaying, player.playbackState == Player.STATE_READY, player.totalBufferedDuration,
         if (player.duration > 0L) (player.duration - player.currentPosition).coerceAtLeast(0L) else -1L)
 }
@@ -108,14 +112,17 @@ internal suspend fun PlayerManager.prefetchServerIntoPlayerCache(url: String, ca
     val upstream = conditionalHttpFactory?.forServerPrefetch(calls) ?: return 0L
     val source = CacheDataSource.Factory().setCache(mediaCache)
         .setUpstreamDataSourceFactory(upstream)
+        .setCacheReadDataSourceFactory(
+            CacheReadTrafficDataSource.Factory(PlayerDependencies.repositories.trafficStatsRepo)
+        )
+        .setCacheWriteDataSinkFactory(
+            SpaceAwareCacheDataSink.Factory(CacheDataSink.Factory().setCache(mediaCache)) {
+                playbackMediaCacheOwner?.canWriteCache != false
+            }
+        )
         // Do not wait on cache locks held by playback or a different writer.
         .setFlags(0)
-        .setEventListener(object : CacheDataSource.EventListener {
-            override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
-                PlayerDependencies.repositories.trafficStatsRepo.recordCacheHitBytes(cachedBytesRead)
-            }
-            override fun onCacheIgnored(reason: Int) = Unit
-        }).createDataSource()
+        .createDataSource()
     val spec = DataSpec.Builder().setUri(url.toUri()).setKey(cacheKey).setPosition(0L).setLength(targetBytes).build()
     try {
         return coroutineScope {

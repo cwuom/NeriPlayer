@@ -303,6 +303,9 @@ object PlayerManager {
 
     @Volatile
     internal var cache: Cache? = null
+    @Volatile
+    internal var playbackMediaCacheOwner: moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner? = null
+    internal var mediaCacheMigrationJob: Job? = null
     internal var conditionalHttpFactory: ConditionalHttpDataSourceFactory? = null
 
     // Helper function to get localized string
@@ -775,7 +778,8 @@ object PlayerManager {
     // 网易云歌词缓存, 避免原文/翻译和编辑器回退重复打接口
     val neteaseLyricsCache = android.util.LruCache<Long, NeteaseLyricsCacheEntry>(20)
 
-    // 当前缓存上限, 设置变化后会据此重建缓存
+    // 当前缓存上限，与存储设置同步，不需要重建播放器
+    @Volatile
     internal var currentCacheSize: Long = 1024L * 1024 * 1024
 
     var sleepTimerManager: SleepTimerManager = createSleepTimerManager()

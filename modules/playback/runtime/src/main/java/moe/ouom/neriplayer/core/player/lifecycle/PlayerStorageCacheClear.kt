@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.lifecycle
 
 import coil.Coil
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,18 +31,28 @@ internal suspend fun PlayerManager.clearStorageCachesImpl(options: StorageCacheC
                     ?: return@withContext PlayerCacheClearOutcome(empty.copy(success = false), retentionUnavailable = true)
                 retentionUnavailable = false
                 val plan = snapshotStorageCacheRetention(recent, options.retainRecentSongs)
-                val audio = if (options.audioCache) cache?.let {
-                    clearAudioStorageCache(it, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped) { remove ->
-                        synchronized(storageCachePlaybackLock) {
-                            if (playbackRequestToken != plan.requestToken || currentSongFlow.value?.stableKey() != plan.currentSongKey) {
-                                false
-                            } else {
-                                remove()
-                                true
+                if (options.audioCache) {
+                    mediaCacheMigrationJob?.cancelAndJoin()
+                    mediaCacheMigrationJob = null
+                }
+                var audio = empty
+                if (options.audioCache) {
+                    val available = withStoredAudioCaches(application, cache, playbackMediaCacheOwner?.activeDirectory) { stored ->
+                        val result = clearAudioStorageCache(stored, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped) { remove ->
+                            synchronized(storageCachePlaybackLock) {
+                                if (playbackRequestToken != plan.requestToken || currentSongFlow.value?.stableKey() != plan.currentSongKey) {
+                                    false
+                                } else {
+                                    remove()
+                                    true
+                                }
                             }
                         }
+                        audio = ExtraCacheClearResult(audio.success && result.success,
+                            audio.freedBytes + result.freedBytes, 0, audio.deletedFiles + result.deletedFiles)
                     }
-                } ?: empty else empty
+                    if (!available) audio = audio.copy(success = false)
+                }
                 completed = audio
                 val image = if (options.imageCache) {
                     clearRetainingImageCache(Coil.imageLoader(application), plan.retainedCoverUrls, plan.preserveUnmapped)

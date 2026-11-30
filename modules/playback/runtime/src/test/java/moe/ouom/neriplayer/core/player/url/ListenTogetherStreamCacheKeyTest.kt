@@ -25,6 +25,29 @@ class ListenTogetherStreamCacheKeyTest {
     }
 
     @Test
+    fun `versioned youtube shared media reuses signatures but isolates track and format`() {
+        val firstUrl = "https://rr1.googlevideo.com/videoplayback" +
+            "?source=youtube&id=media&itag=140&lmt=123456&mime=audio%2Fmp4&sig=first"
+        val refreshedUrl = firstUrl.replace("rr1", "rr2").replace("sig=first", "sig=second")
+
+        val firstKey = listenTogetherStreamCacheKey("youtube:video", firstUrl)
+        assertEquals(firstKey, listenTogetherStreamCacheKey("youtube:video", refreshedUrl))
+        assertNotEquals(firstKey, listenTogetherStreamCacheKey("youtube:another", refreshedUrl))
+        assertNotEquals(firstKey, listenTogetherStreamCacheKey("youtube:video", refreshedUrl.replace("itag=140", "itag=251")))
+    }
+
+    @Test
+    fun `unversioned youtube shared candidates stay isolated across signature refresh`() {
+        val firstUrl = "https://rr1.googlevideo.com/videoplayback?source=youtube&id=media&itag=140&sig=first"
+        val refreshedUrl = firstUrl.replace("sig=first", "sig=second")
+
+        assertNotEquals(
+            listenTogetherStreamCacheKey("youtube:video", firstUrl),
+            listenTogetherStreamCacheKey("youtube:video", refreshedUrl)
+        )
+    }
+
+    @Test
     fun `local resolution keeps priority and appends isolated room candidates`() {
         val localPrimary = "https://rr1.googlevideo.com/local-primary.m4a"
         val localBackup = "https://rr2.googlevideo.com/local-backup.m4a"

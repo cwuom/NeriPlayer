@@ -26,11 +26,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.cache.Cache.CacheException
-import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
-import androidx.media3.datasource.cache.NoOpCacheEvictor
-import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -61,6 +56,9 @@ import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.audio.loudness.PlaybackLoudnessMemory
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
+import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
+import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
+import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackRouteDiagnostics
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.core.player.lyrics.attachLiveLyricSurfaces
@@ -138,7 +136,6 @@ import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
 import moe.ouom.neriplayer.core.player.report.observePlatformPlayHistorySync
 import java.io.File
 
-private const val MEDIA_CACHE_DIRECTORY_NAME = "media_cache"
 
 private fun PlayerManager.logPlaybackStateTransition(event: String) {
     val playerSnapshot = if (isPlayerInitialized()) {
@@ -170,122 +167,14 @@ private fun Throwable.playbackDiagnosticSummary(): String {
         .orEmpty()
 }
 
-private fun Throwable.isSimpleCacheFolderLocked(): Boolean {
-    return generateSequence(this) { it.cause }
-        .any { cause ->
-            cause.message?.contains(
-                "Another SimpleCache instance uses the folder",
-                ignoreCase = true
-            ) == true
-        }
-}
-
-private fun Throwable.hasCacheInitializationFailure(): Boolean {
-    return generateSequence(this) { it.cause }
-        .any { it is CacheException }
-}
-
-internal fun shouldRebuildMediaCacheAfterInitializationFailure(error: Throwable): Boolean {
-    return !error.isSimpleCacheFolderLocked() && error.hasCacheInitializationFailure()
-}
-
-internal fun isMediaCacheDirectorySafeToOpen(cacheDir: File): Boolean {
-    return !cacheDir.exists() ||
-        (cacheDir.isDirectory && cacheDir.listFiles()?.isEmpty() == true)
-}
-
-private fun createVerifiedMediaCache(
-    app: Application,
-    maxCacheSize: Long,
-    databaseProvider: StandaloneDatabaseProvider
-): SimpleCache? {
-    val cacheDir = File(app.cacheDir, MEDIA_CACHE_DIRECTORY_NAME)
-
-    fun openCache(): SimpleCache {
-        val cacheEvictor = if (
-            maxCacheSize == CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES
-        ) {
-            NoOpCacheEvictor()
-        } else {
-            LeastRecentlyUsedCacheEvictor(maxCacheSize)
-        }
-        val createdCache = SimpleCache(
-            cacheDir,
-            cacheEvictor,
-            databaseProvider
-        )
-        return try {
-            createdCache.checkInitialization()
-            createdCache
-        } catch (error: Exception) {
-            runCatching { createdCache.release() }
-            throw error
-        }
-    }
-
-    val firstAttempt = runCatching { openCache() }
-    firstAttempt.getOrNull()?.let { return it }
-
-    val firstError = firstAttempt.exceptionOrNull() ?: return null
-    if (
-        firstError.isSimpleCacheFolderLocked() ||
-            SimpleCache.isCacheFolderLocked(cacheDir)
-    ) {
-        NPLogger.w(
-            "NERI-PlayerManager",
-            "media cache is already locked; continue without cache for this process",
-            firstError
-        )
-        return null
-    }
-
-    if (!shouldRebuildMediaCacheAfterInitializationFailure(firstError)) {
-        NPLogger.w(
-            "NERI-PlayerManager",
-            "media cache initialization failed outside the cache store; playback will bypass cache",
-            firstError
-        )
-        return null
-    }
-
-    NPLogger.w(
-        "NERI-PlayerManager",
-        "media cache initialization failed; rebuilding the cache directory",
-        firstError
-    )
-    val removedBrokenCache = runCatching {
-        SimpleCache.delete(cacheDir, databaseProvider)
-        isMediaCacheDirectorySafeToOpen(cacheDir)
-    }.onFailure { deleteError ->
-        NPLogger.w(
-            "NERI-PlayerManager",
-            "failed to remove broken media cache; playback will bypass cache",
-            deleteError
-        )
-    }.getOrDefault(false)
-    if (!removedBrokenCache) {
-        NPLogger.w(
-            "NERI-PlayerManager",
-            "broken media cache could not be removed completely; playback will bypass cache"
-        )
-        return null
-    }
-
-    return runCatching { openCache() }
-        .onFailure { error ->
-            NPLogger.w(
-                "NERI-PlayerManager",
-                "rebuilt media cache is unavailable; playback will bypass cache",
-                error
-            )
-        }
-        .getOrNull()
-}
-
 internal fun PlayerManager.releaseMediaCache() {
+    mediaCacheMigrationJob?.cancel()
+    mediaCacheMigrationJob = null
+    val owner = playbackMediaCacheOwner
+    playbackMediaCacheOwner = null
     val mediaCache = cache
     cache = null
-    mediaCache?.release()
+    if (owner != null) owner.close() else mediaCache?.release()
 }
 
 internal fun PlayerManager.initializeImpl(
@@ -1054,10 +943,6 @@ private fun PlayerManager.createPlaybackDataSourceFactory(
     maxCacheSize: Long,
     upstream: ConditionalHttpDataSourceFactory
 ): androidx.media3.datasource.DataSource.Factory {
-    if (!shouldUsePlaybackMediaCache(maxCacheSize)) {
-        NPLogger.d("NERI-Player", "Cache disabled by user setting (size=0).")
-        return androidx.media3.datasource.DefaultDataSource.Factory(app, upstream)
-    }
     return createCachedPlaybackDataSourceFactory(app, maxCacheSize, upstream)
 }
 
@@ -1074,37 +959,29 @@ private fun PlayerManager.createCachedPlaybackDataSourceFactory(
     maxCacheSize: Long,
     upstream: ConditionalHttpDataSourceFactory
 ): androidx.media3.datasource.DataSource.Factory {
-    val mediaCache = createVerifiedMediaCache(
-        app = app,
-        maxCacheSize = maxCacheSize,
-        databaseProvider = StandaloneDatabaseProvider(app)
+    val storage = PlaybackMediaCacheStorage(app.filesDir, app.cacheDir)
+    prepareStoredMediaCacheIdentities(storage)
+    val prepared = storage.prepare()
+    lateinit var owner: PlaybackMediaCacheOwner
+    owner = PlaybackMediaCacheOwner(
+        prepared.activeDirectory,
+        StandaloneDatabaseProvider(app),
+        maxCacheSize,
+        recoveryDirectory = storage.recoveryDirectory,
+        onCacheOpened = { opened ->
+            if (playbackMediaCacheOwner === owner) {
+                cache = opened
+                migrateRetainedPlaybackCaches(owner, storage)
+            }
+        }
     )
-    if (mediaCache == null) {
-        cache = null
-        return androidx.media3.datasource.DefaultDataSource.Factory(app, upstream)
-    }
-    cache = mediaCache
-    val cacheDsFactory = CacheDataSource.Factory()
-        .setCache(mediaCache)
-        .setUpstreamDataSourceFactory(upstream)
-        .setFlags(
-            CacheDataSource.FLAG_BLOCK_ON_CACHE or
-                CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
-        )
-        .setEventListener(object : CacheDataSource.EventListener {
-            override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
-                PlayerDependencies.repositories.trafficStatsRepo.recordCacheHitBytes(cachedBytesRead)
-            }
-
-            override fun onCacheIgnored(reason: Int) {
-                if (reason == CacheDataSource.CACHE_IGNORED_REASON_ERROR) {
-                    NPLogger.w(
-                        "NERI-PlayerManager",
-                        "cache read failed; bypassing cache for the next data source cycle"
-                    )
-                }
-            }
-        })
+    playbackMediaCacheOwner = owner
+    cache = owner.acquireCache()
+    val cacheDsFactory = owner.createDataSourceFactory(
+        upstream,
+        CacheReadTrafficDataSource.Factory(PlayerDependencies.repositories.trafficStatsRepo),
+        PlaybackCacheKeyFactory
+    )
     return androidx.media3.datasource.DefaultDataSource.Factory(app, cacheDsFactory)
 }
 
@@ -1112,6 +989,12 @@ private fun PlayerManager.observePlaybackSettings() {
     attachLiveLyricSurfaces()
     observeBiliSubtitleLyricsSettings()
     observePlatformPlayHistorySync()
+    ioScope.launch {
+        settingsRepo.maxCacheSizeBytesFlow.collect { bytes ->
+            currentCacheSize = CacheSizePolicy.normalizeCacheSizeBytes(bytes)
+            playbackMediaCacheOwner?.updateMaxCacheSize(currentCacheSize)
+        }
+    }
     ioScope.launch {
         settingsRepo.audioQualityFlow.collect { q ->
             val previousQuality = preferredQuality

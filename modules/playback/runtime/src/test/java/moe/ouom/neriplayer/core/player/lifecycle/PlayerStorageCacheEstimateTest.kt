@@ -142,6 +142,7 @@ class PlayerStorageCacheEstimateTest {
         val history = mock(PlayHistoryRepository::class.java)
         val repositories = mock(PlayerRepositoryDependencies::class.java)
         val application = mock(Application::class.java)
+        `when`(application.filesDir).thenReturn(temporary.newFolder("files"))
         `when`(application.cacheDir).thenReturn(temporary.newFolder("cache"))
         `when`(cache.keys).thenReturn(emptySet())
         `when`(disk.size).thenReturn(27L)

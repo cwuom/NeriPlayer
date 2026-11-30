@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
 import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
+import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
 
 internal const val LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX = "listen-together-stream"
 private const val LISTEN_TOGETHER_QUALITY_FRAGMENT_KEY = "neriplayer-ltw-quality="
@@ -545,8 +546,9 @@ internal fun resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
 }
 
 internal fun listenTogetherStreamCacheKey(stableKey: String, streamUrl: String): String {
+    val resourceIdentity = reusablePlaybackResourceCacheKey(streamUrl) ?: streamUrl
     return "$LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX-${sha256Hex(stableKey)}" +
-        "-${sha256Hex(streamUrl)}"
+        "-${sha256Hex(resourceIdentity)}"
 }
 
 private fun sha256Hex(value: String): String {
