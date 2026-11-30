@@ -58,6 +58,32 @@ class LocalPlaylistHistoryStoreTest {
     }
 
     @Test
+    fun `index with an incomplete summary is treated as unreadable`() {
+        val store = LocalPlaylistHistoryStore(temp.root)
+        store.writeIndex(listOf(summary(2), summary(1)))
+        // 合法 JSON，但其中一条缺了 action
+        File(temp.root, "index.json").writeText(
+            File(temp.root, "index.json").readText().replaceFirst("\"action\":\"ADD_SONGS\",", "")
+        )
+        assertNull(store.readIndex())
+    }
+
+    @Test
+    fun `clear fails loudly when files cannot be deleted`() {
+        val store = LocalPlaylistHistoryStore(temp.root)
+        store.writeEntry(LocalPlaylistHistoryEntry(1L, 1L, LocalPlaylistHistoryAction.RENAME, emptyList()))
+        val entries = File(temp.root, "entries")
+        entries.setWritable(false)
+        try {
+            assertTrue(runCatching { store.clear() }.isFailure)
+        } finally {
+            entries.setWritable(true)
+        }
+        store.clear()
+        assertTrue(!entries.exists())
+    }
+
+    @Test
     fun `corrupted index is rebuilt from entry files including undo links`() {
         val store = LocalPlaylistHistoryStore(temp.root)
         val change = LocalPlaylistHistoryChange(playlistId = 1L, nameBefore = "P", nameAfter = "Q")

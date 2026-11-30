@@ -1605,8 +1605,13 @@ fun LocalPlaylistDetailScreen(
                     val expected = previousSongs.map { it.identity() }
                     val newIdentities = newSongs.map { it.identity() }
                     if (newIdentities == expected) {
-                        writeSortOrder(LocalPlaylistSortOrder.Default)
-                        snackbarHostState.showNeriSnackbar(composeResources.getString(successMessageRes))
+                        // 顺序已经一致时只需切回自定义顺序，偏好写不进去就不能说成功
+                        val message = if (writeSortOrder(LocalPlaylistSortOrder.Default)) {
+                            successMessageRes
+                        } else {
+                            AppR.string.playlist_sort_save_failed
+                        }
+                        snackbarHostState.showNeriSnackbar(composeResources.getString(message))
                         return@launch
                     }
                     // 先切回自定义顺序再改列表；这一步失败就整个放弃，不留下半改的界面状态

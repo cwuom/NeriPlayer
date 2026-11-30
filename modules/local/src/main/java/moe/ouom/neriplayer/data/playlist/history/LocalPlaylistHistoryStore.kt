@@ -39,12 +39,15 @@ internal class LocalPlaylistHistoryStore(
         } catch (_: IOException) {
             return null
         }
-        return runCatching {
-            gson.fromJson<List<LocalPlaylistHistorySummary>>(String(bytes, Charsets.UTF_8), summaryListType)
-                ?.map { it.normalized() }
-                // 旧版本或损坏写入可能缺字段，这类摘要直接丢弃
-                ?.filter { listOf<Any?>(it.action, it.playlistIds, it.playlistNames, it.revertOf, it.sampleSongs).all { field -> field != null } }
-        }.getOrNull()
+        val parsed = runCatching {
+            gson.fromJson<List<LocalPlaylistHistorySummary?>>(String(bytes, Charsets.UTF_8), summaryListType)
+        }.getOrNull() ?: return null
+        // 任何一条缺少必需字段都说明索引不可信，整体交给重建，不能只丢掉那一条而把它的记录文件当孤儿删掉
+        val complete = parsed.all { summary ->
+            listOf<Any?>(summary, summary?.action, summary?.playlistIds, summary?.playlistNames, summary?.revertOf, summary?.sampleSongs)
+                .all { field -> field != null }
+        }
+        return if (complete) parsed.filterNotNull().map { it.normalized() } else null
     }
 
     /** 索引损坏时逐个读取记录文件重建摘要，撤销关系也从记录里恢复 */
@@ -102,9 +105,14 @@ internal class LocalPlaylistHistoryStore(
         }
     }
 
+    /** 删不掉时抛出异常，让调用方提示重试；原本就不存在视为成功 */
     fun clear() {
-        entriesDir.deleteRecursively()
-        indexFile.delete()
+        if (entriesDir.exists() && !entriesDir.deleteRecursively()) {
+            throw IOException("Unable to delete playlist history entries")
+        }
+        if (indexFile.exists() && !indexFile.delete()) {
+            throw IOException("Unable to delete playlist history index")
+        }
     }
 
     private fun entryFile(id: Long) = File(entriesDir, "$id$ENTRY_SUFFIX")

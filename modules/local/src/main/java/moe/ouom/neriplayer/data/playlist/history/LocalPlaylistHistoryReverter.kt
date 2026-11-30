@@ -182,28 +182,27 @@ private suspend fun LocalPlaylistRepository.revertRemovedSongs(change: LocalPlay
     if (FavoritesPlaylist.isSystemPlaylist(playlist, context)) {
         // 收藏走专用入口，才能补齐收藏同步需要的成员令牌；专用入口总是插到最前，之后再按记录的位置重排
         missing.forEach { addToFavorites(it.song) }
-        restoreRecordedPositions(change.playlistId, missing)
-        return StepOutcome.APPLIED
+        return if (restoreRecordedPositions(change.playlistId, missing)) StepOutcome.APPLIED else StepOutcome.SKIPPED
     }
     val restored = restoreDeletedSongs(
         missing.map { LocalPlaylistSongDeleteResult(change.playlistId, it.song, it.index) }
     )
     if (!restored) return StepOutcome.SKIPPED
     // 恢复的歌带着旧的添加时间戳，提交时按时间戳重排会把它挤到别处，再按记录位置排一次
-    restoreRecordedPositions(change.playlistId, missing)
-    return StepOutcome.APPLIED
+    return if (restoreRecordedPositions(change.playlistId, missing)) StepOutcome.APPLIED else StepOutcome.SKIPPED
 }
 
+/** 期间顺序被别处改过时 reorderSongs 会拒绝写入，返回 false 让撤销如实报告部分完成 */
 private suspend fun LocalPlaylistRepository.restoreRecordedPositions(
     playlistId: Long,
     restored: List<LocalPlaylistHistoryRemovedSong>
-) {
-    val playlist = currentPlaylist(playlistId) ?: return
+): Boolean {
+    val playlist = currentPlaylist(playlistId) ?: return false
     val currentKeys = playlist.songs.map { it.stableKey() }
     val target = placeAtRecordedIndices(currentKeys, restored.map { it.key to it.index })
-    if (target == currentKeys) return
+    if (target == currentKeys) return true
     val byKey = playlist.songs.associateBy { it.stableKey() }
-    reorderSongs(
+    return reorderSongs(
         playlistId = playlistId,
         newOrder = target.mapNotNull { byKey[it]?.identity() },
         expectedOrder = playlist.songs.map { it.identity() }
