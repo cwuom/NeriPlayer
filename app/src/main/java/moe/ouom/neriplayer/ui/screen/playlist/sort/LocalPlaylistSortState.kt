@@ -21,6 +21,8 @@ internal class LocalPlaylistSortBinding(
     val statsByKey: Map<String, LocalPlaylistSongPlayStats>?,
     val albumOf: (SongItem) -> String,
     val canOrganize: Boolean,
+    /** 排序要用的统计已经对应当前歌曲列表；刷新中沿用的旧统计只能用来显示，不能永久写入 */
+    val statsReady: Boolean,
     val onOrderChange: (LocalPlaylistSortOrder) -> Unit,
     val onSaveAsCustomOrder: () -> Unit
 )
@@ -36,15 +38,15 @@ internal fun rememberLocalPlaylistSortStats(
     field: LocalPlaylistSortField,
     songs: List<SongItem>,
     readStats: suspend (Collection<String>) -> Map<String, TrackStat>
-): Map<String, LocalPlaylistSongPlayStats>? {
+): LocalPlaylistSortStats {
     val needsStats = field.usesPlaybackStats
     // 键里带上字段：在几种统计排序之间切换时也重新读取，拿到最新的播放数据
-    val stats by produceState<Map<String, LocalPlaylistSongPlayStats>?>(null, needsStats, field, songs) {
+    val query by produceState<LocalPlaylistSortStatsQuery?>(null, needsStats, field, songs) {
         if (!needsStats) {
             value = null
             return@produceState
         }
-        value = try {
+        val stats = try {
             withContext(Dispatchers.IO) {
                 // 身份键要拼接字符串，长歌单放到后台线程生成
                 val keys = songs.mapTo(LinkedHashSet(songs.size)) { it.stableKey() }
@@ -57,9 +59,29 @@ internal fun rememberLocalPlaylistSortStats(
             NPLogger.w("LocalPlaylistSort", "read playback stats failed: ${error.message}")
             emptyMap()
         }
+        value = LocalPlaylistSortStatsQuery(field, songs, stats)
     }
-    return if (needsStats) stats else null
+    // produceState 换键重查时保留旧值：显示上沿用避免列表跳动，但要标记为不是当前列表的统计
+    val current = remember(query, field, songs) { query?.matches(field, songs) == true }
+    return when {
+        !needsStats -> LocalPlaylistSortStats(byKey = null, current = true)
+        else -> LocalPlaylistSortStats(byKey = query?.stats, current = current)
+    }
 }
+
+internal class LocalPlaylistSortStatsQuery(
+    val field: LocalPlaylistSortField,
+    val songs: List<SongItem>,
+    val stats: Map<String, LocalPlaylistSongPlayStats>
+) {
+    fun matches(field: LocalPlaylistSortField, songs: List<SongItem>): Boolean = this.field == field && this.songs == songs
+}
+
+/** [byKey] 可能是上一次查询留下的；[current] 为 true 时才对应当前字段和歌曲列表 */
+internal class LocalPlaylistSortStats(
+    val byKey: Map<String, LocalPlaylistSongPlayStats>?,
+    val current: Boolean
+)
 
 /**
  * 小歌单直接在组合中排序，结果与列表同一帧出现；

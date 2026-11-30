@@ -99,8 +99,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -378,12 +380,8 @@ internal fun LocalPlaylistHistorySheet(
                                     enabled = busyId == null,
                                     rollbackSteps = rollbackSteps,
                                     loadEntry = { history.load(summary.id) },
-                                    currentSongName = { key ->
-                                        repository.playlists.value.asSequence()
-                                            .filter { it.id in summary.playlistIds }
-                                            .flatMap { it.songs.asSequence() }
-                                            .firstOrNull { it.stableKey() == key }
-                                            ?.let { it.customName ?: it.name }
+                                    currentSongNames = {
+                                        currentSongNamesByKey(repository.playlists.value, summary.playlistIds)
                                     },
                                     onToggle = { expandedId = if (expandedId == summary.id) null else summary.id },
                                     onUndo = { revertWithConfirm(summary, summary.id, redo = false) },
@@ -589,7 +587,7 @@ private fun HistoryRow(
     enabled: Boolean,
     rollbackSteps: Int,
     loadEntry: suspend () -> LocalPlaylistHistoryEntry?,
-    currentSongName: (String) -> String?,
+    currentSongNames: () -> Map<String, String>,
     onToggle: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -685,7 +683,7 @@ private fun HistoryRow(
                 summary = summary,
                 accent = accent,
                 loadEntry = loadEntry,
-                currentSongName = currentSongName,
+                currentSongNames = currentSongNames,
                 canRollback = !reverted && rollbackSteps > 1 && enabled,
                 onRollback = onRollback
             )
@@ -698,24 +696,14 @@ private fun HistoryDetails(
     summary: LocalPlaylistHistorySummary,
     accent: Color,
     loadEntry: suspend () -> LocalPlaylistHistoryEntry?,
-    currentSongName: (String) -> String?,
+    currentSongNames: () -> Map<String, String>,
     canRollback: Boolean,
     onRollback: () -> Unit
 ) {
-    val entry by produceState<LocalPlaylistHistoryEntry?>(null, summary.id) { value = loadEntry() }
-    val sections = remember(entry) {
-        val loaded = entry ?: return@remember emptyList()
-        val added = loaded.changes.flatMap { change -> change.added.map { "${it.name} · ${it.artist}" } }
-        val removed = loaded.changes.flatMap { change ->
-            change.removed.map { "${it.song.customName ?: it.song.name} · ${it.song.customArtist ?: it.song.artist}" } +
-                change.deletedPlaylist?.songs.orEmpty().map { "${it.customName ?: it.name} · ${it.customArtist ?: it.artist}" }
-        }
-        val moved = loaded.changes.flatMap { change -> change.moves.mapNotNull { currentSongName(it.key) } }
-        listOf(
-            AppR.string.playlist_history_section_added to added,
-            AppR.string.playlist_history_section_removed to removed,
-            AppR.string.playlist_history_section_moved to moved
-        ).filter { it.second.isNotEmpty() }
+    // 排序类记录可能涉及整张大歌单，名字查表和拼接都放到后台，展开时不卡主线程
+    val sections by produceState<List<Pair<Int, List<String>>>>(emptyList(), summary.id) {
+        val loaded = loadEntry() ?: return@produceState
+        value = withContext(Dispatchers.Default) { historyDetailSections(loaded, currentSongNames()) }
     }
     Column(Modifier.padding(start = 50.dp, end = 8.dp, top = 8.dp)) {
         sections.forEach { (titleRes, songs) ->
@@ -864,6 +852,34 @@ internal fun playlistsDeletedByRevert(
 ): List<LocalPlaylist> = target.createdPlaylistIds.orEmpty()
     .filter { playlistId == null || it == playlistId }
     .mapNotNull { id -> playlists.firstOrNull { it.id == id } }
+
+/** 记录相关歌单里每首歌的当前显示名，按身份键一次建表，展开排序记录时逐首查找就不会退化成平方 */
+internal fun currentSongNamesByKey(playlists: List<LocalPlaylist>, playlistIds: List<Long>): Map<String, String> {
+    val names = HashMap<String, String>()
+    playlists.forEach { playlist ->
+        if (playlist.id !in playlistIds) return@forEach
+        playlist.songs.forEach { song -> names.putIfAbsent(song.stableKey(), song.customName ?: song.name) }
+    }
+    return names
+}
+
+/** 展开后的分段明细：新增、删除、移动；移动的歌只存身份键，用当前歌单里的名字显示 */
+internal fun historyDetailSections(
+    entry: LocalPlaylistHistoryEntry,
+    songNames: Map<String, String>
+): List<Pair<Int, List<String>>> {
+    val added = entry.changes.flatMap { change -> change.added.map { "${it.name} · ${it.artist}" } }
+    val removed = entry.changes.flatMap { change ->
+        change.removed.map { "${it.song.customName ?: it.song.name} · ${it.song.customArtist ?: it.song.artist}" } +
+            change.deletedPlaylist?.songs.orEmpty().map { "${it.customName ?: it.name} · ${it.customArtist ?: it.artist}" }
+    }
+    val moved = entry.changes.flatMap { change -> change.moves.mapNotNull { songNames[it.key] } }
+    return listOf(
+        AppR.string.playlist_history_section_added to added,
+        AppR.string.playlist_history_section_removed to removed,
+        AppR.string.playlist_history_section_moved to moved
+    ).filter { it.second.isNotEmpty() }
+}
 
 internal fun effectivelyRevertedIds(
     summaries: List<LocalPlaylistHistorySummary>,

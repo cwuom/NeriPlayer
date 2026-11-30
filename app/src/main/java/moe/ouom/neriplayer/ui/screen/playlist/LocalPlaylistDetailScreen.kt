@@ -168,7 +168,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
 import moe.ouom.neriplayer.ui.screen.playlist.sort.sortSongs
-import moe.ouom.neriplayer.ui.screen.playlist.sort.waitingForStats
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.local.media.displayAlbum
@@ -1207,11 +1206,12 @@ fun LocalPlaylistDetailScreen(
             val sortStatsSongs = remember(isLocalFilesPlaylist, unfilteredQueue, downloadedPlaybackSongs) {
                 if (isLocalFilesPlaylist) unfilteredQueue + downloadedPlaybackSongs else unfilteredQueue
             }
-            val sortStats = rememberLocalPlaylistSortStats(
+            val sortStatsSnapshot = rememberLocalPlaylistSortStats(
                 field = sortOrder.field,
                 songs = sortStatsSongs,
                 readStats = { keys -> AppContainer.playbackStatsRepo.getStatsForTracks(keys) }
             )
+            val sortStats = sortStatsSnapshot.byKey
             val tabSongs = rememberSortedLocalPlaylistSongs(
                 songs = unsortedTabSongs,
                 order = sortOrder,
@@ -1682,12 +1682,13 @@ fun LocalPlaylistDetailScreen(
                 statsByKey = sortStats,
                 albumOf = sortAlbumOf,
                 canOrganize = isCurrentTabReorderable,
+                statsReady = sortStatsSnapshot.current,
                 onOrderChange = ::updateSortOrder,
                 onSaveAsCustomOrder = {
                     val order = sortOrder
                     val stats = sortStats
-                    // 统计还没读到时排出来就是原顺序，写进去等于什么都没排却报告成功
-                    if (!order.waitingForStats(stats)) {
+                    // 统计还没读到（或刷新中只有旧统计）时排出来的顺序不可信，写进去等于报告了错误的成功
+                    if (sortStatsSnapshot.current) {
                         persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
                     }
                 }

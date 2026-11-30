@@ -156,4 +156,13 @@ class LocalPlaylistSortPolicyTest {
         assertFalse(byPlays.waitingForStats(emptyMap()))
         assertFalse(LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false).waitingForStats(null))
     }
+
+    @Test
+    fun `a stats snapshot only counts for the songs and field it was read for`() {
+        val songs = listOf(song(1), song(2))
+        val query = LocalPlaylistSortStatsQuery(LocalPlaylistSortField.PLAY_COUNT, songs, emptyMap())
+        assertTrue(query.matches(LocalPlaylistSortField.PLAY_COUNT, songs.toList()))
+        assertFalse(query.matches(LocalPlaylistSortField.PLAY_COUNT, songs + song(3)))
+        assertFalse(query.matches(LocalPlaylistSortField.LISTEN_TIME, songs))
+    }
 }

@@ -115,9 +115,15 @@ data class LocalPlaylistHistorySummary(
         partiallyRevertedBy = partiallyRevertedBy ?: emptyMap()
     )
 
-    /** 在指定歌单的视图里，这条记录是被哪条记录撤销的；全局视图只认整条撤销 */
-    fun revertingEntryFor(playlistId: Long?): Long? =
-        revertedBy ?: playlistId?.let { partiallyRevertedBy?.get(it.toString()) }
+    /**
+     * 在指定歌单的视图里，这条记录是被哪条记录撤销的；全局视图只认整条撤销
+     *
+     * 整条撤销后又在某个歌单里重做、再撤销时，单歌单的撤销更新，取 id 较大（较新）的那条
+     */
+    fun revertingEntryFor(playlistId: Long?): Long? {
+        val scoped = playlistId?.let { partiallyRevertedBy?.get(it.toString()) }
+        return if (revertedBy != null && scoped != null) maxOf(revertedBy, scoped) else revertedBy ?: scoped
+    }
 }
 
 /** 撤销记录指向的目标：只撤销了其中一个歌单时记为部分撤销，否则整条标记为已撤销 */

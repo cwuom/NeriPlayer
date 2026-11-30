@@ -414,6 +414,31 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertNull(f.history.entryRecordedAfter(boundary, LocalPlaylistHistoryAction.APPLY_SORT, PLAYLIST_ID))
     }
 
+    @Test
+    fun `a newer undo in one playlist wins over an older global undo`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("Other")
+        val otherId = f.repository.playlists.value.first { it.name == "Other" }.id
+        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val remote = f.repository.playlists.value.map { it.copy(name = it.name + " Remote") }
+        assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(remote, version))
+        val syncId = f.latestId()
+
+        f.repository.undoHistoryEntry(syncId)
+        val globalUndo = f.latestId()
+        // 在 A 里重做，再在 A 里撤销原记录
+        f.repository.undoHistoryEntry(globalUndo, PLAYLIST_ID)
+        assertEquals("Mix Remote", f.repository.playlists.value.first { it.id == PLAYLIST_ID }.name)
+        f.repository.undoHistoryEntry(syncId, PLAYLIST_ID)
+        val scopedUndo = f.latestId()
+
+        assertEquals("Mix", f.repository.playlists.value.first { it.id == PLAYLIST_ID }.name)
+        val sync = f.history.summaries.value.first { it.id == syncId }
+        assertEquals(scopedUndo, sync.revertingEntryFor(PLAYLIST_ID))
+        assertEquals(globalUndo, sync.revertingEntryFor(otherId))
+        assertEquals(globalUndo, sync.revertingEntryFor(null))
+    }
+
     private companion object {
         const val PLAYLIST_ID = 42L
     }

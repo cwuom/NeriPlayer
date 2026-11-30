@@ -1,7 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.playlist.history
 
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryChange
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryEntry
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryMove
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistorySummary
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -72,5 +78,32 @@ class LocalPlaylistHistoryFilterTest {
         assertEquals(listOf(1L, 2L), playlistsDeletedByRevert(restore, null, playlists).map { it.id })
         assertEquals(listOf(2L), playlistsDeletedByRevert(restore, 2L, playlists).map { it.id })
         assertEquals(emptyList<Long>(), playlistsDeletedByRevert(restore, 3L, playlists).map { it.id })
+    }
+
+    @Test
+    fun `expanded details resolve moved songs through one name table`() {
+        fun song(id: Long, name: String) = SongItem(
+            id = id, name = name, artist = "A", album = "", albumId = 0L, durationMs = 0L, coverUrl = null
+        )
+        val songs = (1L..3L).map { song(it, "S$it") }
+        val playlists = listOf(
+            LocalPlaylist(id = 1L, name = "P", songs = songs.toMutableList()),
+            LocalPlaylist(id = 2L, name = "O", songs = mutableListOf(song(9L, "Other")))
+        )
+        val names = currentSongNamesByKey(playlists, listOf(1L))
+        assertEquals(3, names.size)
+        val moves = songs.reversed().map { LocalPlaylistHistoryMove(it.stableKey(), null, 0) } +
+            LocalPlaylistHistoryMove("gone", null, 0)
+        val entry = LocalPlaylistHistoryEntry(
+            id = 1L,
+            time = 1L,
+            action = LocalPlaylistHistoryAction.REORDER,
+            changes = listOf(LocalPlaylistHistoryChange(playlistId = 1L, nameBefore = "P", nameAfter = "P", moves = moves))
+        )
+
+        assertEquals(
+            listOf(AppR.string.playlist_history_section_moved to listOf("S3", "S2", "S1")),
+            historyDetailSections(entry, names)
+        )
     }
 }
