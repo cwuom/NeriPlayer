@@ -38,7 +38,9 @@ class StorageLocations(
     val databaseFiles: List<File>,
     val downloadMetadataFiles: List<File>
 ) {
-    val mediaCacheDir = File(cacheDir, "media_cache")
+    private val playbackMediaCacheStorage = PlaybackMediaCacheStorage(filesDir, cacheDir)
+    val mediaCacheDir = playbackMediaCacheStorage.primaryDirectory
+    val mediaCacheDirs = playbackMediaCacheStorage.directories
     val imageCacheDir = File(cacheDir, "image_cache")
     val downloadStagingDirs = listOf(File(filesDir, "download_staging"), File(cacheDir, "download_staging"))
         .distinctBy { it.absolutePath }
@@ -54,7 +56,7 @@ class StorageLocations(
         "local_playlists.json", "favorite_playlists.json", "playlist_usage.json"
     ).map { File(filesDir, it) }
     val cacheFiles = mapOf(
-        StorageCacheKind.Audio to listOf(mediaCacheDir),
+        StorageCacheKind.Audio to mediaCacheDirs,
         StorageCacheKind.Image to listOf(imageCacheDir),
         StorageCacheKind.DownloadStaging to downloadStagingDirs,
         StorageCacheKind.SharedMedia to listOf(sharedMediaDir),
@@ -71,7 +73,7 @@ class StorageLocations(
     )
 
     internal fun cacheExclusions(): List<File> =
-        listOf(mediaCacheDir, imageCacheDir, sharedMediaDir, lyricsCacheDir) + downloadStagingDirs + otherCacheDirs
+        mediaCacheDirs + listOf(imageCacheDir, sharedMediaDir, lyricsCacheDir) + downloadStagingDirs + otherCacheDirs
 
     internal fun appDataExclusions(downloadedFiles: List<File>): List<File> = knownAppDataRoots(
         platformCacheDirs = storagePlatformCaches.keys.flatMap { cacheFiles.getValue(it) },
@@ -83,7 +85,7 @@ class StorageLocations(
         logDir = logDir,
         crashDir = crashDir,
         downloadedStorageFiles = downloadedFiles
-    ) + lyricsCacheDir
+    ) + lyricsCacheDir + mediaCacheDirs
 }
 
 internal fun knownAppDataRoots(

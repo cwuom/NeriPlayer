@@ -275,6 +275,12 @@ jobs:
           free -h > build/reports/emulator-host/before-emulator-memory.txt 2>&1 || true
           "$JAVA_HOME/bin/jps" -l > build/reports/emulator-host/before-emulator-jvm-classes.txt 2>&1 || true
 
+      - name: Verify Android emulator SDK payload
+        shell: bash
+        run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
+          python3 -B .github/scripts/prepare_android_emulator.py
+
       - name: Run connected Android tests
         id: connected
         # 由下方步骤区分模拟器丢失与测试失败，测试失败仍会让作业失败
@@ -293,6 +299,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # action 安装 SDK 后再次复验，避免把安装元数据当成可启动程序
+          pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
           # 完整宿主和曾掉线的分片使用 ANGLE，其余分片保留原后端作为对照
           emulator-options: >-
             -no-window -gpu ${{ matrix.emulator_gpu }} -no-snapshot -noaudio -no-boot-anim
@@ -328,6 +336,10 @@ jobs:
               echo "retry=false" >> "$GITHUB_OUTPUT"
               ;;
           esac
+
+      - name: Verify Android emulator SDK before retry
+        if: ${{ steps.lane.outputs.retry == 'true' }}
+        run: python3 -B .github/scripts/prepare_android_emulator.py
 
       - name: Retry connected Android tests on a fresh emulator
         id: connected-retry
@@ -485,6 +497,12 @@ jobs:
           ./gradlew ${{ matrix.build_tasks }} --no-daemon --no-parallel
           -Pkotlin.compiler.execution.strategy=in-process --warning-mode all --stacktrace
 
+      - name: Verify Android emulator SDK payload
+        shell: bash
+        run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
+          python3 -B .github/scripts/prepare_android_emulator.py
+
       - name: Run targeted compatibility regression
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -495,6 +513,7 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
+          pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
           emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
           script: python3 -B .github/scripts/compatibility_tests.py run --lane ${{ matrix.lane }}
 
