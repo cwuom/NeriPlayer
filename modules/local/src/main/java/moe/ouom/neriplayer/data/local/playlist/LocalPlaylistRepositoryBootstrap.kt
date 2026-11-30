@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryHint
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository.PlaylistLoadResult
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository.ParsedPlaylistCandidate
 import com.google.gson.JsonObject
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.identity.toSyncableRemoteSongOrNull
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
 import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
@@ -572,8 +574,19 @@ internal suspend fun LocalPlaylistRepository.publishLocked(
         persistLegacyPlaylistFallback(normalized, nextDomainDigest, roomFallbackRequired)
     }
     if (stateChanged) {
+        val previous = _playlists.value
         _playlists.value = normalized
         _playlistCount.value = normalized.size
+        // 记录本机操作和云同步合并；元数据自动补全这类后台整理不进记录
+        val hint = currentCoroutineContext()[LocalPlaylistHistoryHint]
+        if (markLocalMutation || hint?.fromSync == true) {
+            history?.record(
+                before = previous,
+                after = normalized,
+                hint = hint,
+                displayName = ::historyDisplayName
+            )
+        }
     }
     if (pendingOutbox != null) {
         val settled = runCatching {
@@ -806,7 +819,12 @@ internal fun LocalPlaylistRepository.scheduleAutoSync(): Boolean {
     }
 }
 
-internal fun LocalPlaylistRepository.sanitizePlaylistName(name: String, excludedPlaylistId: Long? = null): String {
+/** [reservedNames] 是同一批次里已经分配出去、还没写入的名字（小写），批量恢复时避免彼此重名 */
+internal fun LocalPlaylistRepository.sanitizePlaylistName(
+    name: String,
+    excludedPlaylistId: Long? = null,
+    reservedNames: Set<String> = emptySet()
+): String {
     val defaultName = context.getString(CoreCommonR.string.playlist_create)
     // 限制歌单名长度，保证重名处理时也不会超出最大字数
     val base = name.trim().ifBlank { defaultName }.take(LocalPlaylistRepository.MAX_PLAYLIST_NAME_LENGTH)
@@ -814,7 +832,7 @@ internal fun LocalPlaylistRepository.sanitizePlaylistName(name: String, excluded
         .asSequence()
         .filter { playlist -> excludedPlaylistId == null || playlist.id != excludedPlaylistId }
         .map { it.name.lowercase() }
-        .toSet()
+        .toSet() + reservedNames
 
     var candidate = base
     var index = 2
@@ -873,4 +891,11 @@ internal fun LocalPlaylistRepository.stampSongsForPlaylistInsert(
             syncMembershipTokens = listOf(membershipTokens[index])
         )
     }
+}
+
+/** 系统歌单在记录里用当前语言的名字，切换语言后旧记录仍显示存储时的名字 */
+internal fun LocalPlaylistRepository.historyDisplayName(playlist: LocalPlaylist): String = when {
+    FavoritesPlaylist.isSystemPlaylist(playlist, context) -> context.getString(CoreCommonR.string.favorite_my_music)
+    LocalFilesPlaylist.isSystemPlaylist(playlist, context) -> context.getString(CoreCommonR.string.local_files)
+    else -> playlist.name
 }

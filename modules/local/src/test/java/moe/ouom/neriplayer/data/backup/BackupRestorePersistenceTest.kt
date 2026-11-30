@@ -15,8 +15,11 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
@@ -27,6 +30,11 @@ import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryStore
+import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
@@ -45,7 +53,7 @@ import org.mockito.Mockito.`when`
 class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
     @Test
     fun restorePreservesPlaylistEditsCommittedAfterImportStarts() = runBlocking {
-        Fixture().use { fixture ->
+        Fixture(recordPlaylistHistory = true).use { fixture ->
             val paused = CountDownLatch(1)
             val resume = CountDownLatch(1)
             doAnswer {
@@ -66,6 +74,17 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
             assertEquals(setOf("renamed", "new local"),
                 fixture.playlists.playlists.value.map { it.name }.toSet())
             assertEquals(setOf(1L, 3L), fixture.playlists.playlists.value.single { it.id == 9L }.songs.map { it.id }.toSet())
+            assertEquals(fixture.playlists.playlists.value, fixture.reopenPlaylists().playlists.value)
+
+            val activity = checkNotNull(fixture.playlistHistory)
+            activity.awaitIdle()
+            val imported = activity.summaries.value.single { it.action == LocalPlaylistHistoryAction.IMPORT_BACKUP }
+            assertTrue(!imported.fromSync)
+            assertEquals(LocalPlaylistHistoryRevertStatus.DONE,
+                fixture.playlists.undoHistoryEntry(imported.id).status)
+            assertEquals(setOf("renamed", "new local"),
+                fixture.playlists.playlists.value.map { it.name }.toSet())
+            assertEquals(listOf(1L), fixture.playlists.playlists.value.single { it.id == 9L }.songs.map { it.id })
             assertEquals(fixture.playlists.playlists.value, fixture.reopenPlaylists().playlists.value)
         }
     }
@@ -122,7 +141,10 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
         }
     }
 
-    private inner class Fixture(initialHistory: List<PlayedEntry> = listOf(entry(1))) : Closeable {
+    private inner class Fixture(
+        initialHistory: List<PlayedEntry> = listOf(entry(1)),
+        recordPlaylistHistory: Boolean = false
+    ) : Closeable {
         private val context = mock(Context::class.java) { invocation ->
             if (invocation.method.name == "getString") "message" else RETURNS_DEFAULTS.answer(invocation)
         }
@@ -133,6 +155,14 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
         var historyWriteFailure: Exception? = null
         private var historyPrimary = initialHistory
         private val playlistFile = File(tempFolder.root, "backup-playlists.json")
+        private val playlistHistoryScope = if (recordPlaylistHistory) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        } else null
+        val playlistHistory = playlistHistoryScope?.let { scope ->
+            LocalPlaylistHistoryRecorder(
+                LocalPlaylistHistoryStore(File(tempFolder.root, "backup-playlist-history")), scope = scope
+            )
+        }
         val playlists: LocalPlaylistRepository
         private val history: HistoryOwner
         val historyRepository: PlayHistoryRepository get() = history.repository
@@ -179,13 +209,16 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
             manager = BackupManager(context, storageFactory = { syncStorage })
         }
 
-        fun reopenPlaylists() = LocalPlaylistRepository.createForTest(context, playlistFile)
+        fun reopenPlaylists() = LocalPlaylistRepository.createForTest(context, playlistFile, history = playlistHistory)
 
         fun reopenHistory() = HistoryOwner(context, historyRoom)
 
         override fun close() {
             owners.reversed().forEach(Closeable::close)
             history.close()
+            playlistHistoryScope?.let { scope ->
+                runBlocking { checkNotNull(scope.coroutineContext[Job]).cancelAndJoin() }
+            }
         }
     }
 

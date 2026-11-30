@@ -23,6 +23,12 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
+import moe.ouom.neriplayer.common.logging.NPLogger
+import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
@@ -158,6 +164,15 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 import org.burnoutcrew.reorderable.ItemPosition
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderCoverPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
+import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
+import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
+import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
+import moe.ouom.neriplayer.ui.screen.playlist.sort.sortSongs
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
+import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
+import moe.ouom.neriplayer.data.local.media.displayAlbum
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import kotlin.random.Random
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
@@ -1098,8 +1113,13 @@ fun LocalPlaylistDetailScreen(
             val baseQueue = remember(unfilteredQueue, contentPreferences.hideExplicit, contentPreferences.hideMusicVideos) {
                 contentPreferences.visiblePlaylistSongs(unfilteredQueue)
             }
-            val canReorderCurrentSongs = !isLocalFilesPlaylist ||
+            val sortRepo = AppContainer.localPlaylistSortRepo
+            val sortOrderFlow = remember(sortRepo, playlistId) { sortRepo.sortOrderFlow(playlistId) }
+            val sortOrder by sortOrderFlow.collectAsState(initial = sortRepo.cachedSortOrder(playlistId))
+            val isCurrentTabReorderable = !isLocalFilesPlaylist ||
                 selectedLocalFilesTab == LocalFilesSongTab.MANUALLY_ADDED
+            // 按其他字段排序时列表位置不对应歌单存储位置，拖动和插入都要关闭
+            val canReorderCurrentSongs = isCurrentTabReorderable && sortOrder.isCustomOrder
             val canReorderCurrentSongsState = rememberUpdatedState(canReorderCurrentSongs)
 
             val reorderState = rememberLocalPlaylistReorderState(
@@ -1167,7 +1187,7 @@ fun LocalPlaylistDetailScreen(
             val visibleDownloads = remember(downloadedPlaybackSongs, contentPreferences.hideExplicit, contentPreferences.hideMusicVideos) {
                 contentPreferences.visiblePlaylistSongs(downloadedPlaybackSongs)
             }
-            val tabSongs = if (isLocalFilesPlaylist) {
+            val unsortedTabSongs = if (isLocalFilesPlaylist) {
                 localFilesSongsForTab(
                     manuallyAddedSongs = baseQueue,
                     downloadedSongs = visibleDownloads,
@@ -1176,9 +1196,32 @@ fun LocalPlaylistDetailScreen(
             } else {
                 baseQueue
             }
+            val localFilesAlbumLabel = stringResource(CoreCommonR.string.local_files)
+            val sortAlbumOf = remember(context, localFilesAlbumLabel) {
+                { song: SongItem ->
+                    // 本地文件的占位专辑名不是真实专辑，按缺失处理排到末尾
+                    song.displayAlbum(context).takeUnless { it == localFilesAlbumLabel }.orEmpty()
+                }
+            }
+            val sortStatsSongs = remember(isLocalFilesPlaylist, unfilteredQueue, downloadedPlaybackSongs) {
+                if (isLocalFilesPlaylist) unfilteredQueue + downloadedPlaybackSongs else unfilteredQueue
+            }
+            val sortStatsSnapshot = rememberLocalPlaylistSortStats(
+                field = sortOrder.field,
+                songs = sortStatsSongs,
+                readStats = { keys -> AppContainer.playbackStatsRepo.getStatsForTracks(keys) }
+            )
+            val sortStats = sortStatsSnapshot.byKey
+            val tabSongs = rememberSortedLocalPlaylistSongs(
+                songs = unsortedTabSongs,
+                order = sortOrder,
+                statsByKey = sortStats,
+                albumOf = sortAlbumOf
+            )
+            // 头图取歌单原顺序的封面，切换排序时不跟着换图
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,
-                displayedSongs = tabSongs,
+                displayedSongs = unsortedTabSongs,
                 tabKey = selectedLocalFilesTab,
                 freezeOrder = reorderState.draggingItemKey != null || pendingOrderIdentities != null
             )
@@ -1536,6 +1579,121 @@ fun LocalPlaylistDetailScreen(
                 return@Surface
             }
 
+            // 偏好写入失败（磁盘满、DataStore 损坏）只影响记住排序，不能让协程异常冒出去导致崩溃
+            suspend fun writeSortOrder(order: LocalPlaylistSortOrder): Boolean = try {
+                sortRepo.setSortOrder(playlistId, order)
+                true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                NPLogger.w("LocalPlaylistSort", "save sort order failed: ${error.message}")
+                false
+            }
+
+            fun updateSortOrder(order: LocalPlaylistSortOrder) {
+                scope.launch { writeSortOrder(order) }
+            }
+
+            // 把排序结果写回歌单，写入前后都按身份校验，避免覆盖并发修改
+            fun persistSongOrder(buildOrder: suspend (List<SongItem>) -> List<SongItem>) {
+                val successMessageRes = AppR.string.playlist_sort_saved
+                if (blockSync || !isCurrentTabReorderable) return
+                val previousSongs = localSongs.toList()
+                val previousOrder = sortOrder
+                scope.launch {
+                    val newSongs = withContext(Dispatchers.Default) { buildOrder(previousSongs) }
+                    if (blockSync || localSongs.toList() != previousSongs) return@launch
+                    val expected = previousSongs.map { it.identity() }
+                    val newIdentities = newSongs.map { it.identity() }
+                    if (newIdentities == expected) {
+                        // 顺序已经一致时只需切回自定义顺序，偏好写不进去就不能说成功
+                        val message = if (writeSortOrder(LocalPlaylistSortOrder.Default)) {
+                            successMessageRes
+                        } else {
+                            AppR.string.playlist_sort_save_failed
+                        }
+                        snackbarHostState.showNeriSnackbar(composeResources.getString(message))
+                        return@launch
+                    }
+                    // 先切回自定义顺序再改列表；这一步失败就整个放弃，不留下半改的界面状态
+                    if (!writeSortOrder(LocalPlaylistSortOrder.Default)) {
+                        snackbarHostState.showNeriSnackbar(
+                            composeResources.getString(AppR.string.playlist_sort_save_failed)
+                        )
+                        return@launch
+                    }
+                    val historyBoundary = repo.history?.latestEntryId()
+                    blockSync = true
+                    pendingOrderIdentities = newIdentities
+                    localSongs.clear()
+                    localSongs.addAll(newSongs)
+                    val saved = runLocalPlaylistMutationSafely("persistLocalPlaylistSort") {
+                        withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.APPLY_SORT) {
+                            repo.reorderSongs(playlistId, newIdentities, expectedOrder = expected)
+                        }
+                    }
+                    if (saved.getOrNull() != true) {
+                        localSongs.clear()
+                        localSongs.addAll(previousSongs)
+                        pendingOrderIdentities = null
+                        blockSync = false
+                        writeSortOrder(previousOrder)
+                        snackbarHostState.showNeriSnackbar(
+                            composeResources.getString(AppR.string.playlist_sort_save_failed)
+                        )
+                        return@launch
+                    }
+                    // 记下这次写入对应的操作记录，提示条上的撤销走记录撤销，记录里会显示成"撤销：永久应用排序"；
+                    // 记录没写成时回退到按快照校验的反向重排，不能误撤更早的一次排序
+                    val historyEntryId = repo.history?.entryRecordedAfter(
+                        historyBoundary,
+                        LocalPlaylistHistoryAction.APPLY_SORT,
+                        playlistId
+                    )
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val action = snackbarHostState.showSnackbar(
+                        message = composeResources.getString(successMessageRes),
+                        actionLabel = composeResources.getString(CoreCommonR.string.playlist_batch_export_undo),
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Long
+                    )
+                    if (action != SnackbarResult.ActionPerformed) return@launch
+                    val undone = runLocalPlaylistMutationSafely("undoLocalPlaylistSort") {
+                        if (historyEntryId != null) {
+                            repo.undoHistoryEntry(historyEntryId).status.let {
+                                it == LocalPlaylistHistoryRevertStatus.DONE || it == LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO
+                            }
+                        } else {
+                            repo.reorderSongs(playlistId, expected, expectedOrder = newIdentities)
+                        }
+                    }
+                    val undoMessage = if (undone.getOrNull() == true) {
+                        writeSortOrder(previousOrder)
+                        AppR.string.playlist_sort_undone
+                    } else {
+                        AppR.string.playlist_sort_save_failed
+                    }
+                    snackbarHostState.showNeriSnackbar(composeResources.getString(undoMessage))
+                }
+            }
+
+            val sortBinding = LocalPlaylistSortBinding(
+                order = sortOrder,
+                statsByKey = sortStats,
+                albumOf = sortAlbumOf,
+                canOrganize = isCurrentTabReorderable,
+                statsReady = sortStatsSnapshot.current,
+                onOrderChange = ::updateSortOrder,
+                onSaveAsCustomOrder = {
+                    val order = sortOrder
+                    val stats = sortStats
+                    // 统计还没读到（或刷新中只有旧统计）时排出来的顺序不可信，写进去等于报告了错误的成功
+                    if (sortStatsSnapshot.current) {
+                        persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
+                    }
+                }
+            )
+
             var requestedBiliParts by remember(playlistId, offlineMode) {
                 mutableStateOf<Pair<SongItem, String>?>(null)
             }
@@ -1590,6 +1748,7 @@ fun LocalPlaylistDetailScreen(
                 favoriteSongLookup = favoriteSongLookup,
                 currentSongLookup = currentSongLookup,
                 canReorderCurrentSongs = canReorderCurrentSongs,
+                sort = sortBinding,
                 reorderState = reorderState,
                 currentIndexInDisplay = currentIndexInDisplay,
                 vm = vm,

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.util.media
 
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
 import moe.ouom.neriplayer.data.model.artwork.CoverArtColorSample
 
 import android.content.Context
@@ -100,14 +102,9 @@ object CoverArtColorCache {
     }
 
     private fun extract(bitmap: Bitmap): CoverArtColorSample {
-        val palette = Palette.from(bitmap)
-            .clearFilters()
-            .generate()
-        val baseColor = palette.getVibrantColor(
-            palette.getMutedColor(
-                palette.getDominantColor(0xFF808080.toInt())
-            )
-        )
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val baseColor = scoreCoverSeedArgb(pixels) ?: paletteFallbackArgb(bitmap)
         val r = (baseColor shr 16) and 0xFF
         val g = (baseColor shr 8) and 0xFF
         val b = baseColor and 0xFF
@@ -117,6 +114,33 @@ object CoverArtColorCache {
         )
     }
 }
+
+/**
+ * 按系统壁纸取色同款算法挑选主色：先量化，再按色相面积占比和饱和度打分
+ *
+ * Palette 的 Vibrant 只看饱和度，封面上一小块高饱和的点缀（比如红色吉他）
+ * 会压过大面积的主体色，而且缩略图尺寸稍有不同结果就会来回跳。
+ * 这里占比不足 1% 的颜色直接被过滤；黑白灰封面没有可信色相时返回 null
+ */
+internal fun scoreCoverSeedArgb(pixels: IntArray): Int? {
+    if (pixels.isEmpty()) return null
+    val quantized = QuantizerCelebi.quantize(pixels, COVER_SEED_MAX_COLORS)
+    return Score.score(quantized, desired = 1, fallbackColorArgb = null, filter = true).firstOrNull()
+}
+
+/** 黑白灰封面沿用原来的取色顺序，保持既有观感 */
+private fun paletteFallbackArgb(bitmap: Bitmap): Int {
+    val palette = Palette.from(bitmap)
+        .clearFilters()
+        .generate()
+    return palette.getVibrantColor(
+        palette.getMutedColor(
+            palette.getDominantColor(0xFF808080.toInt())
+        )
+    )
+}
+
+private const val COVER_SEED_MAX_COLORS = 128
 
 internal fun normalizeCoverArtColorCacheKey(coverUrl: String?): String? {
     val normalized = coverUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null

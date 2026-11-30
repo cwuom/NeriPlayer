@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.data.backup
  * Created: 2025/8/11
  */
 
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.sync.identity.identity
 import android.content.Context
@@ -206,8 +208,10 @@ class BackupManager internal constructor(
                     check(syncStorage.setLyricOverridesIfMutationVersion(syncStorage.getSyncMutationVersion(), backupData.lyricOverrides.orEmpty())) {
                         "Local state changed while restoring lyric overrides"
                     }
-                    val result = playlistRepo.restorePlaylists { current ->
-                        mergeRestoredPlaylists(backupData, current, syncStorage)
+                    val result = withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_BACKUP) {
+                        playlistRepo.restorePlaylists { current ->
+                            mergeRestoredPlaylists(backupData, current, syncStorage)
+                        }
                     }
                     importRecentPlays(historyRepo, backupData.recentPlays.orEmpty())
                     importPlaybackStats(
