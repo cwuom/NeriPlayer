@@ -32,6 +32,7 @@
     <string name="playlist_history_result_partial">部分内容之后又被改动过，已撤销能撤销的部分</string>
     <string name="playlist_history_result_nothing">当前已经是操作前的状态</string>
     <string name="playlist_history_result_missing">这条记录已失效</string>
+    <string name="playlist_history_result_unreadable">部分记录已损坏，未做任何改动</string>
 
     <string name="playlist_history_action_create">新建歌单「%1$s」</string>
     <string name="playlist_history_action_delete">删除歌单「%1$s」</string>

@@ -202,7 +202,9 @@ class LocalPlaylistHistoryRecorder internal constructor(
         val (lastBatchId, entryId) = lastBatch ?: return false
         if (lastBatchId != batchId) return false
         val existing = store.readEntry(entryId) ?: return false
-        persist(existing.copy(time = now, changes = existing.changes + changes), replacing = entryId)
+        val commit = (existing.changes.maxOfOrNull { it.commit } ?: -1) + 1
+        val tagged = changes.map { it.copy(commit = commit) }
+        persist(existing.copy(time = now, changes = existing.changes + tagged), replacing = entryId)
         reorderWindow = null
         return true
     }

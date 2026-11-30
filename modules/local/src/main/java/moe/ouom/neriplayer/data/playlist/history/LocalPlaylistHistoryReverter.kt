@@ -18,7 +18,9 @@ enum class LocalPlaylistHistoryRevertStatus {
     /** 当前状态已经和操作前一致 */
     NOTHING_TO_DO,
     /** 记录已被清理或损坏 */
-    MISSING
+    MISSING,
+    /** 要一起回退的记录里有读不出的，为保证一致性什么都没改 */
+    UNREADABLE
 }
 
 data class LocalPlaylistHistoryRevertResult(
@@ -66,8 +68,11 @@ private suspend fun LocalPlaylistRepository.revertHistoryEntries(
     playlistScope: Long? = null
 ): LocalPlaylistHistoryRevertResult {
     val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
-    val entries = entryIds.sortedDescending().mapNotNull { recorder.load(it) }
+    val loaded = entryIds.sortedDescending().map { recorder.load(it) }
+    // 跳过读不出的一条再回退更早的，会在缺一步的状态上反向应用并报告成功，所以先全部读出再动手
+    val entries = loaded.filterNotNull()
     if (entries.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
+    if (entries.size != loaded.size) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.UNREADABLE)
     var applied = 0
     var skipped = 0
     // 一次撤销拆成多次提交，同一批次号让记录合并为一条，之后可以整体再撤销
@@ -87,10 +92,13 @@ private suspend fun LocalPlaylistRepository.revertHistoryEntries(
     withContext(hint) {
         entries.forEach { entry ->
             val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
-            // 一次删除多个歌单时一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
-            val deleted = scoped.filter { it.deleted }
-            if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
-            scoped.asReversed().filterNot { it.deleted }.forEach { change -> count(revertChange(change)) }
+            // 合并记录里每次提交都要按从新到旧单独反向，否则先后删除的歌单会被当成一次删除恢复
+            scoped.groupBy { it.commit }.toSortedMap(reverseOrder()).values.forEach { commitChanges ->
+                // 同一次提交删除的多个歌单一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
+                val deleted = commitChanges.filter { it.deleted }
+                if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
+                commitChanges.asReversed().filterNot { it.deleted }.forEach { change -> count(revertChange(change)) }
+            }
         }
     }
     recorder.awaitIdle()
@@ -121,13 +129,16 @@ private suspend fun LocalPlaylistRepository.restoreDeletedPlaylistsFromHistory(
 ): StepOutcome {
     val pending = changes.filter { currentPlaylist(it.playlistId) == null }
     if (pending.isEmpty()) return StepOutcome.NOOP
+    // 同批次的名字都要先占住：只看当前状态时，"Mix" 改名成 "Mix_2" 会和同批恢复的 "Mix_2" 撞名
+    val batchNames = pending.mapNotNull { change -> change.deletedPlaylist?.let { it.id to it.name.trim().lowercase() } }
+    val assigned = HashSet<String>()
     val results = pending.mapNotNull { change ->
         val snapshot = change.deletedPlaylist ?: return@mapNotNull null
+        val reserved = batchNames.filter { (id, _) -> id != snapshot.id }.mapTo(HashSet()) { it.second } + assigned
         // 删除后可能新建了同名歌单，恢复时沿用新建歌单的重名规则
-        val restored = snapshot.copy(
-            name = sanitizePlaylistName(snapshot.name, excludedPlaylistId = snapshot.id),
-            songs = snapshot.songs.toMutableList()
-        )
+        val name = sanitizePlaylistName(snapshot.name, excludedPlaylistId = snapshot.id, reservedNames = reserved)
+        assigned += name.lowercase()
+        val restored = snapshot.copy(name = name, songs = snapshot.songs.toMutableList())
         LocalPlaylistDeleteResult(restored, change.deletedIndex.coerceAtLeast(0))
     }
     if (results.isEmpty()) return StepOutcome.SKIPPED

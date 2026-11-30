@@ -35,6 +35,7 @@
     <string name="playlist_history_result_partial">Some of it changed later; undid what was still possible</string>
     <string name="playlist_history_result_nothing">Already back to how it was</string>
     <string name="playlist_history_result_missing">This entry is no longer available</string>
+    <string name="playlist_history_result_unreadable">Some entries are damaged, so nothing was changed</string>
 
     <string name="playlist_history_action_create">Created \"%1$s\"</string>
     <string name="playlist_history_action_delete">Deleted \"%1$s\"</string>

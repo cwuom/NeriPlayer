@@ -225,6 +225,7 @@ internal fun LocalPlaylistHistorySheet(
                     LocalPlaylistHistoryRevertStatus.DONE -> AppR.string.playlist_history_result_done
                     LocalPlaylistHistoryRevertStatus.PARTIAL -> AppR.string.playlist_history_result_partial
                     LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO -> AppR.string.playlist_history_result_nothing
+                    LocalPlaylistHistoryRevertStatus.UNREADABLE -> AppR.string.playlist_history_result_unreadable
                     else -> AppR.string.playlist_history_result_missing
                 }
             )
@@ -382,7 +383,8 @@ internal fun LocalPlaylistHistorySheet(
                                     onUndo = { undo(summary) },
                                     onRedo = {
                                         val by = summary.revertingEntryFor(playlistId) ?: return@HistoryRow
-                                        run(summary.id) { repository.undoHistoryEntry(by) }
+                                        // 单歌单视图里的重做只作用于本歌单，与撤销的范围一致
+                                        run(summary.id) { repository.undoHistoryEntry(by, playlistId) }
                                     },
                                     onRollback = { pendingConfirm = PendingHistoryConfirm.Rollback(summary, rollbackSteps) }
                                 )

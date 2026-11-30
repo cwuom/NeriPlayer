@@ -314,6 +314,65 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertEquals("Other Remote", f.repository.playlists.value.first { it.id == otherId }.name)
     }
 
+    @Test
+    fun `redoing a rollback of separate deletions keeps each deletion apart`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("B")
+        f.repository.createPlaylist("C")
+        val order = f.repository.playlists.value.map { it.id }
+        f.repository.deletePlaylistsWithResult(listOf(order[0]))
+        val firstDelete = f.latestId()
+        f.repository.deletePlaylistsWithResult(listOf(order[1]))
+
+        f.repository.rollbackHistoryBefore(firstDelete, null)
+        assertEquals(order, f.repository.playlists.value.map { it.id })
+        f.repository.undoHistoryEntry(f.latestId())
+        assertEquals(listOf(order[2]), f.repository.playlists.value.map { it.id })
+
+        // 撤销回退时两次删除合并成一条记录，重做必须按两次提交分别恢复，否则顺序会错
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(f.latestId()).status)
+        assertEquals(order, f.repository.playlists.value.map { it.id })
+    }
+
+    @Test
+    fun `rollback stops without changes when an entry in between is unreadable`() = runBlocking {
+        val f = fixture()
+        f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(1)))
+        val firstStep = f.latestId()
+        f.repository.renamePlaylist(PLAYLIST_ID, "Renamed")
+        val renameStep = f.latestId()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(7)))
+        val edited = f.songIds()
+        f.history.awaitIdle()
+        val entriesBefore = f.history.summaries.value.map { it.id }
+        File(tempFolder.root, "history/entries/$renameStep.json.gz").writeText("not gzip")
+
+        val result = f.repository.rollbackHistoryBefore(firstStep, PLAYLIST_ID)
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.UNREADABLE, result.status)
+        assertEquals(edited, f.songIds())
+        assertEquals("Renamed", f.repository.playlists.value.single().name)
+        f.history.awaitIdle()
+        assertEquals(entriesBefore, f.history.summaries.value.map { it.id })
+    }
+
+    @Test
+    fun `restoring a batch deletion keeps every restored name unique`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("Mix_2")
+        val secondId = f.repository.playlists.value.first { it.name == "Mix_2" }.id
+        f.repository.deletePlaylistsWithResult(listOf(PLAYLIST_ID, secondId))
+        val deleteId = f.latestId()
+        f.repository.createPlaylist("Mix")
+
+        f.repository.undoHistoryEntry(deleteId)
+
+        val names = f.repository.playlists.value.associate { it.id to it.name }
+        assertEquals("Mix_2", names[secondId])
+        assertEquals("Mix_3", names[PLAYLIST_ID])
+        assertEquals(names.size, names.values.map { it.lowercase() }.toSet().size)
+    }
+
     private companion object {
         const val PLAYLIST_ID = 42L
     }

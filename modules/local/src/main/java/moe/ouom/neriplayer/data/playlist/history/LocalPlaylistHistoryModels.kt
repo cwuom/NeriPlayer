@@ -62,7 +62,12 @@ data class LocalPlaylistHistoryChange(
     val added: List<LocalPlaylistHistorySongRef> = emptyList(),
     val removed: List<LocalPlaylistHistoryRemovedSong> = emptyList(),
     val moves: List<LocalPlaylistHistoryMove> = emptyList(),
-    val movedCount: Int = 0
+    val movedCount: Int = 0,
+    /**
+     * 批次合并后这条变更属于第几次提交；撤销时按提交从新到旧逐组反向应用，
+     * 分开提交的删除不会被当成同一次删除一起恢复。旧记录缺字段时为 0
+     */
+    val commit: Int = 0
 ) {
     val renamed: Boolean get() = !created && !deleted && nameBefore != nameAfter
     val displayName: String get() = nameAfter ?: nameBefore.orEmpty()

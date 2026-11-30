@@ -819,7 +819,12 @@ internal fun LocalPlaylistRepository.scheduleAutoSync(): Boolean {
     }
 }
 
-internal fun LocalPlaylistRepository.sanitizePlaylistName(name: String, excludedPlaylistId: Long? = null): String {
+/** [reservedNames] 是同一批次里已经分配出去、还没写入的名字（小写），批量恢复时避免彼此重名 */
+internal fun LocalPlaylistRepository.sanitizePlaylistName(
+    name: String,
+    excludedPlaylistId: Long? = null,
+    reservedNames: Set<String> = emptySet()
+): String {
     val defaultName = context.getString(CoreCommonR.string.playlist_create)
     // 限制歌单名长度，保证重名处理时也不会超出最大字数
     val base = name.trim().ifBlank { defaultName }.take(LocalPlaylistRepository.MAX_PLAYLIST_NAME_LENGTH)
@@ -827,7 +832,7 @@ internal fun LocalPlaylistRepository.sanitizePlaylistName(name: String, excluded
         .asSequence()
         .filter { playlist -> excludedPlaylistId == null || playlist.id != excludedPlaylistId }
         .map { it.name.lowercase() }
-        .toSet()
+        .toSet() + reservedNames
 
     var candidate = base
     var index = 2
