@@ -114,6 +114,7 @@ enum class SearchSource {
     YOUTUBE_MUSIC,
     NETEASE,
     BILIBILI,
+    MUSIC_SERVER,
     LINK_RECOGNITION
 }
 
@@ -499,6 +500,10 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val source = _uiState.value.selectedSearchSource
+        if (source == SearchSource.MUSIC_SERVER) {
+            clearSearch()
+            return
+        }
         val requestVersion = beginSearchRequest(apiKeyword, matchQuery)
         NPLogger.d(
             TAG,
@@ -508,6 +513,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             SearchSource.NETEASE -> searchNetease(apiKeyword, matchQuery, requestVersion)
             SearchSource.BILIBILI -> searchBilibili(apiKeyword, matchQuery, requestVersion)
             SearchSource.YOUTUBE_MUSIC -> searchYouTubeMusic(apiKeyword, matchQuery, requestVersion)
+            SearchSource.MUSIC_SERVER -> Unit
             SearchSource.LINK_RECOGNITION -> searchRecognizedLink(apiKeyword, requestVersion)
         }
     }
@@ -515,6 +521,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     fun loadMoreSearchResults() {
         val state = _uiState.value
         val source = state.selectedSearchSource
+        if (source == SearchSource.MUSIC_SERVER) return
         if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
             clearNeteaseSearchForAuthRequired()
             return
@@ -563,6 +570,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     SearchSource.YOUTUBE_MUSIC -> fetchYouTubeSearchPage(
                         keyword, matchQuery, state.selectedYouTubeMusicSearchType, nextPage, youtubeCursor
                     )
+                    SearchSource.MUSIC_SERVER,
                     SearchSource.LINK_RECOGNITION -> return@launch
                 }
                 if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
@@ -1399,6 +1407,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, fallback)
             SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, fallback)
             SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, fallback)
+            SearchSource.MUSIC_SERVER -> feedbackText(CoreCommonR.string.server_action_failed)
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, fallback)
         }
     }

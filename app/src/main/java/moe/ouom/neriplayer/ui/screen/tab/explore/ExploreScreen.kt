@@ -191,6 +191,8 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
@@ -226,25 +228,16 @@ private const val SEARCH_INPUT_DEBOUNCE_MS = 300L
 
 internal fun exploreSearchSourceDisplayOrder(
     isInternational: Boolean,
-    youtubeEnabled: Boolean
-): List<SearchSource> {
-    return if (!youtubeEnabled) {
-        listOf(SearchSource.NETEASE, SearchSource.BILIBILI, SearchSource.LINK_RECOGNITION)
-    } else if (isInternational) {
-        listOf(
-            SearchSource.YOUTUBE_MUSIC,
-            SearchSource.NETEASE,
-            SearchSource.BILIBILI,
-            SearchSource.LINK_RECOGNITION
-        )
-    } else {
-        listOf(
-            SearchSource.NETEASE,
-            SearchSource.BILIBILI,
-            SearchSource.YOUTUBE_MUSIC,
-            SearchSource.LINK_RECOGNITION
-        )
+    youtubeEnabled: Boolean,
+    musicServerEnabled: Boolean = false
+): List<SearchSource> = buildList {
+    when {
+        !youtubeEnabled -> addAll(listOf(SearchSource.NETEASE, SearchSource.BILIBILI))
+        isInternational -> addAll(listOf(SearchSource.YOUTUBE_MUSIC, SearchSource.NETEASE, SearchSource.BILIBILI))
+        else -> addAll(listOf(SearchSource.NETEASE, SearchSource.BILIBILI, SearchSource.YOUTUBE_MUSIC))
     }
+    if (musicServerEnabled) add(SearchSource.MUSIC_SERVER)
+    add(SearchSource.LINK_RECOGNITION)
 }
 
 internal fun shouldClearExploreSearchQuery(
@@ -369,6 +362,7 @@ private fun searchSourceLabel(source: SearchSource): String {
         SearchSource.YOUTUBE_MUSIC -> stringResource(CoreCommonR.string.explore_tab_youtube)
         SearchSource.NETEASE -> stringResource(AppR.string.platform_netease_short)
         SearchSource.BILIBILI -> stringResource(AppR.string.platform_bilibili)
+        SearchSource.MUSIC_SERVER -> stringResource(CoreCommonR.string.server_my_music)
         SearchSource.LINK_RECOGNITION -> stringResource(CoreCommonR.string.explore_tab_links)
     }
 }
@@ -452,6 +446,8 @@ fun ExploreScreen(
     onSongPlayNext: (SongItem) -> Unit = {},
     onSongAddToQueueEnd: (SongItem) -> Unit = {},
     onPlayParts: (VideoBasicInfo, Int, String) -> Unit = { _, _, _ -> },
+    onServerAlbumClick: (ServerAlbum) -> Unit = {},
+    onServerArtistClick: (ServerArtist) -> Unit = {},
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
@@ -529,8 +525,18 @@ fun ExploreScreen(
     val isInternational = internationalSetting == true
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val orderedSearchSources = remember(isInternational, youtubeEnabled) {
-        exploreSearchSourceDisplayOrder(isInternational, youtubeEnabled)
+    val serverProfiles by AppContainer.subsonicRepository.accounts.profiles.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        try { AppContainer.subsonicRepository.accounts.load() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
+    }
+    val musicServerEnabled = remember(serverProfiles) { serverProfiles.any { it.enabled } }
+    val orderedSearchSources = remember(isInternational, youtubeEnabled, musicServerEnabled) {
+        exploreSearchSourceDisplayOrder(isInternational, youtubeEnabled, musicServerEnabled)
+    }
+    LaunchedEffect(orderedSearchSources, ui.selectedSearchSource) {
+        if (ui.selectedSearchSource !in orderedSearchSources) vm.setSearchSource(orderedSearchSources.first())
     }
     val initialSearchPage = remember(orderedSearchSources, ui.selectedSearchSource) {
         orderedSearchSources.indexOf(ui.selectedSearchSource).takeIf { it >= 0 } ?: 0
@@ -545,6 +551,7 @@ fun ExploreScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val searchPanelHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
     val youtubeGridState = rememberLazyGridState()
+    val serverListState = rememberLazyListState()
     val tagChipSelectedAlpha = if (backgroundImageUri == null) 1f else 0.86f
     val tagChipUnselectedAlpha = if (backgroundImageUri == null) 1f else 0.74f
     val tagChipBorderAlpha = if (backgroundImageUri == null) 1f else 0.58f
@@ -767,6 +774,9 @@ fun ExploreScreen(
         snapAnimationSpec = null,
         canScroll = {
             when {
+                ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> shouldAllowCollapsingTopAppBar(
+                    serverListState.canScrollForward, serverListState.canScrollBackward, topAppBarState.collapsedFraction
+                )
                 searchQuery.isNotEmpty() -> shouldAllowCollapsingTopAppBar(
                     canScrollForward = searchListState.canScrollForward,
                     canScrollBackward = searchListState.canScrollBackward,
@@ -797,6 +807,7 @@ fun ExploreScreen(
     val scrollExploreToTop: suspend () -> Unit = {
         scrollMainTabToTop(topAppBarState) {
             when {
+                ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> serverListState.scrollToTopForReselect()
                 searchQuery.isNotEmpty() -> searchListState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.NETEASE -> gridState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.YOUTUBE_MUSIC ->
@@ -967,7 +978,24 @@ fun ExploreScreen(
                     .fillMaxWidth()
             ) { page ->
                 val currentSource = orderedSearchSources[page]
-                if (searchQuery.isNotEmpty()) {
+                if (currentSource == SearchSource.MUSIC_SERVER) {
+                    ServerExploreTab(
+                        query = if (searchQuery.isBlank()) "" else effectiveSearchKeyword,
+                        active = page == pagerState.currentPage,
+                        repo = repo,
+                        favoriteSongLookup = favoriteSongLookup,
+                        localPlaylistsReady = localPlaylistsReady,
+                        snackbarHostState = snackbarHostState,
+                        offlineMode = offlineMode,
+                        listState = serverListState,
+                        onSongClick = onSongClick,
+                        onSongPlayPreservingQueue = onSongPlayPreservingQueue,
+                        onSongPlayNext = onSongPlayNext,
+                        onSongAddToQueueEnd = onSongAddToQueueEnd,
+                        onAlbumClick = onServerAlbumClick,
+                        onArtistClick = onServerArtistClick
+                    )
+                } else if (searchQuery.isNotEmpty()) {
                     if (shouldRenderExploreSearchResults(page, pagerState.currentPage)) {
                         when {
                             ui.searching -> {
@@ -1259,6 +1287,7 @@ fun ExploreScreen(
                                 gridState = youtubeGridState
                             )
                         }
+                        SearchSource.MUSIC_SERVER -> Unit
                         SearchSource.LINK_RECOGNITION -> {
                             Box(Modifier.fillMaxSize(), Alignment.Center) {
                                 Text(

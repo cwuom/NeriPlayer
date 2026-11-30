@@ -48,6 +48,40 @@ class ExploreScreenYouTubeGateTest {
     }
 
     @Test
+    fun `search sources include music server before link recognition only when enabled`() {
+        val domestic = exploreSearchSourceDisplayOrder(
+            isInternational = false,
+            youtubeEnabled = false,
+            musicServerEnabled = true
+        )
+        assertEquals(
+            listOf(
+                SearchSource.NETEASE,
+                SearchSource.BILIBILI,
+                SearchSource.MUSIC_SERVER,
+                SearchSource.LINK_RECOGNITION
+            ),
+            domestic
+        )
+
+        val international = exploreSearchSourceDisplayOrder(
+            isInternational = true,
+            youtubeEnabled = true,
+            musicServerEnabled = true
+        )
+        assertEquals(
+            listOf(
+                SearchSource.YOUTUBE_MUSIC,
+                SearchSource.NETEASE,
+                SearchSource.BILIBILI,
+                SearchSource.MUSIC_SERVER,
+                SearchSource.LINK_RECOGNITION
+            ),
+            international
+        )
+    }
+
+    @Test
     fun `entering or leaving link recognition clears incompatible query`() {
         assertTrue(
             shouldClearExploreSearchQuery(

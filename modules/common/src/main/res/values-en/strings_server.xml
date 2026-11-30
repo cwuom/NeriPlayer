@@ -66,4 +66,12 @@
     <string name="server_tab_artists">Artists</string>
     <string name="server_search_artists_hint">Search artists</string>
     <string name="server_search_artist_albums_hint">Search albums by this artist</string>
+    <string name="server_explore_all">All servers</string>
+    <string name="server_explore_newest">Recently added</string>
+    <string name="server_explore_recent">Recently played</string>
+    <string name="server_explore_frequent">Frequently played</string>
+    <string name="server_explore_random">Random discovery</string>
+    <string name="server_explore_shuffle">Shuffle again</string>
+    <string name="server_explore_random_desc">%1$d random songs shuffled from this server</string>
+    <string name="server_explore_history_note">Recent and frequent albums use listening history recorded by the server.</string>
 </resources>

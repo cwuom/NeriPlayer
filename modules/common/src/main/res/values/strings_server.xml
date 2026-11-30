@@ -66,4 +66,12 @@
     <string name="server_tab_artists">歌手</string>
     <string name="server_search_artists_hint">搜索歌手</string>
     <string name="server_search_artist_albums_hint">搜索此歌手的专辑</string>
+    <string name="server_explore_all">全部服务器</string>
+    <string name="server_explore_newest">最近添加</string>
+    <string name="server_explore_recent">最近播放</string>
+    <string name="server_explore_frequent">常听专辑</string>
+    <string name="server_explore_random">随机发现</string>
+    <string name="server_explore_shuffle">换一批</string>
+    <string name="server_explore_random_desc">从服务器曲库随机抽取 %1$d 首单曲</string>
+    <string name="server_explore_history_note">最近播放与常听专辑来自服务器的播放记录。</string>
 </resources>

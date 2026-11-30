@@ -60,6 +60,8 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.ui.navigation.animateMainTabDetailCloseRootRevealFraction
 import moe.ouom.neriplayer.ui.navigation.clipMainTabDetailCloseRoot
@@ -74,6 +76,9 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
+import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
+import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -103,6 +108,12 @@ internal sealed class ExploreSelectedItem {
         val creator: YouTubeMusicCreatorSummary,
         val section: YouTubeMusicCreatorSection
     ) : ExploreSelectedItem()
+    data class ServerAlbumDetail(val album: ServerAlbum) : ExploreSelectedItem()
+    data class ServerArtistDetail(val artist: ServerArtist) : ExploreSelectedItem()
+    data class ServerArtistAlbumDetail(
+        val artist: ServerArtist,
+        val album: ServerAlbum
+    ) : ExploreSelectedItem()
 }
 
 internal fun youtubeMusicCreatorDetailStateKey(
@@ -116,6 +127,7 @@ private val ExploreSelectedItem?.navigationDepth: Int
         null -> 0
         is ExploreSelectedItem.NeteaseArtistAlbum -> 2
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> 2
+        is ExploreSelectedItem.ServerArtistAlbumDetail -> 2
         is ExploreSelectedItem.YouTubeMusic -> if (parentCreator == null) 1 else 2
         is ExploreSelectedItem.YouTubeMusicCreator -> if (parentCreator == null) 1 else 2
         else -> 1
@@ -127,6 +139,9 @@ internal fun resolveExploreSelectedDetailBackTarget(
     return when (selected) {
         is ExploreSelectedItem.NeteaseArtistAlbum -> {
             ExploreSelectedItem.NeteaseArtist(selected.artist)
+        }
+        is ExploreSelectedItem.ServerArtistAlbumDetail -> {
+            ExploreSelectedItem.ServerArtistDetail(selected.artist)
         }
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> {
             ExploreSelectedItem.YouTubeMusicCreator(selected.creator)
@@ -258,6 +273,9 @@ internal fun ExploreHostScreen(
                 when (item) {
                     is ExploreSelectedItem.NeteaseArtist -> "netease_artist_${item.artist.id}"
                     is ExploreSelectedItem.YouTubeMusicCreator -> youtubeMusicCreatorDetailStateKey(item.creator)
+                    is ExploreSelectedItem.ServerAlbumDetail -> "server_album_${item.album.profileId}_${item.album.id}"
+                    is ExploreSelectedItem.ServerArtistDetail -> serverArtistDetailKey(item.artist)
+                    is ExploreSelectedItem.ServerArtistAlbumDetail -> "server_artist_album_${item.album.profileId}_${item.album.id}"
                     else -> item
                 }
             },
@@ -379,7 +397,15 @@ internal fun ExploreHostScreen(
                                 onSongPlayPreservingQueue = onSongPlayPreservingQueue,
                                 onSongPlayNext = onSongPlayNext,
                                 onSongAddToQueueEnd = onSongAddToQueueEnd,
-                                onPlayParts = onPlayParts
+                                onPlayParts = onPlayParts,
+                                onServerAlbumClick = { album ->
+                                    captureExploreScrollPosition()
+                                    openExploreSelectedItem(ExploreSelectedItem.ServerAlbumDetail(album))
+                                },
+                                onServerArtistClick = { artist ->
+                                    captureExploreScrollPosition()
+                                    openExploreSelectedItem(ExploreSelectedItem.ServerArtistDetail(artist))
+                                }
                             )
                         }
                     } else {
@@ -498,6 +524,45 @@ internal fun ExploreHostScreen(
                                     creatorName = current.creator.title,
                                     onPlaylistClick = onOpenYouTubePlaylist,
                                     onCreatorClick = onOpenYouTubeCreator,
+                                    onBack = ::closeSelectedDetail,
+                                    onSongClick = onSongClick,
+                                    offlineMode = offlineMode
+                                )
+                            }
+
+                            is ExploreSelectedItem.ServerAlbumDetail -> {
+                                ServerAlbumDetailScreen(
+                                    album = current.album,
+                                    onBack = ::closeSelectedDetail,
+                                    onSongClick = onSongClick,
+                                    offlineMode = offlineMode
+                                )
+                            }
+
+                            is ExploreSelectedItem.ServerArtistDetail -> {
+                                detailStateHolder.SaveableStateProvider(
+                                    key = serverArtistDetailKey(current.artist)
+                                ) {
+                                    ServerArtistDetailScreen(
+                                        artist = current.artist,
+                                        onBack = ::closeSelectedDetail,
+                                        onAlbumClick = { album ->
+                                            if (selected != current) return@ServerArtistDetailScreen
+                                            openExploreSelectedItem(
+                                                ExploreSelectedItem.ServerArtistAlbumDetail(
+                                                    artist = current.artist,
+                                                    album = album
+                                                )
+                                            )
+                                        },
+                                        offlineMode = offlineMode
+                                    )
+                                }
+                            }
+
+                            is ExploreSelectedItem.ServerArtistAlbumDetail -> {
+                                ServerAlbumDetailScreen(
+                                    album = current.album,
                                     onBack = ::closeSelectedDetail,
                                     onSongClick = onSongClick,
                                     offlineMode = offlineMode
