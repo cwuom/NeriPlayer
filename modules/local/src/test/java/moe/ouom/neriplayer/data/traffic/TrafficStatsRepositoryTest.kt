@@ -3,13 +3,16 @@ package moe.ouom.neriplayer.data.traffic
 import android.app.Application
 import com.google.gson.Gson
 import java.io.File
+import java.io.IOException
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -27,6 +30,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
@@ -66,8 +70,8 @@ class TrafficStatsRepositoryTest {
     }
 
     @Test
-    fun `missing null and malformed legacy JSON all promote an empty snapshot`() = runTest {
-        listOf(null, "null", "{broken").forEach { content ->
+    fun `missing and valid empty legacy JSON promote an empty snapshot`() = runTest {
+        listOf(null, "[]").forEach { content ->
             val fixture = fixture(null) {
                 if (content != null) file.writeText(content)
             }
@@ -75,6 +79,38 @@ class TrafficStatsRepositoryTest {
             assertTrue(fixture.stats.isEmpty())
             assertEquals(listOf(emptyList<TrafficStatsBucket>()), fixture.imports)
         }
+    }
+
+    @Test
+    fun `malformed or null legacy JSON cannot promote or overwrite an unknown baseline`() = runTest {
+        listOf("null", "{broken", "[null]").forEach { content ->
+            val fixture = fixture(null) { file.writeText(content) }
+            fixture.repository.recordCacheHitBytes(7L)
+            runCurrent()
+            advanceTimeBy(5_000L)
+            runCurrent()
+
+            assertTrue("Invalid legacy data cannot be promoted", fixture.imports.isEmpty())
+            assertTrue(fixture.writes.isEmpty())
+            assertEquals(content, fixture.file.readText())
+            verify(fixture.room, times(0)).markLegacyJsonPrimary(anyLong())
+        }
+    }
+
+    @Test
+    fun `unreadable legacy storage cannot promote an empty snapshot`() = runTest {
+        val fixture = fixture(null) {
+            assertTrue(file.mkdir())
+            File(file, "original").writeText("preserve")
+        }
+        fixture.repository.recordCacheHitBytes(7L)
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+
+        assertTrue(fixture.imports.isEmpty())
+        assertTrue(fixture.writes.isEmpty())
+        assertEquals("preserve", File(fixture.file, "original").readText())
     }
 
     @Test
@@ -96,6 +132,61 @@ class TrafficStatsRepositoryTest {
         assertTrue(fixture.writes.isEmpty())
         assertEquals(legacy, fixture.diskStats())
         verify(fixture.room, times(0)).markLegacyJsonPrimary(anyLong())
+    }
+
+    @Test
+    fun `cancelled Room persistence cannot write a JSON fallback or switch primary storage`() = runTest {
+        val fixture = fixture {
+            doThrow(CancellationException("traffic write cancelled")).`when`(room)
+                .writeIncremental(anyList(), anyList(), anyLong())
+        }
+        fixture.repository.recordCacheHitBytes(10L)
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+
+        assertFalse(fixture.file.exists())
+        verify(fixture.room, times(0)).markLegacyJsonPrimary(anyLong())
+        assertEquals(10L, fixture.stats.single().cacheHitBytes)
+    }
+
+    @Test
+    fun `traffic retries a complete JSON snapshot after a cancelled marker write`() = runTest {
+        var cancellationPending = true
+        var legacyPrimary = false
+        val fixture = fixture {
+            doAnswer { if (legacyPrimary) null else emptyList<TrafficStatsBucket>() }
+                .`when`(room).readIfRoomPrimary()
+            doThrow(IllegalStateException("Room write unavailable")).`when`(room)
+                .writeIncremental(anyList(), anyList(), anyLong())
+            doAnswer {
+                if (cancellationPending) {
+                    cancellationPending = false
+                    throw CancellationException("fallback marker cancelled")
+                }
+                legacyPrimary = true
+                Unit
+            }.`when`(room).markLegacyJsonPrimary(anyLong())
+        }
+        fixture.repository.recordCacheHitBytes(10)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertFalse(legacyPrimary)
+
+        fixture.repository.recordCacheHitBytes(20)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        val app = mock(Application::class.java).also {
+            `when`(it.filesDir).thenReturn(fixture.directory)
+            `when`(it.applicationContext).thenReturn(it)
+        }
+        val restarted = TrafficStatsRepository(app, fixture.room, backgroundScope, fixture.clock::get)
+        runCurrent()
+        assertEquals(listOf(30L), restarted.dailyStatsFlow.value.map(TrafficStatsBucket::cacheHitBytes))
+        assertEquals(2, restarted.dailyStatsFlow.value.single().cacheHitCount)
     }
 
     @Test
@@ -278,6 +369,38 @@ class TrafficStatsRepositoryTest {
     }
 
     @Test
+    fun `failed fallback marker cannot acknowledge a new persistent baseline`() = runTest {
+        val original = listOf(TrafficStatsBucket(dayStartAt = 100L, mobileBytes = 50L))
+        var markerUnavailable = true
+        val fixture = fixture(original) {
+            doAnswer { throw IOException("Room write unavailable") }.`when`(room)
+                .writeIncremental(anyList(), anyList(), anyLong())
+            doAnswer {
+                if (markerUnavailable) throw IOException("primary marker unavailable")
+                Unit
+            }.`when`(room).markLegacyJsonPrimary(anyLong())
+        }
+        fixture.repository.recordCacheHitBytes(10L)
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+
+        val persisted = TrafficStatsRepository::class.java.getDeclaredField("persistedStats")
+            .also { it.isAccessible = true }
+        assertEquals("Only the authoritative primary may confirm the baseline", original,
+            persisted.get(fixture.repository))
+        assertEquals(10L, fixture.diskStats().last().cacheHitBytes)
+
+        markerUnavailable = false
+        fixture.repository.recordCacheHitBytes(20L)
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(fixture.stats, persisted.get(fixture.repository))
+        assertEquals(30L, fixture.diskStats().last().cacheHitBytes)
+    }
+
+    @Test
     fun `failed JSON replacement preserves existing target and retries on later activity`() = runTest {
         val fixture = fixture {
             assertTrue(file.mkdir())
@@ -317,6 +440,30 @@ class TrafficStatsRepositoryTest {
         advanceTimeBy(10_000L)
         runCurrent()
         assertEquals(1, fixture.writes.size)
+    }
+
+    @Test
+    fun `an expired persistence snapshot cannot resurrect traffic after clear`() = runTest {
+        val fixture = fixture {
+            doThrow(IllegalStateException("Room write unavailable")).`when`(room)
+                .writeIncremental(anyList(), anyList(), anyLong())
+        }
+        fixture.repository.recordCacheHitBytes(10)
+        runCurrent()
+        val expired = fixture.stats
+        val generation = TrafficStatsRepository::class.java.getDeclaredField("persistGeneration")
+            .also { it.isAccessible = true }.getLong(fixture.repository)
+        fixture.repository.clearAll()
+        runCurrent()
+
+        suspendCoroutineUninterceptedOrReturn<Unit> { continuation ->
+            TrafficStatsRepository::class.java.getDeclaredMethod(
+                "persistSnapshot", List::class.java, java.lang.Long::class.java, Continuation::class.java
+            ).also { it.isAccessible = true }.invoke(fixture.repository, expired, generation, continuation)
+        }
+
+        assertTrue(fixture.diskStats().isEmpty())
+        assertTrue(fixture.stats.isEmpty())
     }
 
     @Test
@@ -418,6 +565,10 @@ class TrafficStatsRepositoryTest {
             fixture.writes += SnapshotWrite(invocation.getArgument(0), invocation.getArgument(1))
             Unit
         }
+        doAnswer { invocation ->
+            invocation.getArgument<() -> Unit>(0)()
+            runBlocking { fixture.room.markLegacyJsonPrimary() }
+        }.`when`(fixture.room).commitLegacyFallback(any() ?: {})
         fixture.prepare()
         fixture.repository = TrafficStatsRepository(app, fixture.room, backgroundScope, fixture.clock::get)
         runCurrent()

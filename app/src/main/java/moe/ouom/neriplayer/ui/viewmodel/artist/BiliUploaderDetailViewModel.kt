@@ -29,6 +29,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -43,7 +44,10 @@ import moe.ouom.neriplayer.data.model.bilibili.uploader.UploaderContent
 import moe.ouom.neriplayer.data.model.bilibili.uploader.UploaderVideo
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.concurrent.RequestGeneration
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 
@@ -70,8 +74,12 @@ data class BiliUploaderDetailUiState(
     val contentsLoadingMore: Boolean = false
 )
 
-class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(application) {
-    private val client = AppContainer.biliClient
+class BiliUploaderDetailViewModel internal constructor(
+    application: Application,
+    private val client: BiliClient,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, AppContainer.biliClient)
     private val _uiState = MutableStateFlow(BiliUploaderDetailUiState())
     val uiState: StateFlow<BiliUploaderDetailUiState> = _uiState
 
@@ -79,14 +87,20 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
     private var videoPage: Int = 1
     private var contentPage: Int = 1
     private var loadJob: Job? = null
+    private var videosLoadJob: Job? = null
+    private var contentsLoadJob: Job? = null
+    private val requests = RequestGeneration()
 
     fun start(summary: BiliUploaderSummary, forceRefresh: Boolean = false) {
         if (!forceRefresh && shouldKeepCurrentUploader(summary.mid)) return
 
+        val request = requests.advance()
         uploaderMid = summary.mid
         videoPage = 1
         contentPage = 1
         loadJob?.cancel()
+        videosLoadJob?.cancel()
+        contentsLoadJob?.cancel()
         _uiState.value = BiliUploaderDetailUiState(
             loading = true,
             header = BiliUploaderHeader(
@@ -101,13 +115,14 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
         loadJob = viewModelScope.launch {
             try {
                 val loaded = loadInitial(summary)
-                if (uploaderMid != summary.mid) return@launch
+                if (!request.isCurrent) return@launch
                 videoPage = loaded.videosPage
                 contentPage = loaded.contentsPage
                 _uiState.value = loaded.uiState.copy(loading = false, error = null)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (!request.isCurrent) return@launch
                 NPLogger.e(TAG, "load uploader failed: mid=${summary.mid}", error)
                 _uiState.update {
                     it.copy(
@@ -136,14 +151,18 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
 
     fun loadMoreVideos() {
         val state = _uiState.value
-        if (uploaderMid <= 0L || state.videosLoadingMore || !state.videosHasMore) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(videosLoadingMore = true) }
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    client.getUploaderVideos(uploaderMid, page = videoPage + 1)
+        if (uploaderMid <= 0L || state.loading || state.videosLoadingMore || !state.videosHasMore) return
+        val request = requests.capture()
+        val mid = uploaderMid
+        val nextPage = videoPage + 1
+        _uiState.update { it.copy(videosLoadingMore = true) }
+        videosLoadJob = viewModelScope.launch {
+            runCatchingNonCancellation {
+                withContext(ioDispatcher) {
+                    client.getUploaderVideos(mid, page = nextPage)
                 }
             }.onSuccess { page ->
+                if (!request.isCurrent) return@onSuccess
                 videoPage = page.page
                 _uiState.update {
                     it.copy(
@@ -153,7 +172,8 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
                     )
                 }
             }.onFailure { error ->
-                NPLogger.e(TAG, "load more uploader videos failed: mid=$uploaderMid", error)
+                if (!request.isCurrent) return@onFailure
+                NPLogger.e(TAG, "load more uploader videos failed: mid=$mid", error)
                 _uiState.update {
                     it.copy(
                         videosLoadingMore = false,
@@ -169,14 +189,18 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
 
     fun loadMoreContents() {
         val state = _uiState.value
-        if (uploaderMid <= 0L || state.contentsLoadingMore || !state.contentsHasMore) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(contentsLoadingMore = true) }
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    client.getUploaderContents(uploaderMid, page = contentPage + 1)
+        if (uploaderMid <= 0L || state.loading || state.contentsLoadingMore || !state.contentsHasMore) return
+        val request = requests.capture()
+        val mid = uploaderMid
+        val nextPage = contentPage + 1
+        _uiState.update { it.copy(contentsLoadingMore = true) }
+        contentsLoadJob = viewModelScope.launch {
+            runCatchingNonCancellation {
+                withContext(ioDispatcher) {
+                    client.getUploaderContents(mid, page = nextPage)
                 }
             }.onSuccess { page ->
+                if (!request.isCurrent) return@onSuccess
                 contentPage = page.page
                 _uiState.update {
                     it.copy(
@@ -189,7 +213,8 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
                     )
                 }
             }.onFailure { error ->
-                NPLogger.e(TAG, "load more uploader content failed: mid=$uploaderMid", error)
+                if (!request.isCurrent) return@onFailure
+                NPLogger.e(TAG, "load more uploader content failed: mid=$mid", error)
                 _uiState.update {
                     it.copy(
                         contentsLoadingMore = false,
@@ -204,16 +229,16 @@ class BiliUploaderDetailViewModel(application: Application) : AndroidViewModel(a
     }
 
     suspend fun getVideoInfo(bvid: String): VideoBasicInfo =
-        withContext(Dispatchers.IO) { client.getVideoBasicInfoByBvid(bvid) }
+        withContext(ioDispatcher) { client.getVideoBasicInfoByBvid(bvid) }
 
     private fun shouldKeepCurrentUploader(mid: Long): Boolean {
         return uploaderMid == mid && _uiState.value.header?.mid == mid
     }
 
     private suspend fun loadInitial(summary: BiliUploaderSummary): InitialLoad = coroutineScope {
-        val profileDeferred = async(Dispatchers.IO) { client.getUploaderProfile(summary.mid) }
-        val videosDeferred = async(Dispatchers.IO) { client.getUploaderVideos(summary.mid) }
-        val contentsDeferred = async(Dispatchers.IO) { client.getUploaderContents(summary.mid) }
+        val profileDeferred = async(ioDispatcher) { client.getUploaderProfile(summary.mid) }
+        val videosDeferred = async(ioDispatcher) { client.getUploaderVideos(summary.mid) }
+        val contentsDeferred = async(ioDispatcher) { client.getUploaderContents(summary.mid) }
 
         val profile = profileDeferred.await()
         val videos = videosDeferred.await()

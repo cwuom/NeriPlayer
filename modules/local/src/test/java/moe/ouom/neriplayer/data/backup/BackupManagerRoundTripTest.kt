@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.PlaylistRestoreResult
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -224,15 +225,22 @@ class BackupManagerRoundTripTest {
                 `when`(history.awaitInitialized()).thenReturn(true)
                 `when`(stats.awaitInitialized()).thenReturn(true)
                 doAnswer { invocation ->
+                    invocation.getArgument<(List<LocalPlaylist>) -> PlaylistRestoreResult<BackupManager.ImportResult>>(0)
+                        .invoke(playlists.playlists.value).result
+                }.`when`(playlists).restorePlaylists(
+                    any<(List<LocalPlaylist>) -> PlaylistRestoreResult<BackupManager.ImportResult>>()
+                        ?: { error("Missing playlist restore callback") }
+                )
+                doAnswer { invocation ->
                     val writer = invocation.getArgument<JsonWriter>(0)
                     writer.name("playbackStats").beginArray().endArray()
                     writer.name("playbackStatBuckets").beginArray().endArray()
                     PlaybackStatsCapturedState(0, 0)
                 }.`when`(stats).writeBackupStatistics(any(JsonWriter::class.java) ?: JsonWriter(StringWriter()))
                 doAnswer { invocation ->
-                    historyState.value = invocation.getArgument(0)
+                    historyState.value = invocation.getArgument<List<PlayedEntry>>(0) + historyState.value
                     Unit
-                }.`when`(history).updateHistory(anyList())
+                }.`when`(history).mergeRestoredHistory(anyList())
             }
         }
 

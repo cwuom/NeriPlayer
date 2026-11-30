@@ -916,7 +916,7 @@ object DlnaCastManager {
             )
             if (isStale()) {
                 if (outcome is LosslessSourceResolver.ResolutionOutcome.Ready) {
-                    runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
+                    outcome.use { runCatching { it.streamContent.ephemeralFileToDeleteOnUnregister?.delete() } }
                 }
                 return
             }
@@ -948,7 +948,7 @@ object DlnaCastManager {
                     failCastGeneration(gen, expectedConnectionGen, device, outcome.reason)
                     return
                 }
-                is LosslessSourceResolver.ResolutionOutcome.Ready -> {
+                is LosslessSourceResolver.ResolutionOutcome.Ready -> outcome.use {
                     mediaServer.start()
                     val lanIp = DlnaLanAddressResolver.resolveLanIpv4ForTarget(device.host)
                         ?: run {
@@ -1655,73 +1655,75 @@ object DlnaCastManager {
             )
             if (isCancelled() || outcome !is LosslessSourceResolver.ResolutionOutcome.Ready) {
                 if (outcome is LosslessSourceResolver.ResolutionOutcome.Ready) {
+                    outcome.use { runCatching { it.streamContent.ephemeralFileToDeleteOnUnregister?.delete() } }
+                }
+                return@launch
+            }
+            outcome.use {
+                if (!shouldSendGaplessNextUriToRenderer(device)) {
+                    // 本地磁盘缓存已预热完毕；跳过发送 SetNextAVTransportURI，避免部分固件播放中途被重置或曲尾停在 00:00 暂停态
                     runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
-                }
-                return@launch
-            }
-            if (!shouldSendGaplessNextUriToRenderer(device)) {
-                // 本地磁盘缓存已预热完毕；跳过发送 SetNextAVTransportURI，避免部分固件播放中途被重置或曲尾停在 00:00 暂停态
-                runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
-                nextUriMutex.withLock {
-                    if (!isCancelled()) {
-                        queuedNext = QueuedNextTrack.notSent(
-                            connGen, forTrackGen, targetQueueRev, nextSong,
-                            outcome.snapshot, outcome.qualityReport, urlResolution.result.audioInfo
-                        )
+                    nextUriMutex.withLock {
+                        if (!isCancelled()) {
+                            queuedNext = QueuedNextTrack.notSent(
+                                connGen, forTrackGen, targetQueueRev, nextSong,
+                                outcome.snapshot, outcome.qualityReport, urlResolution.result.audioInfo
+                            )
+                        }
                     }
+                    return@launch
                 }
-                return@launch
-            }
-            val lanIp = DlnaLanAddressResolver.resolveLanIpv4ForTarget(device.host) ?: run {
-                runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
-                return@launch
-            }
-            val nextStreamPath = mediaServer.registerStream(
-                extension = outcome.streamExtension,
-                content = outcome.streamContent
-            )
-            var streamHandedOff = false
-            try {
-                val nextCoverPath = outcome.coverBytes?.let(mediaServer::registerArtwork)
-                val nextSnapshot = outcome.snapshot.copy(
-                    streamPath = nextStreamPath,
-                    coverPath = nextCoverPath
+                val lanIp = DlnaLanAddressResolver.resolveLanIpv4ForTarget(device.host) ?: run {
+                    runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
+                    return@launch
+                }
+                val nextStreamPath = mediaServer.registerStream(
+                    extension = outcome.streamExtension,
+                    content = outcome.streamContent
                 )
-                val nextStreamUrl = mediaServer.buildUrl(lanIp, nextStreamPath)
-                val nextCoverUrl = nextCoverPath?.let { mediaServer.buildUrl(lanIp, it) }
-                val nextDidl = DidlLiteBuilder.buildDidlLite(nextSnapshot, nextStreamUrl, nextCoverUrl)
-                nextUriMutex.withLock nextLock@{
-                    if (isCancelled()) return@nextLock
-                    val sendRes = transportMutex.withLock {
+                var streamHandedOff = false
+                try {
+                    val nextCoverPath = outcome.coverBytes?.let(mediaServer::registerArtwork)
+                    val nextSnapshot = outcome.snapshot.copy(
+                        streamPath = nextStreamPath,
+                        coverPath = nextCoverPath
+                    )
+                    val nextStreamUrl = mediaServer.buildUrl(lanIp, nextStreamPath)
+                    val nextCoverUrl = nextCoverPath?.let { mediaServer.buildUrl(lanIp, it) }
+                    val nextDidl = DidlLiteBuilder.buildDidlLite(nextSnapshot, nextStreamUrl, nextCoverUrl)
+                    nextUriMutex.withLock nextLock@{
                         if (isCancelled()) return@nextLock
-                        controlClient.setNextAvTransportUri(device, nextStreamUrl, nextDidl)
-                    }
-                    if (isCancelled()) {
-                        if (sendRes.isSuccess && connGen == connectionGenerationCounter.get()) {
-                            transportMutex.withLock {
-                                if (connGen == connectionGenerationCounter.get()) {
-                                    runCatching { controlClient.setNextAvTransportUri(device, "", "") }
+                        val sendRes = transportMutex.withLock {
+                            if (isCancelled()) return@nextLock
+                            controlClient.setNextAvTransportUri(device, nextStreamUrl, nextDidl)
+                        }
+                        if (isCancelled()) {
+                            if (sendRes.isSuccess && connGen == connectionGenerationCounter.get()) {
+                                transportMutex.withLock {
+                                    if (connGen == connectionGenerationCounter.get()) {
+                                        runCatching { controlClient.setNextAvTransportUri(device, "", "") }
+                                    }
                                 }
                             }
+                            return@nextLock
                         }
-                        return@nextLock
+                        if (sendRes.isSuccess) {
+                            queuedNext = QueuedNextTrack.accepted(
+                                connGen, forTrackGen, targetQueueRev, nextSong, nextSnapshot, outcome.qualityReport,
+                                urlResolution.result.audioInfo, nextStreamUrl, nextStreamPath, nextCoverPath, nextDidl
+                            )
+                            streamHandedOff = true
+                        } else {
+                            queuedNext = QueuedNextTrack.notSent(
+                                connGen, forTrackGen, targetQueueRev, nextSong, nextSnapshot, outcome.qualityReport,
+                                urlResolution.result.audioInfo, nextStreamUrl, nextCoverPath, nextDidl
+                            )
+                        }
                     }
-                    if (sendRes.isSuccess) {
-                        queuedNext = QueuedNextTrack.accepted(
-                            connGen, forTrackGen, targetQueueRev, nextSong, nextSnapshot, outcome.qualityReport,
-                            urlResolution.result.audioInfo, nextStreamUrl, nextStreamPath, nextCoverPath, nextDidl
-                        )
-                        streamHandedOff = true
-                    } else {
-                        queuedNext = QueuedNextTrack.notSent(
-                            connGen, forTrackGen, targetQueueRev, nextSong, nextSnapshot, outcome.qualityReport,
-                            urlResolution.result.audioInfo, nextStreamUrl, nextCoverPath, nextDidl
-                        )
+                } finally {
+                    if (!streamHandedOff) {
+                        mediaServer.unregisterStream(nextStreamPath)
                     }
-                }
-            } finally {
-                if (!streamHandedOff) {
-                    mediaServer.unregisterStream(nextStreamPath)
                 }
             }
         }.also { job ->

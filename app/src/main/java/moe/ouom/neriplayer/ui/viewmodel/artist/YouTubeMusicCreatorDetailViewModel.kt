@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.concurrent.RequestGeneration
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorBrowseEndpoint
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorDetail
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItem
@@ -61,6 +62,7 @@ class YouTubeMusicCreatorDetailViewModel(
     private var currentCreator: YouTubeMusicCreatorSummary? = null
     private var loadJob: Job? = null
     private var playbackQueueJob: Job? = null
+    private val requests = RequestGeneration()
 
     fun start(creator: YouTubeMusicCreatorSummary, forceRefresh: Boolean = false) {
         val catalogKey = YouTubeContentSettings.catalogKey()
@@ -72,6 +74,7 @@ class YouTubeMusicCreatorDetailViewModel(
         ) {
             return
         }
+        val request = requests.advance()
         currentCatalogKey = catalogKey
         currentCreator = creator
         loadJob?.cancel()
@@ -87,14 +90,14 @@ class YouTubeMusicCreatorDetailViewModel(
                 val detail = withContext(Dispatchers.IO) {
                     loadDetail(creator)
                 }
-                if (!isCurrentCreator(creator.browseId)) {
+                if (!isCurrentRequest(creator.browseId, request)) {
                     return@launch
                 }
-                _uiState.value = YouTubeMusicCreatorDetailUiState(detail = detail, loading = false)
+                _uiState.update { it.copy(detail = detail, loading = false, error = null) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (!isCurrentCreator(creator.browseId)) {
+                if (!isCurrentRequest(creator.browseId, request)) {
                     return@launch
                 }
                 _uiState.value = _uiState.value.copy(
@@ -121,8 +124,9 @@ class YouTubeMusicCreatorDetailViewModel(
         }
         val creatorBrowseId = currentCreator?.browseId ?: return
         val sectionKey = youtubeMusicCreatorSectionKey(section)
+        val request = requests.capture()
         playbackQueueJob = viewModelScope.launch {
-            markPlaybackQueueLoading(creatorBrowseId, sectionKey)
+            markPlaybackQueueLoading(creatorBrowseId, sectionKey, request)
             try {
                 val queue = withContext(Dispatchers.IO) {
                     loadYouTubeMusicCreatorPlaybackQueue(
@@ -132,19 +136,19 @@ class YouTubeMusicCreatorDetailViewModel(
                         fetchContinuation = fetchCreatorItemsContinuation
                     )
                 } ?: throw IllegalStateException("No playable YouTube Music items")
-                if (!isCurrentCreator(creatorBrowseId)) {
+                if (!isCurrentRequest(creatorBrowseId, request)) {
                     return@launch
                 }
                 _playbackRequests.emit(queue)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (!isCurrentCreator(creatorBrowseId)) {
+                if (!isCurrentRequest(creatorBrowseId, request)) {
                     return@launch
                 }
                 publishPlaybackQueueError(sectionKey, section.title, error)
             } finally {
-                clearPlaybackQueueLoading(creatorBrowseId)
+                clearPlaybackQueueLoading(creatorBrowseId, request)
             }
         }
     }
@@ -152,9 +156,16 @@ class YouTubeMusicCreatorDetailViewModel(
     private fun isCurrentCreator(browseId: String): Boolean =
         currentCreator?.browseId == browseId && currentCatalogKey == YouTubeContentSettings.catalogKey()
 
-    private fun markPlaybackQueueLoading(creatorBrowseId: String, sectionKey: String) {
+    private fun isCurrentRequest(browseId: String, request: RequestGeneration.Ticket): Boolean =
+        request.isCurrent && isCurrentCreator(browseId)
+
+    private fun markPlaybackQueueLoading(
+        creatorBrowseId: String,
+        sectionKey: String,
+        request: RequestGeneration.Ticket
+    ) {
         _uiState.update { current ->
-            if (!isCurrentCreator(creatorBrowseId)) {
+            if (!isCurrentRequest(creatorBrowseId, request)) {
                 current
             } else {
                 current.copy(
@@ -175,8 +186,8 @@ class YouTubeMusicCreatorDetailViewModel(
         }
     }
 
-    private fun clearPlaybackQueueLoading(creatorBrowseId: String) {
-        if (isCurrentCreator(creatorBrowseId)) {
+    private fun clearPlaybackQueueLoading(creatorBrowseId: String, request: RequestGeneration.Ticket) {
+        if (isCurrentRequest(creatorBrowseId, request)) {
             _uiState.update { current ->
                 current.copy(playbackQueueLoadingSectionKey = null)
             }

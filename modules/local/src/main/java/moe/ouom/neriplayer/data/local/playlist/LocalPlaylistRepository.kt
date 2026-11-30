@@ -106,6 +106,12 @@ internal fun shouldRewriteLegacyPlaylistsAfterInitialLoad(
     return migrationRequired && allowMigrationWrite && !roomPromotedDuringLoad
 }
 
+internal data class PlaylistRestoreResult<T>(
+    val playlists: List<LocalPlaylist>,
+    val restoredPlaylistIds: Set<Long>,
+    val result: T
+)
+
 class LocalPlaylistRepository private constructor(
     internal val context: Context,
     file: File = File(context.filesDir, "local_playlists.json"),
@@ -1198,6 +1204,22 @@ class LocalPlaylistRepository private constructor(
                 )
             }
         }
+    }
+
+    internal suspend fun <T> restorePlaylists(
+        merge: (List<LocalPlaylist>) -> PlaylistRestoreResult<T>
+    ): T = commitPlaylistMutation {
+        // 合并和提交共用仓库锁，不能把锁外捕获的歌单覆盖回最新状态
+        val restored = merge(_playlists.value)
+        currentCoroutineContext().ensureActive()
+        publishLocked(
+            playlists = mergeExternalPlaylists(restored.playlists),
+            triggerSync = true,
+            syncMutation = LocalPlaylistSyncMutation(
+                restoredPlaylistIds = restored.restoredPlaylistIds.sorted()
+            )
+        )
+        restored.result
     }
 
     internal suspend fun <T> withCommittedSyncSnapshot(read: () -> T): T {

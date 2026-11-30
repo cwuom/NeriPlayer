@@ -142,7 +142,7 @@ internal suspend fun PlayerManager.prefetchServerIntoPlayerCache(url: String, ca
     }
 }
 
-/** The blocking worker owns DataSource.close; cancellation reaches the HTTP call immediately. */
+/** 预取 worker 独占数据源关闭和线程中断，取消同时传递到本次 HTTP 调用 */
 internal suspend fun readServerPrefetch(
     source: androidx.media3.datasource.DataSource,
     spec: DataSpec,
@@ -153,17 +153,20 @@ internal suspend fun readServerPrefetch(
     suspendCancellableCoroutine { continuation ->
         val worker = launch(Dispatchers.IO) {
             try {
-                var bytes = 0L
-                ensureActive()
-                if (shouldContinue()) {
-                    source.open(spec)
-                    val buffer = ByteArray(64 * 1024)
-                    while (bytes < targetBytes && shouldContinue()) {
-                        ensureActive()
-                        val read = source.read(buffer, 0, minOf(buffer.size.toLong(), targetBytes - bytes).toInt())
-                        if (read == C.RESULT_END_OF_INPUT || read < 0) break
-                        bytes += read
+                val bytes = runInterruptible {
+                    var total = 0L
+                    ensureActive()
+                    if (shouldContinue()) {
+                        source.open(spec)
+                        val buffer = ByteArray(64 * 1024)
+                        while (total < targetBytes && shouldContinue()) {
+                            ensureActive()
+                            val read = source.read(buffer, 0, minOf(buffer.size.toLong(), targetBytes - total).toInt())
+                            if (read == C.RESULT_END_OF_INPUT || read < 0) break
+                            total += read
+                        }
                     }
+                    total
                 }
                 continuation.resume(bytes)
             } catch (error: Exception) {
