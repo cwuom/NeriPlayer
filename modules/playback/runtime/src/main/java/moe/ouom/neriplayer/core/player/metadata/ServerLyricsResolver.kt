@@ -137,7 +137,7 @@ fun peekResolvedServerLyricSource(
     preferWordTimed: Boolean
 ): LyricSourcePreference? {
     if (!song.isServerSong()) return null
-    if (song.lyricSyncEdited == true || resolveStoredLyricText(song.matchedLyric, song.originalLyric) != null) {
+    if (resolveStoredLyricText(song.matchedLyric, song.originalLyric) != null) {
         return null
     }
     val repository = runCatching { PlayerDependencies.repositories.subsonicRepository }.getOrNull() ?: return null
