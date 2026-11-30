@@ -55,8 +55,12 @@ elif arguments[1:] == ["--install", "emulator"]:
     (package / "source.properties").write_text("Pkg.Revision=1\\n")
     if mode != "metadata-only":
         binary = package / "emulator"
-        binary.write_text(f"#!{sys.executable}\\nimport sys\\n"
-                          "assert sys.argv[1:] == ['-version']\\nprint('test emulator version')\\n")
+        binary.write_text(f"#!{sys.executable}\\nimport os, sys\\n"
+                          "if os.environ.get('FAKE_HEADLESS_ONLY') == '1' and sys.argv[1:] == ['-version']:\\n"
+                          "    print('qemu-system-x86_64: error while loading shared libraries: libpulse.so.0', file=sys.stderr)\\n"
+                          "    sys.exit(127)\\n"
+                          "assert sys.argv[1:] in [['-version'], ['-no-window', '-version']]\\n"
+                          "print('test emulator version')\\n")
         binary.chmod(0o755)
         (package / "lib").mkdir()
         (package / "lib/hardware-properties.ini").write_text("hw.ramSize=2048\\n")
@@ -70,8 +74,12 @@ else:
         self.hardware.parent.mkdir(parents=True, exist_ok=True)
         (self.package / "source.properties").write_text("Pkg.Revision=1\n")
         self.hardware.write_text("hw.ramSize=2048\n")
-        self.binary.write_text(f"#!{sys.executable}\nimport sys\n"
-                               "assert sys.argv[1:] == ['-version']\nprint('test emulator version')\n")
+        self.binary.write_text(f"#!{sys.executable}\nimport os, sys\n"
+                               "if os.environ.get('FAKE_HEADLESS_ONLY') == '1' and sys.argv[1:] == ['-version']:\n"
+                               "    print('qemu-system-x86_64: error while loading shared libraries: libpulse.so.0', file=sys.stderr)\n"
+                               "    sys.exit(127)\n"
+                               "assert sys.argv[1:] in [['-version'], ['-no-window', '-version']]\n"
+                               "print('test emulator version')\n")
         self.binary.chmod(0o755)
 
     def prepare(self):
@@ -85,7 +93,7 @@ else:
         self.assertTrue(self.binary.is_file())
         self.assertTrue(self.hardware.is_file())
         self.assertTrue(self.hardware.read_text())
-        probe = subprocess.run([str(self.binary), "-version"], capture_output=True, timeout=10)
+        probe = subprocess.run([str(self.binary), "-no-window", "-version"], capture_output=True, timeout=10)
         self.assertEqual(probe.returncode, 0, probe.stderr)
 
     def test_healthy_sdk_is_probed_without_reinstalling_it(self):
@@ -106,6 +114,16 @@ else:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assert_usable_package()
         self.assertEqual(self.operations(), [["--uninstall", "emulator"], ["--install", "emulator"]])
+
+    def test_headless_sdk_does_not_require_unused_gui_libraries(self):
+        self.env["FAKE_HEADLESS_ONLY"] = "1"
+        before = self.binary.read_bytes()
+
+        result = self.prepare()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.operations(), [])
+        self.assertEqual(self.binary.read_bytes(), before)
 
     def test_sdk_without_an_emulator_package_is_installed_directly(self):
         shutil.rmtree(self.package)

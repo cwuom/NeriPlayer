@@ -20,7 +20,8 @@ def emulator_ready(sdk: Path) -> bool:
         if not hardware.read_bytes():
             print(f"Emulator hardware properties are empty: {hardware}", flush=True)
             return False
-        probe = subprocess.run([str(binary), "-version"], capture_output=True, text=True,
+        # 与 CI 的无窗口启动一致，避免探测 GUI 程序才需要的宿主库
+        probe = subprocess.run([str(binary), "-no-window", "-version"], capture_output=True, text=True,
                                timeout=PROBE_TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"Emulator payload probe failed: {error}", flush=True)
