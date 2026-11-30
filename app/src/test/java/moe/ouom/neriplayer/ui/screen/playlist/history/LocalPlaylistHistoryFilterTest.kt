@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist.history
 
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistorySummary
 import org.junit.Assert.assertEquals
@@ -62,5 +63,14 @@ class LocalPlaylistHistoryFilterTest {
             summary(1, LocalPlaylistHistoryAction.REMOVE_SONGS, revertedBy = 2L)
         )
         assertEquals(setOf(2L), effectivelyRevertedIds(chain))
+    }
+
+    @Test
+    fun `revert confirmation counts only existing playlists in scope`() {
+        val restore = summary(9, LocalPlaylistHistoryAction.UNDO).copy(playlistIds = listOf(1L, 2L), createdPlaylistIds = listOf(1L, 2L, 3L))
+        val playlists = listOf(LocalPlaylist(id = 1L, name = "A"), LocalPlaylist(id = 2L, name = "B"))
+        assertEquals(listOf(1L, 2L), playlistsDeletedByRevert(restore, null, playlists).map { it.id })
+        assertEquals(listOf(2L), playlistsDeletedByRevert(restore, 2L, playlists).map { it.id })
+        assertEquals(emptyList<Long>(), playlistsDeletedByRevert(restore, 3L, playlists).map { it.id })
     }
 }

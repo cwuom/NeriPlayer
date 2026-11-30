@@ -123,18 +123,59 @@ internal fun applyHistoryMoves(current: List<String>, moves: List<LocalPlaylistH
     if (moves.isEmpty()) return current
     val currentSet = current.toHashSet()
     val movedKeys = moves.mapTo(HashSet()) { it.key }
-    val result = current.filterTo(ArrayList(current.size)) { it !in movedKeys }
+    // 按前驱插入用键索引的链表，整张歌单倒序回放也是线性的；逐首 indexOf 在几万首时会卡上数秒
+    val result = KeyedLinkedList(current.size)
+    current.forEach { if (it !in movedKeys) result.append(it) }
     moves.forEach { move ->
-        if (move.key !in currentSet) return@forEach
-        val anchor = move.previousKey?.let(result::indexOf) ?: -1
-        val insertAt = when {
-            move.previousKey == null -> 0
-            anchor >= 0 -> anchor + 1
-            else -> move.beforeIndex.coerceIn(0, result.size)
+        if (move.key !in currentSet || move.key in result) return@forEach
+        val anchor = move.previousKey
+        when {
+            anchor == null -> result.insertAfter(null, move.key)
+            anchor in result -> result.insertAfter(anchor, move.key)
+            else -> result.insertAt(move.beforeIndex.coerceIn(0, result.size), move.key)
         }
-        result.add(insertAt, move.key)
     }
-    return result
+    return result.toList()
+}
+
+/** 只支持不重复的键；歌单里的身份键本来就唯一，重复的会被忽略 */
+private class KeyedLinkedList(capacity: Int) {
+    // null 作为表头哨兵
+    private val next = HashMap<String?, String?>(capacity * 2)
+    private var tail: String? = null
+    var size = 0
+        private set
+
+    operator fun contains(key: String): Boolean = next.containsKey(key)
+
+    fun append(key: String) {
+        if (key !in this) insertAfter(tail, key)
+    }
+
+    fun insertAfter(anchor: String?, key: String) {
+        val following = next[anchor]
+        next[anchor] = key
+        next[key] = following
+        if (following == null) tail = key
+        size++
+    }
+
+    /** 前驱已不在时的兜底，只在期间有增删时走到 */
+    fun insertAt(index: Int, key: String) {
+        var anchor: String? = null
+        repeat(index) { anchor = next[anchor] }
+        insertAfter(anchor, key)
+    }
+
+    fun toList(): List<String> {
+        val list = ArrayList<String>(size)
+        var key = next[null]
+        while (key != null) {
+            list += key
+            key = next[key]
+        }
+        return list
+    }
 }
 
 private fun longestIncreasingSubsequenceMask(sequence: IntArray): BooleanArray {

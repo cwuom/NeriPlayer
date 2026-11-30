@@ -83,4 +83,11 @@
         <item quantity="other">撤销会删除「%2$s」等 %3$d 个歌单，共 %1$d 首歌，之后也可以再撤销恢复。</item>
     </plurals>
     <string name="playlist_history_clear_failed">清空失败，请重试</string>
+    <string name="playlist_history_redo_delete_title">重做删除？</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="other">歌单「%2$s」现在有 %1$d 首歌，重做会删除这个歌单，之后也可以再撤销恢复。</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="other">重做会删除「%2$s」等 %3$d 个歌单，共 %1$d 首歌，之后也可以再撤销恢复。</item>
+    </plurals>
 </resources>

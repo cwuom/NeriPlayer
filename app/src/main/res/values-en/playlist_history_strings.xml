@@ -93,4 +93,13 @@
         <item quantity="other">Undoing deletes %3$d playlists starting with \"%2$s\" (%1$d songs in total). You can undo that too.</item>
     </plurals>
     <string name="playlist_history_clear_failed">Couldn\'t clear the activity. Try again</string>
+    <string name="playlist_history_redo_delete_title">Redo the deletion?</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="one">\"%2$s\" has %1$d song now. Redoing deletes the playlist; you can undo that too.</item>
+        <item quantity="other">\"%2$s\" has %1$d songs now. Redoing deletes the playlist; you can undo that too.</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="one">Redoing deletes %3$d playlists starting with \"%2$s\" (%1$d song in total). You can undo that too.</item>
+        <item quantity="other">Redoing deletes %3$d playlists starting with \"%2$s\" (%1$d songs in total). You can undo that too.</item>
+    </plurals>
 </resources>

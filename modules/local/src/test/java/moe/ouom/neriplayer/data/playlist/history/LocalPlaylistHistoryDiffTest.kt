@@ -36,6 +36,14 @@ class LocalPlaylistHistoryDiffTest {
     }
 
     @Test
+    fun `fully reversed huge playlists replay back exactly`() {
+        // 倒序时几乎每首都是移动记录，逐首 indexOf 回放是平方复杂度，五万首要好几秒
+        val before = (1..50_000).map { "k$it" }
+        val after = before.reversed()
+        assertEquals(before, applyHistoryMoves(after, computeHistoryMoves(before, after)))
+    }
+
+    @Test
     fun `replay tolerates songs added and removed after the reorder`() {
         val before = listOf("a", "b", "c", "d", "e")
         val after = listOf("e", "a", "b", "c", "d")

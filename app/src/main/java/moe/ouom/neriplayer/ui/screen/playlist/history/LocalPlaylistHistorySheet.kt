@@ -105,6 +105,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryEntry
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertResult
@@ -149,8 +150,11 @@ internal fun filterLocalPlaylistHistory(
 
 private sealed interface PendingHistoryConfirm {
     class Rollback(val summary: LocalPlaylistHistorySummary, val steps: Int) : PendingHistoryConfirm
+    /** [target] 是实际要撤销的记录；重做时它是撤销 [rowId] 那一行的记录 */
     class UndoCreate(
-        val summary: LocalPlaylistHistorySummary,
+        val target: LocalPlaylistHistorySummary,
+        val rowId: Long,
+        val redo: Boolean,
         val name: String,
         val playlistCount: Int,
         val songCount: Int
@@ -232,17 +236,19 @@ internal fun LocalPlaylistHistorySheet(
         }
     }
 
-    fun undo(summary: LocalPlaylistHistorySummary) {
-        // 撤销会删除这条记录里新出现的歌单（新建、备份导入、恢复删除后的重做），有内容或涉及多个歌单时先确认
-        val doomed = summary.createdPlaylistIds.orEmpty()
-            .mapNotNull { id -> repository.playlists.value.firstOrNull { it.id == id } }
+    /**
+     * 撤销 [target] 会删除它新出现的歌单（新建、备份导入、恢复删除），有内容或涉及多个歌单时先确认；
+     * 重做一次删除就是撤销那次恢复，同样要确认。歌单视图里只算本歌单
+     */
+    fun revertWithConfirm(target: LocalPlaylistHistorySummary, rowId: Long, redo: Boolean) {
+        val doomed = playlistsDeletedByRevert(target, playlistId, repository.playlists.value)
         val songCount = doomed.sumOf { it.songs.size }
         if (doomed.size > 1 || songCount > 0) {
-            pendingConfirm = PendingHistoryConfirm.UndoCreate(summary, doomed.first().name, doomed.size, songCount)
+            pendingConfirm = PendingHistoryConfirm.UndoCreate(target, rowId, redo, doomed.first().name, doomed.size, songCount)
             return
         }
         // 在单个歌单的视图里只撤销这个歌单的部分，共享记录里的其他歌单不受影响
-        run(summary.id) { repository.undoHistoryEntry(summary.id, playlistId) }
+        run(rowId) { repository.undoHistoryEntry(target.id, playlistId) }
     }
 
     ModalBottomSheet(
@@ -380,11 +386,13 @@ internal fun LocalPlaylistHistorySheet(
                                             ?.let { it.customName ?: it.name }
                                     },
                                     onToggle = { expandedId = if (expandedId == summary.id) null else summary.id },
-                                    onUndo = { undo(summary) },
+                                    onUndo = { revertWithConfirm(summary, summary.id, redo = false) },
                                     onRedo = {
-                                        val by = summary.revertingEntryFor(playlistId) ?: return@HistoryRow
-                                        // 单歌单视图里的重做只作用于本歌单，与撤销的范围一致
-                                        run(summary.id) { repository.undoHistoryEntry(by, playlistId) }
+                                        val byId = summary.revertingEntryFor(playlistId) ?: return@HistoryRow
+                                        val by = summariesById[byId]
+                                        // 单歌单视图里的重做只作用于本歌单，与撤销的范围一致；撤销记录已被淘汰时照常执行，如实报告失效
+                                        if (by == null) run(summary.id) { repository.undoHistoryEntry(byId, playlistId) }
+                                        else revertWithConfirm(by, summary.id, redo = true)
                                     },
                                     onRollback = { pendingConfirm = PendingHistoryConfirm.Rollback(summary, rollbackSteps) }
                                 )
@@ -401,17 +409,26 @@ internal fun LocalPlaylistHistorySheet(
         val (title, text) = when (confirm) {
             is PendingHistoryConfirm.Rollback -> stringResource(AppR.string.playlist_history_rollback_confirm_title) to
                 pluralStringResource(AppR.plurals.playlist_history_rollback_confirm_message, confirm.steps, confirm.steps)
-            is PendingHistoryConfirm.UndoCreate -> stringResource(AppR.string.playlist_history_undo_create_title) to
+            is PendingHistoryConfirm.UndoCreate -> stringResource(
+                if (confirm.redo) AppR.string.playlist_history_redo_delete_title else AppR.string.playlist_history_undo_create_title
+            ) to
                 if (confirm.playlistCount > 1) {
                     pluralStringResource(
-                        AppR.plurals.playlist_history_undo_create_many_message,
+                        if (confirm.redo) AppR.plurals.playlist_history_redo_delete_many_message
+                        else AppR.plurals.playlist_history_undo_create_many_message,
                         confirm.songCount,
                         confirm.songCount,
                         confirm.name,
                         confirm.playlistCount
                     )
                 } else {
-                    pluralStringResource(AppR.plurals.playlist_history_undo_create_message, confirm.songCount, confirm.songCount, confirm.name)
+                    pluralStringResource(
+                        if (confirm.redo) AppR.plurals.playlist_history_redo_delete_message
+                        else AppR.plurals.playlist_history_undo_create_message,
+                        confirm.songCount,
+                        confirm.songCount,
+                        confirm.name
+                    )
                 }
             PendingHistoryConfirm.Clear -> stringResource(AppR.string.playlist_history_clear_confirm_title) to
                 stringResource(
@@ -430,7 +447,7 @@ internal fun LocalPlaylistHistorySheet(
                         is PendingHistoryConfirm.Rollback ->
                             run(confirm.summary.id) { repository.rollbackHistoryBefore(confirm.summary.id, playlistId) }
                         is PendingHistoryConfirm.UndoCreate ->
-                            run(confirm.summary.id) { repository.undoHistoryEntry(confirm.summary.id, playlistId) }
+                            run(confirm.rowId) { repository.undoHistoryEntry(confirm.target.id, playlistId) }
                         PendingHistoryConfirm.Clear -> scope.launch {
                             try {
                                 history.clear(playlistId)
@@ -839,6 +856,15 @@ private fun historySubtitle(
 }
 
 /** 被撤销、且撤销它的那条没有再被撤销的记录才算"已撤销" */
+/** 撤销 [target] 会删除的现存歌单；指定歌单视图时撤销只作用于该歌单 */
+internal fun playlistsDeletedByRevert(
+    target: LocalPlaylistHistorySummary,
+    playlistId: Long?,
+    playlists: List<LocalPlaylist>
+): List<LocalPlaylist> = target.createdPlaylistIds.orEmpty()
+    .filter { playlistId == null || it == playlistId }
+    .mapNotNull { id -> playlists.firstOrNull { it.id == id } }
+
 internal fun effectivelyRevertedIds(
     summaries: List<LocalPlaylistHistorySummary>,
     playlistId: Long? = null

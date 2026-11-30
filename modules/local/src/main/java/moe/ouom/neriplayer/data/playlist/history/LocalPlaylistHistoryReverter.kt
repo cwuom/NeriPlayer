@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.playlist.history
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -89,7 +90,8 @@ private suspend fun LocalPlaylistRepository.revertHistoryEntries(
             StepOutcome.NOOP -> Unit
         }
     }
-    withContext(hint) {
+    // 反向计算（移动回放、按原下标放回）可能涉及整张大歌单，不能跑在调用方的主线程上
+    withContext(hint + Dispatchers.Default) {
         entries.forEach { entry ->
             val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
             // 合并记录里每次提交都要按从新到旧单独反向，否则先后删除的歌单会被当成一次删除恢复
