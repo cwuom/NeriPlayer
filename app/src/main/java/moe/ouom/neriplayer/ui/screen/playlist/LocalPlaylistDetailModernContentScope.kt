@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import android.content.Context
 import android.content.res.Resources
 import androidx.compose.material3.SnackbarHostState
@@ -78,6 +79,7 @@ internal class LocalPlaylistDetailModernContentScope(
     val favoriteSongLookup: FavoriteSongLookup,
     val currentSongLookup: SongIdentityLookup,
     val canReorderCurrentSongs: Boolean,
+    val sort: LocalPlaylistSortBinding,
     val reorderState: LocalPlaylistReorderState,
     val currentIndexInDisplay: Int,
     val vm: LocalPlaylistDetailViewModel,

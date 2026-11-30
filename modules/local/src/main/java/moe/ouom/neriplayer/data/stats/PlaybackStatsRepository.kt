@@ -404,6 +404,11 @@ class PlaybackStatsRepository internal constructor(
         roomStore.readTrack(identityKey)
     }
 
+    suspend fun getStatsForTracks(identityKeys: Collection<String>): Map<String, TrackStat> = withContext(Dispatchers.IO) {
+        if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
+        roomStore.readTracks(identityKeys)
+    }
+
     suspend fun readInsights(query: PlaybackStatsQuery, rankLimit: Int = 10): PlaybackStatsInsights = withContext(Dispatchers.IO) {
         if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
         roomStore.readInsights(query, rankLimit)

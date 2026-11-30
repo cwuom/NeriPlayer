@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RepeatOne
@@ -110,6 +112,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
@@ -644,6 +647,12 @@ private fun PlaylistHeroVisualColors?.readableAccentOr(fallback: Color): Color =
     this?.readableAccent ?: fallback
 
 private fun PlaylistHeroVisualColors?.backgroundOr(fallback: Color): Color = this?.background ?: fallback
+
+/** 列表行和操作区里的强调色, 侧栏头部上改用白色保证对比度 */
+@Composable
+internal fun playlistReadableAccentColor(): Color =
+    if (LocalPlaylistHeroInPane.current) Color.White
+    else LocalPlaylistHeroVisualColors.current.readableAccentOr(MaterialTheme.colorScheme.primary)
 
 /** 侧栏卡片里叠在头部色上的白底控件, 用头部色做选中文字 */
 @Composable
@@ -1642,7 +1651,9 @@ internal fun PlaylistModernPlaybackActions(
     onToggleShuffle: () -> Unit,
     onCycleRepeatMode: () -> Unit,
     onExportToLocalPlaylist: () -> Unit,
-    onEnterSelection: (() -> Unit)? = null
+    onEnterSelection: (() -> Unit)? = null,
+    sortAction: PlaylistSortAction? = null,
+    onOpenHistory: (() -> Unit)? = null
 ) {
     val clean = NeriDesign.isClean
     val canUseSongs = songCount > 0
@@ -1685,11 +1696,22 @@ internal fun PlaylistModernPlaybackActions(
                 containerColor = accentColor,
                 contentColor = onAccentColor,
                 shape = shape,
-                onClick = if (shuffleEnabled) onShufflePlay else onPlayInOrder
+                onClick = if (shuffleEnabled) onShufflePlay else onPlayInOrder,
+                compactLabel = stringResource(playlistCompactPlayLabelRes(shuffleEnabled))
             )
         },
         trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (sortAction != null) {
+                    PlaylistGroupIconButton(
+                        imageVector = Icons.AutoMirrored.Outlined.Sort,
+                        contentDescription = sortAction.contentDescription,
+                        enabled = canUseSongs,
+                        active = sortAction.active,
+                        shape = shape,
+                        onClick = sortAction.onClick
+                    )
+                }
                 if (onEnterSelection != null) {
                     PlaylistGroupIconButton(
                         imageVector = Icons.Outlined.Checklist,
@@ -1724,6 +1746,16 @@ internal fun PlaylistModernPlaybackActions(
                                 onExportToLocalPlaylist()
                             }
                         )
+                        if (onOpenHistory != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(AppR.string.playlist_history_open)) },
+                                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    onOpenHistory()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -1731,7 +1763,10 @@ internal fun PlaylistModernPlaybackActions(
     )
 }
 
-/** 主按钮放得下文字时排成一行; 大字号或窄宽度下主按钮独占一行, 次要按钮换到下一行 */
+/**
+ * 主按钮放得下完整文字时排成一行; 放不下时先换短标签留在同一行,
+ * 短标签也放不下（大字号或很窄的屏幕）才让主按钮独占一行, 次要按钮换到下一行
+ */
 @Composable
 private fun PlaylistPlaybackBarLayout(
     spacing: Dp,
@@ -1751,12 +1786,14 @@ private fun PlaylistPlaybackBarLayout(
         val leadingWidth = leadingPlaceables.sumOf { it.width }
         val trailingWidth = trailingPlaceables.sumOf { it.width }
         val sideHeight = (leadingPlaceables + trailingPlaceables).maxOfOrNull { it.height } ?: 0
-        val pillNeeded = pillMeasurables.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        // 主按钮的最大固有宽度对应完整标签，最小固有宽度对应短标签
+        val fullNeeded = pillMeasurables.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val compactNeeded = pillMeasurables.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: fullNeeded
         val sideWidth = leadingWidth + trailingWidth + gap * 2
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else sideWidth + pillNeeded
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else sideWidth + fullNeeded
         // 平板单列时可用宽度很大, 主按钮封顶, 整组靠起始边排列
         val inlinePillWidth = (width - sideWidth).coerceAtMost(PlaylistPlayPillMaxWidth.roundToPx())
-        val inline = inlinePillWidth > 0 && pillNeeded <= inlinePillWidth
+        val inline = inlinePillWidth > 0 && compactNeeded <= inlinePillWidth
         val pillWidth = if (inline) inlinePillWidth else width
         val pillPlaceables = pillMeasurables.map { it.measure(Constraints.fixedWidth(pillWidth)) }
         val pillHeight = pillPlaceables.maxOfOrNull { it.height } ?: 0
@@ -1797,7 +1834,8 @@ private fun PlaylistPlayButton(
     contentColor: Color,
     shape: Shape,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactLabel: String? = null
 ) {
     val context = LocalContext.current
     val tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
@@ -1816,13 +1854,12 @@ private fun PlaylistPlayButton(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+        if (compactLabel == null) {
+            Text(text = label, style = style, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            PlaylistAdaptiveLabel(label = label, compactLabel = compactLabel, style = style, color = tint)
+        }
     }
 }
 
@@ -1930,7 +1967,9 @@ internal fun LocalPlaylistPlaybackActions(
     onToggleShuffle: () -> Unit,
     onCycleRepeatMode: () -> Unit,
     onExportToLocalPlaylist: () -> Unit,
-    onEnterSelection: (() -> Unit)? = null
+    onEnterSelection: (() -> Unit)? = null,
+    sortAction: PlaylistSortAction? = null,
+    onOpenHistory: (() -> Unit)? = null
 ) {
     PlaylistModernPlaybackActions(
         songCount = songCount,
@@ -1942,6 +1981,9 @@ internal fun LocalPlaylistPlaybackActions(
         onToggleShuffle = onToggleShuffle,
         onCycleRepeatMode = onCycleRepeatMode,
         onExportToLocalPlaylist = onExportToLocalPlaylist,
-        onEnterSelection = onEnterSelection
+        onEnterSelection = onEnterSelection,
+        sortAction = sortAction,
+        onOpenHistory = onOpenHistory
     )
 }
+

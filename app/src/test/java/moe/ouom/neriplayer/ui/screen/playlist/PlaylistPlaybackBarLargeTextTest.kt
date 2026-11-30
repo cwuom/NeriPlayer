@@ -74,6 +74,48 @@ class PlaylistPlaybackBarLargeTextTest {
         assertFalse("play label must stay readable", layouts.single().isLineEllipsized(0))
     }
 
+    @Test
+    fun `narrow phone keeps one row by switching the play pill to its short label`() {
+        setBar(width = 363)
+        val pill = bounds(CoreCommonR.string.player_play_all)
+        val shuffle = bounds(CoreCommonR.string.playlist_mode_order)
+        assertTrue("pill should share the row with the buttons: $pill / $shuffle", pill.top < shuffle.bottom && pill.bottom > shuffle.top)
+        assertTrue("short label is drawn", placed(CoreCommonR.string.player_play))
+        assertFalse("full label is not drawn", placed(CoreCommonR.string.player_play_all))
+    }
+
+    @Test
+    fun `wide phone keeps the full play label`() {
+        setBar(width = 440)
+        assertTrue("full label is drawn", placed(CoreCommonR.string.player_play_all))
+        assertFalse("short label is not drawn", placed(CoreCommonR.string.player_play))
+    }
+
+    private fun setBar(width: Int) {
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Column(Modifier.requiredWidth(width.dp)) {
+                    PlaylistModernPlaybackActions(
+                        songCount = 3,
+                        shuffleEnabled = false,
+                        repeatMode = Player.REPEAT_MODE_OFF,
+                        onPlayInOrder = {},
+                        onShufflePlay = {},
+                        onToggleShuffle = {},
+                        onCycleRepeatMode = {},
+                        onExportToLocalPlaylist = {},
+                        onEnterSelection = {},
+                        sortAction = PlaylistSortAction(contentDescription = "sort", active = false, onClick = {})
+                    )
+                }
+            }
+        }
+    }
+
+    private fun placed(label: Int) = composeRule
+        .onNodeWithText(context.getString(label), useUnmergedTree = true)
+        .fetchSemanticsNode().layoutInfo.isPlaced
+
     private fun bounds(label: Int) =
         composeRule.onNodeWithContentDescription(context.getString(label)).fetchSemanticsNode().boundsInRoot
 }
