@@ -70,7 +70,9 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         }
         currentCoroutineContext().ensureActive()
         synchronized(cache) {
-            cache[key] = Entry(result, clockNanos())
+            val now = clockNanos()
+            cache[key]?.takeIf { now - it.savedAt in 0 until 60_000_000_000L }?.let { return it.result }
+            cache[key] = Entry(result, now)
             while (cache.size > 40) cache.remove(cache.keys.first())
         }
         return result
@@ -131,6 +133,20 @@ internal suspend fun resolveServerLyrics(
     )
 }
 
+internal suspend fun resolveServerTranslatedLyrics(
+    song: SongItem,
+    preferWordTimed: Boolean,
+    matcher: EditableLyricsMatcher
+): List<LyricEntry> {
+    return try {
+        resolveServerLyrics(song, preferWordTimed, matcher).translatedLyrics
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 internal suspend fun resolveServerRomanizedLyrics(
     song: SongItem,
     preferWordTimed: Boolean,
@@ -142,7 +158,13 @@ internal suspend fun resolveServerRomanizedLyrics(
         resolveStoredLyricText(song.matchedLyric, song.originalLyric).orEmpty()
     )
     if (embedded.isNotEmpty()) return embedded
-    val resolved = resolveServerLyrics(song, preferWordTimed, matcher)
+    val resolved = try {
+        resolveServerLyrics(song, preferWordTimed, matcher)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        return emptyList()
+    }
     if (resolved.romanizedLyrics.isNotEmpty() || !resolved.matchedOnline) {
         return resolved.romanizedLyrics
     }

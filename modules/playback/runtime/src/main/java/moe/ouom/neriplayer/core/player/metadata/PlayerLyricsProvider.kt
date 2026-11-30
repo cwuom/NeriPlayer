@@ -966,7 +966,7 @@ object PlayerLyricsProvider {
                 NPLogger.w("NERI-PlayerManager", "已忽略下载的 YouTube 全零翻译时间轴: ${song.name}")
             }
 
-            if (song.isServerSong()) return@withContext resolveServerLyrics(song, preferWordTimedLyrics, editableLyricsMatcher).translatedLyrics
+            if (song.isServerSong()) return@withContext resolveServerTranslatedLyrics(song, preferWordTimedLyrics, editableLyricsMatcher)
             if (!shouldLoadRemoteLyrics(song)) {
                 return@withContext emptyList()
             }

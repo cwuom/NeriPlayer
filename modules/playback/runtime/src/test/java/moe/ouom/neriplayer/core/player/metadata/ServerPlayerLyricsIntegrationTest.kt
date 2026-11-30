@@ -43,6 +43,8 @@ class ServerPlayerLyricsIntegrationTest {
         channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
     private val application = Application()
     private var serverResult: List<LyricEntry> = emptyList()
+    private var serverError: Exception? = null
+    private var matchEmpty = false
     private var serverReads = 0
     private var matchReads = 0
     private var accountsLoaded = false
@@ -59,7 +61,10 @@ class ServerPlayerLyricsIntegrationTest {
     private val youtubeCache = mock<LruCache<String, YouTubeMusicLyricsCacheEntry>>()
     private val matcher = Mockito.mock(EditableLyricsMatcher::class.java, Answer { call ->
         when (call.method.name) {
-            "matchLyrics" -> { matchReads++; listOf(candidate(matchedSource)) }
+            "matchLyrics" -> {
+                matchReads++
+                if (matchEmpty) emptyList() else listOf(candidate(matchedSource))
+            }
             "matchHighConfidenceLyricsForSource" -> {
                 preferredReads++
                 listOf(candidate(call.getArgument(1)))
@@ -86,7 +91,12 @@ class ServerPlayerLyricsIntegrationTest {
         val server = Mockito.mock(SubsonicRepository::class.java, Answer { call ->
             when (call.method.name) {
                 "getAccounts" -> accounts
-                "lyrics" -> { serverReads++; accountsLoaded = true; serverResult }
+                "lyrics" -> {
+                    serverReads++
+                    accountsLoaded = true
+                    serverError?.let { throw it }
+                    serverResult
+                }
                 else -> Answers.RETURNS_DEFAULTS.answer(call)
             }
         })
@@ -157,6 +167,20 @@ class ServerPlayerLyricsIntegrationTest {
         assertEquals(listOf("Halo"), romanized(saved).map { it.text })
         assertEquals(0, serverReads)
         assertEquals(0, matchReads)
+    }
+
+    @Test fun `server failure degrades optional companion tracks while original remains retryable`() = runTest {
+        val failure = java.io.IOException("server outage")
+        serverError = failure
+        matchEmpty = true
+        assertEquals(emptyList<LyricEntry>(), translated())
+        assertEquals(emptyList<LyricEntry>(), romanized())
+        try {
+            original()
+            org.junit.Assert.fail("original lookup must preserve retryable server failure")
+        } catch (actual: java.io.IOException) {
+            assertEquals(failure.message, actual.message)
+        }
     }
 
     private suspend fun original(value: SongItem = song, preference: LyricSourcePreference = LyricSourcePreference.Automatic) =

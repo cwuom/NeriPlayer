@@ -147,6 +147,39 @@ class ServerLyricsResolverTest {
         }
     }
 
+    @Test fun `concurrent resolution keeps the first canonical bundle without overwriting cache`() = runTest {
+        val resolver = ServerLyricsResolver()
+        val firstEntered = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val secondCandidate = RankedEditableLyricMatch(
+            candidate = EditableLyricMatchCandidate(
+                "456", EditableLyricMatchSource.QQ_MUSIC, "Song", "Artist", "Album", 180_000,
+                "[00:01.00]Second", translatedLyrics = "[00:01.00]第二候选翻译"
+            ),
+            score = 95, durationDeltaMs = 0, confidence = EditableLyricMatchConfidence.HIGH
+        )
+        val second = async {
+            resolver.resolve(song, true, 0, 0, { emptyList() }, {
+                firstEntered.await()
+                listOf(secondCandidate)
+            })
+        }
+        val first = async {
+            resolver.resolve(song, true, 0, 0, { emptyList() }, {
+                firstEntered.complete(Unit)
+                releaseFirst.await()
+                listOf(match())
+            })
+        }
+        runCurrent()
+        val secondResult = second.await()
+        releaseFirst.complete(Unit)
+        val firstResult = first.await()
+        assertEquals(listOf("Second"), secondResult.lyrics.map { it.text })
+        assertEquals(secondResult, firstResult)
+        assertEquals(secondResult, resolver.resolve(song, true, 0, 0, { error("cached") }, { error("cached") }))
+    }
+
     @Test fun `server album names never turn surrogate ids into netease lyric ids`() {
         assertNull(resolveKnownNeteaseLyricSongId(song.copy(id = 1234, album = SongSourceTags.NETEASE + " special edition")))
         assertEquals(4321L, resolveKnownNeteaseLyricSongId(song.copy(matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "4321")))
