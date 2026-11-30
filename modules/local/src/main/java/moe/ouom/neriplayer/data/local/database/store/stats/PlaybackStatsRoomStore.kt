@@ -382,6 +382,15 @@ internal class PlaybackStatsRoomStore(
 
     suspend fun readTrack(identityKey: String): TrackStat? = database.playbackStatsDao().getTrack(identityKey)?.toDomain()
 
+    /** 分批查询，避免长歌单超过 SQLite 绑定参数上限 */
+    suspend fun readTracks(identityKeys: Collection<String>): Map<String, TrackStat> {
+        if (identityKeys.isEmpty()) return emptyMap()
+        val dao = database.playbackStatsDao()
+        return identityKeys.distinct().chunked(TRACK_LOOKUP_CHUNK_SIZE)
+            .flatMap { dao.tracksByKeys(it) }
+            .associate { it.identityKey to it.toDomain() }
+    }
+
     suspend fun checkCapturedRevision(expectedRevision: Long): Boolean = database.withTransaction {
         val state = checkNotNull(readPrimaryState()) { "Playback statistics are unavailable" }
         state.revision == expectedRevision && database.playbackStatsSnapshotDao().pendingDeltaCount() == 0L
@@ -674,6 +683,7 @@ internal class PlaybackStatsRoomStore(
 }
 
 private const val PLAYBACK_STATS_WRITE_BATCH_SIZE = 500
+private const val TRACK_LOOKUP_CHUNK_SIZE = 500
 
 internal data class PlaybackDeltaAdmission(val accepted: Boolean, val epochStartedAt: Long)
 

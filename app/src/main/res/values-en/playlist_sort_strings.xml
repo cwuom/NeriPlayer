@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_sort_title">Sort by</string>
+    <string name="playlist_sort_done">Done</string>
+    <string name="playlist_sort_content_description">Sort: %1$s</string>
+    <string name="playlist_sort_reset">Back to custom order</string>
+    <string name="playlist_sort_chip_label">%1$s · %2$s</string>
+
+    <string name="playlist_sort_section_song">Song info</string>
+    <string name="playlist_sort_section_stats">Listening stats</string>
+    <string name="playlist_sort_section_organize">Organize playlist</string>
+
+    <string name="playlist_sort_field_custom">Custom order</string>
+    <string name="playlist_sort_field_custom_summary">The saved order; drag to rearrange in selection mode</string>
+    <string name="playlist_sort_field_title">Title</string>
+    <string name="playlist_sort_field_artist">Artist</string>
+    <string name="playlist_sort_field_album">Album</string>
+    <string name="playlist_sort_field_duration">Duration</string>
+    <string name="playlist_sort_field_date_added">Date added</string>
+    <string name="playlist_sort_field_play_count">Play count</string>
+    <string name="playlist_sort_field_listen_time">Listening time</string>
+    <string name="playlist_sort_field_last_played">Last played</string>
+
+    <string name="playlist_sort_direction_custom_asc">Original</string>
+    <string name="playlist_sort_direction_custom_desc">Reversed</string>
+    <string name="playlist_sort_direction_text_asc">A → Z</string>
+    <string name="playlist_sort_direction_text_desc">Z → A</string>
+    <string name="playlist_sort_direction_duration_asc">Shortest first</string>
+    <string name="playlist_sort_direction_duration_desc">Longest first</string>
+    <string name="playlist_sort_direction_date_asc">Oldest first</string>
+    <string name="playlist_sort_direction_date_desc">Newest first</string>
+    <string name="playlist_sort_direction_count_asc">Fewest first</string>
+    <string name="playlist_sort_direction_count_desc">Most first</string>
+    <string name="playlist_sort_direction_last_played_asc">Longest ago first</string>
+    <string name="playlist_sort_direction_last_played_desc">Most recent first</string>
+
+    <string name="playlist_sort_save_custom">Apply sort permanently</string>
+    <string name="playlist_sort_save_custom_summary">Save as custom order</string>
+    <string name="playlist_sort_organize_unavailable">The downloaded list can\'t be reordered</string>
+
+    <string name="playlist_sort_saved">Sort applied permanently</string>
+    <string name="playlist_sort_undone">Original order restored</string>
+    <string name="playlist_sort_save_failed">The playlist just changed. Try again</string>
+    <string name="playlist_sort_reorder_disabled">Sorted by %1$s. Switch back to custom order to drag songs</string>
+
+    <plurals name="playlist_sort_hint_play_count">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+    <string name="playlist_sort_hint_never_played">Not played</string>
+
+    <string name="playlist_play_compact_shuffle">Shuffle</string>
+</resources>

@@ -1,0 +1,55 @@
+package moe.ouom.neriplayer.ui.screen.playlist.history
+
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistorySummary
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LocalPlaylistHistoryFilterTest {
+    private fun summary(id: Long, action: LocalPlaylistHistoryAction, fromSync: Boolean = false, revertedBy: Long? = null) =
+        LocalPlaylistHistorySummary(
+            id = id, time = id, action = action, playlistIds = listOf(1L), playlistNames = listOf("P"),
+            revertedBy = revertedBy, fromSync = fromSync
+        )
+
+    private val summaries = listOf(
+        summary(6, LocalPlaylistHistoryAction.RENAME, fromSync = true),
+        summary(5, LocalPlaylistHistoryAction.ADD_SONGS, fromSync = true),
+        summary(4, LocalPlaylistHistoryAction.UNDO),
+        summary(3, LocalPlaylistHistoryAction.APPLY_SORT),
+        summary(2, LocalPlaylistHistoryAction.REMOVE_SONGS),
+        summary(1, LocalPlaylistHistoryAction.IMPORT_SCAN)
+    )
+
+    private fun ids(source: LocalPlaylistHistorySourceFilter, category: LocalPlaylistHistoryCategory?) =
+        filterLocalPlaylistHistory(summaries, source, category).map { it.id }
+
+    @Test
+    fun `source and category filters combine`() {
+        assertEquals(listOf(6L, 5L, 4L, 3L, 2L, 1L), ids(LocalPlaylistHistorySourceFilter.ALL, null))
+        assertEquals(listOf(6L, 5L), ids(LocalPlaylistHistorySourceFilter.SYNC, null))
+        assertEquals(listOf(4L, 3L, 2L, 1L), ids(LocalPlaylistHistorySourceFilter.LOCAL, null))
+        assertEquals(listOf(5L, 2L), ids(LocalPlaylistHistorySourceFilter.ALL, LocalPlaylistHistoryCategory.SONGS))
+        assertEquals(listOf(5L), ids(LocalPlaylistHistorySourceFilter.SYNC, LocalPlaylistHistoryCategory.SONGS))
+        assertEquals(emptyList<Long>(), ids(LocalPlaylistHistorySourceFilter.SYNC, LocalPlaylistHistoryCategory.ORDER))
+    }
+
+    @Test
+    fun `every action belongs to a category`() {
+        val categories = LocalPlaylistHistoryAction.entries.associateWith { it.category() }
+        assertEquals(LocalPlaylistHistoryCategory.PLAYLIST, categories[LocalPlaylistHistoryAction.DELETE])
+        assertEquals(LocalPlaylistHistoryCategory.ORDER, categories[LocalPlaylistHistoryAction.INSERT])
+        assertEquals(LocalPlaylistHistoryCategory.IMPORT, categories[LocalPlaylistHistoryAction.IMPORT_BACKUP])
+        assertEquals(LocalPlaylistHistoryCategory.UNDO, categories[LocalPlaylistHistoryAction.ROLLBACK])
+    }
+
+    @Test
+    fun `an undo that was itself undone leaves the original active`() {
+        val chain = listOf(
+            summary(3, LocalPlaylistHistoryAction.UNDO, revertedBy = null).copy(revertOf = listOf(2L)),
+            summary(2, LocalPlaylistHistoryAction.UNDO, revertedBy = 3L).copy(revertOf = listOf(1L)),
+            summary(1, LocalPlaylistHistoryAction.REMOVE_SONGS, revertedBy = 2L)
+        )
+        assertEquals(setOf(2L), effectivelyRevertedIds(chain))
+    }
+}

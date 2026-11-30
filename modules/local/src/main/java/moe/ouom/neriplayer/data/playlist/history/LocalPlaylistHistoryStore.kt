@@ -1,0 +1,134 @@
+package moe.ouom.neriplayer.data.playlist.history
+
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+internal data class LocalPlaylistHistoryLimits(
+    val maxEntries: Int = 300,
+    val maxTotalBytes: Long = 8L * 1024 * 1024,
+    val maxAgeMs: Long = 30L * 24 * 60 * 60 * 1000
+)
+
+/**
+ * 每条记录单独 gzip 存一个文件，另有一个只含摘要的索引
+ *
+ * 列表页只读索引，展开或撤销时才解压对应记录；
+ * 单条损坏只影响那一条，不会拖垮整个历史
+ */
+internal class LocalPlaylistHistoryStore(
+    directory: File,
+    private val gson: Gson = Gson()
+) {
+    private val entriesDir = File(directory, "entries")
+    private val indexFile = File(directory, "index.json")
+    private val summaryListType = object : TypeToken<List<LocalPlaylistHistorySummary>>() {}.type
+
+    fun readIndex(): List<LocalPlaylistHistorySummary> {
+        val bytes = try {
+            indexFile.takeIf { it.isFile }?.readBytes() ?: return emptyList()
+        } catch (_: IOException) {
+            return emptyList()
+        }
+        return runCatching {
+            gson.fromJson<List<LocalPlaylistHistorySummary>>(String(bytes, Charsets.UTF_8), summaryListType)
+                .orEmpty()
+                // 旧版本或损坏写入可能缺字段，这类摘要直接丢弃
+                .filter { listOf<Any?>(it.action, it.playlistIds, it.playlistNames, it.revertOf, it.sampleSongs).all { field -> field != null } }
+        }.getOrDefault(emptyList())
+    }
+
+    fun writeIndex(summaries: List<LocalPlaylistHistorySummary>) {
+        writeAtomically(indexFile) { stream ->
+            stream.write(gson.toJson(summaries, summaryListType).toByteArray(Charsets.UTF_8))
+        }
+    }
+
+    /** 返回压缩后的字节数，用于总量控制 */
+    fun writeEntry(entry: LocalPlaylistHistoryEntry): Long {
+        val target = entryFile(entry.id)
+        writeAtomically(target) { stream ->
+            GZIPOutputStream(NonClosingOutputStream(stream)).bufferedWriter(Charsets.UTF_8).use { writer ->
+                gson.toJson(entry, writer)
+            }
+        }
+        return target.length()
+    }
+
+    fun readEntry(id: Long): LocalPlaylistHistoryEntry? {
+        val file = entryFile(id)
+        if (!file.isFile) return null
+        return runCatching {
+            GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { reader ->
+                gson.fromJson(reader, LocalPlaylistHistoryEntry::class.java)
+            }
+        }.getOrNull()?.takeIf { listOf<Any?>(it.changes, it.action, it.revertOf).all { field -> field != null } }
+    }
+
+    fun deleteEntry(id: Long) {
+        entryFile(id).delete()
+    }
+
+    /** 索引里没有的记录文件是中途崩溃留下的孤儿，启动时清掉 */
+    fun deleteOrphans(knownIds: Set<Long>) {
+        entriesDir.listFiles()?.forEach { file ->
+            val id = file.name.substringBefore('.').toLongOrNull()
+            if (id == null || id !in knownIds || file.name.endsWith(TEMP_SUFFIX)) file.delete()
+        }
+    }
+
+    fun clear() {
+        entriesDir.deleteRecursively()
+        indexFile.delete()
+    }
+
+    private fun entryFile(id: Long) = File(entriesDir, "$id.json.gz")
+
+    /** 先写临时文件并落盘再改名，崩溃时要么是旧文件要么是完整的新文件 */
+    private fun writeAtomically(target: File, write: (FileOutputStream) -> Unit) {
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, target.name + TEMP_SUFFIX)
+        try {
+            FileOutputStream(temp).use { stream ->
+                write(stream)
+                stream.flush()
+                stream.fd.sync()
+            }
+            if (!temp.renameTo(target)) throw IOException("rename failed: ${target.name}")
+        } catch (error: IOException) {
+            temp.delete()
+            throw error
+        }
+    }
+
+    private class NonClosingOutputStream(private val delegate: java.io.OutputStream) : java.io.FilterOutputStream(delegate) {
+        override fun write(b: ByteArray, off: Int, len: Int) = delegate.write(b, off, len)
+        // 外层还要拿原始流做 fsync，gzip 收尾时不能把它关掉
+        override fun close() = flush()
+    }
+}
+
+/** 超出条数、总大小或保存时长的旧记录从最旧的开始淘汰 */
+internal fun pruneLocalPlaylistHistory(
+    summaries: List<LocalPlaylistHistorySummary>,
+    limits: LocalPlaylistHistoryLimits,
+    now: Long
+): List<LocalPlaylistHistorySummary> {
+    val newestFirst = summaries.sortedByDescending { it.id }
+    val kept = ArrayList<LocalPlaylistHistorySummary>(minOf(newestFirst.size, limits.maxEntries))
+    var totalBytes = 0L
+    for (summary in newestFirst) {
+        val tooOld = now - summary.time > limits.maxAgeMs
+        val overBudget = kept.isNotEmpty() && totalBytes + summary.sizeBytes > limits.maxTotalBytes
+        if (kept.size >= limits.maxEntries || tooOld || overBudget) break
+        kept += summary
+        totalBytes += summary.sizeBytes
+    }
+    return kept
+}
+
+private const val TEMP_SUFFIX = ".tmp"

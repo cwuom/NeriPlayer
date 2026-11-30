@@ -1,0 +1,113 @@
+package moe.ouom.neriplayer.data.playlist.history
+
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+
+/** 记录里展示给用户的操作类型；未显式标注时由前后差异推断 */
+enum class LocalPlaylistHistoryAction {
+    CREATE,
+    DELETE,
+    RENAME,
+    ADD_SONGS,
+    REMOVE_SONGS,
+    REORDER,
+    INSERT,
+    APPLY_SORT,
+    // 早期版本的"随机打乱"写入过这一类，保留以便旧记录仍能显示和撤销
+    SHUFFLE,
+    IMPORT_SCAN,
+    IMPORT_BACKUP,
+    EDIT,
+    UNDO,
+    ROLLBACK
+}
+
+/** 只保存撤销所需的最少信息：新增歌曲只存身份和展示名，删除的歌曲才存完整数据 */
+data class LocalPlaylistHistorySongRef(
+    val key: String,
+    val name: String,
+    val artist: String,
+    val index: Int
+)
+
+data class LocalPlaylistHistoryRemovedSong(
+    val song: SongItem,
+    val key: String,
+    val index: Int
+)
+
+/**
+ * 顺序变化只记录被移动的歌及其原前驱
+ *
+ * 未移动的歌（最长递增子序列）相对顺序本来就和原来一致，
+ * 拖动一首歌只产生一条记录，排序和打乱才会接近整张歌单
+ */
+data class LocalPlaylistHistoryMove(
+    val key: String,
+    val previousKey: String?,
+    val beforeIndex: Int
+)
+
+data class LocalPlaylistHistoryChange(
+    val playlistId: Long,
+    val nameBefore: String?,
+    val nameAfter: String?,
+    val created: Boolean = false,
+    val deleted: Boolean = false,
+    val deletedIndex: Int = -1,
+    val deletedPlaylist: LocalPlaylist? = null,
+    val added: List<LocalPlaylistHistorySongRef> = emptyList(),
+    val removed: List<LocalPlaylistHistoryRemovedSong> = emptyList(),
+    val moves: List<LocalPlaylistHistoryMove> = emptyList(),
+    val movedCount: Int = 0
+) {
+    val renamed: Boolean get() = !created && !deleted && nameBefore != nameAfter
+    val displayName: String get() = nameAfter ?: nameBefore.orEmpty()
+}
+
+data class LocalPlaylistHistoryEntry(
+    val id: Long,
+    val time: Long,
+    val action: LocalPlaylistHistoryAction,
+    val changes: List<LocalPlaylistHistoryChange>,
+    val revertOf: List<Long> = emptyList(),
+    /** 来自云同步合并而不是本机操作；旧记录缺这个字段时按本机处理 */
+    val fromSync: Boolean = false
+)
+
+/** 索引里的轻量摘要，列表页只读这一份，详情按需解压 */
+data class LocalPlaylistHistorySummary(
+    val id: Long,
+    val time: Long,
+    val action: LocalPlaylistHistoryAction,
+    val playlistIds: List<Long>,
+    val playlistNames: List<String>,
+    val renamedFrom: String? = null,
+    val renamedTo: String? = null,
+    val addedCount: Int = 0,
+    val removedCount: Int = 0,
+    val movedCount: Int = 0,
+    val sampleSongs: List<String> = emptyList(),
+    val revertOf: List<Long> = emptyList(),
+    val revertedBy: Long? = null,
+    val sizeBytes: Long = 0L,
+    val fromSync: Boolean = false
+)
+
+/** 调用方在提交前标注的操作语义，随协程上下文传到仓库提交点 */
+class LocalPlaylistHistoryHint(
+    val action: LocalPlaylistHistoryAction?,
+    val revertOf: List<Long> = emptyList(),
+    val batchId: Long? = null,
+    val fromSync: Boolean = false
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<LocalPlaylistHistoryHint>
+}
+
+suspend fun <T> withLocalPlaylistHistoryAction(
+    action: LocalPlaylistHistoryAction,
+    block: suspend () -> T
+): T = withContext(LocalPlaylistHistoryHint(action)) { block() }

@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.data.backup
  * Created: 2025/8/11
  */
 
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.sync.identity.identity
 import android.content.Context
@@ -302,11 +304,13 @@ class BackupManager internal constructor(
                     }
 
                     // 更新仓库
-                    playlistRepo.updatePlaylists(
-                        playlists = currentPlaylists,
-                        triggerSync = true,
-                        restoredPlaylistIds = restoredPlaylistIds
-                    )
+                    withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_BACKUP) {
+                        playlistRepo.updatePlaylists(
+                            playlists = currentPlaylists,
+                            triggerSync = true,
+                            restoredPlaylistIds = restoredPlaylistIds
+                        )
+                    }
                     importRecentPlays(historyRepo, backupData.recentPlays.orEmpty())
                     importPlaybackStats(
                         playbackStatsRepo = playbackStatsRepo,

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_history_title">Activity</string>
+    <string name="playlist_history_open">Playlist activity</string>
+    <string name="playlist_history_subtitle">Saved on this device only · %1$s</string>
+    <plurals name="playlist_history_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <string name="playlist_history_clear">Clear activity</string>
+    <string name="playlist_history_clear_confirm_title">Clear activity?</string>
+    <string name="playlist_history_clear_confirm_message">You won\'t be able to undo these changes from here anymore. Your playlists stay as they are.</string>
+    <string name="playlist_history_empty_title">No activity yet</string>
+    <string name="playlist_history_empty_message">Creating, deleting, adding, removing, sorting and importing, both on this device and from cloud sync, show up here for 30 days. You can undo any of them.</string>
+    <string name="playlist_history_today">Today</string>
+    <string name="playlist_history_yesterday">Yesterday</string>
+
+    <string name="playlist_history_undo">Undo</string>
+    <string name="playlist_history_redo">Redo</string>
+    <string name="playlist_history_reverted">Undone</string>
+    <string name="playlist_history_rollback">Roll back to before this</string>
+    <plurals name="playlist_history_rollback_confirm_message">
+        <item quantity="one">Undoes %1$d step. You can undo the rollback afterwards.</item>
+        <item quantity="other">Undoes %1$d steps, newest first. You can undo the rollback afterwards.</item>
+    </plurals>
+    <string name="playlist_history_rollback_confirm_title">Roll back playlist?</string>
+    <string name="playlist_history_undo_create_title">Undo creating it?</string>
+    <plurals name="playlist_history_undo_create_message">
+        <item quantity="one">\"%2$s\" has %1$d song now. Undoing deletes the playlist; you can undo that too.</item>
+        <item quantity="other">\"%2$s\" has %1$d songs now. Undoing deletes the playlist; you can undo that too.</item>
+    </plurals>
+    <string name="playlist_history_confirm">OK</string>
+
+    <string name="playlist_history_result_done">Undone</string>
+    <string name="playlist_history_result_partial">Some of it changed later; undid what was still possible</string>
+    <string name="playlist_history_result_nothing">Already back to how it was</string>
+    <string name="playlist_history_result_missing">This entry is no longer available</string>
+
+    <string name="playlist_history_action_create">Created \"%1$s\"</string>
+    <string name="playlist_history_action_delete">Deleted \"%1$s\"</string>
+    <string name="playlist_history_action_rename">Renamed \"%1$s\" to \"%2$s\"</string>
+    <plurals name="playlist_history_action_add">
+        <item quantity="one">Added %1$d song</item>
+        <item quantity="other">Added %1$d songs</item>
+    </plurals>
+    <plurals name="playlist_history_action_remove">
+        <item quantity="one">Removed %1$d song</item>
+        <item quantity="other">Removed %1$d songs</item>
+    </plurals>
+    <plurals name="playlist_history_action_reorder">
+        <item quantity="one">Moved %1$d song</item>
+        <item quantity="other">Moved %1$d songs</item>
+    </plurals>
+    <plurals name="playlist_history_action_insert">
+        <item quantity="one">Moved %1$d song to a position</item>
+        <item quantity="other">Moved %1$d songs to a position</item>
+    </plurals>
+    <string name="playlist_history_action_apply_sort">Applied sort permanently</string>
+    <string name="playlist_history_action_shuffle">Shuffled the order</string>
+    <plurals name="playlist_history_action_import_scan">
+        <item quantity="one">Imported %1$d scanned song</item>
+        <item quantity="other">Imported %1$d scanned songs</item>
+    </plurals>
+    <string name="playlist_history_action_import_backup">Imported from backup</string>
+    <string name="playlist_history_action_edit">Edited the playlist</string>
+    <string name="playlist_history_action_undo">Undid a change</string>
+    <string name="playlist_history_action_undo_named">Undid: %1$s</string>
+    <plurals name="playlist_history_action_rollback">
+        <item quantity="one">Rolled back %1$d step</item>
+        <item quantity="other">Rolled back %1$d steps</item>
+    </plurals>
+    <string name="playlist_history_songs_sample">%1$s and %2$d more</string>
+    <string name="playlist_history_songs_more">%1$d more</string>
+    <string name="playlist_history_section_added">Added</string>
+    <string name="playlist_history_section_removed">Removed</string>
+    <string name="playlist_history_section_moved">Moved</string>
+    <string name="playlist_history_multi_playlist">%1$s and %2$d more playlists</string>
+    <string name="playlist_history_filter_all">All</string>
+    <string name="playlist_history_source_local">On this device</string>
+    <string name="playlist_history_source_sync">Cloud sync</string>
+    <string name="playlist_history_category_playlist">Playlists</string>
+    <string name="playlist_history_category_songs">Songs</string>
+    <string name="playlist_history_category_order">Order</string>
+    <string name="playlist_history_category_import">Imports</string>
+    <string name="playlist_history_category_undo">Undo &amp; rollback</string>
+    <string name="playlist_history_chip_count">%1$s %2$d</string>
+    <string name="playlist_history_filter_empty">Nothing matches these filters</string>
+    <string name="playlist_history_clear_playlist_confirm_message">Clears only this playlist\'s activity. Other playlists\' activity and the playlist itself stay as they are.</string>
+    <string name="playlist_history_action_redo_named">Redid: %1$s</string>
+</resources>
