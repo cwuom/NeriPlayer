@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -23,11 +24,39 @@ GLASS_CASES = {
     "sameSessionUpdatesDoNotPollutePreviouslyBoundEffects",
     "frozenOracleRespondsToCoverageBlurAndLiquidTieOrder",
 }
-LIBRARY_MODULES = {"modules/database", "modules/local", "modules/ltwlan", "modules/playback/runtime"}
+MODULE_TASKS = {
+    ":database:connectedDebugAndroidTest": "modules/database",
+    ":local:connectedDebugAndroidTest": "modules/local",
+    ":ltwlan:connectedDebugAndroidTest": "modules/ltwlan",
+    ":playback:runtime:connectedDebugAndroidTest": "modules/playback/runtime",
+    ":sync:connectedDebugAndroidTest": "modules/sync",
+}
+LIBRARY_MODULES = set(MODULE_TASKS.values())
+EXPECTED_INVENTORY = "build/reports/emulator-host/expected-instrumentation.json"
 ASSUMPTION_TYPES = {
     "org.junit.AssumptionViolatedException",
     "org.junit.internal.AssumptionViolatedException",
 }
+
+
+def validate_library_routes(root: Path, module_tasks: list[str]) -> set[str]:
+    # baselineprofile 是单独的性能采集目标，app 也单独枚举，此处只检查 modules 下的功能库
+    # 手动用例按 annotation 排除，不能因此豁免整个库的源码路由检查
+    discovered = set()
+    for directory, children, _ in os.walk(root / "modules"):
+        children[:] = [name for name in children if name not in {"build", "src"} and not name.startswith(".")]
+        test_root = Path(directory) / "src/androidTest"
+        if any(source.is_file() and source.suffix in {".java", ".kt"}
+               for language in ("java", "kotlin") for source in (test_root / language).rglob("*")):
+            discovered.add(test_root.parent.parent.relative_to(root).as_posix())
+    unregistered = discovered - LIBRARY_MODULES
+    if unregistered:
+        raise ValueError(f"Unregistered instrumented libraries: {sorted(unregistered)}")
+    selected = {MODULE_TASKS[task] for task in module_tasks}
+    missing, unexpected = discovered - selected, selected - discovered
+    if missing or unexpected:
+        raise ValueError(f"Incomplete instrumented library routes; missing: {sorted(missing)}, unexpected: {sorted(unexpected)}")
+    return discovered
 
 
 def is_assumption_failure(failure: ET.Element) -> bool:
@@ -105,6 +134,22 @@ def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
                 app_skipped += 1
             inventory["app"].add(key)
         print(f"Shard {shard}: {len(app_cases)} app test cases ({app_skipped} skipped)")
+    expected_file = root / "android-instrumented-test-reports-0" / EXPECTED_INVENTORY
+    expected = json.loads(expected_file.read_text(encoding="utf-8"))
+    if not isinstance(expected, dict):
+        raise ValueError("Independent instrumentation inventory must be an object")
+    for group in ("app", "libraries"):
+        identities = expected.get(group)
+        if (not isinstance(identities, list) or not identities
+                or any(not isinstance(value, str) or not value for value in identities)
+                or len(identities) != len(set(identities))):
+            raise ValueError(f"Independent {group} inventory must contain unique, nonempty identities")
+        missing = set(identities) - inventory[group]
+        unexpected = inventory[group] - set(identities)
+        if missing:
+            raise ValueError(f"Missing {group} test cases: {sorted(missing)}")
+        if unexpected:
+            raise ValueError(f"Unexpected {group} test cases: {sorted(unexpected)}")
     return inventory
 
 

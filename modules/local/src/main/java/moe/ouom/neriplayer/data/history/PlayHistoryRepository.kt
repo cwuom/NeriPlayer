@@ -51,6 +51,7 @@ import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import moe.ouom.neriplayer.data.sync.store.preferences.SyncPreferences
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
@@ -645,6 +646,20 @@ class PlayHistoryRepository private constructor(
             NPLogger.d("PlayHistoryRepo", "updateHistory() setting history to ${normalized.size} entries, latest: ${normalized.firstOrNull()?.name}")
             publishUiHistory(normalized)
             persistSnapshot(normalized)
+        }
+    }
+
+    internal suspend fun mergeRestoredHistory(entries: List<PlayedEntry>) = withContext(Dispatchers.IO) {
+        historyMutex.withLock {
+            if (!ensureInitializedLocked()) throw IOException("Cannot restore unknown play history", initialLoadFailure)
+            val merged = (entries + _history.value)
+                .sortedByDescending { it.playedAt }
+                .distinctBy { it.identityKey().stableKey() }
+            // 备份恢复必须确认主存提交，不能沿用播放记账的暂存容错
+            persistSnapshotChecked(merged)
+            currentCoroutineContext().ensureActive()
+            _history.value = merged
+            pendingUiChanges = false
         }
     }
 

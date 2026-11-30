@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.database.store
 
 import android.content.Context
+import android.app.Application
 import androidx.room.withTransaction
 import com.google.gson.Gson
 import java.io.File
@@ -9,6 +10,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -24,6 +29,8 @@ import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsReposit
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.sync.CoverUrlMapper
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
+import moe.ouom.neriplayer.data.traffic.TrafficStatsRepository
+import moe.ouom.neriplayer.data.model.traffic.TrafficStatsBucket
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,6 +172,33 @@ class LegacyJsonFallbackCleanupRaceTest {
         val restarted = localPlaylistRepository(store)
         assertTrue(restarted.awaitInitialized())
         assertEquals(listOf("Night"), restarted.playlists.value.map(LocalPlaylist::name))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `traffic fallback JSON survives a cleanup racing the marker flip`() = runTest {
+        val key = TrafficStatsRoomStore.CUTOVER_STATE_METADATA_KEY
+        room.metadata.put(key, ROOM_PRIMARY)
+        val store = partialMock<TrafficStatsRoomStore>(room.database)
+        doAnswer { roomPrimaryData(key, emptyList<TrafficStatsBucket>()) }.`when`(store).readIfRoomPrimary()
+        doAnswer { failRoomWrite() }.`when`(store).writeIncremental(anyList(), anyList(), anyLong())
+        doAnswer { failRoomWrite() }.`when`(store).importLegacyAndPromote(anyList(), anyLong())
+        doAnswer { cleanupWhileMarking(it, key, "traffic_stats_daily.json") }.`when`(store).markLegacyJsonPrimary(anyLong())
+        val app = mock(Application::class.java).also {
+            `when`(it.filesDir).thenReturn(temporary.root)
+            `when`(it.applicationContext).thenReturn(it)
+        }
+        val repository = TrafficStatsRepository(app, store, backgroundScope) { 1_800_000_000_000L }
+        runCurrent()
+        repository.recordCacheHitBytes(7L)
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+
+        awaitCleanupAndLegacyMarker(key)
+        val restarted = TrafficStatsRepository(app, store, backgroundScope) { 1_800_000_000_000L }
+        runCurrent()
+        assertEquals(listOf(7L), restarted.dailyStatsFlow.value.map(TrafficStatsBucket::cacheHitBytes))
     }
 
     private fun <T> roomPrimaryData(cutoverKey: String, data: T): T? =

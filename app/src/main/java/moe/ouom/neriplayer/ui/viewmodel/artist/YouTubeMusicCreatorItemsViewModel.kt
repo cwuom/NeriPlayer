@@ -6,6 +6,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,6 +23,8 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSection
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.concurrent.RequestGeneration
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 
 private const val TAG = "NERI-YTCreatorItems"
 
@@ -37,8 +40,12 @@ data class YouTubeMusicCreatorItemsUiState(
     val playbackQueueError: UiText? = null
 )
 
-class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewModel(application) {
-    private val client = AppContainer.youtubeMusicClient
+class YouTubeMusicCreatorItemsViewModel internal constructor(
+    application: Application,
+    private val client: YouTubeMusicClient,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, AppContainer.youtubeMusicClient)
     private val _uiState = MutableStateFlow(YouTubeMusicCreatorItemsUiState())
     val uiState: StateFlow<YouTubeMusicCreatorItemsUiState> = _uiState
     private val _playbackRequests = MutableSharedFlow<YouTubeMusicCreatorPlaybackQueue>()
@@ -50,6 +57,7 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
     private var playbackQueueJob: Job? = null
+    private val requests = RequestGeneration()
 
     fun start(section: YouTubeMusicCreatorSection, forceRefresh: Boolean = false) {
         val endpoint = section.moreEndpoint ?: return
@@ -58,6 +66,7 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
             return
         }
         val previous = _uiState.value.takeIf { sectionKey == currentSectionKey }
+        val request = requests.advance()
         currentSection = section
         currentSectionKey = sectionKey
         loadJob?.cancel()
@@ -71,22 +80,25 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
         )
         loadJob = viewModelScope.launch {
             try {
-                val page = withContext(Dispatchers.IO) {
+                val page = withContext(ioDispatcher) {
                     client.getCreatorItems(endpoint = endpoint, fallbackTitle = section.title)
                 }
-                if (sectionKey != currentSectionKey) {
+                if (!isCurrentRequest(sectionKey, request)) {
                     return@launch
                 }
-                _uiState.value = YouTubeMusicCreatorItemsUiState(
-                    loading = false,
-                    title = page.title.ifBlank { section.title },
-                    items = page.items.distinctBy(::creatorItemKey),
-                    continuation = page.continuation
-                )
+                _uiState.update { current ->
+                    current.copy(
+                        loading = false,
+                        error = null,
+                        title = page.title.ifBlank { section.title },
+                        items = page.items.distinctBy(::creatorItemKey),
+                        continuation = page.continuation
+                    )
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (sectionKey != currentSectionKey) {
+                if (!isCurrentRequest(sectionKey, request)) {
                     return@launch
                 }
                 NPLogger.e(TAG, "load creator items failed: title=${section.title}", error)
@@ -115,13 +127,14 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
             return
         }
         val sectionKey = currentSectionKey ?: return
+        val request = requests.capture()
+        _uiState.update { it.copy(loadingMore = true, loadMoreError = null) }
         loadMoreJob = viewModelScope.launch {
-            _uiState.update { it.copy(loadingMore = true, loadMoreError = null) }
             try {
-                val page = withContext(Dispatchers.IO) {
+                val page = withContext(ioDispatcher) {
                     client.getCreatorItemsContinuation(continuation)
                 }
-                if (sectionKey != currentSectionKey) {
+                if (!isCurrentRequest(sectionKey, request)) {
                     return@launch
                 }
                 _uiState.update { current ->
@@ -138,7 +151,7 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (sectionKey != currentSectionKey) {
+                if (!isCurrentRequest(sectionKey, request)) {
                     return@launch
                 }
                 NPLogger.e(TAG, "load more creator items failed: title=${section.title}", error)
@@ -162,27 +175,29 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
         ) {
             return
         }
+        val request = requests.capture()
+        val playbackSection = section.copy(items = _uiState.value.items)
         playbackQueueJob = viewModelScope.launch {
             _uiState.update { current ->
                 current.copy(playbackQueueLoading = true, playbackQueueError = null)
             }
             try {
-                val queue = withContext(Dispatchers.IO) {
+                val queue = withContext(ioDispatcher) {
                     loadYouTubeMusicCreatorPlaybackQueue(
-                        section = section.copy(items = _uiState.value.items),
+                        section = playbackSection,
                         selectedItem = item,
                         fetchFirstPage = client::getCreatorItems,
                         fetchContinuation = client::getCreatorItemsContinuation
                     )
                 } ?: throw IllegalStateException("No playable YouTube Music items")
-                if (sectionKey != currentSectionKey) {
+                if (!isCurrentRequest(sectionKey, request)) {
                     return@launch
                 }
                 _playbackRequests.emit(queue)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (sectionKey != currentSectionKey) {
+                if (!isCurrentRequest(sectionKey, request)) {
                     return@launch
                 }
                 NPLogger.e(TAG, "load creator playback queue failed: title=${section.title}", error)
@@ -190,12 +205,15 @@ class YouTubeMusicCreatorItemsViewModel(application: Application) : AndroidViewM
                     it.copy(playbackQueueError = creatorItemsError(section.title, error))
                 }
             } finally {
-                if (sectionKey == currentSectionKey) {
+                if (isCurrentRequest(sectionKey, request)) {
                     _uiState.update { it.copy(playbackQueueLoading = false) }
                 }
             }
         }
     }
+
+    private fun isCurrentRequest(sectionKey: String, request: RequestGeneration.Ticket): Boolean =
+        request.isCurrent && sectionKey == currentSection?.let(::creatorSectionKey)
 
     private fun creatorItemsError(sectionTitle: String, error: Exception): UiText {
         return feedbackText(

@@ -44,7 +44,7 @@ Run from the repository root:
 
 `:local:verifySyncIntegrationCrap` runs JVM tests for the Android sync adapters and supplements the full `:local` gate.
 
-The 14 owned libraries are registered in [gradle/owned-modules.txt](../../gradle/owned-modules.txt). See the [implementation notes](../../docs/implementation_EN.md#module-layout) for module responsibilities.
+Owned libraries are registered in [gradle/owned-modules.txt](../../gradle/owned-modules.txt). See the [implementation notes](../../docs/implementation_EN.md#module-layout) for module responsibilities.
 
 - **Kotlin/Java modules**: full coverage collection; independent CRAP tasks use the same threshold over their own source scopes
 - **`:native` module**: pure-native Android library, included only in registration, structural checks, and lint

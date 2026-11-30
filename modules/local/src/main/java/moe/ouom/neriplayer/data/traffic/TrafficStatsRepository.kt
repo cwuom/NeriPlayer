@@ -8,11 +8,14 @@ import android.app.Application
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +29,7 @@ import moe.ouom.neriplayer.data.model.stats.playbackStatsDayStartAt
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.io.writeTextAtomically
 import java.io.File
+import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
 class TrafficStatsRepository internal constructor(
@@ -53,8 +57,10 @@ class TrafficStatsRepository internal constructor(
     private var persistenceSuspended = false
     private val _dailyStats = MutableStateFlow(emptyList<TrafficStatsBucket>())
     private var persistedStats = emptyList<TrafficStatsBucket>()
+    private var roomNeedsFullWrite = false
     private var persistJob: Job? = null
     private var persistDeferredSinceMs = 0L
+    @Volatile
     private var persistGeneration = 0L
     // 首次访问常在主线程，Room 与旧 JSON 读取放到后台；写入先等待加载完成再叠加
     private val initialLoad: Job = scope.launch {
@@ -168,40 +174,50 @@ class TrafficStatsRepository internal constructor(
 
     private suspend fun loadInitialStats(): List<TrafficStatsBucket> {
         val roomStats = try {
-            roomStore.readIfRoomPrimary()
+            roomStore.readIfRoomPrimary().also { currentCoroutineContext().ensureActive() }
         } catch (error: Exception) {
             // 读失败时无法确认 Room 是否已是主存，导入旧 JSON 会覆盖甚至清空更新的数据
-            roomStorageEnabled = false
-            persistenceSuspended = true
-            NPLogger.e(TAG, "Failed to read Room traffic stats; keeping stored data untouched", error)
-            return emptyList()
+            return suspendUnknownStorage(error, "Failed to read Room traffic stats; keeping stored data untouched")
         }
         if (roomStats != null) {
             LegacyJsonCleanupRequests.schedule(app, "traffic-stats-room-load")
             return roomStats
         }
 
-        val legacyStats = runCatching {
-            if (!dailyFile.exists()) {
-                emptyList()
-            } else {
-                val type = object : TypeToken<List<TrafficStatsBucket>>() {}.type
-                gson.fromJson<List<TrafficStatsBucket>>(dailyFile.readText(), type).orEmpty()
-                    .filter { it.dayStartAt > 0L }
-                    .sortedBy { it.dayStartAt }
-            }
-        }.onFailure {
-            NPLogger.e(TAG, "Failed to load traffic stats", it)
-        }.getOrDefault(emptyList())
-        runCatching {
+        val legacyStats = try {
+            readLegacyStats().also { currentCoroutineContext().ensureActive() }
+        } catch (error: Exception) {
+            return suspendUnknownStorage(error, "Failed to load traffic stats; keeping legacy data untouched")
+        }
+        try {
             roomStore.importLegacyAndPromote(legacyStats)
+            currentCoroutineContext().ensureActive()
             LegacyJsonCleanupRequests.schedule(app, "traffic-stats-import")
             roomStorageEnabled = true
-        }.onFailure {
+        } catch (cancelled: CancellationException) {
+            persistenceSuspended = true
+            throw cancelled
+        } catch (error: Exception) {
             roomStorageEnabled = false
-            NPLogger.e(TAG, "Failed to promote traffic stats JSON to Room", it)
+            NPLogger.e(TAG, "Failed to promote traffic stats JSON to Room", error)
         }
         return legacyStats
+    }
+
+    private fun readLegacyStats(): List<TrafficStatsBucket> {
+        if (!dailyFile.exists()) return emptyList()
+        val type = object : TypeToken<List<TrafficStatsBucket>>() {}.type
+        val loaded = gson.fromJson<List<TrafficStatsBucket>>(dailyFile.readText(), type)
+            ?: throw IOException("Traffic stats JSON has no valid list")
+        return loaded.filter { it.dayStartAt > 0L }.sortedBy { it.dayStartAt }
+    }
+
+    private fun suspendUnknownStorage(error: Exception, message: String): List<TrafficStatsBucket> {
+        roomStorageEnabled = false
+        persistenceSuspended = true
+        if (error is CancellationException) throw error
+        NPLogger.e(TAG, message, error)
+        return emptyList()
     }
 
     private suspend fun persistSnapshot(
@@ -210,42 +226,44 @@ class TrafficStatsRepository internal constructor(
     ) {
         persistenceMutex.withLock {
             if (persistenceSuspended) return@withLock
-            if (roomStorageEnabled) {
-                val roomSucceeded = runCatching {
-                    roomStore.writeIncremental(
-                        previous = persistedStats,
-                        next = snapshot
-                    )
-                }.onFailure {
-                    roomStorageEnabled = false
-                    NPLogger.e(TAG, "Failed to write Room traffic stats", it)
-                }.isSuccess
-                if (roomSucceeded) {
-                    persistedStats = snapshot
-                    markPersistenceClean(expectedGeneration)
-                    return@withLock
-                }
-            }
-
-            val legacySucceeded = persistDailyStatsToDisk(snapshot)
-            if (legacySucceeded) {
-                runCatching { roomStore.markLegacyJsonPrimary() }
-                    .onFailure {
-                        NPLogger.e(TAG, "Failed to mark traffic stats JSON fallback state", it)
-                    }
+            if (expectedGeneration != null && expectedGeneration != persistGeneration) return@withLock
+            val persisted = (roomStorageEnabled && persistRoomStats(snapshot)) || persistLegacyStats(snapshot)
+            if (persisted) {
+                roomNeedsFullWrite = false
                 persistedStats = snapshot
                 markPersistenceClean(expectedGeneration)
             }
         }
     }
 
-    private fun persistDailyStatsToDisk(list: List<TrafficStatsBucket>): Boolean {
-        return runCatching {
-            dailyFile.writeTextAtomically(gson.toJson(list))
-            true
-        }.onFailure {
-            NPLogger.e(TAG, "Failed to persist traffic stats", it)
-        }.getOrDefault(false)
+    private suspend fun persistRoomStats(snapshot: List<TrafficStatsBucket>): Boolean = try {
+        if (roomNeedsFullWrite) {
+            // 取消可能发生在事务提交后，完整重试才能删除旧基线中尚未出现的日桶
+            roomStore.replaceAll(snapshot)
+        } else {
+            roomStore.writeIncremental(previous = persistedStats, next = snapshot)
+        }
+        currentCoroutineContext().ensureActive()
+        true
+    } catch (cancelled: CancellationException) {
+        roomNeedsFullWrite = true
+        throw cancelled
+    } catch (error: Exception) {
+        roomStorageEnabled = false
+        NPLogger.e(TAG, "Failed to write Room traffic stats", error)
+        false
+    }
+
+    private suspend fun persistLegacyStats(snapshot: List<TrafficStatsBucket>): Boolean = try {
+        // 与旧 JSON 清理共用事务，主存标记成功前不能确认这份快照
+        roomStore.commitLegacyFallback { dailyFile.writeTextAtomically(gson.toJson(snapshot)) }
+        currentCoroutineContext().ensureActive()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        NPLogger.e(TAG, "Failed to commit traffic stats JSON fallback", error)
+        false
     }
 
     private fun markPersistenceClean(expectedGeneration: Long?) {

@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -79,6 +80,8 @@ class NeteaseArtistDetailViewModel internal constructor(
     private var songOffset: Int = 0
     private var albumOffset: Int = 0
     private var loadJob: Job? = null
+    private var songsLoadJob: Job? = null
+    private var albumsLoadJob: Job? = null
     @Volatile
     private var artistGeneration = 0L
 
@@ -100,6 +103,8 @@ class NeteaseArtistDetailViewModel internal constructor(
         songOffset = 0
         albumOffset = 0
         loadJob?.cancel()
+        songsLoadJob?.cancel()
+        albumsLoadJob?.cancel()
         _uiState.value = NeteaseArtistDetailUiState(
             loading = true,
             header = NeteaseArtistHeader(
@@ -119,9 +124,9 @@ class NeteaseArtistDetailViewModel internal constructor(
             try {
                 val loaded = loadInitial(summary)
                 if (artistGeneration != generation) return@launch
-                songOffset = loaded.songs.size
-                albumOffset = loaded.albums.size
-                publishLoadedArtist(summary.id, loaded)
+                songOffset = loaded.songRows
+                albumOffset = loaded.albumRows
+                publishLoadedArtist(summary.id, loaded.uiState)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -179,15 +184,20 @@ class NeteaseArtistDetailViewModel internal constructor(
     }
 
     fun loadMoreSongs() {
-        if (artistId <= 0L || _uiState.value.songsLoadingMore || !_uiState.value.songsHasMore) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(songsLoadingMore = true) }
-            runCatching {
+        val state = _uiState.value
+        if (artistId <= 0L || state.loading || state.songsLoadingMore || !state.songsHasMore) return
+        val generation = artistGeneration
+        val requestedArtistId = artistId
+        val offset = songOffset
+        _uiState.update { it.copy(songsLoadingMore = true) }
+        songsLoadJob = viewModelScope.launch {
+            runCatchingNonCancellation {
                 withContext(ioDispatcher) {
-                    parseArtistSongs(client.getArtistSongs(artistId, offset = songOffset, limit = SONG_PAGE_SIZE))
+                    parseArtistSongs(client.getArtistSongs(requestedArtistId, offset = offset, limit = SONG_PAGE_SIZE))
                 }
             }.onSuccess { page ->
-                songOffset += page.items.size
+                if (artistGeneration != generation) return@onSuccess
+                songOffset += page.sourceCount
                 _uiState.update {
                     it.copy(
                         songs = it.songs + page.items,
@@ -196,6 +206,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                     )
                 }
             }.onFailure { error ->
+                if (artistGeneration != generation) return@onFailure
                 NPLogger.e(TAG, "load more songs failed", error)
                 _uiState.update { it.copy(songsLoadingMore = false) }
             }
@@ -203,15 +214,20 @@ class NeteaseArtistDetailViewModel internal constructor(
     }
 
     fun loadMoreAlbums() {
-        if (artistId <= 0L || _uiState.value.albumsLoadingMore || !_uiState.value.albumsHasMore) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(albumsLoadingMore = true) }
-            runCatching {
+        val state = _uiState.value
+        if (artistId <= 0L || state.loading || state.albumsLoadingMore || !state.albumsHasMore) return
+        val generation = artistGeneration
+        val requestedArtistId = artistId
+        val offset = albumOffset
+        _uiState.update { it.copy(albumsLoadingMore = true) }
+        albumsLoadJob = viewModelScope.launch {
+            runCatchingNonCancellation {
                 withContext(ioDispatcher) {
-                    parseArtistAlbums(client.getArtistAlbums(artistId, offset = albumOffset, limit = ALBUM_PAGE_SIZE))
+                    parseArtistAlbums(client.getArtistAlbums(requestedArtistId, offset = offset, limit = ALBUM_PAGE_SIZE))
                 }
             }.onSuccess { page ->
-                albumOffset += page.items.size
+                if (artistGeneration != generation) return@onSuccess
+                albumOffset += page.sourceCount
                 _uiState.update {
                     it.copy(
                         albums = it.albums + page.items,
@@ -220,6 +236,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                     )
                 }
             }.onFailure { error ->
+                if (artistGeneration != generation) return@onFailure
                 NPLogger.e(TAG, "load more albums failed", error)
                 _uiState.update { it.copy(albumsLoadingMore = false) }
             }
@@ -302,7 +319,7 @@ class NeteaseArtistDetailViewModel internal constructor(
         }
     }
 
-    private suspend fun loadInitial(summary: NeteaseArtistSummary): NeteaseArtistDetailUiState = coroutineScope {
+    private suspend fun loadInitial(summary: NeteaseArtistSummary): InitialLoad = coroutineScope {
         val detailDeferred = async(ioDispatcher) { client.getArtistDetail(summary.id) }
         val songsDeferred = async(ioDispatcher) {
             client.getArtistSongs(summary.id, offset = 0, limit = SONG_PAGE_SIZE)
@@ -315,15 +332,19 @@ class NeteaseArtistDetailViewModel internal constructor(
         val songsPage = parseArtistSongs(songsDeferred.await())
         val albumsPage = parseArtistAlbums(albumsDeferred.await())
 
-        NeteaseArtistDetailUiState(
-            loading = false,
-            header = detailHeader.copy(
-                followed = favoriteRepo.isFavorite(detailHeader.id, FAVORITE_SOURCE_NETEASE_ARTIST)
+        InitialLoad(
+            uiState = NeteaseArtistDetailUiState(
+                loading = false,
+                header = detailHeader.copy(
+                    followed = favoriteRepo.isFavorite(detailHeader.id, FAVORITE_SOURCE_NETEASE_ARTIST)
+                ),
+                songs = songsPage.items,
+                albums = albumsPage.items,
+                songsHasMore = songsPage.hasMore,
+                albumsHasMore = albumsPage.hasMore
             ),
-            songs = songsPage.items,
-            albums = albumsPage.items,
-            songsHasMore = songsPage.hasMore,
-            albumsHasMore = albumsPage.hasMore
+            songRows = songsPage.sourceCount,
+            albumRows = albumsPage.sourceCount
         )
     }
 
@@ -363,7 +384,7 @@ class NeteaseArtistDetailViewModel internal constructor(
             val song = songs.optJSONObject(index) ?: continue
             parseSong(song)?.let(items::add)
         }
-        return Page(items = items, hasMore = root.optBoolean("more", false))
+        return Page(items, songs.length(), root.optBoolean("more", false) && songs.length() > 0)
     }
 
     private fun parseArtistAlbums(raw: String): Page<AlbumSummary> {
@@ -387,7 +408,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 )
             )
         }
-        return Page(items = items, hasMore = root.optBoolean("more", false))
+        return Page(items, albums.length(), root.optBoolean("more", false) && albums.length() > 0)
     }
 
     private fun parseSong(song: JSONObject): SongItem? {
@@ -447,6 +468,13 @@ class NeteaseArtistDetailViewModel internal constructor(
 
     private data class Page<T>(
         val items: List<T>,
+        val sourceCount: Int,
         val hasMore: Boolean
+    )
+
+    private data class InitialLoad(
+        val uiState: NeteaseArtistDetailUiState,
+        val songRows: Int,
+        val albumRows: Int
     )
 }

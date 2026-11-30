@@ -101,9 +101,13 @@ class ConditionalHttpDataSourceFactory(
 
     override fun createDataSource(): HttpDataSource = createDataSource(baseFactory)
 
-    internal fun forLanRelay(calls: okhttp3.Call.Factory): DataSource.Factory {
-        val relayFactory = OkHttpDataSource.Factory(calls)
-        return DataSource.Factory { createDataSource(relayFactory) }
+    internal fun forLanRelay(calls: okhttp3.Call.Factory): DataSource.Factory = withCalls(calls)
+
+    internal fun forMediaPrefetch(calls: okhttp3.Call.Factory): DataSource.Factory = withCalls(calls)
+
+    private fun withCalls(calls: okhttp3.Call.Factory): DataSource.Factory {
+        val upstream = OkHttpDataSource.Factory(calls)
+        return DataSource.Factory { createDataSource(upstream) }
     }
 
     private fun createDataSource(upstream: HttpDataSource.Factory): HttpDataSource {

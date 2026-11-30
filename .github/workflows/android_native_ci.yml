@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/android_native_ci.yml'
       - '.github/scripts/maven-central-mirror.init.gradle'
+      - '.github/scripts/run_native_host_tests.py'
       - 'modules/native/**'
       - 'app/src/main/jniLibs/**'
       - 'app/build.gradle*'
@@ -23,6 +24,7 @@ on:
     paths:
       - '.github/workflows/android_native_ci.yml'
       - '.github/scripts/maven-central-mirror.init.gradle'
+      - '.github/scripts/run_native_host_tests.py'
       - 'modules/native/**'
       - 'app/src/main/jniLibs/**'
       - 'app/build.gradle*'
@@ -103,6 +105,37 @@ jobs:
             .report/usb/execution/**/host-${{ matrix.profile }}/**/warnings*.txt
             .report/usb/execution/**/host-${{ matrix.profile }}/**/build/Testing/Temporary/**
           include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
+  dsp-host-tests:
+    name: DSP host tests (${{ matrix.sanitizer }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [none, asan-ubsan]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Run DSP host gate
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >-
+          python3 -B .github/scripts/run_native_host_tests.py
+          --dsp-sanitizer ${{ matrix.sanitizer }}
+
+      - name: Upload DSP host reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-dsp-${{ matrix.sanitizer }}-reports
+          path: build/reports/native-dsp/**
           if-no-files-found: warn
           retention-days: 14
 
