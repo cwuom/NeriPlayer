@@ -529,7 +529,17 @@ class LocalPlaylistRepository private constructor(
         }
     }
 
-    suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean {
+    suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
+        restoreDeletedSongs(deleteResults, allowFavorites = false)
+
+    /**
+     * [allowFavorites] 只给操作记录的撤销用：收藏平时走 addToFavorites，那里会把添加时间改成现在，
+     * 撤销删除要保留原来的添加时间，同时照常换新同步成员令牌
+     */
+    internal suspend fun restoreDeletedSongs(
+        deleteResults: List<LocalPlaylistSongDeleteResult>,
+        allowFavorites: Boolean
+    ): Boolean {
         return withContext(Dispatchers.IO) {
             if (deleteResults.isEmpty()) return@withContext false
             commitPlaylistMutation {
@@ -545,7 +555,9 @@ class LocalPlaylistRepository private constructor(
 
                 val currentPlaylist = current.firstOrNull { it.id == playlistId }
                     ?: return@commitPlaylistMutation false
+                val restoringFavorites = allowFavorites && FavoritesPlaylist.isSystemPlaylist(currentPlaylist, context)
                 if (
+                    !restoringFavorites &&
                     !isLocalFilesPlaylist(currentPlaylist.id, currentPlaylist.name) &&
                     SystemLocalPlaylists.isSystemPlaylist(currentPlaylist, context)
                 ) {

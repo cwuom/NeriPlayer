@@ -195,13 +195,10 @@ private suspend fun LocalPlaylistRepository.revertRemovedSongs(change: LocalPlay
     // 已经被重新加回的歌不重复插入
     val missing = change.removed.filter { it.key !in presentKeys }
     if (missing.isEmpty()) return StepOutcome.NOOP
-    if (FavoritesPlaylist.isSystemPlaylist(playlist, context)) {
-        // 收藏走专用入口，才能补齐收藏同步需要的成员令牌；专用入口总是插到最前，之后再按记录的位置重排
-        missing.forEach { addToFavorites(it.song) }
-        return if (restoreRecordedPositions(change.playlistId, missing)) StepOutcome.APPLIED else StepOutcome.SKIPPED
-    }
+    // 收藏也走恢复入口：保留原来的添加时间（按添加日期排序才不会把撤销回来的歌排到最新），同步成员令牌照常换新
     val restored = restoreDeletedSongs(
-        missing.map { LocalPlaylistSongDeleteResult(change.playlistId, it.song, it.index) }
+        missing.map { LocalPlaylistSongDeleteResult(change.playlistId, it.song, it.index) },
+        allowFavorites = FavoritesPlaylist.isSystemPlaylist(playlist, context)
     )
     if (!restored) return StepOutcome.SKIPPED
     // 恢复的歌带着旧的添加时间戳，提交时按时间戳重排会把它挤到别处，再按记录位置排一次

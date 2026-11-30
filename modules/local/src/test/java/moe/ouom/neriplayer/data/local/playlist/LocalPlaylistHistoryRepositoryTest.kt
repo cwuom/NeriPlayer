@@ -7,6 +7,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
@@ -437,6 +438,26 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertEquals(scopedUndo, sync.revertingEntryFor(PLAYLIST_ID))
         assertEquals(globalUndo, sync.revertingEntryFor(otherId))
         assertEquals(globalUndo, sync.revertingEntryFor(null))
+    }
+
+    @Test
+    fun `undoing a favorites removal keeps the original added date`() = runBlocking {
+        val f = fixture()
+        val favorites = (1..3).map { localSong(it).copy(membershipAddedAtMs = it * 1_000L) }
+        f.repository.updatePlaylists(
+            f.repository.playlists.value +
+                LocalPlaylist(id = FavoritesPlaylist.SYSTEM_ID, name = "Favorites", songs = favorites.toMutableList())
+        )
+        val before = f.songIds(FavoritesPlaylist.SYSTEM_ID)
+        f.repository.removeFromFavorites(favorites[1])
+        assertEquals(before - 2L, f.songIds(FavoritesPlaylist.SYSTEM_ID))
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(f.latestId()).status)
+
+        val restored = f.repository.playlists.value.first { it.id == FavoritesPlaylist.SYSTEM_ID }.songs
+        assertEquals(before, restored.map { it.id })
+        // 按添加日期排序时撤销回来的歌应留在原位置，而不是变成最新添加
+        assertEquals(2_000L, restored.first { it.id == 2L }.membershipAddedAtMs)
     }
 
     private companion object {
