@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
+import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 
 private fun storedAudioDirectories(storage: PlaybackMediaCacheStorage): List<File> {
     val root = storage.retainedLegacyRoot
@@ -84,7 +85,10 @@ internal fun PlayerManager.migrateRetainedPlaybackCaches(
     mediaCacheMigrationJob = ioScope.launch {
         withStoredAudioCaches(application, primary, activeDirectory) { legacy ->
             if (legacy !== primary) {
-                val result = migrateRetainedMediaCacheResources(primary, legacy) {
+                val result = migrateRetainedMediaCacheResources(primary, legacy, canImportResource = { length ->
+                    val limit = owner.maxCacheSize
+                    limit == CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES || (limit > 0L && length <= limit)
+                }) {
                     isActive && owner.canWriteCache && playbackMediaCacheOwner === owner && cache === primary
                 }
                 NPLogger.d("NERI-PlayerCache", "retained audio import: resources=${result.copiedResources}, bytes=${result.copiedBytes}, deferred=${result.skippedResources + result.failedResources}")

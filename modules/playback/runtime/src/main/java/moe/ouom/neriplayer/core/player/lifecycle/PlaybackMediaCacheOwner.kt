@@ -44,7 +44,8 @@ internal class PlaybackMediaCacheOwner(
         private set
 
     val canWriteCache: Boolean
-        get() = runCatching { availableCacheBytes() >= USER_DATA_RESERVE_BYTES }.getOrDefault(false)
+        get() = maxCacheSize != 0L &&
+            runCatching { availableCacheBytes() >= USER_DATA_RESERVE_BYTES }.getOrDefault(false)
 
     fun acquireCache(): Cache? = synchronized(lock) {
         if (closed) return@synchronized null

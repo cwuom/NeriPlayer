@@ -37,6 +37,7 @@ private data class RetainedMediaCacheResource(
 internal suspend fun migrateRetainedMediaCacheResources(
     primary: Cache,
     legacy: Cache,
+    canImportResource: (Long) -> Boolean = { true },
     shouldContinue: () -> Boolean = { true }
 ): MediaCacheMigrationResult {
     if (primary === legacy) return MediaCacheMigrationResult()
@@ -49,7 +50,7 @@ internal suspend fun migrateRetainedMediaCacheResources(
         ensureMediaCacheMigrationActive(shouldContinue)
         try {
             val resource = legacy.retainedMediaCacheResource(key)
-            if (resource == null || !copyRetainedMediaCacheResource(primary, legacy, resource, buffer, shouldContinue)) {
+            if (resource == null || !copyRetainedMediaCacheResource(primary, legacy, resource, buffer, canImportResource, shouldContinue)) {
                 skipped++
             } else {
                 copied++
@@ -82,11 +83,12 @@ private suspend fun copyRetainedMediaCacheResource(
     legacy: Cache,
     resource: RetainedMediaCacheResource,
     buffer: ByteArray,
+    canImportResource: (Long) -> Boolean,
     shouldContinue: () -> Boolean
 ): Boolean {
     val hole = synchronized(primary) {
         // 已有元数据也可能属于正在解析的播放请求，迁移不能抢占该 key
-        if (resource.key in primary.keys) null
+        if (!canImportResource(resource.length) || resource.key in primary.keys) null
         else primary.startReadWriteNonBlocking(resource.key, 0L, resource.length)?.also { reserved ->
             try {
                 primary.applyContentMetadataMutations(resource.key, resource.metadata.asMutations())
@@ -99,12 +101,16 @@ private suspend fun copyRetainedMediaCacheResource(
     var staging: File? = null
     try {
         ensureMediaCacheMigrationActive(shouldContinue)
-        val output = primary.startFile(resource.key, 0L, resource.length)
+        val output = synchronized(primary) {
+            // 无法完整保留的资源不能先驱逐现有音频，容量也可能在复制前刚被调低
+            if (canImportResource(resource.length)) primary.startFile(resource.key, 0L, resource.length) else null
+        } ?: return false
         staging = output
         copyRetainedMediaCacheSpans(resource, output, buffer, shouldContinue)
         ensureMediaCacheMigrationActive(shouldContinue)
         return synchronized(primary) {
-            if (!shouldContinue() || primary.getContentMetadata(resource.key) != resource.metadata ||
+            if (!shouldContinue() || !canImportResource(resource.length) ||
+                primary.getContentMetadata(resource.key) != resource.metadata ||
                 legacy.getContentMetadata(resource.key) != resource.metadata ||
                 !legacy.isCached(resource.key, 0L, resource.length)
             ) false
