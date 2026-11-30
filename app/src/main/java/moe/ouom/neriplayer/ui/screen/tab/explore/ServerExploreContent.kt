@@ -50,12 +50,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -66,7 +69,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongs
+import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongSections
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbumDiscovery
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
@@ -118,17 +121,23 @@ internal fun ServerExploreTab(
     val playlists by repo.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
     val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
-    val savedPlaylistSongs = remember(playlists) { playlists.flatMap { it.songs } }
-    val resolveSongs = remember(savedPlaylistSongs, queue, currentSong) {
-        { songs: List<SongItem> ->
-            resolveServerDisplaySongs(
-                songs = songs,
-                savedSongs = savedPlaylistSongs,
-                queuedSongs = queue,
-                currentSong = currentSong
-            )
+    val resolveSongSections: suspend (Map<String, List<SongItem>>) -> Map<String, List<SongItem>> =
+        remember(playlists, queue, currentSong) {
+            { sections ->
+                if (sections.values.all { it.isEmpty() }) {
+                    sections
+                } else {
+                    withContext(Dispatchers.Default) {
+                        resolveServerDisplaySongSections(
+                            sections = sections,
+                            savedSongs = playlists.flatMap { it.songs },
+                            queuedSongs = queue,
+                            currentSong = currentSong
+                        )
+                    }
+                }
+            }
         }
-    }
     ServerExploreContent(
         query = query,
         active = active,
@@ -174,7 +183,7 @@ internal fun ServerExploreTab(
         listState = listState,
         scrollContextKey = scrollContextKey,
         onScrollContextKeyChange = onScrollContextKeyChange,
-        resolveSongs = resolveSongs
+        resolveSongSections = resolveSongSections
     )
 }
 
@@ -192,7 +201,7 @@ internal fun ServerExploreContent(
     listState: LazyListState = rememberLazyListState(),
     scrollContextKey: String? = null,
     onScrollContextKeyChange: (String?) -> Unit = {},
-    resolveSongs: (List<SongItem>) -> List<SongItem> = { it },
+    resolveSongSections: suspend (Map<String, List<SongItem>>) -> Map<String, List<SongItem>> = { it },
     vm: ServerExploreViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -212,9 +221,25 @@ internal fun ServerExploreContent(
             onScrollContextKeyChange(currentScrollContextKey)
         }
     }
-    val displaySongsByProfile = remember(state.sections, resolveSongs) {
-        state.sections.associate { it.profile.id to resolveSongs(it.page.songs) }
+    val sectionSongs = remember(state.sections) {
+        state.sections.associate { it.profile.id to it.page.songs }
     }
+    val displaySongsSnapshot by produceState<Pair<Map<String, List<SongItem>>, Map<String, List<SongItem>>>?>(
+        initialValue = null,
+        key1 = sectionSongs,
+        key2 = resolveSongSections
+    ) {
+        val source = sectionSongs
+        value = if (source.values.all { it.isEmpty() }) {
+            source to source
+        } else {
+            source to resolveSongSections(source)
+        }
+    }
+    val displaySongsByProfile = displaySongsSnapshot
+        ?.takeIf { it.first == sectionSongs }
+        ?.second
+        ?: sectionSongs
     Column(Modifier.fillMaxSize().exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)) {
         ServerExploreFilters(state, vm)
         if (state.accountsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())

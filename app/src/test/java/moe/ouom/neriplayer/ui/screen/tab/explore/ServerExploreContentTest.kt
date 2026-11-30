@@ -173,7 +173,7 @@ class ServerExploreContentTest {
         listState: LazyListState? = null,
         scrollContextKey: String? = null,
         onScrollContextKeyChange: (String?) -> Unit = {},
-        resolveSongs: (List<SongItem>) -> List<SongItem> = { it },
+        resolveSongSections: suspend (Map<String, List<SongItem>>) -> Map<String, List<SongItem>> = { it },
         loader: (ServerBrowseKey) -> ServerBrowsePage
     ) {
         val repository = mockRepository(listOf(first, second), loader)
@@ -192,7 +192,7 @@ class ServerExploreContentTest {
                     listState = listState ?: rememberLazyListState(),
                     scrollContextKey = scrollContextKey,
                     onScrollContextKeyChange = onScrollContextKeyChange,
-                    resolveSongs = resolveSongs,
+                    resolveSongSections = resolveSongSections,
                     vm = vm
                 )
             }
@@ -232,17 +232,21 @@ class ServerExploreContentTest {
 
     private fun label(id: Int): String = context.getString(id)
 
-    @Test fun `resolveSongs overrides song row display, play all, and row click actions`() {
+    @Test fun `resolveSongSections skips empty album discovery and batches song overrides for display and playback`() {
         val playedBatches = mutableListOf<Pair<List<SongItem>, Int>>()
         val clickedActions = mutableListOf<Pair<SongItem, List<SongItem>>>()
+        var resolveCallCount = 0
         show(
             songActions = { song, list, _ ->
                 noOpSongActions { clickedActions += song to list }
             },
             onPlaySongs = { songs, index -> playedBatches += songs to index },
-            resolveSongs = { songs ->
-                songs.map { song ->
-                    song.copy(customName = "Edited ${song.name}", customArtist = "Edited Artist")
+            resolveSongSections = { sections ->
+                resolveCallCount += 1
+                sections.mapValues { (_, songs) ->
+                    songs.map { song ->
+                        song.copy(customName = "Edited ${song.name}", customArtist = "Edited Artist")
+                    }
                 }
             }
         ) { key ->
@@ -254,10 +258,12 @@ class ServerExploreContentTest {
             }
         }
         waitForAlbum("First server album")
+        compose.runOnIdle { assertEquals(0, resolveCallCount) }
         compose.onNodeWithTag("serverExploreModes").performScrollToNode(hasText(label(CoreCommonR.string.server_explore_random)))
         compose.onNodeWithText(label(CoreCommonR.string.server_explore_random)).performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
-            vm.state.value.sections.any { it.page.songs.any { song -> song.name == "First server raw" } }
+            resolveCallCount == 1 &&
+                compose.onAllNodesWithText("Edited First server raw").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Edited First server raw").assertIsDisplayed().performClick()
         compose.runOnIdle {
