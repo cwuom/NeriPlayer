@@ -78,4 +78,8 @@
     <string name="playlist_history_filter_empty">没有符合条件的记录</string>
     <string name="playlist_history_clear_playlist_confirm_message">只清空这个歌单相关的操作记录，其他歌单的记录和歌单本身都不受影响。</string>
     <string name="playlist_history_action_redo_named">重做：%1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="other">撤销会删除「%2$s」等 %3$d 个歌单，共 %1$d 首歌，之后也可以再撤销恢复。</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">清空失败，请重试</string>
 </resources>

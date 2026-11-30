@@ -207,6 +207,69 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertEquals(listOf(otherId), f.repository.playlists.value.map { it.id })
     }
 
+    @Test
+    fun `rollback from one playlist leaves other playlists of a shared sync entry alone`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("Other")
+        val otherId = f.repository.playlists.value.first { it.name == "Other" }.id
+        f.repository.addPreparedSongsToPlaylist(otherId, listOf(localSong(8)))
+        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val remote = f.repository.playlists.value.map { playlist ->
+            when (playlist.id) {
+                PLAYLIST_ID -> playlist.copy(songs = playlist.songs.drop(1).toMutableList())
+                otherId -> playlist.copy(name = "Other Remote")
+                else -> playlist
+            }
+        }
+        assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(remote, version))
+        val syncId = f.latestId()
+
+        f.repository.rollbackHistoryBefore(syncId, PLAYLIST_ID)
+
+        assertEquals((1L..5L).toList(), f.songIds())
+        assertEquals("Other Remote", f.repository.playlists.value.first { it.id == otherId }.name)
+    }
+
+    @Test
+    fun `rollback before an undone then redone addition removes the song`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(9)))
+        val addId = f.latestId()
+        f.repository.undoHistoryEntry(addId)
+        f.repository.undoHistoryEntry(f.latestId())
+        assertTrue(9L in f.songIds())
+        f.repository.renamePlaylist(PLAYLIST_ID, "Later")
+
+        f.repository.rollbackHistoryBefore(addId, PLAYLIST_ID)
+
+        assertEquals((1L..5L).toSet(), f.songIds().toSet())
+        assertEquals("Mix", f.repository.playlists.value.single().name)
+    }
+
+    @Test
+    fun `undo of a removal combined with a reorder restores the exact original order`() = runBlocking {
+        val f = fixture(songCount = 3)
+        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val current = f.repository.playlists.value.single()
+        // 同一次提交里删掉中间那首并把剩下两首调换顺序：[1,2,3] -> [3,1]
+        val remote = current.copy(songs = mutableListOf(current.songs[2], current.songs[0]))
+        assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(listOf(remote), version))
+        assertEquals(listOf(3L, 1L), f.songIds())
+
+        val result = f.repository.undoHistoryEntry(f.latestId())
+
+        assertEquals("$result", listOf(1L, 2L, 3L), f.songIds())
+    }
+
+    @Test
+    fun `summaries remember which playlists an entry created`() = runBlocking {
+        val f = fixture()
+        f.repository.createPlaylist("Fresh")
+        val freshId = f.repository.playlists.value.first { it.name == "Fresh" }.id
+        f.history.awaitIdle()
+        assertEquals(listOf(freshId), f.history.summaries.value.first().createdPlaylistIds)
+    }
+
     private companion object {
         const val PLAYLIST_ID = 42L
     }

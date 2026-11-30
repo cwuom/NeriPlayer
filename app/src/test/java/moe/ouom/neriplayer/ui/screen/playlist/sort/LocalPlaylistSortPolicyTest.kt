@@ -116,6 +116,17 @@ class LocalPlaylistSortPolicyTest {
     }
 
     @Test
+    fun `downloaded songs without playlist timestamps sort by download time`() {
+        val songs = listOf(
+            song(1).copy(logicalCreatedAtMs = 300L),
+            song(2).copy(logicalCreatedAtMs = 100L),
+            song(3).copy(logicalCreatedAtMs = 200L)
+        )
+        assertEquals(listOf(2L, 3L, 1L), sort(songs, LocalPlaylistSortField.DATE_ADDED, descending = false))
+        assertEquals(listOf(1L, 3L, 2L), sort(songs, LocalPlaylistSortField.DATE_ADDED, descending = true))
+    }
+
+    @Test
     fun `large playlists sort without dropping or duplicating songs`() {
         val songs = (1L..5_000L).map { song(it, name = "Track ${(it * 7919) % 5_000}") }
         val sorted = sortLocalPlaylistSongs(

@@ -94,8 +94,13 @@ data class LocalPlaylistHistorySummary(
     val revertOf: List<Long> = emptyList(),
     val revertedBy: Long? = null,
     val sizeBytes: Long = 0L,
-    val fromSync: Boolean = false
-)
+    val fromSync: Boolean = false,
+    /** 这条记录里新出现的歌单；撤销它会删除这些歌单，界面据此先确认。旧索引缺字段时为 null */
+    val createdPlaylistIds: List<Long>? = null
+) {
+    fun normalized(): LocalPlaylistHistorySummary =
+        if (createdPlaylistIds == null) copy(createdPlaylistIds = emptyList()) else this
+}
 
 /** 调用方在提交前标注的操作语义，随协程上下文传到仓库提交点 */
 class LocalPlaylistHistoryHint(

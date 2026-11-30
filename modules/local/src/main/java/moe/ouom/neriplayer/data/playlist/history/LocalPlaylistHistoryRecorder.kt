@@ -79,7 +79,8 @@ class LocalPlaylistHistoryRecorder internal constructor(
                     // 记录只是辅助能力，失败时保留歌单修改本身，只丢这一条记录
                     NPLogger.e(TAG, "playlist history write failed", error)
                     if (command is Command.Flush) command.done.complete(Unit)
-                    if (command is Command.Clear) command.done.complete(Unit)
+                    // 清空是用户主动操作，失败要让界面知道并提示重试
+                    if (command is Command.Clear) command.done.completeExceptionally(error)
                 }
             }
         }
@@ -121,28 +122,35 @@ class LocalPlaylistHistoryRecorder internal constructor(
      */
     private fun clearPlaylist(playlistId: Long) {
         var next = _summaries.value
+        val removedIds = ArrayList<Long>()
         next.filter { playlistId in it.playlistIds }.forEach { summary ->
             val remaining = summary.playlistIds.filterNot { it == playlistId }
             val entry = if (remaining.isEmpty()) null else store.readEntry(summary.id)
             val kept = entry?.changes?.filterNot { it.playlistId == playlistId }.orEmpty()
             next = if (entry == null || kept.isEmpty()) {
-                store.deleteEntry(summary.id)
+                removedIds += summary.id
                 next.filterNot { it.id == summary.id }
             } else {
+                // 单条记录原子改写；索引写失败时这些记录只是少了该歌单的部分，仍然一致
                 val rewritten = entry.copy(changes = kept)
                 val size = store.writeEntry(rewritten)
                 next.map { if (it.id == summary.id) rewritten.toSummary(size).copy(revertedBy = it.revertedBy) else it }
             }
         }
+        // 先提交索引再删文件：索引失败时被删记录仍完整可用，多余文件下次启动按孤儿清理
         store.writeIndex(next)
         _summaries.value = next
+        removedIds.forEach(store::deleteEntry)
     }
 
     private fun loadIndex() {
-        val loaded = runCatching { store.readIndex() }.getOrDefault(emptyList())
+        val indexed = runCatching { store.readIndex() }.getOrNull()
+        val rebuilt = indexed == null
+        if (rebuilt) NPLogger.w(TAG, "playlist history index unreadable, rebuilding from entries")
+        val loaded = indexed ?: runCatching { store.rebuildIndexFromEntries() }.getOrDefault(emptyList())
         val kept = pruneLocalPlaylistHistory(loaded, limits, clock())
         runCatching { store.deleteOrphans(kept.mapTo(HashSet()) { it.id }) }
-        if (kept.size != loaded.size) runCatching { store.writeIndex(kept) }
+        if (rebuilt || kept.size != loaded.size) runCatching { store.writeIndex(kept) }
         _summaries.value = kept
         nextId.set(maxOf(kept.maxOfOrNull { it.id } ?: 0L, clock()))
     }
@@ -286,7 +294,8 @@ internal fun LocalPlaylistHistoryEntry.toSummary(sizeBytes: Long): LocalPlaylist
         sampleSongs = sample,
         revertOf = revertOf,
         sizeBytes = sizeBytes,
-        fromSync = fromSync
+        fromSync = fromSync,
+        createdPlaylistIds = changes.filter { it.created }.map { it.playlistId }
     )
 }
 

@@ -23,6 +23,10 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
+import moe.ouom.neriplayer.common.logging.NPLogger
+import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1574,8 +1578,19 @@ fun LocalPlaylistDetailScreen(
                 return@Surface
             }
 
+            // 偏好写入失败（磁盘满、DataStore 损坏）只影响记住排序，不能让协程异常冒出去导致崩溃
+            suspend fun writeSortOrder(order: LocalPlaylistSortOrder): Boolean = try {
+                sortRepo.setSortOrder(playlistId, order)
+                true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                NPLogger.w("LocalPlaylistSort", "save sort order failed: ${error.message}")
+                false
+            }
+
             fun updateSortOrder(order: LocalPlaylistSortOrder) {
-                scope.launch { sortRepo.setSortOrder(playlistId, order) }
+                scope.launch { writeSortOrder(order) }
             }
 
             // 把排序结果写回歌单，写入前后都按身份校验，避免覆盖并发修改
@@ -1590,15 +1605,21 @@ fun LocalPlaylistDetailScreen(
                     val expected = previousSongs.map { it.identity() }
                     val newIdentities = newSongs.map { it.identity() }
                     if (newIdentities == expected) {
-                        sortRepo.setSortOrder(playlistId, LocalPlaylistSortOrder.Default)
+                        writeSortOrder(LocalPlaylistSortOrder.Default)
                         snackbarHostState.showNeriSnackbar(composeResources.getString(successMessageRes))
+                        return@launch
+                    }
+                    // 先切回自定义顺序再改列表；这一步失败就整个放弃，不留下半改的界面状态
+                    if (!writeSortOrder(LocalPlaylistSortOrder.Default)) {
+                        snackbarHostState.showNeriSnackbar(
+                            composeResources.getString(AppR.string.playlist_sort_save_failed)
+                        )
                         return@launch
                     }
                     blockSync = true
                     pendingOrderIdentities = newIdentities
                     localSongs.clear()
                     localSongs.addAll(newSongs)
-                    sortRepo.setSortOrder(playlistId, LocalPlaylistSortOrder.Default)
                     val saved = runLocalPlaylistMutationSafely("persistLocalPlaylistSort") {
                         withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.APPLY_SORT) {
                             repo.reorderSongs(playlistId, newIdentities, expectedOrder = expected)
@@ -1609,11 +1630,18 @@ fun LocalPlaylistDetailScreen(
                         localSongs.addAll(previousSongs)
                         pendingOrderIdentities = null
                         blockSync = false
-                        sortRepo.setSortOrder(playlistId, previousOrder)
+                        writeSortOrder(previousOrder)
                         snackbarHostState.showNeriSnackbar(
                             composeResources.getString(AppR.string.playlist_sort_save_failed)
                         )
                         return@launch
+                    }
+                    // 记下这次写入对应的操作记录，提示条上的撤销走记录撤销，记录里会显示成"撤销：永久应用排序"
+                    val historyEntryId = repo.history?.let { history ->
+                        history.awaitIdle()
+                        history.summaries.value.firstOrNull {
+                            it.action == LocalPlaylistHistoryAction.APPLY_SORT && playlistId in it.playlistIds
+                        }?.id
                     }
                     snackbarHostState.currentSnackbarData?.dismiss()
                     val action = snackbarHostState.showSnackbar(
@@ -1624,10 +1652,16 @@ fun LocalPlaylistDetailScreen(
                     )
                     if (action != SnackbarResult.ActionPerformed) return@launch
                     val undone = runLocalPlaylistMutationSafely("undoLocalPlaylistSort") {
-                        repo.reorderSongs(playlistId, expected, expectedOrder = newIdentities)
+                        if (historyEntryId != null) {
+                            repo.undoHistoryEntry(historyEntryId).status.let {
+                                it == LocalPlaylistHistoryRevertStatus.DONE || it == LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO
+                            }
+                        } else {
+                            repo.reorderSongs(playlistId, expected, expectedOrder = newIdentities)
+                        }
                     }
                     val undoMessage = if (undone.getOrNull() == true) {
-                        sortRepo.setSortOrder(playlistId, previousOrder)
+                        writeSortOrder(previousOrder)
                         AppR.string.playlist_sort_undone
                     } else {
                         AppR.string.playlist_sort_save_failed

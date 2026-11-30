@@ -34,35 +34,33 @@ suspend fun LocalPlaylistRepository.undoHistoryEntry(entryId: Long): LocalPlayli
     revertHistoryEntries(listOf(entryId), LocalPlaylistHistoryAction.UNDO)
 
 /**
- * 回退到某条记录之前：从最新往回依次撤销该歌单在这之后的所有操作
+ * 回退到某条记录之前：从最新往回依次反向应用这之后的每一条记录
  *
- * 已经被撤销过的操作和撤销它的那条互相抵消，两条都跳过，避免把撤销又撤回来
+ * 每条记录保存的都是那次提交的真实差异（撤销、重做也一样），
+ * 所以逐条反向应用就能严格回到起点；撤销链不做抵消简化，重做过的操作也会被正确撤掉。
+ * 指定歌单时只反向应用该歌单的那部分变更，同一条记录里的其他歌单不受影响
  */
 suspend fun LocalPlaylistRepository.rollbackHistoryBefore(entryId: Long, playlistId: Long?): LocalPlaylistHistoryRevertResult {
     val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
     recorder.awaitIdle()
     val targets = selectLocalPlaylistRollbackEntries(recorder.summaries.value, entryId, playlistId)
     if (targets.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO)
-    return revertHistoryEntries(targets, LocalPlaylistHistoryAction.ROLLBACK)
+    return revertHistoryEntries(targets, LocalPlaylistHistoryAction.ROLLBACK, playlistId)
 }
 
 fun selectLocalPlaylistRollbackEntries(
     summaries: List<LocalPlaylistHistorySummary>,
     fromEntryId: Long,
     playlistId: Long?
-): List<Long> {
-    val inRange = summaries.filter { it.id >= fromEntryId && (playlistId == null || playlistId in it.playlistIds) }
-    val rangeIds = inRange.mapTo(HashSet()) { it.id }
-    return inRange.filterNot { summary ->
-        val cancelledByLaterUndo = summary.revertedBy != null && summary.revertedBy in rangeIds
-        val undoOfRangeEntry = summary.revertOf.isNotEmpty() && summary.revertOf.all { it in rangeIds }
-        cancelledByLaterUndo || undoOfRangeEntry
-    }.map { it.id }.sortedDescending()
-}
+): List<Long> = summaries
+    .filter { it.id >= fromEntryId && (playlistId == null || playlistId in it.playlistIds) }
+    .map { it.id }
+    .sortedDescending()
 
 private suspend fun LocalPlaylistRepository.revertHistoryEntries(
     entryIds: List<Long>,
-    action: LocalPlaylistHistoryAction
+    action: LocalPlaylistHistoryAction,
+    playlistScope: Long? = null
 ): LocalPlaylistHistoryRevertResult {
     val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
     val entries = entryIds.sortedDescending().mapNotNull { recorder.load(it) }
@@ -73,13 +71,15 @@ private suspend fun LocalPlaylistRepository.revertHistoryEntries(
     val hint = LocalPlaylistHistoryHint(action, revertOf = entries.map { it.id }, batchId = recorder.newBatchId())
     withContext(hint) {
         entries.forEach { entry ->
-            entry.changes.asReversed().forEach { change ->
-                when (revertChange(change)) {
-                    StepOutcome.APPLIED -> applied++
-                    StepOutcome.SKIPPED -> skipped++
-                    StepOutcome.NOOP -> Unit
+            entry.changes.asReversed()
+                .filter { playlistScope == null || it.playlistId == playlistScope }
+                .forEach { change ->
+                    when (revertChange(change)) {
+                        StepOutcome.APPLIED -> applied++
+                        StepOutcome.SKIPPED -> skipped++
+                        StepOutcome.NOOP -> Unit
+                    }
                 }
-            }
         }
     }
     recorder.awaitIdle()
@@ -119,11 +119,12 @@ private suspend fun LocalPlaylistRepository.restoreDeletedPlaylistFromHistory(ch
 
 private suspend fun LocalPlaylistRepository.revertPlaylistEdits(change: LocalPlaylistHistoryChange): StepOutcome {
     if (currentPlaylist(change.playlistId) == null) return StepOutcome.SKIPPED
+    // 记录里删除歌曲的下标基于操作前的完整顺序，必须先把保留下来的歌移回原位再插回被删的歌
     val outcomes = listOf(
         revertRename(change),
         revertAddedSongs(change),
-        revertRemovedSongs(change),
-        revertMoves(change)
+        revertMoves(change),
+        revertRemovedSongs(change)
     )
     return when {
         StepOutcome.SKIPPED in outcomes -> StepOutcome.SKIPPED
@@ -161,14 +162,34 @@ private suspend fun LocalPlaylistRepository.revertRemovedSongs(change: LocalPlay
     val missing = change.removed.filter { it.key !in presentKeys }
     if (missing.isEmpty()) return StepOutcome.NOOP
     if (FavoritesPlaylist.isSystemPlaylist(playlist, context)) {
-        // 收藏走专用入口，才能补齐收藏同步需要的成员令牌
+        // 收藏走专用入口，才能补齐收藏同步需要的成员令牌；专用入口总是插到最前，之后再按记录的位置重排
         missing.forEach { addToFavorites(it.song) }
+        restoreRecordedPositions(change.playlistId, missing)
         return StepOutcome.APPLIED
     }
     val restored = restoreDeletedSongs(
         missing.map { LocalPlaylistSongDeleteResult(change.playlistId, it.song, it.index) }
     )
-    return if (restored) StepOutcome.APPLIED else StepOutcome.SKIPPED
+    if (!restored) return StepOutcome.SKIPPED
+    // 恢复的歌带着旧的添加时间戳，提交时按时间戳重排会把它挤到别处，再按记录位置排一次
+    restoreRecordedPositions(change.playlistId, missing)
+    return StepOutcome.APPLIED
+}
+
+private suspend fun LocalPlaylistRepository.restoreRecordedPositions(
+    playlistId: Long,
+    restored: List<LocalPlaylistHistoryRemovedSong>
+) {
+    val playlist = currentPlaylist(playlistId) ?: return
+    val currentKeys = playlist.songs.map { it.stableKey() }
+    val target = placeAtRecordedIndices(currentKeys, restored.map { it.key to it.index })
+    if (target == currentKeys) return
+    val byKey = playlist.songs.associateBy { it.stableKey() }
+    reorderSongs(
+        playlistId = playlistId,
+        newOrder = target.mapNotNull { byKey[it]?.identity() },
+        expectedOrder = playlist.songs.map { it.identity() }
+    )
 }
 
 private suspend fun LocalPlaylistRepository.revertMoves(change: LocalPlaylistHistoryChange): StepOutcome {
@@ -184,4 +205,14 @@ private suspend fun LocalPlaylistRepository.revertMoves(change: LocalPlaylistHis
         expectedOrder = playlist.songs.map { it.identity() }
     )
     return if (reordered) StepOutcome.APPLIED else StepOutcome.SKIPPED
+}
+
+/** 把指定的歌按记录的下标从小到大依次放回，下标越界时放到末尾 */
+internal fun placeAtRecordedIndices(current: List<String>, placements: List<Pair<String, Int>>): List<String> {
+    val placedKeys = placements.mapTo(HashSet()) { it.first }
+    val result = current.filterTo(ArrayList(current.size)) { it !in placedKeys }
+    placements.filter { it.first in current }.sortedBy { it.second }.forEach { (key, index) ->
+        result.add(index.coerceIn(0, result.size), key)
+    }
+    return result
 }

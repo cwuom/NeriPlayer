@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.playlist.history
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
+import moe.ouom.neriplayer.common.logging.NPLogger
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -145,7 +149,12 @@ internal fun filterLocalPlaylistHistory(
 
 private sealed interface PendingHistoryConfirm {
     class Rollback(val summary: LocalPlaylistHistorySummary, val steps: Int) : PendingHistoryConfirm
-    class UndoCreate(val summary: LocalPlaylistHistorySummary, val name: String, val songCount: Int) : PendingHistoryConfirm
+    class UndoCreate(
+        val summary: LocalPlaylistHistorySummary,
+        val name: String,
+        val playlistCount: Int,
+        val songCount: Int
+    ) : PendingHistoryConfirm
     data object Clear : PendingHistoryConfirm
 }
 
@@ -223,13 +232,13 @@ internal fun LocalPlaylistHistorySheet(
     }
 
     fun undo(summary: LocalPlaylistHistorySummary) {
-        if (summary.action == LocalPlaylistHistoryAction.CREATE && summary.playlistIds.size == 1) {
-            // 撤销新建会删掉整个歌单，里面已经有歌时先确认
-            val playlist = repository.playlists.value.firstOrNull { it.id == summary.playlistIds.single() }
-            if (playlist != null && playlist.songs.isNotEmpty()) {
-                pendingConfirm = PendingHistoryConfirm.UndoCreate(summary, summary.playlistNames.firstOrNull().orEmpty(), playlist.songs.size)
-                return
-            }
+        // 撤销会删除这条记录里新出现的歌单（新建、备份导入、恢复删除后的重做），有内容或涉及多个歌单时先确认
+        val doomed = summary.createdPlaylistIds.orEmpty()
+            .mapNotNull { id -> repository.playlists.value.firstOrNull { it.id == id } }
+        val songCount = doomed.sumOf { it.songs.size }
+        if (doomed.size > 1 || songCount > 0) {
+            pendingConfirm = PendingHistoryConfirm.UndoCreate(summary, doomed.first().name, doomed.size, songCount)
+            return
         }
         run(summary.id) { repository.undoHistoryEntry(summary.id) }
     }
@@ -262,7 +271,9 @@ internal fun LocalPlaylistHistorySheet(
                     Text(
                         stringResource(AppR.string.playlist_history_subtitle, "$countText · $sizeText"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (summaries.isNotEmpty()) {
@@ -387,7 +398,17 @@ internal fun LocalPlaylistHistorySheet(
             is PendingHistoryConfirm.Rollback -> stringResource(AppR.string.playlist_history_rollback_confirm_title) to
                 pluralStringResource(AppR.plurals.playlist_history_rollback_confirm_message, confirm.steps, confirm.steps)
             is PendingHistoryConfirm.UndoCreate -> stringResource(AppR.string.playlist_history_undo_create_title) to
-                pluralStringResource(AppR.plurals.playlist_history_undo_create_message, confirm.songCount, confirm.songCount, confirm.name)
+                if (confirm.playlistCount > 1) {
+                    pluralStringResource(
+                        AppR.plurals.playlist_history_undo_create_many_message,
+                        confirm.songCount,
+                        confirm.songCount,
+                        confirm.name,
+                        confirm.playlistCount
+                    )
+                } else {
+                    pluralStringResource(AppR.plurals.playlist_history_undo_create_message, confirm.songCount, confirm.songCount, confirm.name)
+                }
             PendingHistoryConfirm.Clear -> stringResource(AppR.string.playlist_history_clear_confirm_title) to
                 stringResource(
                     if (playlistId == null) AppR.string.playlist_history_clear_confirm_message
@@ -406,7 +427,16 @@ internal fun LocalPlaylistHistorySheet(
                             run(confirm.summary.id) { repository.rollbackHistoryBefore(confirm.summary.id, playlistId) }
                         is PendingHistoryConfirm.UndoCreate ->
                             run(confirm.summary.id) { repository.undoHistoryEntry(confirm.summary.id) }
-                        PendingHistoryConfirm.Clear -> scope.launch { history.clear(playlistId) }
+                        PendingHistoryConfirm.Clear -> scope.launch {
+                            try {
+                                history.clear(playlistId)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                NPLogger.w("PlaylistHistory", "clear failed: ${error.message}")
+                                message = resources.getString(AppR.string.playlist_history_clear_failed)
+                            }
+                        }
                     }
                 }) { Text(stringResource(AppR.string.playlist_history_confirm)) }
             },
@@ -602,21 +632,28 @@ private fun HistoryRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Box(Modifier.width(76.dp), contentAlignment = Alignment.Center) {
+            // 按钮区按内容撑开、文字不换行，英文等较长文案也保持一行
+            Box(Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.Center) {
                 when {
                     busy -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = accent)
                     reverted -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(AppR.string.playlist_history_reverted), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                        Text(
+                            stringResource(AppR.string.playlist_history_reverted),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                         if (summary.revertedBy != null) {
-                            HapticTextButton(onClick = onRedo, enabled = enabled) {
-                                Text(stringResource(AppR.string.playlist_history_redo), color = accent)
+                            HapticTextButton(onClick = onRedo, enabled = enabled, contentPadding = HistoryActionPadding) {
+                                Text(stringResource(AppR.string.playlist_history_redo), color = accent, maxLines = 1, softWrap = false)
                             }
                         }
                     }
-                    else -> HapticTextButton(onClick = onUndo, enabled = enabled) {
+                    else -> HapticTextButton(onClick = onUndo, enabled = enabled, contentPadding = HistoryActionPadding) {
                         Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(AppR.string.playlist_history_undo), color = accent)
+                        Text(stringResource(AppR.string.playlist_history_undo), color = accent, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -830,6 +867,7 @@ private fun groupHistoryByDay(summaries: List<LocalPlaylistHistorySummary>, reso
     return items
 }
 
+private val HistoryActionPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
 private val historyFadeIn = tween<Float>(durationMillis = 200, delayMillis = 60)
 private val historyPlacement = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
 

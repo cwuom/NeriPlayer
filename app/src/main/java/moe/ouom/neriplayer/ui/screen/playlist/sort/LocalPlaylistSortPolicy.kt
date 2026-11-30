@@ -24,9 +24,15 @@ internal data class LocalPlaylistSongPlayStats(
 internal fun TrackStat.toLocalPlaylistSongPlayStats() =
     LocalPlaylistSongPlayStats(playCount.coerceAtLeast(0), totalListenMs.coerceAtLeast(0L), lastPlayedAt.coerceAtLeast(0L))
 
-/** 成员时间是真正的加入时间；旧数据没有时退回展示时间戳 */
+/**
+ * 成员时间是真正的加入时间；旧数据没有时退回展示时间戳，
+ * 已下载列表的歌不属于任何歌单，用下载完成时间（logicalCreatedAtMs）
+ */
 internal fun SongItem.playlistAddedAtMs(): Long =
-    membershipAddedAtMs?.takeIf { it > 0L } ?: addedAt
+    membershipAddedAtMs?.takeIf { it > 0L }
+        ?: addedAt.takeIf { it > 0L }
+        ?: logicalCreatedAtMs?.takeIf { it > 0L }
+        ?: 0L
 
 /** 中文环境下 ICU 排序器按拼音排列，忽略大小写差异 */
 internal fun localPlaylistTitleCollator(locale: Locale = Locale.getDefault()): Collator =

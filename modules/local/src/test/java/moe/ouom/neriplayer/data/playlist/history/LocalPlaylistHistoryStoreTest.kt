@@ -44,7 +44,7 @@ class LocalPlaylistHistoryStoreTest {
     fun `index survives reload and orphans and temp files are cleaned`() {
         val store = LocalPlaylistHistoryStore(temp.root)
         store.writeIndex(listOf(summary(2), summary(1)))
-        assertEquals(listOf(2L, 1L), LocalPlaylistHistoryStore(temp.root).readIndex().map { it.id })
+        assertEquals(listOf(2L, 1L), LocalPlaylistHistoryStore(temp.root).readIndex()?.map { it.id })
         File(temp.root, "entries").mkdirs()
         File(temp.root, "entries/1.json.gz").writeText("x")
         File(temp.root, "entries/9.json.gz").writeText("x")
@@ -53,7 +53,64 @@ class LocalPlaylistHistoryStoreTest {
         assertEquals(listOf("1.json.gz"), File(temp.root, "entries").list()!!.sorted())
 
         File(temp.root, "index.json").writeText("{broken")
-        assertEquals(emptyList<LocalPlaylistHistorySummary>(), store.readIndex())
+        // 读不出来和不存在要区分开，否则会把完整的记录文件当成孤儿删掉
+        assertNull(store.readIndex())
+    }
+
+    @Test
+    fun `corrupted index is rebuilt from entry files including undo links`() {
+        val store = LocalPlaylistHistoryStore(temp.root)
+        val change = LocalPlaylistHistoryChange(playlistId = 1L, nameBefore = "P", nameAfter = "Q")
+        store.writeEntry(LocalPlaylistHistoryEntry(1L, 1L, LocalPlaylistHistoryAction.RENAME, listOf(change)))
+        store.writeEntry(LocalPlaylistHistoryEntry(2L, 2L, LocalPlaylistHistoryAction.UNDO, listOf(change), revertOf = listOf(1L)))
+        File(temp.root, "index.json").writeText("{broken")
+
+        val rebuilt = store.rebuildIndexFromEntries()
+
+        assertEquals(listOf(2L, 1L), rebuilt.map { it.id })
+        assertEquals(2L, rebuilt.last().revertedBy)
+    }
+
+    @Test
+    fun `recorder keeps history when the index is unreadable`() = kotlinx.coroutines.runBlocking {
+        val store = LocalPlaylistHistoryStore(temp.root)
+        val change = LocalPlaylistHistoryChange(playlistId = 1L, nameBefore = "P", nameAfter = "Q")
+        val now = System.currentTimeMillis()
+        store.writeEntry(LocalPlaylistHistoryEntry(now, now, LocalPlaylistHistoryAction.RENAME, listOf(change)))
+        File(temp.root, "index.json").writeText("{broken")
+
+        val recorder = LocalPlaylistHistoryRecorder(store)
+        recorder.awaitIdle()
+
+        assertEquals(listOf(now), recorder.summaries.value.map { it.id })
+        assertEquals(listOf(now), LocalPlaylistHistoryStore(temp.root).readIndex()?.map { it.id })
+    }
+
+    @Test
+    fun `clear reports a failed index write to the caller`() = kotlinx.coroutines.runBlocking {
+        val store = LocalPlaylistHistoryStore(temp.root)
+        val change = LocalPlaylistHistoryChange(playlistId = 1L, nameBefore = "P", nameAfter = "Q")
+        val now = System.currentTimeMillis()
+        store.writeEntry(LocalPlaylistHistoryEntry(now, now, LocalPlaylistHistoryAction.RENAME, listOf(change)))
+        store.writeIndex(listOf(LocalPlaylistHistoryEntry(now, now, LocalPlaylistHistoryAction.RENAME, listOf(change)).toSummary(10)))
+        val recorder = LocalPlaylistHistoryRecorder(store)
+        recorder.awaitIdle()
+        // 索引所在目录不可写，模拟磁盘写入失败
+        temp.root.setWritable(false)
+        try {
+            val failure = runCatching { recorder.clear(1L) }.exceptionOrNull()
+            assertTrue("clear should fail, got $failure", failure != null)
+            assertEquals(listOf(now), recorder.summaries.value.map { it.id })
+        } finally {
+            temp.root.setWritable(true)
+        }
+    }
+
+    @Test
+    fun `recorded positions are restored in ascending order and clamped`() {
+        val current = listOf("b", "a", "c", "d")
+        assertEquals(listOf("a", "b", "c", "d"), placeAtRecordedIndices(current, listOf("a" to 0, "b" to 1)))
+        assertEquals(listOf("c", "d", "a"), placeAtRecordedIndices(listOf("a", "c", "d"), listOf("a" to 9)))
     }
 
     @Test

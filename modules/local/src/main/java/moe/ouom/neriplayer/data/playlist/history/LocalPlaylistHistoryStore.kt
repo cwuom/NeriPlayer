@@ -28,18 +28,37 @@ internal class LocalPlaylistHistoryStore(
     private val indexFile = File(directory, "index.json")
     private val summaryListType = object : TypeToken<List<LocalPlaylistHistorySummary>>() {}.type
 
-    fun readIndex(): List<LocalPlaylistHistorySummary> {
+    /**
+     * 返回 null 表示索引存在但读不出来（I/O 错误或内容损坏），
+     * 调用方要从记录文件重建，不能当成空索引去清理"孤儿"文件
+     */
+    fun readIndex(): List<LocalPlaylistHistorySummary>? {
+        if (!indexFile.exists()) return emptyList()
         val bytes = try {
-            indexFile.takeIf { it.isFile }?.readBytes() ?: return emptyList()
+            indexFile.readBytes()
         } catch (_: IOException) {
-            return emptyList()
+            return null
         }
         return runCatching {
             gson.fromJson<List<LocalPlaylistHistorySummary>>(String(bytes, Charsets.UTF_8), summaryListType)
-                .orEmpty()
+                ?.map { it.normalized() }
                 // 旧版本或损坏写入可能缺字段，这类摘要直接丢弃
-                .filter { listOf<Any?>(it.action, it.playlistIds, it.playlistNames, it.revertOf, it.sampleSongs).all { field -> field != null } }
-        }.getOrDefault(emptyList())
+                ?.filter { listOf<Any?>(it.action, it.playlistIds, it.playlistNames, it.revertOf, it.sampleSongs).all { field -> field != null } }
+        }.getOrNull()
+    }
+
+    /** 索引损坏时逐个读取记录文件重建摘要，撤销关系也从记录里恢复 */
+    fun rebuildIndexFromEntries(): List<LocalPlaylistHistorySummary> {
+        val files = entriesDir.listFiles { file -> file.name.endsWith(ENTRY_SUFFIX) }.orEmpty()
+        val entries = files.mapNotNull { file ->
+            val id = file.name.removeSuffix(ENTRY_SUFFIX).toLongOrNull() ?: return@mapNotNull null
+            readEntry(id)?.let { it to file.length() }
+        }
+        val revertedBy = HashMap<Long, Long>()
+        entries.sortedBy { it.first.id }.forEach { (entry, _) -> entry.revertOf.forEach { revertedBy[it] = entry.id } }
+        return entries
+            .map { (entry, size) -> entry.toSummary(size).copy(revertedBy = revertedBy[entry.id]) }
+            .sortedByDescending { it.id }
     }
 
     fun writeIndex(summaries: List<LocalPlaylistHistorySummary>) {
@@ -86,7 +105,7 @@ internal class LocalPlaylistHistoryStore(
         indexFile.delete()
     }
 
-    private fun entryFile(id: Long) = File(entriesDir, "$id.json.gz")
+    private fun entryFile(id: Long) = File(entriesDir, "$id$ENTRY_SUFFIX")
 
     /** 先写临时文件并落盘再改名，崩溃时要么是旧文件要么是完整的新文件 */
     private fun writeAtomically(target: File, write: (FileOutputStream) -> Unit) {
@@ -132,3 +151,4 @@ internal fun pruneLocalPlaylistHistory(
 }
 
 private const val TEMP_SUFFIX = ".tmp"
+private const val ENTRY_SUFFIX = ".json.gz"

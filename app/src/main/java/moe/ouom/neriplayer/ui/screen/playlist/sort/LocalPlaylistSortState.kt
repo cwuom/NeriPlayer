@@ -38,7 +38,8 @@ internal fun rememberLocalPlaylistSortStats(
     readStats: suspend (Collection<String>) -> Map<String, TrackStat>
 ): Map<String, LocalPlaylistSongPlayStats>? {
     val needsStats = field.usesPlaybackStats
-    val stats by produceState<Map<String, LocalPlaylistSongPlayStats>?>(null, needsStats, songs) {
+    // 键里带上字段：在几种统计排序之间切换时也重新读取，拿到最新的播放数据
+    val stats by produceState<Map<String, LocalPlaylistSongPlayStats>?>(null, needsStats, field, songs) {
         if (!needsStats) {
             value = null
             return@produceState

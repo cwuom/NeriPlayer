@@ -7,7 +7,7 @@
         <item quantity="one">%1$d entry</item>
         <item quantity="other">%1$d entries</item>
     </plurals>
-    <string name="playlist_history_clear">Clear activity</string>
+    <string name="playlist_history_clear">Clear</string>
     <string name="playlist_history_clear_confirm_title">Clear activity?</string>
     <string name="playlist_history_clear_confirm_message">You won\'t be able to undo these changes from here anymore. Your playlists stay as they are.</string>
     <string name="playlist_history_empty_title">No activity yet</string>
@@ -69,12 +69,12 @@
         <item quantity="one">Rolled back %1$d step</item>
         <item quantity="other">Rolled back %1$d steps</item>
     </plurals>
-    <string name="playlist_history_songs_sample">%1$s and %2$d more</string>
+    <string name="playlist_history_songs_sample">%1$s (%2$d songs in total)</string>
     <string name="playlist_history_songs_more">%1$d more</string>
     <string name="playlist_history_section_added">Added</string>
     <string name="playlist_history_section_removed">Removed</string>
     <string name="playlist_history_section_moved">Moved</string>
-    <string name="playlist_history_multi_playlist">%1$s and %2$d more playlists</string>
+    <string name="playlist_history_multi_playlist">%1$s (%2$d playlists in total)</string>
     <string name="playlist_history_filter_all">All</string>
     <string name="playlist_history_source_local">On this device</string>
     <string name="playlist_history_source_sync">Cloud sync</string>
@@ -87,4 +87,9 @@
     <string name="playlist_history_filter_empty">Nothing matches these filters</string>
     <string name="playlist_history_clear_playlist_confirm_message">Clears only this playlist\'s activity. Other playlists\' activity and the playlist itself stay as they are.</string>
     <string name="playlist_history_action_redo_named">Redid: %1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="one">Undoing deletes %3$d playlists starting with \"%2$s\" (%1$d song in total). You can undo that too.</item>
+        <item quantity="other">Undoing deletes %3$d playlists starting with \"%2$s\" (%1$d songs in total). You can undo that too.</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">Couldn\'t clear the activity. Try again</string>
 </resources>
