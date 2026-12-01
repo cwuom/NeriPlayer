@@ -24,6 +24,8 @@ Network playback buffers at least two seconds beyond the fixed shared position, 
 
 Remote representations with a strong ETag share a bounded range window and validate reopened responses. Without a strong validator, one response is spooled to a private temporary file so later reads cannot mix representations. Unknown lengths can stream before EOF, but a forward seek beyond received data on a sequential source still waits for the missing bytes. The host snapshot SHA-256 identifies a verified file; progressive members do not claim whole-file hash verification before playback.
 
+YouTube relay candidates use the platform's strict direct-stream policy. Captured player URLs pass the same gate as newly resolved URLs; a successful small-range probe alone is insufficient for a shared source. An upstream HTTP 403 triggers forced strict M4A recovery on the host. Members read only the host's authenticated media endpoint. HLS-only sources remain outside this progressive relay; the ordinary player's ability to use HLS does not establish that a source can be shared by this protocol.
+
 ## Output preparation
 
 Use silent PCM to warm the AudioTrack and obtain stable hardware timestamps without consuming the first available music buffer. Count inserted frames separately and keep the public position at the requested position while armed. Freeze the silent AudioSink media position A and the requested position P; the first available PCM frame is placed at O + (A - P), where O remains the common origin including the local nudge. Lateness and the readiness budget are checked against O. This preserves the shared media timeline but cannot recover samples discarded by the decoder during a seek. Unknown, earlier, changed, or stale output anchors fail closed.
@@ -33,6 +35,10 @@ The audio port adds `armAudio(message, offsetMs, nudgeMs)` and `commitAudio(mess
 ## Interface
 
 Keep existing Material/Clean theme colors and surfaces. The main page presents room status, track, primary controls, and members. Permissions and advanced compensation/network details are collapsible. Never label network synchronization alone as verified acoustic synchronization.
+
+Room previews use deterministic fixtures rendered by the app's composables:
+
+<img alt="Material dark room" src="images/lan-room-material-dark.png" width="320"> <img alt="Clean dark room" src="images/lan-room-clean-dark.png" width="320">
 
 Queue drags update local order immediately and submit an occurrence-based MOVE on release. Pending moves replay over incoming authoritative snapshots until both the matching edit result and its committed revision arrive. A rejected operation rolls back independently. Pending projections are not persisted. Playback taps publish waiting feedback immediately while the shared playback barrier remains authoritative.
 
