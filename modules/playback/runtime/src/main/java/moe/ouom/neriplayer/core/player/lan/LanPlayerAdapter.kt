@@ -52,6 +52,7 @@ import moe.ouom.neriplayer.lanltw.playback.LanScheduledAudioPort
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, LanScheduledAudioPort {
     private data class Incoming(val track: ListenTogetherTrack, val resource: LanStreamResource,
@@ -227,9 +228,9 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         displayedMediaId = null
         armedIdentity = null
         PlayerManager.setCurrentSongForPlayback(null)
-        PlayerManager._playbackPositionMs.value = 0
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
         PlayerManager.playbackProgressOwner.setDuration(0)
-        PlayerManager._isPlayingFlow.value = false
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
         PlayerManager._playbackControlPlayingFlow.value = false
         PlayerManager._playWhenReadyFlow.value = false
         clearCover()
@@ -248,9 +249,9 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         PlayerManager.currentMediaUrlResolvedAtMs = 0
         PlayerManager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(lanAudioSource(track.channelId))
         PlayerManager.setCurrentSongForPlayback(selected)
-        PlayerManager._playbackPositionMs.value = 0
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
         PlayerManager.playbackProgressOwner.setDuration(track.durationMs)
-        PlayerManager._isPlayingFlow.value = false
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
         PlayerManager._playbackControlPlayingFlow.value = false
         PlayerManager._playWhenReadyFlow.value = false
     }
@@ -412,7 +413,7 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         PlayerManager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(lanAudioSource(track.channelId))
         engine?.audioFormat?.let(::updateAudioFormat)
         PlayerManager.setCurrentSongForPlayback(song)
-        PlayerManager._playbackPositionMs.value = positionMs
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
         PlayerManager.applyRemoteQueueUpdate(selection.songs, selection.index)
         LanSharedPresentationStore.forSong(song)?.let { applyPresentation(song, it) }
         return true
@@ -565,7 +566,7 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         restore?.restore()
         LanPlaybackBinding.clear()
         LanPlaybackArtwork.update(null, null)
-        PlayerManager._isPlayingFlow.value = false
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
         PlayerManager._playbackControlPlayingFlow.value = false
         PlayerManager._playWhenReadyFlow.value = false
         presentation.end()

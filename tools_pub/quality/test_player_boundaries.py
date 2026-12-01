@@ -1,10 +1,10 @@
 from pathlib import Path
-import json
 import tempfile
 import unittest
 
 from module_boundaries import verify
 from domain_dependencies import check_class_dependencies, load_domains, select_domains
+from quality_config import load_scope
 
 
 class PlayerBoundariesTest(unittest.TestCase):
@@ -113,7 +113,7 @@ class PlayerBoundariesTest(unittest.TestCase):
 
     def test_original_playback_domain_sources_keep_complexity_scope(self):
         root = Path(__file__).resolve().parents[2]
-        scope = json.loads((root / "config/quality/crap-scope.json").read_text())
+        scope = load_scope(root / "config/quality/crap-scope")
         for module in ("playback/logic",):
             source_root = root / "modules" / module / "src/main/java"
             families = (
@@ -131,7 +131,7 @@ class PlayerBoundariesTest(unittest.TestCase):
 
     def test_new_nested_player_files_are_automatically_in_complexity_scope(self):
         root = Path(__file__).resolve().parents[2]
-        scope = json.loads((root / "config/quality/crap-scope.json").read_text())
+        scope = load_scope(root / "config/quality/crap-scope")
         families = (
             "policy/audio", "policy/command", "policy/offload", "policy/pending",
             "policy/progress", "policy/service", "policy/skip", "policy/storage", "policy/wake",
@@ -146,7 +146,7 @@ class PlayerBoundariesTest(unittest.TestCase):
 
     def test_app_player_adapters_are_in_complexity_scope(self):
         root = Path(__file__).resolve().parents[2]
-        scope = json.loads((root / "config/quality/crap-scope.json").read_text())
+        scope = load_scope(root / "config/quality/crap-scope")
         source_root = root / "app/src/main/java"
         adapters = list((source_root / "moe/ouom/neriplayer/core/di/player").glob("*.kt"))
         self.assertTrue(adapters)
@@ -202,7 +202,7 @@ class PlayerBoundariesTest(unittest.TestCase):
 
     def test_future_policy_classes_cannot_reference_runtime_audio_or_queue(self):
         root = Path(__file__).resolve().parents[2]
-        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies.json")
+        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies")
                    if domain["name"].startswith("player-policy-")]
         families = ("audio", "command", "offload", "pending", "progress", "service", "skip", "storage", "wake")
         classes = {f"moe.ouom.neriplayer.core.player.policy.{family}.nested.FuturePolicy" for family in families}
@@ -216,7 +216,7 @@ class PlayerBoundariesTest(unittest.TestCase):
 
     def test_policy_domains_allow_existing_model_and_framework_dependencies(self):
         root = Path(__file__).resolve().parents[2]
-        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies.json")
+        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies")
                    if domain["name"].startswith("player-policy-")]
         dependencies = {
             "audio": "moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo",

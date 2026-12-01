@@ -175,7 +175,7 @@ class StoredAudioCachesTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val storage = PlaybackMediaCacheStorage(context.filesDir, context.cacheDir)
         val provider = StandaloneDatabaseProvider(context)
-        val owner = PlaybackMediaCacheOwner(storage.primaryDirectory, provider, limit, availableCacheBytes = { Long.MAX_VALUE })
+        val owner = PlaybackMediaCacheOwner(lazyOf(storage.primaryDirectory), provider, limit, availableCacheBytes = { Long.MAX_VALUE })
         val retained = SimpleCache(storage.legacyDirectory, NoOpCacheEvictor(), provider)
         val primary = requireNotNull(owner.acquireCache())
         retained.checkInitialization()

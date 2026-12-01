@@ -51,7 +51,6 @@ import moe.ouom.neriplayer.core.player.dlna.session.DlnaServiceKeepAliveControll
 import moe.ouom.neriplayer.core.player.service.usb.AndroidUsbExclusiveKeepAlivePort
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveServiceKeepAliveOwner
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.app.Notification
@@ -282,13 +281,11 @@ internal fun shouldSkipFullSyncForLocalPlaybackAction(
     return foregroundStarted && hasItems && hasCurrentSong
 }
 
-@SuppressLint("ObsoleteSdkInt")
 private fun Context.findActivityReadyForDirectServiceStart(): Activity? {
     var current: Context? = this
     while (current is ContextWrapper) {
         if (current is Activity) {
-            val isDestroyed: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 &&
-                current.isDestroyed
+            val isDestroyed: Boolean = current.isDestroyed
             val lifecycleState = (current as? LifecycleOwner)?.lifecycle?.currentState
             return current.takeIf {
                 canUseDirectPlaybackServiceStart(
@@ -414,9 +411,6 @@ class AudioPlayerService : Service() {
             val intent = createSyncIntent(context, source)
             val callerHasResumedUi = context.findActivityReadyForDirectServiceStart() != null
             val shouldStartInForeground = shouldUseForegroundServiceStart(
-                sdkInt = Build.VERSION.SDK_INT,
-                forceForeground = forceForeground,
-                shouldRunPlaybackServiceInForeground = PlayerManager.shouldRunPlaybackServiceInForeground(),
                 callerHasResumedUi = callerHasResumedUi
             )
             return try {

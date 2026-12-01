@@ -22,6 +22,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -59,7 +60,7 @@ class LanQueueSelectionTest {
         try {
             PlayerManager.publishCurrentQueue(previous, 1)
             PlayerManager._currentSongFlow.value = previous[1]
-            PlayerManager._playbackPositionMs.value = 23_000L
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 23_000L)
             val original = LanGuestPlaybackSnapshot.capture()
             LanPlaybackBinding.guestPlayback = original
 
@@ -69,7 +70,7 @@ class LanQueueSelectionTest {
             assertNull(PlayerManager.prepareStatePersist())
             PlayerManager.publishCurrentQueue(listOf(roomOnline), 0)
             PlayerManager._currentSongFlow.value = roomOnline
-            PlayerManager._playbackPositionMs.value = 55_000L
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 55_000L)
             assertNull(PlayerManager.prepareStatePersist())
 
             original.restore()
@@ -112,7 +113,7 @@ class LanQueueSelectionTest {
         } finally {
             LanPlaybackBinding.clear()
             PlayerManager._currentSongFlow.value = oldSong
-            PlayerManager._playbackPositionMs.value = oldPosition
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, oldPosition)
             PlayerManager.playbackProgressOwner.setDuration(oldDuration)
             PlayerManager._playerPlaybackStateFlow.value = oldState
             PlayerManager.externalBluetoothLyrics = oldLyrics

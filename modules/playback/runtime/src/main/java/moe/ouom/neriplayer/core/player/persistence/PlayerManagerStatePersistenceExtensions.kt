@@ -24,7 +24,7 @@ internal typealias PlaybackStatePersistRequest =
     PlaybackStatePersistenceCoordinator.Request<PlaybackStatePersistenceSnapshot>
 
 internal fun PlayerManager.prepareStatePersist(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
 ): PlaybackStatePersistRequest? = if (LanPlaybackBinding.guestPlayback != null || LanPlaybackBinding.pendingQueueEdits ||
     currentPlaylist.any { it.sourceStableKey?.startsWith("lan-session:") == true }) null
@@ -48,7 +48,7 @@ else statePersistenceCoordinator.prepare {
 }
 
 internal fun PlayerManager.scheduleStatePersist(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot(),
     debounceMs: Long = STATE_PERSIST_DEBOUNCE_MS
 ) {
@@ -60,7 +60,7 @@ internal fun PlayerManager.scheduleStatePersist(
 }
 
 internal suspend fun PlayerManager.persistStateNow(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot(),
     reason: String
 ): Boolean {
@@ -79,7 +79,7 @@ internal suspend fun PlayerManager.persistStateNow(
 }
 
 internal suspend fun PlayerManager.persistStateImpl(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
 ) {
     val request = prepareStatePersist(positionMs, shouldResumePlayback) ?: return

@@ -142,7 +142,7 @@ class LegacyPlaybackCacheUpgradeTest {
         val prepared = storage.prepare()
         assertEquals(storage.primaryDirectory, prepared.activeDirectory)
         assertFalse(storage.legacyDirectory.exists())
-        val owner = PlaybackMediaCacheOwner(prepared.activeDirectory, provider, -1L, availableCacheBytes = { Long.MAX_VALUE })
+        val owner = PlaybackMediaCacheOwner(lazyOf(prepared.activeDirectory), provider, -1L, availableCacheBytes = { Long.MAX_VALUE })
         try {
             assertEquals(uid, requireNotNull(owner.acquireCache()).uid)
             block(owner)

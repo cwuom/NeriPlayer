@@ -74,9 +74,9 @@ internal fun mirroredUsbRoutePlayerSnapshot(
 private fun PlayerManager.mirroredUsbRouteSnapshot(includeTransportState: Boolean): UsbRoutePlayerSnapshot =
     mirroredUsbRoutePlayerSnapshot(
         currentSong = _currentSongFlow.value,
-        positionMs = _playbackPositionMs.value,
+        positionMs = playbackPositionFlow.value,
         includeTransportState = includeTransportState,
-        transport = { Triple(_playWhenReadyFlow.value, _isPlayingFlow.value, _playerPlaybackStateFlow.value) }
+        transport = { Triple(_playWhenReadyFlow.value, isPlayingFlow.value, _playerPlaybackStateFlow.value) }
     )
 
 private fun Player.activeUsbRouteSnapshot(includeTransportState: Boolean): UsbRoutePlayerSnapshot {

@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.core.player.service.lyrics
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuPermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuHook
 
@@ -24,6 +27,12 @@ internal object ShizukuXmsfNetworkHelper {
     private const val PREFS_NAME = "xiaomi_super_island_xmsf"
     private const val KEY_BLOCKED = "xmsf_networking_blocked"
 
+    /** 歌词桥和租约闹钟共用，闹钟恢复不会插进桥接层的断网窗口中间 */
+    val networkMutex = Mutex()
+
+    @Volatile
+    private var lease: XmsfNetworkLease? = null
+
     /** True when a previous process may have died while XMSF networking was blocked. */
     fun isMarkedBlocked(context: Context): Boolean =
         prefs(context).getBoolean(KEY_BLOCKED, false)
@@ -36,12 +45,30 @@ internal object ShizukuXmsfNetworkHelper {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private fun lease(context: Context): XmsfNetworkLease =
+        lease ?: synchronized(this) {
+            lease ?: XmsfNetworkLease(
+                XmsfNetworkLease.DEFAULT_DURATION_MS,
+                AlarmManagerXmsfLeaseAlarm(context)
+            ).also { lease = it }
+        }
+
+    /** 断网期间每次歌词推进都续约；停止续约后由闹钟兜底恢复 */
+    fun renewLease(context: Context, nowElapsedMs: Long = SystemClock.elapsedRealtime()) {
+        lease(context).renew(nowElapsedMs)
+    }
+
+    private fun clearBlockedState(context: Context) {
+        markBlocked(context, false)
+        lease(context).release()
+    }
+
     suspend fun setXmsfNetworkingEnabled(context: Context, enabled: Boolean): Boolean {
         val appContext = context.applicationContext
         val uid = runCatching { appContext.packageManager.getPackageUid(XMSF_PACKAGE, 0) }
             .getOrElse {
                 Log.i(TAG, "XMSF is not installed")
-                markBlocked(appContext, false)
+                clearBlockedState(appContext)
                 return false
             }
         // Playback must never open a permission dialog. The settings sheet is the explicit
@@ -52,13 +79,17 @@ internal object ShizukuXmsfNetworkHelper {
         }
 
         return withContext(Dispatchers.IO) {
-            if (!enabled) markBlocked(appContext, true)
+            if (!enabled) {
+                markBlocked(appContext, true)
+                // 闹钟先于防火墙规则排好，进程在断网窗口里被杀也会被收回
+                renewLease(appContext)
+            }
             var lastFailure: Throwable? = null
             repeat(MAX_RETRIES) { attempt ->
                 try {
                     ShizukuHook.setPackageNetworkingEnabled(uid, enabled)
                     Log.d(TAG, "XMSF networking ${if (enabled) "restored" else "blocked"} for uid=$uid")
-                    if (enabled) markBlocked(appContext, false)
+                    if (enabled) clearBlockedState(appContext)
                     return@withContext true
                 } catch (error: Throwable) {
                     lastFailure = error
@@ -68,6 +99,20 @@ internal object ShizukuXmsfNetworkHelper {
             }
             Log.w(TAG, "No compatible XMSF firewall backend", lastFailure)
             false
+        }
+    }
+
+    /** 租约闹钟到点：持有方仍在续约就顺延，否则把上次留下的断网恢复掉 */
+    suspend fun restoreAfterLeaseExpiry(context: Context, nowElapsedMs: Long) {
+        val appContext = context.applicationContext
+        networkMutex.withLock {
+            if (lease(appContext).rearmIfLive(nowElapsedMs)) return@withLock
+            if (isMarkedBlocked(appContext)) {
+                Log.i(TAG, "XMSF lease expired; restoring networking")
+                setXmsfNetworkingEnabled(appContext, true)
+            } else {
+                lease(appContext).release()
+            }
         }
     }
 }

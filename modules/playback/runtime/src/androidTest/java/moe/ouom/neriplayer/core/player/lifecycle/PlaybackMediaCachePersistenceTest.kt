@@ -48,7 +48,7 @@ class PlaybackMediaCachePersistenceTest {
         val cachedBytes = mutableListOf<Long>()
         val prepared = storage.prepare()
         assertEquals(storage.primaryDirectory, prepared.activeDirectory)
-        val first = PlaybackMediaCacheOwner(prepared.activeDirectory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(prepared.activeDirectory), provider, -1L)
         val uid: Long
         try {
             read(first.createDataSourceFactory(upstream(opens), cacheRead(cachedBytes)).createDataSource(), KEY)
@@ -64,7 +64,7 @@ class PlaybackMediaCachePersistenceTest {
         File(oldCacheDir, "discardable.tmp").writeText("owned temporary data")
         assertTrue(oldCacheDir.deleteRecursively())
         assertTrue(storage.primaryDirectory.isDirectory)
-        val reopened = PlaybackMediaCacheOwner(storage.prepare().activeDirectory, provider, -1L)
+        val reopened = PlaybackMediaCacheOwner(lazyOf(storage.prepare().activeDirectory), provider, -1L)
         try {
             read(reopened.createDataSourceFactory(upstream(opens), cacheRead(cachedBytes)).createDataSource(), KEY)
 
@@ -104,7 +104,7 @@ class PlaybackMediaCachePersistenceTest {
         assertFalse(prepared.migrationDeferred)
         assertEquals(storage.primaryDirectory, prepared.activeDirectory)
         assertFalse(storage.legacyDirectory.exists())
-        val owner = PlaybackMediaCacheOwner(prepared.activeDirectory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(prepared.activeDirectory), provider, -1L)
         val opens = AtomicInteger()
         try {
             val cache = requireNotNull(owner.acquireCache())
@@ -141,7 +141,7 @@ class PlaybackMediaCachePersistenceTest {
         val prepared = storage.prepare()
         assertEquals(storage.primaryDirectory, prepared.activeDirectory)
         assertFalse(storage.legacyDirectory.exists())
-        val owner = PlaybackMediaCacheOwner(prepared.activeDirectory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(prepared.activeDirectory), provider, -1L)
         val opens = AtomicInteger()
         val source = owner.createDataSourceFactory(upstream(opens), FileDataSource.Factory(), PlaybackCacheKeyFactory)
             .createDataSource()
@@ -163,7 +163,7 @@ class PlaybackMediaCachePersistenceTest {
 
     @Test
     fun liveDisableAndUnlimitedReuseOneFactoryWithoutDiscardingCachedAudio() = withOwnedStorage { storage, provider, _ ->
-        val owner = PlaybackMediaCacheOwner(storage.prepare().activeDirectory, provider, 300_000L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(storage.prepare().activeDirectory), provider, 300_000L)
         val opens = AtomicInteger()
         val source = owner.createDataSourceFactory(upstream(opens), FileDataSource.Factory()).createDataSource()
         try {
@@ -196,7 +196,7 @@ class PlaybackMediaCachePersistenceTest {
     @Test
     fun youtubeSegmentsReuseRefreshedUrlsWithoutSharingDifferentSegmentsFormatsOrVersions() =
         withOwnedStorage { storage, provider, _ ->
-            val owner = PlaybackMediaCacheOwner(storage.prepare().activeDirectory, provider, -1L)
+            val owner = PlaybackMediaCacheOwner(lazyOf(storage.prepare().activeDirectory), provider, -1L)
             val opens = AtomicInteger()
             val source = owner.createDataSourceFactory(
                 upstream(opens), FileDataSource.Factory(), PlaybackCacheKeyFactory

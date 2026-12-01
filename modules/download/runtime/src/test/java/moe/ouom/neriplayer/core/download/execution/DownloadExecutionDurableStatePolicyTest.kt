@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.execution.host.canScheduleDownloadOperation
 import moe.ouom.neriplayer.core.download.execution.host.shouldHandleHostStop
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -8,7 +9,6 @@ import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRE
 import moe.ouom.neriplayer.core.download.execution.persistence.resolveDownloadOperationState
 import moe.ouom.neriplayer.core.download.execution.state.isPostCoreDownloadOperationState
 import moe.ouom.neriplayer.core.download.policy.shouldRequireExplicitResume
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,7 +69,7 @@ class DownloadExecutionDurableStatePolicyTest {
 
     @Test
     fun `legacy completed pending recovery has a dedicated reopen path`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
                 "DownloadExecutionRoomStore.kt"
         )
@@ -82,11 +82,6 @@ class DownloadExecutionDurableStatePolicyTest {
         assertTrue(method.contains("header.stopRequestedByUser"))
         assertTrue(method.contains("state = \"DEGRADED_COMPLETE\""))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     @Test
     fun `degraded complete can reenter metadata finalization`() {

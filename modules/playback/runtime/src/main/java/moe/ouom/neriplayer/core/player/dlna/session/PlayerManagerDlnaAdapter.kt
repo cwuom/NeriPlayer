@@ -37,6 +37,8 @@ import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import moe.ouom.neriplayer.core.player.lifecycle.awaitPlaybackMediaCache
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 /**
  * Bridges [DlnaCastManager] with [PlayerManager] and [AudioPlayerService].
@@ -58,7 +60,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 manager.pendingMediaLoadActive = false
                 manager.updateResumePlaybackRequested(true)
                 manager._playWhenReadyFlow.value = true
-                manager._isPlayingFlow.value = true
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
             }
             AudioPlayerService.startSyncService(
                 context = manager.application,
@@ -107,10 +109,10 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     override fun onDlnaPlaybackStateChanged(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
         val manager = PlayerManager
         if (!manager.initialized || !DlnaCastManager.isCastingActive()) return
-        manager._isPlayingFlow.value = isPlaying
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, isPlaying)
         manager._playWhenReadyFlow.value = isPlaying
         manager.updateResumePlaybackRequested(isPlaying)
-        manager._playbackPositionMs.value = positionMs.coerceAtLeast(0L)
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, positionMs.coerceAtLeast(0L))
         if (durationMs > 0L) {
             manager.playbackProgressOwner.setDuration(durationMs)
         }
@@ -199,10 +201,10 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             QueueTrackCompletion.REPLAY_CURRENT -> {
                 manager.markAutoTrackAdvance()
                 manager.clearPendingSeekPosition()
-                manager._playbackPositionMs.value = 0L
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
                 manager.updateResumePlaybackRequested(true)
                 manager._playWhenReadyFlow.value = true
-                manager._isPlayingFlow.value = true
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
                 manager.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
             }
             QueueTrackCompletion.ADVANCE,
@@ -220,10 +222,10 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                     manager.currentIndex = step.index
                     manager.setCurrentSongForPlayback(targetSong, syncLyricon = true)
                     audioInfo?.let { manager._currentPlaybackAudioInfo.value = it }
-                    manager._playbackPositionMs.value = 0L
+                    manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
                     manager.updateResumePlaybackRequested(true)
                     manager._playWhenReadyFlow.value = true
-                    manager._isPlayingFlow.value = true
+                    manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
                     manager.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
                     manager.bumpCurrentQueueDisplayRevision()
                 } else {
@@ -419,8 +421,8 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         manager.pendingMediaLoadActive = false
         manager.updateResumePlaybackRequested(!startPaused)
         manager._playWhenReadyFlow.value = !startPaused
-        manager._isPlayingFlow.value = !startPaused
-        manager._playbackPositionMs.value = resumePositionMs
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, !startPaused)
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, resumePositionMs)
         DlnaCastManager.renewCastLocks(forceRenew = true)
         DlnaCastManager.castSong(
             song = song,
@@ -439,17 +441,17 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         val manager = PlayerManager
         manager.updateResumePlaybackRequested(true)
         manager._playWhenReadyFlow.value = true
-        manager._isPlayingFlow.value = true
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
         DlnaCastManager.renewCastLocks(forceRenew = true)
         DlnaCastManager.playRemote()
         manager.scheduleStatePersist(
-            positionMs = manager._playbackPositionMs.value,
+            positionMs = manager.playbackPositionFlow.value,
             shouldResumePlayback = true
         )
         manager.emitPlaybackCommand(
             type = "PLAY",
             source = commandSource,
-            positionMs = manager._playbackPositionMs.value,
+            positionMs = manager.playbackPositionFlow.value,
             currentIndex = manager.currentIndex
         )
         return true
@@ -461,10 +463,10 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     ): Boolean {
         if (debugReason.startsWith("dlna_switch") || !DlnaCastManager.isCastingActive()) return false
         val manager = PlayerManager
-        val posMs = manager._playbackPositionMs.value.coerceAtLeast(0L)
+        val posMs = manager.playbackPositionFlow.value.coerceAtLeast(0L)
         manager.updateResumePlaybackRequested(false)
         manager._playWhenReadyFlow.value = false
-        manager._isPlayingFlow.value = false
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
         DlnaCastManager.pauseRemote()
         val currentSong = manager._currentSongFlow.value
         if (currentSong != null) {
@@ -557,7 +559,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     private suspend fun extractFromSimpleCache(cacheKey: String): File? = withContext(Dispatchers.IO) {
-        val mediaCache = PlayerManager.cache ?: return@withContext null
+        val mediaCache = PlayerManager.awaitPlaybackMediaCache() ?: return@withContext null
         val contentLength = ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
         if (contentLength <= 0L) return@withContext null
         val stagingDir = File(PlayerManager.application.cacheDir, "dlna_staging").apply { mkdirs() }

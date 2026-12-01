@@ -19,7 +19,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
-import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
@@ -51,26 +50,21 @@ import moe.ouom.neriplayer.core.player.metadata.toBasicSongDetails
 import moe.ouom.neriplayer.core.player.metadata.withUpdatedLyricsPreservingOriginal
 import moe.ouom.neriplayer.core.player.playback.BiliVideoSkipPlaybackController
 import moe.ouom.neriplayer.core.player.playback.playAtIndex
-import moe.ouom.neriplayer.core.player.playlist.PlayerFavoritesController
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
-import moe.ouom.neriplayer.core.player.source.toSongItem
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
-import moe.ouom.neriplayer.lyrics.offset.rebaseLyricUserOffsetMs
-import moe.ouom.neriplayer.lyrics.offset.saturatingAddLyricOffsetMs
-import moe.ouom.neriplayer.lyrics.offset.shouldRebaseLyricOffsetForSource
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.core.player.host.PlayerFeedback
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal fun PlayerManager.hasItemsImpl(): Boolean = currentPlaylist.isNotEmpty()
 
@@ -92,7 +86,6 @@ data class RestoredPlayerStateSnapshot(
 
 private val songMetadataRequestCoordinator = SongMetadataRequestCoordinator()
 private val songMetadataMutationMutex = Mutex()
-private val favoriteMutationMutex = Mutex()
 
 private data class LocalMetadataWritePlaybackSnapshot(
     val song: SongItem,
@@ -157,7 +150,7 @@ private fun PlayerManager.dispatchMetadataReplacementCompletion(
     application.mainExecutor.execute { callback(applied) }
 }
 
-private fun downloadedLocalFilesCoverCandidates(): List<SongItem> {
+internal fun downloadedLocalFilesCoverCandidates(): List<SongItem> {
     return PlayerDependencies.downloads.downloadedSongs()
 }
 
@@ -185,7 +178,7 @@ internal fun PlayerManager.applyRestoredStateSnapshot(snapshot: RestoredPlayerSt
         setCurrentSongForPlayback(null)
         _currentMediaUrl.value = null
         _currentPlaybackAudioInfo.value = null
-        _playbackPositionMs.value = 0L
+        playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, 0L)
         currentMediaUrlResolvedAtMs = 0L
         clearRestoredPlayback()
         updateResumePlaybackRequested(false)
@@ -201,7 +194,7 @@ internal fun PlayerManager.applyRestoredStateSnapshot(snapshot: RestoredPlayerSt
 
     setRestoredPlayback(snapshot.resumePositionMs, snapshot.shouldResumePlayback)
     updateResumePlaybackRequested(false)
-    _playbackPositionMs.value = restoredResumePositionMs
+    playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, restoredResumePositionMs)
     // 放在进度等字段之后：恢复心动开关不落盘，但仍按恢复完的状态做重置
     restoreHeartbeatModeFromState(snapshot.heartbeatMode, snapshot.heartbeatInsertedKeys)
     currentMediaUrlResolvedAtMs = 0L
@@ -210,173 +203,6 @@ internal fun PlayerManager.applyRestoredStateSnapshot(snapshot: RestoredPlayerSt
     NPLogger.d(
         "NERI-PlayerManager",
         "restoreState completed: queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, restoredResumePositionMs=$restoredResumePositionMs, restoredShouldResumePlayback=$restoredShouldResumePlayback, shuffle=${shuffleModeFlow.value}, repeatMode=$repeatModeSetting, currentSong=${_currentSongFlow.value?.name}, mediaUrlPresent=${!_currentMediaUrl.value.isNullOrBlank()}"
-    )
-}
-
-private suspend fun PlayerManager.updateCurrentFavorite(
-    song: SongItem,
-    add: Boolean,
-    playlists: List<LocalPlaylist>
-) {
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "updateCurrentFavorite(): action=${if (add) "add" else "remove"}, song=${song.name}/${song.id}, playlists=${playlists.size}, stack=[${debugStackHint()}]"
-    )
-    val updatedLists = PlayerFavoritesController.optimisticUpdateFavorites(
-        playlists = playlists,
-        add = add,
-        song = song,
-        application = application,
-        favoritePlaylistName = getLocalizedString(CoreCommonR.string.favorite_my_music)
-    )
-    _playlistsFlow.value = PlayerFavoritesController.deepCopyPlaylists(updatedLists)
-
-    try {
-        if (add) {
-            localRepo.addToFavorites(song)
-        } else {
-            localRepo.removeFromFavorites(song)
-        }
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        val action = if (add) "addToFavorites" else "removeFromFavorites"
-        NPLogger.e("NERI-PlayerManager", "$action failed: ${error.message}", error)
-        _playlistsFlow.value = PlayerFavoritesController.deepCopyPlaylists(localRepo.playlists.value)
-    }
-}
-
-private fun PlayerManager.enqueueFavoriteMutation(
-    song: SongItem,
-    resolveAdd: (List<LocalPlaylist>) -> Boolean
-) {
-    ioScope.launch {
-        favoriteMutationMutex.withLock {
-            if (!localRepo.awaitInitialized()) {
-                NPLogger.w(
-                    "NERI-PlayerManager",
-                    "Favorite mutation skipped because local playlists failed to initialize"
-                )
-                return@withLock
-            }
-            val playlists = localRepo.playlists.value
-            updateCurrentFavorite(
-                song = song,
-                add = resolveAdd(playlists),
-                playlists = playlists
-            )
-        }
-    }
-}
-
-internal fun PlayerManager.addCurrentToFavoritesImpl() {
-    ensureInitialized()
-    if (!initialized) return
-    val song = _currentSongFlow.value ?: return
-    enqueueFavoriteMutation(song) { true }
-}
-
-internal fun PlayerManager.removeCurrentFromFavoritesImpl() {
-    ensureInitialized()
-    if (!initialized) return
-    val song = _currentSongFlow.value ?: return
-    enqueueFavoriteMutation(song) { false }
-}
-
-internal fun PlayerManager.toggleCurrentFavoriteImpl() {
-    ensureInitialized()
-    if (!initialized) return
-    val song = _currentSongFlow.value ?: return
-    enqueueFavoriteMutation(song) { playlists ->
-        val currentlyFavorite = PlayerFavoritesController.isFavorite(
-            playlists,
-            song,
-            application
-        )
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "toggleCurrentFavorite(): song=${song.name}/${song.id}, currentlyFavorite=$currentlyFavorite, stack=[${debugStackHint()}]"
-        )
-        !currentlyFavorite
-    }
-}
-
-internal fun PlayerManager.addCurrentToPlaylistImpl(playlistId: Long) {
-    ensureInitialized()
-    if (!initialized) return
-    val song = _currentSongFlow.value ?: return
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "addCurrentToPlaylist(): playlistId=$playlistId, song=${song.name}/${song.id}, stack=[${debugStackHint()}]"
-    )
-    ioScope.launch {
-        try {
-            localRepo.addSongToPlaylist(playlistId, song)
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "addCurrentToPlaylist(): completed, playlistId=$playlistId, song=${song.name}/${song.id}"
-            )
-        } catch (e: Exception) {
-            NPLogger.e("NERI-PlayerManager", "addCurrentToPlaylist failed: ${e.message}", e)
-        }
-    }
-}
-
-internal fun PlayerManager.playBiliVideoAsAudioImpl(videos: List<BiliVideoItem>, startIndex: Int) {
-    ensureInitialized()
-    check(initialized) { "Call PlayerManager.initialize(application) first." }
-    if (videos.isEmpty()) {
-        NPLogger.w("NERI-Player", "playBiliVideoAsAudio called with EMPTY list")
-        return
-    }
-    val songs = videos.map { it.toSongItem() }
-    playPlaylist(songs, startIndex)
-}
-
-
-internal fun PlayerManager.playFromQueueImpl(
-    index: Int,
-    commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
-    bypassLoudVolumeWarning: Boolean = false
-) {
-    ensureInitialized()
-    if (!initialized) return
-    if (currentPlaylist.isEmpty()) return
-    if (index !in currentPlaylist.indices) return
-    val targetSong = currentPlaylist[index]
-    if (moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.playlist(currentPlaylist, index, commandSource, fromCurrentQueue = true)) return
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "playFromQueue(): index=$index, source=$commandSource, currentIndex=$currentIndex, queueSize=${currentPlaylist.size}, target=${targetSong.name}/${targetSong.id}, stack=[${debugStackHint()}]"
-    )
-    if (shouldBlockLocalRoomControl(commandSource) ||
-        shouldBlockLocalSongSwitch(targetSong, commandSource)
-    ) {
-        return
-    }
-    if (requestUsbExclusiveLoudPlaybackConfirmation(
-            commandSource = commandSource,
-            bypassWarning = bypassLoudVolumeWarning,
-            continuePlayback = {
-                playFromQueueImpl(
-                    index = index,
-                    commandSource = commandSource,
-                    bypassLoudVolumeWarning = true
-                )
-            }
-        )
-    ) {
-        return
-    }
-
-    currentIndex = index
-    playAtIndex(index, commandSource = commandSource)
-    emitPlaybackCommand(
-        type = "PLAY_FROM_QUEUE",
-        source = commandSource,
-        queue = currentPlaylist.toList(),
-        currentIndex = currentIndex,
-        positionMs = _playbackPositionMs.value
     )
 }
 
@@ -401,9 +227,9 @@ internal fun PlayerManager.suppressFutureAutoResumeForCurrentSessionImpl(
     val positionMs = if (isPlayerInitialized()) {
         player.currentPosition.coerceAtLeast(0L)
     } else {
-        _playbackPositionMs.value.coerceAtLeast(0L)
+        playbackPositionFlow.value.coerceAtLeast(0L)
     }
-    _playbackPositionMs.value = positionMs
+    playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, positionMs)
     NPLogger.d(
         "NERI-PlayerManager",
         "suppressFutureAutoResumeForCurrentSession(): forcePersist=$forcePersist, positionMs=$positionMs, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, currentSong=${_currentSongFlow.value?.name}, stack=[${debugStackHint()}]"
@@ -1078,133 +904,6 @@ internal fun PlayerManager.hydrateSongMetadataImpl(originalSong: SongItem, updat
                 syncDownloadedMetadata = shouldSyncDownloadedMetadataAfterPlaybackHydration()
             )
         }
-    }
-}
-
-internal suspend fun PlayerManager.updateUserLyricOffsetImpl(
-    songToUpdate: SongItem,
-    newOffset: Long
-) = runSongMetadataMutation {
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "updateUserLyricOffset: song=${songToUpdate.name}, id=${songToUpdate.id}, newOffset=$newOffset"
-    )
-    updateQueuedSong(songToUpdate) { it.copy(userLyricOffsetMs = newOffset) }
-
-    if (isCurrentSong(songToUpdate)) {
-        setCurrentSongForPlayback(_currentSongFlow.value?.copy(userLyricOffsetMs = newOffset))
-    }
-
-    val latestSong = currentPlaylist.firstOrNull { it.sameIdentityAs(songToUpdate) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
-    if (latestSong != null) {
-        runLocalPlaylistMutationSafely("updateUserLyricOffset") {
-            withContext(Dispatchers.IO) {
-                localRepo.updateSongMetadata(
-                    originalSong = songToUpdate,
-                    newSongInfo = latestSong,
-                    triggerSync = true
-                )
-            }
-        }
-        PlayerDependencies.downloads.syncDownloadedSongMetadataNow(
-            song = latestSong,
-            clearRestorableOverrides = RestorableMetadataClearPolicy(
-                userLyricOffset = true
-            )
-        )
-    }
-
-    persistState()
-}
-
-internal suspend fun PlayerManager.rebaseUserLyricOffsetsForSourceImpl(
-    targetSource: MusicPlatform,
-    previousDefaultOffsetMs: Long,
-    newDefaultOffsetMs: Long
-) = runSongMetadataMutation {
-    if (previousDefaultOffsetMs == newDefaultOffsetMs) {
-        return@runSongMetadataMutation
-    }
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "rebaseUserLyricOffsetsForSource: source=$targetSource old=$previousDefaultOffsetMs new=$newDefaultOffsetMs"
-    )
-    val queueChanged = updateCurrentQueueSongs { playlist ->
-        var changed = false
-        val rebasedPlaylist = playlist.map { song ->
-            if (
-                !shouldRebaseLyricOffsetForSource(
-                    lyricSource = song.matchedLyricSource,
-                    targetSource = targetSource,
-                    userOffsetMs = song.userLyricOffsetMs
-                )
-            ) {
-                return@map song
-            }
-            changed = true
-            song.copy(
-                userLyricOffsetMs = rebaseLyricUserOffsetMs(
-                    userOffsetMs = song.userLyricOffsetMs,
-                    previousDefaultOffsetMs = previousDefaultOffsetMs,
-                    newDefaultOffsetMs = newDefaultOffsetMs
-                )
-            )
-        }
-        rebasedPlaylist.takeIf { changed }
-    } != null
-
-    val currentSong = _currentSongFlow.value
-    val currentSongForRebase = currentSong
-        ?.takeIf {
-            shouldRebaseLyricOffsetForSource(
-                lyricSource = it.matchedLyricSource,
-                targetSource = targetSource,
-                userOffsetMs = it.userLyricOffsetMs
-            )
-        }
-    val rebasedCurrentSong = currentSongForRebase
-        ?.let { song ->
-            song.copy(
-                userLyricOffsetMs = rebaseLyricUserOffsetMs(
-                    userOffsetMs = song.userLyricOffsetMs,
-                    previousDefaultOffsetMs = previousDefaultOffsetMs,
-                    newDefaultOffsetMs = newDefaultOffsetMs
-                )
-            )
-        }
-    if (currentSongForRebase != null && rebasedCurrentSong != null) {
-        val hasPendingLyriconUpdate = hasPendingLyriconUpdate()
-        setCurrentSongForPlayback(rebasedCurrentSong, syncLyricon = false)
-        if (hasPendingLyriconUpdate) {
-            syncLyriconSong(
-                song = rebasedCurrentSong,
-                lyricOffsetOverrideMs = saturatingAddLyricOffsetMs(
-                    value = previousDefaultOffsetMs,
-                    delta = currentSongForRebase.userLyricOffsetMs
-                )
-            )
-        }
-    }
-
-    val localUpdateSucceeded = runLocalPlaylistMutationSafely("rebaseLyricOffsetsForSource") {
-        withContext(Dispatchers.IO) {
-            localRepo.rebaseLyricOffsetsForSource(
-                targetSource = targetSource,
-                previousDefaultOffsetMs = previousDefaultOffsetMs,
-                newDefaultOffsetMs = newDefaultOffsetMs
-            )
-        }
-    }
-    if (localUpdateSucceeded.isSuccess) {
-        PlayerDependencies.repositories.playlistUsageRepo.syncLocalEntries(
-            playlists = localRepo.playlists.value,
-            localFilesCoverCandidates = downloadedLocalFilesCoverCandidates()
-        )
-    }
-
-    if (queueChanged || rebasedCurrentSong != null) {
-        persistState()
     }
 }
 

@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.shouldForceFreshStartStorageScan
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,7 +16,7 @@ class DownloadSourceAvailabilityContractTest {
 
     @Test
     fun `unavailable source persists terminal evidence before invalidating operation`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val startBody = methodBody(source, "startDownloadConfirmed")
@@ -58,7 +58,7 @@ class DownloadSourceAvailabilityContractTest {
 
     @Test
     fun `missing operation result releases the host song mapping`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHost.kt"
         ).readText()
         val resultBody = source.substringAfter("when (result) {")
@@ -71,7 +71,7 @@ class DownloadSourceAvailabilityContractTest {
 
     @Test
     fun `missing source uses durable retry instead of multiplying resolver retry loops`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
         val attemptBody = methodBody(source, "executeDownloadAttempt")
@@ -88,11 +88,6 @@ class DownloadSourceAvailabilityContractTest {
         assertFalse(missingSourceBody.contains("waitForRetryOrCancellation("))
         assertFalse(missingSourceBody.contains("state.attemptNumber++"))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String =
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

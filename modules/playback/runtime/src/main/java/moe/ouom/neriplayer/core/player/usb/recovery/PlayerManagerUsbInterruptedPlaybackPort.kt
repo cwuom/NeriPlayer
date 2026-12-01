@@ -32,7 +32,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
             playWhenReady = playbackSignals.first,
             isPlaying = playbackSignals.second,
             reportedPlayWhenReady = PlayerManager._playWhenReadyFlow.value,
-            reportedPlaying = PlayerManager._isPlayingFlow.value
+            reportedPlaying = PlayerManager.isPlayingFlow.value
         )
     }
 

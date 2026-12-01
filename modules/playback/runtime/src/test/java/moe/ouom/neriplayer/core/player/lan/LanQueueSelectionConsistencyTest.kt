@@ -30,6 +30,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -207,12 +208,12 @@ class LanQueueSelectionConsistencyTest {
     private fun withPlayer(check: (FakeExoPlayer) -> Unit) = runTest {
         val previousSession = manager.queueStore.sessionSnapshot()
         val previousSong = manager._currentSongFlow.value
-        val previousPosition = manager._playbackPositionMs.value
+        val previousPosition = manager.playbackPositionFlow.value
         val previousUrl = manager._currentMediaUrl.value
         val previousUrlAt = manager.currentMediaUrlResolvedAtMs
         val previousInfo = manager._currentPlaybackAudioInfo.value
         val previousInitialized = manager.initialized
-        val previousPlaying = manager._isPlayingFlow.value
+        val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager._playbackControlPlayingFlow.value
         val previousWhenReady = manager._playWhenReadyFlow.value
         val previousState = manager._playerPlaybackStateFlow.value
@@ -237,10 +238,10 @@ class LanQueueSelectionConsistencyTest {
                 manager.lyriconEnabled = false
                 manager.publishCurrentQueue(listOf(song(1)), 0)
                 manager._currentSongFlow.value = manager.currentQueueFlow.value.single()
-                manager._playbackPositionMs.value = 42_000
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 42_000)
                 manager._currentMediaUrl.value = "https://m7.music.126.net/old-song.flac"
                 manager.currentMediaUrlResolvedAtMs = 1234
-                manager._isPlayingFlow.value = true
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
                 manager._playbackControlPlayingFlow.value = true
                 manager._playWhenReadyFlow.value = true
                 manager._playerPlaybackStateFlow.value = Player.STATE_READY
@@ -251,12 +252,12 @@ class LanQueueSelectionConsistencyTest {
                 LanPlaybackBinding.clear()
                 manager.queueStore.restoreSession(previousSession.queue, previousSession.shuffleEnabled, previousSession.shuffleRestore)
                 manager._currentSongFlow.value = previousSong
-                manager._playbackPositionMs.value = previousPosition
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager._currentMediaUrl.value = previousUrl
                 manager.currentMediaUrlResolvedAtMs = previousUrlAt
                 manager._currentPlaybackAudioInfo.value = previousInfo
                 manager.initialized = previousInitialized
-                manager._isPlayingFlow.value = previousPlaying
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
                 manager._playbackControlPlayingFlow.value = previousControl
                 manager._playWhenReadyFlow.value = previousWhenReady
                 manager._playerPlaybackStateFlow.value = previousState

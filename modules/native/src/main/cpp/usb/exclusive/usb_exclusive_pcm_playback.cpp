@@ -25,11 +25,15 @@ void subtractAtomicFloorZero(std::atomic<int64_t>& value, int64_t amount) {
 }
 
 int64_t queuedPlayerReplayFrames(const UsbExclusiveHandle* handle) {
-    if (handle == nullptr || handle->device.frameBytes <= 0) {
+    if (handle == nullptr) {
+        return 0;
+    }
+    const int frameBytes = handle->device.frameBytes.load(std::memory_order_acquire);
+    if (frameBytes <= 0) {
         return 0;
     }
     return static_cast<int64_t>(
-        handle->player.playerReplayBuffer.queuedBytes() / static_cast<size_t>(handle->device.frameBytes)
+        handle->player.playerReplayBuffer.queuedBytes() / static_cast<size_t>(frameBytes)
     );
 }
 
@@ -54,8 +58,8 @@ bool preserveCancelledPlayerFrames(
         userData->queuedPlayerFrames <= 0) {
         return false;
     }
-    if (payload == nullptr || handle->device.frameBytes <= 0 ||
-        userData->playerSequence == 0) {
+    const int frameBytes = handle->device.frameBytes.load(std::memory_order_acquire);
+    if (payload == nullptr || frameBytes <= 0 || userData->playerSequence == 0) {
         handle->player.playerReplayFailed.store(true);
         return false;
     }
@@ -67,9 +71,9 @@ bool preserveCancelledPlayerFrames(
     );
     const int64_t replayFrames = queuedFrames - completedFrames;
     const size_t replayOffset = static_cast<size_t>(completedFrames) *
-        static_cast<size_t>(handle->device.frameBytes);
+        static_cast<size_t>(frameBytes);
     const size_t replayBytes = static_cast<size_t>(replayFrames) *
-        static_cast<size_t>(handle->device.frameBytes);
+        static_cast<size_t>(frameBytes);
     if (replayOffset + replayBytes > payloadCapacity ||
         (replayBytes > 0 && !handle->player.playerReplayBuffer.push(
             userData->playerSequence,
@@ -125,11 +129,12 @@ bool fillPlayerTransfer(
     uint8_t* buffer,
     size_t transferSize
 ) {
+    const int frameBytes = handle->device.frameBytes.load(std::memory_order_acquire);
     if ((userData != nullptr && userData->forceSilence) ||
         handle->player.playerStartupPreroll.fillSilenceIfNeeded(
             buffer,
             transferSize,
-            handle->device.frameBytes
+            frameBytes
         )) {
         if (userData != nullptr && userData->forceSilence) {
             std::memset(buffer, 0, transferSize);
@@ -157,7 +162,7 @@ bool fillPlayerTransfer(
     }
     if (userData != nullptr) {
         const int64_t queuedFrames = static_cast<int64_t>(
-            playerBytes / static_cast<size_t>(std::max(1, handle->device.frameBytes))
+            playerBytes / static_cast<size_t>(std::max(1, frameBytes))
         );
         userData->queuedPlayerFrames = queuedFrames;
         userData->playerSequence = queuedFrames > 0
@@ -287,7 +292,7 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
             holder->device.channelCount,
             holder->device.subslotBytes,
             holder->device.bitsPerSample,
-            holder->device.frameBytes
+            holder->device.frameBytes.load(std::memory_order_acquire)
         },
         {
             inputSampleRate > 0 ? inputSampleRate : holder->device.sampleRate,
@@ -390,9 +395,6 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         setError(holder.get(), pipelineError);
         LOGW("nativeWritePlayerPcm pipeline warning: %s", pipelineError.c_str());
     }
-    if (written > 0) {
-        activateBufferedIsoReserveTransfers(holder.get());
-    }
     if (written == 0 || written < static_cast<size_t>(size)) {
         const int warningIndex = holder->player.shortWriteWarnings.fetch_add(1);
         if (warningIndex < 8) {
@@ -448,9 +450,6 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
     if (!pipelineError.empty()) {
         setError(holder.get(), pipelineError);
         LOGW("nativeDrainPlayerPcm pipeline warning: %s", pipelineError.c_str());
-    }
-    if (drained) {
-        activateBufferedIsoReserveTransfers(holder.get());
     }
     return drained ? JNI_TRUE : JNI_FALSE;
 }

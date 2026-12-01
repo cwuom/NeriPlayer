@@ -1,0 +1,23 @@
+[
+  {
+    "name": "lan-beatsync-core",
+    "package": "moe.ouom.neriplayer.lanltw.core.",
+    "allowed_classes": [
+      "java.lang.*",
+      "java.io.*",
+      "java.util.*",
+      "java.util.concurrent.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "kotlinx.serialization.*",
+      "moe.ouom.neriplayer.data.model.lan.*",
+      "moe.ouom.neriplayer.data.model.ltw.track.*",
+      "moe.ouom.neriplayer.lanltw.core.*",
+      "moe.ouom.neriplayer.lanltw.protocol.LanCodec",
+      "androidx.annotation.OptIn",
+      "java.nio.charset.Charset"
+    ],
+    "bridges": {},
+    "descriptor_only": []
+  }
+]

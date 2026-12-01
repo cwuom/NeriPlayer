@@ -1,0 +1,19 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/data/ltw/**/*.kt",
+    "moe/ouom/neriplayer/api/ltw/**/*.kt",
+    "moe/ouom/neriplayer/data/ltw/session/link/ListenTogetherControllerLinkOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/state/ListenTogetherRoomStateOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/state/ListenTogetherSessionProjection.kt",
+    "moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherPendingEvents.kt",
+    "moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherLocalControlOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/connection/ListenTogetherSocketHealthOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/liveness/ListenTogetherHeartbeatOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/connection/ListenTogetherConnectionRecoveryOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/connection/ListenTogetherConnectionRecoveryPolicy.kt",
+    "moe/ouom/neriplayer/data/ltw/session/socket/ListenTogetherRoomSocketEventOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherSocketControlResultOwner.kt",
+    "moe/ouom/neriplayer/data/ltw/session/membership/ListenTogetherMembershipTransport.kt",
+    "moe/ouom/neriplayer/listentogether/**/*.kt"
+  ]
+}

@@ -124,10 +124,6 @@ android {
 
 
         testInstrumentationRunner = "moe.ouom.neriplayer.testing.NeriPlayerInstrumentationTestRunner"
-
-        renderscriptTargetApi = 31
-        renderscriptSupportModeEnabled = true
-
     }
 
     buildTypes {
@@ -333,7 +329,8 @@ val verifyDomainDependencies = tasks.register<DomainDependencyCheck>("verifyDoma
     inputs.files(libraryCoverageClasses)
     workingDir(rootProject.projectDir)
     inputs.files(rootProject.file("tools_pub/quality/domain_dependencies.py"),
-        rootProject.file("config/quality/domain-dependencies.json"))
+        rootProject.file("tools_pub/quality/quality_config.py"))
+    inputs.dir(rootProject.file("config/quality/domain-dependencies"))
     doFirst {
         val executableSuffix = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
         val jdkBin = File(System.getProperty("java.home"), "bin")
@@ -341,7 +338,7 @@ val verifyDomainDependencies = tasks.register<DomainDependencyCheck>("verifyDoma
             libraryCoverageClasses.files
         commandLine(listOf(
             "python3", "-B", "tools_pub/quality/domain_dependencies.py",
-            "--config", rootProject.file("config/quality/domain-dependencies.json").absolutePath,
+            "--config", rootProject.file("config/quality/domain-dependencies").absolutePath,
             "--jdeps", File(jdkBin, "jdeps$executableSuffix").absolutePath,
             "--javap", File(jdkBin, "javap$executableSuffix").absolutePath,
             "--output", layout.buildDirectory.file("reports/domain-dependencies/report.json").get().asFile.absolutePath
@@ -411,7 +408,7 @@ val crapReport = tasks.register<Exec>("crapReport") {
         "python3", "-B", "tools_pub/quality/crap_report.py",
         "--xml", layout.buildDirectory.file("reports/crap/coverage.xml").get().asFile,
         "--source-root", coverageSources.get().destinationDir,
-        "--scope", rootProject.file("config/quality/crap-scope.json"),
+        "--scope", rootProject.file("config/quality/crap-scope"),
         "--output", layout.buildDirectory.dir("reports/crap").get().asFile,
         "--report-only"
     )

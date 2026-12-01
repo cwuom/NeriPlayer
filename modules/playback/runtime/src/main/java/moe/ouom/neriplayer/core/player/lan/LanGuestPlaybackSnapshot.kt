@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal data class LanGuestPlaybackSnapshot(
     val queueSession: PlayerQueueSessionSnapshot,
@@ -30,7 +31,7 @@ internal data class LanGuestPlaybackSnapshot(
         currentMediaUrlResolvedAtMs = mediaUrlResolvedAtMs
         _currentPlaybackAudioInfo.value = audioInfo
         setCurrentSongForPlayback(song)
-        _playbackPositionMs.value = positionMs
+        playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
     }
 
     companion object {

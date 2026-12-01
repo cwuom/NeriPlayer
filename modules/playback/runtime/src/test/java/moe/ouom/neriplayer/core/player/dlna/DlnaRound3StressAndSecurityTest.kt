@@ -25,6 +25,7 @@ import java.net.Proxy
 import java.nio.file.Files
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 /**
  * Round 3 Simulation Tests:
@@ -330,9 +331,9 @@ class DlnaRound3StressAndSecurityTest {
         val prevCastState = castFlow.value
         val prevInitialized = manager.initialized
         val prevSong = manager._currentSongFlow.value
-        val prevIsPlaying = manager._isPlayingFlow.value
+        val prevIsPlaying = manager.isPlayingFlow.value
         val prevPlaybackState = manager._playerPlaybackStateFlow.value
-        val prevPosition = manager._playbackPositionMs.value
+        val prevPosition = manager.playbackPositionFlow.value
         try {
             // Uninitialized seek guard (!acceptSeekCommand)
             manager.initialized = false
@@ -364,7 +365,7 @@ class DlnaRound3StressAndSecurityTest {
             manager.initialized = true
             manager._currentSongFlow.value = null
             manager.seekToImpl(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
-            assertEquals(15_432L, manager._playbackPositionMs.value)
+            assertEquals(15_432L, manager.playbackPositionFlow.value)
 
             // Active via local playback owner while DLNA is idle
             castFlow.value = moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState()
@@ -377,7 +378,7 @@ class DlnaRound3StressAndSecurityTest {
                 durationMs = 180_000L,
                 coverUrl = null
             )
-            manager._isPlayingFlow.value = true
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
             manager._playerPlaybackStateFlow.value = androidx.media3.common.Player.STATE_BUFFERING
             assertTrue(manager.isTransportActive())
             assertTrue(manager.isTransportActiveWithoutInitialization())
@@ -387,9 +388,9 @@ class DlnaRound3StressAndSecurityTest {
             castFlow.value = prevCastState
             manager.initialized = prevInitialized
             manager._currentSongFlow.value = prevSong
-            manager._isPlayingFlow.value = prevIsPlaying
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, prevIsPlaying)
             manager._playerPlaybackStateFlow.value = prevPlaybackState
-            manager._playbackPositionMs.value = prevPosition
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, prevPosition)
         }
     }
 

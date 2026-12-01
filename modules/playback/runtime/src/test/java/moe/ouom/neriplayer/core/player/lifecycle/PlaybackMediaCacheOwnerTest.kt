@@ -17,6 +17,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -45,7 +46,7 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `raising a live limit to unlimited keeps all later cached resources`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, 32L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, 32L)
         try {
             read(owner, "one")
             owner.updateMaxCacheSize(-1L)
@@ -60,8 +61,62 @@ class PlaybackMediaCacheOwnerTest {
     }
 
     @Test
+    fun `a known smaller limit trims an existing store as soon as it opens`() = withStore { directory, provider ->
+        fillStore(directory, provider, "one", "two", "three")
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, 32L)
+        try {
+            assertEquals(32L, owner.acquireCache()!!.cacheSpace)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
+    fun `an unknown limit keeps an oversized store read only until the real limit arrives`() = withStore { directory, provider ->
+        fillStore(directory, provider, "one", "two", "three")
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, null)
+        try {
+            assertEquals(96L, owner.acquireCache()!!.cacheSpace)
+            assertFalse(owner.canWriteCache)
+            read(owner, "one")
+            read(owner, "four")
+            assertEquals(4, opens.get())
+            assertEquals(setOf("one", "two", "three"), owner.acquireCache()!!.keys)
+
+            owner.updateMaxCacheSize(-1L)
+            assertTrue(owner.canWriteCache)
+            assertEquals(96L, owner.acquireCache()!!.cacheSpace)
+            owner.updateMaxCacheSize(32L)
+            assertEquals(32L, owner.acquireCache()!!.cacheSpace)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
+    fun `a storage preparation failure is retried later instead of failing playback`() = withStore { directory, provider ->
+        var now = 0L
+        var attempts = 0
+        val owner = PlaybackMediaCacheOwner(lazy {
+            attempts++
+            if (attempts == 1) throw java.io.IOException("storage busy")
+            directory
+        }, provider, -1L, nowMs = { now })
+        try {
+            assertNull(owner.acquireCache())
+            assertNull(owner.activeDirectory)
+            now = 30_000L
+            assertNotNull(owner.acquireCache())
+            assertEquals(directory, owner.activeDirectory)
+            assertEquals(2, attempts)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
     fun `lowering the live limit evicts least recently read resources`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(owner, "one")
             read(owner, "two")
@@ -77,7 +132,7 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `disabling caching preserves existing bytes and reenable reuses them`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(owner, "one")
             owner.updateMaxCacheSize(0L)
@@ -96,9 +151,9 @@ class PlaybackMediaCacheOwnerTest {
     @Test
     fun `a locked cache is retried after release without deleting its data`() = withStore { directory, provider ->
         var now = 0L
-        val first = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(first, "one")
-        val second = PlaybackMediaCacheOwner(directory, provider, -1L, nowMs = { now })
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L, nowMs = { now })
         try {
             assertNull(second.acquireCache())
             first.close()
@@ -116,7 +171,7 @@ class PlaybackMediaCacheOwnerTest {
     fun `initialization failure preserves the original and uses a durable recovery store`() = withStore { directory, provider ->
         assertTrue(directory.delete())
         directory.writeText("original data that cannot be opened as a cache")
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(owner, "one")
             read(owner, "one")
@@ -126,7 +181,7 @@ class PlaybackMediaCacheOwnerTest {
         } finally {
             owner.close()
         }
-        val reopened = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val reopened = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(reopened, "one")
             assertEquals(1, opens.get())
@@ -137,13 +192,13 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `persistent identity restores a missing uid before opening cached spans`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(owner, "one")
         owner.close()
         val uid = directory.listFiles().orEmpty().single { it.name.endsWith(".uid") }
         assertTrue(uid.delete())
 
-        val reopened = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val reopened = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(reopened, "one")
             assertEquals(32L, reopened.acquireCache()!!.cacheSpace)
@@ -155,7 +210,7 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `closing the owner prevents reinitialization`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         assertNotNull(owner.acquireCache())
         owner.close()
         assertNull(owner.acquireCache())
@@ -164,7 +219,7 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `missing content index preserves original spans instead of orphan deletion`() = withStore { directory, provider ->
-        val first = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(first, "one")
         val uid = first.acquireCache()!!.uid.toString(16)
         first.close()
@@ -172,7 +227,7 @@ class PlaybackMediaCacheOwnerTest {
         assertTrue(spans.isNotEmpty())
         VersionTable.removeVersion(provider.writableDatabase, VersionTable.FEATURE_CACHE_CONTENT_METADATA, uid)
 
-        val second = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(second, "new")
             assertTrue(spans.all { it.isFile && it.length() == 32L })
@@ -183,13 +238,13 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `file length index is rebuilt from retained audio instead of deleting it`() = withStore { directory, provider ->
-        val first = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(first, "one")
         val uid = first.acquireCache()!!.uid.toString(16)
         first.close()
         provider.writableDatabase.execSQL("UPDATE ExoPlayerCacheFileMetadata$uid SET length=0")
         val spans = directory.walkTopDown().filter { it.name.endsWith(".exo") }.toList()
-        val second = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(second, "one")
             assertEquals(1, opens.get())
@@ -201,11 +256,11 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `an empty uncommitted span does not hide otherwise reusable audio`() = withStore { directory, provider ->
-        val first = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(first, "one")
         first.close()
         File(directory, "2147483646.0.1.v3.exo").writeBytes(byteArrayOf())
-        val second = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(second, "one")
             assertEquals(1, opens.get())
@@ -217,11 +272,11 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `low disk space keeps cached playback and bypasses new writes until space recovers`() = withStore { directory, provider ->
-        val first = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(first, "one")
         first.close()
         var available = 0L
-        val second = PlaybackMediaCacheOwner(directory, provider, -1L, availableCacheBytes = { available })
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L, availableCacheBytes = { available })
         try {
             read(second, "one")
             read(second, "two")
@@ -240,11 +295,11 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `reenabling an initially disabled store publishes cache before URL resolution`() = withStore { directory, provider ->
-        val first = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         read(first, "one")
         first.close()
         var published: androidx.media3.datasource.cache.Cache? = null
-        val second = PlaybackMediaCacheOwner(directory, provider, 0L, onCacheOpened = { published = it })
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, 0L, onCacheOpened = { published = it })
         try {
             second.updateMaxCacheSize(-1L)
             assertNotNull(published)
@@ -256,7 +311,7 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `an already resolved offline URI never reaches HTTP after disabling cache`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         try {
             read(owner, "one")
             owner.updateMaxCacheSize(0L)
@@ -270,7 +325,7 @@ class PlaybackMediaCacheOwnerTest {
 
     @Test
     fun `disabled cache resolution does not return a synthetic offline URI`() = withStore { directory, provider ->
-        val owner = PlaybackMediaCacheOwner(directory, provider, -1L)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
         val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
         val previousApplication = applicationField.get(null)
         val previousCache = PlayerManager.cache
@@ -320,6 +375,16 @@ class PlaybackMediaCacheOwnerTest {
             source.close()
         }
         assertArrayEquals(payload, output.toByteArray())
+    }
+
+    private fun fillStore(directory: File, provider: StandaloneDatabaseProvider, vararg keys: String) {
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
+        try {
+            keys.forEach { read(owner, it) }
+            assertEquals(32L * keys.size, owner.acquireCache()!!.cacheSpace)
+        } finally {
+            owner.close()
+        }
     }
 
     private fun withStore(action: (File, StandaloneDatabaseProvider) -> Unit) {

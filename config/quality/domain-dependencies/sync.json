@@ -1,0 +1,374 @@
+[
+  {
+    "name": "sync-merge",
+    "package": "moe.ouom.neriplayer.data.sync.merge.",
+    "excluded_packages": [
+      "moe.ouom.neriplayer.data.sync.merge.dataset."
+    ],
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.SongIdentity",
+      "moe.ouom.neriplayer.data.sync.model.SyncCausalToken",
+      "moe.ouom.neriplayer.data.model.sync.*"
+    ],
+    "bridges": {
+      "moe.ouom.neriplayer.data.model.SongIdentityKt": [
+        "Methodref stableKey:(Lmoe/ouom/neriplayer/data/model/SongIdentity;)Ljava/lang/String;"
+      ],
+      "moe.ouom.neriplayer.data.sync.identity.SyncSongIdentityKt": [
+        "Methodref identity:(Lmoe/ouom/neriplayer/data/model/sync/SyncSong;)Lmoe/ouom/neriplayer/data/model/SongIdentity;"
+      ],
+      "moe.ouom.neriplayer.data.sync.policy.SyncMetadataPolicyKt": [
+        "Methodref copyWithNormalizedMembershipTokens$default:(Lmoe/ouom/neriplayer/data/model/sync/SyncSong;Ljava/lang/String;JLjava/lang/Long;ILjava/lang/Object;)Lmoe/ouom/neriplayer/data/model/sync/SyncSong;",
+        "Methodref mergePositiveTimestamp:(JJ)J"
+      ],
+      "moe.ouom.neriplayer.data.sync.policy.SyncCoverUrlPolicyKt": [
+        "Methodref sanitizeCoverUrlForSync:(Ljava/lang/String;)Ljava/lang/String;"
+      ],
+      "moe.ouom.neriplayer.data.sync.policy.SyncBiliVideoSkipMergePolicy": [
+        "Fieldref INSTANCE:Lmoe/ouom/neriplayer/data/sync/policy/SyncBiliVideoSkipMergePolicy;",
+        "Methodref merge:(Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/List;"
+      ]
+    }
+  },
+  {
+    "name": "sync-session",
+    "package": "moe.ouom.neriplayer.data.sync.runtime.",
+    "excluded_packages": [
+      "moe.ouom.neriplayer.data.sync.runtime.dataset."
+    ],
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.IOException",
+      "java.io.Closeable",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.SyncCoordinator",
+      "moe.ouom.neriplayer.data.sync.retry.*",
+      "moe.ouom.neriplayer.data.sync.change.SyncDataChangeDetector",
+      "moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger",
+      "moe.ouom.neriplayer.data.sync.merge.dataset.SyncDatasetMerger",
+      "moe.ouom.neriplayer.data.sync.runtime.dataset.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-dataset-contracts",
+    "package": "moe.ouom.neriplayer.data.sync.runtime.dataset.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.io.Closeable",
+      "java.util.List",
+      "java.util.Iterator",
+      "java.util.Collection",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.sync.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-dataset-ordering",
+    "package": "moe.ouom.neriplayer.data.sync.dataset.",
+    "excluded_packages": [
+      "moe.ouom.neriplayer.data.sync.dataset.disk."
+    ],
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.nio.charset.Charset",
+      "kotlin.*",
+      "kotlinx.serialization.*",
+      "moe.ouom.neriplayer.data.sync.runtime.dataset.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-dataset-disk",
+    "package": "moe.ouom.neriplayer.data.sync.dataset.disk.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.*",
+      "java.nio.*",
+      "java.security.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "kotlinx.serialization.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.runtime.dataset.*",
+      "moe.ouom.neriplayer.data.sync.dataset.SyncPlaybackKeyOrder"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-dataset-merge",
+    "package": "moe.ouom.neriplayer.data.sync.merge.dataset.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.Closeable",
+      "java.io.IOException",
+      "java.security.MessageDigest",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "kotlinx.serialization.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.runtime.dataset.*",
+      "moe.ouom.neriplayer.data.sync.dataset.SyncPlaybackKeyOrder",
+      "moe.ouom.neriplayer.data.sync.dataset.SyncPlaybackPageWriter",
+      "moe.ouom.neriplayer.data.sync.mapping.stats.SyncPlaybackStatMapping",
+      "moe.ouom.neriplayer.data.sync.change.SyncDataChangeDetector",
+      "moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger",
+      "moe.ouom.neriplayer.data.sync.merge.stats.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-remote-safety",
+    "package": "moe.ouom.neriplayer.data.sync.remote.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.IOException",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.codec.SyncDataSerializer"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-change-detection",
+    "package": "moe.ouom.neriplayer.data.sync.change.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.IOException",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.model.SongIdentity",
+      "moe.ouom.neriplayer.data.sync.mapping.stats.SyncPlaybackStatMapping",
+      "moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePolicy",
+      "moe.ouom.neriplayer.data.sync.policy.SyncBiliVideoSkipMergePolicy"
+    ],
+    "bridges": {
+      "moe.ouom.neriplayer.data.sync.identity.SyncSongIdentityKt": [
+        "Methodref identity:(Lmoe/ouom/neriplayer/data/model/sync/SyncSong;)Lmoe/ouom/neriplayer/data/model/SongIdentity;"
+      ]
+    }
+  },
+  {
+    "name": "sync-sanitization",
+    "package": "moe.ouom.neriplayer.data.sync.sanitize.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.IOException",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.mapping.stats.SyncPlaybackStatMapping",
+      "moe.ouom.neriplayer.data.sync.merge.song.SyncPlaylistSongMergePolicy",
+      "moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePolicy",
+      "moe.ouom.neriplayer.data.sync.policy.*",
+      "moe.ouom.neriplayer.data.sync.playlist.SyncPlaylistOrderPolicyKt"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-codec",
+    "package": "moe.ouom.neriplayer.data.sync.codec.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.ByteArrayInputStream",
+      "java.io.ByteArrayOutputStream",
+      "java.io.Closeable",
+      "java.io.InputStream",
+      "java.io.OutputStream",
+      "java.nio.charset.Charset",
+      "kotlin.*",
+      "kotlinx.serialization.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.policy.SyncCoverUrlPolicyKt"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-archive",
+    "package": "moe.ouom.neriplayer.data.sync.archive.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.*",
+      "java.nio.charset.Charset",
+      "java.nio.channels.FileChannel",
+      "java.nio.channels.FileLock",
+      "java.nio.channels.OverlappingFileLockException",
+      "java.nio.file.DirectoryStream",
+      "java.nio.file.Files",
+      "java.nio.file.LinkOption",
+      "java.nio.file.Path",
+      "java.nio.file.FileVisitResult",
+      "java.nio.file.FileVisitor",
+      "java.nio.file.SimpleFileVisitor",
+      "java.nio.file.OpenOption",
+      "java.nio.file.StandardOpenOption",
+      "java.nio.file.attribute.BasicFileAttributes",
+      "java.nio.file.attribute.FileAttribute",
+      "java.security.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "kotlinx.serialization.*",
+      "com.github.luben.zstd.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.runtime.dataset.*",
+      "moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore",
+      "moe.ouom.neriplayer.data.sync.dataset.SyncPlaybackPageWriter",
+      "moe.ouom.neriplayer.data.sync.identity.SyncSongIdentityKt",
+      "moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy",
+      "moe.ouom.neriplayer.data.sync.policy.SyncCoverUrlPolicyKt"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-stat-mapping",
+    "package": "moe.ouom.neriplayer.data.sync.mapping.stats.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.stats.*",
+      "moe.ouom.neriplayer.data.model.sync.*",
+      "moe.ouom.neriplayer.data.sync.merge.stats.SyncCounterShardPolicy",
+      "moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic",
+      "moe.ouom.neriplayer.data.sync.sanitize.SyncSanitizationHost",
+      "moe.ouom.neriplayer.data.sync.policy.SyncCoverUrlPolicyKt"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-conflict-retry",
+    "package": "moe.ouom.neriplayer.data.sync.retry.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "java.io.IOException",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.sync.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-worker-policy",
+    "package": "moe.ouom.neriplayer.data.sync.schedule.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "java.io.IOException",
+      "moe.ouom.neriplayer.data.model.sync.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-github-transport",
+    "package": "moe.ouom.neriplayer.api.sync.github.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "java.io.IOException",
+      "java.io.Closeable",
+      "moe.ouom.neriplayer.data.model.sync.transport.*",
+      "moe.ouom.neriplayer.api.sync.http.*",
+      "moe.ouom.neriplayer.common.logging.NPLogger",
+      "okhttp3.*",
+      "okio.*",
+      "com.google.gson.*",
+      "org.json.*",
+      "java.nio.charset.Charset",
+      "java.nio.charset.StandardCharsets",
+      "java.security.MessageDigest",
+      "java.io.File",
+      "java.io.FileDescriptor",
+      "java.io.FileFilter",
+      "java.io.FileInputStream",
+      "java.io.FileOutputStream",
+      "java.io.InputStream",
+      "java.io.InputStreamReader",
+      "java.io.Reader",
+      "java.text.ParsePosition",
+      "java.text.SimpleDateFormat"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-webdav-transport",
+    "package": "moe.ouom.neriplayer.api.sync.webdav.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "java.io.IOException",
+      "java.io.Closeable",
+      "java.io.ByteArrayInputStream",
+      "java.io.InputStream",
+      "javax.xml.parsers.DocumentBuilder",
+      "javax.xml.parsers.DocumentBuilderFactory",
+      "org.w3c.dom.Document",
+      "org.w3c.dom.Element",
+      "org.w3c.dom.Node",
+      "org.w3c.dom.NodeList",
+      "org.xml.sax.EntityResolver",
+      "org.xml.sax.InputSource",
+      "moe.ouom.neriplayer.data.model.sync.transport.*",
+      "moe.ouom.neriplayer.api.sync.http.*",
+      "moe.ouom.neriplayer.common.logging.NPLogger",
+      "okhttp3.*",
+      "okio.*",
+      "com.google.gson.*",
+      "org.json.*",
+      "java.nio.charset.Charset",
+      "java.nio.charset.StandardCharsets",
+      "java.security.MessageDigest"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "sync-http-safety",
+    "package": "moe.ouom.neriplayer.api.sync.http.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "java.io.IOException",
+      "okhttp3.ResponseBody",
+      "okio.*",
+      "java.nio.charset.Charset"
+    ],
+    "bridges": {}
+  }
+]

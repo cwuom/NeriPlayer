@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSee
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal fun PlayerManager.seekToImpl(
     positionMs: Long,
@@ -198,7 +199,7 @@ private fun PlayerManager.syncSeekOutputs(positionMs: Long) {
     }
     updateExternalBluetoothLyricLine(positionMs)
     playbackStatsOwner.onManualSeek(positionMs)
-    _playbackPositionMs.value = positionMs
+    playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, positionMs)
 }
 
 private fun PlayerManager.refreshPlaybackUrlAfterSeek(

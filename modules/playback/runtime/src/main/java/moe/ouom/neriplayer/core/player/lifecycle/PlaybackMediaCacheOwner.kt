@@ -19,15 +19,19 @@ import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.core.player.engine.datasource.SpaceAwareCacheDataSink
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
 
+/**
+ * [directory] 留到首次打开缓存的线程再解析，避免目录迁移落在初始化线程；
+ * [initialMaxCacheSize] 为 null 表示上限未知，按默认值淘汰会误删“无限缓存”用户的数据，所以先只读不淘汰
+ */
 internal class PlaybackMediaCacheOwner(
-    private val directory: File,
+    private val directory: Lazy<File>,
     private val databaseProvider: DatabaseProvider,
-    initialMaxCacheSize: Long,
+    initialMaxCacheSize: Long?,
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
-    private val recoveryDirectory: File = File(directory.parentFile, "${directory.name}_recovery"),
+    private val recoveryDirectory: File? = null,
     private val onCacheOpened: (Cache) -> Unit = {},
-    private val availableCacheBytes: () -> Long = {
-        directory.parentFile?.let { StatFs(it.absolutePath).availableBytes } ?: 0L
+    private val availableCacheBytes: (File) -> Long = { active ->
+        active.parentFile?.let { StatFs(it.absolutePath).availableBytes } ?: 0L
     }
 ) : AutoCloseable {
     private val lock = Any()
@@ -42,12 +46,17 @@ internal class PlaybackMediaCacheOwner(
         private set
 
     @Volatile
-    var maxCacheSize: Long = CacheSizePolicy.normalizeCacheSizeBytes(initialMaxCacheSize)
+    var maxCacheSize: Long = initialMaxCacheSize?.let(CacheSizePolicy::normalizeCacheSizeBytes)
+        ?: CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES
         private set
 
+    @Volatile
+    private var maxCacheSizeKnown = initialMaxCacheSize != null
+
     val canWriteCache: Boolean
-        get() = maxCacheSize != 0L &&
-            runCatching { availableCacheBytes() >= USER_DATA_RESERVE_BYTES }.getOrDefault(false)
+        get() = maxCacheSizeKnown && maxCacheSize != 0L && runCatching {
+            activeDirectory?.let { availableCacheBytes(it) >= USER_DATA_RESERVE_BYTES } == true
+        }.getOrDefault(false)
 
     fun acquireCache(): Cache? = synchronized(lock) {
         if (closed) return@synchronized null
@@ -55,16 +64,22 @@ internal class PlaybackMediaCacheOwner(
         if (maxCacheSize == 0L) return@synchronized null
         val previousFailure = lastFailureAt
         if (previousFailure != null && nowMs() - previousFailure < RETRY_DELAY_MS) return@synchronized null
-        try {
-            open(directory)
+        val primary = try {
+            directory.value
         } catch (error: Exception) {
-            if (SimpleCache.isCacheFolderLocked(directory)) {
+            failed(error, "media cache storage is not ready; a later request will retry")
+            return@synchronized null
+        }
+        try {
+            open(primary)
+        } catch (error: Exception) {
+            if (SimpleCache.isCacheFolderLocked(primary)) {
                 failed(error, "media cache is locked; retaining data and retrying on a later request")
                 return@synchronized null
             }
             NPLogger.w("NERI-PlayerCache", "media cache unavailable; preserving it and opening the recovery store", error)
             try {
-                open(recoveryDirectory)
+                open(recoveryDirectory ?: File(primary.parentFile, "${primary.name}_recovery"))
             } catch (recoveryError: Exception) {
                 failed(recoveryError, "media cache recovery is temporarily unavailable; a later request will retry")
                 null
@@ -74,6 +89,7 @@ internal class PlaybackMediaCacheOwner(
 
     fun updateMaxCacheSize(bytes: Long) = synchronized(lock) {
         maxCacheSize = CacheSizePolicy.normalizeCacheSizeBytes(bytes)
+        maxCacheSizeKnown = true
         mediaCache?.let { evictor?.updateLimit(it, maxCacheSize) }
         // 启用缓存后应立即允许重试，不延续禁用前的错误退避
         lastFailureAt = null

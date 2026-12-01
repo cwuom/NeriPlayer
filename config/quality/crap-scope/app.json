@@ -1,0 +1,259 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/ui/sync/upgrade/SyncProtocolUpgradeViewModel.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/home/HomeContinueSection.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPreflight.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/navigation/SettingsNavigationSearch.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsThemeControls.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingQueueSheet.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricSettingsSheet.kt",
+    "moe/ouom/neriplayer/ui/onboarding/StartupOnboardingSharedComponents.kt",
+    "moe/ouom/neriplayer/ui/onboarding/StartupBackupRestoreStep.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreSearchResultRows.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreBrowseContent.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreGlassPillSurface.kt",
+    "moe/ouom/neriplayer/ui/navigation/MainTabNavigationMotion.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsPlaybackControlLayout.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsPersonalizationContent.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherController.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherDialogs.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherSection.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingAdaptiveLayout.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingWideLyrics.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingPlaybackControls.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingSecondaryActions.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingLyricsCoverFlight.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingLyricsSharedMotion.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCover.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverTopBar.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingTrackIdentity.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverActionToolbar.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverControlsPlacement.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverLyrics.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsEditor.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/LyricsEditorPresentation.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/AppPlaybackVisualOwner.kt",
+    "moe/ouom/neriplayer/ui/theme/reveal/AppThemeRevealCapture.kt",
+    "moe/ouom/neriplayer/ui/dialog/AppGlobalDialogs.kt",
+    "moe/ouom/neriplayer/ui/banner/AppStatusBanners.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/migration/SettingsDownloadDirectoryMigrationSnapshot.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/migration/SettingsDownloadDirectoryMigrationRecovery.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPresentation.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryController.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsBackgroundAppearanceController.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/storage/SettingsStoragePageController.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/component/storage/StorageCacheEstimateState.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/home/SettingsHomeStartPresentation.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryApplyOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryPreparationOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectorySelectionOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryResetOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryGuardOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryPendingOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectorySwitchOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryLocalState.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryStateSync.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryActions.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/navigation/SettingsNavigationState.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsQualityPresentation.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/about/SettingsAboutInteractions.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/backup/SettingsBackupTransferController.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/auth/SettingsAccountAuthController.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/auth/SettingsAccountStatusContent.kt",
+    "moe/ouom/neriplayer/ui/viewmodel/tab/LibraryBilibiliRefreshOwner.kt",
+    "moe/ouom/neriplayer/ui/viewmodel/tab/LibraryYouTubeRefreshOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSheet.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/EditSongLayoutPresentation.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditPlaybackPort.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditPolicy.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditDialogs.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditLyricsSources.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditRestoreSources.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSave.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSearchSheet.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsLoadPolicy.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsLoadOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsLoadSources.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsFastStage.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsBackgroundStage.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsResolution.kt",
+    "moe/ouom/neriplayer/ui/component/lyrics/AdvancedLyricsPreparation.kt",
+    "moe/ouom/neriplayer/ui/settings/route/AppSettingsRoute.kt",
+    "moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteOwners.kt",
+    "moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteActions.kt",
+    "moe/ouom/neriplayer/ui/settings/route/AppSettingsHostBindings.kt",
+    "moe/ouom/neriplayer/ui/navigation/AppMainTabRouteSelection.kt",
+    "moe/ouom/neriplayer/ui/debug/AppDebugCrashActionOwner.kt",
+    "moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteState.kt",
+    "moe/ouom/neriplayer/ui/settings/owner/AppLyricOffsetSettingsOwner.kt",
+    "moe/ouom/neriplayer/ui/settings/owner/AppSettingsCacheClearOwner.kt",
+    "moe/ouom/neriplayer/ui/navigation/AppNavigationGraph.kt",
+    "moe/ouom/neriplayer/ui/navigation/AppNavigationScaffold.kt",
+    "moe/ouom/neriplayer/ui/NeriAppNavigationPresentation.kt",
+    "moe/ouom/neriplayer/ui/navigation/AppDragBoundsOwner.kt",
+    "moe/ouom/neriplayer/ui/banner/AppManagedProcessingBannerOwner.kt",
+    "moe/ouom/neriplayer/ui/theme/reveal/AppThemeRevealOverlayHost.kt",
+    "moe/ouom/neriplayer/ui/dialog/AppGlobalDialogHosts.kt",
+    "moe/ouom/neriplayer/ui/navigation/AppNavigationSceneRenderer.kt",
+    "moe/ouom/neriplayer/ui/navigation/AppStartupDestinationEffect.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/AppNowPlayingOverlay.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/AppNowPlayingBackdrop.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurPolicy.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurState.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurImageRequests.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/NowPlayingBackdropLayers.kt",
+    "moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurEffectOwner.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/settings/SettingsScreen.kt",
+    "moe/ouom/neriplayer/ui/settings/owner/AppUsbExclusiveSettingsActions.kt",
+    "moe/ouom/neriplayer/core/di/player/**/*.kt",
+    "moe/ouom/neriplayer/core/di/ltw/**/*.kt",
+    "moe/ouom/neriplayer/core/integration/download/**/*.kt"
+  ],
+  "method_scopes": [
+    {
+      "source": "moe/ouom/neriplayer/activity/MainActivity.kt",
+      "class": "moe.ouom.neriplayer.activity.MainActivityKt",
+      "methods": [
+        "AppUiDensityRoot"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/viewmodel/BackupRestoreViewModel.kt",
+      "class": "moe.ouom.neriplayer.ui.viewmodel.BackupRestoreViewModel",
+      "methods": [
+        "observePlaylistCount"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/viewmodel/BackupRestoreViewModel.kt",
+      "class": "moe.ouom.neriplayer.ui.viewmodel.BackupRestoreViewModel$observePlaylistCount$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/viewmodel/BackupRestoreViewModel.kt",
+      "class": "moe.ouom.neriplayer.ui.viewmodel.BackupRestoreViewModel$observePlaylistCount$1$1",
+      "methods": [
+        "emit"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/di/AppContainer.kt",
+      "class": "moe.ouom.neriplayer.core.di.AppContainer",
+      "methods": [
+        "<clinit>",
+        "commentRepositoryFor$app",
+        "neteaseComments$lambda$0",
+        "biliComments$lambda$0"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/viewmodel/CommentViewModel.kt",
+      "class": "moe.ouom.neriplayer.ui.viewmodel.CommentViewModel",
+      "methods": [
+        "<init>",
+        "repositoryFactory$lambda$0"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/screen/host/SettingsHostScreen.kt",
+      "class": "moe.ouom.neriplayer.ui.screen.host.SettingsHostScreenKt",
+      "methods": [
+        "SettingsHostScreen",
+        "selectSettingsHostPage",
+        "reselectSettingsHost",
+        "SettingsHostScreen$lambda$21",
+        "SettingsHostScreen$lambda$21$1",
+        "SettingsHostScreen$lambda$21$1$2",
+        "SettingsHostScreen$lambda$21$1$2$0",
+        "SettingsHostScreen$lambda$21$1$2$0$0",
+        "SettingsHostScreen$lambda$21$1$2$0$0$0$0",
+        "SettingsHostScreen$lambda$21$1$2$0$1",
+        "SettingsHostScreen$lambda$21$1$2$0$1$0$0",
+        "SettingsHostScreen$lambda$21$1$2$0$1$1$0",
+        "SettingsHostScreen$lambda$21$1$2$0$2",
+        "SettingsHostScreen$lambda$21$1$2$0$2$0$0"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/NeriApp.kt",
+      "class": "moe.ouom.neriplayer.ui.NeriAppKt",
+      "methods": [
+        "NeriAppContent",
+        "NeriAppContent$lambda$24"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/NeriAppMainTabRoute.kt",
+      "class": "moe.ouom.neriplayer.ui.NeriAppMainTabRouteKt",
+      "methods": [
+        "AppMainTabRoute",
+        "AppMainTabRoute$lambda$0",
+        "AppMainTabRoute$lambda$1",
+        "AppMainTabRoute$lambda$2",
+        "AppMainTabRoute$lambda$3",
+        "AppMainTabRoute$lambda$4",
+        "AppDebugTabContent$lambda$2"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/NeriAppPresentationEffects.kt",
+      "class": "moe.ouom.neriplayer.ui.NeriAppPresentationEffectsKt",
+      "methods": [
+        "resolveNowPlayingBackgroundMode"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/animation/SharedCoverFlight.kt",
+      "class": "moe.ouom.neriplayer.ui.animation.SharedCoverFlightState",
+      "methods": [
+        "updateMiniPlayerGeometryMode",
+        "followLatestMiniBounds",
+        "freezeEffectiveMiniBounds",
+        "clearMiniBoundsCorrection",
+        "miniBoundsDifference",
+        "correctedMiniBounds"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
+      "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
+      "methods": [
+        "NowPlayingScreen",
+        "NowPlayingImmersivePortraitLayout-EUb7tLY",
+        "resolveNowPlayingCoverPagePresentation",
+        "NowPlayingScreen$lambda$157$0$2$0$1",
+        "NowPlayingScreen$lambda$157$0$2$0$1$22",
+        "NowPlayingScreen$lambda$157$0$2$0$1$23",
+        "NowPlayingScreen$lambda$157$0$2$0$1$24",
+        "NowPlayingScreen$lambda$157$0$2$0$1$25",
+        "NowPlayingScreen$lambda$157$0$2$0$1$26",
+        "NowPlayingScreen$lambda$157$0$2$0$1$27",
+        "NowPlayingScreen$lambda$157$0$2$0$1$28",
+        "NowPlayingScreen$lambda$157$0$2$0$1$29",
+        "NowPlayingScreen$lambda$157$0$2$0$1$30",
+        "NowPlayingScreen$lambda$157$0$2$0$1$24$0"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
+      "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt$NowPlayingImmersivePortraitLayout$1$1",
+      "methods": [
+        "measure-3p2s80s",
+        "measure_3p2s80s$lambda$0"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/ui/navigation/MainTabLayerHost.kt",
+      "class": "moe.ouom.neriplayer.ui.navigation.MainTabLayerHostKt",
+      "methods": [
+        "shouldUseMainTabScaleTransition",
+        "resolveMainTabLayerSceneTransform",
+        "shouldBlockMainTabSceneInput",
+        "blockInactiveMainTabScene"
+      ]
+    }
+  ]
+}

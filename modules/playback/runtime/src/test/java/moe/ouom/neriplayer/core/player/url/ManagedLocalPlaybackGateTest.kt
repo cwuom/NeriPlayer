@@ -68,19 +68,26 @@ class ManagedLocalPlaybackGateTest {
 
     @Test
     fun `migration file-not-found recovery invalidates stale bridge before refresh`() {
-        val lifecycleSource = locatePlayerProjectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/" +
-                "PlayerManagerLifecycleExtensions.kt"
+        val listenerSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/engine/" +
+                "PlaybackPlayerListener.kt"
         ).readText()
-        val errorBody = lifecycleSource.substringAfter("override fun onPlayerError")
-            .substringBefore("override fun onPlaybackStateChanged")
+        val errorBody = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/engine/" +
+                "PlaybackPlayerErrorHandling.kt"
+        ).readText().substringAfter("internal fun PlayerManager.handlePlayerError")
 
+        assertTrue(
+            listenerSource.contains(
+                "override fun onPlayerError(error: PlaybackException) = manager.handlePlayerError(error)"
+            )
+        )
         assertTrue(errorBody.contains("invalidateCompletedAudioReference"))
         assertTrue(errorBody.contains("shouldRecoverMissingLocalPlayback"))
         assertTrue(errorBody.contains("currentUrl = currentUrl"))
-        assertTrue(errorBody.contains("allowLocalSongRecovery = isLocalFileMissingRecovery"))
+        assertTrue(errorBody.contains("allowLocalSongRecovery = failure.isLocalFileMissingRecovery"))
         assertTrue(
-            Regex("!isLocalFileMissingRecovery &&\\n\\s+shouldResumeAfterRecovery")
+            Regex("!failure\\.isLocalFileMissingRecovery &&\\n\\s+failure\\.shouldResumeAfterRecovery")
                 .containsMatchIn(errorBody)
         )
     }

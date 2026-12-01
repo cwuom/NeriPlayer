@@ -35,7 +35,8 @@ target_compile_definitions(neri_libusb PRIVATE HAVE_CONFIG_H)
 target_compile_options(
     neri_libusb
     PRIVATE
-    -w
+    -Wall
+    -Wextra
     -ffunction-sections
     -fdata-sections
     "$<$<NOT:$<CONFIG:Debug>>:-Oz>"

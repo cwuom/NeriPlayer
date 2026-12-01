@@ -56,6 +56,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.coloros.Color
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsScopes
 import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
+import moe.ouom.neriplayer.ui.settings.COLOROS_LOCKSCREEN_LYRICS_SETTING_KEY
+import moe.ouom.neriplayer.ui.settings.XIAOMI_SUPER_ISLAND_SETTING_KEY
+import moe.ouom.neriplayer.ui.settings.unavailableSettingKeys
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 
@@ -174,18 +177,12 @@ internal fun SettingsLyricsSection(
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished
                 )
-                XiaomiSuperIslandLyricsSetting(
+                VendorLyricSurfaceSettings(
                     autoSettingsRepository = autoSettingsRepository,
                     settingsRepository = settingsRepository,
                     highlightTargetId = highlightTargetId,
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished
-                )
-                ColorOsLockscreenLyricsSetting(
-                    repository = autoSettingsRepository,
-                    highlightTargetId = highlightTargetId,
-                    highlightPulse = highlightPulse,
-                    onHighlightFinished = onHighlightFinished,
                 )
                 BluetoothMetadataModeSetting(
                     repository = settingsRepository,
@@ -293,6 +290,34 @@ internal fun SettingsLyricsSection(
                 lyricsAppearanceContent()
             }
         }
+    }
+}
+
+/** 厂商私有的歌词展示入口，只在能力判定通过的机型上显示 */
+@Composable
+private fun VendorLyricSurfaceSettings(
+    autoSettingsRepository: AutoSettingsRepository,
+    settingsRepository: SettingsRepository,
+    highlightTargetId: String?,
+    highlightPulse: Int,
+    onHighlightFinished: (() -> Unit)?
+) {
+    if (XIAOMI_SUPER_ISLAND_SETTING_KEY !in unavailableSettingKeys) {
+        XiaomiSuperIslandLyricsSetting(
+            autoSettingsRepository = autoSettingsRepository,
+            settingsRepository = settingsRepository,
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished
+        )
+    }
+    if (COLOROS_LOCKSCREEN_LYRICS_SETTING_KEY !in unavailableSettingKeys) {
+        ColorOsLockscreenLyricsSetting(
+            repository = autoSettingsRepository,
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished,
+        )
     }
 }
 

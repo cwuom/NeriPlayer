@@ -14,6 +14,8 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyCrap` | Combines method complexity and JVM test coverage to check risk scores in scope |
 | `verifyModuleBoundaries` | Checks module registration, source ownership, dependency direction, package paths, and size limits |
 | `verifyDomainDependencies` | Checks direct JVM class dependencies and host bridge member calls in protected packages |
+| `verifyFunctionLength` | Rejects new Kotlin functions above the length limit; baselined long functions may only shrink |
+| `verifyDomainDependencyBudget` | Keeps allowlist entries without a written reason from growing |
 
 ## Commands
 
@@ -35,7 +37,8 @@ Run from the repository root:
 
 `verifyModularization` includes:
 
-- Structural checks
+- Structural checks and module graph freshness
+- Function length and allowlist budget ratchets
 - Debug JVM tests of `app` and the owned JVM libraries
 - The combined CRAP report
 - Domain dependency checks
@@ -95,7 +98,7 @@ References: [CRAP author](https://www.artima.com/weblogs/viewpost.jsp?thread=215
 
 ### Scope
 
-[config/quality/crap-scope.json](../../config/quality/crap-scope.json):
+[config/quality/crap-scope/](../../config/quality/crap-scope/) (one file per module, merged in file name order):
 
 - `source_patterns` selects whole files
 - `method_scopes` selects classes and JVM method names, including constructors and Kotlin default-argument methods
@@ -146,7 +149,7 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 
 ## Dependencies
 
-Dependency enforcement combines source-level structural checks with bytecode-level direct dependency checks. Rules are defined in [module_boundaries.py](./module_boundaries.py) and [domain-dependencies.json](../../config/quality/domain-dependencies.json); directory names do not imply dependency layers.
+Dependency enforcement combines source-level structural checks with bytecode-level direct dependency checks. Rules are defined in [module_boundaries.py](./module_boundaries.py) and [domain-dependencies/](../../config/quality/domain-dependencies/) (one file per module); directory names do not imply dependency layers. `module_boundaries.py` also checks that the [module graph](../../docs/architecture/module-graph.md) matches the build scripts.
 
 ### Source and module boundaries
 
@@ -183,7 +186,16 @@ Entry point: `verifyDomainDependencies`.
 
 ```bash
 python3 -B tools_pub/quality/module_boundaries.py
+python3 -B tools_pub/quality/function_length.py
+python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
+
+Tightening and regeneration:
+
+- `function_length.py --update-baseline`: lowers or drops baseline entries after functions shrink or disappear; never adds or raises one
+- `function_length.py --stats`: prints the function length distribution (P50/P90/P95/P99/max)
+- `domain_dependency_budget.py --tighten`: lowers budgets after allowlist entries are removed; never raises one
+- `module_graph.py --write`: regenerates the module graph
 
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.

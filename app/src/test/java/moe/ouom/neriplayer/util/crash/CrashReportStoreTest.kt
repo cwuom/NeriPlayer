@@ -70,6 +70,30 @@ class CrashReportStoreTest {
     }
 
     @Test
+    fun `a late anr capture never replaces a crash recorded first`() {
+        val baseDir = temporaryFolder.newFolder("external")
+        val context = context(baseDir)
+        val crash = File(crashDirectory(baseDir), "crash_4.log").apply { writeText("jvm") }
+        val anr = File(crashDirectory(baseDir), "system_anr_4.log").apply { writeText("anr") }
+        CrashReportStore.markPendingCrash(context, crash, CrashOrigin.Jvm)
+
+        assertFalse(CrashReportStore.markPendingCrashIfAbsent(context, anr, CrashOrigin.Anr))
+
+        assertEquals("jvm\ncrash_4.log", File(crashDirectory(baseDir), FLAG_FILE).readText())
+    }
+
+    @Test
+    fun `an anr capture is recorded when nothing is pending`() {
+        val baseDir = temporaryFolder.newFolder("external")
+        val context = context(baseDir)
+        val anr = File(crashDirectory(baseDir), "system_anr_5.log").apply { writeText("anr") }
+
+        assertTrue(CrashReportStore.markPendingCrashIfAbsent(context, anr, CrashOrigin.Anr))
+
+        assertEquals(CrashOrigin.Anr, CrashReportStore.readPendingCrashReport(context)?.origin)
+    }
+
+    @Test
     fun `full crash report is read only from existing files`() {
         val directory = temporaryFolder.newFolder("reports")
         val report = File(directory, "crash_3.log").apply { writeText("stack trace") }

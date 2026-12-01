@@ -60,10 +60,12 @@ class PlayerManagerMediaPrefetchTest {
     fun `low disk space stops speculative network reads without deleting existing cache`() =
         withDisabledCache { _, server ->
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val owner = PlaybackMediaCacheOwner(temporary.newFolder(), StandaloneDatabaseProvider(context),
+            val owner = PlaybackMediaCacheOwner(lazyOf(temporary.newFolder()), StandaloneDatabaseProvider(context),
                 -1L, availableCacheBytes = { 0L })
             val previousOwner = PlayerManager.playbackMediaCacheOwner
             try {
+                // 写入许可只对已打开的存储评估，先打开才能让断言落在磁盘余量上
+                requireNotNull(owner.acquireCache())
                 PlayerManager.playbackMediaCacheOwner = owner
                 PlayerManager.currentCacheSize = -1L
                 assertEquals(0L, PlayerManager.prefetchIntoPlayerCache(URL, KEY, 262_144L))

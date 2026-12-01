@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSections
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
+import moe.ouom.neriplayer.ui.settings.XIAOMI_SUPER_ISLAND_SETTING_KEY
 import moe.ouom.neriplayer.ui.settings.unavailableSettingKeys
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeFeedKindIds
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
@@ -37,7 +38,7 @@ internal fun buildSettingsSearchEntries(
     resources: Resources,
     internationalEnabled: Boolean = false
 ): List<SettingsSearchEntry> {
-    val pageEntries = SettingsPage.entries.filter { it == it.destination }.map { page ->
+    val pageEntries = SettingsPage.entries.filter { it == it.destination && !it.isUnavailableOnDevice() }.map { page ->
         val title = resources.safeString(page.titleRes)
         val description = resources.safeString(page.descriptionRes)
         SettingsSearchEntry(
@@ -78,6 +79,10 @@ internal fun buildSettingsSearchEntries(
 
     return pageEntries + settingEntries + manualSettingsSearchEntries(resources, internationalEnabled)
 }
+
+/** 二级页随其开关一起按设备能力隐藏，否则搜索仍能把用户带进一个无效页面 */
+private fun SettingsPage.isUnavailableOnDevice(): Boolean =
+    this == SettingsPage.XiaomiSuperIsland && XIAOMI_SUPER_ISLAND_SETTING_KEY in unavailableSettingKeys
 
 internal fun searchSettingsEntries(
     entries: List<SettingsSearchEntry>,

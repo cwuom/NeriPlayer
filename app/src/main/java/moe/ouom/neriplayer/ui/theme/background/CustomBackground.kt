@@ -137,48 +137,61 @@ class BlurTransformation(
     override fun hashCode(): Int = radius.toBits()
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        var rs: RenderScript? = null
-        var inputAllocation: Allocation? = null
-        var outputAllocation: Allocation? = null
-        var script: ScriptIntrinsicBlur? = null
+        val plan = planBitmapBlur(radius, input.width, input.height) ?: return input
+        val targetBitmap = if (plan.downscaled) {
+            input.scale(plan.width, plan.height, true)
+        } else {
+            input
+        }
+        val output = createBitmap(targetBitmap.width, targetBitmap.height, input.config ?: Bitmap.Config.ARGB_8888)
+        SharedBlurRenderScript.blur(context, targetBitmap, output, plan.radius)
+        // 模糊图本就没有细节，直接把小图交给绘制阶段放大，不再生成整尺寸副本
+        return output
+    }
+}
+
+private const val MAX_RENDER_SCRIPT_BLUR_RADIUS = 25f
+private const val MAX_BLUR_DOWNSCALE = 20f
+
+internal data class BitmapBlurPlan(
+    val width: Int,
+    val height: Int,
+    val radius: Float,
+    val downscaled: Boolean,
+)
+
+/** 强度不大于 0 或非法时返回 null，调用方不必为一次不需要的模糊创建 RenderScript */
+internal fun planBitmapBlur(strength: Float, width: Int, height: Int): BitmapBlurPlan? {
+    if (!strength.isFinite() || strength <= 0f) return null
+    val scaleFactor = (strength / MAX_RENDER_SCRIPT_BLUR_RADIUS).coerceIn(1f, MAX_BLUR_DOWNSCALE)
+    val downscaled = scaleFactor > 1f
+    return BitmapBlurPlan(
+        width = if (downscaled) (width / scaleFactor).toInt().coerceAtLeast(1) else width,
+        height = if (downscaled) (height / scaleFactor).toInt().coerceAtLeast(1) else height,
+        radius = strength.coerceIn(0.1f, MAX_RENDER_SCRIPT_BLUR_RADIUS),
+        downscaled = downscaled,
+    )
+}
+
+/** RenderScript 上下文要起一组原生线程，进程内只建一份；模糊对象都是小图，串行执行即可 */
+private object SharedBlurRenderScript {
+    private var renderScript: RenderScript? = null
+    private var script: ScriptIntrinsicBlur? = null
+
+    @Synchronized
+    fun blur(context: Context, input: Bitmap, output: Bitmap, radius: Float) {
+        val rs = renderScript ?: RenderScript.create(context.applicationContext).also { renderScript = it }
+        val blur = script ?: ScriptIntrinsicBlur.create(rs, Element.U8_4(rs)).also { script = it }
+        val inputAllocation = Allocation.createFromBitmap(rs, input)
+        val outputAllocation = Allocation.createTyped(rs, inputAllocation.type)
         try {
-            rs = RenderScript.create(context)
-            val strength = radius.coerceAtLeast(0f)
-            if (strength <= 0f) return input
-
-            val maxRadius = 25f
-            val scaleFactor = (strength / maxRadius).coerceAtLeast(1f).coerceAtMost(20f)
-            val targetBitmap = if (scaleFactor > 1f) {
-                val targetWidth = (input.width / scaleFactor).toInt().coerceAtLeast(1)
-                val targetHeight = (input.height / scaleFactor).toInt().coerceAtLeast(1)
-                input.scale(targetWidth, targetHeight, true)
-            } else {
-                input
-            }
-
-            inputAllocation = Allocation.createFromBitmap(rs, targetBitmap)
-            outputAllocation = Allocation.createTyped(rs, inputAllocation.type)
-
-            script = ScriptIntrinsicBlur.create(rs, Element.U8_4(rs))
-
-            script.setRadius(strength.coerceIn(0.1f, maxRadius))
-            script.setInput(inputAllocation)
-            script.forEach(outputAllocation) // 执行模糊处理
-
-            val baseConfig = input.config ?: Bitmap.Config.ARGB_8888
-            val intermediate = createBitmap(targetBitmap.width, targetBitmap.height, baseConfig)
-            outputAllocation.copyTo(intermediate)
-
-            return if (scaleFactor > 1f) {
-                intermediate.scale(input.width, input.height, true)
-            } else {
-                intermediate
-            }
+            blur.setRadius(radius)
+            blur.setInput(inputAllocation)
+            blur.forEach(outputAllocation)
+            outputAllocation.copyTo(output)
         } finally {
-            script?.destroy()
-            outputAllocation?.destroy()
-            inputAllocation?.destroy()
-            rs?.destroy()
+            outputAllocation.destroy()
+            inputAllocation.destroy()
         }
     }
 }

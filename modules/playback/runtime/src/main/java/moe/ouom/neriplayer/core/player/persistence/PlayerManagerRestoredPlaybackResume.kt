@@ -124,7 +124,7 @@ private fun PlayerManager.canResumeInCurrentListenTogetherRoom(restored: Restore
         ListenTogetherRestoredPlaybackAction.WAIT_FOR_AUTHORITATIVE_ROOM_STATE -> {
             if (consumeRestoredPlayback(restored)) {
                 scheduleStatePersist(
-                    positionMs = _playbackPositionMs.value.coerceAtLeast(0L),
+                    positionMs = playbackPositionFlow.value.coerceAtLeast(0L),
                     shouldResumePlayback = false,
                     debounceMs = 0L
                 )

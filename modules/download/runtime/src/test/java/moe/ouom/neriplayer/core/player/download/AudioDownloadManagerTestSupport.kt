@@ -5,7 +5,6 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
 import okio.Timeout
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 abstract class AudioDownloadManagerTestSupport {
@@ -136,16 +135,6 @@ abstract class AudioDownloadManagerTestSupport {
             }
         }
         error("unterminated method body: $methodName")
-    }
-
-    internal fun locateProjectFile(path: String): File {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(directory, path)
-            if (candidate.isFile) return candidate
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $path")
     }
 
     internal class FakeCall(url: String) : Call {

@@ -51,6 +51,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Live rendering of lyrics for Xiaomi Super Island" />
         </service>
+        <!-- XMSF 断网租约到期由系统闹钟投递，进程已被杀时也能恢复小米推送网络 -->
+        <receiver
+            android:name="moe.ouom.neriplayer.core.player.service.lyrics.XmsfNetworkLeaseReceiver"
+            android:exported="false" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

@@ -10,6 +10,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -18,8 +19,8 @@ class LanAudioPresentationTest {
         val player = PlayerManager
         val wasEnabled = player.lyriconEnabled
         val externalAudio = LanPlaybackBinding.externalAudio
-        val previousPlaying = player._isPlayingFlow.value
-        val previousPosition = player._playbackPositionMs.value
+        val previousPlaying = player.isPlayingFlow.value
+        val previousPosition = player.playbackPositionFlow.value
         val previousDuration = player.playbackDurationFlow.value
         val previousStats = player.playbackStatsOwner
         val previousState = player._playerPlaybackStateFlow.value
@@ -52,9 +53,9 @@ class LanAudioPresentationTest {
             player.lyriconEnabled = wasEnabled
             LanPlaybackBinding.externalAudio = externalAudio
             player.playbackStatsOwner = previousStats
-            player._playbackPositionMs.value = previousPosition
+            player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             player.playbackProgressOwner.setDuration(previousDuration)
-            player._isPlayingFlow.value = previousPlaying
+            player.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
             player._playerPlaybackStateFlow.value = previousState
             player._playWhenReadyFlow.value = previousRequested
             player._playbackControlPlayingFlow.value = previousControl

@@ -26,7 +26,22 @@ internal object CrashReportStore {
         val previewTruncated: Boolean
     )
 
-    fun markPendingCrash(context: Context, logFile: File, origin: CrashOrigin) {
+    // 崩溃处理线程与后台 ANR 捕获可能同时写标记，先到的崩溃不能被后写的 ANR 覆盖
+    private val pendingMarkerLock = Any()
+
+    fun markPendingCrash(context: Context, logFile: File, origin: CrashOrigin) = synchronized(pendingMarkerLock) {
+        writePendingMarker(context, logFile, origin)
+    }
+
+    /** @return 已有待处理报告时不写入并返回 false */
+    fun markPendingCrashIfAbsent(context: Context, logFile: File, origin: CrashOrigin): Boolean =
+        synchronized(pendingMarkerLock) {
+            if (hasPendingCrashReport(context)) return@synchronized false
+            writePendingMarker(context, logFile, origin)
+            true
+        }
+
+    private fun writePendingMarker(context: Context, logFile: File, origin: CrashOrigin) {
         runCatching {
             val crashDir = ExceptionHandler.resolveCrashDirectory(context) ?: return
             val flagFile = File(crashDir, PENDING_STARTUP_CRASH_FLAG)

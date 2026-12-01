@@ -398,7 +398,7 @@ private fun PlayerManager.emitHeartbeatQueueUpdate() {
         source = PlaybackCommandSource.LOCAL,
         queue = currentPlaylist.toList(),
         currentIndex = currentIndex,
-        positionMs = _playbackPositionMs.value,
+        positionMs = playbackPositionFlow.value,
     )
     scheduleStatePersist(debounceMs = 0L)
 }

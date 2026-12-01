@@ -68,8 +68,10 @@ void assignNewNativeStreamGeneration(UsbExclusiveHandle* handle) {
     if (handle == nullptr) {
         return;
     }
-    handle->recovery.nativeStreamGeneration = g_nextNativeStreamGeneration.fetch_add(1);
-    handle->recovery.recoveryActionLatch.reset(handle->recovery.nativeStreamGeneration);
+    // 全局计数只分配唯一代号，会话自行发布当前代号
+    const int64_t generation = g_nextNativeStreamGeneration.fetch_add(1, std::memory_order_relaxed);
+    handle->recovery.nativeStreamGeneration.store(generation, std::memory_order_release);
+    handle->recovery.recoveryActionLatch.reset(generation);
 }
 
 void latchTerminalRecoveryAction(

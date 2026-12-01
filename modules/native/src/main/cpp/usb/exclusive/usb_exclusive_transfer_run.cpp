@@ -60,23 +60,6 @@ static neri::usb::IsoTransferWindowPlan isoTransferWindowPlan(int intervalsPerSe
     );
 }
 
-static int targetIsoTransferCount(
-    const UsbExclusiveHandle* handle,
-    int requestedDurationMs
-) {
-    if (handle == nullptr) {
-        return kExplicitFeedbackAudioTransferCount;
-    }
-    return neri::usb::isoTransferTargetCount(
-        handle->device.explicitFeedbackEnabled,
-        handle->transfer.intervalsPerSecond,
-        handle->transfer.packetsPerTransfer,
-        requestedDurationMs,
-        handle->transfer.baseTransferCount,
-        handle->transfer.transferCount
-    );
-}
-
 bool configureTransferPlan(UsbExclusiveHandle* handle) {
     if (handle == nullptr) {
         return false;
@@ -104,10 +87,11 @@ bool configureTransferPlan(UsbExclusiveHandle* handle) {
         ? transfer.baseTransferCount
         : transferWindow.reserveTransferCount;
     transfer.targetTransferCount.store(transfer.baseTransferCount);
+    const int frameBytes = device.frameBytes.load(std::memory_order_acquire);
     transfer.bytesPerUsbFrame = computeMaxPacketBytes(
         device.sampleRate,
         transfer.intervalsPerSecond,
-        std::max(1, device.frameBytes),
+        std::max(1, frameBytes),
         device.endpointMaxPacketBytes
     );
     if (transfer.bytesPerUsbFrame <= 0) {
@@ -119,7 +103,7 @@ bool configureTransferPlan(UsbExclusiveHandle* handle) {
     transfer.packetScheduler.configure(
         device.sampleRate,
         transfer.intervalsPerSecond,
-        device.frameBytes
+        frameBytes
     );
     transfer.lastTransferBytes.store(0);
     return true;
@@ -265,14 +249,17 @@ bool configureExplicitFeedbackRuntime(
     }
 
     handle->transfer.feedbackNominalRateQ32 = nominalRateQ32;
+    const auto generation = static_cast<uint64_t>(
+        handle->recovery.nativeStreamGeneration.load(std::memory_order_acquire)
+    );
     const neri::usb::feedback::ExplicitFeedbackRuntimeConfig config {
-        static_cast<uint64_t>(handle->recovery.nativeStreamGeneration),
+        generation,
         handle->device.feedbackTimingProfile.decodeProfile,
         nominalRateQ32,
         static_cast<int64_t>(
             handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds
         ),
-        static_cast<uint32_t>(std::max(1, handle->device.frameBytes)),
+        static_cast<uint32_t>(std::max(1, handle->device.frameBytes.load(std::memory_order_acquire))),
         static_cast<uint32_t>(std::max(1, handle->device.endpointMaxPacketBytes)),
         // 引导包上限按时间计，加上首批在途请求，较长请求不会压缩时钟锁定窗口
         kExplicitFeedbackBootstrapPacketLimit + static_cast<uint32_t>(
@@ -291,7 +278,7 @@ bool configureExplicitFeedbackRuntime(
         handle->device.feedbackEndpoint,
         static_cast<uint32_t>(std::max(1, handle->device.feedbackEndpointMaxPacketBytes)),
         kExplicitFeedbackTransferCount,
-        static_cast<uint64_t>(handle->recovery.nativeStreamGeneration)
+        generation
     };
     std::string transferError;
     if (!handle->transfer.feedbackInTransferSet.allocate(
@@ -354,11 +341,14 @@ bool freeExplicitFeedbackTransfers(UsbExclusiveHandle* handle) {
 }
 
 void fillToneBuffer(UsbExclusiveHandle* handle, uint8_t* buffer, size_t bytes) {
-    if (handle == nullptr || buffer == nullptr || bytes == 0 ||
-        handle->device.frameBytes <= 0 || handle->device.channelCount <= 0 || handle->device.subslotBytes <= 0) {
+    if (handle == nullptr || buffer == nullptr || bytes == 0) {
         return;
     }
-    const int frames = static_cast<int>(bytes) / handle->device.frameBytes;
+    const int frameBytes = handle->device.frameBytes.load(std::memory_order_acquire);
+    if (frameBytes <= 0 || handle->device.channelCount <= 0 || handle->device.subslotBytes <= 0) {
+        return;
+    }
+    const int frames = static_cast<int>(bytes) / frameBytes;
     const auto sampleRate = static_cast<double>(handle->device.sampleRate);
     const double phaseStep = 2.0 * M_PI * static_cast<double>(kGeneratedToneFrequencyHz) / sampleRate;
     const double amplitude = 0.30;
@@ -371,7 +361,7 @@ void fillToneBuffer(UsbExclusiveHandle* handle, uint8_t* buffer, size_t bytes) {
         }
 
         for (int ch = 0; ch < handle->device.channelCount; ++ch) {
-            const int offset = frame * handle->device.frameBytes + ch * handle->device.subslotBytes;
+            const int offset = frame * frameBytes + ch * handle->device.subslotBytes;
             neri::usb::writeIntegerPcmSample(
                 buffer + offset,
                 handle->device.subslotBytes,
@@ -805,82 +795,6 @@ bool refillTransfer(
     return true;
 }
 
-int activateBufferedIsoReserveTransfers(UsbExclusiveHandle* handle) {
-    if (handle == nullptr || handle->transfer.streamSource.load() != StreamSource::PlayerPcm ||
-        !handle->transfer.running.load() || !handle->player.playbackEnabled.load() ||
-        shouldStopTransferSubmission(handle)) {
-        return 0;
-    }
-
-    const int targetTransferCount = std::min<int>(
-        handle->transfer.targetTransferCount.load(),
-        static_cast<int>(handle->transfer.transfers.size())
-    );
-    if (targetTransferCount <= handle->transfer.baseTransferCount) {
-        return 0;
-    }
-    const neri::usb::PcmPipelineSnapshot initialPcm = handle->player.pcmPipeline.snapshot();
-    int activationBudget = neri::usb::isoReserveActivationBudgetAfterWarmup(
-        handle->transfer.completedTransfers.load(),
-        initialPcm.levelBytes,
-        handle->transfer.transferBytes,
-        handle->transfer.baseTransferCount,
-        handle->transfer.inFlightTransfers.load(),
-        targetTransferCount
-    );
-    int activated = 0;
-    while (activationBudget > 0) {
-        std::lock_guard<std::mutex> refillGuard(handle->transfer.transferRefillLock);
-        std::lock_guard<std::mutex> submitGuard(handle->transfer.transferSubmitLock);
-        if (shouldStopTransferSubmission(handle) || !handle->transfer.running.load() ||
-            !handle->player.playbackEnabled.load() ||
-            handle->transfer.inFlightTransfers.load() >= targetTransferCount) {
-            break;
-        }
-
-        int slot = -1;
-        for (int index = handle->transfer.baseTransferCount;
-             index < targetTransferCount;
-             ++index) {
-            if (handle->transfer.transferSubmitted[static_cast<size_t>(index)] == 0) {
-                slot = index;
-                break;
-            }
-        }
-        if (slot < 0) {
-            break;
-        }
-
-        const neri::usb::PcmPipelineSnapshot pcm = handle->player.pcmPipeline.snapshot();
-        if (pcm.levelBytes < static_cast<size_t>(handle->transfer.transferBytes)) {
-            break;
-        }
-        libusb_transfer* transfer = handle->transfer.transfers[static_cast<size_t>(slot)];
-        if (!refillTransfer(handle, transfer)) {
-            setError(handle, "reserve_transfer_refill_failed");
-            markTransportFailed(handle);
-            break;
-        }
-        const int rc = libusb_submit_transfer(transfer);
-        if (rc != LIBUSB_SUCCESS) {
-            settlePreparedPlayerFrames(
-                handle,
-                &handle->transfer.transferUserData[static_cast<size_t>(slot)],
-                false
-            );
-            handle->transfer.submitErrors.fetch_add(1);
-            setError(handle, std::string("reserve_submit_failed:") + libusbErrName(rc));
-            markTransportFailed(handle);
-            break;
-        }
-        handle->transfer.transferSubmitted[static_cast<size_t>(slot)] = 1;
-        handle->transfer.inFlightTransfers.fetch_add(1);
-        ++activated;
-        --activationBudget;
-    }
-    return activated;
-}
-
 struct TransferCallbackCompletion final {
     UsbExclusiveHandle* handle = nullptr;
     int slot = -1;
@@ -907,8 +821,9 @@ void LIBUSB_CALL transferCallback(libusb_transfer* transfer) noexcept {
         return;
     }
     const bool staleGeneration = userData->generation == 0 ||
-        userData->generation !=
-            static_cast<uint64_t>(handle->recovery.nativeStreamGeneration);
+        userData->generation != static_cast<uint64_t>(
+            handle->recovery.nativeStreamGeneration.load(std::memory_order_acquire)
+        );
     if (
         userData->slot >= 0 &&
         userData->slot < static_cast<int>(handle->transfer.transferStatuses.size())
@@ -961,11 +876,12 @@ void LIBUSB_CALL transferCallback(libusb_transfer* transfer) noexcept {
                 }
             }
         }
-        const int64_t completedPacketFrames = handle->device.frameBytes > 0
-            ? completedPacketBytes / handle->device.frameBytes
+        const int frameBytes = handle->device.frameBytes.load(std::memory_order_acquire);
+        const int64_t completedPacketFrames = frameBytes > 0
+            ? completedPacketBytes / frameBytes
             : 0;
-        const int64_t completedPacketPrefixFrames = handle->device.frameBytes > 0
-            ? completedPacketPrefixBytes / handle->device.frameBytes
+        const int64_t completedPacketPrefixFrames = frameBytes > 0
+            ? completedPacketPrefixBytes / frameBytes
             : 0;
         const size_t payloadCapacity = userData->slot >= 0 &&
                 userData->slot < static_cast<int>(handle->transfer.transferBuffers.size())
@@ -1063,14 +979,6 @@ void LIBUSB_CALL transferCallback(libusb_transfer* transfer) noexcept {
         if (shouldStopTransferSubmission(handle)) {
             return;
         }
-        if (neri::usb::shouldRetireIsoReserveTransfer(
-                userData->slot,
-                handle->transfer.baseTransferCount,
-                handle->transfer.inFlightTransfers.load(),
-                handle->transfer.targetTransferCount.load()
-            )) {
-            return;
-        }
 
         int rc = LIBUSB_ERROR_NO_DEVICE;
         {
@@ -1135,6 +1043,9 @@ bool allocateTransfers(UsbExclusiveHandle* handle) {
     const int allocationCount = handle->transfer.streamSource.load() == StreamSource::PlayerPcm
         ? handle->transfer.transferCount
         : handle->transfer.baseTransferCount;
+    const auto generation = static_cast<uint64_t>(
+        handle->recovery.nativeStreamGeneration.load(std::memory_order_acquire)
+    );
     try {
         handle->transfer.transfers.reserve(allocationCount);
         handle->transfer.transferBuffers.reserve(allocationCount);
@@ -1160,7 +1071,7 @@ bool allocateTransfers(UsbExclusiveHandle* handle) {
                         index,
                         0,
                         0,
-                        static_cast<uint64_t>(handle->recovery.nativeStreamGeneration),
+                        generation,
                         false
                     }
                 );
@@ -1573,27 +1484,16 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         kMinimumPcmRingDurationMs,
         kMaximumPcmRingDurationMs
     );
-    holder->transfer.targetTransferCount.store(targetIsoTransferCount(
-        holder.get(),
-        requestedDurationMs
-    ));
-    int activatedTransfers = 0;
-    const int targetTransferCount = std::min<int>(
-        holder->transfer.targetTransferCount.load(),
-        static_cast<int>(holder->transfer.transfers.size())
+    holder->transfer.targetTransferCount.store(
+        neri::usb::isoTransferTargetCount(holder->transfer.baseTransferCount)
     );
-    if (holder->transfer.inFlightTransfers.load() < targetTransferCount &&
-        !holder->recovery.transportFailed.load()) {
-        activatedTransfers = activateBufferedIsoReserveTransfers(holder.get());
-    }
     LOGI(
         "nativeConfigurePlayerTransferWindow: handle=%lld durationMs=%d "
-        "targetTransfers=%d activeTransfers=%d activated=%d",
+        "targetTransfers=%d activeTransfers=%d activated=0",
         static_cast<long long>(handleValue),
         requestedDurationMs,
         holder->transfer.targetTransferCount.load(),
-        holder->transfer.inFlightTransfers.load(),
-        activatedTransfers
+        holder->transfer.inFlightTransfers.load()
     );
     return JNI_TRUE;
 }

@@ -1,0 +1,78 @@
+[English](./README_EN.md) | [中文](./README.md)
+
+# 架构速查
+
+给维护者和 AI agent 的单页入口：先确定改哪里、要跑哪些检查、哪些文件容易冲突。细节以下列文档为准，本页只做索引和约定汇总。
+
+| 想了解 | 去看 |
+| --- | --- |
+| 模块依赖（自动生成） | [module-graph.md](./module-graph.md) |
+| 模块职责、依赖规则、目录归属 | [实现说明 · 模块结构](../implementation.md#模块结构) |
+| 新增平台、设置、USB、同步等的标准做法 | [贡献指南 · 常见扩展路径](../../CONTRIBUTING.md#常见扩展路径--extension-paths) |
+| 各门禁的口径和命令 | [质量检查说明](../../tools_pub/quality/README.md) |
+| 清空下载的阶段与不变量 | [下载执行 README](../../modules/download/runtime/README.md) |
+
+## 1. 改动落点
+
+| 要改的东西 | 位置 | 约定 |
+| --- | --- | --- |
+| 可单测的播放规则 | `:playback:logic` 的 `policy/`、`runtime/`、`queue/` | 不依赖 runtime；新文件自动进入 CRAP 范围 |
+| 播放命令、队列推进、引擎 | `:playback:runtime` 的 `core/player/` | `PlayerManager` 只在主线程调用；debug 构建由 `PlayerMainThreadContract` 记录越界调用 |
+| 播放进度、播放态 | `PlayerManager.playbackStatus` | 只能通过 `publishPosition` / `publishPlaying(来源, 值)` 写入；`PlaybackStatusWriter` 枚举标明来源，grep 即可列出全部写入者 |
+| 新的播放器状态 | 新建 owner 类，`PlayerManager` 只持有引用 | 参考 `PlaybackStatusOwner`、`LyricSourceDefaultOffsetsOwner`、`PlaybackFadePreferencesOwner`；需要读 `PlayerManager` 状态时走端口（参考 `ListenTogetherPlaybackGate` + `PlayerManagerListenTogetherGatePort`）；不要往 `PlayerManager.kt` 加字段，也不要把它的成员挪进扩展文件凑行数 |
+| 引擎初始化与设置监听 | `lifecycle/engine/`（Player 监听器、错误分支）、`lifecycle/settings/`（按主题的设置收集器） | `initializePlaybackEngine`、`observePlaybackSettings` 只是按顺序调用的目录，新增步骤放进对应主题文件 |
+| 播放缓存 | `lifecycle/PlaybackMediaCacheOwner`、`StoredAudioCaches.kt` | 初始化线程不做缓存 IO；读缓存内容先 `awaitPlaybackMediaCache()`；上限未知时只读不淘汰 |
+| 下载规则 / 执行 | `:download:logic` / `:download:runtime` | 清空下载按阶段拆在 `manager/batch/GlobalDownloadManagerClear*.kt` |
+| Native | `modules/native/src/main/cpp` | 只导出 `Java_*`（`cmake/NeriNativeExports.map`）；新增 JNI 入口沿用 `Java_` 静态注册或同步更新导出表；实时回调里不加锁、不分配、不打日志 |
+| 设置 | `:local` 的 `data/settings`（KSP schema）+ app 设置页 | 见扩展路径第 5 节 |
+| 厂商私有能力 | 设置入口统一走能力判定后再显示 | 见扩展路径与 `UnavailableSettingKeys` |
+| 页面与组件 | app `ui/` 按职责子包 | 新实现放进 `lyrics/`、`playback/`、`navigation/` 等子包，不放进 `ui/component/` 根目录 |
+
+## 2. 检查（由快到慢）
+
+```bash
+# 秒级：结构、函数长度、白名单预算、依赖图是否过期
+python3 -B tools_pub/quality/module_boundaries.py
+python3 -B tools_pub/quality/function_length.py
+python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/module_graph.py
+
+# 分钟级：受影响模块
+./gradlew :<模块>:testDebugUnitTest :<模块>:verifyCrap
+
+# 十分钟以上：提交前全量
+./gradlew verifyModularization
+```
+
+Native、DSP、Worker 的命令见贡献指南"提交前检查"。
+
+| 规则 | 阈值 | 超限怎么办 |
+| --- | --- | --- |
+| 源文件行数 | < 2000 | 按职责拆文件，不要卡在 1999 |
+| 目录直接源文件数 | ≤ 16 | 建职责子包 |
+| 函数长度 | 普通 120 行，`@Composable` 200 行 | 拆函数；已超限的旧函数在基线里只能变短，变短后 `--update-baseline` |
+| CRAP | ≤ 9 | 补测试或降低复杂度 |
+| 字节码依赖白名单 | 新增条目必须在 domain 的 `reasons` 写理由 | 优先去掉依赖 |
+| 包名 | 与目录一致 | 移动文件时同步包名与引用 |
+
+## 3. 减少合并冲突
+
+- 质量配置按模块拆分：`config/quality/{crap-scope,domain-dependencies,function-length-baseline}/<模块>.json`，只改自己模块的那份。
+- 行数预算测试自动扫描，新文件不用登记。
+- 生成文件不要手改：`docs/architecture/module-graph.md`（`module_graph.py --write`）、Baseline Profile。
+- 一个 PR 一个主题；超过 50 个文件或新增 1000 行时 CI 会提示拆分。
+- 状态新增走 owner 类，避免多人同时改 `PlayerManager.kt` 这类热点文件。
+
+## 4. 测试约定
+
+- 测试放在实现所在模块的 `src/test` / `src/androidTest`，宿主集成测试放 app。
+- 测试里找项目文件用 `:common` testFixtures 的 `RefactoredSourceFamilyResolver.projectFile` / `sourceFamilyFile`，不要再复制 `locateProjectFile`。
+- 新测试断言行为，不要读生产源码文本做断言；结构约束交给门禁脚本。
+- JVM 单测里 `NPLogger` 输出被吞，调试信息放进断言消息。
+- `verifyCrap` 不要带 `--tests` 过滤，否则未运行的代码覆盖为 0，会误报。
+
+## 5. 环境
+
+- 构建只需要 `np-submodule/accompanist-lyrics-core` 和 `accompanist-lyrics-ui` 两个子模块。
+- 命令行构建需要 `ANDROID_HOME`；JDK 21 跑全量测试，同时保留可被发现的 JDK 17。
+- Gradle 路径去掉 `modules/` 前缀：`modules/playback/runtime` 是 `:playback:runtime`。

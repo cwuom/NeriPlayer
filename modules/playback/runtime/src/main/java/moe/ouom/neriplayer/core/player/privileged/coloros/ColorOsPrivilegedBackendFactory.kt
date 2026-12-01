@@ -15,12 +15,15 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.core.player.service.lyrics.COLOROS_LOCKSCREEN_LYRICS_MIN_SDK
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuPermissionHelper
 import rikka.shizuku.Shizuku
 
 object ColorOsPrivilegedBackendFactory {
     suspend fun open(context: Context, mode: ColorOsAccessMode): ColorOsConfigBackend {
-        if (Build.VERSION.SDK_INT < 36) throw ColorOsConfigException(ColorOsConfigStatus.UNSUPPORTED, "android_version")
+        if (Build.VERSION.SDK_INT < COLOROS_LOCKSCREEN_LYRICS_MIN_SDK) {
+            throw ColorOsConfigException(ColorOsConfigStatus.UNSUPPORTED, "android_version")
+        }
         val channel: ColorOsTransportChannel
         val uid: Int
         when (mode) {

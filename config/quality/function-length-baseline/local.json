@@ -1,0 +1,42 @@
+{
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManager.kt": {
+    "LocalAudioImportManager.scanDeviceSongs(Context,(LocalAudioScanProgress)->Unit)": 289
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManagerSaf.kt": {
+    "LocalAudioImportManager.collectFolderCandidatesWithDocumentFile(Context,DocumentFile,LocalAudioScanProgressEmitter,ManagedDownloadCandidatePublicationGate)": 148,
+    "LocalAudioImportManager.collectFolderCandidatesWithDocumentsContract(Context,Uri,String?,LocalAudioScanProgressEmitter,ManagedDownloadCandidatePublicationGate)": 133
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManagerSetup.kt": {
+    "LocalAudioImportManager.completeScannedSongs(Context,List<SongItem>,LocalAudioScanProgressEmitter,Int,Map<String,LocalKnownSidecarReferences?>)": 173,
+    "LocalAudioImportManager.scanExternalStorageFolderWithMediaStore(Context,Uri,LocalAudioScanProgressEmitter)": 327,
+    "LocalAudioImportManager.scanFolderSongsInternal(Context,Uri,(LocalAudioScanProgress)->Unit,suspend(LocalAudioScanProgressEmitter)->LocalAudioImportResult?)": 164
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportModels.kt": {
+    "MediaStoreSidecarResolver.children(Uri)": 144
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupport.kt": {
+    "LocalMediaSupport.writeEditableMetadataInternal(Context,SongItem,String?,Boolean,Boolean,PropertyMap?,Set<String>,Boolean,((PropertyMap)->EmbeddedMetadataPropertyPlan)?,List<Uri>,File?)": 250
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupportFacadeInspect.kt": {
+    "LocalMediaSupport.inspectLyricsFastImpl(Context?,SongItem,Boolean,Boolean,LocalKnownSidecarReferences?,Boolean)": 200
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupportFacadeScan.kt": {
+    "LocalMediaSupport.inspectImpl(Context,Uri)": 330,
+    "LocalMediaSupport.inspectMetadataOnlyImpl(Context,Uri,Boolean)": 186
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupportInspection.kt": {
+    "LocalMediaSupport.writeLocalLyricsMetadata(Context,Uri,File?,String,SongItem,String?,Boolean,Boolean,String?,Boolean,LocalMediaCompanionTransaction?,List<LocalMediaSupport.DocumentChild>?,Boolean)": 125
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupportLyrics.kt": {
+    "LocalMediaSupport.writeEditableMetadataDirectTransaction(Context,SongItem,Uri,String?,Boolean,Boolean,PropertyMap?,Set<String>)": 203,
+    "LocalMediaSupport.writeEditableMetadataThroughStagedContentCopy(Context,SongItem,Uri,String?,Boolean,Boolean,LocalMediaMetadataWriteOutcome,PropertyMap?,Set<String>,LocalMediaCompanionTransaction?,((PropertyMap)->EmbeddedMetadataPropertyPlan)?)": 213
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/metadata/LocalMediaSupportMetadata.kt": {
+    "LocalMediaSupport.writeDocumentCoverSidecar(Context,Uri,String,String?,EditableCoverMutation,String?,LocalMediaCompanionTransaction?,List<LocalMediaSupport.DocumentChild>?)": 139,
+    "LocalMediaSupport.writeLocalLyricsSidecars(Context,Uri,File?,String,SongItem,NearbyLyricReferences?,LocalMediaCompanionTransaction?,List<LocalMediaSupport.DocumentChild>?,Boolean)": 197
+  },
+  "modules/local/src/main/java/moe/ouom/neriplayer/data/settings/playback/PlaybackPreferenceSnapshot.kt": {
+    "SharedPreferences.toCachedPlaybackPreferenceSnapshot()": 139,
+    "persistNormalizedPlaybackPreferenceSnapshot(Context,PlaybackPreferenceSnapshot)": 153
+  }
+}
