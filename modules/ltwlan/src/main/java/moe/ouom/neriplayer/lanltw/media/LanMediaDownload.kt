@@ -1,14 +1,13 @@
 package moe.ouom.neriplayer.lanltw.media
 
+import java.io.Closeable
 import java.io.File
 import java.io.EOFException
-import java.io.InputStream
 import java.io.IOException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import moe.ouom.neriplayer.data.model.lan.LanLocalMedia
 import moe.ouom.neriplayer.data.model.lan.LanFileResource
@@ -69,21 +68,17 @@ class LanMediaDownload(http: OkHttpClient) {
                     receivedHeaders = true
                     if (response.code == 503) return@coroutineScope null
                     verifyResponse(response, media, 0)
-                    val input = ResumableInput(client, request, media, response, active,
-                        currentCoroutineContext(), retryConnection)
                     var received = 0L
-                    val snapshot = LanFileSnapshot.create(directory, maxBytes) {
-                        object : java.io.FilterInputStream(input) {
-                            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-                                val count = super.read(bytes, offset, length)
-                                if (count > 0) {
-                                    received += count
-                                    check(received <= media.byteLength) { "AUDIO_CONTENT" }
-                                    progress(received, media.byteLength)
-                                }
-                                return count
-                            }
+                    val snapshot = LanFileSnapshot.create(directory, maxBytes,
+                        open = { ResumableInput(client, request, media, response, active, retryConnection) }
+                    ) { input, bytes ->
+                        val count = input.read(bytes)
+                        if (count > 0) {
+                            received += count
+                            check(received <= media.byteLength) { "AUDIO_CONTENT" }
+                            progress(received, media.byteLength)
                         }
+                        count
                     }
                     if (snapshot.byteLength != media.byteLength || snapshot.sha256 != media.sha256) {
                         snapshot.file.delete(); error("AUDIO_CONTENT")
@@ -117,54 +112,42 @@ private class ResumableInput(
     private val media: LanFileResource,
     private var response: Response,
     private val active: AtomicReference<Call>,
-    private val context: CoroutineContext,
     private val retryConnection: () -> Boolean,
-) : InputStream() {
+) : Closeable {
     private var input = response.body.byteStream()
     private var position = 0L
-    private var closed = false
 
-    override fun read(): Int {
-        val one = ByteArray(1)
-        return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
-    }
-
-    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-        if (length == 0) return 0
-        check(!closed) { "LOCAL_TRANSFER" }
+    suspend fun read(bytes: ByteArray): Int {
         while (true) {
-            context.ensureActive()
+            currentCoroutineContext().ensureActive()
             try {
-                val count = input.read(bytes, offset, length)
+                val count = input.read(bytes)
                 if (count < 0 && position < media.byteLength) throw EOFException("LOCAL_TRANSFER")
                 if (count > 0) position += count
                 return count
             } catch (failure: IOException) {
-                context.ensureActive()
+                currentCoroutineContext().ensureActive()
                 resume(failure)
             }
         }
     }
 
-    private fun resume(original: IOException) {
+    private suspend fun resume(original: IOException) {
         var failure = original
         while (true) {
-            context.ensureActive()
+            currentCoroutineContext().ensureActive()
             if (!retryConnection()) throw IllegalStateException("LOCAL_TRANSFER", failure)
             response.close()
-            val call = client.newCall(request.newBuilder().header("Range", "bytes=$position-").build())
-            active.set(call)
-            context.ensureActive()
             var next: Response? = null
             try {
-                next = call.execute()
+                next = rangeResponse()
                 verifyResponse(next, media, position, ranged = true)
                 response = next
                 input = next.body.byteStream()
                 return
             } catch (error: IOException) {
                 next?.close()
-                context.ensureActive()
+                currentCoroutineContext().ensureActive()
                 failure = error
             } catch (error: Throwable) {
                 next?.close()
@@ -173,9 +156,18 @@ private class ResumableInput(
         }
     }
 
-    override fun close() {
-        if (closed) return
-        closed = true
-        response.close()
+    private suspend fun rangeResponse(): Response {
+        val ranged = request.newBuilder().header("Range", "bytes=$position-").build()
+        while (true) {
+            val call = client.newCall(ranged)
+            active.set(call)
+            currentCoroutineContext().ensureActive()
+            val next = call.execute()
+            if (next.code != 503) return next
+            next.close()
+            delay(1000)
+        }
     }
+
+    override fun close() = response.close()
 }

@@ -81,11 +81,13 @@ class LanLivePcmOutputTest {
                 assertFalse(fixture.output.write(music, 1, 0))
                 assertEquals(0, music.position())
             }
-            assertTrue(fixture.writes.all { bytes -> bytes.all { it == 0.toByte() } })
             var calls = 3
             while (music.hasRemaining() && calls++ < 20) fixture.output.write(music, 1, 0)
 
             assertFalse(music.hasRemaining())
+            val silence = fixture.writes.take(4)
+            assertEquals(1_920, silence.sumOf { it.size })
+            assertTrue(silence.all { bytes -> bytes.all { it == 0.toByte() } })
             assertEquals(1_920 + 2_000, fixture.writes.sumOf { it.size })
             assertEquals((38_400 + 1_040 + 960 + 1_000) * 2L, fixture.queuedBytes())
             assertTrue(fixture.clock.prerollDiagnostics(), "netFrames=0, targetFrames=0" in fixture.clock.prerollDiagnostics())

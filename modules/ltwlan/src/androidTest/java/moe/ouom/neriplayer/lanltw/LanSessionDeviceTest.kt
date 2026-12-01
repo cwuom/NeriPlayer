@@ -142,8 +142,15 @@ class LanSessionDeviceTest {
             withTimeout(15_000) { guest.state.first { it.synced && it.room?.members?.size == 2 && !it.preparing } }
             block(host, guest, hostPort, guestPort)
         } finally {
+            closePair(host, guest, http)
+        }
+    }
+
+    private suspend fun closePair(host: LanSessionManager, guest: LanSessionManager, http: OkHttpClient) {
+        try {
             main { guest.leave(); host.leave() }
             withTimeout(10_000) { guest.state.first { !it.active }; host.state.first { !it.active } }
+        } finally {
             http.dispatcher.executorService.shutdown()
             http.connectionPool.evictAll()
         }
@@ -182,24 +189,32 @@ class LanSessionDeviceTest {
     @Test(timeout = 45_000)
     fun guestFocusLossDuringCommitCancelsEveryMembersFutureStart() = runBlocking {
         withPreparedSessionPair { host, guest, hostPort, guestPort ->
-            val entered = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<LanSessionTestAudioPort.PendingCommit>()
+            val cancelled = CompletableDeferred<Double>()
             val release = CompletableDeferred<Unit>()
             try {
-                main { guestPort.commitEntered = entered; guestPort.commitGate = release; host.requestPlayback("PLAY_PAUSE", song, 0.0) }
-                withTimeout(10_000) { entered.await() }
-                val committed = checkNotNull(host.state.value.room)
-                val memberIds = committed.members.map { it.id }.toSet()
+                main {
+                    guestPort.commitEntered = entered
+                    guestPort.commitCancelled = cancelled
+                    guestPort.commitGate = release
+                    host.requestPlayback("PLAY_PAUSE", song, 0.0)
+                }
+                val committed = withTimeout(10_000) { entered.await() }
+                val revision = checkNotNull(committed.message.revision)
+                val memberIds = checkNotNull(host.state.value.room).members.map { it.id }.toSet()
                 main { guestPort.reportError("AUDIO_SUSPENDED") }
                 withTimeout(5_000) {
+                    assertTrue("guest must cancel its pending output before the commit deadline",
+                        cancelled.await() < committed.localDeadlineMs)
                     host.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
                     guest.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
-                    while (SystemClock.elapsedRealtimeNanos() / 1_000_000.0 < committed.playback.executeAtMs + 100) delay(20)
+                    while (SystemClock.elapsedRealtimeNanos() / 1_000_000.0 < committed.localDeadlineMs + 100) delay(20)
                 }
                 main {
                     for (manager in listOf(host, guest)) {
                         val room = checkNotNull(manager.state.value.room)
                         assertEquals(memberIds, room.members.map { it.id }.toSet())
-                        assertTrue(room.playback.revision > committed.playback.revision)
+                        assertTrue(room.playback.revision > revision)
                     }
                     assertFalse(hostPort.playing)
                     assertFalse(guestPort.playing)
@@ -257,10 +272,7 @@ class LanSessionDeviceTest {
                 assertEquals(2, checkNotNull(host.state.value.room).members.size)
             }
         } finally {
-            main { guest.leave(); host.leave() }
-            withTimeout(10_000) { guest.state.first { !it.active }; host.state.first { !it.active } }
-            http.dispatcher.executorService.shutdown()
-            http.connectionPool.evictAll()
+            closePair(host, guest, http)
         }
     }
 
@@ -355,10 +367,7 @@ class LanSessionDeviceTest {
                 assertNull(guest.state.value.error)
             }
         } finally {
-            main { guest.leave(); host.leave() }
-            withTimeout(10_000) { guest.state.first { !it.active }; host.state.first { !it.active } }
-            http.dispatcher.executorService.shutdown()
-            http.connectionPool.evictAll()
+            closePair(host, guest, http)
         }
     }
 

@@ -32,8 +32,12 @@ class LanLocalRoomTest {
             room.request(peer, LanMessage("LAN_OUTPUT_READY", revision = generation, loadGeneration = generation, mediaId = media.mediaId))
         }
         assertTrue(room.snapshot().playback.playing)
+        val beforeSync = sent.size
         room.request("m", LanMessage("SYNC"))
-        assertEquals(media, sent.last { it.event?.type == "LOAD_AUDIO_SOURCE" }.event!!.streamResource)
+        val newLoads = sent.drop(beforeSync).mapNotNull { it.event }.filter { it.type == "LOAD_AUDIO_SOURCE" }
+        assertEquals(2, newLoads.size)
+        assertTrue(newLoads.all { it.streamResource == media && it.loadGeneration == room.snapshot().playback.revision })
+        assertTrue(room.snapshot().playback.revision > generation)
         assertFalse(room.snapshot().playback.playing)
     }
 

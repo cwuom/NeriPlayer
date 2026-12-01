@@ -10,8 +10,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.lan.LanLocalMedia
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -175,7 +179,13 @@ class LanMediaServerTest {
         } finally { server.stop() }
     }
 
-    @Test fun interruptedCompleteDownloadsResumeFromTheVerifiedPartialBytes() = runBlocking {
+    @Test fun interruptedCompleteDownloadsResumeFromTheVerifiedPartialBytes() =
+        assertInterruptedDownloadResumes()
+
+    @Test fun resumedDownloadRetriesBackpressureWithoutDiscardingVerifiedPartialBytes() =
+        assertInterruptedDownloadResumes(backpressure = true)
+
+    private fun assertInterruptedDownloadResumes(backpressure: Boolean = false) = runBlocking {
         val bytes = ByteArray(256 * 1024 + 17) { (it % 251).toByte() }
         val opens = AtomicInteger()
         val server = LanMediaServer()
@@ -187,8 +197,13 @@ class LanMediaServerTest {
         }
         val ranges = java.util.Collections.synchronizedList(mutableListOf<String?>())
         val client = OkHttpClient.Builder().addInterceptor { chain ->
-            ranges += chain.request().header("Range")
-            chain.proceed(chain.request())
+            val request = chain.request()
+            val range = request.header("Range")
+            ranges += range
+            if (backpressure && range != null && ranges.size in 2..4) {
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(503).message("Service Unavailable").body("".toResponseBody("text/plain".toMediaType())).build()
+            } else chain.proceed(request)
         }.build()
         server.start(5000, true)
         try {
@@ -200,7 +215,8 @@ class LanMediaServerTest {
                 server.listeningPort, server.grant("resume-member"), resource, temporary.newFolder(),
                 bytes.size.toLong()) { received, _ -> progress += received }
             assertArrayEquals(bytes, file.readBytes())
-            assertEquals(listOf(null, "bytes=65536-"), ranges)
+            val attempts = if (backpressure) 4 else 1
+            assertEquals(listOf(null) + List(attempts) { "bytes=65536-" }, ranges)
             assertTrue(progress.zipWithNext().all { (previous, next) -> next > previous })
             assertTrue(file.delete())
         } finally {

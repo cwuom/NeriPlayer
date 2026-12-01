@@ -103,12 +103,15 @@ class LanRoomStartBarrierTest {
 
     @Test fun aFailedGuestHoldsTheEntireRoomAndOldReadyCannotRestartIt() {
         val f = Fixture(); val generation = f.start(); f.sourceReady("host", generation)
+        f.sent.clear()
         f.room.request("member", LanMessage("LAN_LOAD_FAILED", revision = generation, loadGeneration = generation,
             mediaId = f.stream.mediaId, code = "AUDIO_FORMAT"))
         f.sourceReady("member", generation); f.outputReady("host", generation); f.outputReady("member", generation)
         assertTrue(f.messages("SCHEDULED_ACTION").isEmpty())
         assertEquals(setOf("host", "member"), f.messages("LAN_ERROR").map { it.first }.toSet())
-        assertTrue(f.messages("LAN_HOLD").takeLast(2).all { it.second.revision!! > generation })
+        val holds = f.messages("LAN_HOLD")
+        assertEquals(listOf("host", "member"), holds.map { it.first })
+        assertTrue(holds.all { it.second.revision!! > generation })
         assertFalse(f.room.snapshot().playback.playing)
         assertFalse(f.room.snapshot().playback.preparing)
     }
@@ -136,6 +139,19 @@ class LanRoomStartBarrierTest {
         assertTrue(f.room.snapshot().playback.revision > generation)
         assertFalse(f.room.snapshot().playback.preparing)
         assertTrue(f.room.snapshot().members.none { it.outputReady })
+    }
+
+    @Test fun outputReadyAtTheDeadlineCannotCommitEvenBeforeTheNextTick() {
+        val f = Fixture(); val generation = f.start(); f.sourcesReady(generation)
+        f.outputReady("host", generation)
+        f.now += 30_000
+
+        f.outputReady("member", generation)
+
+        assertFalse(f.room.snapshot().playback.preparing)
+        assertFalse(f.room.snapshot().playback.playing)
+        assertTrue(f.messages("SCHEDULED_ACTION").isEmpty())
+        assertEquals(listOf("LOAD_TIMEOUT", "LOAD_TIMEOUT"), f.messages("LAN_ERROR").map { it.second.code })
     }
 
     @Test fun departingMemberCancelsTheBarrierInsteadOfUnlockingTheReadyHost() {
@@ -222,9 +238,9 @@ class LanRoomStartBarrierTest {
         assertEquals(empty, idle.room.snapshot())
         assertTrue(idle.sent.isEmpty())
 
-        val f = Fixture(); f.playing(); f.sent.clear()
+        val f = Fixture(); val generation = f.playing(); f.sent.clear()
         val playing = f.room.snapshot()
-        f.room.request("member", failure.copy(mediaId = "previous-media"))
+        f.room.request("member", failure.copy(revision = generation, loadGeneration = generation, mediaId = "previous-media"))
         assertEquals(playing, f.room.snapshot())
         assertTrue(f.sent.isEmpty())
         f.room.request("host", LanMessage("PAUSE"))

@@ -12,6 +12,7 @@ class LanRoomEngine(
     private val diagnostic: (String) -> Unit = {},
     private val send: (String, LanMessage) -> Unit
 ) {
+    internal data class InitialQueueCommit(val result: LanQueueEditResult, val currentId: String?)
     private data class Peer(var member: LanMember, var timing: LanPeerTiming = LanPeerTiming(), var seen: Double,
         val liveness: LanPeerLiveness = LanPeerLiveness(60_000.0))
     private data class Preparation(val track: ListenTogetherTrack, val position: Double, val playing: Boolean,
@@ -31,12 +32,18 @@ class LanRoomEngine(
     private var sourceFailure: String? = null
     private var lastRelayRenewal: Pair<String, Double>? = null
     private val queue = LanRoomQueue()
+    internal var initialQueueCommit: InitialQueueCommit? = null
+        private set
     private var lastTransferBroadcastAt = Double.NEGATIVE_INFINITY
     private fun pendingPreparation() = awaitingSource ?: loading
     private fun displayedPlayback(): LanPlayback = pendingPreparation()?.let {
         LanPlayback(it.track, it.position, false, revision = it.generation, preparing = true, playAfterPreparation = it.playing)
     } ?: playback
     fun snapshot() = LanRoom(roomId, roomName, peers.values.map { it.member }, permissions, globalVolume, displayedPlayback(), queue.state)
+    internal fun initialQueueResult(requestId: String): LanQueueEditResult? =
+        initialQueueCommit?.result?.takeIf { it.requestId == requestId }
+            ?: queue.state?.let { LanQueueEditResult(requestId, it.revision, "STALE") }
+
     fun join(id: String, name: String, host: Boolean, initialVolume: Float = 1f): Boolean {
         if (peers.size >= 16 || name.isBlank() || name.length > 24) return false
         if (host && hostId() != null) return false
@@ -167,9 +174,19 @@ class LanRoomEngine(
     }
     private fun requestInitialPlayback(id: String, host: Boolean, current: LanPlayback, message: LanMessage) {
         if (!host || current.track != null) return reject(id, "DENIED")
+        if (!matchesInitialSelection(message)) return reject(id, "STALE")
         val decision = LanRoomPolicy.play(true, permissions, current, 0.0, message.copy(intent = "NEXT"))
         val track = decision.track ?: return reject(id, decision.error ?: "SOURCE")
         requestHostStream(id, track, LanRoomPolicy.initialPosition(track, message.trackTimeSeconds), playing = message.intent == "START")
+    }
+    private fun matchesInitialSelection(message: LanMessage): Boolean {
+        val expectedRevision = message.queueRevision ?: return true
+        val current = queue.state ?: return expectedRevision == 0L && message.queueCurrentId == null
+        return current.revision >= expectedRevision && matchesInitialOccurrence(message)
+    }
+    private fun matchesInitialOccurrence(message: LanMessage): Boolean {
+        val selected = queue.currentEntry() ?: return false
+        return selected.id == message.queueCurrentId && selected.track.stableKey == message.track?.stableKey
     }
     private fun applyPlayIntent(id: String, intent: String, track: ListenTogetherTrack, position: Double) {
         if (intent in setOf("PLAY_PAUSE", "RETRY") && resumePending()) return
@@ -380,8 +397,9 @@ class LanRoomEngine(
     }
     private fun acknowledgeQueueEdit(id: String, edit: LanQueueEdit, queueRevision: Long, code: String? = null) {
         val requestId = edit.requestId?.takeIf(LanCodec::validQueueRequestId) ?: return
-        send(id, LanMessage("LAN_QUEUE_EDIT_RESULT", queueEditResult =
-            LanQueueEditResult(requestId, queueRevision, code)))
+        val result = LanQueueEditResult(requestId, queueRevision, code)
+        if (edit.type == "INITIAL" && code == null) initialQueueCommit = InitialQueueCommit(result, queue.state?.currentId)
+        send(id, LanMessage("LAN_QUEUE_EDIT_RESULT", queueEditResult = result))
     }
     private fun applyQueueChange(id: String, edit: LanQueueEdit, result: LanQueueChange, state: LanQueueState, previous: LanPlayback) {
         broadcastQueue()
@@ -426,6 +444,7 @@ class LanRoomEngine(
     }
     private fun outputReady(id: String, m: LanMessage) {
         val pending = matchingOutputPreparation(id, m) ?: return
+        if (preparationExpired(pending)) return expirePreparation(pending)
         val peer = peers[id] ?: return
         val compensation = listOfNotNull(m.clientCompensationMs, m.clientNudgeMs).filter(Double::isFinite).maxOrNull()
         peer.timing.reportCompensation(compensation)

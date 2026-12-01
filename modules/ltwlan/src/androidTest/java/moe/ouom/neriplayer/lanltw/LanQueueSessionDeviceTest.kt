@@ -19,7 +19,9 @@ import moe.ouom.neriplayer.lanltw.core.LanClock
 import moe.ouom.neriplayer.lanltw.playback.LanPlaybackPort
 import moe.ouom.neriplayer.lanltw.playback.LanPreparedSource
 import moe.ouom.neriplayer.lanltw.session.LanSessionManager
+import moe.ouom.neriplayer.lanltw.transport.LanWebSocketClient
 import okhttp3.OkHttpClient
+import okhttp3.WebSocket
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,18 +33,26 @@ class LanQueueSessionDeviceTest {
         val playing = MutableStateFlow(false)
         val prepared = MutableStateFlow<String?>(null)
         val results = MutableStateFlow<List<LanQueueEditResult>>(emptyList())
+        var beforeWelcomeApplied: (() -> Unit)? = null
         var beforeQueueAccepted: ((LanQueueState) -> Unit)? = null
+        var pauseCalls = 0
+            private set
         private var incoming: LanStreamResource? = null
         private var position = 37.25
         private var command: (LanQueueEdit) -> Unit = {}
         override val preparedMediaId: String? get() = incoming?.mediaId.takeIf { prepared.value != null }
         override fun currentQueue() = initial
+        override fun mediaEndpoint(controlUrl: String, port: Int, token: String) {
+            val before = beforeWelcomeApplied
+            beforeWelcomeApplied = null
+            before?.invoke()
+        }
         override fun sharedQueue(queue: LanQueueState) {
             val before = beforeQueueAccepted
             beforeQueueAccepted = null
             before?.invoke(queue)
             this.queue.value = queue
-            if (queue.entries.isEmpty()) { pause(); incoming = null; prepared.value = null; position = 0.0 }
+            if (queue.entries.isEmpty()) { incoming = null; prepared.value = null; position = 0.0 }
         }
         override fun watchQueueCommands(handler: (LanQueueEdit) -> Unit) { command = handler }
         override fun queueEditResult(result: LanQueueEditResult) { results.value += result }
@@ -65,7 +75,7 @@ class LanQueueSessionDeviceTest {
         }
         override fun ready(track: ListenTogetherTrack) = prepared.value == track.stableKey && incoming != null
         override fun play() { playing.value = true }
-        override fun pause() { playing.value = false }
+        override fun pause() { pauseCalls++; playing.value = false }
         override fun seek(positionSeconds: Double) { position = positionSeconds }
         override fun playFixture() = play()
         override fun pauseFixture() = pause()
@@ -168,6 +178,47 @@ class LanQueueSessionDeviceTest {
                 assertEquals(listOf("netease:3"), pair.host.state.value.room?.queue?.entries?.map { it.track.stableKey })
                 assertNull(pair.host.state.value.error)
             }
+        } finally { pair.close() }
+    }
+
+    @Test(timeout = 30_000)
+    fun reconnectingBeforeInitialUploadRestoresTheQueueAndPausedPlayback() =
+        assertInitialPlaybackRecovers(disconnectAfterUpload = false)
+
+    @Test(timeout = 30_000)
+    fun reconnectingAfterInitialUploadKeepsTheConfirmedQueueAndStartsPausedPlayback() =
+        assertInitialPlaybackRecovers(disconnectAfterUpload = true)
+
+    private fun assertInitialPlaybackRecovers(disconnectAfterUpload: Boolean) = runBlocking {
+        val pair = PairSession(initialQueue((1..3).map(::track), 1))
+        try {
+            main {
+                if (disconnectAfterUpload) {
+                    pair.hostPort.beforeQueueAccepted = { accepted ->
+                        assertEquals(1L, accepted.revision)
+                        cancelHostSocket(pair.host)
+                    }
+                } else {
+                    pair.hostPort.beforeWelcomeApplied = { cancelHostSocket(pair.host) }
+                }
+                pair.host.host("Host")
+            }
+            val lost = withTimeout(8_000) { pair.host.state.first { it.phase == "RECONNECTING" } }
+            val recovered = withTimeout(15_000) {
+                pair.host.state.first {
+                    it.synced && it.selfId != lost.selfId && it.room?.playback?.track != null && !it.preparing
+                }
+            }
+            val room = requireNotNull(recovered.room)
+            val queue = requireNotNull(room.queue)
+            assertEquals(lost.room?.id, room.id)
+            assertEquals(1L, queue.revision)
+            assertEquals(listOf("netease:1", "netease:2", "netease:3"), queue.entries.map { it.track.stableKey })
+            assertEquals(queue.entries[1].id, queue.currentId)
+            assertEquals("netease:2", room.playback.track?.stableKey)
+            assertEquals(37.25, room.playback.positionSeconds, 0.0)
+            assertFalse(room.playback.playing)
+            assertNull(recovered.error)
         } finally { pair.close() }
     }
 
@@ -310,6 +361,8 @@ class LanQueueSessionDeviceTest {
                 assertEquals(frozen, pair.guest.state.value.room?.queue)
                 assertEquals(audioRevision, requireNotNull(pair.host.state.value.room).playback.revision)
             }
+            val hostPauses = pair.hostPort.pauseCalls
+            val guestPauses = pair.guestPort.pauseCalls
             pair.edit(pair.hostPort, LanQueueEdit("REMOVE", ids = frozen.entries.map { it.id }))
             withTimeout(5_000) {
                 pair.host.state.first { it.room?.playback?.track == null && !it.preparing }
@@ -317,6 +370,8 @@ class LanQueueSessionDeviceTest {
                 pair.hostPort.playing.first { !it }; pair.guestPort.playing.first { !it }
             }
             main {
+                assertTrue(pair.hostPort.pauseCalls > hostPauses)
+                assertTrue(pair.guestPort.pauseCalls > guestPauses)
                 assertTrue(pair.hostPort.queue.value.entries.isEmpty())
                 assertTrue(pair.guestPort.queue.value.entries.isEmpty())
             }
@@ -341,9 +396,11 @@ class LanQueueSessionDeviceTest {
             }
             val queue = requireNotNull(pair.host.state.value.room?.queue)
             val audio = requireNotNull(pair.host.state.value.room).playback.revision
-            pair.edit(pair.guestPort, LanQueueEdit("REORDER", ids = queue.entries.map { it.id }.reversed()))
+            val reversed = queue.entries.map { it.id }.reversed()
+            pair.edit(pair.guestPort, LanQueueEdit("REORDER", ids = reversed))
             main {
                 assertEquals(audio, requireNotNull(pair.host.state.value.room).playback.revision)
+                assertEquals(reversed, pair.host.state.value.room?.queue?.entries?.map { it.id })
                 assertEquals(queue.currentId, pair.guest.state.value.room?.queue?.currentId)
                 pair.host.requestPlayback("PLAY_PAUSE", null, 0.0)
             }
@@ -358,6 +415,11 @@ class LanQueueSessionDeviceTest {
 
     companion object {
         private fun main(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
+        private fun cancelHostSocket(manager: LanSessionManager) {
+            val client = LanSessionManager::class.java.getDeclaredField("client").apply { isAccessible = true }.get(manager)
+            val socket = LanWebSocketClient::class.java.getDeclaredField("socket").apply { isAccessible = true }.get(client) as WebSocket
+            socket.cancel()
+        }
         private fun track(id: Int) = ListenTogetherTrack("netease:$id", "netease", "$id", name = "Song $id", artist = "Artist", durationMs = 180_000)
         private fun initialQueue(tracks: List<ListenTogetherTrack>, index: Int): LanQueueState {
             val entries = tracks.mapIndexed { offset, track -> LanQueueEntry(offset.toString(36), track) }

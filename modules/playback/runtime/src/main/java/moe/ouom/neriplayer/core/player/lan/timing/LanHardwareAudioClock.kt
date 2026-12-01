@@ -55,6 +55,7 @@ internal class LanHardwareAudioClock {
     private var prerollOutputDiagnostics: LanPrerollOutputDiagnostics? = null
     private var prerollWindow: LanPrerollTimestampWindow? = null
     private var commitReference: LanPrerollStamp? = null
+    private var firstMusicPresented = false
     private var outputWasReady = false
     private var headProgressAtMs: Double? = null
     private var lastHeadFrame = 0L
@@ -78,6 +79,8 @@ internal class LanHardwareAudioClock {
     @Synchronized fun cancel() {
         plan = null
         latest = null
+        commitReference = null
+        firstMusicPresented = false
         clearLiveNudge()
         status = "idle"
     }
@@ -169,6 +172,7 @@ internal class LanHardwareAudioClock {
         mediaAnchor = null
         prerollWindow = null
         commitReference = null
+        firstMusicPresented = false
         outputWasReady = false
         headProgressAtMs = null
         distinctStampAtMs = null
@@ -253,12 +257,22 @@ internal class LanHardwareAudioClock {
             stableStampAtMs = nowMs
         }
         val committed = commitReference
-        if (committed != null) {
-            val phaseDifferenceMs = reference?.let { (it.elapsedMs - it.frame * 1000.0 / it.sampleRate) -
-                (committed.elapsedMs - committed.frame * 1000.0 / committed.sampleRate) }
-            if (phaseDifferenceMs == null || kotlin.math.abs(phaseDifferenceMs) > 5.0) {
+        if (committed != null && !firstMusicPresented) {
+            if (reference == null) {
+                failPreroll(ticket, "timestamp-window-unstable missing-reference current=$sample")
+                return
+            }
+            val phaseDifferenceMs = (reference.elapsedMs - reference.frame * 1000.0 / reference.sampleRate) -
+                (committed.elapsedMs - committed.frame * 1000.0 / committed.sampleRate)
+            if (kotlin.math.abs(phaseDifferenceMs) > 5.0) {
                 failPreroll(ticket, "timestamp-window-unstable phaseDifferenceMs=$phaseDifferenceMs current=$sample")
                 return
+            }
+            val boundary = firstMusicFrame
+            if (musicWritten && boundary != null && reference.frame >= boundary &&
+                nowMs >= reference.elapsedMs - (reference.frame - boundary) * 1000.0 / reference.sampleRate) {
+                // 首帧已到达输出时间，后续用实时窗口跟踪硬件时钟
+                firstMusicPresented = true
             }
         }
         if (commitDeadlineMs == null && prerollReady(ticket.generation, nowMs)) status = "preroll-ready"
@@ -292,6 +306,7 @@ internal class LanHardwareAudioClock {
         commitDeadlineMs = deadlineMs
         firstMusicDeadlineMs = checkNotNull(start).firstMusicMs
         commitReference = prerollWindow?.reference(nowMs)
+        firstMusicPresented = false
         status = "preroll-committing"
         return true
     }

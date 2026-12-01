@@ -18,7 +18,7 @@ After all outputs are ready, the shared start lead is at least one second and at
 
 ## Buffering
 
-The host first tries a verified snapshot of its complete ordinary playback cache. It borrows that immutable file directly for local playback. Otherwise it publishes the opened origin immediately without waiting for EOF. Members prepare the authenticated host HTTP endpoint progressively, including when the host already holds a complete snapshot. A missing host file lease also falls back to progressive HTTP rather than a second complete download.
+The host first tries a verified snapshot of its complete ordinary playback cache. It borrows that immutable file directly for local playback. Resource-limit errors while creating this optional snapshot fall back to the origin and leave the ordinary cache intact. Otherwise it publishes the opened origin immediately without waiting for EOF. Members prepare the authenticated host HTTP endpoint progressively, including when the host already holds a complete snapshot. A missing host file lease also falls back to progressive HTTP rather than a second complete download.
 
 Network playback buffers at least two seconds beyond the fixed shared position, or the remaining media when near the end. This changes the buffering threshold, not the all-member barrier or the output deadline. Playback continues loading after the shared start. The first transition from actual playback into buffering requests a room-wide hold immediately; recovery waits for the same preparation and output barriers instead of letting one device resume independently.
 
@@ -31,6 +31,8 @@ YouTube relay candidates use the platform's strict direct-stream policy. Capture
 Use silent PCM to warm the AudioTrack and obtain stable hardware timestamps without consuming the first available music buffer. Count inserted frames separately and keep the public position at the requested position while armed. Freeze the silent AudioSink media position A and the requested position P; the first available PCM frame is placed at O + (A - P), where O remains the common origin including the local nudge. Lateness and the readiness budget are checked against O. This preserves the shared media timeline but cannot recover samples discarded by the decoder during a seek. Unknown, earlier, changed, or stale output anchors fail closed.
 
 The audio port adds `armAudio(message, offsetMs, nudgeMs)` and `commitAudio(message, offsetMs, nudgeMs)`. Unsupported output preparation fails closed. Existing single-device scheduler tests may still exercise `scheduleAudio` directly; rooms use the barrier path.
+
+The fixed commit phase reference validates the first music boundary. Once hardware timestamps confirm presentation, monitoring continues through the rolling timestamp window and output liveness checks. The original commit snapshot remains available for live compensation.
 
 ## Interface
 
@@ -47,6 +49,8 @@ Queue validation errors carry `intent=QUEUE_EDIT`; they do not cancel the curren
 ## Paused connections
 
 An active paused room keeps the playback service in the foreground. Temporary control loss retains the owned servers and room state, cancels stale source work and receiver jobs, and reconnects with capped exponential backoff. A host reconnect preserves room permissions and global volume. A paused room without a prepared source resolves it again after host recovery. Explicit destruction and an unavailable room ID terminate reconnection.
+
+An unfinished initial queue handoff survives reconnection. Only the matching request result and its confirmed queue revision release the handoff. The host retains one successful initial result so a lost acknowledgment does not reapply an accepted queue. Initial playback is checked against the latest authoritative occurrence both before sending and when the server handles it, preserving newer selections made while the connection was recovering.
 
 ## Verification
 

@@ -331,13 +331,9 @@ internal fun resolveNowPlayingQueueSelectedSongs(
 }
 
 internal fun invertNowPlayingQueueSelection(
-    queue: List<SongItem>,
+    queueItemKeys: Set<String>,
     selectedKeys: Set<String>
-): Set<String> {
-    return buildNowPlayingQueueEntries(queue).mapNotNullTo(LinkedHashSet()) { entry ->
-        entry.key.takeUnless(selectedKeys::contains)
-    }
-}
+): Set<String> = queueItemKeys - selectedKeys
 
 internal fun selectAllNowPlayingQueueKeys(
     allSelected: Boolean,
@@ -1233,7 +1229,7 @@ internal fun NowPlayingQueueSheet(
                         onRemove = { showRemoveConfirm = true },
                         onInvertSelection = {
                             applySelection(invertNowPlayingQueueSelection(
-                                queueEntries.map { it.song },
+                                queueItemKeys,
                                 selectedKeys
                             ))
                         },

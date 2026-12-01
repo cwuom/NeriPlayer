@@ -83,6 +83,7 @@ class LanPlaybackScheduler(
         val at = m.serverTimeToExecute ?: return
         val resource = m.streamResource?.takeIf(LanStreamResource::valid) ?: return error("SOURCE")
         if (!accept(m)) return
+        if (command.type == "PAUSE") barrierPlayback = false
         action?.cancel(); retry?.cancel(); pending = m
         bindStream(track, resource)
         refreshPresentation(track, m.presentationResource ?: resource.presentation)

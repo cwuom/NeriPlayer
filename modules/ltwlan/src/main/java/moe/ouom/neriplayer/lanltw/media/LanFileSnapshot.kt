@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lanltw.media
 
 import android.os.StatFs
+import java.io.Closeable
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -18,7 +19,11 @@ data class LanFileSnapshot(val file: File, val sha256: String, val byteLength: L
         suspend fun create(directory: File, open: () -> InputStream): LanFileSnapshot =
             create(directory, LanLocalMedia.MAX_BYTES, open)
 
-        suspend fun create(directory: File, maxBytes: Long, open: () -> InputStream): LanFileSnapshot {
+        suspend fun create(directory: File, maxBytes: Long, open: () -> InputStream): LanFileSnapshot =
+            create(directory, maxBytes, open) { input, buffer -> input.read(buffer) }
+
+        internal suspend fun <T : Closeable> create(directory: File, maxBytes: Long, open: () -> T,
+            read: suspend (T, ByteArray) -> Int): LanFileSnapshot {
             val id = UUID.randomUUID().toString()
             val partial = File(directory, "$id.part")
             val complete = File(directory, "$id.media")
@@ -32,7 +37,7 @@ data class LanFileSnapshot(val file: File, val sha256: String, val byteLength: L
                         val buffer = ByteArray(32 * 1024)
                         while (true) {
                             currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
+                            val count = read(input, buffer)
                             if (count < 0) break
                             if (count == 0) continue
                             length += count

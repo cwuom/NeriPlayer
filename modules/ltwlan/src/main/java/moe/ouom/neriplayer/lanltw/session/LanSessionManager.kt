@@ -34,8 +34,7 @@ class LanSessionManager(
     private val savePermissions: (LanPermissions) -> Unit = {},
     private val clock: LanClock = LanClock { SystemClock.elapsedRealtimeNanos() / 1_000_000.0 }
 ) {
-    private data class InitialPlayback(val track: ListenTogetherTrack, val position: Double, val playing: Boolean,
-        val queue: LanQueueState?)
+    private data class InitialPlayback(val track: ListenTogetherTrack, val position: Double, val playing: Boolean)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lifecycle = Mutex()
     private val requests = RequestGeneration()
@@ -90,8 +89,9 @@ class LanSessionManager(
     fun host(name: String) = replaceSession {
         mutable.update { it.copy(hosting = true) }
         val track = playback.currentTrack() ?: error("SOURCE")
-        val initial = InitialPlayback(track, playback.positionSeconds(), playback.isPlaying(), playback.currentQueue())
-        initial.queue?.let(LanQueueTransfer::validateInitial)
+        val initial = InitialPlayback(track, playback.positionSeconds(), playback.isPlaying())
+        val initialQueue = playback.currentQueue()
+        initialQueue?.let(LanQueueTransfer::validateInitial)
         mutable.update { it.copy(preparing = initial.playing) }
         requireStart(name)
         val id = UUID.randomUUID().toString()
@@ -150,7 +150,14 @@ class LanSessionManager(
         } }
         targetUrl = "http://127.0.0.1:$port/ws"
         hello = LanMessage("HELLO", protocolVersion = LAN_PROTOCOL_VERSION, roomId = id, name = name.trim(), hostToken = token)
-        connect(initial)
+        initialQueueHandoff.begin(initial, initialQueue?.let(::initialQueueEdit))
+        connect()
+    }
+    private fun initialQueueEdit(queue: LanQueueState): LanQueueEdit? {
+        if (queue.entries.isEmpty()) return null
+        return LanQueueEdit("INITIAL", tracks = queue.entries.map { it.track },
+            currentIndex = queue.entries.indexOfFirst { it.id == queue.currentId }.coerceAtLeast(0),
+            repeatMode = queue.repeatMode, shuffleEnabled = queue.shuffleEnabled, requestId = UUID.randomUUID().toString())
     }
     fun join(address: String, roomId: String?, name: String) = replaceSession {
         requireStart(name)
@@ -159,7 +166,7 @@ class LanSessionManager(
         targetUrl = url.newBuilder().encodedPath("/ws").query(null).fragment(null).build().toString()
         hello = LanMessage("HELLO", protocolVersion = LAN_PROTOCOL_VERSION, roomId = roomId, name = name.trim())
         mutable.value = state.value.copy(address = url.host, port = url.port)
-        connect(null)
+        connect()
     }
     private suspend fun requireStart(name: String) {
         if (name.isBlank() || name.trim().length > 24) error("NAME")
@@ -230,7 +237,7 @@ class LanSessionManager(
             }
         }
     }
-    private fun connect(initial: InitialPlayback?) {
+    private fun connect() {
         val connectionTicket = connections.advance()
         val child = sessionScope ?: return
         val ticket = requests.capture()
@@ -238,7 +245,7 @@ class LanSessionManager(
         val incoming = Channel<Pair<LanMessage, Double>>(128)
         connectionInbox = incoming
         connectionReceiver = child.launch {
-            try { for ((m, receivedAt) in incoming) { if (ticket.isCurrent && connectionTicket.isCurrent) receive(m, receivedAt, initial) } }
+            try { for ((m, receivedAt) in incoming) { if (ticket.isCurrent && connectionTicket.isCurrent) receive(m, receivedAt) } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (ticket.isCurrent && connectionTicket.isCurrent) leave("NETWORK") }
         }
@@ -247,7 +254,7 @@ class LanSessionManager(
         queueReceiver.clear(); deferredQueueControls.clear()
         queueSender = LanQueueSender(child, transport::send) { code ->
             if (ticket.isCurrent && connectionTicket.isCurrent) {
-                if (code == "NETWORK") lost() else reportError(code)
+                if (code == "NETWORK") lost() else queueSendFailed(code)
             }
         }
         client?.close(); client = transport
@@ -262,10 +269,10 @@ class LanSessionManager(
             } })
         child.launch { delay(6000); if (!connected && client === transport) lost() }
     }
-    private suspend fun receive(m: LanMessage, receivedAt: Double, initial: InitialPlayback?) {
+    private suspend fun receive(m: LanMessage, receivedAt: Double) {
         if (deferQueueControl(m)) return
         when (m.type) {
-            "WELCOME" -> welcome(m, initial)
+            "WELCOME" -> welcome(m)
             "ROOM_EVENT" -> roomEvent(m)
             "NTP_RESPONSE" -> ntp(m, receivedAt)
             "LAN_HOLD" -> holdPlayback(m)
@@ -282,7 +289,7 @@ class LanSessionManager(
             "LAN_QUEUE_STATE" -> receiveQueueState(m)
             "LAN_QUEUE_CHUNK" -> receiveQueueChunk(m, receivedAt)
             "LAN_QUEUE_ACK" -> m.queueAck?.let { queueSender?.acknowledge(it) }
-            "LAN_QUEUE_EDIT_RESULT" -> m.queueEditResult?.let(playback::queueEditResult)
+            "LAN_QUEUE_EDIT_RESULT" -> m.queueEditResult?.let(::queueEditResult)
         }
     }
     private fun rejectSuspendedPlayback(message: LanMessage) {
@@ -304,15 +311,12 @@ class LanSessionManager(
         scheduler?.hold(message)
     }
     private fun queueError(code: String) {
-        val replacement = initialQueueHandoff.reject(code)
         mutable.update { it.copy(error = if (code == "SOURCE") "QUEUE_SOURCE" else code,
             preparing = it.preparing && it.room?.playback?.track != null) }
-        replacement?.let(::requestQueueEdit)
     }
 
     private fun roomError(code: String) {
         if (code == "VERSION") { leave(code); return }
-        val replacement = initialQueueHandoff.reject(code)
         if (canRetryPlayback(code)) {
             clearTransferProgress()
             sourceRequests.advance()
@@ -321,7 +325,6 @@ class LanSessionManager(
             scheduler?.close()
         }
         reportError(code)
-        replacement?.let(::requestQueueEdit)
     }
     private fun audioFailed(code: String) {
         if (!state.value.active) return
@@ -372,7 +375,7 @@ class LanSessionManager(
                 loadGeneration = event.loadGeneration, revision = event.revision, streamResource = event.streamResource))
         }
     }
-    private fun welcome(m: LanMessage, initial: InitialPlayback?) {
+    private fun welcome(m: LanMessage) {
         val room = m.room
         if (m.protocolVersion != LAN_PROTOCOL_VERSION || room == null || m.clientId == null) { leave("VERSION"); return }
         hello = hello.copy(roomId = room.id)
@@ -393,15 +396,16 @@ class LanSessionManager(
                 delay(if (state.value.synced) 2475 else 25)
             }
         }
-        if (initial != null) {
-            val queue = initial.queue
-            if (queue != null && queue.entries.isNotEmpty()) {
-                initialQueueHandoff.begin(initial)
-                requestQueueEdit(LanQueueEdit("INITIAL", tracks = queue.entries.map { it.track },
-                    currentIndex = queue.entries.indexOfFirst { it.id == queue.currentId }.coerceAtLeast(0),
-                    repeatMode = queue.repeatMode, shuffleEnabled = queue.shuffleEnabled))
-            } else startInitialPlayback(initial)
+        resumeInitialQueue()
+    }
+    private fun resumeInitialQueue() {
+        val upload = initialQueueHandoff.unconfirmedUpload
+        if (upload != null) {
+            // 房主的引擎保留已提交结果，确认回包丢失时无需重复初始化
+            val confirmed = engine?.initialQueueResult(checkNotNull(upload.requestId))
+            if (confirmed == null) requestQueueEdit(upload) else initialQueueHandoff.acknowledge(confirmed)
         }
+        settleInitialQueue()
     }
     private fun setMediaEndpoint(m: LanMessage) {
         val port = m.mediaPort ?: return
@@ -431,6 +435,7 @@ class LanSessionManager(
     }
     private fun updateRoom(room: LanRoom) {
         if (room.id != (state.value.room?.id ?: room.id)) return
+        if (room.playback.track != null) initialQueueHandoff.playbackObserved()
         mutable.update {
             val newPreparation = room.playback.preparing && room.playback.revision != it.room?.playback?.revision
             val requested = it.pendingPlayback
@@ -455,7 +460,7 @@ class LanSessionManager(
         connections.advance(); connected = false; heartbeat?.cancel(); scheduler?.close(); client?.close(); pendingProbes.clear()
         closeConnectionInbox()
         sourceRequests.advance(); sourceJob?.cancel(); sourceJob = null; resolvingSource = false
-        initialQueueHandoff.clear()
+        initialQueueHandoff.connectionLost()
         playback.queueConnectionLost()
         pendingPlaybackRevision = -1
         clearTransferProgress()
@@ -467,7 +472,7 @@ class LanSessionManager(
             estimator?.reset(); (playback as? LanScheduledAudioPort)?.resetAudioClock(); offset = 0.0
             val base = (1000 * Math.pow(1.1, (attempts - 1).toDouble())).coerceAtMost(10000.0)
             delay((base * (1 + Random.nextDouble() * .15)).toLong())
-            connect(null)
+            connect()
         }
     }
     fun requestPlayback(intent: String, track: ListenTogetherTrack?, position: Double) {
@@ -483,6 +488,16 @@ class LanSessionManager(
             }
             reportError("NETWORK")
         }
+    }
+    private fun queueEditResult(result: LanQueueEditResult) {
+        if (initialQueueHandoff.acknowledge(result)) settleInitialQueue()
+        else playback.queueEditResult(result)
+    }
+    private fun queueSendFailed(code: String) {
+        reportError(code)
+        val requestId = initialQueueHandoff.unconfirmedUpload?.requestId ?: return
+        val revision = engine?.snapshot()?.queue?.revision ?: 0
+        queueEditResult(LanQueueEditResult(requestId, revision, code))
     }
 
     private fun sendServerMessage(peer: String, message: LanMessage) {
@@ -524,18 +539,37 @@ class LanSessionManager(
         if (queue.revision < (room.queue?.revision ?: -1)) return
         mutable.update { it.copy(room = it.room?.copy(queue = queue)) }
         playback.sharedQueue(queue)
-        val acknowledged = initialQueueHandoff.acknowledge(queue.revision)
-        acknowledged.edit?.let(::requestQueueEdit)
-        acknowledged.initial?.let(::startInitialPlayback)
+        settleInitialQueue()
         val pending = deferredQueueControls.toList()
         deferredQueueControls.clear()
-        for (control in pending) receive(control, clock.nowMs(), null)
+        for (control in pending) receive(control, clock.nowMs())
+    }
+
+    private fun settleInitialQueue() {
+        if (!connected) return
+        val confirmed = initialQueueHandoff.takeReady(state.value.room?.queue?.revision ?: 0)
+        confirmed.edit?.let(::requestQueueEdit)
+        confirmed.initial?.let(::startInitialPlayback)
     }
 
     private fun startInitialPlayback(initial: InitialPlayback) {
+        val authority = engine ?: return
+        val room = authority.snapshot()
+        val queue = room.queue
+        val expectedId = authority.initialQueueCommit?.currentId
+        if (room.playback.track != null || (queue != null && (expectedId == null || queue.currentId != expectedId))) {
+            initialQueueHandoff.playbackObserved()
+            return
+        }
         val startPlaying = initial.playing && (!state.value.audioSuspended || sleepingOutput)
-        requestPlayback(if (startPlaying) "START" else "START_PAUSED", initial.track, initial.position)
+        val track = initial.track.forPlaybackRequest()
+        send(LanMessage("PLAY", intent = if (startPlaying) "START" else "START_PAUSED", track = track,
+            audioSource = track.stableKey, trackTimeSeconds = initial.position, queueRevision = queue?.revision ?: 0,
+            queueCurrentId = expectedId))
     }
+
+    private fun ListenTogetherTrack.forPlaybackRequest() =
+        copy(streamUrl = null, streamUrls = emptyList(), mediaUri = null, coverUrl = null)
 
     private fun sendPlaybackRequest(intent: String, track: ListenTogetherTrack?, position: Double) {
         if (intent == "PLAY_PAUSE" && state.value.audioSuspended) {
@@ -562,7 +596,7 @@ class LanSessionManager(
             return
         }
         val target = if (intent == "NEXT") track else state.value.room?.playback?.track ?: track
-        val clean = target?.copy(streamUrl = null, streamUrls = emptyList(), mediaUri = null, coverUrl = null)
+        val clean = target?.forPlaybackRequest()
         val command = if (intent == "PLAY_PAUSE" && canRetryPlayback(state.value.error)) "RETRY" else intent
         if (intent == "PLAY_PAUSE") markPendingPlayback(true)
         send(LanMessage("PLAY", audioSource = clean?.stableKey, intent = command, track = clean, trackTimeSeconds = position))

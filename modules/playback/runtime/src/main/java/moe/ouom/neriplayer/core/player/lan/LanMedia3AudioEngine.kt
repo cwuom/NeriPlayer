@@ -452,13 +452,15 @@ internal class LanMedia3AudioEngine(
     }
 
     fun seek(positionMs: Long): Boolean {
+        val target = clampLanMediaPosition(positionMs, actualDurationMs())
+        if (seekUnavailable(target)) return false
         val wasPreroll = timing.hardware.plan?.preroll == true
         clearTiming()
         generation++
         if (prerollOutputUsed) {
             val resume = player.playWhenReady
             player.pause()
-            resetPrerollOutput(clampLanMediaPosition(positionMs, actualDurationMs()))
+            resetPrerollOutput(target)
             if (resume) {
                 timing.hardware.arm(generation, now())
                 player.play()
@@ -466,12 +468,15 @@ internal class LanMedia3AudioEngine(
             return true
         }
         if (player.playWhenReady) timing.hardware.arm(generation, now())
-        return seekToPosition(positionMs, precise = wasPreroll)
+        return seekToPosition(target, precise = wasPreroll)
     }
+
+    private fun seekUnavailable(target: Long): Boolean =
+        target > 0 && player.playbackState == Player.STATE_READY && !seekable
 
     private fun seekToPosition(positionMs: Long, precise: Boolean = false, retainBuffer: Boolean = false): Boolean {
         val target = clampLanMediaPosition(positionMs, actualDurationMs())
-        if (target > 0 && player.playbackState == Player.STATE_READY && !seekable) return false
+        if (seekUnavailable(target)) return false
         val current = player.currentPosition
         if (!precise && abs(current - target) <= SEEK_TOLERANCE_MS && player.playbackState != Player.STATE_ENDED) return true
         stalls.resetPlaybackTransition()

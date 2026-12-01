@@ -266,6 +266,33 @@ class LanPlaybackSchedulerTest {
         owner.close()
     }
 
+    @Test fun nudgeAfterANaturalPauseKeepsTheRoomPaused() = runTest {
+        var nudge = 0
+        val sent = mutableListOf<LanMessage>()
+        val errors = mutableListOf<String>()
+        val changes = mutableListOf<Int>()
+        val audio = scheduledPort { _, _ -> }.also { it.onNudge = { value, _ -> changes += value } }
+        val owner = LanPlaybackScheduler(this, audio, LanClock { testScheduler.currentTime.toDouble() },
+            { 0.0 }, { nudge }, { true }, { sent += it }, { errors += it })
+        val play = action("PLAY", 1, 1000.0).copy(loadGeneration = 1, mediaId = stream.mediaId)
+        owner.arm(play.copy(type = "LAN_ARM_PLAYBACK", serverTimeToExecute = null))
+        runCurrent()
+        owner.schedule(play)
+        runCurrent()
+        owner.schedule(action("PAUSE", 2, 2500.0))
+        advanceUntilIdle()
+        sent.clear()
+
+        nudge = 20
+        owner.nudgeChanged(20)
+        advanceUntilIdle()
+
+        assertEquals(listOf(20), changes)
+        assertTrue(sent.isEmpty())
+        assertTrue(errors.isEmpty())
+        owner.close()
+    }
+
     @Test fun nudgeIgnoresTheOldCommitBeforeAndAfterSendingReprepare() = runTest {
         for (arrivalMs in listOf(50L, 170L)) {
             var nudge = 0

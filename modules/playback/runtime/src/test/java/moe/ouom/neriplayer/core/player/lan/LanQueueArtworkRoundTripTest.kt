@@ -1,6 +1,15 @@
 package moe.ouom.neriplayer.core.player.lan
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
+import moe.ouom.neriplayer.core.player.lan.artwork.loadLanQueueArtwork
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lan.LanMessage
@@ -12,8 +21,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -32,6 +44,41 @@ class LanQueueArtworkRoundTripTest {
         }
         assertEquals(originals.map { it.coverUrl }, memberSongs.map { it.coverUrl })
         assertEquals(originals.map { it.coverUrl }, memberSongs.map { LanPlaybackBinding.track(it)?.coverUrl })
+    }
+
+    @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun publicThumbnailBytesComeFromTheSharedCover() {
+        val song = songs().first().copy(customCoverUrl = "/unused/local-cover.png")
+        val sharedCover = requireNotNull(LanPlaybackBinding.track(song)?.coverUrl)
+        val app = PlayerTestEnvironment.application
+        val artwork = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val previousQueue = PlayerManager.currentQueueSnapshot()
+        val presentation = mock(PlayerPresentationHost::class.java)
+        PlayerTestEnvironment.install(presentation = presentation)
+        try {
+            FakeExoPlayer().installInto(PlayerManager) {
+                PlayerManager.publishCurrentQueue(listOf(song), 0)
+                runBlocking {
+                    `when`(presentation.loadArtwork(app, sharedCover, 128)).thenReturn(artwork)
+
+                    val bytes = checkNotNull(loadLanQueueArtwork(sharedCover, 128)) {
+                        "the shared cover must supply the thumbnail bytes"
+                    }
+                    val thumbnail = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                    try {
+                        assertEquals(Color.BLUE, thumbnail.getPixel(0, 0))
+                    } finally {
+                        thumbnail.recycle()
+                    }
+                }
+            }
+        } finally {
+            PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
+            PlayerTestEnvironment.reset()
+            artwork.recycle()
+        }
     }
 
     @Test fun aMissingPublicBaseCoverFallsBackToThePublicOriginalWithoutSharingPrivateReferences() {

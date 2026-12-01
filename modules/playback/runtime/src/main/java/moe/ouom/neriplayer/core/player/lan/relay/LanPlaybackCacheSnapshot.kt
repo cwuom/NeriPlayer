@@ -17,6 +17,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.url.CACHED_PLAYBACK_CACHE_UNSAFE_METADATA_KEY
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.inspectCachedResourceSpans
@@ -73,7 +74,9 @@ internal object LanPlaybackCacheSnapshot {
         } catch (error: Exception) {
             withContext(NonCancellable + Dispatchers.IO) { completed?.close() }
             currentCoroutineContext().ensureActive()
-            if (error.message == "LOCAL_STORAGE" || error.message == "MEMORY_LIMIT") throw error
+            if (error.message == "LOCAL_STORAGE" || error.message == "MEMORY_LIMIT") {
+                NPLogger.i("LAN-CacheSnapshot", "snapshot unavailable code=${error.message}")
+            }
             return null
         }
     }

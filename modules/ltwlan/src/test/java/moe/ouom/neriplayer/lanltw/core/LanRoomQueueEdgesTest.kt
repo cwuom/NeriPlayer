@@ -41,6 +41,21 @@ class LanRoomQueueEdgesTest {
         }
     }
 
+    @Test fun replacingTheCurrentSongUpdatesOnlyItsOccurrence() {
+        val queue = queue(listOf(1, 2, 1, 3), index = 2)
+        val before = requireNotNull(queue.state)
+        val updatedTrack = track(1).copy(name = "Updated")
+
+        val change = edit(queue, LanQueueEdit("REPLACE_CURRENT", tracks = listOf(updatedTrack)))
+
+        val after = requireNotNull(queue.state)
+        assertNull(change.error)
+        assertFalse(change.currentChanged)
+        assertEquals(before.currentId, after.currentId)
+        assertEquals(before.entries.map { it.id }, after.entries.map { it.id })
+        assertEquals(listOf("Song 1", "Song 2", "Updated", "Song 3"), after.entries.map { it.track.name })
+    }
+
     @Test fun legacyTrackSelectionKeepsTheCurrentOccurrenceAndOnlyTheHostMayAppendUnknownSongs() {
         val sent = mutableListOf<LanMessage>()
         val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { _, m -> sent += m }
@@ -184,6 +199,101 @@ class LanRoomQueueEdgesTest {
         assertFalse(full.selectTrack(track(2001), allowAppend = true))
         assertTrue(full.selectTrack(track(2000), allowAppend = false))
         assertEquals(2000, full.state!!.entries.size)
+    }
+
+    @Test fun nextDoesNotAppendWhenTheNewSnapshotWouldExceedTheByteLimit() {
+        val sent = mutableListOf<LanMessage>()
+        val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { _, message -> sent += message }
+        assertTrue(room.join("host", "Host", true))
+        val longTrack = track(1).copy(name = "中".repeat(512), artist = "文".repeat(512))
+        room.request("host", LanMessage("LAN_QUEUE_EDIT", queueEdit = LanQueueEdit("INITIAL", tracks = List(656) { longTrack })))
+        val before = room.snapshot()
+        assertEquals(656, before.queue?.entries?.size)
+        sent.clear()
+
+        room.request("host", LanMessage("PLAY", intent = "NEXT",
+            track = longTrack.copy(stableKey = "netease:2", audioId = "2")))
+
+        assertEquals(before, room.snapshot())
+        assertEquals(listOf("LAN_ERROR"), sent.map { it.type })
+    }
+
+    @Test fun delayedInitialStartCannotRestoreAnOccurrenceRemovedAfterUpload() {
+        val sent = mutableListOf<LanMessage>()
+        val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { _, message -> sent += message }
+        assertTrue(room.join("host", "Host", true))
+        room.request("host", LanMessage("LAN_QUEUE_EDIT",
+            queueEdit = LanQueueEdit("INITIAL", tracks = listOf(track(1)), requestId = "initial")))
+        val committed = requireNotNull(room.snapshot().queue)
+        room.request("host", LanMessage("LAN_QUEUE_EDIT",
+            queueEdit = LanQueueEdit("REMOVE", committed.revision, ids = committed.entries.map { it.id })))
+        val cleared = room.snapshot()
+        assertTrue(cleared.queue?.entries?.isEmpty() == true)
+        sent.clear()
+
+        room.request("host", LanMessage("PLAY", intent = "START_PAUSED", track = track(1),
+            queueRevision = committed.revision, queueCurrentId = committed.currentId))
+
+        assertEquals(cleared, room.snapshot())
+        assertEquals("STALE", sent.single().code)
+    }
+
+    @Test fun delayedInitialStartStillUsesASameOccurrenceMovedAfterUpload() {
+        val sent = mutableListOf<LanMessage>()
+        val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { _, message -> sent += message }
+        assertTrue(room.join("host", "Host", true))
+        room.request("host", LanMessage("LAN_QUEUE_EDIT",
+            queueEdit = LanQueueEdit("INITIAL", tracks = listOf(track(1), track(2)), requestId = "initial")))
+        val committed = requireNotNull(room.snapshot().queue)
+        room.request("host", LanMessage("LAN_QUEUE_EDIT", queueEdit = LanQueueEdit("REORDER", committed.revision,
+            ids = committed.entries.map { it.id }.reversed())))
+        val reordered = requireNotNull(room.snapshot().queue)
+        sent.clear()
+
+        room.request("host", LanMessage("PLAY", intent = "START_PAUSED", track = track(1), trackTimeSeconds = 25.0,
+            queueRevision = committed.revision, queueCurrentId = committed.currentId))
+
+        assertEquals(reordered, room.snapshot().queue)
+        assertEquals("netease:1", sent.single { it.type == "LAN_HOST_PLAY" }.track?.stableKey)
+        assertEquals(25.0, room.snapshot().playback.positionSeconds, 0.0)
+        assertTrue(room.snapshot().playback.preparing)
+        assertFalse(room.snapshot().playback.playAfterPreparation)
+    }
+
+    @Test fun initialStartRejectsFutureQueueRevisionsOtherOccurrencesAndOtherSongs() {
+        val sent = mutableListOf<LanMessage>()
+        val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { _, message -> sent += message }
+        assertTrue(room.join("host", "Host", true))
+        room.request("host", LanMessage("LAN_QUEUE_EDIT",
+            queueEdit = LanQueueEdit("INITIAL", tracks = listOf(track(1), track(1), track(2)), requestId = "initial")))
+        val before = room.snapshot()
+        val queue = requireNotNull(before.queue)
+        val start = LanMessage("PLAY", intent = "START", track = track(1), queueRevision = queue.revision,
+            queueCurrentId = queue.currentId)
+        for (invalid in listOf(start.copy(queueRevision = queue.revision + 1), start.copy(queueCurrentId = queue.entries[1].id),
+            start.copy(track = track(2)), start.copy(track = null))) {
+            sent.clear()
+            room.request("host", invalid)
+            assertEquals(before, room.snapshot())
+            assertEquals("STALE", sent.single().code)
+        }
+    }
+
+    @Test fun anInitialStartWithoutAQueueCannotClaimAConfirmedQueueRevisionOrOccurrence() {
+        val sent = mutableListOf<LanMessage>()
+        val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { _, message -> sent += message }
+        assertTrue(room.join("host", "Host", true))
+        val start = LanMessage("PLAY", intent = "START_PAUSED", track = track(1), queueRevision = 0)
+        for (invalid in listOf(start.copy(queueRevision = 1), start.copy(queueCurrentId = "1"))) {
+            sent.clear()
+            room.request("host", invalid)
+            assertNull(room.snapshot().playback.track)
+            assertEquals("STALE", sent.single().code)
+        }
+        sent.clear()
+        room.request("host", start)
+        assertNull(room.snapshot().queue)
+        assertEquals("netease:1", sent.single { it.type == "LAN_HOST_PLAY" }.track?.stableKey)
     }
 
     private fun queue(ids: List<Int>, index: Int = 0): LanRoomQueue = LanRoomQueue().also {

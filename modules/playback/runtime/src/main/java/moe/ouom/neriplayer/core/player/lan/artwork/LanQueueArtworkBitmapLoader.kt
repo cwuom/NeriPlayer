@@ -8,14 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
-import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
-import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 
 internal suspend fun loadLanQueueArtwork(url: String, sizePx: Int): ByteArray? = withContext(Dispatchers.IO) {
     val app = PlayerManager.application
-    val song = PlayerManager.currentQueueFlow.value.firstOrNull { LanPlaybackBinding.track(it)?.coverUrl == url }
-    val reference = song?.displayCoverUrl(app) ?: url
-    val original = PlayerDependencies.presentation.loadArtwork(app, reference, sizePx) ?: return@withContext null
+    val original = PlayerDependencies.presentation.loadArtwork(app, url, sizePx) ?: return@withContext null
     encodeLanQueueArtwork(original, sizePx)
 }
 

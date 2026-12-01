@@ -48,6 +48,7 @@ class LanQueueTransferTest {
         for (frame in frames.drop(1)) assertNull(receiver.accept("b", requireNotNull(frame.queueChunk), 1.0).message)
         val bytes = Base64.getDecoder().decode(first.data).also { it[0] = (it[0].toInt() xor 1).toByte() }
         assertEquals("INVALID", receiver.accept("a", first.copy(data = Base64.getEncoder().encodeToString(bytes)), 2.0).error)
+        for (frame in frames.drop(1)) assertNull(receiver.accept("a", requireNotNull(frame.queueChunk), 3.0).message)
     }
 
     @Test fun expiredPartialTransferCannotCommitFromOnlyItsRemainingChunks() {

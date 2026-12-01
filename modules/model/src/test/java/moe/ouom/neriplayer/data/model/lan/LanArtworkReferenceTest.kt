@@ -103,9 +103,10 @@ class LanArtworkReferenceTest {
         }
         val prefix = "https://p1.music.126.net/"
         val suffix = ".jpg"
-        val maximum = prefix + "a".repeat(2048 - prefix.length - suffix.length) + suffix
+        val maximumPath = "a".repeat(2048 - prefix.length - suffix.length)
+        val maximum = prefix + maximumPath + suffix
         assertEquals(maximum, lanSharedCoverUrl(track("netease", maximum)))
-        assertNull(lanSharedCoverUrl(track("netease", maximum + "a")))
+        assertNull(lanSharedCoverUrl(track("netease", prefix + maximumPath + "a" + suffix)))
     }
 
     private fun track(channel: String, cover: String?) = ListenTogetherTrack(

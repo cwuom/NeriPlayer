@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.stats.PlaybackStatsCursor
@@ -144,6 +145,43 @@ class NowPlayingQueueBulkRemovalTest {
                 }
                 assertRemovalPerformance(500, 500, startedAt)
                 assertSingleQueueCallback()
+            }
+        }
+    }
+
+    @Test
+    fun invertingRoomSelectionKeepsTheUnselectedOccurrences() {
+        withPlaybackFixture(500) {
+            val firstSongId = PlayerManager.currentQueueFlow.value.first().id
+            composeRule.setContent {
+                val queue by PlayerManager.currentQueueFlow.collectAsState()
+                val display = remember(queue) {
+                    queue.mapIndexed { index, song ->
+                        PlayerQueueDisplayItem(index, song, "occurrence-$index")
+                    }
+                }
+                NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false,
+                    seedColorHex = "6750A4", animateColors = false) {
+                    if (visible) {
+                        NowPlayingQueueSheet(display, 0, true, true, { visible = false })
+                    }
+                }
+            }
+            composeRule.onNodeWithText("1").assertIsDisplayed()
+                .performTouchInput { longClick() }
+            composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_inverse_select))
+                .performClick()
+            composeRule.onNodeWithText(context.resources.getQuantityString(
+                AppR.plurals.common_selected_count, 499, 499
+            )).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.nowplaying_queue_remove))
+                .performClick()
+            composeRule.onNodeWithText(context.getString(CoreCommonR.string.nowplaying_queue_remove_confirm_title))
+                .assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(CoreCommonR.string.nowplaying_queue_remove)).performClick()
+            composeRule.waitUntil(UiTimeoutMs) { PlayerManager.currentQueueFlow.value.size == 1 }
+            composeRule.runOnIdle {
+                assertEquals(listOf(firstSongId), PlayerManager.currentQueueFlow.value.map { it.id })
             }
         }
     }

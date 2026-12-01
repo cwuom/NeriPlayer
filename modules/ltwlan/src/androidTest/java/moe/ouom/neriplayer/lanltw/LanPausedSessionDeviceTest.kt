@@ -130,7 +130,9 @@ class LanPausedSessionDeviceTest {
             assertTrue("temporary loopback loss must preserve the owned room", recovered.active)
             assertEquals(roomId, recovered.room?.id)
             assertNotSame(receiver, connectionReceiver(pair.host))
-            withTimeout(10_000) { pair.member.state.first { it.room?.members?.any { member -> member.host } == true } }
+            withTimeout(10_000) {
+                pair.member.state.first { it.room?.members?.any { member -> member.host && member.id == recovered.selfId } == true }
+            }
             assertTrue(pair.member.state.value.active)
             assertEquals(roomId, pair.member.state.value.room?.id)
             assertFalse(pair.hostPort.playing.value)

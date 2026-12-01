@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lanltw
 
 import kotlin.math.ceil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.lanltw.playback.LanScheduledAudioPort
 // 验证真实传输的握手，不模拟 AudioTrack 或证明实际出声对齐
 internal abstract class LanSessionTestAudioPort(private val clock: LanClock) : LanScheduledAudioPort {
     private data class Arm(val revision: Long, val mediaId: String)
+    data class PendingCommit(val message: LanMessage, val localDeadlineMs: Double)
     private val estimator = LanNtpEstimator()
     private var generation = 0L
     private var armed: Arm? = null
@@ -21,7 +23,8 @@ internal abstract class LanSessionTestAudioPort(private val clock: LanClock) : L
     var commitResult = true
     var armGate: CompletableDeferred<Unit>? = null
     var commitGate: CompletableDeferred<Unit>? = null
-    var commitEntered: CompletableDeferred<Unit>? = null
+    var commitEntered: CompletableDeferred<PendingCommit>? = null
+    var commitCancelled: CompletableDeferred<Double>? = null
     override val outputLatencyMs = 0.0
 
     protected abstract fun playFixture()
@@ -51,9 +54,14 @@ internal abstract class LanSessionTestAudioPort(private val clock: LanClock) : L
         val action = message.scheduledAction?.takeIf { it.type == "PLAY" } ?: return false
         if (identity != armed) return false
         val ticket = generation
-        commitEntered?.complete(Unit)
-        commitGate?.await()
         val deadline = (message.serverTimeToExecute ?: return false) - offsetMs - nudgeMs
+        commitEntered?.complete(PendingCommit(message, deadline))
+        try {
+            commitGate?.await()
+        } catch (cancelled: CancellationException) {
+            commitCancelled?.complete(clock.nowMs())
+            throw cancelled
+        }
         if (!commitResult || clock.nowMs() > deadline) return false
         awaitDeadline(deadline)
         if (generation != ticket || armed != identity) return false

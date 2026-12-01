@@ -97,11 +97,13 @@ internal class LanRoomQueue {
 
     fun selectTrack(track: ListenTogetherTrack, allowAppend: Boolean): Boolean {
         val before = state ?: LanQueueState()
+        val previousId = nextId
         val selected = matchingCurrent(before, track) ?: findTrack(before, track.stableKey)
             ?: appendableEntry(before, track, allowAppend) ?: return false
         val entries = appendMissing(before.entries, selected)
-        commitTrackSelection(before, selected, entries)
-        return true
+        if (commitTrackSelection(before, selected, entries)) return true
+        nextId = previousId
+        return false
     }
 
     private fun matchingCurrent(before: LanQueueState, track: ListenTogetherTrack): LanQueueEntry? =
@@ -113,10 +115,12 @@ internal class LanRoomQueue {
     private fun appendMissing(entries: List<LanQueueEntry>, selected: LanQueueEntry): List<LanQueueEntry> =
         if (entries.any { it.id == selected.id }) entries else entries + selected
 
-    private fun commitTrackSelection(before: LanQueueState, selected: LanQueueEntry, entries: List<LanQueueEntry>) {
-        if (state == null || before.currentId != selected.id || entries !== before.entries) {
-            state = before.copy(revision = before.revision + 1, entries = entries, currentId = selected.id)
-        }
+    private fun commitTrackSelection(before: LanQueueState, selected: LanQueueEntry, entries: List<LanQueueEntry>): Boolean {
+        if (state != null && before.currentId == selected.id && entries === before.entries) return true
+        val committed = before.copy(revision = before.revision + 1, entries = entries, currentId = selected.id)
+        if (!fitsSnapshot(committed)) return false
+        state = committed
+        return true
     }
 
     fun nextAfterEnd(): LanQueueEntry? {
@@ -126,6 +130,8 @@ internal class LanRoomQueue {
         if (queue.repeatMode == 1) return queue.entries[index]
         return queue.entries.getOrNull(index + 1) ?: wrappedEntry(queue, previous = false, force = false)
     }
+
+    fun currentEntry(): LanQueueEntry? = state?.let { findEntry(it, it.currentId) }
 
     private fun sourceIssue(tracks: List<ListenTogetherTrack>, host: Boolean, before: LanQueueState): String? {
         for ((index, track) in tracks.withIndex()) {
@@ -215,7 +221,7 @@ internal class LanRoomQueue {
 
     private fun replaceCurrent(tracks: List<ListenTogetherTrack>, before: LanQueueState): LanQueueState? {
         val track = tracks.singleOrNull() ?: return null
-        val selected = findTrack(before, track.stableKey)?.copy(track = track) ?: entry(track)
+        val selected = (matchingCurrent(before, track) ?: findTrack(before, track.stableKey))?.copy(track = track) ?: entry(track)
         if (before.entries.isEmpty()) return before.copy(entries = listOf(selected), currentId = selected.id)
         val current = currentIndex(before)
         if (current < 0) return null

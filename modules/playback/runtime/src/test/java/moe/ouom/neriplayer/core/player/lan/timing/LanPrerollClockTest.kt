@@ -352,6 +352,22 @@ class LanPrerollClockTest {
         assertFalse(clock.prerollAudible(1, 2_000))
     }
 
+    @Test fun slowHardwareClockKeepsPlayingAfterTheFirstMusicFrame() {
+        val clock = liveClock()
+        val ticket = checkNotNull(clock.plan)
+        val committed = checkNotNull(clock.committedPrerollStamp(ticket))
+        for (step in 1..800) {
+            val elapsedMs = 1_100.0 + step * 100
+            val frame = 24_000 + step * 4_800L * 9_999 / 10_000
+            clock.diagnosedPreroll(ticket, LanPrerollOutputDiagnostics(elapsedMs, frame, frame + 9_600, 0, 10.0, 10.0))
+            clock.sampledPreroll(ticket, LanPrerollStamp(frame, elapsedMs, 3, 48_000), frame + 9_600)
+            assertTrue(clock.prerollDiagnostics(), clock.prerollValid(1))
+        }
+
+        assertTrue(clock.liveNudgeSupported(1, 81_100.0))
+        assertEquals(committed, clock.committedPrerollStamp(ticket))
+    }
+
     @Test fun commitRequiresMatchingGenerationEnoughLeadAndAnUnchangedBoundary() {
         val clock = armedClock()
         makeReady(clock)
