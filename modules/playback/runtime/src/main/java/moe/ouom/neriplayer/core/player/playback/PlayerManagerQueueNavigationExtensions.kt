@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.playback
 
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -402,6 +403,7 @@ internal fun PlayerManager.cycleRepeatModeImpl(
 }
 
 private fun PlayerManager.cycleRepeatModeIfAllowed(commandSource: PlaybackCommandSource) {
+    if (LanPlayerQueueBinding.cycleRepeat(commandSource)) return
     if (shouldBlockLocalRoomControl(commandSource)) return
     val previousMode = repeatModeSetting
     val newMode = PlayerQueueNavigationOwner.nextRepeatMode(previousMode)
@@ -432,6 +434,7 @@ internal fun PlayerManager.setShuffleImpl(
 }
 
 private fun PlayerManager.setShuffleIfAllowed(enabled: Boolean, commandSource: PlaybackCommandSource) {
+    if (LanPlayerQueueBinding.shuffle(enabled, commandSource)) return
     if (shouldBlockLocalRoomControl(commandSource)) return
     turnOffHeartbeatBeforeShuffle(enabled, commandSource)
     applyShuffleRequest(enabled, commandSource)

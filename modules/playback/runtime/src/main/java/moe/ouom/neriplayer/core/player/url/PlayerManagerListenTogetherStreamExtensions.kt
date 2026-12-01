@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.url
 
+import androidx.media3.common.PlaybackException
 import moe.ouom.neriplayer.data.model.server.isServerSong
 
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -28,9 +29,61 @@ import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
 import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
 import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
+import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
+import moe.ouom.neriplayer.platform.youtube.api.playback.isTrustedYouTubeDirectUrlForStrictRecovery
 
 internal const val LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX = "listen-together-stream"
 private const val LISTEN_TOGETHER_QUALITY_FRAGMENT_KEY = "neriplayer-ltw-quality="
+
+internal fun listenTogetherYouTubeRecoveryStrategy(
+    preferredQualityKey: String,
+    progressiveRelay: Boolean,
+    recovery: YouTubePlaybackRecoveryStrategy? = null
+): YouTubePlaybackRecoveryStrategy {
+    val strategy = recovery ?: YouTubePlaybackRecoveryStrategy(
+        preferredQualityOverride = preferredQualityKey,
+        requireDirect = progressiveRelay,
+        preferM4a = false
+    )
+    return if (progressiveRelay) strategy.copy(requireDirect = true, allowUnverifiedDirectFallback = false) else strategy
+}
+
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+internal fun listenTogetherYouTubeRecoveryForHttpStatus(channelId: String, httpStatus: Int): YouTubePlaybackRecoveryStrategy? {
+    if (channelId != ListenTogetherChannels.YOUTUBE_MUSIC || httpStatus != 403) return null
+    return resolveYouTubePlaybackRecoveryStrategy(
+        PlaybackException("LAN source rejected", null, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS),
+        isOfflineCache = false
+    )
+}
+
+internal fun lanPlayableStreamUrls(channelId: String, streamUrls: List<String>): List<String> {
+    val candidates = if (channelId == ListenTogetherChannels.YOUTUBE_MUSIC) {
+        streamUrls.filter { isTrustedYouTubeDirectUrlForStrictRecovery(stripListenTogetherStreamQualityMetadata(it)) }
+    } else streamUrls
+    return trustedListenTogetherStreamUrls(channelId, candidates)
+}
+
+internal suspend fun PlayerManager.resolveNeteaseListenTogetherPlaybackResponse(
+    song: SongItem,
+    requestedQuality: String
+): NeteasePlaybackResponseParser.PlaybackResult? {
+    val response = runCatching {
+        neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
+    }.onFailure { failure ->
+        NPLogger.w("LAN-Source", "stage=netease-resolve quality=$requestedQuality type=${failure.javaClass.simpleName}")
+    }.getOrNull() ?: return null
+    val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+    val outcome = when (parsed) {
+        is NeteasePlaybackResponseParser.PlaybackResult.Success -> "SUCCESS_${parsed.notice}"
+        is NeteasePlaybackResponseParser.PlaybackResult.Failure -> "FAILURE_${parsed.reason}"
+        is NeteasePlaybackResponseParser.PlaybackResult.RequiresLogin -> "LOGIN"
+    }
+    NPLogger.i("LAN-Source", "stage=netease-resolve quality=$requestedQuality outcome=$outcome")
+    return parsed
+}
 
 internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<String> {
     val currentSong = _currentSongFlow.value

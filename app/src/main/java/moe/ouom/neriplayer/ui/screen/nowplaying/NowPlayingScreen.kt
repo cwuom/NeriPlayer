@@ -1353,6 +1353,7 @@ fun NowPlayingScreen(
                                             PlaybackControlIndicator(
                                                 isPlaying = isPlaybackControlPlaying,
                                                 isPlaybackWaiting = isPlaybackWaiting,
+                                                immediateWaiting = lanControls.preparing,
                                                 isAudioRouteMuted = isAudioRouteMuted,
                                                 playContentDescription = stringResource(CoreCommonR.string.player_play),
                                                 pauseContentDescription = stringResource(CoreCommonR.string.player_pause),

@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import java.util.Locale
 
 class DefaultListenTogetherSongMapper(
     private val isLocalSong: (SongItem) -> Boolean,
@@ -24,13 +25,21 @@ class DefaultListenTogetherSongMapper(
 
     override fun SongItem.resolvedChannelId(): String {
         val explicit = channelId.nonBlankOrNull()
-        if (explicit != null) return explicit
+        if (explicit != null) return canonicalChannelId(explicit)
         return when {
             isLocalSong(this) -> ListenTogetherChannels.LOCAL
             !extractYouTubeMusicVideoId(mediaUri).isNullOrBlank() -> ListenTogetherChannels.YOUTUBE_MUSIC
             album.startsWith(SongSourceTags.BILIBILI) -> ListenTogetherChannels.BILIBILI
             else -> ListenTogetherChannels.NETEASE
         }
+    }
+
+    private fun canonicalChannelId(explicit: String): String = when (explicit.trim().lowercase(Locale.ROOT)) {
+        "netease" -> ListenTogetherChannels.NETEASE
+        "bilibili" -> ListenTogetherChannels.BILIBILI
+        "local" -> ListenTogetherChannels.LOCAL
+        "youtube_music", "youtubemusic", "youtube", "ytmusic" -> ListenTogetherChannels.YOUTUBE_MUSIC
+        else -> explicit
     }
 
     override fun SongItem.resolvedAudioId(): String? {

@@ -23,7 +23,8 @@ internal data class LanPlayerControls(val permissions: LanPermissions, val prepa
 
 internal fun lanPlayerControls(state: LanSessionState) = LanPlayerControls(
     permissions = lanPlaybackControls(state),
-    preparing = state.active && state.room != null && state.preparing && state.error == null
+    preparing = state.active && state.room != null &&
+        (state.preparing || state.pendingPlayback == true) && state.error == null
 )
 
 @Composable

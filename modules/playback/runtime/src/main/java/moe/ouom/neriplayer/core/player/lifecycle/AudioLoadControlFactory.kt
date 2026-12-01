@@ -5,6 +5,7 @@ package moe.ouom.neriplayer.core.player.lifecycle
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.lan.LAN_NUDGE_BACK_BUFFER_MS
 import moe.ouom.neriplayer.lanltw.core.LanSchedule
 
 internal data class AudioLoadControlPolicy(
@@ -16,7 +17,8 @@ internal data class AudioLoadControlPolicy(
      * 让网络和存储在两轮读取之间保持空闲
      */
     val maxBufferMs: Int = 300_000,
-    val bufferForPlaybackMs: Int = 1_000,
+    val bufferForPlaybackMs: Int = 600,
+    val streamingBufferForPlaybackMs: Int = bufferForPlaybackMs,
     val localBufferForPlaybackAfterRebufferMs: Int = 3_000,
     val streamingBufferForPlaybackAfterRebufferMs: Int = 5_000,
     /**
@@ -32,7 +34,8 @@ internal fun buildLanAudioLoadControl(): LoadControl = buildAudioLoadControl(
     AudioLoadControlPolicy(
         maxBufferMs = DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
         bufferForPlaybackMs = LanSchedule.START_BUFFER_MS,
-        backBufferMs = 0
+        streamingBufferForPlaybackMs = 2_000,
+        backBufferMs = LAN_NUDGE_BACK_BUFFER_MS
     )
 )
 
@@ -50,7 +53,7 @@ internal fun buildAudioLoadControl(
             .setBufferDurationsMsForStreaming(
                 policy.streamingMinBufferMs,
                 policy.maxBufferMs,
-                policy.bufferForPlaybackMs,
+                policy.streamingBufferForPlaybackMs,
                 policy.streamingBufferForPlaybackAfterRebufferMs
             )
             // 纯音频按缓冲时长判断，避免字节阈值提前打断加载

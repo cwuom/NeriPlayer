@@ -957,6 +957,12 @@ class AudioPlayerService : Service() {
         }
         val listenTogetherSessionManager = PlayerDependencies.listenTogether
         serviceScope.launch {
+            moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.activeFlow.collectSafely("lanSessionActive") {
+                handleListenTogetherServiceStateChanged("lan_session")
+                refreshIdleShutdown("lan_session")
+            }
+        }
+        serviceScope.launch {
             listenTogetherSessionManager.sessionState.collectSafely("listenTogetherSessionState") {
                 handleListenTogetherServiceStateChanged("session")
                 refreshIdleShutdown("listen_together_session")

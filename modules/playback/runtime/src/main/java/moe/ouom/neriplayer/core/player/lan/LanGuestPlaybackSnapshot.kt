@@ -14,9 +14,16 @@ internal data class LanGuestPlaybackSnapshot(
     val mediaUrlResolvedAtMs: Long,
     val audioInfo: PlaybackAudioInfo?,
     val localPlaylistSource: LocalPlaylistPlaybackSource?,
+    val repeatMode: Int,
 ) {
     fun restore() = with(PlayerManager) {
         queueStore.restoreSession(queueSession.queue, queueSession.shuffleEnabled, queueSession.shuffleRestore)
+        repeatModeSetting = repeatMode
+        _repeatModeFlow.value = repeatMode
+        if (isPlayerInitialized()) {
+            syncExoRepeatMode()
+            player.shuffleModeEnabled = queueSession.shuffleEnabled
+        }
         bumpCurrentQueueDisplayRevision()
         localPlaylistPlaybackSource = localPlaylistSource
         _currentMediaUrl.value = mediaUrl
@@ -36,6 +43,7 @@ internal data class LanGuestPlaybackSnapshot(
                 mediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs,
                 audioInfo = currentPlaybackAudioInfoFlow.value,
                 localPlaylistSource = localPlaylistPlaybackSource,
+                repeatMode = repeatModeSetting,
             )
         }
     }

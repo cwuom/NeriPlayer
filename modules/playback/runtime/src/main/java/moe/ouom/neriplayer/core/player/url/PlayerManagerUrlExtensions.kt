@@ -427,15 +427,18 @@ internal suspend fun PlayerManager.resolveShareableListenTogetherStreamUrls(
     progressiveRelay: Boolean = false,
     firstQualityOnly: Boolean = false,
     forceRefresh: Boolean = false,
+    youtubeRecovery: YouTubePlaybackRecoveryStrategy? = null,
 ): ShareableListenTogetherStreamResolution {
     val track = song.toListenTogetherTrackOrNull()
         ?: return ShareableListenTogetherStreamResolution(emptyList(), isPreviewOnly = false)
     val resolution = when {
-        isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song, progressiveRelay, firstQualityOnly, forceRefresh)
+        isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song, progressiveRelay, firstQualityOnly, forceRefresh, youtubeRecovery)
         isBiliTrack(song) -> resolveBiliListenTogetherShareableStreams(song)
         else -> resolveNeteaseListenTogetherShareableStreams(song, firstQualityOnly)
     }
-    val trustedUrls = trustedListenTogetherStreamUrls(
+    val trustedUrls = if (progressiveRelay) {
+        lanPlayableStreamUrls(track.channelId, resolution.streamUrls)
+    } else trustedListenTogetherStreamUrls(
         channelId = track.channelId,
         streamUrls = resolution.streamUrls,
         maxCount = MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
@@ -462,10 +465,8 @@ private suspend fun PlayerManager.resolveNeteaseListenTogetherShareableStreams(
     for (qualityGroup in qualityGroups) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         for (requestedQuality in qualityGroup) {
-            val response = runCatching {
-                neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
-            }.getOrNull() ?: continue
-            when (val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)) {
+            val parsed = resolveNeteaseListenTogetherPlaybackResponse(song, requestedQuality) ?: continue
+            when (parsed) {
                 is NeteasePlaybackResponseParser.PlaybackResult.Success -> {
                     if (parsed.notice == NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
                         previewOnly = true
@@ -578,22 +579,19 @@ internal fun buildBiliListenTogetherStreamUrls(
 }
 
 private suspend fun PlayerManager.resolveYouTubeListenTogetherShareableStreams(
-    song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean
+    song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean,
+    recovery: YouTubePlaybackRecoveryStrategy?
 ): ShareableListenTogetherStreamResolution {
     val streamUrls = linkedSetOf<String>()
     val resolvedQualityKeys = linkedSetOf<String>()
-    val preferredQualityKey = effectiveYouTubeQuality()
+    val preferredQualityKey = recovery?.preferredQualityOverride ?: effectiveYouTubeQuality()
     for (requestedQuality in buildListenTogetherYouTubeQualityOrder(preferredQualityKey)) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_YOUTUBE_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         val result = getYouTubeMusicAudioUrl(
             song = song,
             suppressError = true,
             forceRefresh = forceRefresh,
-            youtubeRecoveryStrategy = YouTubePlaybackRecoveryStrategy(
-                preferredQualityOverride = requestedQuality,
-                requireDirect = progressiveRelay,
-                preferM4a = false
-            ),
+            youtubeRecoveryStrategy = listenTogetherYouTubeRecoveryStrategy(requestedQuality, progressiveRelay, recovery),
             sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false })
         ) as? SongUrlResult.Success ?: continue
         val streamUrl = result.url.takeIf(::isDirectStreamUrl) ?: continue

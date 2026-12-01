@@ -8,11 +8,19 @@ import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.cache.RetainingImageDiskCache
+import moe.ouom.neriplayer.util.media.LanQueueArtworkFetcher
+import moe.ouom.neriplayer.util.media.LanQueueArtworkKeyer
+import moe.ouom.neriplayer.util.media.LanQueueArtworkCacheInterceptor
 
 internal object AppImageLoaderInitializer {
     fun initialize(app: Application) {
         val imageLoader = ImageLoader.Builder(app)
             .okHttpClient { AppContainer.sharedOkHttpClient }
+            .components {
+                add(LanQueueArtworkCacheInterceptor())
+                add(LanQueueArtworkKeyer())
+                add(LanQueueArtworkFetcher.Factory())
+            }
             .respectCacheHeaders(false)
             .diskCachePolicy(CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
