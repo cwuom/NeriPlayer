@@ -50,6 +50,33 @@ class PlaybackWidgetRemoteViewsTest {
     private val context get() = instrumentation.targetContext
 
     @Test
+    fun transparentCardsKeepTheWallpaperAfterParcelRoundTripAndProgressUpdates() {
+        instrumentation.runOnMainSync {
+            listOf(R.layout.widget_playback_4x1, R.layout.widget_playback_4x2, R.layout.widget_playback_2x2)
+                .forEach { layout ->
+                    val size = if (layout == R.layout.widget_playback_2x2) PlaybackWidgetSize(180, 180)
+                        else PlaybackWidgetSize(340, 300)
+                    val root = applyRemoteViews(context, layout, size, state(5_000), transparent = true)
+                    assertEquals(View.GONE, root.findViewById<View>(R.id.widget_theme_background).visibility)
+                    assertEquals(Color.WHITE, root.findViewById<TextView>(R.id.widget_title).currentTextColor)
+                    if (layout == R.layout.widget_playback_2x2) {
+                        assertEquals(View.GONE, root.findViewById<View>(R.id.widget_album_shell).visibility)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val expectedHeight = if (layout == R.layout.widget_playback_4x1) 85 else 204
+                        assertEquals(dp(context, expectedHeight), root.findViewById<View>(R.id.widget_main_content).height)
+                    }
+                    if (layout == R.layout.widget_playback_4x2) {
+                        parcelled(PlaybackWidgetUpdater.buildPlaybackWidgetProgressRemoteViews(
+                            context, R.layout.widget_playback_4x2_expanded, state(75_000))).reapply(context, root)
+                        assertEquals(416, root.findViewById<ProgressBar>(R.id.widget_progress).progress)
+                        assertEquals(Color.WHITE, root.findViewById<Chronometer>(R.id.widget_elapsed).currentTextColor)
+                        assertEquals(View.GONE, root.findViewById<View>(R.id.widget_theme_background).visibility)
+                    }
+                }
+        }
+    }
+
+    @Test
     fun legacyLauncherBoundsKeepPortraitAndLandscapeOnModernAndroid() {
         val options = Bundle().apply {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
@@ -296,36 +323,39 @@ class PlaybackWidgetRemoteViewsTest {
     fun miniCardsKeepArtworkAsTheBackdropWithAllPlaybackControls() {
         instrumentation.runOnMainSync {
             listOf(1f, 1.5f).forEach { fontScale ->
-                val configuration = Configuration(context.resources.configuration).apply { this.fontScale = fontScale }
-                val ctx = context.createConfigurationContext(configuration)
-                val sizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    listOf(PlaybackWidgetSize(160, 160), PlaybackWidgetSize(180, 180))
-                } else {
-                    listOf(PlaybackWidgetSize(180, 180))
-                }
-                sizes.forEach { size ->
-                    val root = applyRemoteViews(ctx, R.layout.widget_playback_2x2, size, state(0))
-                    val album = bounds(root, R.id.widget_album_shell)
-                    val title = bounds(root, R.id.widget_title)
-                    val subtitle = bounds(root, R.id.widget_subtitle)
-                    val controls = bounds(root, R.id.widget_controls)
-                    assertEquals(Rect(0, 0, root.width, root.height), album)
-                    val info = bounds(root, R.id.widget_song_info)
-                    val metadataBottom = if (root.findViewById<View>(R.id.widget_subtitle).visibility == View.VISIBLE) {
-                        subtitle.bottom
-                    } else title.bottom
-                    assertTrue("Mini metadata should stay centered above its controls",
-                        kotlin.math.abs((title.top + metadataBottom) - (info.top + info.bottom)) <= dp(ctx, 2))
-                    if (root.findViewById<View>(R.id.widget_subtitle).visibility == View.VISIBLE) {
-                        assertTrue(title.bottom <= subtitle.top)
-                        assertTrue(subtitle.bottom <= controls.top)
-                    } else {
-                        assertTrue(title.bottom <= controls.top)
+                listOf(false, true).forEach { rtl ->
+                    val configuration = Configuration(context.resources.configuration).apply {
+                        this.fontScale = fontScale
+                        setLayoutDirection(java.util.Locale.forLanguageTag(if (rtl) "ar" else "en"))
                     }
-                    assertTrue(title.width() >= root.width - dp(ctx, 40))
-                    listOf(R.id.widget_previous_touch, R.id.widget_play_pause_touch, R.id.widget_next_touch)
-                        .forEach { id -> assertEquals(View.VISIBLE, root.findViewById<View>(id).visibility) }
-                    assertGeometry(root)
+                    val ctx = context.createConfigurationContext(configuration)
+                    listOf(PlaybackWidgetSize(110, 110), PlaybackWidgetSize(110, 180),
+                        PlaybackWidgetSize(160, 160), PlaybackWidgetSize(180, 180)).forEach { size ->
+                        val root = applyRemoteViews(ctx, R.layout.widget_playback_2x2, size, state(0))
+                        val album = bounds(root, R.id.widget_album_shell)
+                        val title = bounds(root, R.id.widget_title)
+                        val subtitle = bounds(root, R.id.widget_subtitle)
+                        val controls = bounds(root, R.id.widget_controls)
+                        assertEquals(Rect(0, 0, root.width, root.height), album)
+                        val info = bounds(root, R.id.widget_song_info)
+                        assertEquals("Mini metadata should sit just above its controls",
+                            dp(ctx, 6), controls.top - info.bottom)
+                        if (root.findViewById<View>(R.id.widget_subtitle).visibility == View.VISIBLE) {
+                            assertTrue(title.bottom <= subtitle.top)
+                            assertTrue(subtitle.bottom <= info.bottom)
+                        } else {
+                            assertTrue(title.bottom <= info.bottom)
+                        }
+                        assertTrue(title.width() >= root.width - dp(ctx, 40))
+                        listOf(R.id.widget_previous_touch, R.id.widget_play_pause_touch, R.id.widget_next_touch)
+                            .forEach { id ->
+                                val control = root.findViewById<View>(id)
+                                assertEquals(View.VISIBLE, control.visibility)
+                                assertTrue(control.width >= dp(ctx, 32))
+                                assertTrue(control.height >= dp(ctx, 44))
+                            }
+                        assertGeometry(root)
+                    }
                 }
             }
         }
@@ -441,6 +471,30 @@ class PlaybackWidgetRemoteViewsTest {
     }
 
     @Test
+    fun renderClearMiniArtworkPreviews() {
+        instrumentation.runOnMainSync {
+            val folder = File(context.getExternalFilesDir(null), "widget-previews").apply { mkdirs() }
+            listOf(false, true).forEach { dark ->
+                val configuration = Configuration(context.resources.configuration).apply {
+                    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                }
+                val themed = context.createConfigurationContext(configuration)
+                val root = applyRemoteViews(themed, R.layout.widget_playback_2x2, PlaybackWidgetSize(180, 180),
+                    state(75_000).copy(title = "City Lights", subtitle = "NeriPlayer · Evening Sessions"))
+                val image = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                try {
+                    root.draw(Canvas(image))
+                    File(folder, "widget-2x2-clear-cover-${if (dark) "dark" else "light"}.png")
+                        .outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally {
+                    image.recycle()
+                }
+            }
+        }
+    }
+
+    @Test
     fun renderCurrentWidgetPreviews() {
         instrumentation.runOnMainSync {
             if (InstrumentationRegistry.getArguments().getString("publish_widget_previews") == "true") {
@@ -458,31 +512,38 @@ class PlaybackWidgetRemoteViewsTest {
             listOf(Triple("4x1", R.layout.widget_playback_4x1, PlaybackWidgetSize(340, 64)),
                 Triple("2x2", R.layout.widget_playback_2x2, PlaybackWidgetSize(180, 180)),
                 Triple("4x2-short", R.layout.widget_playback_4x2, PlaybackWidgetSize(340, 160)),
-                Triple("4x2", R.layout.widget_playback_4x2, PlaybackWidgetSize(340, 180))).forEach { (name, layout, size) ->
+                Triple("4x2", R.layout.widget_playback_4x2, PlaybackWidgetSize(340, 180)),
+                Triple("4x1-tall-slot", R.layout.widget_playback_4x1, PlaybackWidgetSize(340, 300)),
+                Triple("4x2-tall-slot", R.layout.widget_playback_4x2, PlaybackWidgetSize(340, 300))).forEach { (name, layout, size) ->
                 listOf(false, true).forEach { dark ->
-                    val config = Configuration(context.resources.configuration).apply {
-                        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
-                            if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-                    }
-                    val themed = context.createConfigurationContext(config)
-                    val root = applyRemoteViews(themed, layout, size, state(75_000))
-                    val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-                    root.draw(Canvas(bitmap))
-                    File(folder, "widget-$name-${if (dark) "dark" else "light"}.png").outputStream().use {
-                        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    listOf(false, true).forEach { transparent ->
+                        val config = Configuration(context.resources.configuration).apply {
+                            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                                if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                        }
+                        val themed = context.createConfigurationContext(config)
+                        val root = applyRemoteViews(themed, layout, size, state(75_000), transparent)
+                        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                        root.draw(Canvas(bitmap))
+                        File(folder, "widget-$name-${if (dark) "dark" else "light"}${if (transparent) "-transparent" else ""}.png").outputStream().use {
+                            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                        }
+                        bitmap.recycle()
                     }
                 }
             }
         }
     }
 
-    private fun views(ctx: Context, layout: Int, size: PlaybackWidgetSize, state: PlaybackWidgetState): RemoteViews =
+    private fun views(ctx: Context, layout: Int, size: PlaybackWidgetSize, state: PlaybackWidgetState,
+        transparent: Boolean = false): RemoteViews =
         PlaybackWidgetUpdater.buildRemoteViews(ctx, layout, state,
             buildPlaybackWidgetVisuals(artwork(), ctx.resources.configuration.uiMode and
-                Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES), size)
+                Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES), size, transparent = transparent)
 
-    private fun applyRemoteViews(ctx: Context, layout: Int, size: PlaybackWidgetSize, state: PlaybackWidgetState): ViewGroup =
-        (parcelled(views(ctx, layout, size, state)).apply(ctx, FrameLayout(ctx)) as ViewGroup).also { root ->
+    private fun applyRemoteViews(ctx: Context, layout: Int, size: PlaybackWidgetSize, state: PlaybackWidgetState,
+        transparent: Boolean = false): ViewGroup =
+        (parcelled(views(ctx, layout, size, state, transparent)).apply(ctx, FrameLayout(ctx)) as ViewGroup).also { root ->
             root.measure(View.MeasureSpec.makeMeasureSpec(dp(ctx, size.widthDp), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(dp(ctx, size.heightDp), View.MeasureSpec.EXACTLY))
             root.layout(0, 0, root.measuredWidth, root.measuredHeight)
@@ -520,16 +581,37 @@ class PlaybackWidgetRemoteViewsTest {
         isFavorite = true, canToggleFavorite = true, isFloatingLyricsEnabled = false, artworkReady = true,
     )
 
-    private fun artwork(): Bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { image ->
+    private fun artwork(): Bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also { image ->
         val canvas = Canvas(image)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, 192f, 192f, Color.rgb(69, 123, 128), Color.rgb(22, 40, 78), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 512f, 512f, Color.rgb(54, 109, 142), Color.rgb(12, 26, 61), Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, 0f, 192f, 192f, paint)
+        canvas.drawRect(0f, 0f, 512f, 512f, paint)
         paint.shader = null
         paint.color = Color.rgb(240, 189, 136)
-        canvas.drawCircle(130f, 68f, 38f, paint)
+        canvas.drawCircle(354f, 124f, 70f, paint)
+        paint.color = Color.rgb(209, 156, 113)
+        canvas.drawCircle(378f, 100f, 14f, paint)
+        canvas.drawCircle(332f, 145f, 9f, paint)
+        paint.color = Color.rgb(222, 240, 250)
+        listOf(34 to 52, 91 to 95, 146 to 42, 205 to 119, 248 to 68, 447 to 49, 478 to 174,
+            54 to 156, 168 to 170, 269 to 204).forEach { (x, y) ->
+            canvas.drawCircle(x.toFloat(), y.toFloat(), 2f, paint)
+        }
         paint.color = Color.rgb(17, 50, 65)
-        canvas.drawRect(0f, 140f, 192f, 192f, paint)
+        canvas.drawRect(0f, 382f, 512f, 512f, paint)
+        listOf(18 to 230, 92 to 280, 170 to 186, 250 to 256, 330 to 218, 418 to 290)
+            .forEachIndexed { index, (left, top) ->
+                paint.color = Color.rgb(12 + index * 2, 35 + index * 2, 53 + index * 2)
+                canvas.drawRect(left.toFloat(), top.toFloat(), left + 58f, 512f, paint)
+                paint.color = Color.rgb(245, 201, 141)
+                for (row in 0 until 6) {
+                    for (column in 0 until 4) {
+                        val x = left + 8f + column * 12f
+                        val y = top + 12f + row * 22f
+                        canvas.drawRect(x, y, x + 4f, y + 8f, paint)
+                    }
+                }
+            }
     }
 }

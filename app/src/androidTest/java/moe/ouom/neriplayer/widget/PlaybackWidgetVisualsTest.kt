@@ -295,9 +295,8 @@ class PlaybackWidgetVisualsTest {
             assertEquals(Color.WHITE, plain.getPixel(plain.width / 2, plain.height / 2))
             val top = shaded.getPixel(shaded.width / 2, 1)
             val bottom = shaded.getPixel(shaded.width / 2, shaded.height - 2)
-            assertTrue("Top scrim must apply the 60 percent black overlay", Color.red(top) in 100..103)
-            assertTrue("Bottom scrim must apply the 70 percent black overlay", Color.red(bottom) in 75..78)
-            assertReadableContrast(Color.WHITE, top, "mini top scrim")
+            assertEquals("The upper cover should stay clear", Color.WHITE, top)
+            assertReadableContrast(Color.WHITE, shaded.getPixel(shaded.width / 2, shaded.height / 2), "mini metadata scrim")
             assertReadableContrast(Color.WHITE, bottom, "mini bottom scrim")
             assertRoundedEdges(shaded)
         } finally {
@@ -326,7 +325,8 @@ class PlaybackWidgetVisualsTest {
                 assertEquals(Color.red(expected).toFloat(), Color.red(center).toFloat(), 1f)
                 assertEquals(Color.green(expected).toFloat(), Color.green(center).toFloat(), 1f)
                 assertEquals(Color.blue(expected).toFloat(), Color.blue(center).toFloat(), 1f)
-                listOf(1, shaded.height / 2, shaded.height - 2).forEach { y ->
+                assertEquals(255, Color.alpha(shaded.getPixel(shaded.width / 2, 1)))
+                listOf(shaded.height / 2, shaded.height - 2).forEach { y ->
                     val background = shaded.getPixel(shaded.width / 2, y)
                     assertEquals("Mini scrim must stay opaque inside the card", 255, Color.alpha(background))
                     assertReadableContrast(Color.WHITE, background, "transparent mini cover at y=$y")

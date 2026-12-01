@@ -16,6 +16,12 @@
     <string name="widget_playback_2x2_label">Mini player</string>
     <string name="widget_playback_4x2_description">Artwork-colored player card with progress, playback controls, and floating lyrics</string>
     <string name="widget_playback_2x2_description">Artwork-first compact player with song details and three playback controls</string>
+    <string name="widget_playback_transparent_4x1_label">Transparent slim player</string>
+    <string name="widget_playback_transparent_4x1_description">A fully transparent one-row player with white song details and playback controls</string>
+    <string name="widget_playback_transparent_4x2_label">Transparent player</string>
+    <string name="widget_playback_transparent_4x2_description">A fully transparent player with white song details, progress, and playback controls</string>
+    <string name="widget_playback_transparent_2x2_label">Transparent mini player</string>
+    <string name="widget_playback_transparent_2x2_description">A fully transparent compact player with white song details and three playback controls</string>
     <string name="widget_playback_idle_subtitle">Keep your queue on the home screen</string>
     <string name="widget_playback_ready">Ready</string>
     <string name="widget_playback_playing">Playing</string>

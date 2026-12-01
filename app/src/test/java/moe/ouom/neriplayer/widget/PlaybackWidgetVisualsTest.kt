@@ -8,7 +8,6 @@ import androidx.core.graphics.set
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,75 +20,82 @@ import kotlin.math.abs
 class PlaybackWidgetVisualsTest {
 
     @Test
-    fun `blur source is a tiny crop matching the widget aspect`() {
-        val artwork = solidBitmap(192, 192, Color.RED)
-
-        val wide = playbackWidgetBlurSource(artwork, targetWidth = 1024, targetHeight = 512)
-        val tall = playbackWidgetBlurSource(artwork, targetWidth = 300, targetHeight = 600)
-        val square = playbackWidgetBlurSource(artwork, targetWidth = 480, targetHeight = 480)
-
-        assertEquals(40 to 20, wide.width to wide.height)
-        assertEquals(20 to 40, tall.width to tall.height)
-        assertEquals(40 to 40, square.width to square.height)
-        assertEquals(Color.RED, square[20, 20])
-        assertEquals(192, artwork.width)
-        assertTrue(!artwork.isRecycled)
+    fun `cover backdrop keeps sharp detail instead of blurring adjacent stripes`() {
+        val artwork = createBitmap(192, 192).apply {
+            for (x in 0 until width) for (y in 0 until height) {
+                this[x, y] = if ((x / 8) % 2 == 0) Color.WHITE else Color.BLACK
+            }
+        }
+        val backdrop = playbackWidgetBackdrop(artwork, PlaybackWidgetSize(192, 192), 16f)
+        try {
+            assertEquals(Color.WHITE, backdrop[67, 48])
+            assertEquals(Color.BLACK, backdrop[75, 48])
+            assertEquals(255, abs(Color.red(backdrop[71, 48]) - Color.red(backdrop[72, 48])))
+            assertTrue(!artwork.isRecycled)
+        } finally {
+            backdrop.recycle()
+            artwork.recycle()
+        }
     }
 
     @Test
-    fun `small artwork is never upscaled for the blur source`() {
-        val blur = playbackWidgetBlurSource(solidBitmap(16, 16, Color.BLUE), 160, 160)
-
-        assertEquals(16 to 16, blur.width to blur.height)
+    fun `cover scrim leaves the upper artwork untouched and shades only the footer`() {
+        val artwork = solidBitmap(192, 192, Color.WHITE)
+        val shaded = playbackWidgetBackdrop(artwork, PlaybackWidgetSize(180, 180), 16f, applyScrim = true)
+        try {
+            assertEquals(Color.WHITE, shaded[90, 20])
+            assertTrue(Color.red(shaded[90, 170]) < 50)
+            assertEquals(0, Color.alpha(shaded[0, 0]))
+        } finally {
+            shaded.recycle()
+            artwork.recycle()
+        }
     }
 
     @Test
-    fun `compact backdrop keeps the surface size and renders a soft blur under the scrim`() {
-        val stripes = createBitmap(192, 192).apply {
-            for (x in 0 until width) {
-                for (y in 0 until height) {
-                    this[x, y] = if ((x / 4) % 2 == 0) Color.WHITE else Color.BLACK
+    fun `mini artwork retains enough detail and the original aspect before host cropping`() {
+        val artwork = solidBitmap(1024, 768, Color.BLUE)
+        val visuals = buildPlaybackWidgetVisuals(artwork)
+        try {
+            val compact = requireNotNull(visuals.compactArtwork)
+            assertEquals(512 to 384, compact.width to compact.height)
+            val small = requireNotNull(visuals.artwork)
+            assertEquals(192 to 192, small.width to small.height)
+            assertTrue(!artwork.isRecycled)
+        } finally {
+            visuals.artwork?.recycle()
+            visuals.compactArtwork?.recycle()
+            visuals.primaryControl?.recycle()
+            artwork.recycle()
+        }
+    }
+
+    @Test
+    fun `backdrop crops to the host aspect without stretching the artwork`() {
+        val artwork = createBitmap(240, 120).apply {
+            for (x in 0 until width) for (y in 0 until height) {
+                this[x, y] = when {
+                    x < 60 -> Color.RED
+                    x >= 180 -> Color.GREEN
+                    else -> Color.BLUE
                 }
             }
         }
-        val size = PlaybackWidgetSize(widthDp = 160, heightDp = 160)
-
-        val plain = playbackWidgetBackdrop(stripes, size, cornerRadiusDp = 16f, renderScale = 3f)
-        val scrimmed = playbackWidgetBackdrop(
-            stripes,
-            size,
-            cornerRadiusDp = 16f,
-            applyScrim = true,
-            renderScale = 3f
-        )
-
-        assertEquals(480 to 480, plain.width to plain.height)
-        val row = plain.height / 2
-        var maxNeighborDelta = 0
-        for (x in 40 until plain.width - 41) {
-            maxNeighborDelta = maxOf(maxNeighborDelta, abs(Color.red(plain[x, row]) - Color.red(plain[x + 1, row])))
+        val square = playbackWidgetBackdrop(artwork, PlaybackWidgetSize(120, 120), 12f)
+        val wide = playbackWidgetBackdrop(artwork, PlaybackWidgetSize(240, 120), 12f)
+        try {
+            assertEquals(Color.BLUE, square[20, 60])
+            assertEquals(Color.BLUE, square[100, 60])
+            assertEquals(Color.RED, wide[20, 60])
+            assertEquals(Color.BLUE, wide[120, 60])
+            assertEquals(Color.GREEN, wide[220, 60])
+            assertEquals(Color.RED, artwork[20, 60])
+            assertTrue(!artwork.isRecycled)
+        } finally {
+            square.recycle()
+            wide.recycle()
+            artwork.recycle()
         }
-        assertTrue("adjacent pixels jump by $maxNeighborDelta", maxNeighborDelta <= 12)
-        assertTrue(Color.red(scrimmed[240, 240]) < Color.red(plain[240, 240]))
-        assertEquals(0, Color.alpha(plain[0, 0]))
-        assertEquals(255, Color.alpha(plain[240, 240]))
-    }
-
-    @Test
-    fun `box blur pass averages neighbors along one axis and clamps at edges`() {
-        val black = Color.BLACK
-        val white = Color.WHITE
-        val row = intArrayOf(white, black, black, black, white)
-
-        val horizontal = boxBlurPass(row, width = 5, height = 1, radius = 1, horizontal = true)
-        val vertical = boxBlurPass(row, width = 1, height = 5, radius = 1, horizontal = false)
-
-        val twoThirds = 0xFF * 2 / 3
-        val oneThird = 0xFF / 3
-        assertEquals(Color.argb(255, twoThirds, twoThirds, twoThirds), horizontal[0])
-        assertEquals(Color.argb(255, oneThird, oneThird, oneThird), horizontal[1])
-        assertEquals(black, horizontal[2])
-        assertEquals(horizontal.toList(), vertical.toList())
     }
 
     @Test
@@ -107,17 +113,18 @@ class PlaybackWidgetVisualsTest {
     }
 
     @Test
-    fun `artwork is squared down to the widget artwork size and tints the palette`() {
+    fun `small artwork is squared while the mini cover retains its aspect and tints the palette`() {
         val wideRed = solidBitmap(400, 300, Color.rgb(200, 30, 30))
 
         val visuals = buildPlaybackWidgetVisuals(wideRed)
 
-        val compact = visuals.compactArtwork
-        assertNotNull(compact)
-        assertEquals(192 to 192, compact!!.width to compact.height)
-        assertEquals(192 to 192, visuals.artwork!!.width to visuals.artwork!!.height)
-        assertEquals(96 to 96, visuals.primaryControl!!.width to visuals.primaryControl!!.height)
-        assertEquals(0, Color.alpha(visuals.artwork!![0, 0]))
+        val compact = requireNotNull(visuals.compactArtwork)
+        val small = requireNotNull(visuals.artwork)
+        val primary = requireNotNull(visuals.primaryControl)
+        assertEquals(400 to 300, compact.width to compact.height)
+        assertEquals(192 to 192, small.width to small.height)
+        assertEquals(96 to 96, primary.width to primary.height)
+        assertEquals(0, Color.alpha(small[0, 0]))
         val background = visuals.backgroundColor
         assertTrue(Color.red(background) > Color.green(background))
         assertNotEquals(buildPlaybackWidgetVisuals(null).backgroundColor, background)
