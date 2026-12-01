@@ -114,6 +114,7 @@ import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
+import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
 import moe.ouom.neriplayer.ui.viewmodel.tab.toFavoriteBrowseId
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -181,10 +182,13 @@ fun BiliPlaylistDetailScreen(
         latestTrackCount = ui.header?.count?.coerceAtLeast(ui.videos.size) ?: ui.videos.size
     }
 
+    // 稍后再看是媒体库里的账号级入口，和云盘一样不进首页使用记录、不能收藏成歌单
+    val accountEntry = playlist.isWatchLater()
+
     // 在Screen销毁时更新使用记录，确保返回主页时卡片显示最新信息
     DisposableEffect(Unit) {
         onDispose {
-            latestHeader?.let { header ->
+            latestHeader?.takeUnless { accountEntry }?.let { header ->
                 AppContainer.launchBackgroundIo {
                     AppContainer.playlistUsageRepo.updateInfo(
                         id = header.mediaId,
@@ -216,8 +220,8 @@ fun BiliPlaylistDetailScreen(
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsState()
-    val isFavorite = remember(favorites, playlistId) {
-        favoriteRepo.isFavorite(playlistId, playlistSource)
+    val isFavorite = remember(favorites, playlistId, accountEntry) {
+        !accountEntry && favoriteRepo.isFavorite(playlistId, playlistSource)
     }
     LaunchedEffect(isFavorite, ui.header, ui.videos) {
         if (!isFavorite) return@LaunchedEffect
@@ -489,7 +493,7 @@ fun BiliPlaylistDetailScreen(
                             }
 
                             // 收藏按钮
-                            HapticIconButton(onClick = {
+                            if (!accountEntry) HapticIconButton(onClick = {
                                 scope.launch {
                                     val header = ui.header ?: playlist
                                     if (isFavorite) {
@@ -730,7 +734,15 @@ fun BiliPlaylistDetailScreen(
                                         ) {
                                             CircularProgressIndicator()
                                             Spacer(modifier = Modifier.width(12.dp))
-                                            Text(stringResource(AppR.string.bili_loading_favorites))
+                                            Text(
+                                                stringResource(
+                                                    if (accountEntry) {
+                                                        AppR.string.bili_loading_watch_later
+                                                    } else {
+                                                        AppR.string.bili_loading_favorites
+                                                    }
+                                                )
+                                            )
                                         }
                                     }
                                 }

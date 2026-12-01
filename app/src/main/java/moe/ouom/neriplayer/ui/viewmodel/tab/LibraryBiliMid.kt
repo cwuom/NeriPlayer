@@ -25,3 +25,9 @@ internal suspend fun resolveLibraryBiliMid(
     val mid = fetchLoginMid() ?: return LibraryBiliMid.Missing
     return if (saveUserMid(mid, cookies)) LibraryBiliMid.Persisted else LibraryBiliMid.Superseded
 }
+
+/** 只有 SESSDATA 的 Cookie 要等刷新时 nav 补齐 DedeUserID 后才有 mid */
+internal fun libraryBiliAccountMid(cookies: Map<String, String>): Long? {
+    if (cookies["SESSDATA"].isNullOrBlank()) return null
+    return cookies["DedeUserID"]?.toLongOrNull()?.takeIf { it > 0L }
+}

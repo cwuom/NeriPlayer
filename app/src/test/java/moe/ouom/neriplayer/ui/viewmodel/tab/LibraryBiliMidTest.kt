@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,6 +52,15 @@ class LibraryBiliMidTest {
         assertEquals(LibraryBiliMid.Missing, result)
         assertEquals(1, navCalls)
         assertTrue(savedMids.isEmpty())
+    }
+
+    @Test
+    fun `watch later entry needs both a session and a stored account mid`() {
+        assertEquals(7L, libraryBiliAccountMid(mapOf("SESSDATA" to "s", "DedeUserID" to "7")))
+        assertNull(libraryBiliAccountMid(mapOf("SESSDATA" to "s")))
+        assertNull(libraryBiliAccountMid(mapOf("SESSDATA" to " ", "DedeUserID" to "7")))
+        assertNull(libraryBiliAccountMid(mapOf("SESSDATA" to "s", "DedeUserID" to "0")))
+        assertNull(libraryBiliAccountMid(mapOf("SESSDATA" to "s", "DedeUserID" to "abc")))
     }
 
     private suspend fun resolve(cookies: Map<String, String>, navMid: Long?) = resolveLibraryBiliMid(

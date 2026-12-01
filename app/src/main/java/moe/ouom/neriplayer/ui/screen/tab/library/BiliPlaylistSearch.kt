@@ -39,6 +39,8 @@ internal fun BiliPlaylist.matchesBiliPlaylistQuery(
         BiliPlaylistKind.COLLECTED_FAVORITE -> collectedLabel
         BiliPlaylistKind.COLLECTION -> collectionLabel
         BiliPlaylistKind.SERIES -> seriesLabel
+        // 稍后再看的类型名就是它的标题
+        BiliPlaylistKind.WATCH_LATER -> title
     }
 
     return title.contains(query, ignoreCase = true) ||

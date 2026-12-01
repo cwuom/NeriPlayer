@@ -356,6 +356,81 @@ class BiliPlaylistDetailFailureTest {
         assertEquals(requestCount, requests.size)
     }
 
+    @Test
+    fun `watch later loads every page into the account cache and borrows the first cover`() = runBlocking {
+        val vm = viewModel { request ->
+            when (request.url.queryParameter("pn")) {
+                "1" -> 200 to watchLaterPage(count = 21, aids = (1L..20L).toList())
+                else -> 200 to watchLaterPage(count = 21, aids = listOf(21L))
+            }
+        }
+
+        vm.start(watchLater())
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertNull(state.error)
+        assertEquals((1L..21L).toList(), state.videos.map { it.id })
+        assertEquals(21, state.header?.count)
+        assertEquals("https://i0.hdslb.com/1.jpg", state.header?.coverUrl)
+        val cache = archiveStore.values.getValue(7L to BiliPlaylistKind.WATCH_LATER.name)
+        assertEquals((1L..21L).toList(), cache.videos.map { it.id })
+        assertTrue(favoriteStore.values.isEmpty())
+    }
+
+    @Test
+    fun `refreshing watch later follows the new first video cover`() = runBlocking {
+        var aids = listOf(1L, 2L)
+        val vm = viewModel { 200 to watchLaterPage(count = aids.size, aids = aids) }
+        vm.start(watchLater())
+        awaitStopped(vm)
+        awaitJobs(vm)
+
+        aids = listOf(2L)
+        vm.refresh()
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertEquals(listOf(2L), state.videos.map { it.id })
+        assertEquals("https://i0.hdslb.com/2.jpg", state.header?.coverUrl)
+    }
+
+    @Test
+    fun `offline watch later publishes the account cache without a request`() = runBlocking {
+        archiveStore.values[7L to BiliPlaylistKind.WATCH_LATER.name] = watchLaterCache()
+        val vm = viewModel { 412 to HTML }
+
+        vm.start(watchLater(), offlineMode = true)
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertNull(state.error)
+        assertEquals(listOf(90L), state.videos.map { it.id })
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `a missing watch later page keeps the previous cache and reports an incomplete list`() = runBlocking {
+        archiveStore.values[7L to BiliPlaylistKind.WATCH_LATER.name] = watchLaterCache()
+        val vm = viewModel { request ->
+            when (request.url.queryParameter("pn")) {
+                "1" -> 200 to watchLaterPage(count = 21, aids = (1L..20L).toList())
+                else -> 412 to HTML
+            }
+        }
+
+        vm.start(watchLater())
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertEquals(PlaylistLoadFailure.Incomplete, state.error)
+        assertEquals(listOf(90L), state.videos.map { it.id })
+        assertEquals(
+            listOf(90L),
+            archiveStore.values.getValue(7L to BiliPlaylistKind.WATCH_LATER.name).videos.map { it.id }
+        )
+    }
+
     private suspend fun verifyLateOwnerDisposal(samePlaylist: Boolean) {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1).also(gates::add)
@@ -441,6 +516,17 @@ class BiliPlaylistDetailFailureTest {
             mediaId = 41L, kind = BiliPlaylistKind.COLLECTION.name, totalCount = 1, hasMore = false,
             videos = listOf(CachedBiliArchiveVideo(90L, "BV90", "Cached", "Uploader", 7L, "", 60))
         )
+        fun watchLater() = biliWatchLaterPlaylist(accountMid = 7L, title = "Watch later")
+        fun watchLaterCache() = BiliArchiveContentCache(
+            mediaId = 7L, kind = BiliPlaylistKind.WATCH_LATER.name, totalCount = 1, hasMore = false,
+            videos = listOf(CachedBiliArchiveVideo(90L, "BV90", "Cached", "Uploader", 3L, "", 60))
+        )
+        fun watchLaterPage(count: Int, aids: List<Long>): String {
+            val items = aids.joinToString(",") { aid ->
+                """{"aid":$aid,"bvid":"BV$aid","title":"Video $aid","pic":"https://i0.hdslb.com/$aid.jpg","duration":60,"owner":{"mid":3,"name":"Up"}}"""
+            }
+            return """{"code":0,"data":{"count":$count,"list":[$items]}}"""
+        }
         fun archivePage(aid: Long) = """{"code":0,"data":{"meta":{"name":"Playlist","total":30},"page":{"total":30},"archives":[{"aid":$aid,"bvid":"BV$aid","title":"Video $aid","pic":"","duration":60}]}}"""
     }
 }
