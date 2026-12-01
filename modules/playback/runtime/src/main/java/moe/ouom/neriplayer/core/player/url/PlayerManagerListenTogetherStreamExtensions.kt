@@ -50,6 +50,7 @@ internal fun listenTogetherYouTubeRecoveryStrategy(
     return if (progressiveRelay) strategy.copy(requireDirect = true, allowUnverifiedDirectFallback = false) else strategy
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal fun listenTogetherYouTubeRecoveryForHttpStatus(channelId: String, httpStatus: Int): YouTubePlaybackRecoveryStrategy? {
     if (channelId != ListenTogetherChannels.YOUTUBE_MUSIC || httpStatus != 403) return null
     return resolveYouTubePlaybackRecoveryStrategy(
