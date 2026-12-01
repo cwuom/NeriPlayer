@@ -1013,6 +1013,7 @@ fun LyricsScreen(
                     PlaybackControlIndicator(
                         isPlaying = isPlaybackControlPlaying,
                         isPlaybackWaiting = isPlaybackWaiting,
+                        immediateWaiting = lanControls.preparing,
                         isAudioRouteMuted = isAudioRouteMuted,
                         playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
                         pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),

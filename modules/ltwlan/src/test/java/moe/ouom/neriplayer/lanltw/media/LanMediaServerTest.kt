@@ -13,13 +13,249 @@ import moe.ouom.neriplayer.data.model.lan.LanLocalMedia
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 import java.util.UUID
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
 class LanMediaServerTest {
     @get:Rule val temporary = TemporaryFolder()
+    @Before fun registerDiskSpace() {
+        ShadowStatFs.registerStats(temporary.root, 100_000, 90_000, 80_000)
+    }
+
+    @Test fun artworkIsLoadedOnlyAfterAnAuthorizedGetAndIsRetiredWithTheQueue() {
+        val server = LanMediaServer()
+        val id = UUID.randomUUID().toString()
+        val loads = AtomicInteger()
+        val bytes = "png thumbnail".toByteArray()
+        server.publishLazyArtwork(id) { loads.incrementAndGet(); bytes }
+        assertEquals(0, loads.get())
+        server.start(5000, true)
+        val client = OkHttpClient()
+        val url = "http://127.0.0.1:${server.listeningPort}/media/$id"
+        val token = server.grant("artwork-member")
+        fun request(authorized: Boolean) = client.newCall(Request.Builder().url(url).apply {
+            if (authorized) header("Authorization", "Bearer $token")
+        }.build()).execute()
+        try {
+            request(false).use { assertEquals(401, it.code) }
+            assertEquals(0, loads.get())
+            request(true).use {
+                assertEquals(200, it.code)
+                assertEquals(bytes.size.toLong(), it.body.contentLength())
+                assertArrayEquals(bytes, it.body.bytes())
+            }
+            assertEquals(1, loads.get())
+            server.retire(id)
+            request(true).use { assertEquals(404, it.code) }
+        } finally {
+            server.stop(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test fun slowArtworkDoesNotUseTheAudioOrPresentationTransferSlots() {
+        val server = LanMediaServer()
+        val ready = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val id = UUID.randomUUID().toString()
+        server.publishLazyArtwork(id) { ready.countDown(); release.await(5, TimeUnit.SECONDS); byteArrayOf(1) }
+        val audio = UUID.randomUUID().toString()
+        val file = temporary.newFile().apply { writeText("audio") }
+        server.publishCompleteAudio(audio, file, "audio/mpeg")
+        server.start(5000, true)
+        val client = OkHttpClient()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val token = server.grant("artwork-member")
+        fun request(media: String) = client.newCall(Request.Builder()
+            .url("http://127.0.0.1:${server.listeningPort}/media/$media")
+            .header("Authorization", "Bearer $token").build()).execute()
+        val pending = (1..2).map { pool.submit { request(id).use { it.body.bytes() }; Unit } }
+        try {
+            assertTrue("two visible thumbnails should be loading", ready.await(2, TimeUnit.SECONDS))
+            request(id).use { assertEquals(503, it.code) }
+            request(audio).use { assertEquals(200, it.code); assertEquals("audio", it.body.string()) }
+        } finally {
+            release.countDown(); pending.forEach { it.get(5, TimeUnit.SECONDS) }
+            pool.shutdown(); server.stop(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test fun missingOrOversizedArtworkFailsWithoutSendingAnUnboundedBody() {
+        val server = LanMediaServer()
+        val missing = UUID.randomUUID().toString()
+        val large = UUID.randomUUID().toString()
+        server.publishLazyArtwork(missing) { null }
+        server.publishLazyArtwork(large) { ByteArray(256 * 1024 + 1) }
+        server.start(5000, true)
+        val client = OkHttpClient()
+        val token = server.grant("artwork-member")
+        try {
+            for (id in listOf(missing, large)) {
+                client.newCall(Request.Builder().url("http://127.0.0.1:${server.listeningPort}/media/$id")
+                    .header("Authorization", "Bearer $token").build()).execute().use {
+                        assertEquals(503, it.code)
+                        assertTrue(it.body.bytes().size < 1024)
+                    }
+            }
+        } finally { server.stop(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
+    }
+
+    @Test fun theHostReadsThePublishedFileWithoutAnHttpRoundTripAndKeepsItUntilRelease() {
+        val server = LanMediaServer()
+        val file = temporary.newFile().apply { writeText("complete audio") }
+        val id = UUID.randomUUID().toString()
+        server.publishCompleteAudio(id, file, "audio/mpeg")
+        val candidate = server.borrowCompleteAudio(id)
+        assertNotNull("the host must borrow its already verified complete file", candidate)
+        val lease = requireNotNull(candidate)
+        try {
+            assertSame(file, lease.file)
+            assertEquals(14L, lease.byteLength)
+            assertEquals("complete audio", lease.file.readText())
+            server.retire(id)
+            assertTrue(file.exists())
+            assertNull(server.borrowCompleteAudio(id))
+        } finally { lease.close(); server.stop() }
+        assertFalse(file.exists())
+        lease.close()
+    }
+
+    @Test fun stoppingTheServerKeepsAnExistingHostLeaseButRejectsNewOnes() {
+        val server = LanMediaServer()
+        val file = temporary.newFile().apply { writeText("complete audio") }
+        val id = UUID.randomUUID().toString()
+        server.publishCompleteAudio(id, file, "audio/mpeg")
+        val candidate = server.borrowCompleteAudio(id)
+        assertNotNull("server must retain a file while the host uses it", candidate)
+        val lease = requireNotNull(candidate)
+        server.stop()
+        assertTrue(file.exists())
+        assertNull(server.borrowCompleteAudio(id))
+        lease.close()
+        assertFalse(file.exists())
+    }
+
+    @Test fun closingOneHostLeaseTwiceCannotDeleteAnotherReadersAudio() {
+        val server = LanMediaServer()
+        val file = temporary.newFile().apply { writeText("complete audio") }
+        val id = UUID.randomUUID().toString()
+        server.publishCompleteAudio(id, file, "audio/mpeg")
+        val first = server.borrowCompleteAudio(id)
+        val second = server.borrowCompleteAudio(id)
+        assertNotNull(first)
+        assertNotNull(second)
+        server.retire(id)
+        requireNotNull(first).close()
+        first.close()
+        assertTrue("another active reader still owns this file", file.exists())
+        requireNotNull(second).close()
+        assertFalse(file.exists())
+        server.stop()
+    }
+
+    @Test fun borrowedOrModifiedSourcesCannotBecomeTrustedHostAudio() {
+        val server = LanMediaServer()
+        val file = temporary.newFile().apply { writeText("complete audio") }
+        val borrowed = UUID.randomUUID().toString()
+        val full = UUID.randomUUID().toString()
+        try {
+            server.publishBorrowed(borrowed, LanReadableMedia.file(file), "audio/mpeg")
+            server.publishCompleteAudio(full, file, "audio/mpeg")
+            assertNull(server.borrowCompleteAudio(borrowed))
+            file.writeText("changed")
+            assertNull(server.borrowCompleteAudio(full))
+        } finally { server.stop() }
+    }
+
+    @Test fun interruptedCompleteDownloadsResumeFromTheVerifiedPartialBytes() = runBlocking {
+        val bytes = ByteArray(256 * 1024 + 17) { (it % 251).toByte() }
+        val opens = AtomicInteger()
+        val server = LanMediaServer()
+        val id = UUID.randomUUID().toString()
+        server.publishStream(id, "audio/mpeg", bytes.size.toLong()) { offset, limit ->
+            val input = if (opens.incrementAndGet() == 1) bytes.copyOfRange(0, 65536).inputStream() else bytes.inputStream()
+            input.skip(offset)
+            LanMediaStreamInput(input, limit ?: bytes.size.toLong() - offset)
+        }
+        val ranges = java.util.Collections.synchronizedList(mutableListOf<String?>())
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            ranges += chain.request().header("Range")
+            chain.proceed(chain.request())
+        }.build()
+        server.start(5000, true)
+        try {
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val resource = moe.ouom.neriplayer.data.model.lan.LanFileResource(id, hash, bytes.size.toLong(), "audio/mpeg")
+            val progress = mutableListOf<Long>()
+            val file = LanMediaDownload(client).fetchResource(
+                okhttp3.HttpUrl.Builder().scheme("http").host("127.0.0.1").build(),
+                server.listeningPort, server.grant("resume-member"), resource, temporary.newFolder(),
+                bytes.size.toLong()) { received, _ -> progress += received }
+            assertArrayEquals(bytes, file.readBytes())
+            assertEquals(listOf(null, "bytes=65536-"), ranges)
+            assertTrue(progress.zipWithNext().all { (previous, next) -> next > previous })
+            assertTrue(file.delete())
+        } finally {
+            server.stop(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test fun completeAudioAllowsEveryMemberToDownloadWithoutTheLegacyTwoReaderQueue() {
+        val server = LanMediaServer()
+        val file = temporary.newFile()
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(32L * 1024 * 1024) }
+        val id = UUID.randomUUID().toString()
+        server.publishCompleteAudio(id, file, "audio/mpeg")
+        server.start(5000, true)
+        val client = OkHttpClient()
+        val responses = mutableListOf<okhttp3.Response>()
+        try {
+            repeat(16) { index ->
+                val response = client.newCall(Request.Builder()
+                    .url("http://127.0.0.1:${server.listeningPort}/media/$id")
+                    .header("Authorization", "Bearer ${server.grant("full-member-$index")}")
+                    .build()).execute()
+                responses += response
+                assertEquals("member $index was queued behind another complete download", 200, response.code)
+            }
+            assertTrue(file.exists())
+        } finally {
+            responses.forEach { it.close() }
+            server.stop()
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
+        }
+        assertFalse(file.exists())
+    }
+
+    @Test fun completeAudioSupportsExactRangesForInterruptedDownloads() {
+        val server = LanMediaServer()
+        val file = temporary.newFile().apply { writeText("abcdef") }
+        val id = UUID.randomUUID().toString()
+        server.publishCompleteAudio(id, file, "audio/mpeg")
+        server.start(5000, true)
+        val client = OkHttpClient()
+        try {
+            client.newCall(Request.Builder().url("http://127.0.0.1:${server.listeningPort}/media/$id")
+                .header("Authorization", "Bearer ${server.grant("range-member")}")
+                .header("Range", "bytes=3-5").build()).execute().use {
+                assertEquals(206, it.code)
+                assertEquals("bytes 3-5/6", it.header("Content-Range"))
+                assertEquals("bytes", it.header("Accept-Ranges"))
+                assertEquals("def", it.body.string())
+            }
+        } finally {
+            server.stop(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown()
+        }
+    }
     @Test fun downloaderVerifiesCanonicalContentAndRejectsWrongHash() = kotlinx.coroutines.runBlocking {
         val source = LanFileSnapshot.create(temporary.newFolder()) { "abc".byteInputStream() }
         val server = LanMediaServer()

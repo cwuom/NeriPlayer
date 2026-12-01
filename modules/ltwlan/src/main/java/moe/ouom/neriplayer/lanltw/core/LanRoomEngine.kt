@@ -3,21 +3,25 @@ package moe.ouom.neriplayer.lanltw.core
 import moe.ouom.neriplayer.data.model.lan.*
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.lanltw.media.LanPresentationCodec
+import moe.ouom.neriplayer.lanltw.protocol.LanCodec
 
 /** Single-owner state machine. The transport never owns playback state. */
 class LanRoomEngine(
     val roomId: String, private val roomName: String, private val clock: LanClock,
     initialPermissions: LanPermissions = LanPermissions(),
+    private val diagnostic: (String) -> Unit = {},
     private val send: (String, LanMessage) -> Unit
 ) {
     private data class Peer(var member: LanMember, var timing: LanPeerTiming = LanPeerTiming(), var seen: Double,
         val liveness: LanPeerLiveness = LanPeerLiveness(60_000.0))
     private data class Preparation(val track: ListenTogetherTrack, val position: Double, val playing: Boolean,
-        val generation: Long, val deadline: Double, val readyMembers: MutableSet<String> = mutableSetOf(),
-        val unavailableMembers: MutableSet<String> = mutableSetOf())
+        val generation: Long, var deadline: Double, val readyMembers: MutableSet<String> = mutableSetOf(),
+        val outputReadyMembers: MutableSet<String> = mutableSetOf(), var armed: Boolean = false,
+        val createdAt: Double = 0.0, var transferBudget: LanAudioTransferBudget? = null)
     private val peers = linkedMapOf<String, Peer>()
     private var permissions = initialPermissions
     private var globalVolume = 1f
+    private var hostEstablished = false
     private var playback = LanPlayback()
     private var awaitingSource: Preparation? = null
     private var loading: Preparation? = null
@@ -26,25 +30,38 @@ class LanRoomEngine(
     private var currentPresentation: LanFileResource? = null
     private var sourceFailure: String? = null
     private var lastRelayRenewal: Pair<String, Double>? = null
+    private val queue = LanRoomQueue()
+    private var lastTransferBroadcastAt = Double.NEGATIVE_INFINITY
     private fun pendingPreparation() = awaitingSource ?: loading
     private fun displayedPlayback(): LanPlayback = pendingPreparation()?.let {
         LanPlayback(it.track, it.position, false, revision = it.generation, preparing = true, playAfterPreparation = it.playing)
     } ?: playback
-    fun snapshot() = LanRoom(roomId, roomName, peers.values.map { it.member }, permissions, globalVolume, displayedPlayback())
+    fun snapshot() = LanRoom(roomId, roomName, peers.values.map { it.member }, permissions, globalVolume, displayedPlayback(), queue.state)
     fun join(id: String, name: String, host: Boolean, initialVolume: Float = 1f): Boolean {
         if (peers.size >= 16 || name.isBlank() || name.length > 24) return false
         if (host && hostId() != null) return false
         peers[id] = Peer(LanMember(id, name, host, volume = LanRoomPolicy.volume(initialVolume) ?: 0f), seen = clock.nowMs())
-        if (host) globalVolume = peers.getValue(id).member.volume
+        if (host && !hostEstablished) {
+            globalVolume = peers.getValue(id).member.volume
+            hostEstablished = true
+        }
         send(id, LanMessage("WELCOME", protocolVersion = LAN_PROTOCOL_VERSION, clientId = id, room = snapshot()))
-        broadcastState()
+        sendQueue(id)
+        prepareJoinedPlayback()
         return true
     }
+    private fun prepareJoinedPlayback() {
+        val pending = loading
+        if (pending != null) restartLoading(pending.track, pending.position, pending.playing)
+        else if (playback.playing) restartLoading(checkNotNull(playback.track), controlPosition(playback), true)
+        else broadcastState()
+    }
     fun leave(id: String) {
-        peers.remove(id)
-        loading?.let { it.readyMembers.remove(id); it.unavailableMembers.remove(id) }
-        if (peers.isEmpty()) { loading = null; awaitingSource = null }
-        finishLoadingIfReady()
+        if (peers.remove(id) == null) return
+        val current = displayedPlayback()
+        val track = current.track
+        if (track != null) hold(track, controlPosition(current), ++revision)
+        else { loading = null; awaitingSource = null }
         broadcastState()
     }
     fun observe(id: String, rtt: Double?, compensation: Double?) {
@@ -63,6 +80,7 @@ class LanRoomEngine(
             if (peer.member.host) publication(m) else reject(id, "DENIED")
             return
         }
+        queueHandlers[m.type]?.let { it(id, peer.member.host, m); return }
         requestControl(id, peer.member.host, m)
     }
     private val streamHandlers: Map<String, (LanMessage) -> Unit> = mapOf(
@@ -70,7 +88,12 @@ class LanRoomEngine(
         "LAN_STREAM_FAILED" to ::streamFailed,
         "LAN_RENEW_STREAM" to ::renewStream,
         "LAN_TRACK_FINISHED" to ::streamFinished,
+        "LAN_SOURCE_PREPARING" to ::sourcePreparing,
         "LAN_PRESENTATION_PUBLISHED" to ::presentationPublished
+    )
+    private val queueHandlers: Map<String, (String, Boolean, LanMessage) -> Unit> = mapOf(
+        "LAN_QUEUE_EDIT" to ::requestQueueEdit,
+        "LAN_TRANSFER_PROGRESS" to { id, _, message -> transferProgress(id, message) }
     )
     private fun requestControl(id: String, host: Boolean, m: LanMessage) {
         when (m.type) {
@@ -78,7 +101,8 @@ class LanRoomEngine(
             "PAUSE" -> requestPause(id, host)
             "SYNC" -> sync(id, m)
             "AUDIO_SOURCE_READY" -> ready(id, m)
-            "LAN_LOAD_FAILED" -> loadFailed(id, host, m)
+            "LAN_OUTPUT_READY" -> outputReady(id, m)
+            "LAN_LOAD_FAILED" -> loadFailed(m)
             "LAN_REQUEST_STEP" -> requestStep(id, host, m)
             else -> configure(id, host, m)
         }
@@ -93,35 +117,32 @@ class LanRoomEngine(
             }
         }
         expired.forEach(::leave)
-        pendingPreparation()?.takeIf { clock.nowMs() >= it.deadline }?.let(::expirePreparation)
+        pendingPreparation()?.takeIf(::preparationExpired)?.let(::expirePreparation)
         broadcastState()
         return expired
     }
     private fun expirePreparation(pending: Preparation) {
-        if (!hostReady(pending)) {
-            fail(pending.track, pending.position, "LOAD_TIMEOUT")
-            return
-        }
-        val missing = peers.keys.filterNot(pending.readyMembers::contains)
-        missing.filterNot(pending.unavailableMembers::contains).forEach { reject(it, "LOAD_TIMEOUT") }
-        pending.unavailableMembers.addAll(missing)
-        finishLoadingIfReady()
+        fail(pending.track, pending.position, "LOAD_TIMEOUT")
     }
-    private fun loadFailed(id: String, host: Boolean, message: LanMessage) {
-        val pending = loading ?: return
-        if (!matchesLoad(pending, message)) return
-        val code = streamError(message.code)
-        if (host) {
-            fail(pending.track, pending.position, code)
+    private fun preparationExpired(pending: Preparation): Boolean =
+        clock.nowMs() >= (pending.transferBudget?.deadline() ?: pending.deadline)
+    private fun loadFailed(message: LanMessage) {
+        val pending = loading
+        if (pending != null) {
+            if (!matchesLoad(pending, message) || (message.revision != null && message.revision != pending.generation)) return
+            fail(pending.track, pending.position, streamError(message.code))
             return
         }
-        pending.readyMembers.remove(id)
-        pending.unavailableMembers.add(id)
-        reject(id, code)
-        finishLoadingIfReady()
+        failCommittedPlayback(message)
+    }
+    private fun failCommittedPlayback(message: LanMessage) {
+        val track = playback.track ?: return
+        if (!playback.playing || message.revision != playback.revision || message.loadGeneration != playback.revision ||
+            !matchesCurrentStream(message)) return
+        fail(track, controlPosition(playback), streamError(message.code))
     }
     private fun streamError(code: String?) = code?.takeIf {
-        it in setOf("AUDIO_DURATION", "AUDIO_CONTENT", "AUDIO_FORMAT", "MEMORY_LIMIT", "FULL_AUDIO_REQUIRED", "LOAD_TIMEOUT",
+        it in setOf("AUDIO_SUSPENDED", "AUDIO_DURATION", "AUDIO_CONTENT", "AUDIO_FORMAT", "MEMORY_LIMIT", "FULL_AUDIO_REQUIRED", "LOAD_TIMEOUT",
             "SOURCE_CHANGED", "LOCAL_READ", "LOCAL_STORAGE", "LOCAL_TRANSFER", LAN_AUDIO_NOT_SEEKABLE)
     } ?: "SOURCE"
     private fun requestPlay(id: String, host: Boolean, m: LanMessage) {
@@ -136,7 +157,13 @@ class LanRoomEngine(
         val error = decision.error
         if (error != null) return reject(id, error)
         val track = requireNotNull(decision.track)
+        if (!acceptTrackIntent(id, host, intent, track)) return
         applyPlayIntent(id, intent, track, decision.position)
+    }
+    private fun acceptTrackIntent(id: String, host: Boolean, intent: String, track: ListenTogetherTrack): Boolean {
+        if (intent != "NEXT" || selectQueueTrack(track, host)) return true
+        reject(id, "SOURCE", "track-selection")
+        return false
     }
     private fun requestInitialPlayback(id: String, host: Boolean, current: LanPlayback, message: LanMessage) {
         if (!host || current.track != null) return reject(id, "DENIED")
@@ -163,15 +190,17 @@ class LanRoomEngine(
     }
     private fun canReuseStream(): Boolean = awaitingSource == null && currentStream != null
     private fun startSeek(track: ListenTogetherTrack, position: Double) {
-        startLoading(Preparation(track, position, shouldPlay("SEEK"), ++revision, bufferingDeadline()))
+        restartLoading(track, position, shouldPlay("SEEK"))
     }
     private fun resumePlayback(track: ListenTogetherTrack, position: Double) {
-        if (!playback.playing) publishPlan(track, position, true, ++revision)
+        if (!playback.playing) restartLoading(track, position, true)
     }
     private fun requestHostStream(id: String, track: ListenTogetherTrack, position: Double, playing: Boolean) {
         val owner = hostId() ?: return reject(id, "STALE")
-        val pending = Preparation(track, position, playing, ++revision, clock.nowMs() + 45_000)
-        loading = null; awaitingSource = pending; sourceFailure = null
+        val pending = Preparation(track, position, playing, ++revision, clock.nowMs() + 45_000, createdAt = clock.nowMs())
+        hold(track, position, pending.generation)
+        currentStream = null; currentPresentation = null
+        awaitingSource = pending; sourceFailure = null
         broadcastState()
         send(owner, LanMessage("LAN_HOST_PLAY", track = track, loadGeneration = pending.generation))
     }
@@ -180,19 +209,68 @@ class LanRoomEngine(
 
     private fun streamPublished(m: LanMessage) {
         val pending = awaitedPublication(m) ?: return
+        if (fullPreparationExpired(pending)) return expirePreparation(pending)
         val stream = m.streamResource?.takeIf(LanStreamResource::valid)
         if (stream == null) return fail(pending.track, pending.position, "FULL_AUDIO_REQUIRED")
+        if (stream.sha256 != null && stream.completeFile() == null) return fail(pending.track, pending.position, "FULL_AUDIO_REQUIRED")
         currentStream = stream.copy(presentation = null)
         currentPresentation = validatedPresentation(stream.presentation)
         startLoading(pending.copy(deadline = bufferingDeadline()))
     }
     private fun startLoading(pending: Preparation) {
         awaitingSource = null
-        loading = pending
-        broadcast(loadMessage(pending))
+        val prepared = completeLoadingPreparation(pending)
+        loading = prepared
+        broadcast(loadMessage(prepared))
         broadcastState()
     }
-    private fun bufferingDeadline(): Double = clock.nowMs() + 15_000
+    private fun completeLoadingPreparation(pending: Preparation): Preparation {
+        val complete = currentStream?.completeFile() ?: return pending.copy(transferBudget = null)
+        peers.values.forEach { it.member = it.member.copy(receivedBytes = 0, totalBytes = complete.byteLength) }
+        return pending.copy(transferBudget = LanAudioTransferBudget(clock.nowMs(), peers.keys))
+    }
+    private fun restartLoading(track: ListenTogetherTrack, position: Double, playing: Boolean) {
+        val pending = Preparation(track, position, playing, ++revision, bufferingDeadline(), createdAt = clock.nowMs())
+        hold(track, position, pending.generation)
+        sourceFailure = null
+        startLoading(pending)
+    }
+    private fun bufferingDeadline(): Double = clock.nowMs() + PREPARATION_TIMEOUT_MS
+    private fun sourcePreparing(message: LanMessage) {
+        val pending = awaitedPublication(message) ?: return
+        if (message.completeAudio != true || pending.transferBudget != null) return
+        pending.transferBudget = LanAudioTransferBudget(pending.createdAt, listOfNotNull(hostId()))
+    }
+    private fun transferProgress(id: String, message: LanMessage) {
+        val pending = pendingPreparation() ?: return
+        if (pending.armed || !matchesTransfer(id, pending, message)) return
+        val counts = advanceTransferProgress(id, pending, message) ?: return
+        updateTransferMember(id, counts.first, counts.second)
+        broadcastTransferProgress()
+    }
+    private fun advanceTransferProgress(id: String, pending: Preparation, message: LanMessage): Pair<Long, Long>? {
+        val budget = pending.transferBudget ?: return null
+        val bytes = message.receivedBytes ?: return null
+        val total = message.totalBytes ?: return null
+        if (!budget.report(id, bytes, total, clock.nowMs())) return null
+        return bytes to total
+    }
+    private fun updateTransferMember(id: String, received: Long, total: Long) {
+        peers[id]?.let { it.member = it.member.copy(receivedBytes = received, totalBytes = total) }
+    }
+    private fun matchesTransfer(id: String, pending: Preparation, message: LanMessage): Boolean {
+        if (pending.generation != message.loadGeneration) return false
+        return if (pending === awaitingSource) matchesSourceTransfer(id, message) else matchesMemberTransfer(pending, message)
+    }
+    private fun matchesSourceTransfer(id: String, message: LanMessage) = id == hostId() && message.mediaId == null
+    private fun matchesMemberTransfer(pending: Preparation, message: LanMessage) =
+        currentStream?.sha256 != null && matchesLoad(pending, message)
+    private fun broadcastTransferProgress() {
+        val now = clock.nowMs()
+        if (now - lastTransferBroadcastAt < 250.0) return
+        lastTransferBroadcastAt = now
+        broadcastState()
+    }
     private fun streamFailed(m: LanMessage) {
         val pending = awaitedPublication(m)
         if (pending != null) {
@@ -247,10 +325,16 @@ class LanRoomEngine(
     }
 
     private fun advanceAfterEnd(next: ListenTogetherTrack?, plan: LanPlayback): Boolean {
-        if (next == null) return false
+        val entry = if (queue.state != null) queue.nextAfterEnd() else null
+        val target = if (queue.state != null) entry?.track else next
+        if (target == null) return false
         val owner = hostId() ?: return false
-        val decision = LanRoomPolicy.play(true, permissions, plan, 0.0, LanMessage("PLAY", intent = "NEXT", track = next))
+        val decision = LanRoomPolicy.play(true, permissions, plan, 0.0, LanMessage("PLAY", intent = "NEXT", track = target))
         val clean = decision.track ?: return false
+        if (entry != null) {
+            queue.edit(LanQueueEdit("SELECT", queue.state!!.revision, targetId = entry.id), host = true, allowed = true)
+            broadcastQueue()
+        }
         requestHostStream(owner, clean, position = 0.0, playing = true)
         return true
     }
@@ -274,54 +358,138 @@ class LanRoomEngine(
     }
     private fun requestPause(id: String, host: Boolean) {
         if (!host && !permissions.playPause) return reject(id, "DENIED")
-        loading?.let { loading = it.copy(playing = false); broadcastState(); return }
-        awaitingSource = awaitingSource?.copy(playing = false)
-        if (playback.playing) pausePlayback() else if (awaitingSource != null) broadcastState()
-    }
-    private fun pausePlayback() {
-        val track = playback.track ?: return
-        val at = executeAt()
-        val position = if (clock.nowMs() < playback.executeAtMs) playback.positionSeconds
-            else LanSchedule.position(playback.positionSeconds, playback.executeAtMs, at)
-        val pauseRevision = if (awaitingSource == null) ++revision else playback.revision
-        playback = LanPlayback(track, position, false, at, pauseRevision)
-        broadcast(scheduledAction(playback, position, at))
+        val current = displayedPlayback()
+        val track = current.track ?: return
+        hold(track, controlPosition(current), ++revision)
         broadcastState()
     }
+    private fun requestQueueEdit(id: String, host: Boolean, message: LanMessage) {
+        val edit = message.queueEdit ?: return reject(id, "INVALID")
+        val previous = displayedPlayback()
+        val result = queue.edit(edit, host, permissions.seek)
+        result.error?.let {
+            acknowledgeQueueEdit(id, edit, queue.state?.revision ?: 0, it)
+            reject(id, it, "queue-validation", result.sourceIssue)
+            sendQueue(id)
+            return
+        }
+        result.state?.let {
+            applyQueueChange(id, edit, result, it, previous)
+            acknowledgeQueueEdit(id, edit, it.revision)
+        }
+    }
+    private fun acknowledgeQueueEdit(id: String, edit: LanQueueEdit, queueRevision: Long, code: String? = null) {
+        val requestId = edit.requestId?.takeIf(LanCodec::validQueueRequestId) ?: return
+        send(id, LanMessage("LAN_QUEUE_EDIT_RESULT", queueEditResult =
+            LanQueueEditResult(requestId, queueRevision, code)))
+    }
+    private fun applyQueueChange(id: String, edit: LanQueueEdit, result: LanQueueChange, state: LanQueueState, previous: LanPlayback) {
+        broadcastQueue()
+        if (edit.type == "INITIAL") { broadcastState(); return }
+        if (state.entries.isEmpty()) { clearQueuePlayback(); return }
+        if (result.pause) { requestPause(id, host = true); return }
+        applyQueueSelection(id, result, state, previous)
+    }
+    private fun applyQueueSelection(id: String, result: LanQueueChange, state: LanQueueState, previous: LanPlayback) {
+        if (!result.play && !result.currentChanged) { broadcastState(); return }
+        val track = state.entries.firstOrNull { it.id == state.currentId }?.track ?: return
+        requestHostStream(id, track, 0.0, queueSelectionShouldPlay(result, previous))
+    }
+    private fun queueSelectionShouldPlay(result: LanQueueChange, previous: LanPlayback) =
+        result.play || previous.playing || previous.playAfterPreparation
+    private fun clearQueuePlayback() {
+        loading = null; awaitingSource = null; sourceFailure = null
+        playback = LanPlayback(revision = ++revision)
+        peers.values.forEach { it.member = it.member.copy(ready = false, outputReady = false) }
+        broadcast(LanMessage("LAN_HOLD", revision = revision, loadGeneration = revision, mediaId = currentStream?.mediaId))
+        currentStream = null; currentPresentation = null
+        broadcastState()
+    }
+    private fun selectQueueTrack(track: ListenTogetherTrack, host: Boolean): Boolean {
+        if (queue.state == null) return true
+        val old = queue.state
+        if (!queue.selectTrack(track, allowAppend = host)) return false
+        if (old != queue.state) broadcastQueue()
+        return true
+    }
+    private fun sendQueue(id: String) { queue.state?.let { send(id, LanMessage("LAN_QUEUE_STATE", queueState = it)) } }
+    private fun broadcastQueue() { queue.state?.let { broadcast(LanMessage("LAN_QUEUE_STATE", queueState = it)) } }
     private fun ready(id: String, m: LanMessage) {
         val pending = loading ?: return
         if (!matchesLoad(pending, m)) return
-        pending.readyMembers.add(id)
-        finishLoadingIfReady()
+        if (fullPreparationExpired(pending)) return expirePreparation(pending)
+        pending.transferBudget?.ready(id)
+        val changed = pending.readyMembers.add(id)
+        peers[id]?.let { it.member = it.member.copy(ready = true) }
+        if (pending.armed && changed) send(id, armMessage(pending)) else finishLoadingIfReady()
+        broadcastState()
+    }
+    private fun outputReady(id: String, m: LanMessage) {
+        val pending = matchingOutputPreparation(id, m) ?: return
+        val peer = peers[id] ?: return
+        val compensation = listOfNotNull(m.clientCompensationMs, m.clientNudgeMs).filter(Double::isFinite).maxOrNull()
+        peer.timing.reportCompensation(compensation)
+        pending.outputReadyMembers.add(id)
+        peer.member = peer.member.copy(outputReady = true)
+        if (peers.keys.all(pending.outputReadyMembers::contains)) {
+            loading = null
+            publishPlan(pending.track, pending.position, true, pending.generation, committed = true)
+        } else broadcastState()
+    }
+    private fun matchingOutputPreparation(id: String, message: LanMessage): Preparation? {
+        val pending = loading ?: return null
+        if (!pending.armed || id !in pending.readyMembers || message.revision != pending.generation || !matchesLoad(pending, message)) return null
+        return pending
     }
     private fun matchesLoad(pending: Preparation, m: LanMessage): Boolean =
         m.loadGeneration == pending.generation && matchesCurrentStream(m)
+    private fun fullPreparationExpired(pending: Preparation) =
+        pending.transferBudget != null && preparationExpired(pending)
     private fun matchesCurrentStream(m: LanMessage): Boolean = m.mediaId != null && m.mediaId == currentStream?.mediaId
     private fun fail(track: ListenTogetherTrack, position: Double, code: String) {
-        loading = null; awaitingSource = null; sourceFailure = code; currentStream = null; currentPresentation = null
         val retryPosition = if (code == LAN_AUDIO_NOT_SEEKABLE) 0.0 else position
-        playback = LanPlayback(track, retryPosition, false, clock.nowMs(), ++revision)
+        hold(track, retryPosition, ++revision)
+        sourceFailure = code; currentStream = null; currentPresentation = null
         broadcast(LanMessage("LAN_ERROR", code = code))
         broadcastState()
     }
+    private fun hold(track: ListenTogetherTrack, position: Double, generation: Long) {
+        loading = null; awaitingSource = null
+        playback = LanPlayback(track, position, false, clock.nowMs(), generation)
+        peers.values.forEach { it.member = it.member.copy(ready = false, outputReady = false, receivedBytes = 0, totalBytes = 0) }
+        broadcast(LanMessage("LAN_HOLD", revision = generation, loadGeneration = generation,
+            mediaId = currentStream?.mediaId, track = track, trackTimeSeconds = position))
+    }
     private fun finishLoadingIfReady() {
         val pending = loading ?: return
-        if (!hostReady(pending) || !allMembersSettled(pending)) return
-        loading = null
-        publishPlan(pending.track, pending.position, pending.playing, pending.generation, pending.readyMembers)
+        if (!hostReady(pending) || !peers.keys.all(pending.readyMembers::contains)) return
+        if (!pending.playing) {
+            loading = null
+            publishPlan(pending.track, pending.position, false, pending.generation)
+            return
+        }
+        if (pending.armed) return
+        pending.transferBudget = null
+        pending.armed = true
+        pending.deadline = bufferingDeadline()
+        broadcast(armMessage(pending))
     }
+    private fun armMessage(pending: Preparation) =
+        LanMessage("LAN_ARM_PLAYBACK", scheduledAction = LanAction("PLAY", pending.track.stableKey,
+            pending.position, pending.track), revision = pending.generation, loadGeneration = pending.generation,
+            mediaId = currentStream?.mediaId, streamResource = currentStream, presentationResource = currentPresentation)
     private fun hostReady(pending: Preparation): Boolean =
         hostId()?.let(pending.readyMembers::contains) == true
 
-    private fun allMembersSettled(pending: Preparation): Boolean =
-        peers.keys.all { it in pending.readyMembers || it in pending.unavailableMembers }
-
     private fun publishPlan(track: ListenTogetherTrack, position: Double, playing: Boolean, generation: Long,
-        participants: Collection<String> = peers.keys) {
-        val at = executeAt(participants = participants)
+        committed: Boolean = false) {
+        val at = executeAt(committed)
+        if (generation != playback.revision) {
+            peers.values.forEach { it.member = it.member.copy(ready = false, outputReady = false) }
+        }
         playback = LanPlayback(track, position, playing, at, generation)
-        val action = scheduledAction(playback, position, at)
-        participants.toList().forEach { send(it, action) }
+        val action = scheduledAction(playback, position, at).copy(loadGeneration = generation.takeIf { committed })
+        broadcast(action)
         broadcastState()
     }
     private fun scheduledAction(plan: LanPlayback, position: Double, at: Double): LanMessage {
@@ -335,17 +503,32 @@ class LanRoomEngine(
         sourceFailure?.let { reject(id, it); return }
         if (awaitingSource != null) return
         loading?.let { pending ->
-            send(id, loadMessage(pending))
+            syncPreparingMember(id, request, pending)
             return
         }
         val track = playback.track ?: return
         if (!playback.playing) {
+            // 主控重连后，上一轮解析可能已取消，不能向成员发送空音源
+            if (currentStream == null) {
+                if (hostId() != null) requestHostStream(id, track, playback.positionSeconds, false)
+                return
+            }
             send(id, LanMessage("LAN_PAUSED_STATE", track = track, trackTimeSeconds = playback.positionSeconds,
                 revision = playback.revision, streamResource = currentStream, presentationResource = currentPresentation))
             return
         }
-        val at = syncDeadline(id, request)
-        send(id, scheduledAction(playback, LanSchedule.position(playback.positionSeconds, playback.executeAtMs, at), at))
+        restartLoading(track, controlPosition(playback), true)
+    }
+    private fun syncPreparingMember(id: String, request: LanMessage, pending: Preparation) {
+        if (request.intent == "REPREPARE") {
+            restartLoading(pending.track, pending.position, pending.playing)
+            return
+        }
+        pending.readyMembers.remove(id)
+        pending.outputReadyMembers.remove(id)
+        peers[id]?.let { it.member = it.member.copy(ready = false, outputReady = false) }
+        send(id, loadMessage(pending))
+        broadcastState()
     }
 
     private fun staleRefill(request: LanMessage): Boolean {
@@ -353,20 +536,6 @@ class LanRoomEngine(
             (request.mediaId != null && !matchesCurrentStream(request))
     }
 
-    private fun syncDeadline(id: String, request: LanMessage): Double {
-        val earliest = executeAt(participants = listOf(id))
-        val preparedAt = maxOf(earliest + SYNC_PREPARATION_MS, playback.executeAtMs)
-        if (!matchesCurrentStream(request) || request.revision != playback.revision) return preparedAt
-        val refillAt = maxOf(earliest, playback.executeAtMs)
-        val target = LanSchedule.position(playback.positionSeconds, playback.executeAtMs, refillAt)
-        return if (coversStart(request, target)) refillAt else preparedAt
-    }
-
-    private fun coversStart(request: LanMessage, positionSeconds: Double): Boolean {
-        val from = request.trackTimeSeconds ?: return false
-        val until = request.bufferedUntilSeconds ?: return false
-        return from in 0.0..positionSeconds && until >= positionSeconds + LanSchedule.START_BUFFER_MS / 1000.0
-    }
     private fun configure(id: String, host: Boolean, m: LanMessage) {
         if (m.type == "LIVENESS_PONG") return
         if (!host && !memberMayConfigure(id, m)) return reject(id, "DENIED")
@@ -405,21 +574,25 @@ class LanRoomEngine(
     }
     private fun controlPosition(plan: LanPlayback): Double = if (plan.playing)
         LanSchedule.position(plan.positionSeconds, plan.executeAtMs, maxOf(clock.nowMs(), plan.executeAtMs)) else plan.positionSeconds
-    private fun executeAt(extra: Double = 0.0, participants: Collection<String> = peers.keys): Double {
+    private fun executeAt(committed: Boolean = false): Double {
         var maxRtt = 0.0
         var maxCompensation = 0.0
-        for (id in participants) {
-            val peer = peers[id] ?: continue
+        for (peer in peers.values) {
             maxRtt = maxOf(maxRtt, peer.member.rttMs)
             maxCompensation = maxOf(maxCompensation, peer.timing.compensation)
         }
-        return clock.nowMs() + LanSchedule.executionDelay(maxRtt, maxCompensation, extra)
+        val delay = LanSchedule.executionDelay(maxRtt, maxCompensation)
+        val safeDelay = if (committed) maxOf(delay, 1000.0, maxCompensation + 600.0) else delay
+        return clock.nowMs() + safeDelay
     }
-    private fun reject(id: String, code: String) = send(id, LanMessage("LAN_ERROR", code = code))
+    private fun reject(id: String, code: String, stage: String = "control", detail: String? = null) {
+        if (code == "SOURCE") diagnostic("stage=$stage code=SOURCE revision=$revision${detail?.let { " $it" }.orEmpty()}")
+        send(id, LanMessage("LAN_ERROR", code = code, intent = "QUEUE_EDIT".takeIf { stage == "queue-validation" }))
+    }
     private fun broadcast(message: LanMessage) = peers.keys.toList().forEach { send(it, message) }
     private fun broadcastState() { val state = snapshot(); broadcast(LanMessage("ROOM_EVENT", event = LanRoomEvent("CLIENT_CHANGE", clients = state.members, room = state))) }
 
     private companion object {
-        const val SYNC_PREPARATION_MS = 1_500.0
+        const val PREPARATION_TIMEOUT_MS = 30_000.0
     }
 }

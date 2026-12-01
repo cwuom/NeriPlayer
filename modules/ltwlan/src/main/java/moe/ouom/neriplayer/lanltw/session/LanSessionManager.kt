@@ -9,12 +9,15 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.common.concurrent.RequestGeneration
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lan.*
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.lanltw.core.*
 import moe.ouom.neriplayer.lanltw.discovery.LanDiscovery
 import moe.ouom.neriplayer.lanltw.media.LanSessionPresentation
 import moe.ouom.neriplayer.lanltw.playback.*
+import moe.ouom.neriplayer.lanltw.protocol.LanQueueAssembler
+import moe.ouom.neriplayer.lanltw.protocol.LanQueueTransfer
 import moe.ouom.neriplayer.lanltw.transport.*
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -31,13 +34,27 @@ class LanSessionManager(
     private val savePermissions: (LanPermissions) -> Unit = {},
     private val clock: LanClock = LanClock { SystemClock.elapsedRealtimeNanos() / 1_000_000.0 }
 ) {
-    private data class InitialPlayback(val track: ListenTogetherTrack, val position: Double, val playing: Boolean)
+    private data class InitialPlayback(val track: ListenTogetherTrack, val position: Double, val playing: Boolean,
+        val queue: LanQueueState?)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lifecycle = Mutex()
     private val requests = RequestGeneration()
     private val connections = RequestGeneration()
     private val sourceRequests = RequestGeneration()
     private var sourceJob: Job? = null
+    private var resolvingSource = false
+    private var queueSender: LanQueueSender? = null
+    private var connectionInbox: Channel<Pair<LanMessage, Double>>? = null
+    private var connectionReceiver: Job? = null
+    private val serverQueueSenders = mutableMapOf<String, LanQueueSender>()
+    private val queueReceiver = LanQueueAssembler()
+    private val deferredQueueControls = ArrayDeque<LanMessage>()
+    private val initialQueueHandoff = LanInitialQueueHandoff<InitialPlayback>()
+    private var fullTransferGeneration: Long? = null
+    private var fullTransferMediaId: String? = null
+    private var lastWireProgressAt = Double.NEGATIVE_INFINITY
+    private var lastWireProgressBytes = -1L
+    private val transferProgressGate = LanTransferProgressGate()
     private val clientHttp = http.newBuilder().proxy(java.net.Proxy.NO_PROXY).connectTimeout(5, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS)
         .callTimeout(0, TimeUnit.MILLISECONDS).pingInterval(0, TimeUnit.SECONDS).build()
     private val keepAlive = LanKeepAlive(context)
@@ -49,6 +66,10 @@ class LanSessionManager(
     private var server: LanWebSocketServer? = null
     private var mediaServer: moe.ouom.neriplayer.lanltw.media.LanMediaServer? = null
     private var engine: LanRoomEngine? = null
+    private val serverQueueIngress = LanQueueIngress(clock,
+        isMember = { peer -> engine?.snapshot()?.members?.any { it.id == peer } == true },
+        send = ::transportQueueMessage,
+        dispatch = { peer, message -> engine?.request(peer, message) })
     private var client: LanWebSocketClient? = null
     private var estimator: LanNtpEstimator? = null
     private var scheduler: LanPlaybackScheduler? = null
@@ -56,8 +77,9 @@ class LanSessionManager(
     private var heartbeat: Job? = null
     private var reconnect: Job? = null
     private var connected = false
-    private var sleepingHost = false
+    private var sleepingOutput = false
     private var attempts = 0
+    private var pendingPlaybackRevision = -1L
     private var targetUrl = ""
     private var hello = LanMessage("HELLO")
     @Volatile private var responseAt = 0.0
@@ -68,7 +90,8 @@ class LanSessionManager(
     fun host(name: String) = replaceSession {
         mutable.update { it.copy(hosting = true) }
         val track = playback.currentTrack() ?: error("SOURCE")
-        val initial = InitialPlayback(track, playback.positionSeconds(), playback.isPlaying())
+        val initial = InitialPlayback(track, playback.positionSeconds(), playback.isPlaying(), playback.currentQueue())
+        initial.queue?.let(LanQueueTransfer::validateInitial)
         mutable.update { it.copy(preparing = initial.playing) }
         requireStart(name)
         val id = UUID.randomUUID().toString()
@@ -81,24 +104,31 @@ class LanSessionManager(
         playback.hostMediaServer(files)
         val transport = LanWebSocketServer(id, token, clock,
             onJoin = { peer, nickname, host, volume -> child.launch { if (ticket.isCurrent) {
+                serverQueueSenders[peer] = LanQueueSender(child, { message ->
+                    transportQueueMessage(peer, message); true
+                }) { server?.disconnect(peer) }
                 if (!host && engine?.snapshot()?.members?.none { it.host } == true) server?.disconnect(peer)
                 else if (engine?.join(peer, nickname, host, volume) != true) server?.disconnect(peer)
             } } },
             onMessage = { peer, message -> child.launch { if (ticket.isCurrent) {
-                if (message.type == "NTP_REQUEST") engine?.observe(peer, message.clientRTT, message.clientCompensationMs)
-                else engine?.request(peer, message)
+                if (message.type == "LAN_QUEUE_ACK") message.queueAck?.let { serverQueueSenders[peer]?.acknowledge(it) }
+                else if (message.type == "NTP_REQUEST") engine?.observe(peer, message.clientRTT, message.clientCompensationMs)
+                else if (!serverQueueIngress.receive(peer, message)) engine?.request(peer, message)
             } } },
             onLeave = { peer -> child.launch { if (ticket.isCurrent) {
                 val wasHost = engine?.snapshot()?.members?.any { it.id == peer && it.host } == true
+                serverQueueSenders.remove(peer)?.close()
+                serverQueueIngress.remove(peer)
                 files.revoke(peer)
                 engine?.leave(peer)
-                if (wasHost) leave("NETWORK")
+                if (wasHost) lost()
             } } },
             onFatal = { scope.launch { if (ticket.isCurrent) leave("NETWORK") } })
         server = transport
-        engine = LanRoomEngine(id, name.trim(), clock, loadPermissions()) { peer, message ->
+        engine = LanRoomEngine(id, name.trim(), clock, loadPermissions(),
+            diagnostic = { NPLogger.w("LAN-Session", it) }) { peer, message ->
             val outgoing = if (message.type == "WELCOME") message.copy(mediaPort = files.listeningPort, mediaToken = files.grant(peer)) else message
-            transport.sendTo(peer, outgoing)
+            sendServerMessage(peer, outgoing)
         }
         withContext(Dispatchers.IO) { transport.start() }
         val port = withTimeout(6000) { transport.ready.await() }
@@ -111,7 +141,13 @@ class LanSessionManager(
             if (ticket.isCurrent) mutable.update { it.copy(address = address) }
         }
         discovery.advertise(id, name.trim(), port) { scope.launch { if (ticket.isCurrent) reportError("DISCOVERY") } }
-        child.launch { while (isActive) { delay(2500); transport.expireHandshakes(); engine?.tick()?.forEach(transport::disconnect); keepAlive.renew() } }
+        child.launch { while (isActive) {
+            delay(2500)
+            transport.expireHandshakes()
+            serverQueueIngress.expire()
+            engine?.tick()?.forEach { peer -> serverQueueIngress.remove(peer); transport.disconnect(peer) }
+            keepAlive.renew()
+        } }
         targetUrl = "http://127.0.0.1:$port/ws"
         hello = LanMessage("HELLO", protocolVersion = LAN_PROTOCOL_VERSION, roomId = id, name = name.trim(), hostToken = token)
         connect(initial)
@@ -130,8 +166,11 @@ class LanSessionManager(
         if (cloudActive()) error("CLOUD_ACTIVE")
         if (!playback.supported()) error("OUTPUT")
         val progressTicket = requests.capture()
-        playback.watchTransferProgress { received, total -> scope.launch {
-            if (progressTicket.isCurrent) mutable.update { it.copy(receivedBytes = received, totalBytes = total) }
+        playback.watchTransferProgress { received, total, stillCurrent -> transferProgressGate.dispatch(scope, stillCurrent) {
+            if (progressTicket.isCurrent) {
+                mutable.update { it.copy(receivedBytes = received, totalBytes = total) }
+                reportTransferProgress(received, total)
+            }
         } }
         playback.watchAudioFailure { code -> scope.launch { if (progressTicket.isCurrent) audioFailed(code) } }
         playback.watchHostTrackEnd { next, last ->
@@ -153,6 +192,9 @@ class LanSessionManager(
                 trackTimeSeconds = playback.positionSeconds(), bufferedUntilSeconds = playback.bufferedUntilSeconds))
         }
         playback.begin(::requestPlayback) { leave("SERVICE_STOPPED") }
+        playback.watchQueueCommands { edit -> if (progressTicket.isCurrent) {
+            initialQueueHandoff.offer(edit)?.let(::requestQueueEdit)
+        } }
         (playback as? LanScheduledAudioPort)?.let { it.initializeAudio(); it.resetAudioClock() }
         playback.watchMediaVolume { value ->
             val self = state.value.selfId
@@ -192,78 +234,140 @@ class LanSessionManager(
         val connectionTicket = connections.advance()
         val child = sessionScope ?: return
         val ticket = requests.capture()
+        closeConnectionInbox()
         val incoming = Channel<Pair<LanMessage, Double>>(128)
-        child.launch {
+        connectionInbox = incoming
+        connectionReceiver = child.launch {
             try { for ((m, receivedAt) in incoming) { if (ticket.isCurrent && connectionTicket.isCurrent) receive(m, receivedAt, initial) } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { if (ticket.isCurrent) leave("NETWORK") }
+            catch (_: Exception) { if (ticket.isCurrent && connectionTicket.isCurrent) leave("NETWORK") }
         }
         val transport = LanWebSocketClient(clientHttp, clock)
+        queueSender?.close()
+        queueReceiver.clear(); deferredQueueControls.clear()
+        queueSender = LanQueueSender(child, transport::send) { code ->
+            if (ticket.isCurrent && connectionTicket.isCurrent) {
+                if (code == "NETWORK") lost() else reportError(code)
+            }
+        }
         client?.close(); client = transport
         transport.connect(targetUrl, hello.copy(volume = playback.mediaVolume()), onOpen = {}, onMessage = { m, time ->
             // 在传输层收到回包时更新心跳，避免后续消息排队影响超时判断
             if (ticket.isCurrent && connectionTicket.isCurrent) responseAt = time
             if (!incoming.trySend(m to time).isSuccess) scope.launch { if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) lost() }
-        }, onFailure = { scope.launch { incoming.close(); if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) lost() } })
+        }, onFailure = { scope.launch { incoming.close(); if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) lost() } },
+            onRoomClosed = { scope.launch {
+                incoming.close()
+                if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) leave()
+            } })
         child.launch { delay(6000); if (!connected && client === transport) lost() }
     }
     private suspend fun receive(m: LanMessage, receivedAt: Double, initial: InitialPlayback?) {
+        if (deferQueueControl(m)) return
         when (m.type) {
             "WELCOME" -> welcome(m, initial)
             "ROOM_EVENT" -> roomEvent(m)
             "NTP_RESPONSE" -> ntp(m, receivedAt)
-            "SCHEDULED_ACTION" -> if (!state.value.audioSuspended || sleepingHost || m.scheduledAction?.type != "PLAY") scheduler?.schedule(m)
+            "LAN_HOLD" -> holdPlayback(m)
+            "LAN_ARM_PLAYBACK" -> { clearTransferProgress(); if (!state.value.audioSuspended || sleepingOutput) scheduler?.arm(m) else rejectSuspendedPlayback(m) }
+            "SCHEDULED_ACTION" -> { clearTransferProgress(); if (!state.value.audioSuspended || sleepingOutput || m.scheduledAction?.type != "PLAY") scheduler?.schedule(m) else rejectSuspendedPlayback(m) }
             "LAN_TRACK_BOUNDARY" -> receiveTrackBoundary(m)
-            "LAN_PAUSED_STATE" -> scheduler?.paused(m)
-            "LAN_ERROR" -> roomError(m.code ?: "NETWORK")
+            "LAN_PAUSED_STATE" -> { clearTransferProgress(); scheduler?.paused(m) }
+            "LAN_ERROR" -> if (m.intent == "QUEUE_EDIT") queueError(m.code ?: "INVALID") else roomError(m.code ?: "NETWORK")
             "LIVENESS_PING" -> send(LanMessage("LIVENESS_PONG"))
-            "LAN_HOST_PLAY" -> if (state.value.hosting) publishStream(m)
+            "LAN_HOST_PLAY" -> if (state.value.hosting &&
+                (m.queueRevision == null || (m.loadGeneration ?: -1) >= (state.value.room?.playback?.revision ?: 0))) publishStream(m)
             "LAN_HOST_STEP" -> if (state.value.hosting) playback.step(if (m.trackTimeSeconds == -1.0) -1 else 1)
             "LAN_PRESENTATION" -> scheduler?.presentation(m)
+            "LAN_QUEUE_STATE" -> receiveQueueState(m)
+            "LAN_QUEUE_CHUNK" -> receiveQueueChunk(m, receivedAt)
+            "LAN_QUEUE_ACK" -> m.queueAck?.let { queueSender?.acknowledge(it) }
+            "LAN_QUEUE_EDIT_RESULT" -> m.queueEditResult?.let(playback::queueEditResult)
         }
     }
-    private fun roomError(code: String) {
-        if (code == "VERSION") { leave(code); return }
-        if (canRetryPlayback(code)) {
+    private fun rejectSuspendedPlayback(message: LanMessage) {
+        send(LanMessage("LAN_LOAD_FAILED", revision = message.revision, loadGeneration = message.loadGeneration,
+            mediaId = message.streamResource?.mediaId, code = "AUDIO_SUSPENDED"))
+    }
+    private fun holdPlayback(message: LanMessage) {
+        val generation = message.revision ?: return
+        if (generation < (scheduler?.playbackRevision ?: -1)) return
+        clearTransferProgress()
+        deferredQueueControls.removeAll { control ->
+            (control.revision ?: control.loadGeneration ?: control.event?.revision ?: Long.MAX_VALUE) < generation
+        }
+        if (resolvingSource) {
             sourceRequests.advance()
             sourceJob?.cancel()
+            resolvingSource = false
+        }
+        scheduler?.hold(message)
+    }
+    private fun queueError(code: String) {
+        val replacement = initialQueueHandoff.reject(code)
+        mutable.update { it.copy(error = if (code == "SOURCE") "QUEUE_SOURCE" else code,
+            preparing = it.preparing && it.room?.playback?.track != null) }
+        replacement?.let(::requestQueueEdit)
+    }
+
+    private fun roomError(code: String) {
+        if (code == "VERSION") { leave(code); return }
+        val replacement = initialQueueHandoff.reject(code)
+        if (canRetryPlayback(code)) {
+            clearTransferProgress()
+            sourceRequests.advance()
+            sourceJob?.cancel()
+            resolvingSource = false
             scheduler?.close()
         }
         reportError(code)
+        replacement?.let(::requestQueueEdit)
     }
     private fun audioFailed(code: String) {
         if (!state.value.active) return
         if (code == "SLEEP_TIMER") {
             if (state.value.audioSuspended) return
             mutable.update { it.copy(audioSuspended = true) }
-            if (state.value.hosting) {
-                sleepingHost = true
-                playback.muteHostForSleep(true)
-            } else scheduler?.interruptPlayback()
+            sleepingOutput = true
+            playback.muteHostForSleep(true)
             return
         }
         if (code == "AUDIO_SUSPENDED") { interruptPlayback(); return }
         if (code in FATAL_AUDIO_ERRORS) { leave(code); return }
-        val mediaId = scheduler?.mediaId
+        val player = scheduler
+        val mediaId = player?.mediaId
+        val revision = player?.playbackRevision
         scheduler?.close()
         reportError(code)
-        if (state.value.hosting && mediaId != null) send(LanMessage("LAN_STREAM_FAILED", mediaId = mediaId, code = code))
+        if (mediaId != null && revision != null && revision >= 0) send(LanMessage("LAN_LOAD_FAILED",
+            revision = revision, loadGeneration = revision, mediaId = mediaId, code = code))
     }
     private fun interruptPlayback() {
         val current = state.value
-        if (current.audioSuspended && !sleepingHost) return
+        if (current.audioSuspended && !sleepingOutput) return
         val roomMayPlay = current.room?.playback?.let { it.playing || it.preparing } ?: (current.hosting && current.preparing)
         if (!roomMayPlay && !playback.isPlaying() && scheduler?.playScheduled != true) return
-        sleepingHost = false
+        val preparingOutput = current.preparing || current.room?.playback?.preparing == true || scheduler?.playScheduled == true
+        val mediaId = scheduler?.mediaId
+        val revision = scheduler?.playbackRevision
+        sleepingOutput = false
         mutable.update { it.copy(audioSuspended = true) }
         scheduler?.interruptPlayback()
         if (current.hosting && connected) send(LanMessage("PAUSE"))
+        else if (connected && preparingOutput && mediaId != null && revision != null && revision >= 0) {
+            send(LanMessage("LAN_LOAD_FAILED", revision = revision, loadGeneration = revision,
+                mediaId = mediaId, code = "AUDIO_SUSPENDED"))
+        }
     }
     private fun roomEvent(m: LanMessage) {
         val event = m.event ?: return
         event.room?.let(::updateRoom)
         if (event.type == "LOAD_AUDIO_SOURCE") {
             mutable.value = state.value.copy(preparing = true, receivedBytes = 0, totalBytes = 0)
+            val resource = event.streamResource
+            if (playback.completeSourcePreparation && resource?.completeFile() != null) {
+                beginTransferProgress(event.loadGeneration, resource.mediaId)
+            } else clearTransferProgress()
             scheduler?.load(m.copy(track = event.track, trackTimeSeconds = event.trackTimeSeconds,
                 loadGeneration = event.loadGeneration, revision = event.revision, streamResource = event.streamResource))
         }
@@ -271,10 +375,12 @@ class LanSessionManager(
     private fun welcome(m: LanMessage, initial: InitialPlayback?) {
         val room = m.room
         if (m.protocolVersion != LAN_PROTOCOL_VERSION || room == null || m.clientId == null) { leave("VERSION"); return }
+        hello = hello.copy(roomId = room.id)
         setMediaEndpoint(m)
         connected = true; attempts = 0; reconnect?.cancel(); responseAt = clock.nowMs()
+        pendingPlaybackRevision = -1
         mutable.value = state.value.copy(phase = "SYNCING", selfId = m.clientId, room = room, error = null,
-            preparing = room.playback.preparing)
+            preparing = room.playback.preparing, pendingPlayback = null)
         updateRoom(room)
         heartbeat?.cancel()
         heartbeat = sessionScope?.launch {
@@ -288,8 +394,13 @@ class LanSessionManager(
             }
         }
         if (initial != null) {
-            val startPlaying = initial.playing && (!state.value.audioSuspended || sleepingHost)
-            requestPlayback(if (startPlaying) "START" else "START_PAUSED", initial.track, initial.position)
+            val queue = initial.queue
+            if (queue != null && queue.entries.isNotEmpty()) {
+                initialQueueHandoff.begin(initial)
+                requestQueueEdit(LanQueueEdit("INITIAL", tracks = queue.entries.map { it.track },
+                    currentIndex = queue.entries.indexOfFirst { it.id == queue.currentId }.coerceAtLeast(0),
+                    repeatMode = queue.repeatMode, shuffleEnabled = queue.shuffleEnabled))
+            } else startInitialPlayback(initial)
         }
     }
     private fun setMediaEndpoint(m: LanMessage) {
@@ -322,18 +433,37 @@ class LanSessionManager(
         if (room.id != (state.value.room?.id ?: room.id)) return
         mutable.update {
             val newPreparation = room.playback.preparing && room.playback.revision != it.room?.playback?.revision
-            it.copy(room = room, preparing = newPreparation || it.preparing)
+            val requested = it.pendingPlayback
+            val confirmed = requested != null && room.playback.revision > pendingPlaybackRevision &&
+                if (requested) room.playback.playing || room.playback.playAfterPreparation
+                else !room.playback.playing && !room.playback.preparing
+            it.copy(room = room.copy(queue = it.room?.queue),
+                preparing = newPreparation || room.playback.preparing || (it.preparing && room.playback.playing),
+                pendingPlayback = if (confirmed) null else requested)
         }
+        if (state.value.pendingPlayback == null) pendingPlaybackRevision = -1
         val member = room.members.find { it.id == state.value.selfId }
         if (member != null) scheduler?.gain(member.volume.coerceIn(0f, 1f))
     }
+    private fun closeConnectionInbox() {
+        connectionInbox?.close(); connectionInbox = null
+        connectionReceiver?.cancel(); connectionReceiver = null
+    }
+
     private fun lost() {
         if (sessionScope == null || reconnect?.isActive == true) return
         connections.advance(); connected = false; heartbeat?.cancel(); scheduler?.close(); client?.close(); pendingProbes.clear()
-        mutable.value = state.value.copy(phase = "RECONNECTING", synced = false, error = "NETWORK")
-        if (state.value.hosting) { leave("NETWORK"); return }
+        closeConnectionInbox()
+        sourceRequests.advance(); sourceJob?.cancel(); sourceJob = null; resolvingSource = false
+        initialQueueHandoff.clear()
+        playback.queueConnectionLost()
+        pendingPlaybackRevision = -1
+        clearTransferProgress()
+        queueSender?.close(); queueSender = null; queueReceiver.clear(); deferredQueueControls.clear()
+        mutable.value = state.value.copy(phase = "RECONNECTING", synced = false, error = "NETWORK", pendingPlayback = null)
         reconnect = sessionScope?.launch {
-            if (++attempts >= 15) { leave("NETWORK"); return@launch }
+            if (attempts < 32) attempts++
+            keepAlive.renew()
             estimator?.reset(); (playback as? LanScheduledAudioPort)?.resetAudioClock(); offset = 0.0
             val base = (1000 * Math.pow(1.1, (attempts - 1).toDouble())).coerceAtMost(10000.0)
             delay((base * (1 + Random.nextDouble() * .15)).toLong())
@@ -345,11 +475,73 @@ class LanSessionManager(
         val command = if (intent == "TOGGLE") playPauseIntent(state.value, scheduler?.playScheduled == true) else intent
         sendPlaybackRequest(command, track, position)
     }
+    private fun requestQueueEdit(edit: LanQueueEdit) {
+        if (!connected) { playback.queueConnectionLost(); reportError("NETWORK"); return }
+        if (queueSender?.offer(LanMessage("LAN_QUEUE_EDIT", queueEdit = edit)) != true) {
+            edit.requestId?.let { id ->
+                playback.queueEditResult(LanQueueEditResult(id, state.value.room?.queue?.revision ?: 0, "NETWORK"))
+            }
+            reportError("NETWORK")
+        }
+    }
+
+    private fun sendServerMessage(peer: String, message: LanMessage) {
+        if (message.type == "LAN_QUEUE_STATE") {
+            if (serverQueueSenders[peer]?.offer(message) != true) server?.disconnect(peer)
+            return
+        }
+        val stripped = message.copy(room = message.room?.copy(queue = null),
+            event = message.event?.let { it.copy(room = it.room?.copy(queue = null)) })
+        val queue = engine?.snapshot()?.queue
+        val outgoing = LanQueueControlAdmission.reference(stripped, queue)
+        transportQueueMessage(peer, outgoing)
+    }
+    private fun transportQueueMessage(peer: String, message: LanMessage) { server?.sendTo(peer, message) }
+
+    private fun deferQueueControl(message: LanMessage): Boolean {
+        return when (LanQueueControlAdmission.decide(message, state.value.room?.queue)) {
+            LanQueueControlAdmission.Decision.APPLY -> false
+            LanQueueControlAdmission.Decision.STALE -> true
+            LanQueueControlAdmission.Decision.WAIT -> {
+                if (deferredQueueControls.size >= 16) reportError("NETWORK") else deferredQueueControls.addLast(message)
+                true
+            }
+        }
+    }
+
+    private suspend fun receiveQueueChunk(message: LanMessage, receivedAt: Double) {
+        val chunk = message.queueChunk ?: return
+        if (chunk.kind != "STATE") { reportError("INVALID"); return }
+        val received = queueReceiver.accept("server", chunk, receivedAt)
+        received.error?.let { reportError(it); return }
+        received.ack?.let { send(LanMessage("LAN_QUEUE_ACK", queueAck = it)) }
+        received.message?.let { receiveQueueState(it) }
+    }
+
+    private suspend fun receiveQueueState(message: LanMessage) {
+        val queue = message.queueState ?: return
+        val room = state.value.room ?: return
+        if (queue.revision < (room.queue?.revision ?: -1)) return
+        mutable.update { it.copy(room = it.room?.copy(queue = queue)) }
+        playback.sharedQueue(queue)
+        val acknowledged = initialQueueHandoff.acknowledge(queue.revision)
+        acknowledged.edit?.let(::requestQueueEdit)
+        acknowledged.initial?.let(::startInitialPlayback)
+        val pending = deferredQueueControls.toList()
+        deferredQueueControls.clear()
+        for (control in pending) receive(control, clock.nowMs(), null)
+    }
+
+    private fun startInitialPlayback(initial: InitialPlayback) {
+        val startPlaying = initial.playing && (!state.value.audioSuspended || sleepingOutput)
+        requestPlayback(if (startPlaying) "START" else "START_PAUSED", initial.track, initial.position)
+    }
 
     private fun sendPlaybackRequest(intent: String, track: ListenTogetherTrack?, position: Double) {
         if (intent == "PLAY_PAUSE" && state.value.audioSuspended) {
-            if (state.value.room?.playback?.playing == true) {
-                if (sleepingHost) resumeLocalOutput() else sync()
+            // 主控的暂停回包可能仍在路上，恢复时必须重新请求全员播放
+            if (state.value.room?.playback?.playing == true && (!state.value.hosting || sleepingOutput)) {
+                if (sleepingOutput) resumeLocalOutput() else sync()
                 return
             }
             resumeLocalOutput()
@@ -359,15 +551,26 @@ class LanSessionManager(
             send(LanMessage("LAN_REQUEST_STEP", audioSource = state.value.room?.playback?.track?.stableKey, trackTimeSeconds = position))
             return
         }
-        if (intent == "NEXT" && track == null) { reportError("SOURCE"); return }
+        if (intent == "NEXT" && track == null) {
+            NPLogger.w("LAN-Session", "stage=request-track-missing code=SOURCE revision=${state.value.room?.playback?.revision}")
+            reportError("SOURCE")
+            return
+        }
         if (intent == "PAUSE") {
+            markPendingPlayback(false)
             send(LanMessage("PAUSE", audioSource = state.value.room?.playback?.track?.stableKey, trackTimeSeconds = playback.positionSeconds()))
             return
         }
         val target = if (intent == "NEXT") track else state.value.room?.playback?.track ?: track
         val clean = target?.copy(streamUrl = null, streamUrls = emptyList(), mediaUri = null, coverUrl = null)
         val command = if (intent == "PLAY_PAUSE" && canRetryPlayback(state.value.error)) "RETRY" else intent
+        if (intent == "PLAY_PAUSE") markPendingPlayback(true)
         send(LanMessage("PLAY", audioSource = clean?.stableKey, intent = command, track = clean, trackTimeSeconds = position))
+    }
+
+    private fun markPendingPlayback(playing: Boolean) {
+        pendingPlaybackRevision = state.value.room?.playback?.revision ?: -1
+        mutable.update { it.copy(pendingPlayback = playing, error = null) }
     }
     private fun sendTrackFinished(next: ListenTogetherTrack?, lastInPlaylist: Boolean) {
         val player = scheduler ?: return
@@ -396,22 +599,37 @@ class LanSessionManager(
         val generation = message.loadGeneration ?: return
         val ticket = sourceRequests.advance()
         sourceJob?.cancel()
+        resolvingSource = true
         mutable.update { it.copy(preparing = true, receivedBytes = 0, totalBytes = 0, error = null) }
+        if (playback.completeSourcePreparation) {
+            beginTransferProgress(generation, null)
+            send(LanMessage("LAN_SOURCE_PREPARING", loadGeneration = generation, completeAudio = true))
+        }
         sourceJob = sessionScope?.launch {
+            val startedAt = clock.nowMs()
+            NPLogger.i("LAN-Session", "stage=prepare-start generation=$generation")
             val source = try {
                 playback.prepareSharedSource(target, refresh = true)
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                if (ticket.isCurrent) send(LanMessage("LAN_STREAM_FAILED", loadGeneration = generation, code = "LOAD_TIMEOUT"))
+                if (ticket.isCurrent) {
+                    NPLogger.w("LAN-Session", "stage=prepare-failed generation=$generation code=LOAD_TIMEOUT elapsedMs=${clock.nowMs() - startedAt}")
+                    send(LanMessage("LAN_STREAM_FAILED", loadGeneration = generation, code = "LOAD_TIMEOUT"))
+                }
                 return@launch
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (!ticket.isCurrent) return@launch
                 val code = error.message?.takeIf(::canRetryPlayback) ?: "SOURCE"
+                NPLogger.w("LAN-Session", "stage=prepare-failed generation=$generation code=$code " +
+                    "exception=${error.javaClass.simpleName} cause=${error.cause?.javaClass?.simpleName} elapsedMs=${clock.nowMs() - startedAt}")
                 send(LanMessage("LAN_STREAM_FAILED", loadGeneration = generation, code = code))
                 return@launch
+            } finally {
+                if (ticket.isCurrent) resolvingSource = false
             }
             if (!ticket.isCurrent) return@launch
+            NPLogger.i("LAN-Session", "stage=prepare-complete generation=$generation elapsedMs=${clock.nowMs() - startedAt}")
             send(LanMessage("LAN_STREAM_PUBLISHED", loadGeneration = generation, streamResource = source.streamResource))
             publishStreamPresentation(source)
         }
@@ -429,6 +647,31 @@ class LanSessionManager(
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { }
+    }
+    private fun beginTransferProgress(generation: Long?, mediaId: String?) {
+        transferProgressGate.advance()
+        fullTransferGeneration = generation
+        fullTransferMediaId = mediaId
+        lastWireProgressAt = Double.NEGATIVE_INFINITY
+        lastWireProgressBytes = -1
+    }
+    private fun clearTransferProgress() {
+        transferProgressGate.advance()
+        fullTransferGeneration = null
+        fullTransferMediaId = null
+        lastWireProgressAt = Double.NEGATIVE_INFINITY
+        lastWireProgressBytes = -1
+    }
+    private fun reportTransferProgress(received: Long, total: Long) {
+        val generation = fullTransferGeneration ?: return
+        if (!connected || received <= lastWireProgressBytes) return
+        val now = clock.nowMs()
+        val completed = total > 0 && received == total
+        if (!completed && now - lastWireProgressAt < 250.0) return
+        lastWireProgressAt = now
+        lastWireProgressBytes = received
+        send(LanMessage("LAN_TRANSFER_PROGRESS", loadGeneration = generation, mediaId = fullTransferMediaId,
+            receivedBytes = received, totalBytes = total))
     }
     private suspend fun publishPresentation(value: LanSharedPresentation): LanFileResource? {
         val files = mediaServer ?: return null
@@ -451,6 +694,7 @@ class LanSessionManager(
     fun setVolume(value: Float, member: String? = null) = send(LanMessage(if (member == null) "SET_GLOBAL_VOLUME" else "LAN_MEMBER_VOLUME", clientId = member, volume = value.coerceIn(0f, 1f)))
     fun nudge(delta: Int) {
         val previous = state.value.nudgeMs; val next = (previous + delta).coerceIn(-2000, 2000)
+        if (next == previous) return
         mutable.value = state.value.copy(nudgeMs = next); saveNudge(next); scheduler?.nudgeChanged(next - previous)
     }
     fun sync() {
@@ -459,13 +703,15 @@ class LanSessionManager(
         send(LanMessage("SYNC"))
     }
     private fun resumeLocalOutput() {
-        if (state.value.hosting && state.value.audioSuspended) playback.muteHostForSleep(false)
-        sleepingHost = false
+        if (state.value.audioSuspended) playback.muteHostForSleep(false)
+        sleepingOutput = false
         mutable.update { it.copy(audioSuspended = false) }
     }
     fun reportError(code: String) {
+        if (code != "LOADING") pendingPlaybackRevision = -1
         mutable.update {
-            if (code == "LOADING") it.copy(error = null, preparing = true) else it.copy(error = code, preparing = false)
+            if (code == "LOADING") it.copy(error = null, preparing = true)
+            else it.copy(error = code, preparing = false, pendingPlayback = null)
         }
     }
     fun clearError() { mutable.update { it.copy(error = null, preparing = false, receivedBytes = 0, totalBytes = 0) } }
@@ -475,8 +721,15 @@ class LanSessionManager(
         scope.launch { lifecycle.withLock { stopResources(); mutable.value = LanSessionState(nudgeMs = state.value.nudgeMs, error = error) } }
     }
     private suspend fun stopResources() {
-        sleepingHost = false
-        sourceRequests.advance(); sourceJob?.cancel(); sourceJob = null
+        sleepingOutput = false
+        pendingPlaybackRevision = -1
+        clearTransferProgress()
+        initialQueueHandoff.clear()
+        queueSender?.close(); queueSender = null; queueReceiver.clear(); deferredQueueControls.clear()
+        closeConnectionInbox()
+        serverQueueSenders.values.forEach(LanQueueSender::close); serverQueueSenders.clear()
+        serverQueueIngress.clear()
+        sourceRequests.advance(); sourceJob?.cancel(); sourceJob = null; resolvingSource = false
         connections.advance(); connected = false; sessionScope?.cancel(); sessionScope = null; heartbeat = null; reconnect = null
         client?.close(); client = null; scheduler?.close(); scheduler = null
         presentation.clear()
@@ -484,17 +737,19 @@ class LanSessionManager(
         val oldServer = server; server = null; engine = null
         val oldMediaServer = mediaServer; mediaServer = null
         val oldEstimator = estimator; estimator = null; pendingProbes.clear(); offset = 0.0; attempts = 0
-        withContext(NonCancellable) { withContext(Dispatchers.IO) { oldServer?.stop(1500); oldMediaServer?.stop() }; oldEstimator?.close() }
+        withContext(NonCancellable) { withContext(Dispatchers.IO) {
+            oldServer?.destroyRoom(); oldServer?.stop(1500); oldMediaServer?.stop()
+        }; oldEstimator?.close() }
     }
     private fun Double?.orZero(): Double = this ?: 0.0
     companion object {
-        private val ERRORS = setOf("SERVICE_STOPPED", "NAME", "ADDRESS", "SOURCE", "OUTPUT", "CLOUD_ACTIVE", "AUDIO_SUSPENDED", "AUDIO_ENGINE", "MEMORY_LIMIT", "AUDIO_FORMAT")
-        private val RETRYABLE_ERRORS = setOf("SOURCE", "AUDIO_DURATION", "AUDIO_CONTENT", "LOAD_TIMEOUT", "MEMORY_LIMIT",
+        private val ERRORS = setOf("SERVICE_STOPPED", "NAME", "ADDRESS", "SOURCE", "OUTPUT", "CLOUD_ACTIVE", "AUDIO_SUSPENDED", "AUDIO_ENGINE", "MEMORY_LIMIT", "AUDIO_FORMAT", "QUEUE_LIMIT")
+        private val RETRYABLE_ERRORS = setOf("SOURCE", "AUDIO_SUSPENDED", "AUDIO_DURATION", "AUDIO_CONTENT", "LOAD_TIMEOUT", "MEMORY_LIMIT",
             "FULL_AUDIO_REQUIRED", "AUDIO_FORMAT", "SOURCE_CHANGED", "LOCAL_READ", "LOCAL_STORAGE", "LOCAL_TRANSFER", LAN_AUDIO_NOT_SEEKABLE)
         fun canRetryPlayback(error: String?): Boolean = error in RETRYABLE_ERRORS
         fun playPauseIntent(state: LanSessionState, scheduled: Boolean = false): String {
             val plan = state.room?.playback
-            val playRequested = scheduled || plan?.playing == true || plan?.playAfterPreparation == true
+            val playRequested = state.pendingPlayback ?: (scheduled || plan?.playing == true || plan?.playAfterPreparation == true)
             return if (playRequested && !state.audioSuspended && !canRetryPlayback(state.error)) "PAUSE" else "PLAY_PAUSE"
         }
         private val FATAL_AUDIO_ERRORS = setOf("OUTPUT", "AUDIO_ENGINE", "SERVICE_STOPPED")

@@ -12,6 +12,11 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
+import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
@@ -38,6 +43,87 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE)
 class PlayerManagerQueueRemovalTest {
     private val manager = PlayerManager
+
+    @Test
+    fun `shared queue metadata updates keep the current audio position and player running`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1) { fake, commands ->
+            val adapter = LanPlayerAdapter { true }
+            LanPlaybackBinding.command = { _, _, _ -> }
+            LanPlayerQueueBinding.remember(songs)
+            val entries = songs.mapIndexed { index, song ->
+                LanQueueEntry("$index", requireNotNull(LanPlaybackBinding.track(song)))
+            }
+            try {
+                adapter.sharedQueue(LanQueueState(1, entries, "1"))
+                adapter.sharedQueue(LanQueueState(2, listOf(entries[1], entries[0]), "1"))
+
+                assertEquals(listOf(songs[1], songs[0]), manager.currentPlaylist)
+                assertEquals(0, manager.currentIndex)
+                assertSame(songs[1], manager.currentSongFlow.value)
+                assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+                assertTrue(manager.isPlayingFlow.value)
+                assertFalse(fake.commands.any { it == "stop" || it == "play" || it == "prepare" })
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
+
+    @Test
+    fun `LAN removal waits for the shared queue instead of changing local playback`() {
+        withQueue(listOf(song(1), song(2), song(3)), currentIndex = 1) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            LanPlaybackBinding.command = { _, _, _ -> }
+            try {
+                manager.removeQueueItemsImpl(setOf(0, 1, 2))
+
+                assertSame(snapshot, manager.currentQueueSnapshot())
+                assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+                assertTrue(fake.commands.isEmpty())
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
+
+    @Test
+    fun `LAN moves wait for the shared queue without publishing a private order`() {
+        withQueue(listOf(song(1), song(2), song(3)), currentIndex = 1) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            LanPlaybackBinding.command = { _, _, _ -> }
+            try {
+                manager.moveQueueItemImpl(0, 2)
+
+                assertSame(snapshot, manager.currentQueueSnapshot())
+                assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+                assertTrue(fake.commands.isEmpty())
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
+
+    @Test
+    fun `LAN insertions wait for the shared queue before adding local rows`() {
+        withQueue(listOf(song(1), song(2)), currentIndex = 0) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            LanPlaybackBinding.command = { _, _, _ -> }
+            try {
+                manager.addToQueueNextImpl(song(3))
+                manager.addToQueueEndImpl(song(4))
+
+                assertSame(snapshot, manager.currentQueueSnapshot())
+                assertTrue(fake.commands.isEmpty())
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
 
     @Test
     fun `removing all 500 rows publishes one queue command and stops the player once`() {

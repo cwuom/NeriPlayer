@@ -27,6 +27,10 @@ class LanPlaybackScheduler(
     private var gainJob: Job? = null
     private var lastGain = -1f
     private var pending: LanMessage? = null
+    private var armedRevision = -1L
+    private var armedMediaId: String? = null
+    private var barrierPlayback = false
+    private var reprepareRevision = -1L
     var mediaId: String? = null
         private set
     val playbackRevision: Long get() = revision
@@ -40,8 +44,9 @@ class LanPlaybackScheduler(
     private var appliedPresentation: LanFileResource? = null
     private fun accept(m: LanMessage): Boolean {
         val incoming = m.revision ?: return false
-        if (incoming < revision) return false
-        if (incoming > revision) recoveryAttempts = 0
+        // 新准备到达前仍可能收到旧提交，不能让它把补偿请求变成装载失败
+        if (incoming < revision || incoming <= reprepareRevision) return false
+        if (incoming > revision) { recoveryAttempts = 0; reprepareRevision = -1L }
         revision = incoming
         return true
     }
@@ -50,6 +55,8 @@ class LanPlaybackScheduler(
         val resource = m.streamResource?.takeIf(LanStreamResource::valid) ?: return error("SOURCE")
         if (m.revision == revision && loading?.isActive == true) return
         if (!accept(m)) return
+        clearArm()
+        barrierPlayback = false
         action?.cancel(); scheduledAudio?.cancelAudioSchedule(); pending = null; loading?.cancel(); retry?.cancel()
         bindStream(track, resource)
         refreshPresentation(track, m.presentationResource ?: resource.presentation)
@@ -80,12 +87,26 @@ class LanPlaybackScheduler(
         bindStream(track, resource)
         refreshPresentation(track, m.presentationResource ?: resource.presentation)
         action = scope.launch {
-            if (!synced()) { recover(); return@launch }
+            if (!synced()) {
+                if (command.type == "PLAY" && m.loadGeneration != null) rejectBarrier(m, resource) else recover()
+                return@launch
+            }
             if (scheduledAudio != null) {
                 try {
+                    if (command.type == "PLAY" && m.loadGeneration != null) {
+                        commitAudio(scheduledAudio, m, resource)
+                        return@launch
+                    }
                     scheduleAudio(scheduledAudio, m, track, resource)
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { recover() }
+                catch (_: Exception) {
+                    if (command.type == "PLAY" && m.loadGeneration != null) rejectBarrier(m, resource) else recover()
+                }
+                return@launch
+            }
+            if (command.type == "PLAY" && m.loadGeneration != null &&
+                (armedRevision != m.revision || armedMediaId != resource.mediaId)) {
+                rejectBarrier(m, resource)
                 return@launch
             }
             if (command.type == "PAUSE") {
@@ -106,8 +127,64 @@ class LanPlaybackScheduler(
             delay((deadline - clock.nowMs()).coerceAtLeast(0.0).toLong())
             ensureActive()
             if (!port.ready(track)) { recover(); return@launch }
-            port.play(); pending = null; playbackReady()
+            port.play(); clearArm(); pending = null; playbackReady()
         }
+    }
+    fun hold(m: LanMessage) {
+        if (!accept(m)) return
+        barrierPlayback = false
+        action?.cancel(); loading?.cancel(); retry?.cancel(); pending = null
+        clearArm()
+        scheduledAudio?.cancelAudioSchedule()
+        port.pause()
+    }
+    fun arm(m: LanMessage) {
+        val command = m.scheduledAction ?: return
+        val track = command.track ?: return
+        val resource = m.streamResource?.takeIf(LanStreamResource::valid) ?: return error("SOURCE")
+        if (command.type != "PLAY" || m.loadGeneration != m.revision || !accept(m)) return
+        action?.cancel(); retry?.cancel(); clearArm(); pending = m
+        bindStream(track, resource)
+        refreshPresentation(track, m.presentationResource ?: resource.presentation)
+        action = scope.launch {
+            loading?.join()
+            if (!synced() || !prepareAction(track, command.trackTimeSeconds) || !matchesStream(resource)) {
+                rejectBarrier(m, resource)
+                return@launch
+            }
+            val ready = try { scheduledAudio?.armAudio(m, offset(), nudge()) ?: false }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+            ensureActive()
+            if (!ready || !synced()) { rejectBarrier(m, resource); return@launch }
+            armedRevision = checkNotNull(m.revision)
+            armedMediaId = resource.mediaId
+            pending = null
+            send(LanMessage("LAN_OUTPUT_READY", revision = m.revision, loadGeneration = m.loadGeneration,
+                mediaId = resource.mediaId, clientNudgeMs = nudge().toDouble(),
+                clientCompensationMs = ((scheduledAudio?.outputLatencyMs ?: 0.0) + nudge()).coerceAtLeast(0.0)))
+        }
+    }
+    private suspend fun commitAudio(audio: LanScheduledAudioPort, m: LanMessage, resource: LanStreamResource) {
+        if (armedRevision != m.revision || armedMediaId != resource.mediaId || m.loadGeneration != m.revision) {
+            rejectBarrier(m, resource)
+            return
+        }
+        if (!audio.commitAudio(m, offset(), nudge())) { rejectBarrier(m, resource); return }
+        currentCoroutineContext().ensureActive()
+        clearArm()
+        barrierPlayback = true
+        pending = null
+        playbackReady()
+    }
+    private fun clearArm() { armedRevision = -1L; armedMediaId = null }
+    private fun rejectBarrier(m: LanMessage, resource: LanStreamResource) {
+        clearArm(); pending = null
+        scheduledAudio?.cancelAudioSchedule()
+        port.pause()
+        error("LOAD_TIMEOUT")
+        send(LanMessage("LAN_LOAD_FAILED", revision = m.revision, loadGeneration = m.loadGeneration,
+            mediaId = resource.mediaId, code = "LOAD_TIMEOUT"))
     }
     private suspend fun scheduleAudio(audio: LanScheduledAudioPort, m: LanMessage, track: ListenTogetherTrack, resource: LanStreamResource) {
         val command = checkNotNull(m.scheduledAction)
@@ -117,7 +194,10 @@ class LanPlaybackScheduler(
             return
         }
         if (!matchesStream(resource)) return
-        if (audio.scheduleAudio(m, offset(), nudge())) playbackReady() else handleActionFailure(::recover)
+        if (audio.scheduleAudio(m, offset(), nudge())) {
+            pending = null
+            playbackReady()
+        } else handleActionFailure(::recover)
     }
     private suspend fun prepareAction(track: ListenTogetherTrack, position: Double): Boolean {
         if (port.ready(track)) return true
@@ -128,6 +208,8 @@ class LanPlaybackScheduler(
         val track = m.track ?: return
         val resource = m.streamResource?.takeIf(LanStreamResource::valid) ?: return error("SOURCE")
         if (!accept(m)) return
+        clearArm()
+        barrierPlayback = false
         scheduledAudio?.cancelAudioSchedule()
         action?.cancel(); loading?.cancel(); retry?.cancel(); pending = null
         bindStream(track, resource)
@@ -193,7 +275,21 @@ class LanPlaybackScheduler(
         return false
     }
     fun nudgeChanged(delta: Int) {
-        if (pending?.serverTimeToExecute?.let { clock.nowMs() + offset() >= it } == true) pending = null
+        if (delta == 0) return
+        if (barrierPlayback && armedRevision < 0 && action?.isActive != true && port.isPlaying() &&
+            scheduledAudio?.liveNudgeSupported == true) {
+            scheduledAudio.changeAudioNudge(nudge(), delta)
+            return
+        }
+        if (reprepareRevision >= 0 || barrierPlayback || armedRevision >= 0 || pending?.type == "LAN_ARM_PLAYBACK" || pending?.loadGeneration != null) {
+            reprepareRevision = revision
+            action?.cancel(); clearArm(); barrierPlayback = false; pending = null; scheduledAudio?.cancelAudioSchedule()
+            error("LOADING")
+            retry?.cancel()
+            retry = scope.launch { delay(150); send(LanMessage("SYNC", intent = "REPREPARE")) }
+            return
+        }
+        if (action?.isActive != true) pending = null
         val next = pending
         // a replayed audio plan may predate the most recent cover update
         if (next != null) { schedule(next.copy(presentationResource = requestedPresentation)); return }
@@ -220,6 +316,9 @@ class LanPlaybackScheduler(
         action?.cancel()
         retry?.cancel()
         pending = null
+        clearArm()
+        barrierPlayback = false
+        reprepareRevision = -1L
         // 装载中的播放器已经暂停，保留这次读取以便房间收到就绪确认
         if (loading?.isActive != true || port.isPlaying()) {
             scheduledAudio?.cancelAudioSchedule()
@@ -228,6 +327,6 @@ class LanPlaybackScheduler(
     }
     fun close() {
         action?.cancel(); loading?.cancel(); retry?.cancel(); gainJob?.cancel(); resetPresentation()
-        pending = null; resetRecovery(); scheduledAudio?.cancelAudioSchedule(); port.pause()
+        pending = null; clearArm(); barrierPlayback = false; reprepareRevision = -1L; resetRecovery(); scheduledAudio?.cancelAudioSchedule(); port.pause()
     }
 }

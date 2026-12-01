@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.policy.pending.SeekExecutionAction
 import moe.ouom.neriplayer.core.player.policy.pending.resolvePendingSeekAction
 import moe.ouom.neriplayer.core.player.policy.pending.resolveSeekExecutionAction
 import moe.ouom.neriplayer.core.player.resolver.youtube.YouTubeSeekRefreshPolicy
+import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
 import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSeek
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -78,9 +79,18 @@ private data class PreparedPlaybackSeek(
 private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybackSeek {
     val currentSong = _currentSongFlow.value
     val currentUrl = _currentMediaUrl.value
-    val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
+    val currentPositionMs = player.currentPosition
     val knownDurationMs = knownSeekDuration(currentSong)
-    val shouldExpediteYouTubeSeekRecovery =
+    val pendingLoadActive = isPendingMediaLoadActive()
+    val bufferedSeek = canSeekWithinBufferedMedia(
+        targetPositionMs = positionMs,
+        currentPositionMs = currentPositionMs,
+        bufferedPositionMs = player.bufferedPosition,
+        playbackState = player.playbackState,
+        pendingLoadActive = pendingLoadActive,
+        sameMedia = loadedSeekMediaMatches(currentSong, currentUrl)
+    )
+    val shouldExpediteYouTubeSeekRecovery = !bufferedSeek &&
         YouTubeSeekRefreshPolicy.shouldUseExpeditedRecoveryAfterSeek(
             song = currentSong,
             currentUrl = currentUrl,
@@ -88,12 +98,11 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
             targetPositionMs = positionMs,
             durationMs = knownDurationMs
         )
-    val shouldRefreshYouTubeUrlBeforeSeek = shouldRefreshYouTubeUrlForSeek(
+    val shouldRefreshYouTubeUrlBeforeSeek = !bufferedSeek && shouldRefreshYouTubeUrlForSeek(
         currentSong,
         currentUrl,
         shouldExpediteYouTubeSeekRecovery
     )
-    val pendingLoadActive = isPendingMediaLoadActive()
     // 正在装载新媒体时交给现有 pending-load 流程，避免替旧媒体启动一条并行刷新
     val seekExecutionAction = resolveSeekExecutionAction(
         pendingLoadActive = pendingLoadActive,
@@ -116,6 +125,13 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
         executionAction = seekExecutionAction,
         pendingAction = pendingSeekAction
     )
+}
+
+private fun PlayerManager.loadedSeekMediaMatches(song: SongItem?, currentUrl: String?): Boolean {
+    if (song == null || loadedMediaRequestToken != playbackRequestToken || player.playerError != null) return false
+    val url = currentUrl?.takeIf { it.isNotBlank() } ?: return false
+    val source = player.currentMediaItem?.localConfiguration ?: return false
+    return source.uri.toString() == stripListenTogetherStreamQualityMetadata(url)
 }
 
 private fun shouldRefreshYouTubeUrlForSeek(

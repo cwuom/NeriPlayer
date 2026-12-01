@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,6 +50,27 @@ import org.robolectric.annotation.GraphicsMode
 class LanDeviceVolumeNavigationTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun theHostDestroysTheRoomWhileMembersOnlyLeaveIt() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = mock(LanSessionManager::class.java)
+        val host = LanMember("host", "Host", host = true)
+        val member = LanMember("member", "Member")
+        val room = LanRoom("room", "Test room", listOf(host, member))
+        val state = mutableStateOf(LanSessionState(phase = "CONNECTED", synced = true,
+            selfId = host.id, room = room, hosting = true))
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { LanRoomPanelContent(manager, state.value) }
+            }
+        }
+        compose.onNodeWithText(app.getString(R.string.lan_destroy)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.lan_leave)).assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(hosting = false, selfId = member.id) }
+        compose.onNodeWithText(app.getString(R.string.lan_destroy)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(R.string.lan_leave)).performScrollTo().performClick()
+        verify(manager).leave()
+    }
+
     @Test
     fun memberGrantEnablesTheGroupAndHostSliderButKeepsOtherDevicesReadOnly() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -71,11 +93,11 @@ class LanDeviceVolumeNavigationTest {
         compose.runOnIdle { state.value = state.value.copy(room = room.copy(permissions = room.permissions.copy(volume = true))) }
         sliderAt(room.volume).assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { it(0.7f) }
         verify(manager).setVolume(0.7f)
-        compose.onNodeWithText(app.getString(R.string.lan_device_volume)).performClick()
+        compose.onNodeWithText(app.getString(R.string.lan_member_devices, room.members.size)).performScrollTo().performClick()
         sliderAt(host.volume).assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { it(0.85f) }
         verify(manager).setVolume(0.85f, host.id)
         sliderAt(self.volume).assertIsEnabled()
-        sliderAt(peer.volume).assertDoesNotExist()
+        sliderAt(peer.volume).assertIsNotEnabled()
         sliderAt(0.85f).performTouchInput {
             down(Offset(width * 0.85f, centerY))
             moveTo(Offset(width * 0.5f, centerY))
@@ -83,9 +105,9 @@ class LanDeviceVolumeNavigationTest {
         compose.runOnIdle { state.value = state.value.copy(room = room) }
         sliderAt(self.volume).performTouchInput { up() }
         sliderAt(0.85f).assertDoesNotExist()
-        sliderAt(host.volume).assertDoesNotExist()
+        sliderAt(host.volume).assertIsNotEnabled()
         sliderAt(self.volume).assertIsEnabled()
-        sliderAt(peer.volume).assertDoesNotExist()
+        sliderAt(peer.volume).assertIsNotEnabled()
         verifyNoMoreInteractions(manager)
     }
 
@@ -106,7 +128,7 @@ class LanDeviceVolumeNavigationTest {
         fun panelHeight() = compose.onNodeWithTag("room-panel").getUnclippedBoundsInRoot().let { it.bottom - it.top }
         val roomHeight = panelHeight()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithText(app.getString(R.string.lan_device_volume)).performClick()
+        compose.onNodeWithText(app.getString(R.string.lan_member_devices, room.members.size)).performScrollTo().performClick()
         compose.mainClock.advanceTimeBy(112)
         val enteringHeight = panelHeight()
         compose.mainClock.advanceTimeBy(800)
@@ -127,6 +149,6 @@ class LanDeviceVolumeNavigationTest {
         assertTrue(returningHeight > detailHeight && returningHeight < roomHeight)
         compose.mainClock.advanceTimeBy(800)
         assertEquals(roomHeight, panelHeight())
-        compose.onNodeWithText(member.name).assertDoesNotExist()
+        compose.onNodeWithContentDescription(app.getString(R.string.lan_back_room)).assertDoesNotExist()
     }
 }

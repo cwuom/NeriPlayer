@@ -462,10 +462,8 @@ private suspend fun PlayerManager.resolveNeteaseListenTogetherShareableStreams(
     for (qualityGroup in qualityGroups) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         for (requestedQuality in qualityGroup) {
-            val response = runCatching {
-                neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
-            }.getOrNull() ?: continue
-            when (val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)) {
+            val parsed = resolveNeteaseListenTogetherPlaybackResponse(song, requestedQuality) ?: continue
+            when (parsed) {
                 is NeteasePlaybackResponseParser.PlaybackResult.Success -> {
                     if (parsed.notice == NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
                         previewOnly = true

@@ -6,12 +6,39 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.lan.LanLocalMedia
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
 class LanFileSnapshotTest {
     @get:Rule val temporary = TemporaryFolder()
+    @Before fun registerDiskSpace() {
+        ShadowStatFs.registerStats(temporary.root, 100_000, 90_000, 80_000)
+    }
+    @Test fun insufficientDiskSpaceClosesInputAndRemovesThePartialSnapshot() = runBlocking {
+        val directory = temporary.newFolder()
+        ShadowStatFs.registerStats(directory, 10_000, 5_000, 4_095)
+        var closed = false
+        try {
+            LanFileSnapshot.create(directory) {
+                object : ByteArrayInputStream("metadata".toByteArray()) {
+                    override fun close() { closed = true; super.close() }
+                }
+            }
+            fail("Snapshot must retain its disk reserve")
+        } catch (error: IllegalStateException) {
+            assertEquals("LOCAL_STORAGE", error.message)
+        }
+        assertTrue(closed)
+        assertTrue(directory.listFiles()!!.isEmpty())
+    }
     @Test fun unknownLengthCopyHasCorrectHashAndClosesInput() = runBlocking {
         var closed = false
         val directory = temporary.newFolder()

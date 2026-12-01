@@ -105,7 +105,7 @@ import moe.ouom.neriplayer.data.model.playback.RestoredPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
-import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
+import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.NeteaseLyricsCacheEntry
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
@@ -190,6 +190,7 @@ import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyStage
 import moe.ouom.neriplayer.core.player.persistence.resumeRestoredPlaybackIfNeededImpl
 import moe.ouom.neriplayer.core.player.persistence.moveQueueItemImpl
+import moe.ouom.neriplayer.core.player.persistence.moveRoomQueueEntryImpl
 import moe.ouom.neriplayer.core.player.persistence.reorderQueueImpl
 import moe.ouom.neriplayer.core.player.persistence.suppressFutureAutoResumeForCurrentSessionImpl
 import moe.ouom.neriplayer.core.player.persistence.toggleCurrentFavoriteImpl
@@ -912,7 +913,8 @@ object PlayerManager {
     internal fun isTransportActiveWithoutInitialization(): Boolean = playbackTransportOwner.isTransportActiveWithoutInitialization() || DlnaCastManager.isCastingActive()
 
     fun shouldRunPlaybackServiceInForeground(): Boolean =
-        playbackTransportOwner.shouldRunForegroundService() || DlnaCastManager.isCastingActive()
+        moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.active ||
+            playbackTransportOwner.shouldRunForegroundService() || DlnaCastManager.isCastingActive()
 
     fun shouldBootstrapPlaybackServiceOnAppLaunch(): Boolean =
         playbackTransportOwner.shouldBootstrapService()
@@ -1315,13 +1317,7 @@ object PlayerManager {
         return playlist.indexOfFirst { it.sameIdentityAs(song) }
     }
 
-    fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState {
-        val snapshot = currentQueueSnapshot()
-        return buildPlayerQueueDisplayState(
-            playlist = snapshot.playlist,
-            currentIndex = snapshot.currentIndex
-        )
-    }
+    fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState = currentQueueDisplaySnapshotImpl()
 
     internal fun bumpCurrentQueueDisplayRevision() {
         _currentQueueDisplayRevisionFlow.update { it + 1 }
@@ -1892,6 +1888,9 @@ object PlayerManager {
     fun addToQueueEnd(song: SongItem) = addToQueueEndImpl(song)
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) = moveQueueItemImpl(fromIndex, toIndex)
+
+    fun moveRoomQueueEntry(targetId: String, anchorId: String?, placement: String): Boolean =
+        moveRoomQueueEntryImpl(targetId, anchorId, placement)
 
     fun removeQueueItem(index: Int) = removeQueueItemImpl(index)
 

@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import java.nio.ByteBuffer
 
 internal class LanHardwareRenderersFactory(
     context: Context,
@@ -26,9 +27,10 @@ internal class LanHardwareRenderersFactory(
         val system = AudioTrackAudioOutputProvider.Builder(context).build()
         val routes = context.getSystemService(AudioManager::class.java)
         var active: LanHardwareAudioOutput? = null
+        val inputContext = LanPcmInputContext()
         val outputs = object : ForwardingAudioOutputProvider(system) {
             override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput =
-                LanHardwareAudioOutput(system.getAudioOutput(config), config, routes, clock).also { active = it }
+                LanHardwareAudioOutput(system.getAudioOutput(config), config, routes, clock, inputContext).also { active = it }
         }
         val sink = DefaultAudioSink.Builder(context)
             .setAudioOutputProvider(outputs)
@@ -36,17 +38,25 @@ internal class LanHardwareRenderersFactory(
             .setEnableAudioOutputPlaybackParameters(false)
             .build()
         return object : ForwardingAudioSink(sink) {
-            private var offsetUs = C.TIME_UNSET
-
             override fun getAudioCapabilities() = system.audioCapabilities
 
+            override fun hasPendingData(): Boolean = active?.hasHeldMusic() == true || super.hasPendingData()
+
             override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
-                offsetUs = outputStreamOffsetUs
+                inputContext.streamOffsetUs = outputStreamOffsetUs
                 super.setOutputStreamOffsetUs(outputStreamOffsetUs)
+            }
+
+            override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+                inputContext.presentationTimeUs = presentationTimeUs
+                inputContext.bufferPositionBytes = buffer.position()
+                inputContext.bufferRemainingBytes = buffer.remaining()
+                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
             }
 
             override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
                 val mediaUs = super.getCurrentPositionUs(sourceEnded)
+                val offsetUs = inputContext.streamOffsetUs
                 if (mediaUs != AudioSink.CURRENT_POSITION_NOT_SET && offsetUs != C.TIME_UNSET && mediaUs >= offsetUs) {
                     // Media3 已根据调速和 seek 的检查点将输出位置换算为媒体时间
                     active?.observeMediaPosition(mediaUs - offsetUs)

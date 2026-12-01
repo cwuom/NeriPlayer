@@ -7,6 +7,7 @@ internal fun lanErrorText(code: String): Int = when (code) {
     "LOCAL_READ", "LOCAL_STORAGE", "LOCAL_COVER", "METADATA_LIMIT" -> CoreR.string.lan_error_local
     "LOCAL_TRANSFER" -> CoreR.string.lan_error_transfer
     "MEMORY_LIMIT" -> CoreR.string.lan_error_memory
+    "QUEUE_LIMIT" -> CoreR.string.lan_error_queue_limit
     "AUDIO_FORMAT" -> CoreR.string.lan_error_audio_format
     "AUDIO_NOT_SEEKABLE" -> CoreR.string.lan_error_not_seekable
     "AUDIO_SUSPENDED", "AUDIO_ENGINE", "CLOCK" -> CoreR.string.lan_error_audio_engine
@@ -15,6 +16,7 @@ internal fun lanErrorText(code: String): Int = when (code) {
     "AUDIO_DURATION" -> CoreR.string.lan_error_duration
     "AUDIO_CONTENT" -> CoreR.string.lan_error_content
     "SOURCE" -> CoreR.string.lan_error_source
+    "QUEUE_SOURCE" -> CoreR.string.lan_error_queue_source
     "DENIED" -> CoreR.string.lan_error_denied
     "LOADING" -> CoreR.string.lan_error_loading
     "OUTPUT" -> CoreR.string.lan_error_output

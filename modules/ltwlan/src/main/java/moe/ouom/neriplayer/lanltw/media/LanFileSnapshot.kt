@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.lanltw.media
 
+import android.os.StatFs
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -14,7 +15,10 @@ import moe.ouom.neriplayer.data.model.lan.LanLocalMedia
 /** Immutable private copy. The owner releases it after all active readers close. */
 data class LanFileSnapshot(val file: File, val sha256: String, val byteLength: Long) {
     companion object {
-        suspend fun create(directory: File, open: () -> InputStream): LanFileSnapshot {
+        suspend fun create(directory: File, open: () -> InputStream): LanFileSnapshot =
+            create(directory, LanLocalMedia.MAX_BYTES, open)
+
+        suspend fun create(directory: File, maxBytes: Long, open: () -> InputStream): LanFileSnapshot {
             val id = UUID.randomUUID().toString()
             val partial = File(directory, "$id.part")
             val complete = File(directory, "$id.media")
@@ -32,7 +36,9 @@ data class LanFileSnapshot(val file: File, val sha256: String, val byteLength: L
                             if (count < 0) break
                             if (count == 0) continue
                             length += count
-                            check(length <= LanLocalMedia.MAX_BYTES) { "MEMORY_LIMIT" }
+                            check(length <= maxBytes) { "MEMORY_LIMIT" }
+                            // 临时文件只用现有可用空间，不驱逐其他缓存
+                            check(StatFs(directory.absolutePath).availableBytes >= count + RESERVED_BYTES) { "LOCAL_STORAGE" }
                             output.write(buffer, 0, count)
                             digest.update(buffer, 0, count)
                         }
@@ -49,5 +55,6 @@ data class LanFileSnapshot(val file: File, val sha256: String, val byteLength: L
                 throw error
             }
         }
+        private const val RESERVED_BYTES = 16L * 1024 * 1024
     }
 }

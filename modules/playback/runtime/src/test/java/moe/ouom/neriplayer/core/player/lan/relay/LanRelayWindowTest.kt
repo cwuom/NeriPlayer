@@ -18,6 +18,51 @@ import org.junit.Test
 class LanRelayWindowTest {
     private val bytes = ByteArray(350_123) { (it * 13).toByte() }
 
+    @Test fun initialReadersReceiveAudioBeforeTheNextUpstreamChunkIsAvailable() {
+        val prefixBytes = 16 * 1024
+        val releaseTail = CountDownLatch(1)
+        val consumed = AtomicInteger()
+        val source = object : ByteArrayInputStream(bytes) {
+            override fun read(buffer: ByteArray, off: Int, len: Int): Int {
+                if (pos >= prefixBytes) check(releaseTail.await(5, TimeUnit.SECONDS))
+                val available = if (pos < prefixBytes) prefixBytes - pos else len
+                return super.read(buffer, off, minOf(len, available)).also {
+                    if (it > 0) consumed.addAndGet(it)
+                }
+            }
+        }
+        val relay = LanRelayWindow(bytes.size.toLong(), source) { error("unexpected reopen") }
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val reads = List(4) {
+                pool.submit(Callable { relay.open(10, 400).stream.use { it.readBytes() } })
+            }
+            for (read in reads) assertArrayEquals(bytes.copyOfRange(10, 410), read.get(1, TimeUnit.SECONDS))
+            assertEquals(prefixBytes, consumed.get())
+        } finally {
+            releaseTail.countDown()
+            relay.close()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun recentFourMiBRemainReplayableWithoutReopeningUpstream() {
+        val retainedBytes = 4 * 1024 * 1024
+        val source = ByteArray(retainedBytes + 16 * 1024) { (it % 251).toByte() }
+        val reopened = mutableListOf<Long>()
+        LanRelayWindow(source.size.toLong(), source.inputStream()) { offset ->
+            reopened.add(offset)
+            ByteArrayInputStream(source, offset.toInt(), source.size - offset.toInt())
+        }.use { relay ->
+            assertArrayEquals(source.copyOfRange(0, retainedBytes), relay.open(0, retainedBytes.toLong()).stream.use { it.readBytes() })
+            assertArrayEquals(source.copyOfRange(0, 117), relay.open(0, 117).stream.use { it.readBytes() })
+            assertTrue(reopened.isEmpty())
+            assertArrayEquals(source.copyOfRange(retainedBytes, source.size), relay.open(retainedBytes.toLong(), null).stream.use { it.readBytes() })
+            assertArrayEquals(source.copyOfRange(16 * 1024, 16 * 1024 + 117), relay.open(16 * 1024L, 117).stream.use { it.readBytes() })
+            assertEquals(listOf(16 * 1024L), reopened)
+        }
+    }
+
     @Test fun twoMembersReadingDifferentRangesKeepTheirSequentialUpstreamConnections() {
         val block = 64 * 1024
         val gap = 68 * block
@@ -75,12 +120,12 @@ class LanRelayWindowTest {
             try {
                 val reads = pool.invokeAll(List(4) { Callable { relay.open(10, 400).stream.use { it.readBytes() } } })
                 for (read in reads) assertArrayEquals(bytes.copyOfRange(10, 410), read.get(5, TimeUnit.SECONDS))
-                assertEquals(64 * 1024, consumed.get())
+                assertEquals(16 * 1024, consumed.get())
                 val target = 246_800
                 val range = relay.open(target.toLong(), 117)
                 assertEquals(117L, range.byteLength)
                 assertArrayEquals(bytes.copyOfRange(target, target + 117), range.stream.use { it.readBytes() })
-                assertEquals(listOf(3 * 65536), offsets)
+                assertEquals(listOf(245_760), offsets)
                 assertTrue(consumed.get() < bytes.size)
             } finally { pool.shutdownNow() }
         }
