@@ -24,7 +24,9 @@ internal class LocalPlaylistSortBinding(
     /** 排序要用的统计已经对应当前歌曲列表；刷新中沿用的旧统计只能用来显示，不能永久写入 */
     val statsReady: Boolean,
     val onOrderChange: (LocalPlaylistSortOrder) -> Unit,
-    val onSaveAsCustomOrder: () -> Unit
+    val onSaveAsCustomOrder: () -> Unit,
+    /** 从 txt / csv 匹配出来的顺序，按当前歌单校验后再落盘 */
+    val onImportOrder: (List<SongItem>) -> Unit
 )
 
 /**

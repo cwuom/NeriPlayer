@@ -1691,6 +1691,25 @@ fun LocalPlaylistDetailScreen(
                     if (sortStatsSnapshot.current) {
                         persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
                     }
+                },
+                onImportOrder = { orderedSongs ->
+                    val currentIdentities = localSongs.map { it.identity() }
+                    val orderedIdentities = orderedSongs.map { it.identity() }
+                    // 面板打开时拿的是快照：歌单在这期间被同步或别处改过，导入的顺序就不适用了
+                    if (orderedIdentities.size == currentIdentities.size &&
+                        orderedIdentities.toSet() == currentIdentities.toSet()
+                    ) {
+                        persistSongOrder { songs ->
+                            val songsByIdentity = songs.associateBy { it.identity() }
+                            orderedIdentities.mapNotNull { songsByIdentity[it] }
+                        }
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showNeriSnackbar(
+                                composeResources.getString(AppR.string.playlist_sort_save_failed)
+                            )
+                        }
+                    }
                 }
             )
 

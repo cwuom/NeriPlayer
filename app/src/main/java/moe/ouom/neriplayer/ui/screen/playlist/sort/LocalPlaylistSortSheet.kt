@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.BottomSheetDefaults
@@ -64,7 +65,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
+import moe.ouom.neriplayer.data.local.playlist.sort.matchPlaylistOrder
+import moe.ouom.neriplayer.data.local.playlist.sort.parsePlaylistOrderText
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
@@ -238,15 +250,46 @@ internal fun LocalPlaylistSortStatusChip(
 @Composable
 internal fun LocalPlaylistSortSheet(
     order: LocalPlaylistSortOrder,
+    songs: List<SongItem>,
     canOrganize: Boolean,
     statsLoading: Boolean,
     onOrderChange: (LocalPlaylistSortOrder) -> Unit,
     onSaveAsCustomOrder: () -> Unit,
+    onImportOrder: (List<SongItem>) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var importState by remember { mutableStateOf<PlaylistOrderImportState>(PlaylistOrderImportState.Idle) }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importState = PlaylistOrderImportState.Loading
+        scope.launch {
+            val document = withContext(Dispatchers.IO) {
+                runCatching { readPlaylistOrderDocument(context, uri) }
+                    .getOrDefault(PlaylistOrderDocumentResult.Empty)
+            }
+            when (document) {
+                is PlaylistOrderDocumentResult.Loaded -> {
+                    // 解析与匹配都是 O(n²)，不能留在主线程
+                    val match = withContext(Dispatchers.Default) {
+                        matchPlaylistOrder(songs, parsePlaylistOrderText(document.text).entries)
+                    }
+                    importState = if (match.hasMatch) {
+                        PlaylistOrderImportState.Matched(match)
+                    } else {
+                        PlaylistOrderImportState.Failed(AppR.string.playlist_sort_import_empty)
+                    }
+                }
+                PlaylistOrderDocumentResult.TooLarge ->
+                    importState = PlaylistOrderImportState.Failed(AppR.string.playlist_sort_import_too_large)
+                PlaylistOrderDocumentResult.Empty ->
+                    importState = PlaylistOrderImportState.Failed(AppR.string.playlist_sort_import_empty)
+            }
+        }
+    }
 
     fun dismissThen(action: () -> Unit = {}) {
         scope.launch {
@@ -319,6 +362,60 @@ internal fun LocalPlaylistSortSheet(
                 enabled = canOrganize && !order.isCustomOrder && !statsLoading,
                 onClick = { dismissThen(onSaveAsCustomOrder) }
             )
+
+            Spacer(Modifier.height(8.dp))
+            val importEnabled = canOrganize && !statsLoading
+            when (val state = importState) {
+                PlaylistOrderImportState.Idle -> SortOrganizeRow(
+                    icon = Icons.Outlined.UploadFile,
+                    title = stringResource(AppR.string.playlist_sort_import_action),
+                    summary = stringResource(AppR.string.playlist_sort_import_summary),
+                    enabled = importEnabled,
+                    onClick = { importPicker.launch(PLAYLIST_ORDER_DOCUMENT_MIME_TYPES) }
+                )
+                PlaylistOrderImportState.Loading -> SortOrganizeRow(
+                    icon = Icons.Outlined.UploadFile,
+                    title = stringResource(AppR.string.playlist_sort_import_action),
+                    summary = stringResource(AppR.string.playlist_sort_import_busy),
+                    enabled = false,
+                    onClick = {}
+                )
+                is PlaylistOrderImportState.Failed -> SortOrganizeRow(
+                    icon = Icons.Outlined.UploadFile,
+                    title = stringResource(AppR.string.playlist_sort_import_action),
+                    summary = stringResource(state.messageRes),
+                    enabled = importEnabled,
+                    onClick = { importPicker.launch(PLAYLIST_ORDER_DOCUMENT_MIME_TYPES) }
+                )
+                is PlaylistOrderImportState.Matched -> {
+                    val matchedSummary = stringResource(
+                        AppR.string.playlist_sort_import_matched,
+                        state.match.matchedCount,
+                        state.match.unmatchedEntries.size
+                    )
+                    val unmatchedPreview = state.match.unmatchedEntries.take(IMPORT_UNMATCHED_PREVIEW_LIMIT)
+                    val unmatchedSummary = if (unmatchedPreview.isEmpty()) {
+                        null
+                    } else {
+                        stringResource(
+                            AppR.string.playlist_sort_import_unmatched,
+                            unmatchedPreview.joinToString("、")
+                        )
+                    }
+                    SortOrganizeRow(
+                        icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                        title = stringResource(AppR.string.playlist_sort_import_apply),
+                        summary = unmatchedSummary?.let { "$matchedSummary · $it" } ?: matchedSummary,
+                        enabled = importEnabled,
+                        onClick = { dismissThen { onImportOrder(state.match.orderedSongs) } }
+                    )
+                    HapticTextButton(
+                        onClick = { importPicker.launch(PLAYLIST_ORDER_DOCUMENT_MIME_TYPES) }
+                    ) {
+                        Text(stringResource(AppR.string.playlist_sort_import_again))
+                    }
+                }
+            }
         }
     }
 }
@@ -531,3 +628,14 @@ private fun SortOrganizeRow(
 }
 
 private const val SORT_GRID_COLUMNS = 3
+
+/** 匹配结果里最多展示几个未匹配条目，避免把面板撑爆。 */
+private const val IMPORT_UNMATCHED_PREVIEW_LIMIT = 3
+
+/** 「从文件导入顺序」的四态：未开始 / 读取中 / 失败 / 已匹配待应用。 */
+private sealed interface PlaylistOrderImportState {
+    data object Idle : PlaylistOrderImportState
+    data object Loading : PlaylistOrderImportState
+    class Failed(@StringRes val messageRes: Int) : PlaylistOrderImportState
+    class Matched(val match: PlaylistOrderMatch) : PlaylistOrderImportState
+}
