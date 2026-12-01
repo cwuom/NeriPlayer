@@ -36,6 +36,8 @@ import moe.ouom.neriplayer.core.player.url.currentListenTogetherShareableStreamU
 import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
 import moe.ouom.neriplayer.core.player.url.isPlaybackCacheKeyUnsafe
 import moe.ouom.neriplayer.core.player.url.listenTogetherQualityKeyFromStreamUrl
+import moe.ouom.neriplayer.core.player.url.lanPlayableStreamUrls
+import moe.ouom.neriplayer.core.player.url.listenTogetherYouTubeRecoveryForHttpStatus
 import moe.ouom.neriplayer.core.player.url.resolveShareableListenTogetherStreamUrls
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
 import moe.ouom.neriplayer.core.player.url.tryReadVerifiedOfflineCacheResult
@@ -51,6 +53,7 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.lanltw.media.*
 import moe.ouom.neriplayer.lanltw.playback.LanPreparedSource
 
@@ -175,9 +178,10 @@ internal class LanHostStreamPublisher {
     private suspend fun selectCandidate(track: ListenTogetherTrack, song: SongItem, renew: Boolean,
         invalidate: (String) -> Unit, onOpen: (LanRelayOrigin) -> Unit): String? {
         val attempted = mutableSetOf<String>()
+        var youtubeRecovery: YouTubePlaybackRecoveryStrategy? = null
         val factory = checkNotNull(PlayerManager.conditionalHttpFactory) { "SOURCE" }
         suspend fun tryUrls(urls: List<String>): String? {
-            for (url in urls) {
+            for (url in lanPlayableStreamUrls(track.channelId, urls)) {
                 val origin = stripListenTogetherStreamQualityMetadata(url)
                 if (!attempted.add(origin)) continue
                 try {
@@ -188,6 +192,7 @@ internal class LanHostStreamPublisher {
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
+                    youtubeRecovery = listenTogetherYouTubeRecoveryForHttpStatus(track.channelId, httpStatus(error)) ?: youtubeRecovery
                     logFailure("CANDIDATE", error, null)
                 }
             }
@@ -198,11 +203,12 @@ internal class LanHostStreamPublisher {
         initial = null
         tryUrls(captured)?.let { return quality(it) }
         val resolved = PlayerManager.resolveShareableListenTogetherStreamUrls(song, progressiveRelay = true,
-            firstQualityOnly = true, forceRefresh = renew)
+            firstQualityOnly = true, forceRefresh = renew || youtubeRecovery != null, youtubeRecovery = youtubeRecovery)
         var previewOnly = resolved.isPreviewOnly
         tryUrls(resolved.streamUrls)?.let { return quality(it) }
         if (resolved.streamUrls.isNotEmpty()) {
-            val alternatives = PlayerManager.resolveShareableListenTogetherStreamUrls(song, progressiveRelay = true, forceRefresh = true)
+            val alternatives = PlayerManager.resolveShareableListenTogetherStreamUrls(song, progressiveRelay = true,
+                forceRefresh = true, youtubeRecovery = youtubeRecovery)
             previewOnly = previewOnly || alternatives.isPreviewOnly
             tryUrls(alternatives.streamUrls)?.let { return quality(it) }
         }
@@ -228,10 +234,12 @@ internal class LanHostStreamPublisher {
 
     private fun logFailure(stage: String, error: Exception, started: Long?) {
         val code = error.message?.takeIf { it in FAILURE_CODES } ?: "SOURCE"
-        val status = generateSequence<Throwable>(error) { it.cause }.take(6)
-            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
+        val status = httpStatus(error)
         NPLogger.i(LOG_TAG, "stage=$stage failed class=${error.javaClass.simpleName} code=$code httpStatus=$status elapsedMs=${started?.let { SystemClock.elapsedRealtime() - it } ?: 0}")
     }
+
+    private fun httpStatus(error: Throwable): Int = generateSequence(error) { it.cause }.take(6)
+        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
 
     private companion object {
         const val LOG_TAG = "LAN-HostSource"
