@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
+import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicLibraryPlaylist
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
@@ -93,7 +94,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             localPlaylists = localRepo.playlists.value,
             neteaseLoggedIn = neteaseCookieRepo.getCookiesOnce()["MUSIC_U"]
                 ?.takeIf { it.isNotBlank() } != null,
-            biliAccountMid = libraryBiliAccountMid(biliCookieRepo.getCookiesOnce())
+            biliAccountMid = biliLoginAccountMid(biliCookieRepo.getCookiesOnce())
         )
     )
     val uiState: StateFlow<LibraryUiState> = _uiState
@@ -177,7 +178,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         // Bilibili
         viewModelScope.launch {
             biliCookieRepo.cookieFlow.collect { cookies ->
-                val accountMid = libraryBiliAccountMid(cookies)
+                val accountMid = biliLoginAccountMid(cookies)
                 if (_uiState.value.biliAccountMid != accountMid) {
                     _uiState.update { it.copy(biliAccountMid = accountMid) }
                 }

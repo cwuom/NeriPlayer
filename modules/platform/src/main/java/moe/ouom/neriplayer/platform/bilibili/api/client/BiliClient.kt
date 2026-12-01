@@ -39,6 +39,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSession
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
+import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
 import moe.ouom.neriplayer.platform.bilibili.api.comment.BiliCommentApi
 import moe.ouom.neriplayer.platform.bilibili.api.history.BiliHistoryApi
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
@@ -897,6 +898,9 @@ class BiliClient(
     }
 
     // 稍后再看 //
+
+    /** 当前 Cookie 对应的登录账号 mid, 稍后再看等按账号取数据的接口用它确认归属 */
+    fun loginAccountMid(): Long? = biliLoginAccountMid(cookieRepo.getCookiesOnce())
 
     /** 获取稍后再看分页, 需要登录 */
     suspend fun getWatchLaterPage(

@@ -61,6 +61,7 @@ class BiliPlaylistDetailFailureTest {
     private val requests = CopyOnWriteArrayList<Request>()
     private val archiveStore = ArchiveStore()
     private val favoriteStore = FavoriteStore()
+    @Volatile private var cookies = mapOf("SESSDATA" to "fixture", "DedeUserID" to "7")
 
     @Before
     fun prepareMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -396,6 +397,40 @@ class BiliPlaylistDetailFailureTest {
     }
 
     @Test
+    fun `watch later of a previous account is rejected before requesting and keeps its cache`() = runBlocking {
+        archiveStore.values[7L to BiliPlaylistKind.WATCH_LATER.name] = watchLaterCache()
+        cookies = mapOf("SESSDATA" to "fixture", "DedeUserID" to "8")
+        val vm = viewModel { 200 to watchLaterPage(count = 1, aids = listOf(1L)) }
+
+        vm.start(watchLater())
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertEquals(PlaylistLoadFailure.AccountChanged, state.error)
+        assertTrue(contentRequests().isEmpty())
+        assertEquals(
+            listOf(90L),
+            archiveStore.values.getValue(7L to BiliPlaylistKind.WATCH_LATER.name).videos.map { it.id }
+        )
+    }
+
+    @Test
+    fun `an account switch during the request is not cached under the previous account`() = runBlocking {
+        val vm = viewModel {
+            cookies = mapOf("SESSDATA" to "fixture", "DedeUserID" to "8")
+            200 to watchLaterPage(count = 1, aids = listOf(1L))
+        }
+
+        vm.start(watchLater())
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertEquals(PlaylistLoadFailure.AccountChanged, state.error)
+        assertTrue(state.videos.isEmpty())
+        assertTrue(archiveStore.values.isEmpty())
+    }
+
+    @Test
     fun `offline watch later publishes the account cache without a request`() = runBlocking {
         archiveStore.values[7L to BiliPlaylistKind.WATCH_LATER.name] = watchLaterCache()
         val vm = viewModel { 412 to HTML }
@@ -484,7 +519,7 @@ class BiliPlaylistDetailFailureTest {
         }.build().also(clients::add)
         return BiliPlaylistDetailViewModel(
             application,
-            BiliClient(BiliCookieSource { mapOf("SESSDATA" to "fixture") }, http),
+            BiliClient(BiliCookieSource { cookies }, http),
             BiliFavoriteFolderCacheRepository(favoriteStore, temporaryFolder.newFolder()),
             BiliArchiveCacheRepository(archiveStore, temporaryFolder.newFolder())
         ).also(viewModels::add)

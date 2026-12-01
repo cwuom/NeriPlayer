@@ -262,6 +262,8 @@ private suspend fun loadFavoriteCollection(
     }.getOrDefault(BiliPagedItems(emptyList(), missingPages = 1))
 }
 
+private class BiliWatchLaterAccountChangedException : IllegalStateException("Bili watch later account changed")
+
 private data class BiliPlaylistContentLoad(
     val videos: List<BiliVideoItem>,
     val totalCount: Int,
@@ -591,7 +593,12 @@ class BiliPlaylistDetailViewModel internal constructor(
                     "loadContent failed: mediaId=${header.mediaId}",
                     e
                 )
-                blockContent(header, generation, playlistLoadFailure(e))
+                val failure = if (e is BiliWatchLaterAccountChangedException) {
+                    PlaylistLoadFailure.AccountChanged
+                } else {
+                    playlistLoadFailure(e)
+                }
+                blockContent(header, generation, failure)
             }
         }
     }
@@ -720,7 +727,10 @@ class BiliPlaylistDetailViewModel internal constructor(
     }
 
     private suspend fun loadWatchLaterVideos(playlist: BiliPlaylist): BiliPlaylistContentLoad {
+        // 接口按当前 Cookie 取数据、不带列表 id, 账号切换后旧入口拿到的会是新账号的内容, 前后都要核对才能写进该账号缓存
+        ensureWatchLaterAccount(playlist)
         val fetched = client.getAllWatchLaterItemsResult()
+        ensureWatchLaterAccount(playlist)
         val refresh = resolveBiliFavoriteFolderRefresh(
             fetchedVideos = fetched.items.map { it.toVideoItem() },
             missingPages = fetched.missingPages,
@@ -740,6 +750,14 @@ class BiliPlaylistDetailViewModel internal constructor(
             totalCount = refresh.videos.size,
             complete = refresh.complete
         )
+    }
+
+    private fun ensureWatchLaterAccount(playlist: BiliPlaylist) {
+        val activeMid = client.loginAccountMid()
+        if (activeMid != playlist.mid) {
+            NPLogger.w(TAG, "watch later account changed: expected=${playlist.mid}, active=$activeMid")
+            throw BiliWatchLaterAccountChangedException()
+        }
     }
 
     private fun loadCachedContent(
