@@ -989,6 +989,8 @@
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.data.model.bilibili.auth.BiliQrLoginCheckResult",
       "moe.ouom.neriplayer.data.model.bilibili.auth.BiliQrLoginSession",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterItem",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterPage",
       "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem",
       "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage",
       "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta",

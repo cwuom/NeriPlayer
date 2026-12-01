@@ -679,6 +679,13 @@ internal fun LibraryHostScreen(
                                     )
                                 }
                             },
+                            onBiliWatchLaterClick = { playlist ->
+                                skipDetailCloseAnimation = false
+                                captureLibraryScrollPosition(
+                                    sourceForFavoriteAwareDestination(LibraryScrollSource.Bili)
+                                )
+                                openLibrarySelectedItem(LibrarySelectedItem.Bili(playlist))
+                            },
                             onBiliPlaylistClick = { playlist ->
                                 skipDetailCloseAnimation = false
                                 captureLibraryScrollPosition(

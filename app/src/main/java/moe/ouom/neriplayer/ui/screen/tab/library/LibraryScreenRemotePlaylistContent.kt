@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -382,6 +383,8 @@ internal fun BiliPlaylistList(
     error: String?,
     listState: LazyListState,
     onClick: (BiliPlaylist) -> Unit,
+    showWatchLaterEntry: Boolean,
+    onWatchLaterClick: () -> Unit,
     offlineMode: Boolean
 ) {
     val context = LocalContext.current
@@ -433,6 +436,17 @@ internal fun BiliPlaylistList(
 
                 colors = neriSearchFieldColors()
             )
+            }
+        }
+        if (showWatchLaterEntry && searchQuery.isBlank()) {
+            item(key = "bili_watch_later_entry") {
+                LibraryPinnedEntryRow(
+                    icon = Icons.Rounded.WatchLater,
+                    title = stringResource(CoreCommonR.string.library_bili_watch_later),
+                    hint = stringResource(CoreCommonR.string.library_bili_watch_later_hint),
+                    cardShape = cardShape,
+                    onClick = onWatchLaterClick
+                )
             }
         }
         if (playlists.isNotEmpty() && filteredPlaylists.isEmpty()) {
@@ -509,6 +523,7 @@ internal fun BiliPlaylistList(
                 BiliPlaylistKind.COLLECTED_FAVORITE -> stringResource(CoreCommonR.string.library_bili_collected_favorite)
                 BiliPlaylistKind.COLLECTION -> stringResource(CoreCommonR.string.library_bili_collection)
                 BiliPlaylistKind.SERIES -> stringResource(CoreCommonR.string.library_bili_series)
+                BiliPlaylistKind.WATCH_LATER -> stringResource(CoreCommonR.string.library_bili_watch_later)
             }
             Card(
                 shape = cardShape,
