@@ -200,6 +200,45 @@
                 android:resource="@xml/widget_playback_4x1_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.NeriPlayerTransparentPlaybackWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playback_transparent_4x2_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_transparent_4x2_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeriPlayerTransparentCompactWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playback_transparent_2x2_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_transparent_2x2_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeriPlayerTransparentStripWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playback_transparent_4x1_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_transparent_4x1_info" />
+        </receiver>
+
         <!-- FileProvider for sharing downloaded music files -->
         <provider
             android:name="androidx.core.content.FileProvider"
