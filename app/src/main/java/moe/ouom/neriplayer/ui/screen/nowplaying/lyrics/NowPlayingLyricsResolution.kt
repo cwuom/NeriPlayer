@@ -229,16 +229,21 @@ private suspend fun readOnlinePhoneticUnlessLocal(
     return sources.onlineRomanized(song)
 }
 
+private fun hasReusableBackgroundRawOriginal(rawOriginal: String?): Boolean {
+    if (rawOriginal == null || rawOriginal.isBlank()) return false
+    return !shouldBypassCollapsedStoredLyric(rawOriginal)
+}
+
 internal fun resolveBackgroundServerLyricSource(
     inputs: NowPlayingLyricsBackgroundInputs,
     raw: NowPlayingBackgroundRawLyrics,
     original: List<LyricEntry>,
     peekSource: (SongItem, Boolean) -> LyricSourcePreference? = ::peekResolvedServerLyricSource
 ): LyricSourcePreference? {
-    val song = inputs.song?.takeIf(SongItem::isServerSong) ?: return null
-    if (original.isEmpty()) return null
+    val song = inputs.song
+    if (song == null || !song.isServerSong() || original.isEmpty()) return null
     if (song.confirmedLyricFor(ManagedLyricVariant.ORIGINAL) != null) return null
-    if (!raw.original.isNullOrBlank() && !shouldBypassCollapsedStoredLyric(raw.original)) return null
+    if (hasReusableBackgroundRawOriginal(raw.original)) return null
     return peekSource(song, inputs.preferWordTimedLyrics)
 }
 

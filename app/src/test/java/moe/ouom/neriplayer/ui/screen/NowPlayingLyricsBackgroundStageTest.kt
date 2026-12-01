@@ -259,6 +259,12 @@ class NowPlayingLyricsBackgroundStageTest {
                 LyricSourcePreference.Kugou
             }
         )
+        assertEquals(
+            LyricSourcePreference.Kugou,
+            resolveBackgroundServerLyricSource(inputs(serverSong), NowPlayingBackgroundRawLyrics("   ", null, null), entries) { _, _ ->
+                LyricSourcePreference.Kugou
+            }
+        )
         val collapsed = (1..6).joinToString("\n") { "[00:00.00]line$it" }
         assertEquals(
             LyricSourcePreference.LrcLib,
