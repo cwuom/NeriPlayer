@@ -373,6 +373,22 @@ class BiliPlaylistDetailViewModel internal constructor(
         _uiState.update { it.copy(loading = false, loadingMore = false, error = message) }
     }
 
+    /** 账号对不上时连同已展示的视频和借来的封面一起清掉, 磁盘缓存留给原账号 */
+    private fun blockWatchLaterAccountChanged(playlist: BiliPlaylist, generation: Long) {
+        if (!isCurrentLoad(playlist, generation)) return
+        cancelLoads()
+        _uiState.update { current ->
+            current.copy(
+                loading = false,
+                loadingMore = false,
+                error = PlaylistLoadFailure.AccountChanged,
+                header = current.header?.copy(coverUrl = ""),
+                videos = emptyList(),
+                hasMore = false
+            )
+        }
+    }
+
     fun loadMoreVideos() {
         val state = _uiState.value
         val header = state.header ?: return
@@ -469,6 +485,8 @@ class BiliPlaylistDetailViewModel internal constructor(
     ) {
         contentJob = viewModelScope.launch {
             try {
+                // 离线也要先核对账号, 否则切换账号后旧入口会直接发布上一个账号的缓存
+                if (header.isWatchLater()) ensureWatchLaterAccount(header)
                 val cachedContent = withContext(Dispatchers.IO) {
                     loadCachedContent(header, forceRefresh = forceRefresh && !offlineMode)
                 }
@@ -593,12 +611,11 @@ class BiliPlaylistDetailViewModel internal constructor(
                     "loadContent failed: mediaId=${header.mediaId}",
                     e
                 )
-                val failure = if (e is BiliWatchLaterAccountChangedException) {
-                    PlaylistLoadFailure.AccountChanged
+                if (e is BiliWatchLaterAccountChangedException) {
+                    blockWatchLaterAccountChanged(header, generation)
                 } else {
-                    playlistLoadFailure(e)
+                    blockContent(header, generation, playlistLoadFailure(e))
                 }
-                blockContent(header, generation, failure)
             }
         }
     }

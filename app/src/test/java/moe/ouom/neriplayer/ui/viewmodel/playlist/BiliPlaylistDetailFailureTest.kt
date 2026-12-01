@@ -407,6 +407,8 @@ class BiliPlaylistDetailFailureTest {
         awaitJobs(vm)
 
         assertEquals(PlaylistLoadFailure.AccountChanged, state.error)
+        assertTrue(state.videos.isEmpty())
+        assertEquals("", state.header?.coverUrl)
         assertTrue(contentRequests().isEmpty())
         assertEquals(
             listOf(90L),
@@ -415,7 +417,27 @@ class BiliPlaylistDetailFailureTest {
     }
 
     @Test
+    fun `offline watch later of a previous account does not publish its cache`() = runBlocking {
+        archiveStore.values[7L to BiliPlaylistKind.WATCH_LATER.name] = watchLaterCache()
+        cookies = mapOf("SESSDATA" to "fixture", "DedeUserID" to "8")
+        val vm = viewModel { 412 to HTML }
+
+        vm.start(watchLater(), offlineMode = true)
+        val state = awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertEquals(PlaylistLoadFailure.AccountChanged, state.error)
+        assertTrue(state.videos.isEmpty())
+        assertTrue(requests.isEmpty())
+        assertEquals(
+            listOf(90L),
+            archiveStore.values.getValue(7L to BiliPlaylistKind.WATCH_LATER.name).videos.map { it.id }
+        )
+    }
+
+    @Test
     fun `an account switch during the request is not cached under the previous account`() = runBlocking {
+        archiveStore.values[7L to BiliPlaylistKind.WATCH_LATER.name] = watchLaterCache()
         val vm = viewModel {
             cookies = mapOf("SESSDATA" to "fixture", "DedeUserID" to "8")
             200 to watchLaterPage(count = 1, aids = listOf(1L))
@@ -426,8 +448,13 @@ class BiliPlaylistDetailFailureTest {
         awaitJobs(vm)
 
         assertEquals(PlaylistLoadFailure.AccountChanged, state.error)
+        // 请求前发布过的原账号缓存也要清掉, 不能留在已切换账号的页面上
         assertTrue(state.videos.isEmpty())
-        assertTrue(archiveStore.values.isEmpty())
+        assertEquals("", state.header?.coverUrl)
+        assertEquals(
+            listOf(90L),
+            archiveStore.values.getValue(7L to BiliPlaylistKind.WATCH_LATER.name).videos.map { it.id }
+        )
     }
 
     @Test
