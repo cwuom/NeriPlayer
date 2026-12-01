@@ -9,9 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -21,8 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.any
-import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -39,7 +36,7 @@ class LanAndPrefetchRangeRoutingTest {
 
     @Test fun ordinaryPrefetchLetsMedia3DeriveItsRangeWithoutForwardingPlatformCredentials() {
         val request = requestFor(relay = false)
-        assertNull(request.header("Range"))
+        assertEquals("bytes=0-1048575", request.header("Range"))
         assertNull(request.header("Cookie"))
         assertEquals("https://music.youtube.com", request.header("Origin"))
     }
@@ -52,21 +49,14 @@ class LanAndPrefetchRangeRoutingTest {
             `when`(it.authFlow).thenReturn(MutableStateFlow(YouTubeAuthBundle()))
         }
         val requests = mutableListOf<Request>()
-        val calls = Call.Factory { request ->
-            requests += request
-            mock(Call::class.java).also {
-                val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                    .code(200).message("OK").body("data".toResponseBody("audio/webm".toMediaType())).build()
-                `when`(it.execute()).thenReturn(response)
-                doAnswer { invocation ->
-                    invocation.getArgument<Callback>(0).onResponse(it, response)
-                    null
-                }.`when`(it).enqueue(any(Callback::class.java))
-            }
-        }
-        val factory = ConditionalHttpDataSourceFactory(OkHttpDataSource.Factory(calls), cookies, auth)
-        val source = if (relay) factory.forLanRelay(calls).createDataSource()
-            else factory.forMediaPrefetch(calls).createDataSource()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body("data".toResponseBody("audio/webm".toMediaType())).build()
+        }.build()
+        val factory = ConditionalHttpDataSourceFactory(OkHttpDataSource.Factory(client), cookies, auth)
+        val source = if (relay) factory.forLanRelay(client).createDataSource()
+            else factory.forMediaPrefetch(client).createDataSource()
         try {
             source.open(DataSpec.Builder()
                 .setUri(Uri.parse("https://rr1---sn-example.googlevideo.com/videoplayback?source=youtube&clen=4"))
@@ -76,6 +66,8 @@ class LanAndPrefetchRangeRoutingTest {
         } finally {
             source.close()
             factory.close()
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
         }
     }
 }
