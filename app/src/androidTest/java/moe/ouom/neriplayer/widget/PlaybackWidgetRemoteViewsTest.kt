@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Build
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
@@ -276,7 +277,9 @@ class PlaybackWidgetRemoteViewsTest {
                             root.findViewById<ImageView>(id).drawable is BitmapDrawable)
                     }
                 if (layout == R.layout.widget_playback_2x2) {
-                    assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_album_scrim).visibility)
+                    assertEquals(View.GONE, root.findViewById<View>(R.id.widget_album_shell).visibility)
+                    assertEquals(View.GONE, root.findViewById<View>(R.id.widget_album_scrim).visibility)
+                    assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_theme_background).visibility)
                 }
             }
             val sizes = (0 until 8).map { PlaybackWidgetSize(160 + it * 10, 160 + it * 10) }
@@ -474,21 +477,34 @@ class PlaybackWidgetRemoteViewsTest {
     fun renderClearMiniArtworkPreviews() {
         instrumentation.runOnMainSync {
             val folder = File(context.getExternalFilesDir(null), "widget-previews").apply { mkdirs() }
-            listOf(false, true).forEach { dark ->
-                val configuration = Configuration(context.resources.configuration).apply {
-                    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
-                        if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-                }
-                val themed = context.createConfigurationContext(configuration)
-                val root = applyRemoteViews(themed, R.layout.widget_playback_2x2, PlaybackWidgetSize(180, 180),
-                    state(75_000).copy(title = "City Lights", subtitle = "NeriPlayer · Evening Sessions"))
-                val image = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            val covers = mutableListOf("clear-cover" to artwork(), "bright-cover" to brightArtwork())
+            InstrumentationRegistry.getArguments().getString("widget_reference_artwork")?.let { path ->
+                covers += "reference-cover" to checkNotNull(BitmapFactory.decodeFile(path))
+            }
+            covers.forEach { (name, cover) ->
                 try {
-                    root.draw(Canvas(image))
-                    File(folder, "widget-2x2-clear-cover-${if (dark) "dark" else "light"}.png")
-                        .outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    listOf(false, true).forEach { dark ->
+                        val configuration = Configuration(context.resources.configuration).apply {
+                            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                                if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                        }
+                        val themed = context.createConfigurationContext(configuration)
+                        val root = applyRemoteViews(themed, R.layout.widget_playback_2x2, PlaybackWidgetSize(180, 180),
+                            state(75_000).copy(
+                                title = if (name == "reference-cover") "情歌" else "City Lights",
+                                subtitle = if (name == "reference-cover") "梁静茹" else "NeriPlayer · Evening Sessions"),
+                            cover = cover)
+                        val image = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                        try {
+                            root.draw(Canvas(image))
+                            File(folder, "widget-2x2-$name-${if (dark) "dark" else "light"}.png")
+                                .outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                        } finally {
+                            image.recycle()
+                        }
+                    }
                 } finally {
-                    image.recycle()
+                    cover.recycle()
                 }
             }
         }
@@ -536,14 +552,14 @@ class PlaybackWidgetRemoteViewsTest {
     }
 
     private fun views(ctx: Context, layout: Int, size: PlaybackWidgetSize, state: PlaybackWidgetState,
-        transparent: Boolean = false): RemoteViews =
+        transparent: Boolean = false, cover: Bitmap = artwork()): RemoteViews =
         PlaybackWidgetUpdater.buildRemoteViews(ctx, layout, state,
-            buildPlaybackWidgetVisuals(artwork(), ctx.resources.configuration.uiMode and
+            buildPlaybackWidgetVisuals(cover, ctx.resources.configuration.uiMode and
                 Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES), size, transparent = transparent)
 
     private fun applyRemoteViews(ctx: Context, layout: Int, size: PlaybackWidgetSize, state: PlaybackWidgetState,
-        transparent: Boolean = false): ViewGroup =
-        (parcelled(views(ctx, layout, size, state, transparent)).apply(ctx, FrameLayout(ctx)) as ViewGroup).also { root ->
+        transparent: Boolean = false, cover: Bitmap = artwork()): ViewGroup =
+        (parcelled(views(ctx, layout, size, state, transparent, cover)).apply(ctx, FrameLayout(ctx)) as ViewGroup).also { root ->
             root.measure(View.MeasureSpec.makeMeasureSpec(dp(ctx, size.widthDp), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(dp(ctx, size.heightDp), View.MeasureSpec.EXACTLY))
             root.layout(0, 0, root.measuredWidth, root.measuredHeight)
@@ -580,6 +596,17 @@ class PlaybackWidgetRemoteViewsTest {
         positionMs = position, durationMs = 180_000, hasSong = true, isPlaying = true,
         isFavorite = true, canToggleFavorite = true, isFloatingLyricsEnabled = false, artworkReady = true,
     )
+
+    private fun brightArtwork(): Bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also { image ->
+        image.eraseColor(Color.WHITE)
+        val canvas = Canvas(image)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(242, 199, 174) }
+        canvas.drawCircle(182f, 230f, 140f, paint)
+        paint.color = Color.rgb(117, 145, 116)
+        canvas.drawOval(52f, 300f, 130f, 490f, paint)
+        paint.color = Color.rgb(231, 215, 184)
+        canvas.drawCircle(320f, 140f, 54f, paint)
+    }
 
     private fun artwork(): Bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also { image ->
         val canvas = Canvas(image)

@@ -94,8 +94,11 @@ private const val ARTWORK_MAX_DIMENSION_PX = 192
 private const val COMPACT_ARTWORK_MAX_DIMENSION_PX = 512
 private const val SURFACE_MAX_DIMENSION_PX = 1024
 private const val PRIMARY_CONTROL_SIZE_PX = 96
-private const val MINI_SCRIM_CONTENT_COLOR = 0xAD000000.toInt()
-private const val MINI_SCRIM_END_COLOR = 0xE6000000.toInt()
+private const val MINI_FOOTER_DARK_INK = 0xFF142019.toInt()
+private const val MINI_FOOTER_MAX_ALPHA = 153
+private const val MINI_FOOTER_CONTRAST = 4.75
+
+internal data class PlaybackWidgetCompactBackdrop(val bitmap: Bitmap, val textColor: Int)
 
 internal fun playbackWidgetSurface(
     size: PlaybackWidgetSize,
@@ -120,9 +123,7 @@ internal fun playbackWidgetBackdrop(
     artwork: Bitmap,
     size: PlaybackWidgetSize,
     cornerRadiusDp: Float,
-    applyScrim: Boolean = false,
     renderScale: Float = 1f,
-    scrimContentStart: Float = 0.5f,
 ): Bitmap {
     // bitmap clipping also works on launchers where XML cannot clip the root view
     val output = playbackWidgetSurface(size, cornerRadiusDp, Color.WHITE, renderScale)
@@ -141,18 +142,75 @@ internal fun playbackWidgetBackdrop(
         xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
     }
     canvas.drawBitmap(artwork, Rect(left, top, left + cropWidth, top + cropHeight), target, paint)
-    if (applyScrim) {
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
-        val contentStart = scrimContentStart.coerceIn(0.01f, 0.95f)
-        paint.shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
-            intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, MINI_SCRIM_CONTENT_COLOR, MINI_SCRIM_END_COLOR),
-            floatArrayOf(0f, contentStart * 0.6f, contentStart, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(target, paint)
-    }
     return output
+}
+
+internal fun playbackWidgetCompactBackdrop(
+    artwork: Bitmap,
+    size: PlaybackWidgetSize,
+    cornerRadiusDp: Float,
+    renderScale: Float = 1f,
+    scrimContentStart: Float = 0.5f,
+): PlaybackWidgetCompactBackdrop {
+    val bitmap = playbackWidgetBackdrop(artwork, size, cornerRadiusDp, renderScale)
+    val contentStart = scrimContentStart.coerceIn(0.01f, 0.95f)
+    val top = (contentStart * bitmap.height).toInt()
+    val pixels = IntArray(bitmap.width * (bitmap.height - top))
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, top, bitmap.width, bitmap.height - top)
+    var minimumRed = 255
+    var minimumGreen = 255
+    var minimumBlue = 255
+    var maximumRed = 0
+    var maximumGreen = 0
+    var maximumBlue = 0
+    var redTotal = 0L
+    var greenTotal = 0L
+    var blueTotal = 0L
+    var count = 0
+    pixels.forEach { color ->
+        if (Color.alpha(color) == 255) {
+            val red = Color.red(color)
+            val green = Color.green(color)
+            val blue = Color.blue(color)
+            minimumRed = minOf(minimumRed, red)
+            minimumGreen = minOf(minimumGreen, green)
+            minimumBlue = minOf(minimumBlue, blue)
+            maximumRed = maxOf(maximumRed, red)
+            maximumGreen = maxOf(maximumGreen, green)
+            maximumBlue = maxOf(maximumBlue, blue)
+            redTotal += red
+            greenTotal += green
+            blueTotal += blue
+            count++
+        }
+    }
+    val average = Color.rgb((redTotal / count.coerceAtLeast(1)).toInt(),
+        (greenTotal / count.coerceAtLeast(1)).toInt(), (blueTotal / count.coerceAtLeast(1)).toInt())
+    val lightFooter = ColorUtils.calculateContrast(MINI_FOOTER_DARK_INK, average) >=
+        ColorUtils.calculateContrast(Color.WHITE, average)
+    val ink = if (lightFooter) MINI_FOOTER_DARK_INK else Color.WHITE
+    val tint = if (lightFooter) Color.WHITE else Color.BLACK
+    // channel bounds protect every footer pixel without averaging away small bright or dark details
+    val worstBackground = if (lightFooter) Color.rgb(minimumRed, minimumGreen, minimumBlue)
+        else Color.rgb(maximumRed, maximumGreen, maximumBlue)
+    var lower = 0
+    var upper = MINI_FOOTER_MAX_ALPHA
+    while (lower < upper) {
+        val alpha = (lower + upper) / 2
+        val background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(tint, alpha), worstBackground)
+        if (ColorUtils.calculateContrast(ink, background) >= MINI_FOOTER_CONTRAST) upper = alpha
+        else lower = alpha + 1
+    }
+    val footerColor = ColorUtils.setAlphaComponent(tint, lower)
+    val fadeStart = (contentStart - 16f / size.heightDp.coerceAtLeast(1)).coerceAtLeast(0f)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        shader = LinearGradient(0f, 0f, 0f, bitmap.height.toFloat(),
+            intArrayOf(ColorUtils.setAlphaComponent(tint, 0), ColorUtils.setAlphaComponent(tint, 0),
+                footerColor, footerColor), floatArrayOf(0f, fadeStart, contentStart, 1f), Shader.TileMode.CLAMP)
+    }
+    Canvas(bitmap).drawRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), paint)
+    return PlaybackWidgetCompactBackdrop(bitmap, ink)
 }
 
 private fun Bitmap.toCompactArtworkBitmap(): Bitmap {

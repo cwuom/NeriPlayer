@@ -39,15 +39,34 @@ class PlaybackWidgetVisualsTest {
     }
 
     @Test
-    fun `cover scrim leaves the upper artwork untouched and shades only the footer`() {
+    fun `bright mini covers keep their original light footer and dark ink`() {
         val artwork = solidBitmap(192, 192, Color.WHITE)
-        val shaded = playbackWidgetBackdrop(artwork, PlaybackWidgetSize(180, 180), 16f, applyScrim = true)
+        val backdrop = playbackWidgetCompactBackdrop(artwork, PlaybackWidgetSize(180, 180), 16f)
+        val shaded = backdrop.bitmap
         try {
             assertEquals(Color.WHITE, shaded[90, 20])
-            assertTrue(Color.red(shaded[90, 170]) < 50)
+            assertEquals(Color.WHITE, shaded[90, 170])
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(backdrop.textColor, Color.WHITE) >= 4.5)
             assertEquals(0, Color.alpha(shaded[0, 0]))
         } finally {
             shaded.recycle()
+            artwork.recycle()
+        }
+    }
+
+    @Test
+    fun `mini footer uses its cropped content rather than the whole album to choose ink`() {
+        val artwork = createBitmap(360, 180).apply {
+            eraseColor(Color.BLACK)
+            for (x in 90 until 270) for (y in 90 until height) this[x, y] = Color.WHITE
+        }
+        val backdrop = playbackWidgetCompactBackdrop(artwork, PlaybackWidgetSize(180, 180), 16f)
+        try {
+            assertEquals(Color.BLACK, backdrop.bitmap[90, 40])
+            assertEquals(Color.WHITE, backdrop.bitmap[90, 160])
+            assertTrue(androidx.core.graphics.ColorUtils.calculateLuminance(backdrop.textColor) < 0.1)
+        } finally {
+            backdrop.bitmap.recycle()
             artwork.recycle()
         }
     }

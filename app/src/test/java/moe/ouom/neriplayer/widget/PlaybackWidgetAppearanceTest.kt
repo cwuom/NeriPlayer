@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.content.res.Configuration
 import android.os.Parcel
 import android.view.View
@@ -30,6 +31,22 @@ class PlaybackWidgetAppearanceTest {
     private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
+    @Config(sdk = [35])
+    fun `bright cover keeps its light footer instead of turning black`() {
+        val artwork = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        try {
+            val root = render(R.layout.widget_playback_2x2, PlaybackWidgetSize(180, 180), true, false, artwork)
+            val cover = (root.findViewById<android.widget.ImageView>(R.id.widget_album_art).drawable as BitmapDrawable).bitmap
+            val footer = cover.getPixel(cover.width / 2, cover.height * 9 / 10)
+            assertTrue("A white album must not acquire a dark footer", ColorUtils.calculateLuminance(footer) >= 0.9)
+            val title = root.findViewById<TextView>(R.id.widget_title)
+            assertTrue("A bright cover needs dark ink", ColorUtils.calculateLuminance(title.currentTextColor) < 0.1)
+        } finally {
+            artwork.recycle()
+        }
+    }
+
+    @Test
     fun `mini metadata sits just above the controls to leave the cover visible`() {
         val root = render(R.layout.widget_playback_2x2, PlaybackWidgetSize(180, 180), true, false, null)
         val subtitle = root.findViewById<View>(R.id.widget_subtitle)
@@ -44,42 +61,65 @@ class PlaybackWidgetAppearanceTest {
 
     @Test
     @Config(sdk = [28, 35])
-    fun `mini footer remains readable over bright artwork in small hosts and large fonts`() {
-        val artwork = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
-        try {
-            listOf(1f, 1.5f).forEach { scale ->
-                val configuration = Configuration(context.resources.configuration).apply { fontScale = scale }
-                val themed = context.createConfigurationContext(configuration)
-                listOf(PlaybackWidgetSize(110, 110), PlaybackWidgetSize(110, 180),
-                    PlaybackWidgetSize(180, 180), PlaybackWidgetSize(300, 240)).forEach { size ->
-                    listOf(true, false).forEach { bitmaps ->
-                        val root = render(R.layout.widget_playback_2x2, size, bitmaps, false, artwork, themed)
-                        val background = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-                        try {
-                            val canvas = Canvas(background)
-                            root.findViewById<View>(R.id.widget_theme_background).let {
-                                if (it.visibility == View.VISIBLE) it.draw(canvas)
-                            }
-                            root.findViewById<View>(R.id.widget_album_shell).draw(canvas)
-                            listOf(R.id.widget_title, R.id.widget_subtitle).forEach { id ->
-                                val text = root.findViewById<TextView>(id)
-                                if (text.visibility == View.VISIBLE) {
-                                    val bounds = Rect(0, 0, text.width, text.height)
-                                    root.offsetDescendantRectToMyCoords(text, bounds)
-                                    val pixel = background.getPixel(bounds.centerX(), bounds.top.coerceAtLeast(0))
-                                    assertEquals(255, Color.alpha(pixel))
-                                    assertTrue("Text loses contrast at $size, font=$scale, bitmaps=$bitmaps: $bounds",
-                                        ColorUtils.calculateContrast(text.currentTextColor, pixel) >= 4.5)
+    fun `mini footer remains readable over light dark and mixed artwork in small hosts and large fonts`() {
+        repeat(5) { pattern ->
+            val artwork = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
+                val pixels = IntArray(width * height) { index ->
+                    val x = index % width
+                    val y = index / width
+                    when (pattern) {
+                        0 -> Color.WHITE
+                        1 -> Color.BLACK
+                        2 -> if ((x / 12 + y / 12) % 2 == 0) Color.WHITE else Color.BLACK
+                        3 -> if (y < height / 2) Color.WHITE else Color.BLACK
+                        else -> if (y < height / 2) Color.BLACK else Color.WHITE
+                    }
+                }
+                setPixels(pixels, 0, width, 0, 0, width, height)
+            }
+            try {
+                listOf(1f, 1.5f).forEach { scale ->
+                    val configuration = Configuration(context.resources.configuration).apply { fontScale = scale }
+                    val themed = context.createConfigurationContext(configuration)
+                    listOf(PlaybackWidgetSize(110, 110), PlaybackWidgetSize(110, 180),
+                        PlaybackWidgetSize(180, 180), PlaybackWidgetSize(300, 240)).forEach { size ->
+                        listOf(true, false).forEach { bitmaps ->
+                            val root = render(R.layout.widget_playback_2x2, size, bitmaps, false, artwork, themed)
+                            val background = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                            try {
+                                val canvas = Canvas(background)
+                                root.findViewById<View>(R.id.widget_theme_background).let {
+                                    if (it.visibility == View.VISIBLE) it.draw(canvas)
                                 }
+                                root.findViewById<View>(R.id.widget_album_shell).let {
+                                    if (it.visibility == View.VISIBLE) it.draw(canvas)
+                                }
+                                listOf(R.id.widget_title, R.id.widget_subtitle).forEach { id ->
+                                    val text = root.findViewById<TextView>(id)
+                                    if (text.visibility == View.VISIBLE) {
+                                        val bounds = Rect(0, 0, text.width, text.height)
+                                        root.offsetDescendantRectToMyCoords(text, bounds)
+                                        listOf(0.15f, 0.5f, 0.85f).forEach { x ->
+                                            listOf(0f, 0.5f, 0.95f).forEach { y ->
+                                                val pixel = background.getPixel(
+                                                    (bounds.left + bounds.width() * x).toInt(),
+                                                    (bounds.top + bounds.height() * y).toInt().coerceIn(0, background.height - 1))
+                                                assertEquals(255, Color.alpha(pixel))
+                                                assertTrue("Text loses contrast at $size, font=$scale, bitmaps=$bitmaps, pattern=$pattern: $bounds",
+                                                    ColorUtils.calculateContrast(text.currentTextColor, pixel) >= 4.5)
+                                            }
+                                        }
+                                    }
+                                }
+                            } finally {
+                                background.recycle()
                             }
-                        } finally {
-                            background.recycle()
                         }
                     }
                 }
+            } finally {
+                artwork.recycle()
             }
-        } finally {
-            artwork.recycle()
         }
     }
 

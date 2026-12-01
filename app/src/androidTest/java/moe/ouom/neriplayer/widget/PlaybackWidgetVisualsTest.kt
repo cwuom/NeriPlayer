@@ -284,20 +284,22 @@ class PlaybackWidgetVisualsTest {
     }
 
     @Test
-    fun miniBackdropScrimPreservesCornersAndWhiteTextContrast() {
+    fun miniBackdropPreservesBrightArtworkCornersAndPairedTextContrast() {
         val artwork = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.WHITE)
         }
         val size = PlaybackWidgetSize(240, 180)
         val plain = playbackWidgetBackdrop(artwork, size, cornerRadiusDp = 24f)
-        val shaded = playbackWidgetBackdrop(artwork, size, cornerRadiusDp = 24f, applyScrim = true)
+        val backdrop = playbackWidgetCompactBackdrop(artwork, size, cornerRadiusDp = 24f)
+        val shaded = backdrop.bitmap
         try {
             assertEquals(Color.WHITE, plain.getPixel(plain.width / 2, plain.height / 2))
             val top = shaded.getPixel(shaded.width / 2, 1)
             val bottom = shaded.getPixel(shaded.width / 2, shaded.height - 2)
             assertEquals("The upper cover should stay clear", Color.WHITE, top)
-            assertReadableContrast(Color.WHITE, shaded.getPixel(shaded.width / 2, shaded.height / 2), "mini metadata scrim")
-            assertReadableContrast(Color.WHITE, bottom, "mini bottom scrim")
+            assertEquals(Color.WHITE, bottom)
+            assertReadableContrast(backdrop.textColor, shaded.getPixel(shaded.width / 2, shaded.height / 2), "mini metadata scrim")
+            assertReadableContrast(backdrop.textColor, bottom, "mini bottom scrim")
             assertRoundedEdges(shaded)
         } finally {
             plain.recycle()
@@ -307,7 +309,7 @@ class PlaybackWidgetVisualsTest {
     }
 
     @Test
-    fun transparentMiniCoversKeepAnOpaqueScrimAndReadableWhiteText() {
+    fun transparentMiniCoversKeepAnOpaqueBaseAndReadablePairedText() {
         val size = PlaybackWidgetSize(180, 110)
         val coverColors = listOf(Color.TRANSPARENT, Color.argb(128, 255, 0, 0))
         coverColors.forEach { coverColor ->
@@ -315,9 +317,10 @@ class PlaybackWidgetVisualsTest {
                 eraseColor(coverColor)
             }
             val plain = playbackWidgetBackdrop(artwork, size, cornerRadiusDp = 24f, renderScale = 3f)
-            val shaded = playbackWidgetBackdrop(
-                artwork, size, cornerRadiusDp = 24f, applyScrim = true, renderScale = 3f,
+            val backdrop = playbackWidgetCompactBackdrop(
+                artwork, size, cornerRadiusDp = 24f, renderScale = 3f,
             )
+            val shaded = backdrop.bitmap
             try {
                 val center = plain.getPixel(plain.width / 2, plain.height / 2)
                 val expected = ColorUtils.compositeColors(coverColor, Color.WHITE)
@@ -329,7 +332,7 @@ class PlaybackWidgetVisualsTest {
                 listOf(shaded.height / 2, shaded.height - 2).forEach { y ->
                     val background = shaded.getPixel(shaded.width / 2, y)
                     assertEquals("Mini scrim must stay opaque inside the card", 255, Color.alpha(background))
-                    assertReadableContrast(Color.WHITE, background, "transparent mini cover at y=$y")
+                    assertReadableContrast(backdrop.textColor, background, "transparent mini cover at y=$y")
                 }
                 assertRoundedEdges(plain)
                 assertRoundedEdges(shaded)

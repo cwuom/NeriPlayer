@@ -55,7 +55,6 @@ internal object PlaybackWidgetUpdater {
     private const val REQUEST_NEXT = 6103
     private const val REQUEST_FAVORITE = 6104
     private const val REQUEST_FLOATING_LYRICS = 6105
-    private const val DRAWABLE_MAX_LEVEL = 10_000
     private var lastArtworkInput: Bitmap? = null
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
@@ -347,13 +346,22 @@ internal object PlaybackWidgetUpdater {
         views.setViewVisibility(R.id.widget_theme_background,
             if (includeBitmapPayload && compact) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_fallback_background, android.view.View.GONE)
-        views.setTextColor(R.id.widget_title, if (compact) android.graphics.Color.WHITE else visuals.textPrimary)
-        views.setTextColor(R.id.widget_subtitle, if (compact) 0xFFE9EFEB.toInt() else visuals.textSecondary)
-        views.setTextColor(R.id.widget_status, if (compact) 0xFFE9EFEB.toInt() else visuals.textSecondary)
+        val compactBackdrop = if (compact && includeBitmapPayload && !transparent) {
+            val cover = visuals.compactArtwork ?: requireNotNull(
+                AppCompatResources.getDrawable(context, R.drawable.ic_neriplayer_round),
+            ).toBitmap(512, 512)
+            playbackWidgetCompactBackdrop(cover, size, cornerRadiusDp,
+                renderScale = context.resources.displayMetrics.density,
+                scrimContentStart = playbackWidgetCompactScrimContentStart(size, context.resources.configuration.fontScale))
+        } else null
+        val compactInk = compactBackdrop?.textColor ?: visuals.textPrimary
+        views.setTextColor(R.id.widget_title, if (compact) compactInk else visuals.textPrimary)
+        views.setTextColor(R.id.widget_subtitle, compactBackdrop?.textColor ?: visuals.textSecondary)
+        views.setTextColor(R.id.widget_status, compactBackdrop?.textColor ?: visuals.textSecondary)
         views.setInt(R.id.widget_play_pause, "setColorFilter",
             if (compact) 0xFF142019.toInt() else visuals.primaryControlTint)
         listOf(R.id.widget_previous, R.id.widget_next).forEach { id ->
-            views.setInt(id, "setColorFilter", if (compact) android.graphics.Color.WHITE else visuals.controlTint)
+            views.setInt(id, "setColorFilter", if (compact) compactInk else visuals.controlTint)
         }
         if (hasProgress) {
             views.setTextColor(R.id.widget_elapsed, visuals.textSecondary)
@@ -361,16 +369,7 @@ internal object PlaybackWidgetUpdater {
             views.setInt(R.id.widget_favorite, "setColorFilter", visuals.controlTint)
             views.setInt(R.id.widget_floating_lyrics, "setColorFilter", visuals.controlTint)
         }
-        val scrimContentStart = if (compact) playbackWidgetCompactScrimContentStart(
-            size, context.resources.configuration.fontScale,
-        ) else 0.5f
-        val albumArtwork = if (!includeBitmapPayload || (transparent && compact)) null else if (compact) {
-            val cover = visuals.compactArtwork ?: requireNotNull(
-                AppCompatResources.getDrawable(context, R.drawable.ic_neriplayer_round),
-            ).toBitmap(512, 512)
-            playbackWidgetBackdrop(cover, size, cornerRadiusDp, applyScrim = true,
-                renderScale = context.resources.displayMetrics.density, scrimContentStart = scrimContentStart)
-        } else visuals.artwork
+        val albumArtwork = if (compact) compactBackdrop?.bitmap else if (includeBitmapPayload) visuals.artwork else null
         if (albumArtwork != null) {
             views.setImageViewBitmap(R.id.widget_album_art, albumArtwork)
             views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
@@ -381,10 +380,10 @@ internal object PlaybackWidgetUpdater {
             }
         }
         if (compact) {
-            views.setInt(R.id.widget_album_scrim, "setImageLevel",
-                (scrimContentStart * 2f * DRAWABLE_MAX_LEVEL).roundToInt().coerceIn(1, DRAWABLE_MAX_LEVEL))
-            views.setViewVisibility(R.id.widget_album_scrim,
-                if (albumArtwork == null) android.view.View.VISIBLE else android.view.View.GONE)
+            // when bitmap payloads are unavailable, use the existing paired surface and text palette
+            views.setViewVisibility(R.id.widget_album_shell,
+                if (compactBackdrop == null) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.widget_album_scrim, android.view.View.GONE)
         }
 
         val openAppIntent = openAppPendingIntent(context)
