@@ -416,15 +416,28 @@ internal class NowPlayingQueueReorderOwner(sourceEntries: List<NowPlayingQueueEn
     private fun roomMove(sourceEntries: List<NowPlayingQueueEntry>): NowPlayingRoomQueueMove? {
         val index = entries.indexOfFirst { it.key == draggedKey }
         val target = entries.getOrNull(index)?.occurrenceId ?: return null
-        if (index == 0) return NowPlayingRoomQueueMove(target, null, "prepend")
-        if (index == entries.lastIndex) return NowPlayingRoomQueueMove(target, null, "end")
+        return when (index) {
+            0 -> NowPlayingRoomQueueMove(target, null, "prepend")
+            entries.lastIndex -> NowPlayingRoomQueueMove(target, null, "end")
+            else -> moveBesideSurvivingNeighbor(target, index, sourceEntries)
+        }
+    }
+
+    private fun moveBesideSurvivingNeighbor(
+        target: String,
+        index: Int,
+        sourceEntries: List<NowPlayingQueueEntry>
+    ): NowPlayingRoomQueueMove {
         val available = sourceEntries.mapNotNullTo(HashSet()) { it.occurrenceId }
-        val previous = entries.take(index).asReversed().firstNotNullOfOrNull { it.occurrenceId?.takeIf(available::contains) }
+        val previous = survivingNeighbor(index - 1 downTo 0, available)
         if (previous != null) return NowPlayingRoomQueueMove(target, previous, "after")
-        val next = entries.drop(index + 1).firstNotNullOfOrNull { it.occurrenceId?.takeIf(available::contains) }
+        val next = survivingNeighbor(index + 1 until entries.size, available)
         return if (next != null) NowPlayingRoomQueueMove(target, next, "before")
             else NowPlayingRoomQueueMove(target, null, "prepend")
     }
+
+    private fun survivingNeighbor(indices: IntProgression, available: Set<String>): String? =
+        indices.firstNotNullOfOrNull { index -> entries[index].occurrenceId?.takeIf(available::contains) }
 }
 
 @Composable

@@ -66,6 +66,73 @@ class LanQueueReorderFeedbackTest {
         assertFalse(owner.isDirty)
     }
 
+    @Test fun aMiddleDropUsesThePreviousSurvivingOccurrence() {
+        val source = roomEntries("abcde")
+        val owner = NowPlayingQueueReorderOwner(source)
+        owner.move(true, source[4].key, source[1].key)
+
+        val move = finishRoomMove(owner, source)
+
+        assertEquals(NowPlayingRoomQueueMove("e", "a", "after"), move)
+        assertEquals(listOf("a", "e", "b", "c", "d"), owner.entries.map { it.occurrenceId })
+    }
+
+    @Test fun aRemovedPreviousAnchorFallsBackToTheNearestEarlierSurvivor() {
+        val source = roomEntries("abcdef")
+        val owner = NowPlayingQueueReorderOwner(source)
+        owner.move(true, source[5].key, source[3].key)
+        val latest = roomEntries("abdef")
+
+        val move = finishRoomMove(owner, latest)
+
+        assertEquals(NowPlayingRoomQueueMove("f", "b", "after"), move)
+        assertFalse(owner.isDirty)
+    }
+
+    @Test fun removingEveryEarlierAnchorPlacesTheDropBeforeTheNextSurvivor() {
+        val source = roomEntries("abcdef")
+        val owner = NowPlayingQueueReorderOwner(source)
+        owner.move(true, source[5].key, source[3].key)
+        val latest = roomEntries("def")
+
+        val move = finishRoomMove(owner, latest)
+
+        assertEquals(NowPlayingRoomQueueMove("f", "d", "before"), move)
+    }
+
+    @Test fun aRemovedNextAnchorIsSkippedWhenNoEarlierAnchorSurvives() {
+        val source = roomEntries("abcdef")
+        val owner = NowPlayingQueueReorderOwner(source)
+        owner.move(true, source[5].key, source[3].key)
+        val latest = roomEntries("ef")
+
+        val move = finishRoomMove(owner, latest)
+
+        assertEquals(NowPlayingRoomQueueMove("f", "e", "before"), move)
+    }
+
+    @Test fun removingEveryNeighborLeavesAnAbsolutePrependInsteadOfAStaleAnchor() {
+        val source = roomEntries("abcdef")
+        val owner = NowPlayingQueueReorderOwner(source)
+        owner.move(true, source[5].key, source[3].key)
+        val latest = roomEntries("f")
+
+        val move = finishRoomMove(owner, latest)
+
+        assertEquals(NowPlayingRoomQueueMove("f", null, "prepend"), move)
+    }
+
+    private fun finishRoomMove(
+        owner: NowPlayingQueueReorderOwner,
+        source: List<NowPlayingQueueEntry>
+    ): NowPlayingRoomQueueMove {
+        var move: NowPlayingRoomQueueMove? = null
+        owner.finish(true, null, 0, source, commitRoomMove = { move = it; true }) { _, _ ->
+            error("a room drag must not submit a whole stale queue")
+        }
+        return requireNotNull(move)
+    }
+
     private fun roomEntries(order: String): List<NowPlayingQueueEntry> =
         buildNowPlayingQueueEntriesFromDisplayItems(order.mapIndexed { index, id ->
             PlayerQueueDisplayItem(index, SongItem(id.code.toLong(), "Song $id", "Artist", "Album", 0, 120_000, null,
