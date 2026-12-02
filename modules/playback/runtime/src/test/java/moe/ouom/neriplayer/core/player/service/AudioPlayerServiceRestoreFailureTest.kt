@@ -222,8 +222,7 @@ class AudioPlayerServiceRestoreFailureTest {
 
     private class RestoreFailureFixture(private val scope: TestScope) : AutoCloseable {
         val manager = PlayerManager
-        private val applicationField = managerField("application")
-        private val previousApplication = applicationField.get(null)
+        private val previousApplication = manager.engine.applicationForTest
         private val previousInitialized = manager.initialized
         private val previousQueue = manager.currentQueueSnapshot()
         private val previousSong = manager.currentSongFlow.value
@@ -272,8 +271,7 @@ class AudioPlayerServiceRestoreFailureTest {
                 application, mock(PlayerRepositoryDependencies::class.java), mock(PlayerDownloadAccess::class.java),
                 listenTogether, mock(PlayerPresentationHost::class.java), { true }, { Job().apply { complete() } }
             ))
-            manager.application = application
-            manager.initialized = true
+            manager.engine.installForTest(application = application, initialized = true)
             manager.publishCurrentQueue(listOf(song), 0)
             manager.nowPlaying.publishCurrentSong(song)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
@@ -283,7 +281,7 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.playbackResume.updateResumeRequested(false)
             manager.playJob = null
             manager.pendingPauseJob = null
-            manager.sleepTimerManager = SleepTimerManager(scope, {})
+            manager.runtimeSession.installForTest(sleepTimerManager = SleepTimerManager(scope, {}))
             manager.playbackResume.setRestored(PositionMs, true)
             pending = manager.playbackResume.restoredSnapshot()
             nativeState.value = UsbExclusiveNativeState()
@@ -350,7 +348,7 @@ class AudioPlayerServiceRestoreFailureTest {
             (serviceField("serviceScope").get(service) as CoroutineScope).cancel()
             if (manager.playJob !== previousPlayJob) manager.playJob?.cancel()
             manager.sleepTimerManager.cancel(notifyStateChanged = false)
-            manager.sleepTimerManager = previousSleepTimer
+            manager.runtimeSession.installForTest(sleepTimerManager = previousSleepTimer)
             manager.playJob = previousPlayJob
             manager.pendingPauseJob = previousPauseJob
             manager.playbackResume.updateResumeRequested(previousResumeRequested)
@@ -360,8 +358,7 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             manager.nowPlaying.publishCurrentSong(previousSong)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-            manager.initialized = previousInitialized
-            applicationField.set(null, previousApplication)
+            manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
             environmentField.set(registry, previousEnvironment)
             nativeState.value = previousNativeState
             foregroundField.setBoolean(null, previousForegroundActive)

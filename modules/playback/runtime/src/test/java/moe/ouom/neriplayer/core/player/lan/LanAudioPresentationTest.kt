@@ -34,7 +34,7 @@ class LanAudioPresentationTest {
             positions.add(position)
         })
         try {
-            player.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+            player.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
             player.lyriconEnabled = true
             LanPlaybackBinding.externalAudio = true
             val start = LanAudioState(playing = true, positionSeconds = 1.0, durationSeconds = 60.0)
@@ -52,7 +52,7 @@ class LanAudioPresentationTest {
         } finally {
             player.lyriconEnabled = wasEnabled
             LanPlaybackBinding.externalAudio = externalAudio
-            player.playbackStatsOwner = previousStats
+            player.runtimeSession.installForTest(playbackStatsOwner = previousStats)
             player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             player.playbackProgressOwner.setDuration(previousDuration)
             player.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)

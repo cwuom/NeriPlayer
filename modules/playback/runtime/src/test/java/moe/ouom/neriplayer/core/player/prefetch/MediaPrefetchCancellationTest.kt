@@ -72,8 +72,7 @@ class MediaPrefetchCancellationTest {
     private lateinit var cache: SimpleCache
     private val previousCache = PlayerManager.cache
     private val previousFactory = PlayerManager.conditionalHttpFactory
-    private val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-    private val previousApplication = applicationField.get(null)
+    private val previousApplication = PlayerManager.engine.applicationForTest
     private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
     private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
     private val previousEnvironment = environmentField.get(registry)
@@ -108,11 +107,10 @@ class MediaPrefetchCancellationTest {
         PlayerDependencies.install(PlayerEnvironment(app, repositories,
             mock(PlayerDownloadAccess::class.java), mock(PlayerListenTogetherAccess::class.java),
             mock(PlayerPresentationHost::class.java), { false }, { Job().apply { complete() } }))
-        PlayerManager.application = app
+        PlayerManager.engine.installForTest(application = app)
         database = StandaloneDatabaseProvider(app)
         cache = SimpleCache(temporary.newFolder(), NoOpCacheEvictor(), database)
-        PlayerManager.cache = cache
-        PlayerManager.conditionalHttpFactory = factory
+        PlayerManager.engine.installForTest(cache = cache, conditionalHttpFactory = factory)
     }
 
     @After
@@ -121,9 +119,11 @@ class MediaPrefetchCancellationTest {
         transportCall.get()?.cancel()
         client.dispatcher.cancelAll()
         factory.close()
-        PlayerManager.cache = previousCache
-        PlayerManager.conditionalHttpFactory = previousFactory
-        applicationField.set(null, previousApplication)
+        PlayerManager.engine.installForTest(
+            cache = previousCache,
+            conditionalHttpFactory = previousFactory,
+            application = previousApplication
+        )
         environmentField.set(registry, previousEnvironment)
         cache.release()
         database.close()
@@ -164,12 +164,12 @@ class MediaPrefetchCancellationTest {
     @Test
     fun anOccupiedCacheHoleAvoidsUpstreamAndRemainsCancellable() = runBlocking {
         val hole = requireNotNull(cache.startReadWrite(KEY, 0L, TARGET_BYTES.toLong()))
-        PlayerManager.cache = object : Cache by cache {
+        PlayerManager.engine.installForTest(cache = object : Cache by cache {
             override fun startReadWrite(key: String, position: Long, length: Long): CacheSpan {
                 entered.countDown()
                 return cache.startReadWrite(key, position, length)
             }
-        }
+        })
         server.enqueue(MockResponse.Builder().body("x".repeat(TARGET_BYTES)).build())
         val worker = scope.async {
             PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())

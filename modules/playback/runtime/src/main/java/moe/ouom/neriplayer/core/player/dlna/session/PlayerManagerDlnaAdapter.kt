@@ -37,7 +37,6 @@ import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import moe.ouom.neriplayer.core.player.lifecycle.awaitPlaybackMediaCache
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 /**
@@ -561,7 +560,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     private suspend fun extractFromSimpleCache(cacheKey: String): File? = withContext(Dispatchers.IO) {
-        val mediaCache = PlayerManager.awaitPlaybackMediaCache() ?: return@withContext null
+        val mediaCache = PlayerManager.engine.awaitPlaybackMediaCache() ?: return@withContext null
         val contentLength = ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
         if (contentLength <= 0L) return@withContext null
         val stagingDir = File(PlayerManager.application.cacheDir, "dlna_staging").apply { mkdirs() }

@@ -155,8 +155,7 @@ class LanPlaybackCacheSnapshotTest {
             this.server = server
             onProgress = { received, _, _ -> snapshotProgress += received }
         }
-        val appField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApp = appField.get(null)
+        val previousApp = PlayerManager.engine.applicationForTest
         val previousCache = PlayerManager.cache
         val previousFactory = PlayerManager.conditionalHttpFactory
         val previousSong = PlayerManager.currentSongFlow.value
@@ -170,9 +169,7 @@ class LanPlaybackCacheSnapshotTest {
             server.start(5_000, true)
             val token = server.grant("member")
             PlayerTestEnvironment.install(repositories = repositories)
-            appField.set(null, app)
-            PlayerManager.cache = cache
-            PlayerManager.conditionalHttpFactory = factory
+            PlayerManager.engine.installForTest(application = app, cache = cache, conditionalHttpFactory = factory)
             val originUrl = origin.url("/track.flac").newBuilder().host("music.126.net").build().toString()
             PlayerManager.nowPlaying.publishCurrentSong(song)
             PlayerManager.currentMedia.publishMediaUrl(originUrl)
@@ -203,9 +200,11 @@ class LanPlaybackCacheSnapshotTest {
             PlayerManager.activePlaybackCandidates = previousCandidates
             PlayerManager.currentMedia.publishMediaUrl(previousUrl)
             PlayerManager.nowPlaying.publishCurrentSong(previousSong)
-            PlayerManager.conditionalHttpFactory = previousFactory
-            PlayerManager.cache = previousCache
-            appField.set(null, previousApp)
+            PlayerManager.engine.installForTest(
+                conditionalHttpFactory = previousFactory,
+                cache = previousCache,
+                application = previousApp
+            )
             PlayerTestEnvironment.reset()
         }
     }

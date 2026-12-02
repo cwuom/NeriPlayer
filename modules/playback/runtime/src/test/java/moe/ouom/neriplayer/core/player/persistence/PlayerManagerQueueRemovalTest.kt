@@ -439,10 +439,12 @@ class PlayerManagerQueueRemovalTest {
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
                 // 暂停后台任务，测试只观察命令，不访问播放状态数据库或启动音源解析
-                manager.mainScope = isolatedScope
-                manager.ioScope = isolatedScope
-                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-                manager.initialized = true
+                manager.runtimeSession.installForTest(
+                    mainScope = isolatedScope,
+                    ioScope = isolatedScope,
+                    playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+                )
+                manager.engine.installForTest(initialized = true)
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.lyriconEnabled = false
                 manager.playJob = null
@@ -470,10 +472,12 @@ class PlayerManagerQueueRemovalTest {
             } finally {
                 LanPlaybackBinding.clear()
                 isolatedScope.cancel()
-                manager.mainScope = previousMainScope
-                manager.ioScope = previousIoScope
-                manager.playbackStatsOwner = previousStatsOwner
-                manager.initialized = previousInitialized
+                manager.runtimeSession.installForTest(
+                    mainScope = previousMainScope,
+                    ioScope = previousIoScope,
+                    playbackStatsOwner = previousStatsOwner
+                )
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.queueStore.restoreSession(
                     previousSession.queue,
                     previousSession.shuffleEnabled,

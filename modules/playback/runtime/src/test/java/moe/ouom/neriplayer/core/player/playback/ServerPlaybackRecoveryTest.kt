@@ -71,9 +71,8 @@ class ServerPlaybackRecoveryTest {
         manager.clearPendingSeekPosition()
         previousPendingSeek?.let(manager::rememberPendingSeekPosition)
         manager.pendingMediaLoadActive = previousPendingLoad
-        manager.initialized = previousInitialized
-        manager.mainScope = previousMainScope
-        manager.ioScope = previousIoScope
+        manager.engine.installForTest(initialized = previousInitialized)
+        manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
         Dispatchers.resetMain()
         PlayerTestEnvironment.reset()
     }
@@ -91,8 +90,7 @@ class ServerPlaybackRecoveryTest {
         FakeExoPlayer().installInto(manager) {
             runTest {
                 Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-                manager.mainScope = backgroundScope
-                manager.ioScope = backgroundScope
+                manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
                 pendingSeek?.let(manager::rememberPendingSeekPosition)
 
                 assertTrue(manager.preserveServerPlaybackForRetry(song, 30_000L, 10L))
@@ -137,7 +135,7 @@ class ServerPlaybackRecoveryTest {
     @Test
     fun `release clears session recovery even when the player is already released`() {
         manager.urlRefresh.rememberServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), 60_000L)
-        manager.initialized = false
+        manager.engine.installForTest(initialized = false)
         assertEquals(60_000L, manager.resolveManualResumeWithServerRecovery(song, false).resumePositionMs)
 
         manager.release()

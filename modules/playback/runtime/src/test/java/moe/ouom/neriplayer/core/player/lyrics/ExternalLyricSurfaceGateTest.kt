@@ -57,7 +57,7 @@ class ExternalLyricSurfaceGateTest {
     @Before
     fun detachLyricSurfaces() {
         surfaces.forEach { (_, flag) -> flag.set(false) }
-        manager.ioScope = loadScope
+        manager.runtimeSession.installForTest(ioScope = loadScope)
         manager.externalBluetoothLyricsLoadJob = null
         manager.externalBluetoothTranslationLoadJob = null
         manager.xiaomiSuperIslandLyricBridge = null
@@ -68,7 +68,7 @@ class ExternalLyricSurfaceGateTest {
     fun restoreLyricSurfaces() {
         loadScope.cancel()
         surfaces.zip(previousFlags).forEach { (surface, enabled) -> surface.second.set(enabled) }
-        manager.ioScope = previousIoScope
+        manager.runtimeSession.installForTest(ioScope = previousIoScope)
         manager.externalBluetoothLyricsLoadJob = previousLoadJob
         manager.externalBluetoothTranslationLoadJob = previousTranslationJob
         manager.externalBluetoothLyricsSongKey = previousSongKey
@@ -244,13 +244,13 @@ class ExternalLyricSurfaceGateTest {
         `when`(soundOwner.state).thenReturn(MutableStateFlow(PlaybackSoundState(speed = 1.5f)))
         manager.liveLyricNotificationBridge = bridge
         manager.liveUpdateLyricEnabled = true
-        manager.playbackSoundOwner = soundOwner
+        manager.runtimeSession.installForTest(playbackSoundOwner = soundOwner)
         try {
             manager.publishLiveUpdateNowPlaying(song, positionMs = 1_000L)
 
             assertEquals(1.5f, capturePublishedFrame(bridge).playbackSpeed)
         } finally {
-            manager.playbackSoundOwner = previousSoundOwner
+            manager.runtimeSession.installForTest(playbackSoundOwner = previousSoundOwner)
         }
     }
 

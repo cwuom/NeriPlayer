@@ -40,13 +40,15 @@ class UsbExclusiveAudioSinkFallbackTest {
     fun installRouteOwners() {
         originalSinkRouteOwner = PlayerManager.usbSinkRouteOwner
         originalTransitionOwner = PlayerManager.usbRouteTransitionOwner
-        PlayerManager.usbSinkRouteOwner = sinkRouteOwner
+        PlayerManager.runtimeSession.installForTest(usbSinkRouteOwner = sinkRouteOwner)
     }
 
     @After
     fun resetUsbState() {
-        PlayerManager.usbSinkRouteOwner = originalSinkRouteOwner
-        PlayerManager.usbRouteTransitionOwner = originalTransitionOwner
+        PlayerManager.runtimeSession.installForTest(
+            usbSinkRouteOwner = originalSinkRouteOwner,
+            usbRouteTransitionOwner = originalTransitionOwner
+        )
         PlayerManager.usbExclusivePlaybackEnabled = false
         PlayerManager.markUsbExclusivePlaybackPreparing(false, "test_reset")
         UsbExclusiveAudioPathTracker.updateRequested(enabled = false)
@@ -130,7 +132,7 @@ class UsbExclusiveAudioSinkFallbackTest {
     @Test
     fun `usb release barrier holds system audio until the release finishes`() {
         val transitionOwner = UsbRouteTransitionOwner(CoroutineScope(Dispatchers.Unconfined), {})
-        PlayerManager.usbRouteTransitionOwner = transitionOwner
+        PlayerManager.runtimeSession.installForTest(usbRouteTransitionOwner = transitionOwner)
         val sink = createSink()
         transitionOwner.beginSystemAudioRelease()
 

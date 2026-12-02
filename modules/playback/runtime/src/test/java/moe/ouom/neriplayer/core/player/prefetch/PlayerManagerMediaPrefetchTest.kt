@@ -66,12 +66,11 @@ class PlayerManagerMediaPrefetchTest {
             try {
                 // 写入许可只对已打开的存储评估，先打开才能让断言落在磁盘余量上
                 requireNotNull(owner.acquireCache())
-                PlayerManager.playbackMediaCacheOwner = owner
-                PlayerManager.currentCacheSize = -1L
+                PlayerManager.engine.installForTest(playbackMediaCacheOwner = owner, currentCacheSize = -1L)
                 assertEquals(0L, PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(URL, KEY, 262_144L))
                 assertEquals(0, server.requests.size)
             } finally {
-                PlayerManager.playbackMediaCacheOwner = previousOwner
+                PlayerManager.engine.installForTest(playbackMediaCacheOwner = previousOwner)
                 owner.close()
             }
         }
@@ -91,14 +90,14 @@ class PlayerManagerMediaPrefetchTest {
         `when`(repositories.trafficStatsRepo).thenReturn(mock(TrafficStatsRepository::class.java))
         try {
             PlayerTestEnvironment.install(repositories = repositories)
-            manager.cache = cache
-            manager.conditionalHttpFactory = factory
-            manager.currentCacheSize = 0L
+            manager.engine.installForTest(cache = cache, conditionalHttpFactory = factory, currentCacheSize = 0L)
             block(cache, server)
         } finally {
-            manager.cache = previousCache
-            manager.conditionalHttpFactory = previousFactory
-            manager.currentCacheSize = previousSize
+            manager.engine.installForTest(
+                cache = previousCache,
+                conditionalHttpFactory = previousFactory,
+                currentCacheSize = previousSize
+            )
             PlayerTestEnvironment.reset()
             cache.release()
             provider.close()

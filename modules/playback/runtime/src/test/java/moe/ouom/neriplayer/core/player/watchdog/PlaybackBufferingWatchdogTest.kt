@@ -127,8 +127,8 @@ class PlaybackBufferingWatchdogTest {
                     manager.playbackStartupWatchdogJob = null
                     manager.playbackRuntimeWatchdogJob = null
                     manager.pendingMediaLoadActive = false
-                    manager.mainScope = backgroundScope
-                    manager.initialized = true
+                    manager.runtimeSession.installForTest(mainScope = backgroundScope)
+                    manager.engine.installForTest(initialized = true)
                     manager.playbackResume.updateResumeRequested(true)
                     manager.nowPlaying.publishCurrentSong(SongItem(
                         id = 425L, name = "FLAC", artist = "Artist", album = "Album",
@@ -136,15 +136,17 @@ class PlaybackBufferingWatchdogTest {
                     ))
                     manager.resetPlaybackProgressAdvanceBaseline(0L)
                     manager.startupStallRecoveryAttempts = 0
-                    manager.lastRequiresPcmAudioProcessing = false
-                    manager.audioOffloadStallFallbackActive = false
+                    manager.engine.installForTest(
+                        lastRequiresPcmAudioProcessing = false,
+                        audioOffloadStallFallbackActive = false
+                    )
                     manager.resetPlaybackRuntimeWatchdog("test_setup")
                     block(fake)
                 } finally {
                     manager.cancelPlaybackStartupWatchdog("test_teardown")
                     manager.resetPlaybackRuntimeWatchdog("test_teardown")
-                    manager.mainScope = previousScope
-                    manager.initialized = previousInitialized
+                    manager.runtimeSession.installForTest(mainScope = previousScope)
+                    manager.engine.installForTest(initialized = previousInitialized)
                     manager.playbackResume.updateResumeRequested(previousResume)
                     manager.nowPlaying.publishCurrentSong(previousSong)
                     manager.playbackProgressAdvanceReported = previousReported
@@ -158,8 +160,10 @@ class PlaybackBufferingWatchdogTest {
                     manager.playbackRuntimeLastProgressPositionMs = previousRuntimePosition
                     manager.playbackRuntimeLastProgressAtElapsedRealtimeMs = previousRuntimeProgressAt
                     manager.pendingMediaLoadActive = previousPendingLoad
-                    manager.lastRequiresPcmAudioProcessing = previousOffload
-                    manager.audioOffloadStallFallbackActive = previousFallback
+                    manager.engine.installForTest(
+                        lastRequiresPcmAudioProcessing = previousOffload,
+                        audioOffloadStallFallbackActive = previousFallback
+                    )
                 }
             }
         }

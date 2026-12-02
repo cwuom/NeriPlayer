@@ -28,7 +28,7 @@ class PlayerManagerExternalLyricSyncTest {
     fun setUp() {
         PlayerTestEnvironment.install()
         previousIoScope = PlayerManager.ioScope
-        PlayerManager.ioScope = pausedScope
+        PlayerManager.runtimeSession.installForTest(ioScope = pausedScope)
     }
 
     @After
@@ -42,7 +42,7 @@ class PlayerManagerExternalLyricSyncTest {
             externalBluetoothLyricsSongKey = null
             nowPlaying.publishCurrentSong(null)
             clearExternalBluetoothLyricLine()
-            ioScope = previousIoScope
+            runtimeSession.installForTest(ioScope = previousIoScope)
         }
         pausedScope.cancel()
         PlayerTestEnvironment.reset()

@@ -26,7 +26,6 @@ package moe.ouom.neriplayer.core.player
  */
 
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
-import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsTracker
 import moe.ouom.neriplayer.core.player.presentation.command.errorResId
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -41,9 +40,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,14 +53,10 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
-import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
 import moe.ouom.neriplayer.core.player.audio.effects.PlayerManagerAudioEffectsPort
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackSoundOwner
-import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackSoundPort
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
-import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackQualityPort
 import moe.ouom.neriplayer.core.player.runtime.transport.PlaybackTransportOwner
-import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackTransportPort
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lifecycle.clearCacheImpl
 import moe.ouom.neriplayer.core.player.lifecycle.clearStorageCachesImpl
@@ -76,6 +69,9 @@ import moe.ouom.neriplayer.core.player.lifecycle.handleAudioBecomingNoisyImpl
 import moe.ouom.neriplayer.core.player.lifecycle.initializeImpl
 import moe.ouom.neriplayer.core.player.lifecycle.initializeWithoutPreloadImpl
 import moe.ouom.neriplayer.core.player.lifecycle.releaseImpl
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerManagerRuntimeSessionPort
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.integration.lyrics.PlayerManagerLyriconLyricsLoader
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
 import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
@@ -135,8 +131,6 @@ import moe.ouom.neriplayer.core.player.quality.effectiveBiliQuality
 import moe.ouom.neriplayer.core.player.quality.effectiveNeteaseQuality
 import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
-import moe.ouom.neriplayer.core.player.playback.AppPlaybackStatsWritePort
-import moe.ouom.neriplayer.core.player.persistence.stats.AppPlaybackStatsPendingWrites
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackProgressPort
 import moe.ouom.neriplayer.core.player.playback.playBiliVideoPartsImpl
@@ -209,19 +203,12 @@ import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.usb.confirmation.UsbExclusiveLoudPlaybackConfirmation
 import moe.ouom.neriplayer.core.player.usb.confirmation.UsbExclusiveLoudPlaybackConfirmationOwner
 import moe.ouom.neriplayer.core.player.usb.confirmation.PlayerManagerUsbLoudPlaybackSnapshotPort
-import moe.ouom.neriplayer.core.player.usb.recovery.PlayerManagerUsbExclusiveLivenessPort
-import moe.ouom.neriplayer.core.player.usb.recovery.PlayerManagerUsbInterruptedPlaybackPort
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbExclusiveLivenessOwner
-import moe.ouom.neriplayer.core.player.usb.route.PlayerManagerUsbSinkRoutePort
 import moe.ouom.neriplayer.core.player.usb.route.UsbSinkRouteOwner
 import moe.ouom.neriplayer.core.player.usb.route.UsbRouteTransitionOwner
-import moe.ouom.neriplayer.core.player.usb.route.PlayerManagerUsbSystemAudioRoutePort
 import moe.ouom.neriplayer.core.player.usb.route.UsbSystemAudioRouteOwner
-import moe.ouom.neriplayer.core.player.usb.route.PlayerManagerUsbPlaybackRoutePort
 import moe.ouom.neriplayer.core.player.usb.route.UsbPlaybackRouteOwner
-import moe.ouom.neriplayer.core.player.usb.route.AndroidUsbPlaybackNativeRoutePort
 import moe.ouom.neriplayer.core.player.audio.route.AudioDeviceRouteOwner
-import moe.ouom.neriplayer.core.player.audio.route.PlayerManagerAudioDeviceRoutePort
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackIntent
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackOwner
 import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
@@ -284,23 +271,16 @@ object PlayerManager {
     const val BILI_SOURCE_TAG = PlaybackMediaItemFactory.BILI_SOURCE_TAG
     const val NETEASE_SOURCE_TAG = moe.ouom.neriplayer.data.model.SongSourceTags.NETEASE
 
-    @Volatile
-    internal var initialized = false
-
-    @Volatile
-    internal var initializationInProgress = false
-    internal val initializationLock = Any()
-    internal lateinit var application: Application
-    internal lateinit var player: ExoPlayer
-    @Volatile
-    internal var interactiveNowPlayingVisible: Boolean = false
-
-    @Volatile
-    internal var cache: Cache? = null
-    @Volatile
-    internal var playbackMediaCacheOwner: moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner? = null
-    @Volatile internal var mediaCacheMigrationJob: Job? = null
-    internal var conditionalHttpFactory: ConditionalHttpDataSourceFactory? = null
+    internal val engine = PlayerEngineHandles(mediaCacheMigrationScope = { ioScope })
+    internal val initialized: Boolean get() = engine.initialized
+    internal val initializationInProgress: Boolean get() = engine.initializationInProgress
+    internal val application: Application get() = engine.application
+    internal val player: ExoPlayer get() = engine.player
+    internal val interactiveNowPlayingVisible: Boolean get() = engine.interactiveNowPlayingVisible
+    internal val cache: Cache? get() = engine.cache
+    internal val playbackMediaCacheOwner: moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner?
+        get() = engine.playbackMediaCacheOwner
+    internal val conditionalHttpFactory: ConditionalHttpDataSourceFactory? get() = engine.conditionalHttpFactory
 
     // Helper function to get localized string
     internal fun getLocalizedString(resId: Int, vararg formatArgs: Any): String {
@@ -321,18 +301,13 @@ object PlayerManager {
             .joinToString(" <- ") { frame -> "${frame.fileName}:${frame.lineNumber}" }
     }
 
-    internal fun newIoScope() = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    internal fun newMainScope() = CoroutineScope(Dispatchers.Main + SupervisorJob())
-
-    internal var ioScope = newIoScope()
-    internal var mainScope = newMainScope()
-    internal var playbackStatsOwner = PlaybackStatsOwner(
-        ioScope, AppPlaybackStatsWritePort, PlaybackStatsTracker(AppQueueSongIdentity::stableKey, readClearedAt = AppPlaybackStatsWritePort::clearedAt),
-        AppPlaybackStatsPendingWrites.queue
-    )
-    @Volatile
-    internal var usbExclusiveLivenessOwner = UsbExclusiveLivenessOwner(mainScope, PlayerManagerUsbExclusiveLivenessPort)
-    internal var usbInterruptedPlaybackOwner = UsbInterruptedPlaybackOwner(mainScope, PlayerManagerUsbInterruptedPlaybackPort)
+    internal val runtimeSession = PlayerRuntimeSession(PlayerManagerRuntimeSessionPort)
+    internal val ioScope: CoroutineScope get() = runtimeSession.ioScope
+    internal val mainScope: CoroutineScope get() = runtimeSession.mainScope
+    internal val playbackStatsOwner: PlaybackStatsOwner get() = runtimeSession.playbackStatsOwner
+    internal val usbExclusiveLivenessOwner: UsbExclusiveLivenessOwner get() = runtimeSession.usbExclusiveLivenessOwner
+    internal val usbInterruptedPlaybackOwner: UsbInterruptedPlaybackOwner
+        get() = runtimeSession.usbInterruptedPlaybackOwner
     internal var progressJob: Job? = null
     internal var playbackRuntimeWatchdogJob: Job? = null
     @Volatile
@@ -354,60 +329,37 @@ object PlayerManager {
     internal var playbackStartupWatchdogJob: Job? = null
     @Volatile
     internal var playbackStartupWatchdogToken = 0L
-    internal var audioDeviceRouteOwner = AudioDeviceRouteOwner(mainScope, PlayerManagerAudioDeviceRoutePort)
+    internal val audioDeviceRouteOwner: AudioDeviceRouteOwner get() = runtimeSession.audioDeviceRouteOwner
     @Volatile
     internal var audioRouteMuteRestoreVolume: Float? = null
     @Volatile
     internal var audioRouteMuteRequiresExplicitRestore = false
     internal val _audioRouteMuteSuppressedFlow = MutableStateFlow(false)
     val audioRouteMuteSuppressedFlow: StateFlow<Boolean> = _audioRouteMuteSuppressedFlow
-    internal var playbackSoundOwner = PlaybackSoundOwner(mainScope, ioScope, PlayerManagerPlaybackSoundPort)
+    internal val playbackSoundOwner: PlaybackSoundOwner get() = runtimeSession.playbackSoundOwner
     internal val audioEffectsOwner = AudioEffectsOwner(ioScope, PlayerManagerAudioEffectsPort)
-    internal var audioOutputRouteMonitor: AudioOutputRouteMonitor? = null
-    internal var playbackTransportOwner = PlaybackTransportOwner(
-        mainScope, PlayerManagerPlaybackTransportPort, SystemClock::elapsedRealtime
-    )
+    internal val playbackTransportOwner: PlaybackTransportOwner get() = runtimeSession.playbackTransportOwner
     internal val playbackProgressOwner = PlaybackProgressOwner(
         PlayerManagerPlaybackProgressPort,
         AppQueueSongIdentity::sameIdentity,
         SystemClock::elapsedRealtime
     )
-    internal var lastRequiresPcmAudioProcessing: Boolean? = null
-    // 启动卡死证明本机 offload sink 不可靠后, 进程内不再恢复 offload
-    internal var audioOffloadStallFallbackActive = false
-    internal var usbSinkRouteOwner = UsbSinkRouteOwner(
-        mainScope,
-        PlayerManagerUsbSinkRoutePort,
-        SystemClock::elapsedRealtime
-    )
-    internal var usbRouteTransitionOwner = UsbRouteTransitionOwner(
-        mainScope,
-        onToggleTimeout = { reason -> markUsbExclusivePlaybackPreparing(false, reason) }
-    )
-    internal var usbSystemAudioRouteOwner = UsbSystemAudioRouteOwner(
-        usbRouteTransitionOwner,
-        usbSinkRouteOwner,
-        PlayerManagerUsbSystemAudioRoutePort,
-        SystemClock::elapsedRealtime
-    )
-    internal var usbPlaybackRouteOwner = UsbPlaybackRouteOwner(
-        mainScope,
-        usbRouteTransitionOwner,
-        usbSinkRouteOwner,
-        usbSystemAudioRouteOwner,
-        PlayerManagerUsbPlaybackRoutePort,
-        AndroidUsbPlaybackNativeRoutePort
-    )
+    internal val lastRequiresPcmAudioProcessing: Boolean? get() = engine.lastRequiresPcmAudioProcessing
+    internal val audioOffloadStallFallbackActive: Boolean get() = engine.audioOffloadStallFallbackActive
+    internal val usbSinkRouteOwner: UsbSinkRouteOwner get() = runtimeSession.usbSinkRouteOwner
+    internal val usbRouteTransitionOwner: UsbRouteTransitionOwner get() = runtimeSession.usbRouteTransitionOwner
+    internal val usbSystemAudioRouteOwner: UsbSystemAudioRouteOwner get() = runtimeSession.usbSystemAudioRouteOwner
+    internal val usbPlaybackRouteOwner: UsbPlaybackRouteOwner get() = runtimeSession.usbPlaybackRouteOwner
     internal val usbExclusiveInterruptedPlaybackIntent: UsbInterruptedPlaybackIntent?
         get() = usbInterruptedPlaybackOwner.intent
-    internal var playbackQualityOwner = PlaybackQualityOwner(ioScope, PlayerManagerPlaybackQualityPort)
+    internal val playbackQualityOwner: PlaybackQualityOwner get() = runtimeSession.playbackQualityOwner
     internal val listenTogetherGate = ListenTogetherPlaybackGate(PlayerManagerListenTogetherGatePort)
 
     internal val localRepo: LocalPlaylistRepository
         get() = LocalPlaylistRepository.getInstance(application)
 
-    internal lateinit var stateFile: File
-    internal lateinit var playbackStateFile: File
+    internal val stateFile: File get() = engine.stateFile
+    internal val playbackStateFile: File get() = engine.playbackStateFile
 
     internal var preferredQuality: String
         get() = playbackQualityOwner.neteasePreferredQuality
@@ -705,30 +657,13 @@ object PlayerManager {
     // 网易云歌词缓存, 避免原文/翻译和编辑器回退重复打接口
     val neteaseLyricsCache = android.util.LruCache<Long, NeteaseLyricsCacheEntry>(20)
 
-    // 当前缓存上限，与存储设置同步，不需要重建播放器
-    @Volatile
-    internal var currentCacheSize: Long = 1024L * 1024 * 1024
+    internal val currentCacheSize: Long get() = engine.currentCacheSize
 
-    var sleepTimerManager: SleepTimerManager = createSleepTimerManager()
-        internal set
+    val sleepTimerManager: SleepTimerManager get() = runtimeSession.sleepTimerManager
 
     /** 局域网睡眠定时器仅停止本机发声 */
     internal fun pauseForSleepTimer() =
         if (moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.interrupt("SLEEP_TIMER")) Unit else pause()
-
-    internal fun createSleepTimerManager(): SleepTimerManager {
-        return SleepTimerManager(
-            scope = mainScope,
-            onTimerExpired = {
-                pauseForSleepTimer()
-                sleepTimerManager.cancel()
-            },
-            onTimerStateChanged = {
-                if (isPlayerInitialized()) syncExoRepeatMode()
-                DlnaCastManager.invalidateQueuedNext()
-            }
-        )
-    }
 
     internal fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean = true) {
         val previousSong = nowPlaying.currentSong.value
@@ -809,20 +744,15 @@ object PlayerManager {
         )
     }
 
-    internal fun isApplicationInitialized(): Boolean = this::application.isInitialized
+    internal fun isApplicationInitialized(): Boolean = engine.isApplicationInitialized()
 
     fun bindApplication(app: Application) {
-        if (isApplicationInitialized()) return
-        synchronized(initializationLock) {
-            if (!isApplicationInitialized()) {
-                application = app
-            }
-        }
+        engine.bindApplication(app)
     }
 
-    fun isPlayerInitialized(): Boolean = this::player.isInitialized
+    fun isPlayerInitialized(): Boolean = engine.isPlayerInitialized()
 
-    internal fun isCacheInitialized(): Boolean = cache != null
+    internal fun isCacheInitialized(): Boolean = engine.isCacheInitialized()
 
     internal fun syncPlaybackControlPlayingState() {
         nowPlaying.publishPlaybackControlPlaying(
@@ -869,13 +799,13 @@ object PlayerManager {
     }
 
     internal fun runPlayerActionOnMainThread(action: () -> Unit) {
-        if (!::player.isInitialized) return
+        if (!isPlayerInitialized()) return
         if (Looper.myLooper() == Looper.getMainLooper()) {
             action()
             return
         }
         mainScope.launch {
-            if (!::player.isInitialized) return@launch
+            if (!isPlayerInitialized()) return@launch
             action()
         }
     }
@@ -1420,7 +1350,7 @@ object PlayerManager {
     }
 
     fun updateInteractiveNowPlayingVisible(visible: Boolean) {
-        interactiveNowPlayingVisible = visible
+        engine.updateInteractiveNowPlayingVisible(visible)
     }
 
     internal fun cancelVolumeFade(resetToFull: Boolean = false) =

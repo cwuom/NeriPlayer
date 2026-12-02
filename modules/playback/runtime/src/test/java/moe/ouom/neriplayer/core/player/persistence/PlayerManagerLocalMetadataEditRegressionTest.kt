@@ -117,8 +117,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     private val manager = PlayerManager
     private val previousQueue = manager.currentQueueSnapshot()
     private val previousCurrentSong = manager.currentSongFlow.value
-    private val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-    private val previousApplication = applicationField.get(null)
+    private val previousApplication = PlayerManager.engine.applicationForTest
     private val registry = PlayerDependencies::class.java.getDeclaredField("registry")
         .apply { isAccessible = true }.get(null)
     private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
@@ -176,7 +175,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         })
         `when`(repository.playlists).thenReturn(MutableStateFlow(emptyList<LocalPlaylist>()))
         repositoryField.set(null, repository)
-        manager.application = application
+        manager.engine.installForTest(application = application)
         manager.nowPlaying.publishCurrentSong(null)
         persistenceGenerationField.set(manager.statePersistenceCoordinator, null)
         LocalMediaSupport.clearLyricsLookupCache()
@@ -187,7 +186,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         LocalMediaSupport.clearLyricsLookupCache()
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager.nowPlaying.publishCurrentSong(previousCurrentSong)
-        applicationField.set(null, previousApplication)
+        PlayerManager.engine.installForTest(application = previousApplication)
         repositoryField.set(null, previousRepository)
         environmentField.set(registry, previousEnvironment)
         mediaAccessField.set(null, previousMediaAccess)
@@ -323,9 +322,9 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         val main = HeldPlaybackMainDispatcher()
         val hydrationLifetime = SupervisorJob()
         val previousIoScope = manager.ioScope
-        manager.ioScope = CoroutineScope(hydrationLifetime + Dispatchers.IO + CoroutineExceptionHandler { _, failure ->
+        manager.runtimeSession.installForTest(ioScope = CoroutineScope(hydrationLifetime + Dispatchers.IO + CoroutineExceptionHandler { _, failure ->
             main.publicationQueued.completeExceptionally(failure)
-        })
+        }))
         Dispatchers.setMain(main)
         try {
             val playback = Class.forName("moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt")
@@ -365,7 +364,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             hydrationLifetime.cancel()
             main.release()
             hydrationLifetime.join()
-            manager.ioScope = previousIoScope
+            manager.runtimeSession.installForTest(ioScope = previousIoScope)
             Dispatchers.resetMain()
         }
     }
@@ -527,9 +526,9 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         val main = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()
         val previousScope = manager.ioScope
-        manager.ioScope = CoroutineScope(lifetime + Dispatchers.IO + CoroutineExceptionHandler { _, failure ->
+        manager.runtimeSession.installForTest(ioScope = CoroutineScope(lifetime + Dispatchers.IO + CoroutineExceptionHandler { _, failure ->
             main.publicationQueued.completeExceptionally(failure)
-        })
+        }))
         Dispatchers.setMain(main)
         try {
             Class.forName("moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt")
@@ -542,7 +541,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             lifetime.cancel()
             main.release()
             lifetime.join()
-            manager.ioScope = previousScope
+            manager.runtimeSession.installForTest(ioScope = previousScope)
             Dispatchers.resetMain()
         }
     }
@@ -560,7 +559,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         val dispatcher = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()
         val previousScope = manager.ioScope
-        manager.ioScope = CoroutineScope(lifetime + dispatcher)
+        manager.runtimeSession.installForTest(ioScope = CoroutineScope(lifetime + dispatcher))
         try {
             manager.hydrateSongMetadataImpl(requestSong, hydrated)
             block(dispatcher, lifetime.children.single())
@@ -568,7 +567,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             lifetime.cancel()
             dispatcher.release()
             lifetime.join()
-            manager.ioScope = previousScope
+            manager.runtimeSession.installForTest(ioScope = previousScope)
         }
     }
 
@@ -1194,7 +1193,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         )
         manager.publishCurrentQueue(listOf(song), 0)
         val previousIoScope = manager.ioScope
-        manager.ioScope = backgroundScope
+        manager.runtimeSession.installForTest(ioScope = backgroundScope)
         try {
             val applied = withRegularFileDescriptors {
                 manager.updateSongLyricsAndTranslationImpl(
@@ -1215,7 +1214,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             assertTrue(stored.isNull("originalTranslatedLyric"))
             assertTrue(stored.isNull("originalRomanizedLyric"))
         } finally {
-            manager.ioScope = previousIoScope
+            manager.runtimeSession.installForTest(ioScope = previousIoScope)
         }
     }
 

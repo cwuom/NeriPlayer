@@ -74,9 +74,8 @@ class LateLongFormResumeTest {
         val previousPendingSeekPosition = manager.pendingSeekPositionOrNull()
         try {
             PlayerTestEnvironment.install(repositories = repositories)
-            manager.mainScope = backgroundScope
-            manager.ioScope = backgroundScope
-            manager.initialized = true
+            manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+            manager.engine.installForTest(initialized = true)
             manager.nowPlaying.publishCurrentSong(song)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 800L)
             manager.playbackPositionGeneration = 10L
@@ -88,9 +87,8 @@ class LateLongFormResumeTest {
                 block(manager, fake, song)
             }
         } finally {
-            manager.mainScope = previousMainScope
-            manager.ioScope = previousIoScope
-            manager.initialized = previousInitialized
+            manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
+            manager.engine.installForTest(initialized = previousInitialized)
             manager.nowPlaying.publishCurrentSong(previousSong)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionMs)
             manager.playbackPositionGeneration = previousPositionGeneration

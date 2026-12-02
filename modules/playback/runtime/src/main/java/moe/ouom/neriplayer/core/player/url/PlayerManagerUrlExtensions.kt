@@ -82,7 +82,6 @@ import moe.ouom.neriplayer.data.ltw.playback.shouldPreferListenTogetherSourceBef
 import moe.ouom.neriplayer.data.ltw.playback.shouldSuppressListenTogetherResolverError
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
-import moe.ouom.neriplayer.core.player.lifecycle.awaitPlaybackMediaCache
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal const val OFFLINE_CACHE_URL_PREFIX = "http://offline.cache/"
@@ -1512,7 +1511,7 @@ internal suspend fun PlayerManager.invalidateMismatchedCachedResource(
     shouldApplyMutation: () -> Boolean = { true }
 ) = withContext(Dispatchers.IO) {
     val expectedLength = expectedContentLength?.takeIf { it > 0L } ?: return@withContext
-    val mediaCache = awaitPlaybackMediaCache() ?: return@withContext
+    val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext
 
     try {
         val cachedSpans = mediaCache.getCachedSpans(cacheKey)
@@ -1561,7 +1560,7 @@ internal suspend fun PlayerManager.invalidateCachedResourceForPlaybackRecovery(
     shouldApplyMutation: () -> Boolean = { true }
 ): Boolean = withContext(Dispatchers.IO) {
     if (cacheKey.isBlank()) return@withContext false
-    val mediaCache = awaitPlaybackMediaCache() ?: return@withContext false
+    val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext false
     if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false
     try {
         if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false

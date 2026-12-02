@@ -32,16 +32,18 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     @After
     fun tearDown() {
         manager.cancelPlaybackStartupWatchdog("test_teardown")
-        manager.initialized = previousInitialized
+        manager.engine.installForTest(initialized = previousInitialized)
         manager.playbackResume.updateResumeRequested(previousResumeRequested)
         manager.nowPlaying.publishCurrentSong(previousSong)
         manager.currentMedia.publishMediaUrl(previousMediaUrl)
         manager.currentMedia.publishAudioInfo(previousAudioInfo)
-        manager.lastRequiresPcmAudioProcessing = previousRequiresPcm
-        manager.audioOffloadStallFallbackActive = previousFallback
+        manager.engine.installForTest(
+            lastRequiresPcmAudioProcessing = previousRequiresPcm,
+            audioOffloadStallFallbackActive = previousFallback
+        )
         manager.startupStallRecoveryAttempts = previousAttempts
         manager.consecutivePlayFailures = previousFailures
-        manager.mainScope = previousMainScope
+        manager.runtimeSession.installForTest(mainScope = previousMainScope)
     }
 
     @Test
@@ -63,15 +65,17 @@ class PlayerManagerAudioOffloadStallFallbackTest {
             positionMs = 0L
             bufferedDurationMs = 30_000L
         }
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.installInto(manager) {
-            manager.initialized = true
+            manager.engine.installForTest(initialized = true)
             manager.playbackResume.updateResumeRequested(true)
             manager.nowPlaying.publishCurrentSong(downloadedNeteaseSong())
             manager.currentMedia.publishMediaUrl("file:///storage/emulated/0/Music/offload.mp3")
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL))
-            manager.lastRequiresPcmAudioProcessing = false
-            manager.audioOffloadStallFallbackActive = false
+            manager.engine.installForTest(
+                lastRequiresPcmAudioProcessing = false,
+                audioOffloadStallFallbackActive = false
+            )
             manager.startupStallRecoveryAttempts = 0
             val failuresBefore = manager.consecutivePlayFailures
 

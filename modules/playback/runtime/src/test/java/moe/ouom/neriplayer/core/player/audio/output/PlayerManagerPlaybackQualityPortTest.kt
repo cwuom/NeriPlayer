@@ -119,10 +119,8 @@ class PlayerManagerPlaybackQualityPortTest {
         check: suspend (ExoPlayer) -> Unit
     ) = runTest {
         val manager = PlayerManager
-        val playerField = PlayerManager::class.java.getDeclaredField("player").apply { isAccessible = true }
-        val previousPlayer = playerField.get(null)
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
+        val previousPlayer = PlayerManager.engine.playerForTest
+        val previousApplication = PlayerManager.engine.applicationForTest
         val previousIoScope = manager.ioScope
         val previousSong = manager.currentSongFlow.value
         val previousAudioInfo = manager.currentMedia.audioInfo.value
@@ -149,10 +147,9 @@ class PlayerManagerPlaybackQualityPortTest {
 
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
-            manager.player = player
-            manager.application = mock(Application::class.java)
+            manager.engine.installForTest(player = player, application = mock(Application::class.java))
             // 只检查真实 Port 创建的刷新请求，解析任务留在调度器中并在结束时取消
-            manager.ioScope = backgroundScope
+            manager.runtimeSession.installForTest(ioScope = backgroundScope)
             manager.nowPlaying.publishCurrentSong(SongItem(
                 id = 450L,
                 name = "Quality refresh",
@@ -169,7 +166,7 @@ class PlayerManagerPlaybackQualityPortTest {
             check(player)
         } finally {
             manager.urlRefresh.cancelInFlight()
-            manager.ioScope = previousIoScope
+            manager.runtimeSession.installForTest(ioScope = previousIoScope)
             manager.nowPlaying.publishCurrentSong(previousSong)
             manager.currentMedia.publishAudioInfo(previousAudioInfo)
             manager.playbackResume.updateResumeRequested(previousResumeRequested)
@@ -177,8 +174,7 @@ class PlayerManagerPlaybackQualityPortTest {
             manager.audioRouteMuteRestoreVolume = previousMuteVolume
             manager.audioRouteMuteRequiresExplicitRestore = previousExplicitMuteRestore
             manager._audioRouteMuteSuppressedFlow.value = previousMuteSuppressed
-            playerField.set(null, previousPlayer)
-            applicationField.set(null, previousApplication)
+            PlayerManager.engine.installForTest(player = previousPlayer, application = previousApplication)
             Dispatchers.resetMain()
         }
     }

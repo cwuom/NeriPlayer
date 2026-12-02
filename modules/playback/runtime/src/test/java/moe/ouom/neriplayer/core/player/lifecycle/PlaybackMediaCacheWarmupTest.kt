@@ -14,10 +14,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -27,6 +30,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -37,7 +41,7 @@ class PlaybackMediaCacheWarmupTest {
 
     @Test
     fun `initialization leaves storage migration and cache opening to the warmup scope`() = withLegacyStore { storage, provider ->
-        val owner = PlayerManager.installPlaybackMediaCacheOwner(storage, provider, -1L, warmupScope)
+        val owner = PlayerManager.engine.installPlaybackMediaCacheOwner(storage, provider, -1L, warmupScope)
 
         assertSame(owner, PlayerManager.playbackMediaCacheOwner)
         assertNull(PlayerManager.cache)
@@ -55,9 +59,9 @@ class PlaybackMediaCacheWarmupTest {
 
     @Test
     fun `cache readers wait for an unfinished warmup instead of reporting no cache`() = withLegacyStore { storage, provider ->
-        PlayerManager.installPlaybackMediaCacheOwner(storage, provider, -1L, warmupScope)
+        PlayerManager.engine.installPlaybackMediaCacheOwner(storage, provider, -1L, warmupScope)
 
-        val cache = runBlocking { PlayerManager.awaitPlaybackMediaCache() }
+        val cache = runBlocking { PlayerManager.engine.awaitPlaybackMediaCache() }
 
         assertSame(PlayerManager.cache, cache)
         assertEquals(setOf(KEY), cache!!.keys)
@@ -67,27 +71,49 @@ class PlaybackMediaCacheWarmupTest {
 
     @Test
     fun `disabled caching keeps the stored audio closed for warmup and readers`() = withLegacyStore { storage, provider ->
-        val owner = PlayerManager.installPlaybackMediaCacheOwner(storage, provider, 0L, warmupScope)
+        val owner = PlayerManager.engine.installPlaybackMediaCacheOwner(storage, provider, 0L, warmupScope)
 
         runQueuedWarmup()
 
-        assertNull(runBlocking { PlayerManager.awaitPlaybackMediaCache() })
+        assertNull(runBlocking { PlayerManager.engine.awaitPlaybackMediaCache() })
         assertNull(owner.activeDirectory)
         assertTrue(storage.legacyDirectory.isDirectory)
     }
 
     @Test
     fun `warmup that runs after release leaves no reference to a closed cache`() = withLegacyStore { storage, provider ->
-        val owner = PlayerManager.installPlaybackMediaCacheOwner(storage, provider, -1L, warmupScope)
+        val owner = PlayerManager.engine.installPlaybackMediaCacheOwner(storage, provider, -1L, warmupScope)
 
-        PlayerManager.releaseMediaCache()
+        PlayerManager.engine.releaseMediaCache()
         runQueuedWarmup()
 
         assertNull(PlayerManager.cache)
         assertNull(PlayerManager.playbackMediaCacheOwner)
         assertNull(owner.acquireCache())
-        assertNull(runBlocking { PlayerManager.awaitPlaybackMediaCache() })
+        assertNull(runBlocking { PlayerManager.engine.awaitPlaybackMediaCache() })
         assertTrue(storage.legacyDirectory.isDirectory)
+    }
+
+    @Test
+    fun `retained stored audio is imported once an unknown cache limit becomes writable`() = withLegacyStore { storage, provider ->
+        // Robolectric 默认报告 0 可用空间，缓存会一直不可写，导入就测不到
+        ShadowStatFs.registerStats(temporary.root, 1_000_000, 900_000, 800_000)
+        File(storage.retainedLegacyRoot, "archived").mkdirs()
+        val migrationScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val engine = PlayerEngineHandles(mediaCacheMigrationScope = { migrationScope })
+        val owner = engine.installPlaybackMediaCacheOwner(storage, provider, null, warmupScope)
+        try {
+            runQueuedWarmup()
+            assertNotNull("the cache opens read-only while the limit is unknown", engine.cache)
+            assertNull("a read-only cache must not start the import", engine.mediaCacheMigrationJob)
+
+            owner.updateMaxCacheSize(-1L)
+
+            assertNotNull("the import starts once the limit is known", engine.mediaCacheMigrationJob)
+        } finally {
+            engine.releaseMediaCache()
+            migrationScope.cancel()
+        }
     }
 
     private fun runQueuedWarmup() {
@@ -102,15 +128,13 @@ class PlaybackMediaCacheWarmupTest {
         writeLegacyResource(storage.legacyDirectory, provider)
         val previousCache = PlayerManager.cache
         val previousOwner = PlayerManager.playbackMediaCacheOwner
-        PlayerManager.cache = null
-        PlayerManager.playbackMediaCacheOwner = null
+        PlayerManager.engine.installForTest(cache = null, playbackMediaCacheOwner = null)
         try {
             block(storage, provider)
         } finally {
-            PlayerManager.releaseMediaCache()
+            PlayerManager.engine.releaseMediaCache()
             warmupScope.cancel()
-            PlayerManager.cache = previousCache
-            PlayerManager.playbackMediaCacheOwner = previousOwner
+            PlayerManager.engine.installForTest(cache = previousCache, playbackMediaCacheOwner = previousOwner)
         }
     }
 

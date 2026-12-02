@@ -230,10 +230,12 @@ class LanQueueSelectionConsistencyTest {
         PlayerTestEnvironment.install()
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
-                manager.mainScope = isolated
-                manager.ioScope = isolated
-                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-                manager.initialized = true
+                manager.runtimeSession.installForTest(
+                    mainScope = isolated,
+                    ioScope = isolated,
+                    playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+                )
+                manager.engine.installForTest(initialized = true)
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.lyriconEnabled = false
                 manager.publishCurrentQueue(listOf(song(1)), 0)
@@ -256,7 +258,7 @@ class LanQueueSelectionConsistencyTest {
                 manager.currentMedia.publishMediaUrl(previousUrl)
                 manager.currentMedia.markResolvedAt(previousUrlAt)
                 manager.currentMedia.publishAudioInfo(previousInfo)
-                manager.initialized = previousInitialized
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
                 manager.nowPlaying.publishPlaybackControlPlaying(previousControl)
                 manager.nowPlaying.publishPlayWhenReady(previousWhenReady)
@@ -265,9 +267,11 @@ class LanQueueSelectionConsistencyTest {
                 manager.nowPlaying.restoreQueueDisplayRevisionForTest(previousRevision)
                 manager.rememberLongFormPlaybackProgressEnabled = previousRemember
                 manager.lyriconEnabled = previousLyricon
-                manager.mainScope = previousMain
-                manager.ioScope = previousIo
-                manager.playbackStatsOwner = previousStats
+                manager.runtimeSession.installForTest(
+                    mainScope = previousMain,
+                    ioScope = previousIo,
+                    playbackStatsOwner = previousStats
+                )
                 PlayerTestEnvironment.reset()
             }
         }

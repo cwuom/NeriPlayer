@@ -43,13 +43,13 @@ class PlayerManagerAudioRouteMuteTest {
         manager.volumeFadeJob?.cancel()
         manager.volumeFadeJob = null
         manager.pendingMediaLoadActive = false
-        manager.mainScope = previousMainScope
+        manager.runtimeSession.installForTest(mainScope = previousMainScope)
         PlayerTestEnvironment.reset()
     }
 
     @Test
     fun `route loss mutes the player and an explicit restore brings the captured volume back`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.volume = 0.8f
         fake.installInto(manager) {
             manager.suppressPlaybackForAudioRouteLoss("unplugged")
@@ -69,7 +69,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `route loss on a silent player does not enter the muted state`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.volume = 0f
         fake.installInto(manager) {
             manager.suppressPlaybackForAudioRouteLoss("unplugged")
@@ -81,7 +81,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `route loss before the first fade step preserves an audible restore target`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.volume = 0f
         fake.playWhenReady = true
         val fade = Job()
@@ -99,7 +99,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `route loss during fade restores the target instead of a partial step`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.volume = 0.05f
         fake.playWhenReady = true
         manager.volumeFadeJob = Job()
@@ -112,7 +112,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `route loss while preparing a silent track retains suppression until restoration`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         manager.pendingMediaLoadActive = true
         fake.volume = 0f
         fake.installInto(manager) {
@@ -126,7 +126,7 @@ class PlayerManagerAudioRouteMuteTest {
     @Test
     fun `route loss stays muted while a pending fade out completes`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         try {
             fake.installInto(manager) {
@@ -147,7 +147,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `restore without a captured volume only clears the muted flags`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         manager.audioRouteMuteRequiresExplicitRestore = true
         manager._audioRouteMuteSuppressedFlow.value = true
         fake.volume = 0.4f
@@ -162,7 +162,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `transient route recovery restores volume only for active playback`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.installInto(manager) {
             fake.volume = 0f
             manager.audioRouteMuteRestoreVolume = 0.6f
@@ -181,7 +181,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `stopping progress updates cancels the running progress job`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         val running = Job()
         manager.progressJob = running
         manager.stopProgressUpdatesImpl()
@@ -198,7 +198,7 @@ class PlayerManagerAudioRouteMuteTest {
 
     @Test
     fun `transient recovery keeps an explicit listener mute and ignores a missing capture`() = runTest {
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.installInto(manager) {
             fake.volume = 0f
             fake.playWhenReady = true

@@ -382,7 +382,7 @@ private fun PlayerManager.tryDisableAudioOffloadForStartupStall(requestToken: Lo
         alreadyTried = audioOffloadStallFallbackActive
     )
     if (!shouldFallback) return false
-    audioOffloadStallFallbackActive = true
+    engine.activateAudioOffloadStallFallback()
     NPLogger.w(
         "NERI-PlayerManager",
         "disable audio offload after startup stall: positionMs=$positionMs " +

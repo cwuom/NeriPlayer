@@ -74,8 +74,7 @@ class PlayerManagerPlaybackTransportProviderIsolationTest {
     ) {
         assertSame(Looper.getMainLooper(), Looper.myLooper())
         val manager = PlayerManager
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
+        val previousApplication = manager.engine.applicationForTest
         val previousInitialized = manager.initialized
         val previousSong = manager.currentSongFlow.value
         val previousQueue = manager.currentQueueSnapshot()
@@ -106,8 +105,7 @@ class PlayerManagerPlaybackTransportProviderIsolationTest {
             expectedState, LocalPlaybackMediaResolver.restorableState(reference, application))
 
         try {
-            manager.application = application
-            manager.initialized = true
+            manager.engine.installForTest(application = application, initialized = true)
             manager.publishCurrentQueue(listOf(song), 0)
             manager.nowPlaying.publishCurrentSong(song)
             manager.playbackResume.setRestored(positionMs = 12_345L, shouldResume = true)
@@ -128,8 +126,7 @@ class PlayerManagerPlaybackTransportProviderIsolationTest {
         } finally {
             manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             manager.nowPlaying.publishCurrentSong(previousSong)
-            manager.initialized = previousInitialized
-            applicationField.set(null, previousApplication)
+            manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
             when (previousRestore) {
                 RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
                 is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)

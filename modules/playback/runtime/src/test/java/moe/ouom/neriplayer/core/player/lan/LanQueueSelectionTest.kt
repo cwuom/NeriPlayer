@@ -154,7 +154,7 @@ class LanQueueSelectionTest {
             60000, null, mediaUri = "file:///music/$id.mp3", localFilePath = "/music/$id.mp3", channelId = "local", audioId = "$id") }
         PlayerTestEnvironment.install()
         try {
-            PlayerManager.initialized = true
+            PlayerManager.engine.installForTest(initialized = true)
             PlayerManager.publishCurrentQueue(songs, 0)
             var requests = 0
             LanPlaybackBinding.isHost = { true }
@@ -180,7 +180,7 @@ class LanQueueSelectionTest {
         } finally {
             LanPlaybackBinding.clear()
             PlayerManager.publishCurrentQueue(oldQueue.playlist, oldQueue.currentIndex)
-            PlayerManager.initialized = oldInitialized
+            PlayerManager.engine.installForTest(initialized = oldInitialized)
             PlayerTestEnvironment.reset()
         }
     }

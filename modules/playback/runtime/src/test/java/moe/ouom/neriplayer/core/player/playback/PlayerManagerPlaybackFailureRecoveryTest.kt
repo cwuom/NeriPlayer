@@ -134,9 +134,8 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         PlayerTestEnvironment.install()
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
-                manager.mainScope = backgroundScope
-                manager.ioScope = backgroundScope
-                manager.initialized = false
+                manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+                manager.engine.installForTest(initialized = false)
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.publishCurrentQueue(listOf(song), 0)
                 manager.nowPlaying.publishCurrentSong(song)
@@ -154,9 +153,8 @@ class PlayerManagerPlaybackFailureRecoveryTest {
             } finally {
                 backgroundScope.coroutineContext.cancelChildren()
                 manager.playbackDemand.replace(previousDemandKey, "recovery_test_restore")
-                manager.mainScope = previousMainScope
-                manager.ioScope = previousIoScope
-                manager.initialized = previousInitialized
+                manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)

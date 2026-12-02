@@ -181,7 +181,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `release during the probe prevents playback admission`() = withFixture {
-        assertRejectedAfterProbe { manager.initialized = false }
+        assertRejectedAfterProbe { manager.engine.installForTest(initialized = false) }
     }
 
     @Test
@@ -311,7 +311,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `a failed service probe cannot notify after the player is released`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true) { manager.initialized = false }
+        assertRejectedAfterProbe(unavailable = true) { manager.engine.installForTest(initialized = false) }
     }
 
     @Test
@@ -685,7 +685,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `releasing the player rejects a failed bootstrap validation`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true, validationOnly = true) { manager.initialized = false }
+        assertRejectedAfterProbe(unavailable = true, validationOnly = true) { manager.engine.installForTest(initialized = false) }
     }
 
     @Test
@@ -744,8 +744,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val manager = PlayerManager
-            val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-            val previousApplication = applicationField.get(null)
+            val previousApplication = manager.engine.applicationForTest
             val previousInitialized = manager.initialized
             val previousSong = manager.currentSongFlow.value
             val previousQueue = manager.currentQueueSnapshot()
@@ -776,8 +775,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                     try {
                         environmentField.set(registry, null)
                         PlayerDependencies.install(fixture.environment())
-                        manager.application = fixture.application
-                        manager.initialized = true
+                        manager.engine.installForTest(application = fixture.application, initialized = true)
                         manager.publishCurrentQueue(listOf(fixture.song), 0)
                         manager.nowPlaying.publishCurrentSong(fixture.song)
                         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
@@ -789,8 +787,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                         manager.playbackRequestToken = previousToken
                         manager.statePersistClock.markPersisted(previousPersistTime)
-                        manager.initialized = previousInitialized
-                        applicationField.set(null, previousApplication)
+                        manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
                         environmentField.set(registry, previousEnvironment)
                         when (previousRestore) {
                             RestoredPlaybackState.None -> manager.playbackResume.clearRestored()

@@ -189,23 +189,21 @@ class DeferredBiliRecoveryTest {
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             runTest {
                 try {
-                    manager.mainScope = backgroundScope
-                    manager.ioScope = backgroundScope
+                    manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
                     manager.nowPlaying.publishCurrentSong(song)
                     manager.playbackResume.updateResumeRequested(true)
                     manager.activePlaybackCandidates = primary.playbackCandidates()
                     manager.activePlaybackUrlIndex = 0
                     manager.activePlaybackCommandSource = PlaybackCommandSource.LOCAL
-                    manager.initialized = false
-                    manager.playbackTransportOwner = mock(PlaybackTransportOwner::class.java)
+                    manager.engine.installForTest(initialized = false)
+                    manager.runtimeSession.installForTest(playbackTransportOwner = mock(PlaybackTransportOwner::class.java))
                     manager.volumeFadeJob = null
                     manager.clearPendingSeekPosition()
                     block(fake)
                 } finally {
                     manager.urlRefresh.cancelInFlight()
                     backgroundScope.coroutineContext.cancelChildren()
-                    manager.mainScope = previousMain
-                    manager.ioScope = previousIo
+                    manager.runtimeSession.installForTest(mainScope = previousMain, ioScope = previousIo)
                     manager.nowPlaying.publishCurrentSong(previousSong)
                     manager.playbackResume.updateResumeRequested(previousResume)
                     manager.playbackRequestToken = previousToken
@@ -214,7 +212,7 @@ class DeferredBiliRecoveryTest {
                     manager.activePlaybackResumePositionMs = previousPosition
                     manager.activePlaybackCommandSource = previousCommand
                     manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshTime)
-                    manager.initialized = previousInitialized
+                    manager.engine.installForTest(initialized = previousInitialized)
                     manager.loadedMediaRequestToken = previousLoaded
                     manager.pendingMediaLoadActive = previousPending
                     manager.currentMedia.publishMediaUrl(previousUrl)
@@ -225,8 +223,8 @@ class DeferredBiliRecoveryTest {
                     manager.playbackProgressBaselinePositionMs = previousBaseline
                     manager.lastHandledTrackEndKey = previousEndKey
                     manager.lastTrackEndHandledAtMs = previousEndAt
-                    manager.lastRequiresPcmAudioProcessing = previousOffload
-                    manager.playbackTransportOwner = previousTransport
+                    manager.engine.installForTest(lastRequiresPcmAudioProcessing = previousOffload)
+                    manager.runtimeSession.installForTest(playbackTransportOwner = previousTransport)
                     manager.volumeFadeJob = previousFade
                     manager.clearPendingSeekPosition()
                     previousSeek?.let(manager::rememberPendingSeekPosition)

@@ -9,8 +9,7 @@ import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 internal fun PlayerManager.observeCacheSizeSetting() {
     ioScope.launch {
         settingsRepo.maxCacheSizeBytesFlow.collect { bytes ->
-            currentCacheSize = CacheSizePolicy.normalizeCacheSizeBytes(bytes)
-            playbackMediaCacheOwner?.updateMaxCacheSize(currentCacheSize)
+            engine.updateCacheSizeLimit(CacheSizePolicy.normalizeCacheSizeBytes(bytes))
         }
     }
 }

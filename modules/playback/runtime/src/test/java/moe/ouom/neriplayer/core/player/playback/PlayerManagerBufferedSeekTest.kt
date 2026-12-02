@@ -119,9 +119,8 @@ class PlayerManagerBufferedSeekTest {
         fake.installInto(manager) {
             try {
                 manager.urlRefresh.cancelInFlight()
-                manager.mainScope = backgroundScope
-                manager.ioScope = backgroundScope
-                manager.initialized = true
+                manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+                manager.engine.installForTest(initialized = true)
                 manager.nowPlaying.publishCurrentSong(song)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 120_000L)
                 manager.playbackRequestToken = 10L
@@ -133,14 +132,13 @@ class PlayerManagerBufferedSeekTest {
                 manager.currentMedia.publishMediaUrl(streamUrl)
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.lyriconEnabled = false
-                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+                manager.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
                 block(fake)
             } finally {
                 manager.urlRefresh.cancelInFlight()
                 backgroundScope.coroutineContext.cancelChildren()
-                manager.mainScope = previousMainScope
-                manager.ioScope = previousIoScope
-                manager.initialized = previousInitialized
+                manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequest
@@ -154,7 +152,7 @@ class PlayerManagerBufferedSeekTest {
                 manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
                 manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
                 manager.lyriconEnabled = previousLyricon
-                manager.playbackStatsOwner = previousStats
+                manager.runtimeSession.installForTest(playbackStatsOwner = previousStats)
                 PlayerTestEnvironment.reset()
             }
         }

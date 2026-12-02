@@ -23,7 +23,7 @@ class DlnaRemoteStatsSyncTest {
         val previousStats = player.playbackStatsOwner
         val stats = mock(PlaybackStatsOwner::class.java)
         try {
-            player.playbackStatsOwner = stats
+            player.runtimeSession.installForTest(playbackStatsOwner = stats)
 
             // 本地 ExoPlayer 回调在投送期间被屏蔽，必须由远端状态开启统计片段并推进进度
             player.syncDlnaRemotePlaybackStats(isPlaying = true, positionMs = 12_000L)
@@ -34,7 +34,7 @@ class DlnaRemoteStatsSyncTest {
             verify(stats).onPlayingChanged(eqNonNull(false), eqNonNull("dlna_remote"), anyBoolean())
             verify(stats, never()).onProgress(eqNonNull(13_000L), anyBoolean())
         } finally {
-            player.playbackStatsOwner = previousStats
+            player.runtimeSession.installForTest(playbackStatsOwner = previousStats)
         }
     }
 

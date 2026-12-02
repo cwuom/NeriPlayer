@@ -194,9 +194,11 @@ class PlayerManagerUrlRefreshCooldownTest {
         withPlaybackState {
             val pendingIo = CoroutineScope(StandardTestDispatcher(TestCoroutineScheduler()) + SupervisorJob())
             val previousStatsOwner = manager.playbackStatsOwner
-            manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-            manager.ioScope = pendingIo
-            manager.initialized = true
+            manager.runtimeSession.installForTest(
+                playbackStatsOwner = mock(PlaybackStatsOwner::class.java),
+                ioScope = pendingIo
+            )
+            manager.engine.installForTest(initialized = true)
             val queue = listOf(song(518L), song(519L))
             manager.publishCurrentQueue(queue, 0)
             manager.nowPlaying.publishCurrentSong(queue.first())
@@ -224,7 +226,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                 pendingIo.cancel()
                 manager.playJob?.cancel()
                 PlaybackTransitionWakeLock.release(manager.playbackRequestToken, "cooldown_test")
-                manager.playbackStatsOwner = previousStatsOwner
+                manager.runtimeSession.installForTest(playbackStatsOwner = previousStatsOwner)
             }
         }
     }
@@ -294,8 +296,7 @@ class PlayerManagerUrlRefreshCooldownTest {
         PlayerTestEnvironment.install()
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
-                manager.mainScope = backgroundScope
-                manager.ioScope = backgroundScope
+                manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
                 manager.progressJob = null
                 manager.playbackStartupWatchdogJob = null
                 manager.playbackRuntimeWatchdogJob = null
@@ -313,8 +314,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                 fake.check()
             } finally {
                 backgroundScope.coroutineContext.cancelChildren()
-                manager.mainScope = previousMainScope
-                manager.ioScope = previousIoScope
+                manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequestToken
@@ -328,7 +328,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.currentMedia.publishAudioInfo(previousAudioInfo)
                 manager.selectQueueIndex(previousIndex)
                 manager.publishCurrentQueue(previousQueue, previousIndex)
-                manager.initialized = previousInitialized
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.playJob = previousPlayJob
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)

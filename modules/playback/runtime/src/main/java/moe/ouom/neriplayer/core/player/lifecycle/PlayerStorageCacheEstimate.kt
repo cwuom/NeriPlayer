@@ -21,7 +21,7 @@ internal suspend fun PlayerManager.estimateStorageCacheClearImpl(
         val recent = loadRetainedStorageCacheSongs(retainRecentSongs)
             ?: return@withContext PlayerCacheClearEstimate(null, null)
         val plan = snapshotStorageCacheRetention(recent, retainRecentSongs)
-        val audioCache = awaitPlaybackMediaCache()
+        val audioCache = engine.awaitPlaybackMediaCache()
         if (audioCache != null || playbackMediaCacheOwner != null) {
             var measured = 0L
             var known = true

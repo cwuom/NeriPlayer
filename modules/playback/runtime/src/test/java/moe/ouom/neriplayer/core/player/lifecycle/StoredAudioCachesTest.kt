@@ -19,7 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.url.cachedPlaybackDescriptorFromAudioInfo
 import moe.ouom.neriplayer.core.player.url.writeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
@@ -54,8 +54,8 @@ class StoredAudioCachesTest {
         })
 
         retained.release()
-        PlayerManager.migrateRetainedPlaybackCaches(owner, storage)
-        PlayerManager.mediaCacheMigrationJob?.join()
+        migrateRetainedPlaybackCaches(owner, storage)
+        mediaCacheMigrationJob?.join()
 
         assertEquals(0L, owner.maxCacheSize)
         assertArrayEquals(payload, bytes(primary, firstKey))
@@ -72,8 +72,8 @@ class StoredAudioCachesTest {
         val original = requireNotNull(retained.getCachedSpans("oversized").single().file)
 
         retained.release()
-        PlayerManager.migrateRetainedPlaybackCaches(owner, storage)
-        PlayerManager.mediaCacheMigrationJob?.join()
+        migrateRetainedPlaybackCaches(owner, storage)
+        mediaCacheMigrationJob?.join()
 
         assertArrayEquals(existing, bytes(primary, "existing"))
         assertEquals(4L, primary.cacheSpace)
@@ -170,7 +170,7 @@ class StoredAudioCachesTest {
 
     private fun withMigrationCaches(
         limit: Long,
-        block: suspend (PlaybackMediaCacheStorage, PlaybackMediaCacheOwner, Cache, SimpleCache) -> Unit
+        block: suspend PlayerEngineHandles.(PlaybackMediaCacheStorage, PlaybackMediaCacheOwner, Cache, SimpleCache) -> Unit
     ) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val storage = PlaybackMediaCacheStorage(context.filesDir, context.cacheDir)
@@ -179,28 +179,14 @@ class StoredAudioCachesTest {
         val retained = SimpleCache(storage.legacyDirectory, NoOpCacheEvictor(), provider)
         val primary = requireNotNull(owner.acquireCache())
         retained.checkInitialization()
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
-        val previousCache = PlayerManager.cache
-        val previousOwner = PlayerManager.playbackMediaCacheOwner
-        val previousMigration = PlayerManager.mediaCacheMigrationJob
-        val previousScope = PlayerManager.ioScope
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val engine = PlayerEngineHandles(mediaCacheMigrationScope = { scope })
         try {
-            PlayerManager.application = context
-            PlayerManager.cache = primary
-            PlayerManager.playbackMediaCacheOwner = owner
-            PlayerManager.mediaCacheMigrationJob = null
-            PlayerManager.ioScope = scope
-            block(storage, owner, primary, retained)
+            engine.installForTest(application = context, cache = primary, playbackMediaCacheOwner = owner)
+            engine.block(storage, owner, primary, retained)
         } finally {
-            PlayerManager.mediaCacheMigrationJob?.cancelAndJoin()
+            engine.mediaCacheMigrationJob?.cancelAndJoin()
             scope.cancel()
-            PlayerManager.ioScope = previousScope
-            PlayerManager.mediaCacheMigrationJob = previousMigration
-            PlayerManager.playbackMediaCacheOwner = previousOwner
-            PlayerManager.cache = previousCache
-            applicationField.set(null, previousApplication)
             retained.release()
             owner.close()
         }

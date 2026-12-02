@@ -336,7 +336,7 @@ class DlnaRound3StressAndSecurityTest {
         val prevPosition = manager.playbackPositionFlow.value
         try {
             // Uninitialized seek guard (!acceptSeekCommand)
-            manager.initialized = false
+            manager.engine.installForTest(initialized = false)
             castFlow.value = moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState()
             manager.seekToImpl(9_000L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             org.junit.Assert.assertFalse(manager.isTransportActive())
@@ -362,7 +362,7 @@ class DlnaRound3StressAndSecurityTest {
             assertTrue(manager.isTransportBuffering())
 
             // DLNA seek interception updates playback position when initialized
-            manager.initialized = true
+            manager.engine.installForTest(initialized = true)
             manager.nowPlaying.publishCurrentSong(null)
             manager.seekToImpl(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             assertEquals(15_432L, manager.playbackPositionFlow.value)
@@ -386,7 +386,7 @@ class DlnaRound3StressAndSecurityTest {
             assertTrue(manager.isTransportBuffering())
         } finally {
             castFlow.value = prevCastState
-            manager.initialized = prevInitialized
+            manager.engine.installForTest(initialized = prevInitialized)
             manager.nowPlaying.publishCurrentSong(prevSong)
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, prevIsPlaying)
             manager.nowPlaying.publishPlayerPlaybackState(prevPlaybackState)

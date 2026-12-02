@@ -37,12 +37,12 @@ class PlayerManagerCurrentSongCommandsTest {
     fun setUp() {
         PlayerTestEnvironment.install()
         assertFalse(manager.isApplicationInitialized())
-        manager.ioScope = pausedScope
+        manager.runtimeSession.installForTest(ioScope = pausedScope)
     }
 
     @After
     fun tearDown() {
-        manager.initialized = false
+        manager.engine.installForTest(initialized = false)
         manager.nowPlaying.publishCurrentSong(null)
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
@@ -51,7 +51,7 @@ class PlayerManagerCurrentSongCommandsTest {
         } else {
             manager.playbackResume.allowAutoResumeForSession()
         }
-        manager.ioScope = previousIoScope
+        manager.runtimeSession.installForTest(ioScope = previousIoScope)
         pausedScope.cancel()
         PlayerTestEnvironment.reset()
     }
@@ -61,14 +61,14 @@ class PlayerManagerCurrentSongCommandsTest {
         runCurrentSongCommands()
         assertEquals(0, launchedJobs())
 
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         runCurrentSongCommands()
         assertEquals(0, launchedJobs())
     }
 
     @Test
     fun `current song commands queue their repository work`() {
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         manager.nowPlaying.publishCurrentSong(song)
 
         runCurrentSongCommands()
@@ -82,7 +82,7 @@ class PlayerManagerCurrentSongCommandsTest {
             manager.playBiliVideoAsAudioImpl(emptyList(), startIndex = 0)
         }
 
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         manager.playBiliVideoAsAudioImpl(emptyList(), startIndex = 0)
 
         assertEquals(0, launchedJobs())
@@ -94,7 +94,7 @@ class PlayerManagerCurrentSongCommandsTest {
         manager.suppressFutureAutoResumeForCurrentSessionImpl()
         assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
 
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         manager.publishCurrentQueue(emptyList(), -1)
         manager.suppressFutureAutoResumeForCurrentSessionImpl()
         assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
@@ -102,7 +102,7 @@ class PlayerManagerCurrentSongCommandsTest {
 
     @Test
     fun `auto resume suppression keeps the last known position without a player`() {
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         manager.publishCurrentQueue(listOf(song), 0)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, -5L)
 
@@ -116,7 +116,7 @@ class PlayerManagerCurrentSongCommandsTest {
     fun `auto resume suppression captures the player position`() {
         val fake = FakeExoPlayer().apply { positionMs = 42_000L }
         fake.installInto(manager) {
-            manager.initialized = true
+            manager.engine.installForTest(initialized = true)
             manager.publishCurrentQueue(listOf(song), 0)
 
             manager.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
