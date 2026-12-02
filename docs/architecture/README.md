@@ -35,6 +35,7 @@
 python3 -B tools_pub/quality/module_boundaries.py
 python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/god_objects.py
 python3 -B tools_pub/quality/module_graph.py
 
 # 分钟级：受影响模块
@@ -52,6 +53,7 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 | 目录直接源文件数 | ≤ 16 | 建职责子包 |
 | 函数长度 | 普通 120 行，`@Composable` 200 行 | 拆函数；已超限的旧函数在基线里只能变短，变短后 `--update-baseline` |
 | CRAP | ≤ 9 | 补测试或降低复杂度 |
+| 上帝对象（`config/quality/god-objects.json`） | `var`、非私有可变容器、扩展文件/成员、行数只减不增 | 新状态放进 owner 类，新行为写成 owner 的方法；变小后 `god_objects.py --tighten` |
 | 字节码依赖白名单 | 新增条目必须在 domain 的 `reasons` 写理由 | 优先去掉依赖 |
 | 包名 | 与目录一致 | 移动文件时同步包名与引用 |
 

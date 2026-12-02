@@ -1,0 +1,193 @@
+"""Ratchet the state and extension surface of known god objects so they can only shrink."""
+
+import argparse
+from dataclasses import dataclass, fields
+import json
+from pathlib import Path
+import re
+import sys
+
+from function_length import mask
+
+
+CONFIG = Path("config/quality/god-objects.json")
+SOURCE_GLOBS = ("app/src/main/**/*.kt", "modules/**/src/main/**/*.kt")
+MODIFIERS = r'(?:(?:public|private|internal|protected|override|open|final|abstract|lateinit|const)\s+)*'
+ANNOTATIONS = r'(?:@[\w.:]+(?:\([^()\n]*\))?\s+)*'
+PROPERTY = re.compile(rf'^\s*{ANNOTATIONS}(?P<modifiers>{MODIFIERS})(?P<kind>var|val)\s+(?P<name>[A-Za-z_]\w*)')
+# 非私有 val 若直接暴露可变容器，任何调用方都能改写状态，按可变状态计
+MUTABLE_HOLDER = re.compile(
+    r'\b(?:Mutable(?:State|Shared)Flow|MutableList|MutableMap|MutableSet|mutable(?:List|Map|Set)Of|'
+    r'Concurrent(?:HashMap|LinkedQueue)|Atomic(?:Reference|Long|Integer|Boolean)|LruCache|Channel)\b'
+)
+METRICS = ("mutableProperties", "exposedMutableState", "extensionFiles", "extensionMembers", "lines")
+
+
+@dataclass(frozen=True)
+class Measurement:
+    mutableProperties: int
+    exposedMutableState: int
+    extensionFiles: int
+    extensionMembers: int
+    lines: int
+
+
+def object_body(masked, name):
+    """Return (start, end) offsets of the object's braces, or None when it is not declared."""
+    declaration = re.search(rf'\bobject\s+{re.escape(name)}\b[^{{\n]*(?:\n[^{{\n]*)*?\{{', masked)
+    if declaration is None:
+        return None
+    depth, index = 0, declaration.end() - 1
+    for index in range(index, len(masked)):
+        if masked[index] == "{":
+            depth += 1
+        elif masked[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return declaration.end() - 1, index
+    raise ValueError(f"object {name} has unbalanced braces")
+
+
+def member_lines(masked, start, end):
+    """Yield (masked line, offset) for lines that start directly inside the object body."""
+    depth, line_start, at_line_start = 0, start + 1, True
+    for index in range(start + 1, end):
+        char = masked[index]
+        if char == "\n":
+            line_start, at_line_start = index + 1, True
+            continue
+        if at_line_start and not char.isspace():
+            at_line_start = False
+            if depth == 0:
+                line_end = masked.find("\n", index)
+                yield masked[line_start:end if line_end < 0 else min(line_end, end)], line_start
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+
+
+def declaration_text(masked, offset):
+    """Return the declaration line, plus the next line when the initializer wraps after '='."""
+    first_end = masked.find("\n", offset)
+    first_end = len(masked) if first_end < 0 else first_end
+    if not masked[offset:first_end].rstrip().endswith("="):
+        return masked[offset:first_end]
+    second_end = masked.find("\n", first_end + 1)
+    return masked[offset:len(masked) if second_end < 0 else second_end]
+
+
+def count_state(text, name):
+    masked = mask(text)
+    body = object_body(masked, name)
+    if body is None:
+        raise ValueError(f"object {name} not found")
+    mutable = exposed = 0
+    for line, offset in member_lines(masked, *body):
+        match = PROPERTY.match(line)
+        if match is None:
+            continue
+        modifiers = match["modifiers"].split()
+        if match["kind"] == "var":
+            mutable += 1
+        elif "private" not in modifiers and "const" not in modifiers:
+            if MUTABLE_HOLDER.search(declaration_text(masked, offset)):
+                exposed += 1
+    return mutable, exposed
+
+
+def extension_pattern(name):
+    return re.compile(rf'\b(?:fun|val|var)\s+(?:<[^>\n]*>\s*)?{re.escape(name)}\s*\.\s*[`A-Za-z_]')
+
+
+def source_files(root):
+    seen = set()
+    for pattern in SOURCE_GLOBS:
+        for path in root.glob(pattern):
+            relative = path.relative_to(root).as_posix()
+            if "/build/" in f"/{relative}" or relative in seen:
+                continue
+            seen.add(relative)
+            yield relative, path
+
+
+def measure(root, config):
+    sources = {relative: mask(path.read_text(encoding="utf-8")) for relative, path in source_files(root)}
+    result = {}
+    for name, entry in config.items():
+        path = root / entry["path"]
+        text = path.read_text(encoding="utf-8")
+        mutable, exposed = count_state(text, name)
+        pattern = extension_pattern(name)
+        counts = [len(pattern.findall(masked)) for masked in sources.values()]
+        result[name] = Measurement(
+            mutableProperties=mutable,
+            exposedMutableState=exposed,
+            extensionFiles=sum(1 for count in counts if count),
+            extensionMembers=sum(counts),
+            lines=text.count("\n") + (0 if text.endswith("\n") else 1),
+        )
+    return result
+
+
+def load_config(root):
+    config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or not config:
+        raise ValueError(f"{CONFIG}: expected {{object name: {{path, budget}}}}")
+    for name, entry in config.items():
+        budget = entry.get("budget") if isinstance(entry, dict) else None
+        if (not isinstance(entry, dict) or set(entry) != {"path", "budget"} or not isinstance(entry["path"], str)
+                or not isinstance(budget, dict) or set(budget) != set(METRICS)
+                or not all(isinstance(value, int) and value >= 0 for value in budget.values())):
+            raise ValueError(f"{CONFIG} {name}: needs a path and a budget with {', '.join(METRICS)}")
+    return config
+
+
+def check(root, tighten=False):
+    """Return (errors, notices, measurements); a metric above its budget fails, below it can be tightened."""
+    config = load_config(root)
+    measurements = measure(root, config)
+    errors, notices = [], []
+    for name, entry in config.items():
+        current = measurements[name]
+        for metric in METRICS:
+            value, allowed = getattr(current, metric), entry["budget"][metric]
+            if value > allowed:
+                errors.append(f"{name}.{metric} grew to {value}, budget {allowed}")
+            elif value < allowed:
+                notices.append(f"{name}.{metric} shrank to {value}, budget {allowed}")
+                if tighten:
+                    entry["budget"][metric] = value
+    if tighten:
+        (root / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    return errors, notices, measurements
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--tighten", action="store_true", help="lower budgets to the current values; never raises one")
+    args = parser.parse_args()
+    try:
+        errors, notices, measurements = check(args.root, args.tighten)
+    except (OSError, ValueError) as error:
+        print(f"God object budget inputs invalid: {error}", file=sys.stderr)
+        return 2
+    for name, current in measurements.items():
+        print(f"{name}: " + ", ".join(f"{field.name}={getattr(current, field.name)}" for field in fields(current)))
+    if notices and not args.tighten:
+        print("Budgets can shrink; run python3 -B tools_pub/quality/god_objects.py --tighten")
+        for notice in notices:
+            print(f"  {notice}")
+    for error in errors:
+        print(error, file=sys.stderr)
+    if errors:
+        print("Move new state into an owner class and new behavior into its methods; "
+              "see docs/architecture/README.md.", file=sys.stderr)
+        return 1
+    print("God object budget: passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
