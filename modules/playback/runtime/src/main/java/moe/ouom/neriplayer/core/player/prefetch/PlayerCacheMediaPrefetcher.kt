@@ -44,6 +44,9 @@ internal interface PrefetchCachePort {
     ): CachedPlaybackDescriptorSynchronizationResult
 }
 
+internal fun PrefetchCachePort.isPlaybackCacheWritable(): Boolean =
+    shouldUsePlaybackMediaCache(currentCacheSize()) && canWriteCache()
+
 /** 把媒体开头若干字节写进播放缓存，起播或预取命中同键时随时让路 */
 internal class PlayerCacheMediaPrefetcher(
     private val cachePort: PrefetchCachePort,
@@ -54,7 +57,7 @@ internal class PlayerCacheMediaPrefetcher(
         cacheKey: String,
         targetBytes: Long
     ): Long = withContext(Dispatchers.IO) {
-        if (!shouldUsePlaybackMediaCache(cachePort.currentCacheSize()) || !cachePort.canWriteCache()) {
+        if (!cachePort.isPlaybackCacheWritable()) {
             return@withContext 0L
         }
         val mediaCache = cachePort.cache() ?: return@withContext 0L
@@ -86,9 +89,7 @@ internal class PlayerCacheMediaPrefetcher(
                 .setLength(requestedBytes)
                 .build()
             readServerPrefetch(cacheDataSource, dataSpec, requestedBytes, calls) {
-                shouldUsePlaybackMediaCache(cachePort.currentCacheSize()) &&
-                    cachePort.canWriteCache() &&
-                    !demand.shouldYieldPrefetch(cacheKey)
+                cachePort.isPlaybackCacheWritable() && !demand.shouldYieldPrefetch(cacheKey)
             }
         } finally {
             calls.cancel()

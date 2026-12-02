@@ -1,30 +1,45 @@
 package moe.ouom.neriplayer.core.player.prefetch
 
 import androidx.media3.common.Player
+import androidx.media3.datasource.cache.Cache
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
+import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
+import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
 import moe.ouom.neriplayer.core.player.url.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GenericUrlPrefetchOwnerTest {
     private val cache = GenericUrlPrefetchCache()
     private val cachePort = FakePrefetchCachePort()
     private val demand = PlaybackDemandTracker()
+    private val serverPort = FakeServerMediaPrefetchPort()
 
     private fun TestScope.fixture(): Pair<GenericUrlPrefetchOwner, FakeGenericUrlPrefetchPort> {
         val port = FakeGenericUrlPrefetchPort(this).apply { playlist = QUEUE }
@@ -32,7 +47,7 @@ class GenericUrlPrefetchOwnerTest {
             port = port,
             cachePort = cachePort,
             media = PlayerCacheMediaPrefetcher(cachePort, demand),
-            serverPrefetch = ServerMediaPrefetcher(FakeServerMediaPrefetchPort(), cachePort, demand),
+            serverPrefetch = ServerMediaPrefetcher(serverPort, cachePort, demand),
             demand = demand,
             clock = { NOW_MS },
             cache = cache
@@ -233,6 +248,190 @@ class GenericUrlPrefetchOwnerTest {
         assertSame(revalidated, owner.consume("key-2", QUEUE[1]))
     }
 
+    @Test
+    fun `local urls are stored without a media prefetch and other urls are dropped`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { SongUrlResult.Success(url = LOCAL_URI) }
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertEquals(LOCAL_URI, owner.consume("key-2", QUEUE[1])?.url)
+        assertTrue("local files never enter the player cache", cachePort.synchronizedKeys.isEmpty())
+
+        port.resolve = { SongUrlResult.Success(url = "http://plain.test/2.mp3") }
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertEquals(2, port.resolvedSongs.size)
+        assertNull("a url that is neither direct nor local is not kept", owner.consume("key-2", QUEUE[1]))
+    }
+
+    @Test
+    fun `a failing resolve frees the slot without storing a url`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { error("resolver offline") }
+
+        owner.prefetchNextTrack()
+        runCurrent()
+
+        assertNull(owner.inFlightJob)
+        assertNull(owner.consume("key-2", QUEUE[1]))
+    }
+
+    @Test
+    fun `cancelling a resolving prefetch cancels its job`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { CompletableDeferred<SongUrlResult>().await() }
+        owner.prefetchNextTrack()
+        runCurrent()
+        val job = requireNotNull(owner.inFlightJob)
+
+        owner.cancel("queue_changed")
+        runCurrent()
+
+        assertTrue(job.isCancelled)
+        assertTrue(job.isCompleted)
+    }
+
+    @Test
+    fun `a blank cache key is rejected before anything is resolved`() = runTest {
+        val (owner, port) = fixture()
+        port.cacheKeyOf = { " " }
+
+        assertThrows(AssertionError::class.java) { owner.prefetchNextTrack() }
+
+        assertNull(owner.inFlightJob)
+        assertTrue(port.resolvedSongs.isEmpty())
+    }
+
+    @Test
+    fun `a finished prefetch for the same key is replaced`() = runTest {
+        val (owner, port) = fixture()
+        val finished = Job().apply { complete() }
+        owner.adoptInFlightForTest(finished, "key-2")
+
+        owner.prefetchNextTrack()
+        assertNotSame(finished, owner.inFlightJob)
+        runCurrent()
+
+        assertEquals(listOf(QUEUE[1]), port.resolvedSongs)
+    }
+
+    @Test
+    fun `playback without an active prefetch or of an unsupported track never keeps the slot`() = runTest {
+        val (owner, _) = fixture()
+        owner.cancelUnlessReusableFor(QUEUE[1], "play")
+        assertNull(owner.inFlightJob)
+
+        val finished = Job().apply { complete() }
+        owner.adoptInFlightForTest(finished, "key-2")
+        owner.cancelUnlessReusableFor(QUEUE[1], "play")
+        assertSame("a finished prefetch is left to its completion handler", finished, owner.inFlightJob)
+
+        val running = Job()
+        owner.adoptInFlightForTest(running, "key-2")
+        owner.cancelUnlessReusableFor(QUEUE[1].copy(mediaUri = "content://media/2"), "play")
+        assertTrue("a local track never reuses a URL prefetch", running.isCancelled)
+        assertNull(owner.inFlightJob)
+        assertNull(owner.inFlightKey)
+    }
+
+    @Test
+    fun `a direct url with audio info is synchronized and prepared before its media prefetch`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { directResult() }
+
+        owner.prefetchNextTrack()
+        requireNotNull(owner.inFlightJob).join()
+
+        assertEquals(listOf("key-2"), cachePort.synchronizedKeys)
+        assertEquals(listOf("key-2"), cachePort.preparedKeys)
+        assertEquals(listOf(true, true), cachePort.mutationGuards)
+        assertEquals("the media prefetcher checked the player cache", 1, cachePort.cacheSizeReads)
+    }
+
+    @Test
+    fun `playback demand or a rejected descriptor skips the media prefetch but keeps the url`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { directResult() }
+        demand.replace("key-2", "play")
+        owner.prefetchNextTrack()
+        requireNotNull(owner.inFlightJob).join()
+        assertTrue("playback owns the media key", cachePort.synchronizedKeys.isEmpty())
+        assertEquals("https://cdn.test/2.mp3", owner.consume("key-2", QUEUE[1])?.url)
+
+        demand.clear("played")
+        cachePort.synchronization = CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+        owner.prefetchNextTrack()
+        requireNotNull(owner.inFlightJob).join()
+        assertEquals(listOf("key-2"), cachePort.synchronizedKeys)
+        assertTrue("a rejected descriptor is not prepared", cachePort.preparedKeys.isEmpty())
+        assertEquals(0, cachePort.cacheSizeReads)
+    }
+
+    @Test
+    fun `a complete or unavailable media cache needs no media prefetch`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { directResult() }
+
+        listOf(CachePrefetchReadiness.COMPLETE, CachePrefetchReadiness.UNAVAILABLE).forEach { readiness ->
+            cachePort.readiness = readiness
+            owner.prefetchNextTrack()
+            requireNotNull(owner.inFlightJob).join()
+            assertNotNull("$readiness keeps the url", owner.consume("key-2", QUEUE[1]))
+        }
+
+        assertEquals(listOf("key-2", "key-2"), cachePort.preparedKeys)
+        assertEquals(0, cachePort.cacheSizeReads)
+    }
+
+    @Test
+    fun `a failing media prefetch keeps the prefetched url`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { directResult() }
+        cachePort.cacheSizeFailure = IllegalStateException("cache closed")
+
+        owner.prefetchNextTrack()
+        val job = requireNotNull(owner.inFlightJob)
+        job.join()
+
+        assertFalse("the failure stays inside the media prefetch", job.isCancelled)
+        assertEquals(1, cachePort.cacheSizeReads)
+        assertEquals("https://cdn.test/2.mp3", owner.consume("key-2", QUEUE[1])?.url)
+    }
+
+    @Test
+    fun `a prepared server prefetch occupies the slot until its task gives up`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (owner, port) = fixture()
+            val account = FakeSubsonicAccount(SERVER_REF)
+            serverPort.repository = account.repository
+            cachePort.cacheInstance = mock(Cache::class.java)
+            cachePort.cacheSize = 64L * 1024 * 1024
+            port.playlist = listOf(QUEUE[0], PLAYABLE_SERVER_SONG)
+
+            owner.prefetchNextTrack()
+            val serverJob = requireNotNull(owner.inFlightJob)
+            assertEquals("key-8", owner.inFlightKey)
+            owner.prefetchNextTrack()
+            assertSame("the same server target is not restarted", serverJob, owner.inFlightJob)
+
+            account.revision = 2L
+            advanceUntilIdle()
+
+            assertTrue(serverJob.isCompleted)
+            assertNull(owner.inFlightJob)
+            assertEquals("a stale account resolves nothing", 0, account.playbackRequests)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun directResult() = SongUrlResult.Success(
+        url = "https://cdn.test/2.mp3",
+        audioInfo = PlaybackAudioInfo(source = PlaybackAudioSource.NETEASE),
+        expectedContentLength = 4_096L
+    )
+
     private companion object {
         const val NOW_MS = 1_000_000L
         const val LOCAL_URI = "content://media/external/audio/media/2"
@@ -256,6 +455,19 @@ class GenericUrlPrefetchOwnerTest {
             durationMs = 180_000L,
             coverUrl = null,
             channelId = ServerSongRef.CHANNEL
+        )
+        val SERVER_REF = ServerSongRef("00000000-0000-0000-0000-000000000008", "song-8")
+        val PLAYABLE_SERVER_SONG = SongItem(
+            id = 8L,
+            name = "Playable server song",
+            artist = "Artist",
+            album = "Album",
+            albumId = 0L,
+            durationMs = 180_000L,
+            coverUrl = null,
+            channelId = ServerSongRef.CHANNEL,
+            audioId = SERVER_REF.audioId,
+            mediaUri = SERVER_REF.mediaUri
         )
     }
 }

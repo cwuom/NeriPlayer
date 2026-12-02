@@ -170,10 +170,7 @@ internal class YouTubePrefetchOwner(
         if (!port.isYouTubeTrack(song)) {
             return
         }
-        val videoId = song.audioId
-            ?.takeIf(String::isNotBlank)
-            ?: extractYouTubeMusicVideoId(song.mediaUri)
-            ?: return
+        val videoId = youTubeVideoId(song) ?: return
         val preferredQuality = port.preferredQuality()
         val cacheKey = port.cacheKey(videoId, preferredQuality)
         if (cachePort.hasCompleteCache(cacheKey)) {
@@ -192,40 +189,25 @@ internal class YouTubePrefetchOwner(
     ) {
         val activePrefetchJob = windowJob
         if (!port.isYouTubeTrack(song)) {
-            activePrefetchJob?.cancel()
-            windowJob = null
-            windowVideoIds = emptySet()
+            clearWindow(activePrefetchJob)
             return
         }
-        val videoId = song.audioId
-            ?.takeIf(String::isNotBlank)
-            ?: extractYouTubeMusicVideoId(song.mediaUri)
-        val canReuse = activePrefetchJob?.isActive == true &&
-            !videoId.isNullOrBlank() &&
-            windowVideoIds.contains(videoId)
-        if (canReuse) {
+        val videoId = youTubeVideoId(song)
+        if (canReuseWindow(activePrefetchJob, videoId)) {
             NPLogger.d(
                 "NERI-PlayerManager",
                 "keep reusable YouTube prefetch: reason=$reason, videoId=$videoId, ids=${windowVideoIds.joinToString()}"
             )
             return
         }
-        activePrefetchJob?.cancel()
-        windowJob = null
-        windowVideoIds = emptySet()
+        clearWindow(activePrefetchJob)
     }
 
     fun cancelForPlaybackDemand(
         song: SongItem,
         reason: String
     ) {
-        val targetVideoId = if (port.isYouTubeTrack(song)) {
-            song.audioId
-                ?.takeIf(String::isNotBlank)
-                ?: extractYouTubeMusicVideoId(song.mediaUri)
-        } else {
-            null
-        }
+        val targetVideoId = if (port.isYouTubeTrack(song)) youTubeVideoId(song) else null
         // 字节预取和地址解析预取是两套任务, 只停前者会让整队解析继续占着闸门
         port.cancelPendingPrefetchResolves(targetVideoId)
         val activePrefetchJob = windowJob ?: return
@@ -233,15 +215,11 @@ internal class YouTubePrefetchOwner(
             "NERI-PlayerManager",
             "cancel YouTube prefetch for playback demand: reason=$reason, targetVideoId=$targetVideoId, ids=${windowVideoIds.joinToString()}"
         )
-        activePrefetchJob.cancel()
-        windowJob = null
-        windowVideoIds = emptySet()
+        clearWindow(activePrefetchJob)
     }
 
     fun cancelQueueWindow() {
-        windowJob?.cancel()
-        windowJob = null
-        windowVideoIds = emptySet()
+        clearWindow(windowJob)
     }
 
     @VisibleForTesting
@@ -260,6 +238,21 @@ internal class YouTubePrefetchOwner(
         }
         NPLogger.d("NERI-PlayerManager", "skip YouTube prefetch before initialization: source=$source")
         return false
+    }
+
+    private fun youTubeVideoId(song: SongItem): String? = song.audioId
+        ?.takeIf(String::isNotBlank)
+        ?: extractYouTubeMusicVideoId(song.mediaUri)
+
+    private fun canReuseWindow(activePrefetchJob: Job?, videoId: String?): Boolean =
+        activePrefetchJob?.isActive == true &&
+            !videoId.isNullOrBlank() &&
+            windowVideoIds.contains(videoId)
+
+    private fun clearWindow(activePrefetchJob: Job?) {
+        activePrefetchJob?.cancel()
+        windowJob = null
+        windowVideoIds = emptySet()
     }
 
     private suspend fun shouldStartMediaCachePrefetch(
@@ -313,72 +306,16 @@ internal class YouTubePrefetchOwner(
         if (existingJob?.isActive == true) {
             return
         }
+        runStreamWarmup(spec, cacheKey)
+    }
+
+    /** 同一缓存键只登记一个写入任务；结束时按任务身份注销，不误删后来者 */
+    private suspend fun runStreamWarmup(spec: YouTubePrefetchSpec, cacheKey: String) {
         val createdJob = currentCoroutineContext()[Job]
-        if (createdJob != null) {
-            streamWarmupJobs[cacheKey] = createdJob
-        }
+        registerStreamWarmup(cacheKey, createdJob)
         val startedAtMs = System.currentTimeMillis()
         try {
-            val playableAudio = port.resolvePlayableAudio(spec.videoId, spec.preferredQuality) ?: return
-            if (playableAudio.streamType != YouTubePlayableStreamType.DIRECT) {
-                NPLogger.d(
-                    "NERI-PlayerManager",
-                    "skip media prefetch for non-direct YouTube stream: " +
-                        "videoId=${spec.videoId}, type=${playableAudio.streamType}, source=${spec.source}"
-                )
-                return
-            }
-            val playbackAudioInfo = buildYouTubePlaybackAudioInfo(playableAudio) { it.toString() }
-            val representationIdentity = buildYouTubeRepresentationIdentity(playableAudio)
-            val synchronization = cachePort.synchronizeDescriptor(
-                cacheKey = cacheKey,
-                audioInfo = playbackAudioInfo,
-                expectedContentLength = playableAudio.contentLength,
-                representationIdentity = representationIdentity,
-                ownerSong = null,
-                shouldApplyMutation = {
-                    !demand.shouldYieldPrefetch(cacheKey)
-                }
-            )
-            if (!synchronization.allowsCustomCacheKey()) {
-                NPLogger.w(
-                    "NERI-PlayerManager",
-                    "skip YouTube media prefetch because cache descriptor was not synchronized: " +
-                        "key=$cacheKey, result=$synchronization"
-                )
-                return
-            }
-            if (demand.shouldYieldPrefetch(cacheKey)) {
-                NPLogger.d(
-                    "NERI-PlayerManager",
-                    "skip YouTube media prefetch after resolve because playback demand is active: videoId=${spec.videoId}, cacheKey=$cacheKey, source=${spec.source}"
-                )
-                return
-            }
-            if (!shouldStartMediaCachePrefetch(
-                    cacheKey = cacheKey,
-                    shouldApplyMutation = { !demand.shouldYieldPrefetch(cacheKey) }
-                )
-            ) {
-                return
-            }
-            val targetBytes = resolveYouTubeWarmupPrefetchBytes(
-                slot = spec.slot,
-                windowSize = spec.windowSize,
-                contentLength = playableAudio.contentLength
-            )
-            if (targetBytes <= 0L) {
-                return
-            }
-            val prefetchedBytes = media.prefetchIntoPlayerCache(
-                url = playableAudio.url,
-                cacheKey = cacheKey,
-                targetBytes = targetBytes
-            )
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "YouTube media prefetch finished: videoId=${spec.videoId}, cacheKey=$cacheKey, slot=${spec.slot}, source=${spec.source}, prefetchedBytes=$prefetchedBytes, targetBytes=$targetBytes, contentLength=${playableAudio.contentLength}, elapsedMs=${System.currentTimeMillis() - startedAtMs}"
-            )
+            prefetchDirectStream(spec, cacheKey, startedAtMs)
         } catch (error: Exception) {
             if (error is CancellationException) {
                 throw error
@@ -388,32 +325,132 @@ internal class YouTubePrefetchOwner(
                 "YouTube media prefetch failed: videoId=${spec.videoId}, cacheKey=$cacheKey, slot=${spec.slot}, source=${spec.source}, error=${error.message}"
             )
         } finally {
-            if (createdJob != null) {
-                streamWarmupJobs.remove(cacheKey, createdJob)
-            }
+            unregisterStreamWarmup(cacheKey, createdJob)
         }
+    }
+
+    private fun registerStreamWarmup(cacheKey: String, createdJob: Job?) {
+        if (createdJob != null) {
+            streamWarmupJobs[cacheKey] = createdJob
+        }
+    }
+
+    private fun unregisterStreamWarmup(cacheKey: String, createdJob: Job?) {
+        if (createdJob != null) {
+            streamWarmupJobs.remove(cacheKey, createdJob)
+        }
+    }
+
+    private suspend fun prefetchDirectStream(spec: YouTubePrefetchSpec, cacheKey: String, startedAtMs: Long) {
+        val playableAudio = port.resolvePlayableAudio(spec.videoId, spec.preferredQuality) ?: return
+        if (playableAudio.streamType != YouTubePlayableStreamType.DIRECT) {
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "skip media prefetch for non-direct YouTube stream: " +
+                    "videoId=${spec.videoId}, type=${playableAudio.streamType}, source=${spec.source}"
+            )
+            return
+        }
+        if (!synchronizeStreamDescriptor(cacheKey, playableAudio)) {
+            return
+        }
+        if (demand.shouldYieldPrefetch(cacheKey)) {
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "skip YouTube media prefetch after resolve because playback demand is active: videoId=${spec.videoId}, cacheKey=$cacheKey, source=${spec.source}"
+            )
+            return
+        }
+        if (!shouldStartMediaCachePrefetch(
+                cacheKey = cacheKey,
+                shouldApplyMutation = { !demand.shouldYieldPrefetch(cacheKey) }
+            )
+        ) {
+            return
+        }
+        writeStreamPrefix(spec, cacheKey, playableAudio, startedAtMs)
+    }
+
+    private suspend fun synchronizeStreamDescriptor(
+        cacheKey: String,
+        playableAudio: YouTubePlayableAudio
+    ): Boolean {
+        val playbackAudioInfo = buildYouTubePlaybackAudioInfo(playableAudio) { it.toString() }
+        val representationIdentity = buildYouTubeRepresentationIdentity(playableAudio)
+        val synchronization = cachePort.synchronizeDescriptor(
+            cacheKey = cacheKey,
+            audioInfo = playbackAudioInfo,
+            expectedContentLength = playableAudio.contentLength,
+            representationIdentity = representationIdentity,
+            ownerSong = null,
+            shouldApplyMutation = {
+                !demand.shouldYieldPrefetch(cacheKey)
+            }
+        )
+        if (synchronization.allowsCustomCacheKey()) {
+            return true
+        }
+        NPLogger.w(
+            "NERI-PlayerManager",
+            "skip YouTube media prefetch because cache descriptor was not synchronized: " +
+                "key=$cacheKey, result=$synchronization"
+        )
+        return false
+    }
+
+    private suspend fun writeStreamPrefix(
+        spec: YouTubePrefetchSpec,
+        cacheKey: String,
+        playableAudio: YouTubePlayableAudio,
+        startedAtMs: Long
+    ) {
+        val targetBytes = resolveYouTubeWarmupPrefetchBytes(
+            slot = spec.slot,
+            windowSize = spec.windowSize,
+            contentLength = playableAudio.contentLength
+        )
+        if (targetBytes <= 0L) {
+            return
+        }
+        val prefetchedBytes = media.prefetchIntoPlayerCache(
+            url = playableAudio.url,
+            cacheKey = cacheKey,
+            targetBytes = targetBytes
+        )
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "YouTube media prefetch finished: videoId=${spec.videoId}, cacheKey=$cacheKey, slot=${spec.slot}, source=${spec.source}, prefetchedBytes=$prefetchedBytes, targetBytes=$targetBytes, contentLength=${playableAudio.contentLength}, elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+        )
     }
 }
 
-private fun resolveYouTubeWarmupPrefetchBytes(
+@VisibleForTesting
+internal fun resolveYouTubeWarmupPrefetchBytes(
     slot: Int,
     windowSize: Int,
     contentLength: Long?
 ): Long {
-    val baseBytes = when (slot) {
-        0 -> YOUTUBE_WARMUP_FIRST_TRACK_PREFETCH_BYTES
-        1 -> YOUTUBE_WARMUP_SECOND_TRACK_PREFETCH_BYTES
-        else -> YOUTUBE_WARMUP_FOLLOWING_TRACK_PREFETCH_BYTES
-    }
-    val boostedBytes = when {
-        windowSize <= 2 -> (baseBytes * 3L) / 2L
-        windowSize == 3 && slot == 0 -> {
-            baseBytes + YOUTUBE_WARMUP_FOLLOWING_TRACK_PREFETCH_BYTES
-        }
-        else -> baseBytes
-    }.coerceAtLeast(YOUTUBE_WARMUP_MIN_PREFETCH_BYTES)
+    val boostedBytes = boostYouTubeWarmupBytes(
+        baseBytes = youTubeWarmupBaseBytes(slot),
+        slot = slot,
+        windowSize = windowSize
+    )
     return contentLength
         ?.takeIf { it > 0L }
         ?.coerceAtMost(boostedBytes)
         ?: boostedBytes
 }
+
+private fun youTubeWarmupBaseBytes(slot: Int): Long = when (slot) {
+    0 -> YOUTUBE_WARMUP_FIRST_TRACK_PREFETCH_BYTES
+    1 -> YOUTUBE_WARMUP_SECOND_TRACK_PREFETCH_BYTES
+    else -> YOUTUBE_WARMUP_FOLLOWING_TRACK_PREFETCH_BYTES
+}
+
+private fun boostYouTubeWarmupBytes(baseBytes: Long, slot: Int, windowSize: Int): Long = when {
+    windowSize <= 2 -> (baseBytes * 3L) / 2L
+    windowSize == 3 && slot == 0 -> {
+        baseBytes + YOUTUBE_WARMUP_FOLLOWING_TRACK_PREFETCH_BYTES
+    }
+    else -> baseBytes
+}.coerceAtLeast(YOUTUBE_WARMUP_MIN_PREFETCH_BYTES)

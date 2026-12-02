@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -76,32 +77,9 @@ internal class ServerMediaPrefetcher(
     private suspend fun prefetch(song: SongItem, repository: SubsonicRepository, ref: ServerSongRef, revision: Long) {
         try {
             withTimeout(30_000L) {
-                // READY 可能早于前向缓冲达到安全阈值
-                while (!canStartServerPrefetch(ref.cacheKey)) {
-                    if (repository.accounts.profile(ref.profileId)?.revision != revision) return@withTimeout
-                    delay(250L)
-                }
+                if (!awaitPrefetchWindow(repository, ref, revision)) return@withTimeout
                 val result = repository.playback(song) as? SongUrlResult.Success ?: return@withTimeout
-                val bytes = serverMediaPrefetchBytes(result.expectedContentLength, cachePort.currentCacheSize())
-                if (bytes <= 0L) return@withTimeout
-                val context = currentCoroutineContext()
-                val mutationAllowed = {
-                    context.isActive && repository.accounts.profile(ref.profileId)?.revision == revision &&
-                        !demand.shouldYieldPrefetch(ref.cacheKey)
-                }
-                ensureActive()
-                if (!canStartServerPrefetch(ref.cacheKey) || !mutationAllowed()) return@withTimeout
-                val descriptor = cachePort.synchronizeDescriptor(
-                    ref.cacheKey, result.audioInfo, result.expectedContentLength, result.representationIdentity,
-                    ownerSong = song, shouldApplyMutation = mutationAllowed
-                )
-                if (!descriptor.allowsCustomCacheKey()) return@withTimeout
-                if (cachePort.cache()?.isCached(ref.cacheKey, 0L, bytes) == true) return@withTimeout
-                if (cachePort.prepareForPrefetch(ref.cacheKey, mutationAllowed) != CachePrefetchReadiness.READY_FOR_PREFETCH) return@withTimeout
-                val read = prefetchServerIntoPlayerCache(result.url, ref.cacheKey, bytes) {
-                    repository.accounts.profile(ref.profileId)?.revision == revision
-                }
-                NPLogger.d("NERI-PlayerManager", "server media prefetch finished: key=${ref.cacheKey}, bytes=$read, target=$bytes")
+                prefetchResolved(song, repository, ref, revision, result)
             }
         } catch (_: TimeoutCancellationException) {
             NPLogger.d("NERI-PlayerManager", "server prefetch reached its time budget: key=${ref.cacheKey}")
@@ -109,24 +87,92 @@ internal class ServerMediaPrefetcher(
         catch (_: Exception) { NPLogger.d("NERI-PlayerManager", "server media prefetch unavailable: key=${ref.cacheKey}") }
     }
 
+    /** READY 可能早于前向缓冲达到安全阈值；等待期间账号配置变了就放弃 */
+    private suspend fun awaitPrefetchWindow(repository: SubsonicRepository, ref: ServerSongRef, revision: Long): Boolean {
+        while (!canStartServerPrefetch(ref.cacheKey)) {
+            if (!isSameProfileRevision(repository, ref, revision)) return false
+            delay(250L)
+        }
+        return true
+    }
+
+    private suspend fun prefetchResolved(
+        song: SongItem,
+        repository: SubsonicRepository,
+        ref: ServerSongRef,
+        revision: Long,
+        result: SongUrlResult.Success
+    ) {
+        val bytes = serverMediaPrefetchBytes(result.expectedContentLength, cachePort.currentCacheSize())
+        if (bytes <= 0L) return
+        val context = currentCoroutineContext()
+        val mutationAllowed = {
+            context.isActive && isSameProfileRevision(repository, ref, revision) &&
+                !demand.shouldYieldPrefetch(ref.cacheKey)
+        }
+        context.ensureActive()
+        if (!canStartServerPrefetch(ref.cacheKey) || !mutationAllowed()) return
+        if (!prepareCacheForPrefetch(song, ref, result, bytes, mutationAllowed)) return
+        val read = prefetchServerIntoPlayerCache(result.url, ref.cacheKey, bytes) {
+            isSameProfileRevision(repository, ref, revision)
+        }
+        NPLogger.d("NERI-PlayerManager", "server media prefetch finished: key=${ref.cacheKey}, bytes=$read, target=$bytes")
+    }
+
+    private fun isSameProfileRevision(repository: SubsonicRepository, ref: ServerSongRef, revision: Long): Boolean =
+        repository.accounts.profile(ref.profileId)?.revision == revision
+
+    private suspend fun prepareCacheForPrefetch(
+        song: SongItem,
+        ref: ServerSongRef,
+        result: SongUrlResult.Success,
+        bytes: Long,
+        mutationAllowed: () -> Boolean
+    ): Boolean {
+        val descriptor = cachePort.synchronizeDescriptor(
+            ref.cacheKey, result.audioInfo, result.expectedContentLength, result.representationIdentity,
+            ownerSong = song, shouldApplyMutation = mutationAllowed
+        )
+        if (!descriptor.allowsCustomCacheKey()) return false
+        if (cachePort.cache()?.isCached(ref.cacheKey, 0L, bytes) == true) return false
+        return cachePort.prepareForPrefetch(ref.cacheKey, mutationAllowed) == CachePrefetchReadiness.READY_FOR_PREFETCH
+    }
+
     suspend fun canStartServerPrefetch(cacheKey: String): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!port.isPlayerInitialized() || demand.shouldYieldPrefetch(cacheKey)) return@withContext false
         val player = port.player()
-        if (player.shuffleModeEnabled || port.repeatMode() == Player.REPEAT_MODE_ONE) return@withContext false
-        val nextIndex = when {
-            port.currentIndex() + 1 in port.currentPlaylist().indices -> port.currentIndex() + 1
-            port.repeatMode() == Player.REPEAT_MODE_ALL && port.currentPlaylist().size > 1 -> 0
-            else -> -1
-        }
-        val nextKey = port.currentPlaylist().getOrNull(nextIndex)?.let(ServerSongRef::from)?.cacheKey
-        if (nextKey != cacheKey) return@withContext false
-        val connectivity = port.context().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val unmetered = runCatching { connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered }.getOrDefault(false)
-        canPrefetchServerMedia(cachePort.cache() != null && shouldUsePlaybackMediaCache(cachePort.currentCacheSize()) &&
-            cachePort.canWriteCache(), unmetered,
-            player.isPlaying, player.playbackState == Player.STATE_READY, player.totalBufferedDuration,
-            if (player.duration > 0L) (player.duration - player.currentPosition).coerceAtLeast(0L) else -1L)
+        if (isNonSequentialPlayback(player) || nextServerCacheKey() != cacheKey) return@withContext false
+        canPrefetchWithPlayerState(player)
     }
+
+    private fun isNonSequentialPlayback(player: ExoPlayer): Boolean =
+        player.shuffleModeEnabled || port.repeatMode() == Player.REPEAT_MODE_ONE
+
+    private fun nextServerCacheKey(): String? {
+        val nextIndex = sequentialNextIndex()
+        return port.currentPlaylist().getOrNull(nextIndex)?.let(ServerSongRef::from)?.cacheKey
+    }
+
+    private fun sequentialNextIndex(): Int = when {
+        port.currentIndex() + 1 in port.currentPlaylist().indices -> port.currentIndex() + 1
+        port.repeatMode() == Player.REPEAT_MODE_ALL && port.currentPlaylist().size > 1 -> 0
+        else -> -1
+    }
+
+    private fun canPrefetchWithPlayerState(player: ExoPlayer): Boolean {
+        val unmetered = isUnmeteredNetwork()
+        return canPrefetchServerMedia(cachePort.cache() != null && cachePort.isPlaybackCacheWritable(), unmetered,
+            player.isPlaying, player.playbackState == Player.STATE_READY, player.totalBufferedDuration,
+            remainingDurationMs(player))
+    }
+
+    private fun isUnmeteredNetwork(): Boolean {
+        val connectivity = port.context().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        return runCatching { connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered }.getOrDefault(false)
+    }
+
+    private fun remainingDurationMs(player: ExoPlayer): Long =
+        if (player.duration > 0L) (player.duration - player.currentPosition).coerceAtLeast(0L) else -1L
 
     /** 走播放缓存写入，取消、让路或超时都会关闭 worker */
     private suspend fun prefetchServerIntoPlayerCache(url: String, cacheKey: String, targetBytes: Long,
@@ -135,6 +181,11 @@ internal class ServerMediaPrefetcher(
         // 投机读取只用当前可写的空间，不为它回收其他缓存
         if (StatFs(port.context().cacheDir.absolutePath).availableBytes < targetBytes + 1024 * 1024L) return 0L
         val mediaCache = cachePort.cache() ?: return 0L
+        return readIntoPlayerCache(mediaCache, url, cacheKey, targetBytes, configurationValid)
+    }
+
+    private suspend fun readIntoPlayerCache(mediaCache: Cache, url: String, cacheKey: String, targetBytes: Long,
+                                            configurationValid: () -> Boolean): Long {
         val calls = PrefetchCallFactory(PlayerDependencies.repositories.sharedOkHttpClient)
         val upstream = cachePort.upstreamFactory()?.forServerPrefetch(calls) ?: return 0L
         val source = CacheDataSource.Factory().setCache(mediaCache)

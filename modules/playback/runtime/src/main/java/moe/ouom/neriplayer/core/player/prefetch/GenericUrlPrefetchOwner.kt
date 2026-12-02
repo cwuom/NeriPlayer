@@ -65,80 +65,7 @@ internal class GenericUrlPrefetchOwner(
             cancel(reason = "non_sequential_playback_mode")
             return
         }
-
-        val nextIndex = when {
-            port.currentIndex() + 1 in port.currentPlaylist().indices -> port.currentIndex() + 1
-            port.repeatMode() == Player.REPEAT_MODE_ALL && port.currentPlaylist().size > 1 -> 0
-            else -> -1
-        }
-        val nextSong = port.currentPlaylist().getOrNull(nextIndex)
-        if (nextSong?.isServerSong() == true) {
-            prefetchNextServerTrack(nextSong)
-            return
-        }
-        if (nextSong == null ||
-            port.isLocalSong(nextSong) ||
-            port.isYouTubeTrack(nextSong) ||
-            port.isDirectStreamUrl(nextSong.streamUrl)
-        ) {
-            cancel(reason = "no_supported_next_track")
-            return
-        }
-
-        val cacheKey = port.cacheKey(nextSong)
-        assert(cacheKey.isNotBlank()) { "generic URL prefetch cache key must not be blank" }
-        if (cache.containsFresh(cacheKey, clock())) return
-        if (inFlightJob?.isActive == true && inFlightKey == cacheKey) {
-            return
-        }
-
-        cancel(reason = "replace_target")
-        inFlightKey = cacheKey
-        val launchedJob = port.ioScope().launch {
-            try {
-                val result = port.resolveForPrefetch(nextSong)
-                // 本地兜底命中的受限歌曲同样值得预取, 否则消费方会白等一个不落盘的任务
-                if (result is SongUrlResult.Success &&
-                    !result.url.startsWith(OFFLINE_CACHE_URL_PREFIX) &&
-                    (port.isDirectStreamUrl(result.url) || LocalSongSupport.isLocalMediaUri(result.url))
-                ) {
-                    cache.put(
-                        key = cacheKey,
-                        result = result,
-                        nowMs = clock(),
-                        ttlMsOverride = resolveGenericUrlPrefetchTtlMs(
-                            currentTrackDurationMs = port.currentTrackDurationMs()
-                        )
-                    )
-                    if (port.isDirectStreamUrl(result.url)) {
-                        prefetchTrackMedia(
-                            result = result,
-                            cacheKey = cacheKey,
-                            song = nextSong
-                        )
-                    }
-                    NPLogger.d(
-                        "NERI-PlayerManager",
-                        "generic URL prefetch completed: song=${nextSong.name}, key=$cacheKey"
-                    )
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                NPLogger.w(
-                    "NERI-PlayerManager",
-                    "generic URL prefetch failed: song=${nextSong.name}, key=$cacheKey",
-                    error
-                )
-            }
-        }
-        inFlightJob = launchedJob
-        launchedJob.invokeOnCompletion {
-            if (inFlightJob === launchedJob) {
-                inFlightJob = null
-                inFlightKey = null
-            }
-        }
+        prefetchSequentialNextTrack()
     }
 
     fun cancel(reason: String) {
@@ -164,9 +91,7 @@ internal class GenericUrlPrefetchOwner(
             return
         }
         val activeJob = inFlightJob?.takeIf { it.isActive } ?: return
-        val reusableKey = song
-            .takeUnless { port.isLocalSong(it) || port.isYouTubeTrack(it) || port.isDirectStreamUrl(it.streamUrl) }
-            ?.let(port::cacheKey)
+        val reusableKey = reusableCacheKey(song)
         if (reusableKey != null && reusableKey == inFlightKey) {
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -207,20 +132,108 @@ internal class GenericUrlPrefetchOwner(
         inFlightKey = key
     }
 
-    private fun prefetchNextServerTrack(song: SongItem) {
-        val cacheKey = port.cacheKey(song)
-        if (inFlightJob?.isActive == true && inFlightKey == cacheKey) return
-        cancel("replace_server_target")
-        val task = serverPrefetch.prepare(song) ?: return
+    private fun prefetchSequentialNextTrack() {
+        val nextIndex = sequentialNextIndex()
+        val nextSong = port.currentPlaylist().getOrNull(nextIndex)
+        if (nextSong?.isServerSong() == true) {
+            prefetchNextServerTrack(nextSong)
+            return
+        }
+        if (nextSong == null || isUnsupportedUrlPrefetchTrack(nextSong)) {
+            cancel(reason = "no_supported_next_track")
+            return
+        }
+        prefetchNextUrlTrack(nextSong)
+    }
+
+    private fun sequentialNextIndex(): Int = when {
+        port.currentIndex() + 1 in port.currentPlaylist().indices -> port.currentIndex() + 1
+        port.repeatMode() == Player.REPEAT_MODE_ALL && port.currentPlaylist().size > 1 -> 0
+        else -> -1
+    }
+
+    /** 本地、YouTube 和直链曲目不需要预解析地址 */
+    private fun isUnsupportedUrlPrefetchTrack(song: SongItem): Boolean =
+        port.isLocalSong(song) || port.isYouTubeTrack(song) || port.isDirectStreamUrl(song.streamUrl)
+
+    private fun reusableCacheKey(song: SongItem): String? = song
+        .takeUnless { isUnsupportedUrlPrefetchTrack(it) }
+        ?.let(port::cacheKey)
+
+    private fun isInFlight(cacheKey: String): Boolean =
+        inFlightJob?.isActive == true && inFlightKey == cacheKey
+
+    /** 占用预取槽；任务结束时只清理仍属于自己的槽位 */
+    private fun launchInSlot(cacheKey: String, block: suspend CoroutineScope.() -> Unit) {
         inFlightKey = cacheKey
-        val launched = port.ioScope().launch { task.run() }
-        inFlightJob = launched
-        launched.invokeOnCompletion {
-            if (inFlightJob === launched) {
+        val launchedJob = port.ioScope().launch(block = block)
+        inFlightJob = launchedJob
+        launchedJob.invokeOnCompletion {
+            if (inFlightJob === launchedJob) {
                 inFlightJob = null
                 inFlightKey = null
             }
         }
+    }
+
+    private fun prefetchNextUrlTrack(nextSong: SongItem) {
+        val cacheKey = port.cacheKey(nextSong)
+        assert(cacheKey.isNotBlank()) { "generic URL prefetch cache key must not be blank" }
+        if (cache.containsFresh(cacheKey, clock())) return
+        if (isInFlight(cacheKey)) {
+            return
+        }
+
+        cancel(reason = "replace_target")
+        launchInSlot(cacheKey) { resolveNextUrlTrack(nextSong, cacheKey) }
+    }
+
+    private suspend fun resolveNextUrlTrack(nextSong: SongItem, cacheKey: String) {
+        try {
+            val result = port.resolveForPrefetch(nextSong)
+            // 本地兜底命中的受限歌曲同样值得预取, 否则消费方会白等一个不落盘的任务
+            if (result is SongUrlResult.Success && isPrefetchableUrl(result.url)) {
+                cache.put(
+                    key = cacheKey,
+                    result = result,
+                    nowMs = clock(),
+                    ttlMsOverride = resolveGenericUrlPrefetchTtlMs(
+                        currentTrackDurationMs = port.currentTrackDurationMs()
+                    )
+                )
+                if (port.isDirectStreamUrl(result.url)) {
+                    prefetchTrackMedia(
+                        result = result,
+                        cacheKey = cacheKey,
+                        song = nextSong
+                    )
+                }
+                NPLogger.d(
+                    "NERI-PlayerManager",
+                    "generic URL prefetch completed: song=${nextSong.name}, key=$cacheKey"
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            NPLogger.w(
+                "NERI-PlayerManager",
+                "generic URL prefetch failed: song=${nextSong.name}, key=$cacheKey",
+                error
+            )
+        }
+    }
+
+    private fun isPrefetchableUrl(url: String): Boolean =
+        !url.startsWith(OFFLINE_CACHE_URL_PREFIX) &&
+            (port.isDirectStreamUrl(url) || LocalSongSupport.isLocalMediaUri(url))
+
+    private fun prefetchNextServerTrack(song: SongItem) {
+        val cacheKey = port.cacheKey(song)
+        if (isInFlight(cacheKey)) return
+        cancel("replace_server_target")
+        val task = serverPrefetch.prepare(song) ?: return
+        launchInSlot(cacheKey) { task.run() }
     }
 
     private suspend fun prefetchTrackMedia(
@@ -231,6 +244,15 @@ internal class GenericUrlPrefetchOwner(
         val mediaCacheKey = resolveGenericMediaPrefetchCacheKey(cacheKey, result)
         if (result.audioInfo == null) return
         if (demand.shouldYieldPrefetch(mediaCacheKey)) return
+        if (!prepareTrackMediaCache(result, mediaCacheKey, song)) return
+        writeTrackMedia(result, mediaCacheKey, song)
+    }
+
+    private suspend fun prepareTrackMediaCache(
+        result: SongUrlResult.Success,
+        mediaCacheKey: String,
+        song: SongItem
+    ): Boolean {
         val descriptorResult = cachePort.synchronizeDescriptor(
             cacheKey = mediaCacheKey,
             audioInfo = result.audioInfo,
@@ -245,18 +267,25 @@ internal class GenericUrlPrefetchOwner(
                 "skip generic media prefetch because cache descriptor was not synchronized: " +
                     "song=${song.name}, key=$mediaCacheKey, result=$descriptorResult"
             )
-            return
+            return false
         }
-        when (
+        return when (
             cachePort.prepareForPrefetch(
                 cacheKey = mediaCacheKey,
                 shouldApplyMutation = { !demand.shouldYieldPrefetch(mediaCacheKey) }
             )
         ) {
-            CachePrefetchReadiness.COMPLETE -> return
-            CachePrefetchReadiness.UNAVAILABLE -> return
-            CachePrefetchReadiness.READY_FOR_PREFETCH -> Unit
+            CachePrefetchReadiness.COMPLETE -> false
+            CachePrefetchReadiness.UNAVAILABLE -> false
+            CachePrefetchReadiness.READY_FOR_PREFETCH -> true
         }
+    }
+
+    private suspend fun writeTrackMedia(
+        result: SongUrlResult.Success,
+        mediaCacheKey: String,
+        song: SongItem
+    ) {
         val prefetchedBytes = runCatching {
             media.prefetchIntoPlayerCache(
                 url = result.url,
