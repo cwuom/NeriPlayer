@@ -1385,12 +1385,16 @@ private fun PlayerManager.maybeReportProgressStats(positionMs: Long) {
 
 private fun PlayerManager.reportProgressStats(positionMs: Long) {
     if (playbackStatsOwner.onProgress(positionMs, writesEnabled = initialized)) {
-        playbackAttempt.markTrackEndHandledForStatsFallback(
-            mediaId = runCatching { player.currentMediaItem?.mediaId }.getOrNull(),
-            fallbackSongKey = currentSongFlow.value?.stableKey()
-        )
+        markTrackEndHandledForStatsFallback(this)
     }
     maybePersistPlaybackStatsProgress()
+}
+
+private fun markTrackEndHandledForStatsFallback(manager: PlayerManager) {
+    manager.playbackAttempt.markTrackEndHandledForStatsFallback(
+        mediaId = runCatching { manager.player.currentMediaItem?.mediaId }.getOrNull(),
+        fallbackSongKey = manager.currentSongFlow.value?.stableKey()
+    )
 }
 
 internal fun PlayerManager.stopProgressUpdatesImpl() {
