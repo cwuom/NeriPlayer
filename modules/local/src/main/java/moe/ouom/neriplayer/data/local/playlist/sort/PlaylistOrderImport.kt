@@ -361,6 +361,9 @@ private fun songMatchKey(song: SongItem): SongMatchKey {
 /** 末尾一组括号：`光 (Live)`、`晴天（伴奏）`、`Song [Remastered]`。 */
 private val TRAILING_BRACKET = Regex("""\s*[(（\[【]([^()（）\[\]【】]*)[)）\]】]$""")
 
+/** 末尾用带空格的破折号隔开的一段：`晴天 - Live`、`Song – 2011 Remaster`。 */
+private val TRAILING_DASH_SUFFIX = Regex("""\s+[-–—]\s+([^-–—]+)$""")
+
 /**
  * 能认定为版本说明的括号内容。`I (Who Have Nothing)` 这类括号本身是歌名的一部分，不能剥，
  * 否则 `I` 会命中它；英文按整词认，`(Stayin' Alive)`、`(Against All Odds)` 不算。
@@ -371,8 +374,10 @@ private val VERSION_SUFFIX_MARKER = Regex(
 
 /** 去掉末尾的版本说明后的歌名；末尾不是可识别的版本说明时返回 null。 */
 private fun stripVersionSuffix(rawTitle: String): String? {
-    val suffix = TRAILING_BRACKET.find(rawTitle) ?: return null
-    if (!VERSION_SUFFIX_MARKER.containsMatchIn(suffix.groupValues[1])) return null
+    val suffix = sequenceOf(TRAILING_BRACKET, TRAILING_DASH_SUFFIX)
+        .mapNotNull { it.find(rawTitle) }
+        .firstOrNull { VERSION_SUFFIX_MARKER.containsMatchIn(it.groupValues[1]) }
+        ?: return null
     return rawTitle.substring(0, suffix.range.first)
 }
 

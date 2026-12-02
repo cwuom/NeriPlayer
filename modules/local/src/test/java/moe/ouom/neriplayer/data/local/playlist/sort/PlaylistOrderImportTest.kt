@@ -452,6 +452,18 @@ class PlaylistOrderImportTest {
         assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
     }
 
+    @Test
+    fun `dash separated version suffix is recognised`() {
+        val songs = listOf(
+            song(id = 1, name = "晴天（周杰伦）", artist = "Uploader"),
+            song(id = 2, name = "晴天 - Live", artist = "周杰伦")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("晴天,周杰伦").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(
