@@ -13,8 +13,8 @@ class PlayerListenTogetherDirectStreamTest {
     fun `local direct stream bridge rejects missing mismatched and preview playback`() {
         val previousSong = PlayerManager.currentSongFlow.value
         val previousUrl = PlayerManager.currentMedia.mediaUrl.value
-        val previousCandidates = PlayerManager.activePlaybackCandidates
-        val previousIndex = PlayerManager.activePlaybackUrlIndex
+        val previousCandidates = PlayerManager.playbackAttempt.candidates
+        val previousIndex = PlayerManager.playbackAttempt.activeUrlIndex
         val song = SongItem(
             id = 42, name = "song", artist = "artist", album = "NeteaseAlbum", albumId = 1,
             durationMs = 60_000, coverUrl = null, channelId = "netease", audioId = "42",
@@ -24,8 +24,8 @@ class PlayerListenTogetherDirectStreamTest {
         try {
             PlayerManager.nowPlaying.publishCurrentSong(null)
             PlayerManager.currentMedia.publishMediaUrl(null)
-            PlayerManager.activePlaybackCandidates = emptyList()
-            PlayerManager.activePlaybackUrlIndex = 0
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = emptyList()) }
+            PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
             PlayerManager.nowPlaying.publishCurrentSong(song)
             assertTrue(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
@@ -34,13 +34,13 @@ class PlayerListenTogetherDirectStreamTest {
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
             PlayerManager.currentMedia.publishMediaUrl("https://example.com/audio.flac")
             assertTrue(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
-            PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate("https://example.com/preview.flac", isPreviewClip = true))
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate("https://example.com/preview.flac", isPreviewClip = true))) }
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
         } finally {
             PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.currentMedia.publishMediaUrl(previousUrl)
-            PlayerManager.activePlaybackCandidates = previousCandidates
-            PlayerManager.activePlaybackUrlIndex = previousIndex
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = previousCandidates) }
+            PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = previousIndex) }
         }
     }
 }

@@ -104,7 +104,7 @@ private fun PlayerManager.applyCurrentReplacement(song: SongItem, source: Playba
     // 从搜索、百科等入口点播的歌是用户自己选的，关心动时不能当心动歌删掉
     releaseHeartbeatOwnership(song)
     playbackResume.allowAutoResumeForSession()
-    consecutivePlayFailures = 0
+    playbackAttempt.resetPlayFailures()
 
     NPLogger.d(
         "NERI-PlayerManager",

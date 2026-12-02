@@ -33,7 +33,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             initialized = manager.initialized,
             hasCurrentSong = hasCurrentSong(song),
             resumeRequested = manager.resumePlaybackRequested,
-            playJobActive = jobIsActive(manager.playJob),
+            playJobActive = jobIsActive(manager.playbackAttempt.playJob),
             pendingPauseJobActive = manager.playbackVolume.isPendingPauseActive(),
             playWhenReady = manager.playWhenReadyFlow.value,
             isPlaying = manager.isPlayingFlow.value,

@@ -27,7 +27,6 @@ import moe.ouom.neriplayer.data.ltw.playback.currentTrack
 import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
 import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
@@ -96,9 +95,9 @@ internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<Stri
     ) {
         return emptyList()
     }
-    val currentCandidate = currentPlaybackCandidate()
+    val currentCandidate = playbackAttempt.currentCandidate()
         ?.takeUnless(::isListenTogetherSessionStreamCandidate)
-    val shareableCandidates = activePlaybackCandidates
+    val shareableCandidates = playbackAttempt.candidates
         .filterNot(::isListenTogetherSessionStreamCandidate)
     return collectListenTogetherShareableStreamUrls(
         currentMediaUrl = currentMedia.mediaUrl.value,
@@ -564,7 +563,7 @@ internal fun shouldUseDirectStreamShortcut(
 
 internal fun PlayerManager.isCurrentListenTogetherFallbackMediaUrl(): Boolean {
     val currentUrl = currentMedia.mediaUrl.value ?: return false
-    val candidate = currentPlaybackCandidate() ?: return false
+    val candidate = playbackAttempt.currentCandidate() ?: return false
     return candidate.url == currentUrl &&
         candidate.cacheKeyOverride?.startsWith(LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX) == true
 }
@@ -581,7 +580,7 @@ internal fun hasUsableListenTogetherLocalDirectStream(
 
 internal fun PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean {
     if (currentMedia.mediaUrl.value.isNullOrBlank()) return true
-    return currentPlaybackCandidate()?.isPreviewClip == true
+    return playbackAttempt.currentCandidate()?.isPreviewClip == true
 }
 
 internal fun resolvePlaybackAudioInfoForListenTogetherStreamCandidate(

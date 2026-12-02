@@ -14,7 +14,6 @@ import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
-import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
 
 internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     override fun snapshot(): UsbSystemAudioSnapshot {
@@ -125,9 +124,8 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
         PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_system_audio_reset:$reason")
-        PlayerManager.advancePlaybackRequestToken()
-        PlayerManager.playJob?.cancel()
-        PlayerManager.playJob = null
+        PlayerManager.playbackAttempt.advanceRequestToken()
+        PlayerManager.playbackAttempt.cancelPlayJob()
         return tryResetSystemAudioPlayer(mediaItemIndex, positionMs, resumePlayback, reason)
     }
 

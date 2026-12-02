@@ -104,7 +104,7 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
         }
 
         override fun recordFailure() {
-            PlayerManager.consecutivePlayFailures++
+            PlayerManager.playbackAttempt.recordPlayFailure()
         }
 
         override fun stopPreservingQueue() {

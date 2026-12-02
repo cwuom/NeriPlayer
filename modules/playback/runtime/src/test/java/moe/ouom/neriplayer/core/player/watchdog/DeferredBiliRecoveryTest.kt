@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.url.refresh.UrlRefreshOperation
 import android.app.Application
 import androidx.media3.common.MediaItem
 import androidx.test.core.app.ApplicationProvider
@@ -34,8 +35,6 @@ import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
-import moe.ouom.neriplayer.core.player.url.refresh.UrlRefreshOperation
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -56,18 +55,18 @@ class DeferredBiliRecoveryTest {
     @Test
     fun `first recovery selects the backup CDN without starting a search`() = withPlayer {
         assertTrue(recover())
-        assertEquals(primary.candidateUrls.single(), manager.currentPlaybackCandidate()?.url)
-        assertEquals(12_000L, manager.activePlaybackResumePositionMs)
+        assertEquals(primary.candidateUrls.single(), manager.playbackAttempt.currentCandidate()?.url)
+        assertEquals(12_000L, manager.playbackAttempt.resumePositionMs)
         assertNull(manager.urlRefresh.inFlightSemantics())
     }
 
     @Test
     fun `one search handles repeated failures and a late result cannot replace another song`() = withPlayer { player ->
-        manager.activePlaybackUrlIndex = 1
+        manager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 1) }
         val searched = mutableListOf<String>()
         withLateSearch(searched) {
             manager.nowPlaying.publishCurrentSong(song.copy(id = 519L))
-            manager.playbackRequestToken++
+            manager.playbackAttempt.advanceRequestToken()
         }.use {
             assertTrue(recover())
             val first = requireNotNull(manager.urlRefresh.inFlightSemantics())
@@ -77,13 +76,13 @@ class DeferredBiliRecoveryTest {
             runCurrent()
         }
         assertEquals(listOf("main-video"), searched)
-        assertEquals(primary.candidateUrls.single(), manager.currentPlaybackCandidate()?.url)
+        assertEquals(primary.candidateUrls.single(), manager.playbackAttempt.currentCandidate()?.url)
         assertTrue(player.commands.isEmpty())
     }
 
     @Test
     fun `a newer refresh on the same playback request owns the result`() = withPlayer { player ->
-        manager.activePlaybackUrlIndex = 1
+        manager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 1) }
         val searched = mutableListOf<String>()
         withLateSearch(searched) {
             val previous = requireNotNull(manager.urlRefresh.inFlightSemantics())
@@ -97,15 +96,15 @@ class DeferredBiliRecoveryTest {
         }
         assertEquals(listOf("main-video"), searched)
         assertEquals("replacement", manager.urlRefresh.inFlightSemantics()?.reason)
-        assertEquals(primary.candidateUrls.single(), manager.currentPlaybackCandidate()?.url)
+        assertEquals(primary.candidateUrls.single(), manager.playbackAttempt.currentCandidate()?.url)
         assertTrue(player.commands.isEmpty())
     }
 
     @Test
     fun `an alternate video installs and resumes at the latest position`() = withPlayer { player ->
         val searched = mutableListOf<String>()
-        manager.activePlaybackUrlIndex = 1
-        manager.loadedMediaRequestToken = manager.playbackRequestToken
+        manager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 1) }
+        manager.playbackAttempt.overrideForTest { copy(loadedMediaRequestToken = requestToken) }
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 15_000L)
         player.positionMs = 0L
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -139,7 +138,7 @@ class DeferredBiliRecoveryTest {
     }
 
     private fun recover(reason: String = "player_error") =
-        manager.trySwitchToNextPlaybackCandidateForRecovery(reason, invalidateCurrentCache = false)
+        manager.playbackCandidates.trySwitchToNext(reason, invalidateCurrentCache = false)
 
     private fun withLateSearch(searched: MutableList<String>, beforeResult: () -> Unit): AutoCloseable {
         // 在搜索返回前模拟外部播放事件，保留真实的刷新所有权及结果安装流程
@@ -160,24 +159,14 @@ class DeferredBiliRecoveryTest {
         val previousIo = manager.ioScope
         val previousSong = manager.currentSongFlow.value
         val previousResume = manager.resumePlaybackRequested
-        val previousToken = manager.playbackRequestToken
-        val previousCandidates = manager.activePlaybackCandidates
-        val previousIndex = manager.activePlaybackUrlIndex
-        val previousPosition = manager.activePlaybackResumePositionMs
-        val previousCommand = manager.activePlaybackCommandSource
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
         val previousRefreshTime = manager.urlRefresh.lastRefreshAtMs
         val previousInitialized = manager.initialized
-        val previousLoaded = manager.loadedMediaRequestToken
-        val previousPending = manager.pendingMediaLoadActive
         val previousUrl = manager.currentMedia.mediaUrl.value
         val previousUrlTime = manager.currentMedia.resolvedAtMs
         val previousAudio = manager.currentMedia.audioInfo.value
         val previousPositionFlow = manager.playbackPositionFlow.value
-        val previousProgress = manager.playbackProgressAdvanceReported
-        val previousBaseline = manager.playbackProgressBaselinePositionMs
-        val previousEndKey = manager.lastHandledTrackEndKey
-        val previousEndAt = manager.lastTrackEndHandledAtMs
         val previousOffload = manager.lastRequiresPcmAudioProcessing
         val previousTransport = manager.playbackTransportOwner
         val previousFade = manager.playbackVolume.volumeFadeJobForTest
@@ -189,12 +178,17 @@ class DeferredBiliRecoveryTest {
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             runTest {
                 try {
-                    manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+                    manager.runtimeSession.installForTest(mainScope = backgroundScope)
+                    manager.runtimeSession.installForTest(ioScope = backgroundScope)
                     manager.nowPlaying.publishCurrentSong(song)
                     manager.playbackResume.updateResumeRequested(true)
-                    manager.activePlaybackCandidates = primary.playbackCandidates()
-                    manager.activePlaybackUrlIndex = 0
-                    manager.activePlaybackCommandSource = PlaybackCommandSource.LOCAL
+                    manager.playbackAttempt.overrideForTest {
+                        copy(
+                            candidates = primary.playbackCandidates(),
+                            activeUrlIndex = 0,
+                            commandSource = PlaybackCommandSource.LOCAL
+                        )
+                    }
                     manager.engine.installForTest(initialized = false)
                     manager.runtimeSession.installForTest(playbackTransportOwner = mock(PlaybackTransportOwner::class.java))
                     manager.playbackVolume.volumeFadeJobForTest = null
@@ -203,26 +197,31 @@ class DeferredBiliRecoveryTest {
                 } finally {
                     manager.urlRefresh.cancelInFlight()
                     backgroundScope.coroutineContext.cancelChildren()
-                    manager.runtimeSession.installForTest(mainScope = previousMain, ioScope = previousIo)
+                    manager.runtimeSession.installForTest(mainScope = previousMain)
+                    manager.runtimeSession.installForTest(ioScope = previousIo)
                     manager.nowPlaying.publishCurrentSong(previousSong)
                     manager.playbackResume.updateResumeRequested(previousResume)
-                    manager.playbackRequestToken = previousToken
-                    manager.activePlaybackCandidates = previousCandidates
-                    manager.activePlaybackUrlIndex = previousIndex
-                    manager.activePlaybackResumePositionMs = previousPosition
-                    manager.activePlaybackCommandSource = previousCommand
                     manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshTime)
                     manager.engine.installForTest(initialized = previousInitialized)
-                    manager.loadedMediaRequestToken = previousLoaded
-                    manager.pendingMediaLoadActive = previousPending
                     manager.currentMedia.publishMediaUrl(previousUrl)
                     manager.currentMedia.markResolvedAt(previousUrlTime)
                     manager.currentMedia.publishAudioInfo(previousAudio)
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionFlow)
-                    manager.playbackProgressAdvanceReported = previousProgress
-                    manager.playbackProgressBaselinePositionMs = previousBaseline
-                    manager.lastHandledTrackEndKey = previousEndKey
-                    manager.lastTrackEndHandledAtMs = previousEndAt
+                    manager.playbackAttempt.overrideForTest {
+                        copy(
+                            requestToken = previousAttempt.requestToken,
+                            candidates = previousAttempt.candidates,
+                            activeUrlIndex = previousAttempt.activeUrlIndex,
+                            resumePositionMs = previousAttempt.resumePositionMs,
+                            commandSource = previousAttempt.commandSource,
+                            loadedMediaRequestToken = previousAttempt.loadedMediaRequestToken,
+                            pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
+                            progressAdvanceReported = previousAttempt.progressAdvanceReported,
+                            progressBaselinePositionMs = previousAttempt.progressBaselinePositionMs,
+                            lastHandledTrackEndKey = previousAttempt.lastHandledTrackEndKey,
+                            lastTrackEndHandledAtMs = previousAttempt.lastTrackEndHandledAtMs
+                        )
+                    }
                     manager.engine.installForTest(lastRequiresPcmAudioProcessing = previousOffload)
                     manager.runtimeSession.installForTest(playbackTransportOwner = previousTransport)
                     manager.playbackVolume.volumeFadeJobForTest = previousFade

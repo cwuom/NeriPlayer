@@ -26,7 +26,7 @@ class LateLongFormResumeTest {
         withLateHistoryResume { manager, fake, song ->
             manager.resumeLongFormWhenHistoryLoads(song, true, 20L)
             manager.seekTo(0L)
-            assertEquals(11L, manager.playbackPositionGeneration)
+            assertEquals(11L, manager.playbackAttempt.positionGeneration)
             assertEquals(20L, manager.playbackRequestToken)
             assertEquals(song, manager.currentSongFlow.value)
 
@@ -66,11 +66,8 @@ class LateLongFormResumeTest {
         val previousInitialized = manager.initialized
         val previousSong = manager.currentSongFlow.value
         val previousPositionMs = manager.playbackPositionFlow.value
-        val previousPositionGeneration = manager.playbackPositionGeneration
-        val previousRequestToken = manager.playbackRequestToken
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
-        val previousPendingLoad = manager.pendingMediaLoadActive
-        val previousPendingLoadPositionMs = manager.pendingMediaLoadPositionMs
         val previousPendingSeekPosition = manager.pendingSeekPositionOrNull()
         try {
             PlayerTestEnvironment.install(repositories = repositories)
@@ -78,10 +75,9 @@ class LateLongFormResumeTest {
             manager.engine.installForTest(initialized = true)
             manager.nowPlaying.publishCurrentSong(song)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 800L)
-            manager.playbackPositionGeneration = 10L
-            manager.playbackRequestToken = 20L
+            manager.playbackAttempt.overrideForTest { copy(positionGeneration = 10L, requestToken = 20L) }
             manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = true) }
-            manager.pendingMediaLoadActive = false
+            manager.playbackAttempt.finishPendingMediaLoad()
             val fake = FakeExoPlayer().apply { positionMs = 800L }
             fake.installInto(manager) {
                 block(manager, fake, song)
@@ -91,11 +87,15 @@ class LateLongFormResumeTest {
             manager.engine.installForTest(initialized = previousInitialized)
             manager.nowPlaying.publishCurrentSong(previousSong)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionMs)
-            manager.playbackPositionGeneration = previousPositionGeneration
-            manager.playbackRequestToken = previousRequestToken
             manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
-            manager.pendingMediaLoadActive = previousPendingLoad
-            manager.pendingMediaLoadPositionMs = previousPendingLoadPositionMs
+            manager.playbackAttempt.overrideForTest {
+                copy(
+                    positionGeneration = previousAttempt.positionGeneration,
+                    requestToken = previousAttempt.requestToken,
+                    pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
+                    pendingMediaLoadPositionMs = previousAttempt.pendingMediaLoadPositionMs
+                )
+            }
             manager.clearPendingSeekPosition()
             previousPendingSeekPosition?.let(manager::rememberPendingSeekPosition)
             PlayerTestEnvironment.reset()

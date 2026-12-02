@@ -33,7 +33,7 @@ class ServerPlaybackRecoveryTest {
     private val previousRestoredResume = manager.playbackResume.restoredShouldResume
     private val previousRememberProgress = manager.playerPreferences.behavior.keepLastPlaybackProgressEnabled
     private val previousPendingSeek = manager.pendingSeekPositionOrNull()
-    private val previousPendingLoad = manager.pendingMediaLoadActive
+    private val previousPendingLoad = manager.playbackAttempt.pendingMediaLoadActive
     private val previousInitialized = manager.initialized
     private val previousMainScope = manager.mainScope
     private val previousIoScope = manager.ioScope
@@ -49,10 +49,10 @@ class ServerPlaybackRecoveryTest {
         manager.publishCurrentQueue(listOf(song), 0)
         manager.nowPlaying.publishCurrentSong(song)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 30_000L)
-        manager.playbackRequestToken = 10L
+        manager.playbackAttempt.overrideForTest { copy(requestToken = 10L) }
         manager.urlRefresh.clearServerRecoveryPosition()
         manager.playerPreferences.updateBehavior { current -> current.copy(keepLastPlaybackProgressEnabled = false) }
-        manager.pendingMediaLoadActive = true
+        manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
         manager.clearPendingSeekPosition()
     }
 
@@ -61,7 +61,7 @@ class ServerPlaybackRecoveryTest {
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager.nowPlaying.publishCurrentSong(previousSong)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-        manager.playbackRequestToken = previousToken
+        manager.playbackAttempt.overrideForTest { copy(requestToken = previousToken) }
         manager.urlRefresh.clearServerRecoveryPosition()
         previousRecovery?.let { (songKey, positionMs) ->
             manager.urlRefresh.rememberServerRecoveryPosition(songKey, positionMs)
@@ -70,9 +70,10 @@ class ServerPlaybackRecoveryTest {
         manager.playerPreferences.updateBehavior { current -> current.copy(keepLastPlaybackProgressEnabled = previousRememberProgress) }
         manager.clearPendingSeekPosition()
         previousPendingSeek?.let(manager::rememberPendingSeekPosition)
-        manager.pendingMediaLoadActive = previousPendingLoad
+        manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = previousPendingLoad) }
         manager.engine.installForTest(initialized = previousInitialized)
-        manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
+        manager.runtimeSession.installForTest(mainScope = previousMainScope)
+        manager.runtimeSession.installForTest(ioScope = previousIoScope)
         Dispatchers.resetMain()
         PlayerTestEnvironment.reset()
     }

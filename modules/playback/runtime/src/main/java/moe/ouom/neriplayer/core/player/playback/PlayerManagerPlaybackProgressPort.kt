@@ -50,7 +50,7 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
         PlayerManager.scheduleStatePersist(debounceMs = 0L)
     }
 
-    override fun pendingMediaLoadActive(): Boolean = PlayerManager.isPendingMediaLoadActive()
+    override fun pendingMediaLoadActive(): Boolean = PlayerManager.playbackAttempt.isPendingMediaLoadActive()
 
-    override fun pendingMediaLoadPositionMs(): Long = PlayerManager.pendingMediaLoadPositionMs
+    override fun pendingMediaLoadPositionMs(): Long = PlayerManager.playbackAttempt.pendingMediaLoadPositionMs
 }

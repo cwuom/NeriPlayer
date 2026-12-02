@@ -70,7 +70,7 @@ class PlayerManagerBufferedSeekTest {
 
     @Test fun anUnloadedGenerationCannotBorrowTheReportedBuffer() = runTest {
         withPlayback {
-            manager.loadedMediaRequestToken = 9L
+            manager.playbackAttempt.overrideForTest { copy(loadedMediaRequestToken = 9L) }
 
             manager.seekTo(350_000L)
 
@@ -94,11 +94,7 @@ class PlayerManagerBufferedSeekTest {
         val previousInitialized = manager.initialized
         val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
-        val previousRequest = manager.playbackRequestToken
-        val previousLoadedRequest = manager.loadedMediaRequestToken
-        val previousPositionGeneration = manager.playbackPositionGeneration
-        val previousPendingLoad = manager.pendingMediaLoadActive
-        val previousPendingPosition = manager.pendingMediaLoadPositionMs
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousPendingSeek = manager.pendingSeekPositionOrNull()
         val previousMediaUrl = manager.currentMedia.mediaUrl.value
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
@@ -123,11 +119,15 @@ class PlayerManagerBufferedSeekTest {
                 manager.engine.installForTest(initialized = true)
                 manager.nowPlaying.publishCurrentSong(song)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 120_000L)
-                manager.playbackRequestToken = 10L
-                manager.loadedMediaRequestToken = 10L
-                manager.playbackPositionGeneration = 20L
-                manager.pendingMediaLoadActive = false
-                manager.pendingMediaLoadPositionMs = 120_000L
+                manager.playbackAttempt.overrideForTest {
+                    copy(
+                        requestToken = 10L,
+                        loadedMediaRequestToken = 10L,
+                        positionGeneration = 20L,
+                        pendingMediaLoadActive = false,
+                        pendingMediaLoadPositionMs = 120_000L
+                    )
+                }
                 manager.clearPendingSeekPosition()
                 manager.currentMedia.publishMediaUrl(streamUrl)
                 manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
@@ -141,11 +141,15 @@ class PlayerManagerBufferedSeekTest {
                 manager.engine.installForTest(initialized = previousInitialized)
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                manager.playbackRequestToken = previousRequest
-                manager.loadedMediaRequestToken = previousLoadedRequest
-                manager.playbackPositionGeneration = previousPositionGeneration
-                manager.pendingMediaLoadActive = previousPendingLoad
-                manager.pendingMediaLoadPositionMs = previousPendingPosition
+                manager.playbackAttempt.overrideForTest {
+                    copy(
+                        requestToken = previousAttempt.requestToken,
+                        loadedMediaRequestToken = previousAttempt.loadedMediaRequestToken,
+                        positionGeneration = previousAttempt.positionGeneration,
+                        pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
+                        pendingMediaLoadPositionMs = previousAttempt.pendingMediaLoadPositionMs
+                    )
+                }
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)

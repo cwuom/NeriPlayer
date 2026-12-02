@@ -41,8 +41,8 @@ class ListenTogetherStreamUrlDecorationTest {
     @Before
     fun rememberPlayerState() {
         previousMediaUrl = PlayerManager.currentMedia.mediaUrl.value
-        previousCandidates = PlayerManager.activePlaybackCandidates
-        previousIndex = PlayerManager.activePlaybackUrlIndex
+        previousCandidates = PlayerManager.playbackAttempt.candidates
+        previousIndex = PlayerManager.playbackAttempt.activeUrlIndex
         previousNeteaseQuality = PlayerManager.playbackQualityOwner.neteasePreferredQuality
         previousYouTubeQuality = PlayerManager.playbackQualityOwner.youtubePreferredQuality
         previousBiliQuality = PlayerManager.playbackQualityOwner.biliPreferredQuality
@@ -51,8 +51,9 @@ class ListenTogetherStreamUrlDecorationTest {
     @After
     fun restorePlayerState() {
         PlayerManager.currentMedia.publishMediaUrl(previousMediaUrl)
-        PlayerManager.activePlaybackCandidates = previousCandidates
-        PlayerManager.activePlaybackUrlIndex = previousIndex
+        PlayerManager.playbackAttempt.overrideForTest {
+            copy(candidates = previousCandidates, activeUrlIndex = previousIndex)
+        }
         PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.NETEASE, previousNeteaseQuality)
         PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, previousYouTubeQuality)
         PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.BILIBILI, previousBiliQuality)
@@ -141,34 +142,34 @@ class ListenTogetherStreamUrlDecorationTest {
 
     @Test
     fun `current media is a listen together fallback only for its shared candidate`() {
-        PlayerManager.activePlaybackUrlIndex = 0
+        PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
         PlayerManager.currentMedia.publishMediaUrl(null)
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
         PlayerManager.currentMedia.publishMediaUrl(streamUrl)
-        PlayerManager.activePlaybackCandidates = emptyList()
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = emptyList()) }
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
         val sharedKey = listenTogetherStreamCacheKey("netease|42", streamUrl)
-        PlayerManager.activePlaybackCandidates = listOf(
-            PlaybackUrlCandidate("https://m701.music.126.net/other.flac", cacheKeyOverride = sharedKey)
-        )
+        PlayerManager.playbackAttempt.overrideForTest {
+            copy(candidates = listOf(PlaybackUrlCandidate("https://m701.music.126.net/other.flac", cacheKeyOverride = sharedKey)))
+        }
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
-        PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(streamUrl))
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl))) }
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
-        PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(streamUrl, cacheKeyOverride = "song-cache"))
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl, cacheKeyOverride = "song-cache"))) }
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
-        PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(streamUrl, cacheKeyOverride = sharedKey))
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl, cacheKeyOverride = sharedKey))) }
         assertTrue(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
     }
 
     @Test
     fun `missing media or preview playback requires the authoritative stream`() {
-        PlayerManager.activePlaybackUrlIndex = 0
-        PlayerManager.activePlaybackCandidates = emptyList()
+        PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = emptyList()) }
         PlayerManager.currentMedia.publishMediaUrl(null)
         assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
@@ -178,10 +179,10 @@ class ListenTogetherStreamUrlDecorationTest {
         PlayerManager.currentMedia.publishMediaUrl(streamUrl)
         assertFalse(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
-        PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(streamUrl, isPreviewClip = true))
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl, isPreviewClip = true))) }
         assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
-        PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(streamUrl))
+        PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl))) }
         assertFalse(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
     }
 

@@ -50,7 +50,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         song?.let { PlayerManager.queueIndexOf(it) } ?: -1
 
     private fun isPlayJobActive(): Boolean {
-        val job = PlayerManager.playJob ?: return false
+        val job = PlayerManager.playbackAttempt.playJob ?: return false
         return job.isActive
     }
 

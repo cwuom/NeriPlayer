@@ -406,7 +406,7 @@ class PlayerManagerQueueRemovalTest {
         val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
         val previousDuration = manager.playbackProgressOwner.duration.value
-        val previousRequestToken = manager.playbackRequestToken
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousResumeRequested = manager.resumePlaybackRequested
         val previousPlaying = manager.isPlayingFlow.value
         val previousPlayWhenReady = manager.playWhenReadyFlow.value
@@ -415,15 +415,11 @@ class PlayerManagerQueueRemovalTest {
         val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousUrlResolvedAt = manager.currentMedia.resolvedAtMs
         val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
-        val previousFailures = manager.consecutivePlayFailures
-        val previousPendingLoad = manager.pendingMediaLoadActive
         val previousPendingSeek = manager.pendingSeekPositionOrNull()
-        val previousPlayJob = manager.playJob
         val previousPauseJob = manager.playbackVolume.pendingPauseJobForTest
-        val previousProgressJob = manager.progressJob
+        val previousProgressJob = manager.playbackProgressTicker.jobForTest()
         val previousVolumeFadeJob = manager.playbackVolume.volumeFadeJobForTest
-        val previousStartupWatchdogJob = manager.playbackStartupWatchdogJob
-        val previousStartupWatchdogToken = manager.playbackStartupWatchdogToken
+        val previousStartupWatchdog = manager.playbackStartupWatchdog.snapshotForTest()
         val previousLyriconEnabled = manager.playerPreferences.lyricOutput.lyriconEnabled
         val previousRestoredPosition = manager.playbackResume.restoredResumePositionMs
         val previousRestoredResume = manager.playbackResume.restoredShouldResume
@@ -439,19 +435,17 @@ class PlayerManagerQueueRemovalTest {
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
                 // 暂停后台任务，测试只观察命令，不访问播放状态数据库或启动音源解析
-                manager.runtimeSession.installForTest(
-                    mainScope = isolatedScope,
-                    ioScope = isolatedScope,
-                    playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-                )
+                manager.runtimeSession.installForTest(mainScope = isolatedScope)
+                manager.runtimeSession.installForTest(ioScope = isolatedScope)
+                manager.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
                 manager.engine.installForTest(initialized = true)
                 manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
                 manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = false) }
-                manager.playJob = null
+                manager.playbackAttempt.overrideForTest { copy(playJob = null) }
                 manager.playbackVolume.pendingPauseJobForTest = null
-                manager.progressJob = null
+                manager.playbackProgressTicker.restoreForTest(null)
                 manager.playbackVolume.volumeFadeJobForTest = null
-                manager.playbackStartupWatchdogJob = null
+                manager.playbackStartupWatchdog.overrideForTest { copy(job = null) }
                 manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
                 manager.nowPlaying.publishRepeatMode(Player.REPEAT_MODE_OFF)
                 manager.queueStore.setShuffleMode(false, clearRestore = true)
@@ -463,7 +457,7 @@ class PlayerManagerQueueRemovalTest {
                 manager.nowPlaying.publishPlayWhenReady(true)
                 manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_READY)
                 manager.playbackResume.updateResumeRequested(true)
-                manager.pendingMediaLoadActive = false
+                manager.playbackAttempt.finishPendingMediaLoad()
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                     manager.playbackCommandFlow.collect { commands += it }
                 }
@@ -489,7 +483,6 @@ class PlayerManagerQueueRemovalTest {
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackProgressOwner.setDuration(previousDuration)
-                manager.playbackRequestToken = previousRequestToken
                 manager.playbackResume.updateResumeRequested(previousResumeRequested)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
                 manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
@@ -498,14 +491,23 @@ class PlayerManagerQueueRemovalTest {
                 manager.currentMedia.publishAudioInfo(previousAudioInfo)
                 manager.currentMedia.markResolvedAt(previousUrlResolvedAt)
                 manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
-                manager.consecutivePlayFailures = previousFailures
-                manager.pendingMediaLoadActive = previousPendingLoad
-                manager.playJob = previousPlayJob
+                manager.playbackAttempt.overrideForTest {
+                    copy(
+                        requestToken = previousAttempt.requestToken,
+                        consecutivePlayFailures = previousAttempt.consecutivePlayFailures,
+                        pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
+                        playJob = previousAttempt.playJob
+                    )
+                }
                 manager.playbackVolume.pendingPauseJobForTest = previousPauseJob
-                manager.progressJob = previousProgressJob
+                manager.playbackProgressTicker.restoreForTest(previousProgressJob)
                 manager.playbackVolume.volumeFadeJobForTest = previousVolumeFadeJob
-                manager.playbackStartupWatchdogJob = previousStartupWatchdogJob
-                manager.playbackStartupWatchdogToken = previousStartupWatchdogToken
+                manager.playbackStartupWatchdog.overrideForTest {
+                    copy(
+                        job = previousStartupWatchdog.job,
+                        token = previousStartupWatchdog.token
+                    )
+                }
                 manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = previousLyriconEnabled) }
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)

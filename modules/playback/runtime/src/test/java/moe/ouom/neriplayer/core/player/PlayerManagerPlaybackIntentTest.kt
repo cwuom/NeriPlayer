@@ -20,12 +20,10 @@ class PlayerManagerPlaybackIntentTest {
     private val previousResumeRequested = PlayerManager.resumePlaybackRequested
     private val previousPlayWhenReady = PlayerManager.playWhenReadyFlow.value
     private val previousControlPlaying = PlayerManager.playbackControlPlayingFlow.value
-    private val previousPlayJob = PlayerManager.playJob
+    private val previousAttempt = PlayerManager.playbackAttempt.snapshotForTest()
     private val previousSong = PlayerManager.currentSongFlow.value
     private val previousQueue = PlayerManager.currentQueueSnapshot()
     private val previousQueueRevision = PlayerManager.currentQueueDisplayRevisionFlow.value
-    private val previousTrackEndKey = PlayerManager.lastHandledTrackEndKey
-    private val previousTrackEndAtMs = PlayerManager.lastTrackEndHandledAtMs
     private val activeJob = Job()
 
     @Before
@@ -40,12 +38,16 @@ class PlayerManagerPlaybackIntentTest {
         PlayerManager.playbackResume.updateResumeRequested(previousResumeRequested)
         PlayerManager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
         PlayerManager.nowPlaying.publishPlaybackControlPlaying(previousControlPlaying)
-        PlayerManager.playJob = previousPlayJob
         PlayerManager.nowPlaying.publishCurrentSong(previousSong)
         PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         PlayerManager.nowPlaying.restoreQueueDisplayRevisionForTest(previousQueueRevision)
-        PlayerManager.lastHandledTrackEndKey = previousTrackEndKey
-        PlayerManager.lastTrackEndHandledAtMs = previousTrackEndAtMs
+        PlayerManager.playbackAttempt.overrideForTest {
+            copy(
+                playJob = previousAttempt.playJob,
+                lastHandledTrackEndKey = previousAttempt.lastHandledTrackEndKey,
+                lastTrackEndHandledAtMs = previousAttempt.lastTrackEndHandledAtMs
+            )
+        }
         PlayerTestEnvironment.reset()
     }
 
@@ -77,16 +79,16 @@ class PlayerManagerPlaybackIntentTest {
     @Test
     fun `playback snapshot resumes while a resume request or play job is pending`() {
         PlayerManager.playbackResume.updateResumeRequested(false)
-        PlayerManager.playJob = null
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = null) }
         assertFalse(PlayerManager.shouldResumePlaybackSnapshot())
 
-        PlayerManager.playJob = Job().apply { complete() }
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = Job().apply { complete() }) }
         assertFalse(PlayerManager.shouldResumePlaybackSnapshot())
 
-        PlayerManager.playJob = activeJob
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = activeJob) }
         assertTrue(PlayerManager.shouldResumePlaybackSnapshot())
 
-        PlayerManager.playJob = null
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = null) }
         PlayerManager.playbackResume.updateResumeRequested(true)
         assertTrue(PlayerManager.shouldResumePlaybackSnapshot())
     }
@@ -114,14 +116,15 @@ class PlayerManagerPlaybackIntentTest {
 
     @Test
     fun `track end fallback records the current song key for deduplication`() {
-        PlayerManager.nowPlaying.publishCurrentSong(null)
-        PlayerManager.markTrackEndHandledForStatsFallback()
-        assertEquals(PENDING_TRACK_END_DEDUPLICATION_KEY, PlayerManager.lastHandledTrackEndKey)
+        PlayerManager.playbackAttempt.markTrackEndHandledForStatsFallback(mediaId = null, fallbackSongKey = null)
+        assertEquals(PENDING_TRACK_END_DEDUPLICATION_KEY, PlayerManager.playbackAttempt.lastHandledTrackEndKey)
 
         val current = song(3L)
-        PlayerManager.nowPlaying.publishCurrentSong(current)
-        PlayerManager.markTrackEndHandledForStatsFallback()
-        assertEquals(current.stableKey(), PlayerManager.lastHandledTrackEndKey)
+        PlayerManager.playbackAttempt.markTrackEndHandledForStatsFallback(
+            mediaId = null,
+            fallbackSongKey = current.stableKey()
+        )
+        assertEquals(current.stableKey(), PlayerManager.playbackAttempt.lastHandledTrackEndKey)
     }
 
     @Test

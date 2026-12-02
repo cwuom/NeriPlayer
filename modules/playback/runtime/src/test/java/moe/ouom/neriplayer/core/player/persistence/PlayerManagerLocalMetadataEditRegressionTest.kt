@@ -414,7 +414,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         val previousToken = manager.playbackRequestToken
         try {
             withHeldLocalPlaybackHydration(song) { main, hydration ->
-                manager.playbackRequestToken++
+                manager.playbackAttempt.advanceRequestToken()
                 main.release()
                 hydration.join()
 
@@ -423,7 +423,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
                 assertEquals(0, metadataRepositoryWrites())
             }
         } finally {
-            manager.playbackRequestToken = previousToken
+            manager.playbackAttempt.overrideForTest { copy(requestToken = previousToken) }
         }
     }
 

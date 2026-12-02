@@ -39,10 +39,10 @@ class PlayerManagerAudioRouteMuteTest {
         manager.playbackVolume.overrideAudioRouteMuteForTest(requiresExplicitRestore = false)
         manager.playbackVolume.overrideAudioRouteMuteForTest(suppressed = false)
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
-        manager.progressJob = null
+        manager.playbackProgressTicker.restoreForTest(null)
         manager.playbackVolume.volumeFadeJobForTest?.cancel()
         manager.playbackVolume.volumeFadeJobForTest = null
-        manager.pendingMediaLoadActive = false
+        manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = false) }
         manager.runtimeSession.installForTest(mainScope = previousMainScope)
         PlayerTestEnvironment.reset()
     }
@@ -113,7 +113,7 @@ class PlayerManagerAudioRouteMuteTest {
     @Test
     fun `route loss while preparing a silent track retains suppression until restoration`() = runTest {
         manager.runtimeSession.installForTest(mainScope = backgroundScope)
-        manager.pendingMediaLoadActive = true
+        manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
         fake.volume = 0f
         fake.installInto(manager) {
             manager.playbackVolume.suppressPlaybackForAudioRouteLoss("preparing")
@@ -183,17 +183,17 @@ class PlayerManagerAudioRouteMuteTest {
     fun `stopping progress updates cancels the running progress job`() = runTest {
         manager.runtimeSession.installForTest(mainScope = backgroundScope)
         val running = Job()
-        manager.progressJob = running
+        manager.playbackProgressTicker.restoreForTest(running)
         manager.stopProgressUpdatesImpl()
         assertTrue(running.isCancelled)
-        assertNull(manager.progressJob)
+        assertNull(manager.playbackProgressTicker.jobForTest())
 
-        manager.progressJob = Job().apply { complete() }
+        manager.playbackProgressTicker.restoreForTest(Job().apply { complete() })
         manager.stopProgressUpdatesImpl()
-        assertNull(manager.progressJob)
+        assertNull(manager.playbackProgressTicker.jobForTest())
 
         manager.stopProgressUpdatesImpl()
-        assertNull(manager.progressJob)
+        assertNull(manager.playbackProgressTicker.jobForTest())
     }
 
     @Test

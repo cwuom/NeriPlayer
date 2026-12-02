@@ -19,13 +19,7 @@ import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
 import moe.ouom.neriplayer.core.player.policy.command.shouldClearResumePlaybackRequestOnPlayWhenReadyPause
 import moe.ouom.neriplayer.core.player.policy.command.shouldResumeSilentlyForListenTogetherNoisyPause
-import moe.ouom.neriplayer.core.player.policy.pending.shouldAcceptPlayerCallback
-import moe.ouom.neriplayer.core.player.policy.pending.shouldExposePlayerCallbackState
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
-import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackRuntimeWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 
@@ -77,43 +71,43 @@ private fun PlayerManager.logPlaybackStateTransition(event: String) {
     NPLogger.d(
         "NERI-PlaybackState",
         "event=$event, requestToken=$playbackRequestToken, " +
-            "loadedToken=$loadedMediaRequestToken, " +
+            "loadedToken=${playbackAttempt.loadedMediaRequestToken}, " +
             "resumeRequested=$resumePlaybackRequested, " +
-            "pending=${isPendingMediaLoadActive()}, " +
+            "pending=${playbackAttempt.isPendingMediaLoadActive()}, " +
             "routeMute=${audioRouteMuteSuppressedFlow.value}, $playerSnapshot"
     )
 }
 
 private fun PlayerManager.handlePlaybackStateChanged(state: Int) {
     if (DlnaCastManager.isCastingActive()) return
-    if (!shouldExposePlayerCallbackState(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) {
+    if (!playbackAttempt.exposesPlayerCallbackState()) {
         NPLogger.d(
             "NERI-PlayerManager",
-            "Ignoring stale playback state during pending media load: requestToken=$playbackRequestToken, loadedToken=$loadedMediaRequestToken, state=${playbackStateName(state)}"
+            "Ignoring stale playback state during pending media load: requestToken=$playbackRequestToken, loadedToken=${playbackAttempt.loadedMediaRequestToken}, state=${playbackStateName(state)}"
         )
         return
     }
     logPlaybackStateTransition("playback_state_changed:${playbackStateName(state)}")
     nowPlaying.publishPlayerPlaybackState(state)
     if (state == Player.STATE_BUFFERING && player.playWhenReady) {
-        schedulePlaybackStartupWatchdog(reason = "state_buffering")
-        schedulePlaybackRuntimeWatchdog(reason = "state_buffering")
+        playbackStartupWatchdog.schedule(reason = "state_buffering")
+        playbackRuntimeWatchdog.schedule(reason = "state_buffering")
     }
     if (state == Player.STATE_READY) {
-        if (shouldAcceptPlayerCallback(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) {
+        if (playbackAttempt.acceptsPlayerCallback()) {
             maybeBackfillCurrentSongDurationFromPlayer()
             genericUrlPrefetch.prefetchNextTrack()
         }
         if (player.playWhenReady || player.isPlaying) {
             startProgressUpdates()
-            schedulePlaybackStartupWatchdog(reason = "state_ready")
-            schedulePlaybackRuntimeWatchdog(reason = "state_ready")
+            playbackStartupWatchdog.schedule(reason = "state_ready")
+            playbackRuntimeWatchdog.schedule(reason = "state_ready")
         }
     }
     if (state == Player.STATE_ENDED) {
-        if (shouldAcceptPlayerCallback(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) {
-            cancelPlaybackStartupWatchdog(reason = "state_ended")
-            resetPlaybackRuntimeWatchdog(reason = "state_ended")
+        if (playbackAttempt.acceptsPlayerCallback()) {
+            playbackStartupWatchdog.cancel(reason = "state_ended")
+            playbackRuntimeWatchdog.reset(reason = "state_ended")
             handleTrackEndedIfNeeded(source = "playback_state_changed")
         }
     }
@@ -121,12 +115,12 @@ private fun PlayerManager.handlePlaybackStateChanged(state: Int) {
 
 private fun PlayerManager.handlePlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
     if (!isPlayerInitialized() || DlnaCastManager.isCastingActive()) return
-    if (!shouldExposePlayerCallbackState(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) {
+    if (!playbackAttempt.exposesPlayerCallbackState()) {
         NPLogger.d(
             "NERI-PlayerManager",
             "Ignoring stale playback suppression callback during pending media load: " +
                 "requestToken=$playbackRequestToken, " +
-                "loadedToken=$loadedMediaRequestToken, " +
+                "loadedToken=${playbackAttempt.loadedMediaRequestToken}, " +
                 "suppression=${playbackSuppressionReasonName(playbackSuppressionReason)}"
         )
         return
@@ -136,9 +130,9 @@ private fun PlayerManager.handlePlaybackSuppressionReasonChanged(playbackSuppres
             playbackSuppressionReasonName(playbackSuppressionReason)
     )
     if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
-        resetPlaybackRuntimeWatchdog(reason = "playback_suppression_entered")
-    } else if (player.playWhenReady && playbackProgressAdvanceReported) {
-        schedulePlaybackRuntimeWatchdog(reason = "suppression_cleared")
+        playbackRuntimeWatchdog.reset(reason = "playback_suppression_entered")
+    } else if (player.playWhenReady && playbackAttempt.progressAdvanceReported) {
+        playbackRuntimeWatchdog.schedule(reason = "suppression_cleared")
     }
 }
 
@@ -146,20 +140,20 @@ private fun PlayerManager.handleIsPlayingChanged(isPlaying: Boolean) {
     if (LanPlaybackBinding.externalAudio ||
         DlnaCastManager.isCastingActive()
     ) return
-    if (!shouldAcceptPlayerCallback(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) return
+    if (!playbackAttempt.acceptsPlayerCallback()) return
     logPlaybackStateTransition("is_playing_changed:$isPlaying")
     playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, isPlaying)
     LyriconManager.setPlaybackState(isPlaying)
     syncPlaybackStatsEnginePlayingState(isPlaying)
     if (isPlaying) {
         startProgressUpdates()
-        schedulePlaybackStartupWatchdog(reason = "is_playing_true")
-        schedulePlaybackRuntimeWatchdog(reason = "is_playing_true")
+        playbackStartupWatchdog.schedule(reason = "is_playing_true")
+        playbackRuntimeWatchdog.schedule(reason = "is_playing_true")
     } else if (player.playWhenReady) {
-        schedulePlaybackRuntimeWatchdog(reason = "is_playing_false")
+        playbackRuntimeWatchdog.schedule(reason = "is_playing_false")
     } else {
         stopProgressUpdates()
-        resetPlaybackRuntimeWatchdog(reason = "is_playing_false_without_intent")
+        playbackRuntimeWatchdog.reset(reason = "is_playing_false_without_intent")
     }
     val positionMs = resolveDisplayedPlaybackPosition(player.currentPosition)
     val shouldResumePlayback = shouldResumePlaybackSnapshot()
@@ -173,10 +167,10 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
     if (LanPlaybackBinding.externalAudio ||
         DlnaCastManager.isCastingActive()
     ) return
-    if (!shouldExposePlayerCallbackState(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) {
+    if (!playbackAttempt.exposesPlayerCallbackState()) {
         NPLogger.d(
             "NERI-PlayerManager",
-            "Ignoring stale playWhenReady during pending media load: requestToken=$playbackRequestToken, loadedToken=$loadedMediaRequestToken, playWhenReady=$playWhenReady, reason=${playWhenReadyChangeReasonName(reason)}"
+            "Ignoring stale playWhenReady during pending media load: requestToken=$playbackRequestToken, loadedToken=${playbackAttempt.loadedMediaRequestToken}, playWhenReady=$playWhenReady, reason=${playWhenReadyChangeReasonName(reason)}"
         )
         return
     }
@@ -187,11 +181,11 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
     nowPlaying.publishPlayWhenReady(playWhenReady)
     if (playWhenReady) {
         startProgressUpdates()
-        schedulePlaybackStartupWatchdog(reason = "play_when_ready_true")
-        schedulePlaybackRuntimeWatchdog(reason = "play_when_ready_true")
+        playbackStartupWatchdog.schedule(reason = "play_when_ready_true")
+        playbackRuntimeWatchdog.schedule(reason = "play_when_ready_true")
     } else {
-        cancelPlaybackStartupWatchdog(reason = "play_when_ready_false")
-        resetPlaybackRuntimeWatchdog(reason = "play_when_ready_false")
+        playbackStartupWatchdog.cancel(reason = "play_when_ready_false")
+        playbackRuntimeWatchdog.reset(reason = "play_when_ready_false")
         if (!player.isPlaying) {
             stopProgressUpdates()
         }
@@ -226,7 +220,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
                 playWhenReady = playWhenReady,
                 playWhenReadyChangeReason = reason,
                 pendingPauseJobActive = playbackVolume.isPendingPauseActive(),
-                playJobActive = playJob?.isActive == true
+                playJobActive = playbackAttempt.isPlayJobActive()
             )
         ) {
             playbackResume.updateResumeRequested(false)
@@ -242,11 +236,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
         !playWhenReady &&
         reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
         player.playbackState == Player.STATE_ENDED &&
-        shouldAcceptPlayerCallback(
-            playbackRequestToken,
-            loadedMediaRequestToken,
-            isPendingMediaLoadActive()
-        )
+        playbackAttempt.acceptsPlayerCallback()
     ) {
         handleTrackEndedIfNeeded(source = "play_when_ready_end_of_item")
     }
@@ -255,7 +245,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
 private fun PlayerManager.handleTimelineChanged(timeline: Timeline) {
     maybeBackfillCurrentSongDurationFromPlayer()
     if (timeline.isEmpty) {
-        resetPlaybackRuntimeWatchdog(reason = "timeline_empty")
+        playbackRuntimeWatchdog.reset(reason = "timeline_empty")
     }
     if (player.playWhenReady || player.isPlaying) {
         startProgressUpdates()
@@ -268,7 +258,7 @@ private fun PlayerManager.handleMediaItemTransition(mediaItem: MediaItem?) {
         song = mediaItem?.let { currentSongFlow.value },
         source = mediaItem?.let { currentMedia.audioInfo.value?.source }
     )
-    resetPlaybackRuntimeWatchdog(reason = "media_item_transition")
+    playbackRuntimeWatchdog.reset(reason = "media_item_transition")
     playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, player.currentPosition.coerceAtLeast(0L))
     maybeBackfillCurrentSongDurationFromPlayer()
     if (player.playWhenReady || player.isPlaying) {

@@ -160,8 +160,8 @@ class LanPlaybackCacheSnapshotTest {
         val previousFactory = PlayerManager.conditionalHttpFactory
         val previousSong = PlayerManager.currentSongFlow.value
         val previousUrl = PlayerManager.currentMedia.mediaUrl.value
-        val previousCandidates = PlayerManager.activePlaybackCandidates
-        val previousIndex = PlayerManager.activePlaybackUrlIndex
+        val previousCandidates = PlayerManager.playbackAttempt.candidates
+        val previousIndex = PlayerManager.playbackAttempt.activeUrlIndex
         try {
             origin.start(loopback, 0)
             origin.enqueue(MockResponse.Builder().body(Buffer().write(originBytes))
@@ -173,8 +173,8 @@ class LanPlaybackCacheSnapshotTest {
             val originUrl = origin.url("/track.flac").newBuilder().host("music.126.net").build().toString()
             PlayerManager.nowPlaying.publishCurrentSong(song)
             PlayerManager.currentMedia.publishMediaUrl(originUrl)
-            PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(originUrl, cacheKeyOverride = key))
-            PlayerManager.activePlaybackUrlIndex = 0
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(originUrl, cacheKeyOverride = key))) }
+            PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
             publisher.captureCurrentSource()
 
             val resource = publisher.offer(checkNotNull(LanPlaybackBinding.track(song)), song, refresh = false).streamResource
@@ -196,15 +196,13 @@ class LanPlaybackCacheSnapshotTest {
             factory.close()
             client.connectionPool.evictAll()
             client.dispatcher.executorService.shutdown()
-            PlayerManager.activePlaybackUrlIndex = previousIndex
-            PlayerManager.activePlaybackCandidates = previousCandidates
+            PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = previousIndex) }
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = previousCandidates) }
             PlayerManager.currentMedia.publishMediaUrl(previousUrl)
             PlayerManager.nowPlaying.publishCurrentSong(previousSong)
-            PlayerManager.engine.installForTest(
-                conditionalHttpFactory = previousFactory,
-                cache = previousCache,
-                application = previousApp
-            )
+            PlayerManager.engine.installForTest(conditionalHttpFactory = previousFactory)
+            PlayerManager.engine.installForTest(cache = previousCache)
+            PlayerManager.engine.installForTest(application = previousApp)
             PlayerTestEnvironment.reset()
         }
     }

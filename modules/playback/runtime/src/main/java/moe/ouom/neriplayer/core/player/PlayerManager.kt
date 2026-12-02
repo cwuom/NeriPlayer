@@ -94,7 +94,6 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
-import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
@@ -140,7 +139,6 @@ import moe.ouom.neriplayer.core.player.playback.setShuffleImpl
 import moe.ouom.neriplayer.core.player.playback.stopPlaybackPreservingQueueImpl
 import moe.ouom.neriplayer.core.player.playback.stopProgressUpdatesImpl
 import moe.ouom.neriplayer.core.player.playback.togglePlayPauseImpl
-import moe.ouom.neriplayer.core.player.runtime.stats.trackEndDeduplicationKey
 import moe.ouom.neriplayer.core.player.persistence.LocalSongAssetEmbedding
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
@@ -208,9 +206,11 @@ import moe.ouom.neriplayer.core.player.usb.route.UsbPlaybackRouteOwner
 import moe.ouom.neriplayer.core.player.audio.route.AudioDeviceRouteOwner
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackIntent
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackOwner
-import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.url.clearActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.watchdog.shouldTreatReadyAtStartAsUnhealthyPrepared
+import moe.ouom.neriplayer.core.player.watchdog.PlaybackProgressTicker
+import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
+import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
+import moe.ouom.neriplayer.core.player.watchdog.PlayerManagerRuntimeWatchdogPort
+import moe.ouom.neriplayer.core.player.watchdog.PlayerManagerStartupWatchdogPort
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -230,7 +230,9 @@ import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsetsOwner
-import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailover
+import moe.ouom.neriplayer.core.player.playback.attempt.PlayerManagerPlaybackCandidatePort
 import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
 import moe.ouom.neriplayer.core.player.playback.volume.PlaybackVolumeOwner
 import moe.ouom.neriplayer.core.player.playback.volume.PlayerManagerPlaybackVolumePort
@@ -307,10 +309,7 @@ object PlayerManager {
     internal val usbExclusiveLivenessOwner: UsbExclusiveLivenessOwner get() = runtimeSession.usbExclusiveLivenessOwner
     internal val usbInterruptedPlaybackOwner: UsbInterruptedPlaybackOwner
         get() = runtimeSession.usbInterruptedPlaybackOwner
-    internal var progressJob: Job? = null
-    internal var playbackRuntimeWatchdogJob: Job? = null
-    @Volatile
-    internal var playbackRuntimeWatchdogToken = 0L
+    internal val playbackProgressTicker = PlaybackProgressTicker()
     private val lyriconOutput = LyriconPlaybackOutput(
         loader = PlayerManagerLyriconLyricsLoader,
         stableKey = { it.stableKey() },
@@ -320,9 +319,6 @@ object PlayerManager {
     internal var externalBluetoothLyricsLoadJob: Job? = null
     internal var externalBluetoothTranslationLoadJob: Job? = null
     internal val playbackVolume = PlaybackVolumeOwner(PlayerManagerPlaybackVolumePort)
-    internal var playbackStartupWatchdogJob: Job? = null
-    @Volatile
-    internal var playbackStartupWatchdogToken = 0L
     internal val audioDeviceRouteOwner: AudioDeviceRouteOwner get() = runtimeSession.audioDeviceRouteOwner
     val audioRouteMuteSuppressedFlow: StateFlow<Boolean>
         get() = playbackVolume.audioRouteMuteSuppressedFlow
@@ -415,8 +411,6 @@ object PlayerManager {
     internal val shuffleRestorePlaylistReference: List<SongItem>?
         get() = queueStore.sessionSnapshot().shuffleRestore?.playlist
 
-    @Volatile
-    internal var consecutivePlayFailures = 0
     internal const val MAX_CONSECUTIVE_FAILURES = 10
     internal const val MEDIA_URL_STALE_MS = 10 * 60 * 1000L
     internal const val URL_REFRESH_COOLDOWN_MS = 10 * 1000L
@@ -435,7 +429,6 @@ object PlayerManager {
     internal val urlRefresh = PlaybackUrlRefreshState(URL_REFRESH_COOLDOWN_MS) { ioScope }
     internal val expeditedYouTubeSeekRecoveryPending: Boolean
         get() = playbackProgressOwner.expeditedYouTubeSeekRecoveryPending
-    internal var playbackPositionGeneration: Long = 0L
     internal val statePersistClock = PlaybackStatePersistClock()
     internal val statePersistenceCoordinator = PlaybackStatePersistenceCoordinator<PlaybackStatePersistenceSnapshot>()
     internal val statePersistenceWriter = PlaybackStateWriter()
@@ -537,7 +530,6 @@ object PlayerManager {
     internal val localPlaylistsReady: Boolean
         get() = localPlaylists.ready.value
 
-    internal var playJob: Job? = null
     internal val mediaPrefetcher = PlayerCacheMediaPrefetcher(PlayerManagerPrefetchCachePort, playbackDemand)
     internal val youtubePrefetch = YouTubePrefetchOwner(
         PlayerManagerYouTubePrefetchPort, PlayerManagerPrefetchCachePort, mediaPrefetcher, playbackDemand
@@ -550,34 +542,29 @@ object PlayerManager {
         playbackDemand,
         SystemClock::elapsedRealtime
     )
-    @Volatile
-    internal var playbackRequestToken = 0L
-        set(value) = synchronized(storageCachePlaybackLock) { field = value }
     internal val storageCachePlaybackLock = Any()
-    @Volatile
-    internal var loadedMediaRequestToken = 0L
-    internal val _pendingMediaLoadFlow = MutableStateFlow(false)
-    val pendingMediaLoadFlow: StateFlow<Boolean> = _pendingMediaLoadFlow
-    @Volatile
-    internal var pendingMediaLoadActive = false
-        set(value) {
-            field = value
-            _pendingMediaLoadFlow.value = value
-        }
-    @Volatile
-    internal var pendingMediaLoadPositionMs = 0L
-    internal var activePlaybackCandidates: List<PlaybackUrlCandidate> = emptyList()
-    internal var activePlaybackUrlIndex = 0
-    internal var activePlaybackResumePositionMs = 0L
-    internal var activePlaybackCommandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    internal var startupStallRecoveryAttempts = 0
-    internal var playbackProgressBaselinePositionMs = 0L
-    internal var playbackProgressAdvanceReported = false
-    internal var playbackRuntimeStallRecoveryAttempts = 0
-    internal var playbackRuntimeLastProgressPositionMs = 0L
-    internal var playbackRuntimeLastProgressAtElapsedRealtimeMs = 0L
-    internal var lastHandledTrackEndKey: String? = null
-    internal var lastTrackEndHandledAtMs = 0L
+    internal val playbackAttempt = PlaybackAttemptOwner(storageCachePlaybackLock, SystemClock::elapsedRealtime)
+    internal val playbackRequestToken: Long
+        get() = playbackAttempt.requestToken
+    val pendingMediaLoadFlow: StateFlow<Boolean>
+        get() = playbackAttempt.pendingMediaLoad
+    internal val playbackRuntimeWatchdog = PlaybackRuntimeWatchdog(
+        PlayerManagerRuntimeWatchdogPort,
+        playbackAttempt,
+        SystemClock::elapsedRealtime
+    )
+    internal val playbackStartupWatchdog = PlaybackStartupWatchdog(
+        PlayerManagerStartupWatchdogPort,
+        playbackAttempt,
+        playbackRuntimeWatchdog,
+        SystemClock::elapsedRealtime
+    )
+    internal val playbackCandidates = PlaybackCandidateFailover(
+        playbackAttempt,
+        playbackStartupWatchdog,
+        playbackRuntimeWatchdog,
+        PlayerManagerPlaybackCandidatePort
+    )
     val audioLevelFlow get() = AudioReactive.level
     val beatImpulseFlow get() = AudioReactive.beat
 
@@ -773,7 +760,7 @@ object PlayerManager {
     internal fun isPreparedInPlayer(): Boolean =
         player.currentMediaItem != null &&
             player.playbackState == Player.STATE_READY &&
-            !shouldTreatReadyAtStartAsUnhealthyPrepared()
+            !playbackStartupWatchdog.isReadyAtStartUnhealthy()
 
     fun setListenTogetherSyncPlaybackRate(rate: Float) {
         ensureInitialized()
@@ -794,13 +781,12 @@ object PlayerManager {
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
         listenTogetherGate.clearSafetyPause()
-        advancePlaybackRequestToken()
+        playbackAttempt.advanceRequestToken()
         urlRefresh.cancelInFlight()
-        cancelPlaybackStartupWatchdog(reason = "listen_together_reset")
-        clearActivePlaybackCandidates()
-        playJob?.cancel()
-        playJob = null
-        pendingMediaLoadActive = false
+        playbackStartupWatchdog.cancel(reason = "listen_together_reset")
+        playbackCandidates.clear()
+        playbackAttempt.cancelPlayJob()
+        playbackAttempt.finishPendingMediaLoad()
         youtubePrefetch.cancelQueueWindow()
         playbackResume.updateResumeRequested(false)
         playbackResume.clearRestored()
@@ -815,7 +801,7 @@ object PlayerManager {
         currentMedia.clearMediaUrl()
         setCurrentSongForPlayback(null)
         publishCurrentQueue(emptyList(), -1)
-        consecutivePlayFailures = 0
+        playbackAttempt.resetPlayFailures()
         NPLogger.d("NERI-PlayerManager", "resetForListenTogetherJoin(): state cleared")
         scheduleStatePersist(positionMs = 0L, shouldResumePlayback = false, debounceMs = 0L)
     }
@@ -833,10 +819,6 @@ object PlayerManager {
 
     internal fun resolveDisplayedPlaybackPosition(actualPositionMs: Long): Long =
         playbackProgressOwner.resolveDisplayedPosition(actualPositionMs)
-
-    internal fun isPendingMediaLoadActive(): Boolean {
-        return pendingMediaLoadActive
-    }
 
     internal val gson = Gson()
 
@@ -863,8 +845,8 @@ object PlayerManager {
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackDemand.clear(reason = "listen_together_awaiting_stream")
-        cancelPlaybackStartupWatchdog(reason = "listen_together_awaiting_stream")
-        clearActivePlaybackCandidates()
+        playbackStartupWatchdog.cancel(reason = "listen_together_awaiting_stream")
+        playbackCandidates.clear()
         stopProgressUpdates()
         cancelVolumeFade(resetToFull = true)
         persistCurrentLongFormPlaybackProgress()
@@ -872,8 +854,7 @@ object PlayerManager {
         runCatching { player.clearMediaItems() }
         playbackStatus.publishPlaying(PlaybackStatusWriter.LISTEN_TOGETHER, false)
         currentMedia.clearMediaUrl()
-        pendingMediaLoadActive = false
-        pendingMediaLoadPositionMs = 0L
+        playbackAttempt.cancelPendingMediaLoad(retainedPositionMs = 0L)
         clearPendingSeekPosition()
         playbackStatus.publishPosition(PlaybackStatusWriter.LISTEN_TOGETHER, 0L)
     }
@@ -1164,19 +1145,6 @@ object PlayerManager {
         )
     }
 
-    internal fun resetTrackEndDeduplicationState() {
-        lastHandledTrackEndKey = null
-        lastTrackEndHandledAtMs = 0L
-    }
-
-    internal fun markTrackEndHandledForStatsFallback() {
-        lastHandledTrackEndKey = trackEndDeduplicationKey(
-            mediaId = runCatching { player.currentMediaItem?.mediaId }.getOrNull(),
-            fallbackSongKey = currentSongFlow.value?.stableKey()
-        )
-        lastTrackEndHandledAtMs = SystemClock.elapsedRealtime()
-    }
-
     internal fun syncPlaybackStatsPlayingState(
         playing: Boolean,
         reason: String
@@ -1185,7 +1153,7 @@ object PlayerManager {
     }
 
     internal fun syncPlaybackStatsEnginePlayingState(isPlaying: Boolean) {
-        playbackStatsOwner.onEnginePlayingChanged(isPlaying, playbackProgressAdvanceReported, writesEnabled = initialized)
+        playbackStatsOwner.onEnginePlayingChanged(isPlaying, playbackAttempt.progressAdvanceReported, writesEnabled = initialized)
     }
 
     internal fun drainPlaybackStatsPersistJobBlocking(reason: String) {
@@ -1222,7 +1190,7 @@ object PlayerManager {
     }
 
     internal fun shouldResumePlaybackSnapshot(): Boolean {
-        return resumePlaybackRequested || playJob?.isActive == true
+        return resumePlaybackRequested || playbackAttempt.isPlayJobActive()
     }
 
     /**

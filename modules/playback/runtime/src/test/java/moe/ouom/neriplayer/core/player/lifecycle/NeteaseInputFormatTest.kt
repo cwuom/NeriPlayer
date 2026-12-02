@@ -73,11 +73,11 @@ class NeteaseInputFormatTest {
     fun `pausing before the first format callback keeps the current stream's specs`() =
         withCurrentStream { manager, report ->
             // 缓冲期间暂停只递增请求令牌，不会重载媒体。
-            manager.playbackRequestToken += 1
-            manager.pendingMediaLoadActive = true
+            manager.playbackAttempt.advanceRequestToken()
+            manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
             report(MediaPeriodId("current"))
             assertEquals(info, manager.currentMedia.audioInfo.value)
-            manager.pendingMediaLoadActive = false
+            manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = false) }
             report(MediaPeriodId("current"))
             assertEquals("24 bit · 96 kHz · 3129 kbps", manager.currentMedia.audioInfo.value?.specLabel)
         }
@@ -93,13 +93,13 @@ class NeteaseInputFormatTest {
             .setPcmEncoding(C.ENCODING_PCM_24BIT).setSampleRate(96000).build()
         val savedInfo = manager.currentMedia.audioInfo.value
         val savedUrl = manager.currentMedia.mediaUrl.value
-        val savedToken = manager.loadedMediaRequestToken
+        val savedToken = manager.playbackAttempt.loadedMediaRequestToken
         val savedRequestToken = manager.playbackRequestToken
-        val savedPending = manager.pendingMediaLoadActive
+        val savedPending = manager.playbackAttempt.pendingMediaLoadActive
         fake.installInto(manager) {
             try {
-                manager.loadedMediaRequestToken = manager.playbackRequestToken
-                manager.pendingMediaLoadActive = false
+                manager.playbackAttempt.overrideForTest { copy(loadedMediaRequestToken = manager.playbackRequestToken) }
+                manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = false) }
                 manager.currentMedia.publishMediaUrl(url)
                 manager.currentMedia.publishAudioInfo(info)
                 block(manager) { period ->
@@ -111,9 +111,9 @@ class NeteaseInputFormatTest {
             } finally {
                 manager.currentMedia.publishAudioInfo(savedInfo)
                 manager.currentMedia.publishMediaUrl(savedUrl)
-                manager.loadedMediaRequestToken = savedToken
-                manager.playbackRequestToken = savedRequestToken
-                manager.pendingMediaLoadActive = savedPending
+                manager.playbackAttempt.overrideForTest { copy(loadedMediaRequestToken = savedToken) }
+                manager.playbackAttempt.overrideForTest { copy(requestToken = savedRequestToken) }
+                manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = savedPending) }
             }
         }
     }

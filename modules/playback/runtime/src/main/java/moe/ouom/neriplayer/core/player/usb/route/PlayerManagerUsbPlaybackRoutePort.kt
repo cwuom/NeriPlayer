@@ -25,7 +25,6 @@ import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
-import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
 
 internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     internal fun isPlaybackActiveForSwitch(): Boolean {
@@ -50,7 +49,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         pendingPlayJobActive()
     )
 
-    private fun pendingPlayJobActive(): Boolean = activePlaybackJob(PlayerManager.playJob)
+    private fun pendingPlayJobActive(): Boolean = activePlaybackJob(PlayerManager.playbackAttempt.playJob)
 
     private fun currentTransportWantsPlayback(): Boolean =
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -177,10 +176,9 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
         PlayerManager.playbackVolume.clearAudioRouteMuteSuppression("usb_native_failure:$reason")
-        PlayerManager.advancePlaybackRequestToken()
-        PlayerManager.playJob?.cancel()
-        PlayerManager.playJob = null
-        PlayerManager.pendingMediaLoadActive = false
+        PlayerManager.playbackAttempt.advanceRequestToken()
+        PlayerManager.playbackAttempt.cancelPlayJob()
+        PlayerManager.playbackAttempt.finishPendingMediaLoad()
         PlayerManager.usbSinkRouteOwner.clearPendingPreferenceReconfiguration()
     }
 

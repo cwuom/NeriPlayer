@@ -132,8 +132,8 @@ internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Bool
     }
     // 强制停止后播放器不再保留进度，恢复时显式从这里继续，不依赖"保留上次进度"设置
     // 切歌解析途中播放器里还是上一首，要用这次加载请求的位置
-    val positionMs = if (isPendingMediaLoadActive()) {
-        pendingMediaLoadPositionMs
+    val positionMs = if (playbackAttempt.isPendingMediaLoadActive()) {
+        playbackAttempt.pendingMediaLoadPositionMs
     } else {
         player.currentPositionMsOr(playbackPositionFlow.value)
     }.coerceAtLeast(0L)
@@ -149,7 +149,7 @@ internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Bool
         pending = PlaybackNetworkResumeRequest(
             songKey = song.stableKey(),
             requestToken = playbackRequestToken,
-            positionGeneration = playbackPositionGeneration,
+            positionGeneration = playbackAttempt.positionGeneration,
             positionMs = positionMs,
             armedAtElapsedMs = SystemClock.elapsedRealtime(),
             reason = reason
@@ -167,7 +167,7 @@ private fun PlayerManager.resumePlaybackAfterNetworkRestored() {
         nowElapsedMs = SystemClock.elapsedRealtime(),
         currentSongKey = currentSongFlow.value?.stableKey(),
         currentRequestToken = playbackRequestToken,
-        currentPositionGeneration = playbackPositionGeneration,
+        currentPositionGeneration = playbackAttempt.positionGeneration,
         playbackRequested = resumePlaybackRequested
     )
     PlaybackNetworkResumeOwner.disarm(if (shouldResume) "network_restored" else "stale_request")

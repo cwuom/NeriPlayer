@@ -3,8 +3,6 @@ package moe.ouom.neriplayer.core.player.playback.volume
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackRuntimeWatchdog
 
 internal object PlayerManagerPlaybackVolumePort : PlaybackVolumePort {
     override val mainScope: CoroutineScope
@@ -30,22 +28,22 @@ internal object PlayerManagerPlaybackVolumePort : PlaybackVolumePort {
 
     override fun isCastingActive(): Boolean = DlnaCastManager.isCastingActive()
 
-    override fun isPendingMediaLoadActive(): Boolean = PlayerManager.isPendingMediaLoadActive()
+    override fun isPendingMediaLoadActive(): Boolean = PlayerManager.playbackAttempt.isPendingMediaLoadActive()
 
     override fun isPlaying(): Boolean = PlayerManager.isPlayingFlow.value
 
     override fun isPlaybackActiveForRouteRestore(): Boolean = runCatching {
         PlayerManager.player.playWhenReady || PlayerManager.player.isPlaying
-    }.getOrDefault(false) || PlayerManager.isPlayingFlow.value || PlayerManager.playJob?.isActive == true
+    }.getOrDefault(false) || PlayerManager.isPlayingFlow.value || PlayerManager.playbackAttempt.isPlayJobActive()
 
     override fun shouldMuteListenTogetherListenerForAudioRouteLoss(): Boolean =
         PlayerManager.shouldMuteListenTogetherListenerForAudioRouteLoss()
 
     override fun resetRuntimeWatchdog(reason: String) {
-        PlayerManager.resetPlaybackRuntimeWatchdog(reason = reason)
+        PlayerManager.playbackRuntimeWatchdog.reset(reason = reason)
     }
 
     override fun scheduleRuntimeWatchdog(reason: String) {
-        PlayerManager.schedulePlaybackRuntimeWatchdog(reason = reason)
+        PlayerManager.playbackRuntimeWatchdog.schedule(reason = reason)
     }
 }

@@ -439,7 +439,7 @@ private suspend fun PlayerManager.parkCurrentPlaybackForLocalMetadataWrite(
     val action = resolveLocalMetadataWritePlaybackAction(
         isCurrentSong = isCurrentSong(targetSong),
         hasActiveMedia = player.mediaItemCount > 0 ||
-            pendingMediaLoadActive || playJob?.isActive == true,
+            playbackAttempt.pendingMediaLoadActive || playbackAttempt.isPlayJobActive(),
         shouldResumePlayback = player.playWhenReady || player.isPlaying ||
             resumePlaybackRequested
     )
@@ -451,7 +451,7 @@ private suspend fun PlayerManager.parkCurrentPlaybackForLocalMetadataWrite(
         song = currentSongFlow.value ?: targetSong,
         index = currentIndex,
         positionMs = player.currentPosition.coerceAtLeast(0L),
-        commandSource = activePlaybackCommandSource,
+        commandSource = playbackAttempt.commandSource,
         requestToken = playbackRequestToken,
         resumePlayback = action == LocalMetadataWritePlaybackAction.RELEASE_AND_RESUME
     )

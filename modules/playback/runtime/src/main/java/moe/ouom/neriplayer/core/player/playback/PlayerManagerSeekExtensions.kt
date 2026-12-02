@@ -25,7 +25,7 @@ internal fun PlayerManager.seekToImpl(
     if (LanPlaybackBinding.route("SEEK", commandSource, position = positionMs / 1000.0)) return
     if (!acceptSeekCommand(commandSource)) return
     val resolvedPositionMs = positionMs.coerceAtLeast(0L)
-    playbackPositionGeneration += 1L
+    playbackAttempt.advancePositionGeneration()
     logSeekRequested(resolvedPositionMs, commandSource)
     if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptSeek(
             resolvedPositionMs, commandSource, ::syncSeekOutputs
@@ -82,7 +82,7 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
     val currentUrl = currentMedia.mediaUrl.value
     val currentPositionMs = player.currentPosition
     val knownDurationMs = knownSeekDuration(currentSong)
-    val pendingLoadActive = isPendingMediaLoadActive()
+    val pendingLoadActive = playbackAttempt.isPendingMediaLoadActive()
     val bufferedSeek = canSeekWithinBufferedMedia(
         targetPositionMs = positionMs,
         currentPositionMs = currentPositionMs,
@@ -129,7 +129,7 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
 }
 
 private fun PlayerManager.loadedSeekMediaMatches(song: SongItem?, currentUrl: String?): Boolean {
-    if (song == null || loadedMediaRequestToken != playbackRequestToken || player.playerError != null) return false
+    if (song == null || playbackAttempt.loadedMediaRequestToken != playbackRequestToken || player.playerError != null) return false
     val url = currentUrl?.takeIf { it.isNotBlank() } ?: return false
     val source = player.currentMediaItem?.localConfiguration ?: return false
     return source.uri.toString() == stripListenTogetherStreamQualityMetadata(url)
@@ -162,7 +162,7 @@ private fun PlayerManager.rememberYouTubeSeekPosition(
 
 private fun PlayerManager.applyPendingSeekPosition(pendingSeekAction: PendingSeekAction) {
     pendingSeekAction.pendingSeekPositionMs?.let(::rememberPendingSeekPosition)
-    pendingMediaLoadPositionMs = pendingSeekAction.exposedPositionMs
+    playbackAttempt.updatePendingMediaLoadPosition(pendingSeekAction.exposedPositionMs)
 }
 
 private fun PlayerManager.applyPlaybackSeek(

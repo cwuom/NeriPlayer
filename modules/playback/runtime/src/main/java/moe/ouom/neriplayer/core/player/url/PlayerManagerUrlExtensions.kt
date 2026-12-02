@@ -62,10 +62,6 @@ import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
-import moe.ouom.neriplayer.core.player.url.configureActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackProgressAdvanceBaseline
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTarget
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
@@ -845,7 +841,7 @@ private fun PlayerManager.resumePlaybackFallback(
                 applyAudioFocusPolicyOnMainThread()
                 player.play()
                 startProgressUpdates()
-                schedulePlaybackStartupWatchdog(reason = "refresh_fallback")
+                playbackStartupWatchdog.schedule(reason = "refresh_fallback")
             } else {
                 player.pause()
             }
@@ -862,7 +858,7 @@ private fun PlayerManager.refreshCooldownSideEffectGate(
     return RefreshSideEffectGate {
         currentSongFlow.value?.sameIdentityAs(song) == true &&
             playbackRequestToken == semantics.requestGeneration &&
-            playbackPositionGeneration == semantics.positionGeneration &&
+            playbackAttempt.positionGeneration == semantics.positionGeneration &&
             resumePlaybackRequested == resumeRequested &&
             !urlRefresh.hasInFlightRefresh()
     }
@@ -878,7 +874,7 @@ internal fun PlayerManager.cancelUrlRefreshIfNotReusableForPendingLoad(
         songKey = computeCacheKey(song),
         requestGeneration = requestGeneration,
         resumePositionMs = resumePositionMs,
-        positionGeneration = playbackPositionGeneration,
+        positionGeneration = playbackAttempt.positionGeneration,
         allowFallback = false,
         reason = "playAtIndex_pending_load",
         fallbackSeekPositionMs = null,
@@ -916,7 +912,7 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
         songKey = cacheKey,
         requestGeneration = playbackRequestToken,
         resumePositionMs = resumePositionMs,
-        positionGeneration = playbackPositionGeneration,
+        positionGeneration = playbackAttempt.positionGeneration,
         allowFallback = allowFallback,
         reason = reason,
         fallbackSeekPositionMs = fallbackSeekPositionMs,
@@ -946,10 +942,10 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
                     if (resumePlaybackAfterRefresh && holdPlaybackForNetworkIfOffline("refresh_cooldown")) {
                         return@runMutation
                     }
-                    consecutivePlayFailures++
+                    playbackAttempt.recordPlayFailure()
                     postPlayerEvent(PlayerEvent.ShowError(getLocalizedString(CoreCommonR.string.player_playback_network_error)))
                     if (!resumePlaybackAfterRefresh || !resumePlaybackRequested ||
-                        consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES
+                        playbackAttempt.consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES
                     ) {
                         stopPlaybackPreservingQueue(clearMediaUrl = true)
                     } else {
@@ -1183,14 +1179,14 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
 ): Boolean {
     if (!gate.runMutation {}) return false
     val cacheKey = cacheKeyOverride ?: computeCacheKey(song)
-    configureActivePlaybackCandidates(
+    playbackCandidates.configure(
         result = result,
         resumePositionMs = resumePositionMs,
         commandSource = semantics.resumedPlaybackCommandSource ?: PlaybackCommandSource.LOCAL,
         resetRecoveryAttempts = !semantics.reason.startsWith("startup_stall_") &&
             !semantics.reason.startsWith("runtime_stall_")
     )
-    val selectedCandidate = currentPlaybackCandidate()
+    val selectedCandidate = playbackAttempt.currentCandidate()
     val selectedUrl = selectedCandidate?.url ?: result.url
     val selectedAudioInfo = resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
         candidate = selectedCandidate,
@@ -1227,7 +1223,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
     var applied = false
     withContext(Dispatchers.Main) {
         val observedPositionBelongsToRequestedMedia =
-            loadedMediaRequestToken == semantics.requestGeneration
+            playbackAttempt.loadedMediaRequestToken == semantics.requestGeneration
         if (!gate.runMutation {
                 updateAudioOffloadPreferences("refreshed_stream_source")
             }
@@ -1238,18 +1234,18 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
                 )
             }
         ) return@withContext
-        if (!gate.runMutation { resetTrackEndDeduplicationState() }) return@withContext
+        if (!gate.runMutation { playbackAttempt.resetTrackEndDeduplication() }) return@withContext
         if (!gate.runMutation { applyWakeModeForPlaybackUrl(selectedUrl) }) return@withContext
         if (!gate.runMutation { player.setMediaItem(mediaItem) }) return@withContext
-        if (!gate.runMutation { loadedMediaRequestToken = semantics.requestGeneration }) return@withContext
-        if (!gate.runMutation { pendingMediaLoadActive = false }) return@withContext
+        if (!gate.runMutation { playbackAttempt.recordLoadedMediaRequest(semantics.requestGeneration) }) return@withContext
+        if (!gate.runMutation { playbackAttempt.finishPendingMediaLoad() }) return@withContext
         if (!gate.runMutation { syncExoRepeatMode() }) return@withContext
         val startPositionMs = resolveRefreshedMediaStartPosition(
             pendingSeekPositionMs = pendingSeekPositionOrNull(),
             requestedResumePositionMs = resumePositionMs,
             observedPlaybackPositionMs = playbackPositionFlow.value,
             requestedPositionGeneration = semantics.positionGeneration,
-            currentPositionGeneration = playbackPositionGeneration,
+            currentPositionGeneration = playbackAttempt.positionGeneration,
             observedPositionBelongsToRequestedMedia = observedPositionBelongsToRequestedMedia
         )
         if (startPositionMs > 0) {
@@ -1259,7 +1255,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
                 }
             ) return@withContext
         }
-        if (!gate.runMutation { resetPlaybackProgressAdvanceBaseline(startPositionMs) }) return@withContext
+        if (!gate.runMutation { playbackAttempt.resetProgressBaseline(startPositionMs) }) return@withContext
         if (!gate.runMutation { clearPendingSeekPosition() }) return@withContext
         if (!gate.runMutation { player.prepare() }) return@withContext
         if (!gate.runMutation { player.playWhenReady = resumePlaybackAfterRefresh }) return@withContext
@@ -1268,7 +1264,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
                     applyAudioFocusPolicyOnMainThread()
                     player.play()
                     startProgressUpdates()
-                    schedulePlaybackStartupWatchdog(reason = "refresh_applied")
+                    playbackStartupWatchdog.schedule(reason = "refresh_applied")
                 } else {
                     player.pause()
                 }
@@ -1549,7 +1545,7 @@ internal fun PlayerManager.currentPlaybackCacheKeyForRecovery(): String? {
 
     val song = currentSongFlow.value ?: return null
     if (isLocalSong(song)) return null
-    return currentPlaybackCandidate()?.cacheKeyOverride
+    return playbackAttempt.currentCandidate()?.cacheKeyOverride
         ?.takeIf { it.isNotBlank() }
         ?: computeCacheKey(song).takeIf { it.isNotBlank() }
 }

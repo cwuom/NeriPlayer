@@ -57,9 +57,6 @@ import moe.ouom.neriplayer.core.player.policy.offload.shouldUpdateAudioOffloadFo
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
-import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.url.clearActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
@@ -782,10 +779,10 @@ private fun cancelJobForRelease(job: Job?) {
 private fun PlayerManager.preparePlaybackRelease() {
     playbackResume.updateResumeRequested(false)
     playbackTransportOwner.resetForRelease()
-    cancelPlaybackStartupWatchdog(reason = "release")
-    resetPlaybackRuntimeWatchdog(reason = "release")
+    playbackStartupWatchdog.cancel(reason = "release")
+    playbackRuntimeWatchdog.reset(reason = "release")
     PlaybackNetworkResumeOwner.disarm("release")
-    clearActivePlaybackCandidates()
+    playbackCandidates.clear()
     StartupAudioFocusController.release("player_release")
 
     audioDeviceRouteOwner.release()
@@ -810,8 +807,7 @@ private fun PlayerManager.releaseUsbSessionsAndJobs() {
 }
 
 private fun PlayerManager.releaseMediaJobsAndLyrics(): Unit = synchronized(this) {
-    cancelJobForRelease(playJob)
-    playJob = null
+    playbackAttempt.cancelPlayJob()
     genericUrlPrefetch.release()
     cancelLyriconUpdate()
     cancelJobForRelease(externalBluetoothLyricsLoadJob)
@@ -849,7 +845,7 @@ private fun PlayerManager.clearPlaybackStateAfterRelease() {
     clearPendingSeekPosition()
     playbackStatus.publishPosition(PlaybackStatusWriter.LIFECYCLE, 0L)
 
-    consecutivePlayFailures = 0
+    playbackAttempt.resetPlayFailures()
 }
 
 private fun PlayerManager.finishPlaybackRelease() {

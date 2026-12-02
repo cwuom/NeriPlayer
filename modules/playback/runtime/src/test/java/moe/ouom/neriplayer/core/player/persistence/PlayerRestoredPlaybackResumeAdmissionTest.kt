@@ -148,7 +148,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `a manual playback request during the probe rejects the old restore token`() = withFixture {
-        assertRejectedAfterProbe { manager.playbackRequestToken += 1 }
+        assertRejectedAfterProbe { manager.playbackAttempt.advanceRequestToken() }
     }
 
     @Test
@@ -272,7 +272,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `a failed old service probe cannot notify after a newer playback request`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true) { manager.playbackRequestToken += 1 }
+        assertRejectedAfterProbe(unavailable = true) { manager.playbackAttempt.advanceRequestToken() }
     }
 
     @Test
@@ -596,7 +596,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         val request = scheduleValidation()
         try {
             barrier.entered.await()
-            manager.playbackRequestToken += 1
+            manager.playbackAttempt.advanceRequestToken()
         } finally {
             barrier.release.countDown()
         }
@@ -646,7 +646,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `a newer playback token rejects a failed bootstrap validation`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true, validationOnly = true) { manager.playbackRequestToken += 1 }
+        assertRejectedAfterProbe(unavailable = true, validationOnly = true) { manager.playbackAttempt.advanceRequestToken() }
     }
 
     @Test
@@ -785,9 +785,10 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
                         manager.nowPlaying.publishCurrentSong(previousSong)
                         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                        manager.playbackRequestToken = previousToken
+                        manager.playbackAttempt.overrideForTest { copy(requestToken = previousToken) }
                         manager.statePersistClock.markPersisted(previousPersistTime)
-                        manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
+                        manager.engine.installForTest(initialized = previousInitialized)
+                        manager.engine.installForTest(application = previousApplication)
                         environmentField.set(registry, previousEnvironment)
                         when (previousRestore) {
                             RestoredPlaybackState.None -> manager.playbackResume.clearRestored()

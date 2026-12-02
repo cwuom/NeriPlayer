@@ -135,21 +135,21 @@ private fun PlayerManager.playAfterTrackCompletion(action: QueueTrackCompletion)
     if (action == QueueTrackCompletion.REPLAY_CURRENT) {
         playAtIndex(
             index = currentIndex,
-            commandSource = activePlaybackCommandSource,
+            commandSource = playbackAttempt.commandSource,
             allowRememberedLongFormPosition = false
         )
         return
     }
     nextImpl(
         force = PlayerQueueNavigationOwner.forceWrapAfterCompletion(action),
-        commandSource = activePlaybackCommandSource,
+        commandSource = playbackAttempt.commandSource,
         bypassLoudVolumeWarning = true
     )
 }
 
 internal fun PlayerManager.advanceAfterPlaybackFailure(
     source: String,
-    commandSource: PlaybackCommandSource = activePlaybackCommandSource
+    commandSource: PlaybackCommandSource = playbackAttempt.commandSource
 ) {
     clearPendingSeekPosition()
     persistCurrentLongFormPlaybackProgress()

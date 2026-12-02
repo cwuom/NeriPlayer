@@ -81,16 +81,6 @@ import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSee
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.playback.volume.shouldDeferAudioRouteMuteRestore
-import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.url.clearActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.url.configureActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
-import moe.ouom.neriplayer.core.player.watchdog.isPlaybackActuallyAdvancing
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackProgressAdvanceBaseline
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.recordPlaybackRuntimeProgress
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.model.SongItem
@@ -269,7 +259,7 @@ internal fun PlayerManager.playPlaylistImpl(
         "playPlaylist: size=${songs.size}, requestedStart=$startIndex, resolvedStart=${startIndex.coerceIn(0, songs.lastIndex)}, source=$commandSource, target=${targetSong.name}, stack=[${debugStackHint()}]"
     )
     playbackResume.allowAutoResumeForSession()
-    consecutivePlayFailures = 0
+    playbackAttempt.resetPlayFailures()
     nowPlaying.bindLocalPlaylistSource(localPlaylistId?.let { playlistId ->
         LocalPlaylistPlaybackSource(
             playlistId = playlistId,
@@ -307,10 +297,10 @@ internal fun PlayerManager.playAtIndex(
         return
     }
 
-    if (consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES) {
+    if (playbackAttempt.consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES) {
         NPLogger.e(
             "NERI-PlayerManager",
-            "Too many consecutive playback failures: $consecutivePlayFailures"
+            "Too many consecutive playback failures: ${playbackAttempt.consecutivePlayFailures}"
         )
         mainScope.launch {
             PlayerFeedback.showToast(
@@ -367,10 +357,10 @@ internal fun PlayerManager.playAtIndex(
     )
     bumpCurrentQueueDisplayRevision()
 
-    playJob?.cancel()
+    playbackAttempt.cancelPlayJobKeepingHandle()
     youtubePrefetch.cancelForPlaybackDemand(song, reason = "play_at_index")
     genericUrlPrefetch.cancelUnlessReusableFor(song, reason = "play_at_index")
-    advancePlaybackRequestToken()
+    playbackAttempt.advanceRequestToken()
     val requestToken = playbackRequestToken
     resumeLongFormWhenHistoryLoads(song, allowRememberedLongFormPosition, requestToken)
     BiliSponsorBlockPlaybackController.onPlaybackRequestStarted(song, requestToken)
@@ -400,7 +390,7 @@ internal fun PlayerManager.playAtIndex(
         )
     ) return
     enterPendingMediaLoad(resolvedResumePositionMs)
-    playJob = ioScope.launch {
+    playbackAttempt.attachPlayJob(ioScope.launch {
         try {
         val localResult = resolveSongUrl(
             song = song,
@@ -487,12 +477,12 @@ internal fun PlayerManager.playAtIndex(
                         },
                         reason = "play_at_index_resolved"
                     )
-                    configureActivePlaybackCandidates(
+                    playbackCandidates.configure(
                         result,
                         resolvedResumePositionMs,
                         commandSource
                     )
-                    val selectedCandidate = currentPlaybackCandidate()
+                    val selectedCandidate = playbackAttempt.currentCandidate()
                     val selectedUrl = selectedCandidate?.url ?: result.url
                     val selectedAudioInfo = resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
                         candidate = selectedCandidate,
@@ -553,11 +543,10 @@ internal fun PlayerManager.playAtIndex(
                             resolvedResumePositionMs > 0L
                     )
                     preparePlayerForManagedStart(startPlan)
-                    resetTrackEndDeduplicationState()
+                    playbackAttempt.resetTrackEndDeduplication()
                     applyWakeModeForPlaybackUrl(selectedUrl)
                     player.setMediaItem(mediaItem)
-                    loadedMediaRequestToken = requestToken
-                    pendingMediaLoadActive = false
+                    playbackAttempt.markMediaLoaded(requestToken)
                     syncExoRepeatMode()
                     val startPositionMs = pendingSeekPositionOrNull()
                         ?: resolvedResumePositionMs
@@ -565,13 +554,13 @@ internal fun PlayerManager.playAtIndex(
                         player.seekTo(startPositionMs)
                         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, startPositionMs)
                     }
-                    resetPlaybackProgressAdvanceBaseline(startPositionMs)
+                    playbackAttempt.resetProgressBaseline(startPositionMs)
                     clearPendingSeekPosition()
                     player.prepare()
                     if (resumePlaybackRequested) {
                         startPlayerPlaybackWithFade(startPlan)
                         startProgressUpdates()
-                        schedulePlaybackStartupWatchdog(reason = "media_resolved")
+                        playbackStartupWatchdog.schedule(reason = "media_resolved")
                         keepTransitionWakeLockUntilPlaybackProgress = true
                     } else {
                         player.playWhenReady = false
@@ -668,7 +657,7 @@ internal fun PlayerManager.playAtIndex(
                 )
             }
         }
-    }
+    })
 }
 
 private fun PlayerManager.maybeHydrateSongForPlayback(
@@ -755,11 +744,10 @@ private suspend fun PlayerManager.publishHydratedLocalPlaybackSong(
 
 internal fun PlayerManager.enterPendingMediaLoad(requestedPositionMs: Long) {
     val action = resolvePendingMediaLoadEntryAction(requestedPositionMs)
-    cancelPlaybackStartupWatchdog(reason = "pending_media_load")
-    resetPlaybackRuntimeWatchdog(reason = "pending_media_load")
-    clearActivePlaybackCandidates()
-    pendingMediaLoadActive = true
-    pendingMediaLoadPositionMs = action.positionMs
+    playbackStartupWatchdog.cancel(reason = "pending_media_load")
+    playbackRuntimeWatchdog.reset(reason = "pending_media_load")
+    playbackCandidates.clear()
+    playbackAttempt.beginMediaLoad(action.positionMs)
     if (action.stopProgressUpdates) stopProgressUpdates()
     cancelVolumeFade(resetToFull = true)
     if (action.stopPlayer) runCatching { player.stop() }
@@ -829,7 +817,7 @@ internal fun PlayerManager.playImpl(
     ) {
         return
     }
-    if (isPendingMediaLoadActive() && playJob?.isActive == true) {
+    if (playbackAttempt.isPendingMediaLoadActive() && playbackAttempt.isPlayJobActive()) {
         val action = resolvePendingPlayAction(pendingLoadActive = true)
         cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackResume.allowAutoResumeForSession()
@@ -906,9 +894,9 @@ internal fun PlayerManager.playImpl(
             )
             val resumePositionMs = player.currentPosition.coerceAtLeast(0L)
             playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, resumePositionMs)
-            resetPlaybackProgressAdvanceBaseline(resumePositionMs)
+            playbackAttempt.resetProgressBaseline(resumePositionMs)
             startProgressUpdates()
-            schedulePlaybackStartupWatchdog(reason = "manual_resume_prepared")
+            playbackStartupWatchdog.schedule(reason = "manual_resume_prepared")
             scheduleStatePersist(
                 positionMs = resumePositionMs,
                 shouldResumePlayback = true
@@ -989,21 +977,20 @@ private fun PlayerManager.acceptTrackEndIdentity(source: String, currentKey: Str
 private fun PlayerManager.isDuplicateTrackEnd(currentKey: String): Boolean =
     shouldSkipDuplicateTrackEnd(
         repeatOne = repeatModeSetting == Player.REPEAT_MODE_ONE,
-        lastHandledKey = lastHandledTrackEndKey,
+        lastHandledKey = playbackAttempt.lastHandledTrackEndKey,
         currentKey = currentKey
     )
 
 private fun PlayerManager.acceptTrackEndTiming(source: String, currentKey: String): Boolean {
     val now = SystemClock.elapsedRealtime()
-    if (now - lastTrackEndHandledAtMs < 500L) {
+    if (now - playbackAttempt.lastTrackEndHandledAtMs < 500L) {
         NPLogger.d(
             "NERI-PlayerManager",
-            "忽略过近的曲目结束事件: source=$source, key=$currentKey, delta=${now - lastTrackEndHandledAtMs}ms"
+            "忽略过近的曲目结束事件: source=$source, key=$currentKey, delta=${now - playbackAttempt.lastTrackEndHandledAtMs}ms"
         )
         return false
     }
-    lastHandledTrackEndKey = currentKey
-    lastTrackEndHandledAtMs = now
+    playbackAttempt.recordTrackEndHandled(currentKey, now)
     return true
 }
 
@@ -1023,12 +1010,12 @@ internal fun PlayerManager.pauseImpl(
     if (!internalUsbTransition && shouldBlockLocalRoomControl(commandSource)) return
     playbackResume.clearRestored()
     if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptPause(commandSource, debugReason)) return
-    if (isPendingMediaLoadActive()) {
+    if (playbackAttempt.isPendingMediaLoadActive()) {
         val action = resolvePendingPauseAction(
             pendingLoadActive = true,
             exposedPositionMs = playbackPositionFlow.value
         )
-        cancelPlaybackStartupWatchdog(reason = debugReason)
+        playbackStartupWatchdog.cancel(reason = debugReason)
         cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackResume.updateResumeRequested(action.resumePlaybackRequested)
         if (!action.resumePlaybackRequested) {
@@ -1040,11 +1027,9 @@ internal fun PlayerManager.pauseImpl(
         if (!internalUsbTransition) {
             clearUsbExclusiveInterruptedPlaybackIntent("pending_pause:$debugReason")
         }
-        advancePlaybackRequestToken()
-        playJob?.cancel()
-        playJob = null
-        pendingMediaLoadActive = false
-        pendingMediaLoadPositionMs = action.persistPositionMs
+        playbackAttempt.advanceRequestToken()
+        playbackAttempt.cancelPlayJob()
+        playbackAttempt.cancelPendingMediaLoad(retainedPositionMs = action.persistPositionMs)
         nowPlaying.publishPlayWhenReady(action.resumePlaybackAfterLoad)
         playbackStatus.publishPlaying(PlaybackStatusWriter.PLAYBACK_CONTROL, false)
         if (flushPlayerOutput) {
@@ -1082,15 +1067,14 @@ internal fun PlayerManager.pauseImpl(
         "pause requested: forcePersist=$forcePersist, source=$commandSource, allowFadeOut=$allowFadeOut, preserveMutedVolume=$preserveMutedVolume, reason=$debugReason, currentSong=${currentSongFlow.value?.name}, isPlaying=${player.isPlaying}, playWhenReady=${player.playWhenReady}, stack=[${debugStackHint()}]"
     )
     cancelPendingPauseRequest()
-    cancelPlaybackStartupWatchdog(reason = debugReason)
+    playbackStartupWatchdog.cancel(reason = debugReason)
     playbackResume.updateResumeRequested(false)
     PlaybackTransitionWakeLock.release(playbackRequestToken, "pause:$debugReason")
     if (!internalUsbTransition) {
         clearUsbExclusiveInterruptedPlaybackIntent("pause:$debugReason")
     }
-    advancePlaybackRequestToken()
-    playJob?.cancel()
-    playJob = null
+    playbackAttempt.advanceRequestToken()
+    playbackAttempt.cancelPlayJob()
     val effectiveAllowFadeOut = allowFadeOut && !shouldBypassUsbExclusivePauseFade(debugReason)
     val pauseVolumePlan = resolvePauseVolumePlan(
         allowFadeOut = effectiveAllowFadeOut,
@@ -1161,9 +1145,8 @@ private fun PlayerManager.pauseInternal(
     val currentSong = currentSongFlow.value
     val currentPosition = player.currentPosition.coerceAtLeast(0L)
     val expectedDuration = expectedPauseDuration(currentSong)
-    advancePlaybackRequestToken()
-    playJob?.cancel()
-    playJob = null
+    playbackAttempt.advanceRequestToken()
+    playbackAttempt.cancelPlayJob()
     cancelVolumeFade(resetToFull = resetVolumeBeforePause)
     val stackHint = Throwable().stackTrace.take(6).joinToString(" <- ") {
         "${it.fileName}:${it.lineNumber}"
@@ -1254,7 +1237,7 @@ internal fun PlayerManager.togglePlayPauseImpl(allowFade: Boolean = true) {
             pendingPauseJobActive = playbackVolume.isPendingPauseActive(),
             playerIsPlaying = player.isPlaying,
             playerPlayWhenReady = player.playWhenReady,
-            playJobActive = playJob?.isActive == true
+            playJobActive = playbackAttempt.isPlayJobActive()
         )
     ) {
         pauseImpl(
@@ -1271,7 +1254,7 @@ private fun PlayerManager.shouldStartProgressUpdatesNow(): Boolean {
     if (isProgressJobRunning()) return false
     return shouldRunPlaybackProgressUpdates(
         initialized = initialized,
-        pendingMediaLoad = isPendingMediaLoadActive(),
+        pendingMediaLoad = playbackAttempt.isPendingMediaLoadActive(),
         hasMediaItem = hasProgressMediaItem(),
         isPlaying = player.isPlaying,
         playWhenReady = player.playWhenReady
@@ -1279,7 +1262,7 @@ private fun PlayerManager.shouldStartProgressUpdatesNow(): Boolean {
 }
 
 private fun PlayerManager.isProgressJobRunning(): Boolean =
-    true.equals(progressJob?.isActive)
+    playbackProgressTicker.isRunning()
 
 private fun PlayerManager.hasProgressMediaItem(): Boolean = player.currentMediaItem != null
 
@@ -1290,7 +1273,7 @@ internal fun PlayerManager.startProgressUpdates() {
         "startProgressUpdates: currentSong=${currentSongNameForProgressLog()}, playbackState=${playbackStateName(player.playbackState)}"
     )
     playbackProgressOwner.resetStatsClock()
-    progressJob = mainScope.launch {
+    playbackProgressTicker.start(mainScope) {
         while (isActive) {
             val intervalMs = progressUpdateIntervalMs()
             runProgressUpdateTick()
@@ -1301,7 +1284,7 @@ internal fun PlayerManager.startProgressUpdates() {
 
 private fun PlayerManager.progressUpdateIntervalMs(): Long = resolveProgressIntervalWithLyricBoundary(
     baseIntervalMs = resolvePlaybackProgressUpdateIntervalMs(
-        playbackProgressAdvanceReported = playbackProgressAdvanceReported,
+        playbackProgressAdvanceReported = playbackAttempt.progressAdvanceReported,
         interactiveNowPlayingVisible = interactiveNowPlayingVisible,
         realtimeExternalLyricsActive = isExternalBluetoothLyricCadenceActive()
     ),
@@ -1340,28 +1323,28 @@ private fun PlayerManager.publishProgressPosition(positionMs: Long) {
 }
 
 private fun PlayerManager.reportFirstProgressAdvanceIfNeeded() {
-    if (playbackProgressAdvanceReported) return
+    if (playbackAttempt.progressAdvanceReported) return
     reportFirstProgressAdvanceIfDetected()
 }
 
 private fun PlayerManager.reportFirstProgressAdvanceIfDetected() {
-    if (!isPlaybackActuallyAdvancing()) return
-    playbackProgressAdvanceReported = true
-    startupStallRecoveryAttempts = 0
+    if (!playbackStartupWatchdog.isPlaybackActuallyAdvancing()) return
+    playbackAttempt.markProgressAdvanceReported()
+    playbackStartupWatchdog.resetRecoveryAttempts()
     // 解析成功不代表能解码，只有真正出声才结束连续失败计数
-    consecutivePlayFailures = 0
+    playbackAttempt.resetPlayFailures()
     urlRefresh.resetBiliHttpErrorRefresh()
-    cancelPlaybackStartupWatchdog(reason = "position_advanced")
+    playbackStartupWatchdog.cancel(reason = "position_advanced")
     PlaybackTransitionWakeLock.release(playbackRequestToken, "position_advanced")
-    recordPlaybackRuntimeProgress(player.currentPosition)
-    schedulePlaybackRuntimeWatchdog(reason = "position_advanced")
+    playbackRuntimeWatchdog.recordProgress(player.currentPosition)
+    playbackRuntimeWatchdog.schedule(reason = "position_advanced")
     syncPlaybackStatsPlayingState(playing = true, reason = "progress_position_advanced")
 }
 
 private fun PlayerManager.reportRuntimeProgressIfAdvanced() {
-    if (!playbackProgressAdvanceReported) return
-    recordPlaybackRuntimeProgress(player.currentPosition)
-    schedulePlaybackRuntimeWatchdog(reason = "progress_tick")
+    if (!playbackAttempt.progressAdvanceReported) return
+    playbackRuntimeWatchdog.recordProgress(player.currentPosition)
+    playbackRuntimeWatchdog.schedule(reason = "progress_tick")
 }
 
 private fun PlayerManager.readProgressDuration(): Long {
@@ -1405,21 +1388,23 @@ private fun PlayerManager.maybeReportProgressStats(positionMs: Long) {
 
 private fun PlayerManager.reportProgressStats(positionMs: Long) {
     if (playbackStatsOwner.onProgress(positionMs, writesEnabled = initialized)) {
-        markTrackEndHandledForStatsFallback()
+        playbackAttempt.markTrackEndHandledForStatsFallback(
+            mediaId = runCatching { player.currentMediaItem?.mediaId }.getOrNull(),
+            fallbackSongKey = currentSongFlow.value?.stableKey()
+        )
     }
     maybePersistPlaybackStatsProgress()
 }
 
 internal fun PlayerManager.stopProgressUpdatesImpl() {
-    if (progressJob?.isActive == true) {
+    if (playbackProgressTicker.isRunning()) {
         NPLogger.d(
             "NERI-PlayerManager",
             "stopProgressUpdates: currentSong=${currentSongFlow.value?.name}, currentPosition=${playbackPositionFlow.value}"
         )
     }
-    progressJob?.cancel()
-    progressJob = null
-    resetPlaybackRuntimeWatchdog(reason = "progress_updates_stopped")
+    playbackProgressTicker.stop()
+    playbackRuntimeWatchdog.reset(reason = "progress_updates_stopped")
 }
 
 private fun PlayerManager.applyPlaybackAutoSkip(skip: PlaybackAutoSkipDecision, positionMs: Long) {
@@ -1463,13 +1448,13 @@ internal fun PlayerManager.stopPlaybackPreservingQueueImpl(clearMediaUrl: Boolea
     logQueueStopStart(clearMediaUrl)
     cancelPendingPauseRequest(resetVolumeToFull = true)
     playbackDemand.clear(reason = "stop_playback_preserving_queue")
-    advancePlaybackRequestToken()
+    playbackAttempt.advanceRequestToken()
     cancelActivePlayForQueueStop()
-    pendingMediaLoadActive = false
-    cancelPlaybackStartupWatchdog(reason = "stop_playback_preserving_queue")
-    clearActivePlaybackCandidates()
+    playbackAttempt.finishPendingMediaLoad()
+    playbackStartupWatchdog.cancel(reason = "stop_playback_preserving_queue")
+    playbackCandidates.clear()
     cancelPrefetchForQueueStop()
-    lastHandledTrackEndKey = null
+    playbackAttempt.forgetHandledTrackEnd()
     playbackResume.updateResumeRequested(false)
     PlaybackTransitionWakeLock.release(
         playbackRequestToken,
@@ -1487,7 +1472,7 @@ internal fun PlayerManager.stopPlaybackPreservingQueueImpl(clearMediaUrl: Boolea
     stopPlayerForQueuePreservation()
     moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.onQueueStopRequested()
     restoreQueueAfterStop(clearMediaUrl)
-    consecutivePlayFailures = 0
+    playbackAttempt.resetPlayFailures()
     logQueueStopComplete()
     scheduleStatePersist()
 }
@@ -1500,8 +1485,7 @@ private fun PlayerManager.logQueueStopStart(clearMediaUrl: Boolean) {
 }
 
 private fun PlayerManager.cancelActivePlayForQueueStop() {
-    playJob?.cancel()
-    playJob = null
+    playbackAttempt.cancelPlayJob()
 }
 
 private fun PlayerManager.cancelPrefetchForQueueStop() {

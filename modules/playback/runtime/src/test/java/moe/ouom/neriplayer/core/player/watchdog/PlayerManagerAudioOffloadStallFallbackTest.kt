@@ -25,24 +25,22 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     private val previousAudioInfo = manager.currentMedia.audioInfo.value
     private val previousRequiresPcm = manager.lastRequiresPcmAudioProcessing
     private val previousFallback = manager.audioOffloadStallFallbackActive
-    private val previousAttempts = manager.startupStallRecoveryAttempts
-    private val previousFailures = manager.consecutivePlayFailures
+    private val previousAttempts = manager.playbackStartupWatchdog.recoveryAttempts
+    private val previousFailures = manager.playbackAttempt.consecutivePlayFailures
     private val previousMainScope = manager.mainScope
 
     @After
     fun tearDown() {
-        manager.cancelPlaybackStartupWatchdog("test_teardown")
+        manager.playbackStartupWatchdog.cancel("test_teardown")
         manager.engine.installForTest(initialized = previousInitialized)
         manager.playbackResume.updateResumeRequested(previousResumeRequested)
         manager.nowPlaying.publishCurrentSong(previousSong)
         manager.currentMedia.publishMediaUrl(previousMediaUrl)
         manager.currentMedia.publishAudioInfo(previousAudioInfo)
-        manager.engine.installForTest(
-            lastRequiresPcmAudioProcessing = previousRequiresPcm,
-            audioOffloadStallFallbackActive = previousFallback
-        )
-        manager.startupStallRecoveryAttempts = previousAttempts
-        manager.consecutivePlayFailures = previousFailures
+        manager.engine.installForTest(lastRequiresPcmAudioProcessing = previousRequiresPcm)
+        manager.engine.installForTest(audioOffloadStallFallbackActive = previousFallback)
+        manager.playbackStartupWatchdog.overrideForTest { copy(recoveryAttempts = previousAttempts) }
+        manager.playbackAttempt.overrideForTest { copy(consecutivePlayFailures = previousFailures) }
         manager.runtimeSession.installForTest(mainScope = previousMainScope)
     }
 
@@ -72,14 +70,12 @@ class PlayerManagerAudioOffloadStallFallbackTest {
             manager.nowPlaying.publishCurrentSong(downloadedNeteaseSong())
             manager.currentMedia.publishMediaUrl("file:///storage/emulated/0/Music/offload.mp3")
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL))
-            manager.engine.installForTest(
-                lastRequiresPcmAudioProcessing = false,
-                audioOffloadStallFallbackActive = false
-            )
-            manager.startupStallRecoveryAttempts = 0
-            val failuresBefore = manager.consecutivePlayFailures
+            manager.engine.installForTest(lastRequiresPcmAudioProcessing = false)
+            manager.engine.installForTest(audioOffloadStallFallbackActive = false)
+            manager.playbackStartupWatchdog.overrideForTest { copy(recoveryAttempts = 0) }
+            val failuresBefore = manager.playbackAttempt.consecutivePlayFailures
 
-            manager.schedulePlaybackStartupWatchdog(reason = "test")
+            manager.playbackStartupWatchdog.schedule(reason = "test")
             testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
             testScheduler.runCurrent()
 
@@ -93,7 +89,7 @@ class PlayerManagerAudioOffloadStallFallbackTest {
                 listOf("trackSelectionParameters", "stop", "seekTo(0,0)", "prepare", "playWhenReady=true"),
                 fake.commands
             )
-            assertEquals(failuresBefore, manager.consecutivePlayFailures)
+            assertEquals(failuresBefore, manager.playbackAttempt.consecutivePlayFailures)
         }
     }
 

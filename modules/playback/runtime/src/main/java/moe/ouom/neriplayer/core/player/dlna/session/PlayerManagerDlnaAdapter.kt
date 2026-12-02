@@ -56,7 +56,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 flushPlayerOutput = true
             )
             if (willAutoPlay && DlnaCastManager.isCastingActive()) {
-                manager.pendingMediaLoadActive = false
+                manager.playbackAttempt.finishPendingMediaLoad()
                 manager.playbackResume.updateResumeRequested(true)
                 manager.nowPlaying.publishPlayWhenReady(true)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
@@ -419,7 +419,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             manager.player.stop()
             manager.player.clearMediaItems()
         }
-        manager.pendingMediaLoadActive = false
+        manager.playbackAttempt.finishPendingMediaLoad()
         manager.playbackResume.updateResumeRequested(!startPaused)
         manager.nowPlaying.publishPlayWhenReady(!startPaused)
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, !startPaused)
