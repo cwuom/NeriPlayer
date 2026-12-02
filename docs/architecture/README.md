@@ -11,6 +11,7 @@
 | 新增平台、设置、USB、同步等的标准做法 | [贡献指南 · 常见扩展路径](../../CONTRIBUTING.md#常见扩展路径--extension-paths) |
 | 各门禁的口径和命令 | [质量检查说明](../../tools_pub/quality/README.md) |
 | 清空下载的阶段与不变量 | [下载执行 README](../../modules/download/runtime/README.md) |
+| `PlayerManager` 的 owner 地图与约定 | [PlayerManager 与它的 owner](./player-manager.md) |
 
 ## 1. 改动落点
 
@@ -19,9 +20,9 @@
 | 可单测的播放规则 | `:playback:logic` 的 `policy/`、`runtime/`、`queue/` | 不依赖 runtime；新文件自动进入 CRAP 范围 |
 | 播放命令、队列推进、引擎 | `:playback:runtime` 的 `core/player/` | `PlayerManager` 只在主线程调用；debug 构建由 `PlayerMainThreadContract` 记录越界调用 |
 | 播放进度、播放态 | `PlayerManager.playbackStatus` | 只能通过 `publishPosition` / `publishPlaying(来源, 值)` 写入；`PlaybackStatusWriter` 枚举标明来源，grep 即可列出全部写入者 |
-| 新的播放器状态 | 新建 owner 类，`PlayerManager` 只持有引用 | 参考 `PlaybackStatusOwner`、`LyricSourceDefaultOffsetsOwner`、`PlaybackFadePreferencesOwner`；需要读 `PlayerManager` 状态时走端口（参考 `ListenTogetherPlaybackGate` + `PlayerManagerListenTogetherGatePort`）；不要往 `PlayerManager.kt` 加字段，也不要把它的成员挪进扩展文件凑行数 |
+| 新的播放器状态 | 放进[对应的 owner](./player-manager.md)或新建 owner，`PlayerManager` 只持有引用 | `PlayerManager` 没有可变字段，门禁不允许新增 `var`、非私有可变容器和 `fun PlayerManager.xxx` 扩展文件；owner 读播放器其他状态走端口（参考 `ExternalLyricOutputPort` + `PlayerManagerExternalLyricOutputPort`）；测试用 owner 的 `@VisibleForTesting` 钩子，不要反射 `PlayerManager` |
 | 引擎初始化与设置监听 | `lifecycle/engine/`（Player 监听器、错误分支）、`lifecycle/settings/`（按主题的设置收集器） | `initializePlaybackEngine`、`observePlaybackSettings` 只是按顺序调用的目录，新增步骤放进对应主题文件 |
-| 播放缓存 | `lifecycle/PlaybackMediaCacheOwner`、`StoredAudioCaches.kt` | 初始化线程不做缓存 IO；读缓存内容先 `awaitPlaybackMediaCache()`；上限未知时只读不淘汰 |
+| 播放缓存 | `lifecycle/PlaybackMediaCacheOwner`、`lifecycle/runtime/PlayerEngineHandles` | 初始化线程不做缓存 IO；读缓存内容先 `engine.awaitPlaybackMediaCache()`；上限未知时只读不淘汰 |
 | 下载规则 / 执行 | `:download:logic` / `:download:runtime` | 清空下载按阶段拆在 `manager/batch/GlobalDownloadManagerClear*.kt` |
 | Native | `modules/native/src/main/cpp` | 只导出 `Java_*`（`cmake/NeriNativeExports.map`）；新增 JNI 入口沿用 `Java_` 静态注册或同步更新导出表；实时回调里不加锁、不分配、不打日志 |
 | 设置 | `:local` 的 `data/settings`（KSP schema）+ app 设置页 | 见扩展路径第 5 节 |

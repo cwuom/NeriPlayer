@@ -11,6 +11,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 | Standard recipes for platforms, settings, USB, sync | [Contribution guide · Extension Paths](../../CONTRIBUTING_EN.md#extension-paths) |
 | Gate definitions and commands | [Quality checks](../../tools_pub/quality/README_EN.md) |
 | Clear-downloads stages and invariants | [Download runtime README](../../modules/download/runtime/README.md) |
+| `PlayerManager` owner map and conventions | [PlayerManager and its owners](./player-manager_EN.md) |
 
 ## 1. Where changes go
 
@@ -19,9 +20,9 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 | Unit-testable playback rules | `policy/`, `runtime/`, `queue/` in `:playback:logic` | No runtime dependency; new files join the CRAP scope automatically |
 | Playback commands, queue advance, engine | `core/player/` in `:playback:runtime` | `PlayerManager` is main-thread only; debug builds log off-thread calls through `PlayerMainThreadContract` |
 | Playback position and playing state | `PlayerManager.playbackStatus` | Write only through `publishPosition` / `publishPlaying(source, value)`; the `PlaybackStatusWriter` enum names the source, so grep lists every writer |
-| New player state | A new owner class referenced from `PlayerManager` | Follow `PlaybackStatusOwner`, `LyricSourceDefaultOffsetsOwner` and `PlaybackFadePreferencesOwner`; read `PlayerManager` state through a port (see `ListenTogetherPlaybackGate` with `PlayerManagerListenTogetherGatePort`); do not add fields to `PlayerManager.kt` or move its members into extension files to save lines |
+| New player state | The [matching owner](./player-manager_EN.md) or a new one, referenced from `PlayerManager` | `PlayerManager` has no mutable fields, and the gate rejects new `var` properties, non-private mutable holders and files of `fun PlayerManager.xxx` extensions; owners read other player state through a port (see `ExternalLyricOutputPort` with `PlayerManagerExternalLyricOutputPort`); tests use the owners' `@VisibleForTesting` hooks, not reflection on `PlayerManager` |
 | Engine setup and settings observers | `lifecycle/engine/` (player listener, error branches) and `lifecycle/settings/` (settings collectors by topic) | `initializePlaybackEngine` and `observePlaybackSettings` are ordered tables of contents; add steps to the matching topic file |
-| Playback cache | `lifecycle/PlaybackMediaCacheOwner`, `StoredAudioCaches.kt` | No cache IO on the initialization thread; call `awaitPlaybackMediaCache()` before reading cache contents; with an unknown limit the cache is read-only and never evicts |
+| Playback cache | `lifecycle/PlaybackMediaCacheOwner`, `lifecycle/runtime/PlayerEngineHandles` | No cache IO on the initialization thread; call `engine.awaitPlaybackMediaCache()` before reading cache contents; with an unknown limit the cache is read-only and never evicts |
 | Download rules / execution | `:download:logic` / `:download:runtime` | Clear-downloads is split by stage in `manager/batch/GlobalDownloadManagerClear*.kt` |
 | Native | `modules/native/src/main/cpp` | Only `Java_*` symbols are exported (`cmake/NeriNativeExports.map`); new JNI entry points keep static `Java_` registration or update the export map; realtime callbacks take no locks, allocate nothing and do not log |
 | Settings | `data/settings` in `:local` (KSP schema) plus the app settings screens | See extension path 5 |
