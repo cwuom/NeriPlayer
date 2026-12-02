@@ -70,7 +70,7 @@ internal object ShizukuHook {
             setPackageNetworkingEnabledViaHookedNetworkManagement(uid, enabled)
             return
         } catch (networkManagementFailure: Throwable) {
-            typedFailure?.addSuppressed(networkManagementFailure)
+            typedFailure.addSuppressed(networkManagementFailure)
             Log.w(TAG, "Typed network-management path failed; using reflective fallback", networkManagementFailure)
         }
 
@@ -83,13 +83,13 @@ internal object ShizukuHook {
                 "XMSF networking ${if (enabled) "restored" else "blocked"} for uid=$uid via reflection"
             )
         } catch (fallbackFailure: Throwable) {
-            typedFailure?.let(fallbackFailure::addSuppressed)
+            fallbackFailure.addSuppressed(typedFailure)
             throw IllegalStateException(
                 buildString {
                     append("Typed hooked IConnectivityManager failed")
                     append(": ")
-                    append(typedFailure?.javaClass?.name ?: "unknown")
-                    typedFailure?.message?.takeIf(String::isNotBlank)?.let {
+                    append(typedFailure.javaClass.name)
+                    typedFailure.message?.takeIf(String::isNotBlank)?.let {
                         append(": ")
                         append(it)
                     }

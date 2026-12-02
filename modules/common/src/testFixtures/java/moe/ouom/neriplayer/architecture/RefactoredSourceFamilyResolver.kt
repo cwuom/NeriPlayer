@@ -14,6 +14,8 @@ object RefactoredSourceFamilyResolver {
             ?: error("project source file not found: $path")
     }
 
+    fun sourceFamilyFile(path: String): File = resolve(projectFile(path))
+
     private val familyPrefixByRootName = mapOf(
         "GlobalDownloadManager.kt" to "GlobalDownloadManager",
         "ManagedDownloadStorage.kt" to "ManagedDownloadStorage",

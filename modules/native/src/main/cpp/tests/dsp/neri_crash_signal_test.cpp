@@ -1,0 +1,91 @@
+#include "../../crash/native_crash_signal.h"
+
+#include <cassert>
+#include <thread>
+
+namespace {
+
+int receivedSignal = 0;
+siginfo_t* receivedInfo = nullptr;
+void* receivedContext = nullptr;
+
+void captureSignal(int signal, siginfo_t* info, void* context) {
+    receivedSignal = signal;
+    receivedInfo = info;
+    receivedContext = context;
+}
+
+void capturePlainSignal(int signal) {
+    receivedSignal = signal;
+}
+
+void testPreviousHandlerReceivesOriginalArguments() {
+    struct sigaction previous {};
+    previous.sa_flags = SA_SIGINFO;
+    previous.sa_sigaction = captureSignal;
+    siginfo_t info {};
+    info.si_code = SEGV_MAPERR;
+    int context = 0;
+
+    assert(neri::crash::invokePreviousSignalHandler(previous, SIGSEGV, &info, &context));
+    assert(receivedSignal == SIGSEGV);
+    assert(receivedInfo == &info);
+    assert(receivedContext == &context);
+
+    previous.sa_flags = 0;
+    previous.sa_handler = capturePlainSignal;
+    assert(neri::crash::invokePreviousSignalHandler(previous, SIGABRT, &info, &context));
+    assert(receivedSignal == SIGABRT);
+
+    previous.sa_flags = SA_SIGINFO;
+    previous.sa_handler = SIG_IGN;
+    assert(!neri::crash::invokePreviousSignalHandler(previous, SIGSEGV, &info, &context));
+    previous.sa_handler = SIG_DFL;
+    assert(!neri::crash::invokePreviousSignalHandler(previous, SIGSEGV, &info, &context));
+
+    assert(neri::crash::canRetryFaultingInstruction(SIGSEGV, &info));
+    assert(!neri::crash::canRetryFaultingInstruction(SIGABRT, &info));
+#ifdef SEGV_MTEAERR
+    info.si_code = SEGV_MTEAERR;
+    assert(!neri::crash::canRetryFaultingInstruction(SIGSEGV, &info));
+#endif
+#ifdef BUS_MCEERR_AO
+    info.si_code = BUS_MCEERR_AO;
+    assert(!neri::crash::canRetryFaultingInstruction(SIGBUS, &info));
+#endif
+    info.si_code = 0;
+    assert(!neri::crash::canRetryFaultingInstruction(SIGSEGV, &info));
+}
+
+void testOnlyOneCallerClaimsCrashLog() {
+    std::atomic<int> handlingCrash{0};
+    std::atomic<int> ready{0};
+    std::atomic<bool> start{false};
+    bool firstWon = false;
+    bool secondWon = false;
+    const auto claimCrashLog = [&](bool& won) {
+        ready.fetch_add(1, std::memory_order_release);
+        while (!start.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        won = neri::crash::tryClaimCrashLog(handlingCrash);
+    };
+    std::thread first([&] { claimCrashLog(firstWon); });
+    std::thread second([&] { claimCrashLog(secondWon); });
+    while (ready.load(std::memory_order_acquire) != 2) {
+        std::this_thread::yield();
+    }
+    start.store(true, std::memory_order_release);
+    first.join();
+    second.join();
+
+    assert(firstWon != secondWon);
+    assert(!neri::crash::tryClaimCrashLog(handlingCrash));
+}
+
+}
+
+int main() {
+    testPreviousHandlerReceivesOriginalArguments();
+    testOnlyOneCallerClaimsCrashLog();
+}

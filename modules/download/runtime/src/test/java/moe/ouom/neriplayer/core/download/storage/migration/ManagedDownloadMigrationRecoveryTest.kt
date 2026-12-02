@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CURRENT_MANAGED_MIGRATION_REPLACEMENT_JOURNAL_VERSION
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
@@ -27,7 +28,6 @@ import moe.ouom.neriplayer.core.download.storage.migration.recovery.selectOrphan
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldRetryActiveMigrationJournal
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldUseDirectMigrationReceiptValidation
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.upgradeLegacyMigrationReplacementJournal
-import java.io.File
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +45,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `tree target receipt recovery uses direct probes before layout fallback`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val recovery = moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver
@@ -68,10 +68,10 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `receipt recovery cannot skip SAF layout validation`() {
-        val storage = locateProjectFile(
+        val storage = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
-        val finalizer = locateProjectFile(
+        val finalizer = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/recovery/" +
                 "ManagedDownloadMigrationFinalizer.kt"
         ).readText()
@@ -82,7 +82,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `source deletion recovery does not discard unresolved orphan replacements`() {
-        val storage = locateProjectFile(
+        val storage = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val recoveryBlock = storage
@@ -1165,9 +1165,4 @@ class ManagedDownloadMigrationRecoveryTest {
             lastModifiedMs = 1L
         )
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

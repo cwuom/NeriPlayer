@@ -144,7 +144,8 @@ private const val QueueReorderDraggedItemScale = 1.01f
 internal data class NowPlayingQueueEntry(
     val key: String,
     val queueIndex: Int,
-    val song: SongItem
+    val song: SongItem,
+    val occurrenceId: String? = null
 )
 
 internal fun buildNowPlayingQueueEntries(queue: List<SongItem>): List<NowPlayingQueueEntry> {
@@ -163,13 +164,17 @@ internal fun buildNowPlayingQueueEntriesFromDisplayItems(
 ): List<NowPlayingQueueEntry> {
     val occurrenceByStableKey = mutableMapOf<String, Int>()
     return displayItems.map { item ->
-        val stableKey = item.song.stableKey()
-        val occurrence = occurrenceByStableKey.getOrDefault(stableKey, 0)
-        occurrenceByStableKey[stableKey] = occurrence + 1
+        val key = item.occurrenceId?.let { "room:$it" } ?: run {
+            val stableKey = item.song.stableKey()
+            val occurrence = occurrenceByStableKey.getOrDefault(stableKey, 0)
+            occurrenceByStableKey[stableKey] = occurrence + 1
+            "$occurrence:$stableKey"
+        }
         NowPlayingQueueEntry(
-            key = "$occurrence:$stableKey",
+            key = key,
             queueIndex = item.queueIndex,
-            song = item.song
+            song = item.song,
+            occurrenceId = item.occurrenceId
         )
     }
 }
@@ -326,13 +331,9 @@ internal fun resolveNowPlayingQueueSelectedSongs(
 }
 
 internal fun invertNowPlayingQueueSelection(
-    queue: List<SongItem>,
+    queueItemKeys: Set<String>,
     selectedKeys: Set<String>
-): Set<String> {
-    return buildNowPlayingQueueEntries(queue).mapNotNullTo(LinkedHashSet()) { entry ->
-        entry.key.takeUnless(selectedKeys::contains)
-    }
-}
+): Set<String> = queueItemKeys - selectedKeys
 
 internal fun selectAllNowPlayingQueueKeys(
     allSelected: Boolean,
@@ -350,16 +351,22 @@ internal fun removeSelectedNowPlayingQueueEntries(
     if (indices.isNotEmpty()) removeIndices(indices)
 }
 
+internal data class NowPlayingRoomQueueMove(val targetId: String, val anchorId: String?, val placement: String)
+
 internal class NowPlayingQueueReorderOwner(sourceEntries: List<NowPlayingQueueEntry>) {
     val entries = mutableStateListOf<NowPlayingQueueEntry>().apply { addAll(sourceEntries) }
     var isDirty by mutableStateOf(false)
         private set
+    private var draggedKey: String? = null
 
     fun move(enabled: Boolean, from: Any?, to: Any?) {
         if (!enabled) return
         val fromKey = from as? String ?: return
         val toKey = to as? String ?: return
-        if (moveNowPlayingQueueEntry(entries, fromKey, toKey)) isDirty = true
+        if (moveNowPlayingQueueEntry(entries, fromKey, toKey)) {
+            if (!isDirty) draggedKey = fromKey
+            isDirty = true
+        }
     }
 
     fun sync(sourceEntries: List<NowPlayingQueueEntry>) {
@@ -369,6 +376,7 @@ internal class NowPlayingQueueReorderOwner(sourceEntries: List<NowPlayingQueueEn
     fun revokeReorder(sourceEntries: List<NowPlayingQueueEntry>) {
         if (!isDirty) return
         isDirty = false
+        draggedKey = null
         syncNowPlayingQueueEntries(entries, sourceEntries)
     }
 
@@ -377,6 +385,7 @@ internal class NowPlayingQueueReorderOwner(sourceEntries: List<NowPlayingQueueEn
         currentKey: String?,
         currentIndex: Int,
         sourceEntries: List<NowPlayingQueueEntry>,
+        commitRoomMove: ((NowPlayingRoomQueueMove) -> Boolean)? = null,
         commit: (List<SongItem>, Int) -> Boolean
     ) {
         if (!enabled) {
@@ -392,10 +401,39 @@ internal class NowPlayingQueueReorderOwner(sourceEntries: List<NowPlayingQueueEn
             currentIndex = currentIndex,
             currentIndexByKey = currentIndexByKey
         )
-        val reordered = commit(entries.map { it.song }, indexAfterReorder)
+        val roomMove = roomMove(sourceEntries)
+        val reordered = if (roomMove != null && commitRoomMove != null) commitRoomMove(roomMove)
+            else commit(entries.map { it.song }, indexAfterReorder)
         isDirty = false
+        draggedKey = null
         if (!reordered) syncNowPlayingQueueEntries(entries, sourceEntries)
     }
+
+    private fun roomMove(sourceEntries: List<NowPlayingQueueEntry>): NowPlayingRoomQueueMove? {
+        val index = entries.indexOfFirst { it.key == draggedKey }
+        val target = entries.getOrNull(index)?.occurrenceId ?: return null
+        return when (index) {
+            0 -> NowPlayingRoomQueueMove(target, null, "prepend")
+            entries.lastIndex -> NowPlayingRoomQueueMove(target, null, "end")
+            else -> moveBesideSurvivingNeighbor(target, index, sourceEntries)
+        }
+    }
+
+    private fun moveBesideSurvivingNeighbor(
+        target: String,
+        index: Int,
+        sourceEntries: List<NowPlayingQueueEntry>
+    ): NowPlayingRoomQueueMove {
+        val available = sourceEntries.mapNotNullTo(HashSet()) { it.occurrenceId }
+        val previous = survivingNeighbor(index - 1 downTo 0, available)
+        if (previous != null) return NowPlayingRoomQueueMove(target, previous, "after")
+        val next = survivingNeighbor(index + 1 until entries.size, available)
+        return if (next != null) NowPlayingRoomQueueMove(target, next, "before")
+            else NowPlayingRoomQueueMove(target, null, "prepend")
+    }
+
+    private fun survivingNeighbor(indices: IntProgression, available: Set<String>): String? =
+        indices.firstNotNullOfOrNull { index -> entries[index].occurrenceId?.takeIf(available::contains) }
 }
 
 @Composable
@@ -970,6 +1008,7 @@ internal fun NowPlayingQueueSheet(
         .collectAsStateWithLifecycle(initialValue = emptySet())
     val snackbarHostState = remember { SnackbarHostState() }
     val playerPlaylists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
+    val queueDisplayRevision by PlayerManager.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
     val allLocalPlaylists by localPlaylistRepo.playlists.collectAsStateWithLifecycle(
         initialValue = playerPlaylists
     )
@@ -1039,7 +1078,10 @@ internal fun NowPlayingQueueSheet(
                 enabled = latestQueueReorderEnabled,
                 currentKey = latestCurrentEntryKey,
                 currentIndex = latestCurrentIndexInQueueEntries,
-                sourceEntries = latestSourceEntries
+                sourceEntries = latestSourceEntries,
+                commitRoomMove = { move ->
+                    PlayerManager.moveRoomQueueEntry(move.targetId, move.anchorId, move.placement)
+                }
             ) { songs, index ->
                 PlayerManager.reorderQueue(
                     queue = songs,
@@ -1116,7 +1158,7 @@ internal fun NowPlayingQueueSheet(
         screenScope.launch { dislikedSongRepo.toggle(key) }
     }
 
-    LaunchedEffect(sourceEntries) {
+    LaunchedEffect(sourceEntries, queueDisplayRevision) {
         reorderOwner.sync(sourceEntries)
     }
 
@@ -1187,7 +1229,7 @@ internal fun NowPlayingQueueSheet(
                         onRemove = { showRemoveConfirm = true },
                         onInvertSelection = {
                             applySelection(invertNowPlayingQueueSelection(
-                                queueEntries.map { it.song },
+                                queueItemKeys,
                                 selectedKeys
                             ))
                         },

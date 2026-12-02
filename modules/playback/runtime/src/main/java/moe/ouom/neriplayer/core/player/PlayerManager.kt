@@ -78,6 +78,7 @@ import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearOutcome
 import moe.ouom.neriplayer.core.player.lifecycle.ensureInitializedImpl
 import moe.ouom.neriplayer.core.player.lifecycle.handleAudioBecomingNoisyImpl
 import moe.ouom.neriplayer.core.player.lifecycle.initializeImpl
+import moe.ouom.neriplayer.core.player.lifecycle.initializeWithoutPreloadImpl
 import moe.ouom.neriplayer.core.player.lifecycle.releaseImpl
 import moe.ouom.neriplayer.core.player.integration.lyrics.PlayerManagerLyriconLyricsLoader
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
@@ -105,7 +106,7 @@ import moe.ouom.neriplayer.data.model.playback.RestoredPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
-import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
+import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.NeteaseLyricsCacheEntry
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
@@ -157,8 +158,8 @@ import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
 import moe.ouom.neriplayer.core.player.persistence.embedLocalSongAssetsImpl
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import moe.ouom.neriplayer.core.player.persistence.addCurrentToFavoritesImpl
-import moe.ouom.neriplayer.core.player.persistence.addCurrentToPlaylistImpl
+import moe.ouom.neriplayer.core.player.playlist.addCurrentToFavoritesImpl
+import moe.ouom.neriplayer.core.player.playlist.addCurrentToPlaylistImpl
 import moe.ouom.neriplayer.core.player.persistence.addToQueueEndImpl
 import moe.ouom.neriplayer.core.player.persistence.addToQueueNextImpl
 import moe.ouom.neriplayer.core.player.persistence.applyRemoteQueueUpdateImpl
@@ -178,10 +179,10 @@ import moe.ouom.neriplayer.core.player.runtime.persistence.PlaybackStatePersiste
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStatePersistenceSnapshot
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStateWriter
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.persistence.playBiliVideoAsAudioImpl
-import moe.ouom.neriplayer.core.player.persistence.playFromQueueImpl
-import moe.ouom.neriplayer.core.player.persistence.rebaseUserLyricOffsetsForSourceImpl
-import moe.ouom.neriplayer.core.player.persistence.removeCurrentFromFavoritesImpl
+import moe.ouom.neriplayer.core.player.playback.playBiliVideoAsAudioImpl
+import moe.ouom.neriplayer.core.player.playback.playFromQueueImpl
+import moe.ouom.neriplayer.core.player.lyrics.rebaseUserLyricOffsetsForSourceImpl
+import moe.ouom.neriplayer.core.player.playlist.removeCurrentFromFavoritesImpl
 import moe.ouom.neriplayer.core.player.persistence.removeQueueItemImpl
 import moe.ouom.neriplayer.core.player.persistence.removeQueueItemsImpl
 import moe.ouom.neriplayer.core.player.persistence.replaceCurrentInQueueAndPlayImpl
@@ -190,14 +191,15 @@ import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyStage
 import moe.ouom.neriplayer.core.player.persistence.resumeRestoredPlaybackIfNeededImpl
 import moe.ouom.neriplayer.core.player.persistence.moveQueueItemImpl
+import moe.ouom.neriplayer.core.player.persistence.moveRoomQueueEntryImpl
 import moe.ouom.neriplayer.core.player.persistence.reorderQueueImpl
 import moe.ouom.neriplayer.core.player.persistence.suppressFutureAutoResumeForCurrentSessionImpl
-import moe.ouom.neriplayer.core.player.persistence.toggleCurrentFavoriteImpl
+import moe.ouom.neriplayer.core.player.playlist.toggleCurrentFavoriteImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongCustomInfoImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongLyricsAndTranslationImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongLyricsImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongTranslatedLyricsImpl
-import moe.ouom.neriplayer.core.player.persistence.updateUserLyricOffsetImpl
+import moe.ouom.neriplayer.core.player.lyrics.updateUserLyricOffsetImpl
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.core.player.service.lyrics.XiaomiSuperIslandLyricBridge
@@ -224,33 +226,16 @@ import moe.ouom.neriplayer.core.player.audio.route.PlayerManagerAudioDeviceRoute
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackIntent
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackOwner
 import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.clearActivePlaybackCandidates
+import moe.ouom.neriplayer.core.player.url.clearActivePlaybackCandidates
 import moe.ouom.neriplayer.core.player.watchdog.shouldTreatReadyAtStartAsUnhealthyPrepared
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_KUGOU_LYRIC_OFFSET_MS
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LRCLIB_LYRIC_OFFSET_MS
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_AMLL_TTML_LYRIC_OFFSET_MS
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_BILI_CC_SUBTITLE_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
-import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
-import moe.ouom.neriplayer.data.ltw.mapping.buildStableTrackKey
-import moe.ouom.neriplayer.core.player.ltw.resolvedAudioId
-import moe.ouom.neriplayer.core.player.ltw.resolvedChannelId
-import moe.ouom.neriplayer.core.player.ltw.resolvedPlaylistContextId
-import moe.ouom.neriplayer.core.player.ltw.resolvedSubAudioId
-import moe.ouom.neriplayer.data.ltw.playback.authoritativeStreamUrlForCurrentTrack
-import moe.ouom.neriplayer.data.ltw.playback.currentStableKey
-import moe.ouom.neriplayer.data.ltw.playback.shouldHoldListenTogetherPlaybackForSafetyPause
-import moe.ouom.neriplayer.data.ltw.playback.shouldMuteListenTogetherListenerForAudioRouteLoss
-import moe.ouom.neriplayer.data.ltw.session.membership.resolveListenTogetherSessionRole
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
@@ -262,6 +247,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsetsOwner
+import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
+import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
+import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
+import moe.ouom.neriplayer.core.player.ltw.PlayerManagerListenTogetherGatePort
 
 internal const val PLAYBACK_PROGRESS_UPDATE_INTERVAL_MS = 80L
 
@@ -305,7 +297,7 @@ object PlayerManager {
     internal var cache: Cache? = null
     @Volatile
     internal var playbackMediaCacheOwner: moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner? = null
-    internal var mediaCacheMigrationJob: Job? = null
+    @Volatile internal var mediaCacheMigrationJob: Job? = null
     internal var conditionalHttpFactory: ConditionalHttpDataSourceFactory? = null
 
     // Helper function to get localized string
@@ -367,10 +359,6 @@ object PlayerManager {
     internal var audioRouteMuteRequiresExplicitRestore = false
     internal val _audioRouteMuteSuppressedFlow = MutableStateFlow(false)
     val audioRouteMuteSuppressedFlow: StateFlow<Boolean> = _audioRouteMuteSuppressedFlow
-    @Volatile
-    internal var listenTogetherSafetyPausePendingResume = false
-    @Volatile
-    internal var listenTogetherSafetyResumeInFlight = false
     internal var playbackSoundOwner = PlaybackSoundOwner(mainScope, ioScope, PlayerManagerPlaybackSoundPort)
     internal val audioEffectsOwner = AudioEffectsOwner(ioScope, PlayerManagerAudioEffectsPort)
     internal var audioOutputRouteMonitor: AudioOutputRouteMonitor? = null
@@ -411,6 +399,7 @@ object PlayerManager {
     internal val usbExclusiveInterruptedPlaybackIntent: UsbInterruptedPlaybackIntent?
         get() = usbInterruptedPlaybackOwner.intent
     internal var playbackQualityOwner = PlaybackQualityOwner(ioScope, PlayerManagerPlaybackQualityPort)
+    internal val listenTogetherGate = ListenTogetherPlaybackGate(PlayerManagerListenTogetherGatePort)
 
     internal val localRepo: LocalPlaylistRepository
         get() = LocalPlaylistRepository.getInstance(application)
@@ -435,12 +424,7 @@ object PlayerManager {
     internal var mobileDataNeteaseAudioQuality: String = "standard"
     internal var mobileDataYouTubeAudioQuality: String = "low"
     internal var mobileDataBiliAudioQuality: String = "low"
-    internal var playbackFadeInEnabled = true
-    internal var playbackCrossfadeNextEnabled = true
-    internal var playbackFadeInDurationMs = DEFAULT_FADE_DURATION_MS
-    internal var playbackFadeOutDurationMs = DEFAULT_FADE_DURATION_MS
-    internal var playbackCrossfadeInDurationMs = DEFAULT_FADE_DURATION_MS
-    internal var playbackCrossfadeOutDurationMs = DEFAULT_FADE_DURATION_MS
+    internal val playbackFade = PlaybackFadePreferencesOwner()
     internal val playbackSoundConfig: PlaybackSoundConfig
         get() = playbackSoundOwner.config
     internal val playbackHighResolutionOutputEnabled: Boolean
@@ -474,12 +458,7 @@ object PlayerManager {
     internal var liveLyricNotificationBridge: LiveLyricNotificationBridge? = null
     internal var floatingLyricsEnabled = false
     internal var floatingLyricsShowTranslation = true
-    internal var cloudMusicLyricDefaultOffsetMs = DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
-    internal var qqMusicLyricDefaultOffsetMs = DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS
-    internal var kugouLyricDefaultOffsetMs = DEFAULT_KUGOU_LYRIC_OFFSET_MS
-    internal var lrclibLyricDefaultOffsetMs = DEFAULT_LRCLIB_LYRIC_OFFSET_MS
-    internal var amllTtmlLyricDefaultOffsetMs = DEFAULT_AMLL_TTML_LYRIC_OFFSET_MS
-    internal var biliCcSubtitleLyricDefaultOffsetMs = DEFAULT_BILI_CC_SUBTITLE_LYRIC_OFFSET_MS
+    internal val lyricDefaultOffsets = LyricSourceDefaultOffsetsOwner()
     @Volatile
     internal var biliSkipSegmentPromptEnabled = false
     internal var keepLastPlaybackProgressEnabled = true
@@ -548,7 +527,6 @@ object PlayerManager {
     internal const val URL_REFRESH_COOLDOWN_MS = 10 * 1000L
     internal const val STATE_PERSIST_INTERVAL_MS = 15 * 1000L
     internal const val STATE_PERSIST_DEBOUNCE_MS = 250L
-    internal const val DEFAULT_FADE_DURATION_MS = 500L
     internal const val STARTUP_STALL_POSITION_TOLERANCE_MS = 500L
     internal const val STARTUP_STALL_LOCAL_TIMEOUT_MS = 5_000L
     internal const val STARTUP_STALL_REMOTE_TIMEOUT_MS = 10_000L
@@ -559,8 +537,6 @@ object PlayerManager {
     internal const val STARTUP_STALL_BUFFERING_GRACE_MS = 2_000L
     internal const val STARTUP_STALL_USB_EARLY_TIMEOUT_MS = 4_000L
     internal const val STARTUP_STALL_MAX_RECOVERY_ATTEMPTS = 3
-    internal const val MIN_FADE_STEPS = 4
-    internal const val MAX_FADE_STEPS = 30
     internal data class UrlRefreshOperation(
         val deferred: CompletableDeferred<SongUrlResult>,
         val job: Job
@@ -627,8 +603,8 @@ object PlayerManager {
     internal val _currentQueueDisplayRevisionFlow = MutableStateFlow(0L)
     val currentQueueDisplayRevisionFlow: StateFlow<Long> = _currentQueueDisplayRevisionFlow
 
-    internal val _isPlayingFlow = MutableStateFlow(false)
-    val isPlayingFlow: StateFlow<Boolean> = _isPlayingFlow
+    internal val playbackStatus = PlaybackStatusOwner()
+    val isPlayingFlow: StateFlow<Boolean> = playbackStatus.isPlaying
 
     /**
      * 播放/暂停按钮使用的视觉状态
@@ -643,8 +619,7 @@ object PlayerManager {
     internal val _playerPlaybackStateFlow = MutableStateFlow(Player.STATE_IDLE)
     val playerPlaybackStateFlow: StateFlow<Int> = _playerPlaybackStateFlow
 
-    internal val _playbackPositionMs = MutableStateFlow(0L)
-    val playbackPositionFlow: StateFlow<Long> = _playbackPositionMs
+    val playbackPositionFlow: StateFlow<Long> = playbackStatus.positionMs
 
     val playbackDurationFlow: StateFlow<Long>
         get() = playbackProgressOwner.duration
@@ -865,19 +840,20 @@ object PlayerManager {
     }
 
     internal fun updateLyriconLyricOffset(song: SongItem? = _currentSongFlow.value) {
-        lyriconOutput.updateOffset(song, lyriconPreferencesSnapshot(), _playbackPositionMs.value)
+        lyriconOutput.updateOffset(song, lyriconPreferencesSnapshot(), playbackPositionFlow.value)
     }
 
     private fun lyriconPreferencesSnapshot(): LyriconPreferences {
+        val offsets = lyricDefaultOffsets.current
         return LyriconPreferences(
             enabled = lyriconEnabled,
             preferredSource = defaultLyricSource,
-            cloudMusicOffsetMs = cloudMusicLyricDefaultOffsetMs,
-            qqMusicOffsetMs = qqMusicLyricDefaultOffsetMs,
-            kugouOffsetMs = kugouLyricDefaultOffsetMs,
-            lrcLibOffsetMs = lrclibLyricDefaultOffsetMs,
-            amllTtmlOffsetMs = amllTtmlLyricDefaultOffsetMs,
-            biliCcSubtitleOffsetMs = biliCcSubtitleLyricDefaultOffsetMs,
+            cloudMusicOffsetMs = offsets.cloudMusicMs,
+            qqMusicOffsetMs = offsets.qqMusicMs,
+            kugouOffsetMs = offsets.kugouMs,
+            lrcLibOffsetMs = offsets.lrclibMs,
+            amllTtmlOffsetMs = offsets.amllTtmlMs,
+            biliCcSubtitleOffsetMs = offsets.biliCcSubtitleMs,
         )
     }
 
@@ -912,7 +888,8 @@ object PlayerManager {
     internal fun isTransportActiveWithoutInitialization(): Boolean = playbackTransportOwner.isTransportActiveWithoutInitialization() || DlnaCastManager.isCastingActive()
 
     fun shouldRunPlaybackServiceInForeground(): Boolean =
-        playbackTransportOwner.shouldRunForegroundService() || DlnaCastManager.isCastingActive()
+        moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.active ||
+            playbackTransportOwner.shouldRunForegroundService() || DlnaCastManager.isCastingActive()
 
     fun shouldBootstrapPlaybackServiceOnAppLaunch(): Boolean =
         playbackTransportOwner.shouldBootstrapService()
@@ -939,11 +916,6 @@ object PlayerManager {
 
     internal fun markAutoTrackAdvance() {
         playbackTransportOwner.markAutoTrackAdvance()
-    }
-
-    internal fun fadeStepsFor(durationMs: Long): Int {
-        if (durationMs <= 0L) return 0
-        return (durationMs / 40L).toInt().coerceIn(MIN_FADE_STEPS, MAX_FADE_STEPS)
     }
 
     internal fun runPlayerActionOnMainThread(action: () -> Unit) {
@@ -998,11 +970,11 @@ object PlayerManager {
         if (!initialized) return
         NPLogger.d(
             "NERI-PlayerManager",
-            "resetForListenTogetherJoin(): currentSong=${_currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${_isPlayingFlow.value}, stack=[${debugStackHint()}]"
+            "resetForListenTogetherJoin(): currentSong=${_currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, stack=[${debugStackHint()}]"
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
-        clearListenTogetherSafetyPause()
-        playbackRequestToken += 1
+        listenTogetherGate.clearSafetyPause()
+        advancePlaybackRequestToken()
         urlRefreshController.cancelCurrent()
         cancelPlaybackStartupWatchdog(reason = "listen_together_reset")
         clearActivePlaybackCandidates()
@@ -1019,9 +991,9 @@ object PlayerManager {
         persistCurrentLongFormPlaybackProgress()
         runCatching { player.stop() }
         runCatching { player.clearMediaItems() }
-        _isPlayingFlow.value = false
+        playbackStatus.publishPlaying(PlaybackStatusWriter.LISTEN_TOGETHER, false)
         clearPendingSeekPosition()
-        _playbackPositionMs.value = 0L
+        playbackStatus.publishPosition(PlaybackStatusWriter.LISTEN_TOGETHER, 0L)
         _currentMediaUrl.value = null
         currentMediaUrlResolvedAtMs = 0L
         setCurrentSongForPlayback(null)
@@ -1059,148 +1031,18 @@ object PlayerManager {
             normalized.startsWith("http://", ignoreCase = true)
     }
 
-    internal fun activeListenTogetherRoomState() = PlayerDependencies.listenTogether.roomState.value
+    internal fun isListenTogetherActive(): Boolean = listenTogetherGate.isActive()
 
-    internal fun activeListenTogetherSessionState() = PlayerDependencies.listenTogether.sessionState.value
+    internal fun isCurrentUserControllerInListenTogether(): Boolean =
+        listenTogetherGate.isCurrentUserController()
 
-    internal fun isListenTogetherActive(): Boolean {
-        if (moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.active) return true
-        return !activeListenTogetherSessionState().roomId.isNullOrBlank()
-    }
-
-    internal fun isCurrentUserControllerInListenTogether(): Boolean {
-        if (moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.active) return moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.isHost()
-        val session = activeListenTogetherSessionState()
-        val room = activeListenTogetherRoomState()
-        return resolveListenTogetherSessionRole(
-            sessionUserId = session.userUuid,
-            fallbackRole = session.role,
-            state = room
-        ) == "controller"
-    }
-
-    internal fun shouldMuteListenTogetherListenerForAudioRouteLoss(): Boolean {
-        return shouldMuteListenTogetherListenerForAudioRouteLoss(
-            listenTogetherActive = isListenTogetherActive(),
-            isCurrentUserController = isCurrentUserControllerInListenTogether()
-        )
-    }
-
-    internal fun markListenTogetherSafetyPausePendingResume() {
-        listenTogetherSafetyPausePendingResume = true
-        listenTogetherSafetyResumeInFlight = false
-    }
-
-    internal fun shouldHoldListenTogetherPlaybackForSafetyPause(causeType: String?): Boolean {
-        return shouldHoldListenTogetherPlaybackForSafetyPause(
-            safetyPausePendingResume = listenTogetherSafetyPausePendingResume,
-            causeType = causeType
-        )
-    }
-
-    internal fun requestListenTogetherSafetyPauseResume(): Boolean {
-        if (!listenTogetherSafetyPausePendingResume) return false
-        if (!isListenTogetherActive() || isCurrentUserControllerInListenTogether()) {
-            clearListenTogetherSafetyPause()
-            return false
-        }
-        if (listenTogetherSafetyResumeInFlight) return true
-        listenTogetherSafetyResumeInFlight = true
-        PlayerDependencies.listenTogether.resumeListenerAfterSafetyPause()
-        return true
-    }
-
-    internal fun completeListenTogetherSafetyPauseResume() {
-        listenTogetherSafetyPausePendingResume = false
-        listenTogetherSafetyResumeInFlight = false
-    }
-
-    internal fun retryListenTogetherSafetyPauseResume() {
-        listenTogetherSafetyResumeInFlight = false
-    }
-
-    internal fun clearListenTogetherSafetyPause() {
-        listenTogetherSafetyPausePendingResume = false
-        listenTogetherSafetyResumeInFlight = false
-    }
-
-    internal fun currentListenTogetherTargetStableKey(): String? {
-        val room = activeListenTogetherRoomState() ?: return null
-        return room.currentStableKey()
-    }
-
-    internal fun currentListenTogetherTargetStreamUrl(): String? {
-        val room = activeListenTogetherRoomState() ?: return null
-        return room.authoritativeStreamUrlForCurrentTrack()
-    }
-
-    internal fun SongItem.listenTogetherStableKeyOrNull(): String? {
-        val channel = resolvedChannelId() ?: return null
-        val audioId = resolvedAudioId() ?: return null
-        return buildStableTrackKey(
-            channelId = channel,
-            audioId = audioId,
-            subAudioId = resolvedSubAudioId(),
-            playlistContextId = resolvedPlaylistContextId()
-        )
-    }
-
-    internal fun shouldWaitForListenTogetherAuthoritativeStream(song: SongItem): Boolean {
-        if (!isListenTogetherAuthoritativeStreamTarget(song)) return false
-        if (isListenTogetherAuthoritativeStreamConfirmedUnavailable(song)) return false
-        return !isDirectStreamUrl(currentListenTogetherTargetStreamUrl())
-    }
-
-    internal fun shouldAwaitListenTogetherSharedStreamFallback(
-        song: SongItem,
-        localResolutionRequiresSharedStream: Boolean
-    ): Boolean {
-        return moe.ouom.neriplayer.data.ltw.playback
-            .shouldAwaitListenTogetherSharedStreamFallback(
-                listenerAudioLinkSharingActive = isListenTogetherAudioLinkFallbackEnabled(),
-                localResolutionRequiresSharedStream = localResolutionRequiresSharedStream,
-                controllerLinkConfirmedUnavailable =
-                    isListenTogetherAuthoritativeStreamConfirmedUnavailable(song),
-                hasAuthoritativeStream = isDirectStreamUrl(currentListenTogetherTargetStreamUrl())
-            )
-    }
-
-    internal fun isListenTogetherAudioLinkFallbackEnabled(): Boolean {
-        if (!isListenTogetherActive()) return false
-        if (isCurrentUserControllerInListenTogether()) return false
-        val room = activeListenTogetherRoomState() ?: return false
-        return room.settings.shareAudioLinks && room.roomStatus == "active"
-    }
-
-    internal fun isListenTogetherLocalResolutionPendingFor(song: SongItem): Boolean {
-        val targetStableKey = song.listenTogetherStableKeyOrNull() ?: return false
-        return isPendingMediaLoadActive() &&
-            playJob?.isActive == true &&
-            _currentSongFlow.value?.listenTogetherStableKeyOrNull() == targetStableKey
-    }
-
-    internal fun isListenTogetherAuthoritativeStreamTarget(song: SongItem): Boolean {
-        if (!isListenTogetherAudioLinkFallbackEnabled()) return false
-        activeListenTogetherRoomState() ?: return false
-        val targetStableKey = currentListenTogetherTargetStableKey() ?: return false
-        val songStableKey = song.listenTogetherStableKeyOrNull() ?: return false
-        return songStableKey == targetStableKey
-    }
-
-    internal fun isListenTogetherAuthoritativeStreamConfirmedUnavailable(song: SongItem): Boolean {
-        if (!isListenTogetherAuthoritativeStreamTarget(song)) return false
-        val room = activeListenTogetherRoomState() ?: return false
-        val songStableKey = song.listenTogetherStableKeyOrNull() ?: return false
-        return PlayerDependencies.listenTogether.isControllerAudioLinkUnavailable(
-            roomId = room.roomId,
-            stableKey = songStableKey
-        )
-    }
+    internal fun shouldMuteListenTogetherListenerForAudioRouteLoss(): Boolean =
+        listenTogetherGate.shouldMuteListenerForAudioRouteLoss()
 
     internal fun stopCurrentPlaybackForListenTogetherAwaitingStream() {
         NPLogger.d(
             "NERI-PlayerManager",
-            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${_currentSongFlow.value?.name}, mediaUrl=${_currentMediaUrl.value}, targetStableKey=${currentListenTogetherTargetStableKey()}, stack=[${debugStackHint()}]"
+            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${_currentSongFlow.value?.name}, mediaUrl=${_currentMediaUrl.value}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
         clearPlaybackDemandCacheKey(reason = "listen_together_awaiting_stream")
@@ -1211,13 +1053,13 @@ object PlayerManager {
         persistCurrentLongFormPlaybackProgress()
         runCatching { player.stop() }
         runCatching { player.clearMediaItems() }
-        _isPlayingFlow.value = false
+        playbackStatus.publishPlaying(PlaybackStatusWriter.LISTEN_TOGETHER, false)
         _currentMediaUrl.value = null
         currentMediaUrlResolvedAtMs = 0L
         pendingMediaLoadActive = false
         pendingMediaLoadPositionMs = 0L
         clearPendingSeekPosition()
-        _playbackPositionMs.value = 0L
+        playbackStatus.publishPosition(PlaybackStatusWriter.LISTEN_TOGETHER, 0L)
     }
 
     internal fun rejectListenTogetherControl(
@@ -1226,7 +1068,7 @@ object PlayerManager {
     ): Boolean {
         NPLogger.w(
             "NERI-PlayerManager",
-            "rejectListenTogetherControl(): messageResId=$messageResId, reason=${debugReason ?: "unspecified"}, sessionRoomId=${activeListenTogetherSessionState().roomId}, roomStatus=${activeListenTogetherRoomState()?.roomStatus}, stack=[${debugStackHint()}]"
+            "rejectListenTogetherControl(): messageResId=$messageResId, reason=${debugReason ?: "unspecified"}, sessionRoomId=${listenTogetherGate.sessionState().roomId}, roomStatus=${listenTogetherGate.roomState()?.roomStatus}, stack=[${debugStackHint()}]"
         )
         postPlayerEvent(PlayerEvent.ShowError(getLocalizedString(messageResId)))
         return true
@@ -1276,7 +1118,7 @@ object PlayerManager {
     }
 
     private fun activeRoomControlRestriction(): LocalRoomControlRestriction {
-        val room = activeListenTogetherRoomState() ?: return LocalRoomControlRestriction.NONE
+        val room = listenTogetherGate.roomState() ?: return LocalRoomControlRestriction.NONE
         return resolveLocalRoomControlRestriction(
             room.roomStatus,
             room.settings.allowMemberControl,
@@ -1315,13 +1157,7 @@ object PlayerManager {
         return playlist.indexOfFirst { it.sameIdentityAs(song) }
     }
 
-    fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState {
-        val snapshot = currentQueueSnapshot()
-        return buildPlayerQueueDisplayState(
-            playlist = snapshot.playlist,
-            currentIndex = snapshot.currentIndex
-        )
-    }
+    fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState = currentQueueDisplaySnapshotImpl()
 
     internal fun bumpCurrentQueueDisplayRevision() {
         _currentQueueDisplayRevisionFlow.update { it + 1 }
@@ -1648,9 +1484,9 @@ object PlayerManager {
     internal fun cancelPendingPauseRequest(resetVolumeToFull: Boolean = false) =
         this.cancelPendingPauseRequestImpl(resetVolumeToFull)
 
-    /** 未预读偏好的入口同样要遵循用户的缓存上限，包括 0 表示关闭缓存 */
+    /** 未预读偏好的入口同样要遵循用户的缓存上限，包括 0 表示关闭缓存；快照缺失时上限按未知处理 */
     fun initialize(app: Application) =
-        initializePreloaded(app, readPlaybackPreferenceSnapshotSync(app))
+        initializeWithoutPreloadImpl(app)
 
     fun initializePreloaded(
         app: Application,
@@ -1814,7 +1650,7 @@ object PlayerManager {
     fun toggleCurrentFavorite() = toggleCurrentFavoriteImpl()
 
     internal suspend fun persistState(
-        positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+        positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
         shouldResumePlayback: Boolean =
             currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
     ) = persistStateImpl(positionMs, shouldResumePlayback)
@@ -1892,6 +1728,9 @@ object PlayerManager {
     fun addToQueueEnd(song: SongItem) = addToQueueEndImpl(song)
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) = moveQueueItemImpl(fromIndex, toIndex)
+
+    fun moveRoomQueueEntry(targetId: String, anchorId: String?, placement: String): Boolean =
+        moveRoomQueueEntryImpl(targetId, anchorId, placement)
 
     fun removeQueueItem(index: Int) = removeQueueItemImpl(index)
 

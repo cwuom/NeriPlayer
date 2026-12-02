@@ -71,7 +71,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,7 +99,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -111,13 +109,16 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
+import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
@@ -139,10 +140,8 @@ import androidx.compose.material3.CardDefaults
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import kotlin.random.Random
-import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -239,23 +238,14 @@ fun YouTubeMusicPlaylistDetailScreen(
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavoriteSong: Boolean) {
-        val message = if (isFavoriteSong) favoriteRemovedText else favoriteAddedText
-        scope.launchLocalPlaylistMutation(
+        scope.launchToggleSongFavorite(
             operation = "toggleYouTubeMusicDetailSongFavorite",
-            onResult = { result ->
-                if (result.isSuccess) {
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(message)
-                    }
-                }
-            }
-        ) {
-            if (isFavoriteSong) {
-                repo.removeFromFavorites(song)
-            } else {
-                repo.addToFavorites(song)
-            }
-        }
+            repository = repo,
+            snackbarHostState = snackbarHostState,
+            song = song,
+            isFavoriteSong = isFavoriteSong,
+            successMessage = if (isFavoriteSong) favoriteRemovedText else favoriteAddedText
+        )
     }
 
     DisposableEffect(viewModel, pageOwner) {
@@ -296,110 +286,18 @@ fun YouTubeMusicPlaylistDetailScreen(
     }
 
     val resolvedPlaylist = ui.playlist?.takeIf { hasRequestedPlaylistState } ?: playlist
-    val playlistChromeColor = rememberPlaylistModernHeroBackgroundColor(
+    val chrome = rememberPlaylistDetailChrome(
         coverUrl = resolvedPlaylist.coverUrl,
-        offlineMode = offlineMode
-    )
-    val searchVisible = shouldShowPlaylistSearch(
+        offlineMode = offlineMode,
         showSearch = showSearch,
-        selectionMode = selectionMode
-    )
-    val searchVisibilityProgress = playlistModernSearchVisibilityProgress(
-        searchVisible = searchVisible,
-        label = "youtube-music-playlist-search-visibility"
-    )
-    val searchVisibilityEased = resolvePlaylistEasedProgress(searchVisibilityProgress)
-    val playlistHeroHeight = interpolatePlaylistDp(
-        start = PlaylistModernHeroHeight,
-        end = PlaylistModernHeroSearchHeight,
-        fraction = searchVisibilityEased
-    )
-    // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
-    val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress = rememberPlaylistChromeCollapseProgress(
+        selectionMode = selectionMode,
         listState = listState,
-        heroHeight = playlistHeroHeight,
-        twoPane = twoPane
+        searchVisibilityLabel = "youtube-music-playlist-search-visibility",
+        searchInputFocused = { headerSearchFocused || dockedSearchFocused },
+        searchQuery = { searchQuery },
+        searchFocusRequester = searchFocusRequester,
+        keyboardController = keyboardController
     )
-    val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
-        playlistChromeCollapseProgress
-    )
-    val dockedSearchRevealProgress = rememberPlaylistDockedSearchRevealProgress(
-        listState = listState,
-        enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
-    )
-    val searchDockedVisualProgress = resolvePlaylistEasedProgress(
-        dockedSearchRevealProgress
-    )
-    val dockedSearchProgress = resolvePlaylistDockedSearchSlotProgress(
-        searchVisibilityProgress = searchVisibilityProgress,
-        dockedRevealProgress = dockedSearchRevealProgress
-    )
-    val searchSlotVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = dockedSearchProgress
-    )
-    val headerSearchAlpha = resolvePlaylistHeaderSearchAlpha(
-        searchVisibilityProgress = searchVisibilityProgress,
-        chromeCollapseProgress = if (twoPane) 0f else playlistChromeCollapseProgress
-    )
-    val headerSearchVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = headerSearchAlpha
-    )
-    val searchFieldFocusInHeader =
-        headerSearchVisible && dockedSearchRevealProgress < 0.5f
-    val searchFieldComposed = headerSearchVisible || searchSlotVisible
-    val playlistTopBarColor = resolvePlaylistTranslucentTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeVisualProgress
-    )
-    val playlistTopBarContentColor = interpolatePlaylistColor(
-        start = resolvePlaylistSolidTopBarContentColor(playlistChromeColor),
-        end = playlistModernCollapsedTopBarContentColor(),
-        fraction = playlistChromeVisualProgress
-    )
-    val playlistSelectionTopBarColor = resolvePlaylistSelectionTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val playlistSelectionTopBarContentColor = resolvePlaylistSelectionTopBarContentColor(
-        playlistColor = playlistChromeColor,
-        collapsedContentColor = playlistModernCollapsedTopBarContentColor(),
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsState(
-        initial = false
-    )
-    val backgroundImageUri by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsState(
-        initial = null
-    )
-    val hasCustomBackground = backgroundImageUri != null
-    LaunchedEffect(
-        showSearch,
-        selectionMode,
-        searchFieldComposed,
-        autoShowKeyboard,
-        searchFieldFocusInHeader
-    ) {
-        if (!searchFieldComposed) return@LaunchedEffect
-        val shouldAutoFocus = shouldRequestPlaylistSearchFocus(
-            showSearch,
-            selectionMode,
-            autoShowKeyboard
-        )
-        val shouldTransferFocus = shouldTransferPlaylistSearchFocus(
-            showSearch = showSearch,
-            selectionMode = selectionMode,
-            searchFieldComposed = searchFieldComposed,
-            searchInputFocused = headerSearchFocused || dockedSearchFocused,
-            searchQuery = searchQuery
-        )
-        if (!shouldAutoFocus && !shouldTransferFocus) return@LaunchedEffect
-        if (shouldAutoFocus) delay(120.milliseconds)
-        searchFocusRequester.requestFocus()
-        keyboardController?.show()
-    }
     val playlistFavoriteId = remember(resolvedPlaylist.playlistId, resolvedPlaylist.browseId) {
         resolvedPlaylist.favoriteId()
     }
@@ -469,7 +367,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                             text = resolvedPlaylist.title,
                             // 标题已在头部大字展示, 顶栏只在头部滚走后淡入, 避免同屏出现两遍
                             modifier = Modifier.graphicsLayer {
-                                        alpha = if (twoPane) 0f else playlistChromeVisualProgress
+                                        alpha = if (chrome.twoPane) 0f else chrome.visualProgress
                                     },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -541,7 +439,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 } else {
                                     stringResource(CoreCommonR.string.action_favorite_playlist)
                                 },
-                                tint = playlistTopBarContentColor
+                                tint = chrome.topBarContentColor
                             )
                         }
                         if (hasDownloadManagerEntry) {
@@ -549,19 +447,13 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 Icon(
                                     Icons.Outlined.Download,
                                     contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                    tint = playlistTopBarContentColor
+                                    tint = chrome.topBarContentColor
                                 )
                             }
                         }
                     },
                     windowInsets = WindowInsets.statusBars,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = playlistTopBarColor,
-                        scrolledContainerColor = playlistTopBarColor,
-                        titleContentColor = playlistTopBarContentColor,
-                        navigationIconContentColor = playlistTopBarContentColor,
-                        actionIconContentColor = playlistTopBarContentColor
-                    )
+                    colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                 )
             } else {
                 val allSelected = requestedAllTracksLoaded &&
@@ -614,13 +506,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                         )
                     },
                     windowInsets = WindowInsets.statusBars,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = playlistSelectionTopBarColor,
-                        scrolledContainerColor = playlistSelectionTopBarColor,
-                        titleContentColor = playlistSelectionTopBarContentColor,
-                        navigationIconContentColor = playlistSelectionTopBarContentColor,
-                        actionIconContentColor = playlistSelectionTopBarContentColor
-                    )
+                    colors = playlistDetailTopBarColors(chrome.selectionTopBarColor, chrome.selectionTopBarContentColor)
                 )
             }
         }
@@ -631,7 +517,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                 .padding(innerPadding)
         ) {
             PlaylistModernDockedSearchSlot(
-                revealProgress = dockedSearchProgress,
+                revealProgress = chrome.dockedSearchProgress,
                 coverUrl = resolvedPlaylist.coverUrl,
                 offlineMode = offlineMode,
                 query = searchQuery,
@@ -639,12 +525,12 @@ fun YouTubeMusicPlaylistDetailScreen(
                 placeholder = stringResource(CoreCommonR.string.playlist_search_hint),
                 inputState = searchInputState,
                 onFocusChanged = { dockedSearchFocused = it },
-                focusRequester = if (searchFieldFocusInHeader) {
+                focusRequester = if (chrome.searchFieldFocusInHeader) {
                     null
                 } else {
                     searchFocusRequester
                 },
-                dockedProgress = searchDockedVisualProgress
+                dockedProgress = chrome.searchDockedVisualProgress
             )
 
             Box(
@@ -662,14 +548,14 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 coverUrl = resolvedPlaylist.coverUrl,
                                 subtitle = heroSubtitle,
                                 offlineMode = offlineMode,
-                                height = playlistHeroHeight,
-                                actionsRevealProgress = searchVisibilityEased,
+                                height = chrome.heroHeight,
+                                actionsRevealProgress = chrome.searchVisibilityEased,
                                 coverContentDescription = resolvedPlaylist.title,
-                                actions = if (headerSearchVisible) {
+                                actions = if (chrome.headerSearchVisible) {
                                     {
                                         Box(
                                             modifier = Modifier.graphicsLayer {
-                                                alpha = headerSearchAlpha
+                                                alpha = chrome.headerSearchAlpha
                                             }
                                         ) {
                                             PlaylistModernHeroSearchField(
@@ -678,7 +564,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                                 placeholder = stringResource(CoreCommonR.string.playlist_search_hint),
                                                 inputState = searchInputState,
                                                 onFocusChanged = { headerSearchFocused = it },
-                                                focusRequester = if (searchFieldFocusInHeader) {
+                                                focusRequester = if (chrome.searchFieldFocusInHeader) {
                                                     searchFocusRequester
                                                 } else {
                                                     null
@@ -695,7 +581,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                         PlaylistModernActionSheet(
                             coverUrl = resolvedPlaylist.coverUrl,
                             offlineMode = offlineMode,
-                            hasCustomBackground = hasCustomBackground
+                            hasCustomBackground = chrome.hasCustomBackground
                         ) {
                                 PlaylistModernPlaybackActions(
                                     songCount = visibleTracks.size,
@@ -724,7 +610,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                         }
                     }
                     PlaylistTwoPaneBody(
-                        twoPane = twoPane,
+                        twoPane = chrome.twoPane,
                         modifier = Modifier.fillMaxSize(),
                         pane = {
                             heroBlock()
@@ -738,14 +624,14 @@ fun YouTubeMusicPlaylistDetailScreen(
                     ) {
                         item(key = PLAYLIST_HEADER_KEY) {
                                 // 两栏时头部和操作区搬进侧栏, 这里留空位保住索引, 定位和恢复滚动仍按固定偏移计算
-                                if (twoPane) PlaylistTwoPaneListTopGap() else heroBlock()
+                                if (chrome.twoPane) PlaylistTwoPaneListTopGap() else heroBlock()
                             }
 
                     item(
                         key = PLAYLIST_ACTIONS_KEY,
                         contentType = "playlist_actions"
                     ) {
-                                if (!twoPane) actionsBlock()
+                                if (!chrome.twoPane) actionsBlock()
                             }
 
                     if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) {
@@ -908,38 +794,26 @@ fun YouTubeMusicPlaylistDetailScreen(
                 onCreateAndExport = { name ->
                     val songs = visibleTracks
                         .filter { selectedKeys.contains(it.stableKey()) }
-                    scope.launchLocalPlaylistMutation(
+                    scope.launchExportToNewLocalPlaylist(
                         operation = "createPlaylistFromYouTubeMusic",
-                        onResult = { result ->
-                            scope.showPlaylistBatchExportCreatedResult(
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                result = result
-                            )
-                        }
-                    ) {
-                        repo.createPlaylistWithSongs(name, songs)
-                    }
+                        context = context,
+                        snackbarHostState = snackbarHostState,
+                        repository = repo,
+                        name = name,
+                        songs = songs
+                    )
                 },
                 onExportToPlaylist = { playlist ->
                     val songs = visibleTracks
                         .filter { selectedKeys.contains(it.stableKey()) }
-                    scope.launchLocalPlaylistMutation(
+                    scope.launchExportToLocalPlaylist(
                         operation = "exportSongsFromYouTubeMusic",
-                        onResult = { result ->
-                            scope.showPlaylistBatchExportAddedResult(
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                targetPlaylistId = playlist.id,
-                                targetPlaylistName = playlist.name,
-                                result = result
-                            )
-                        }
-                    ) {
-                        repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                    }
+                        context = context,
+                        snackbarHostState = snackbarHostState,
+                        repository = repo,
+                        target = playlist,
+                        songs = songs
+                    )
                 }
             )
         }
@@ -954,38 +828,26 @@ fun YouTubeMusicPlaylistDetailScreen(
                 onDismissRequest = { showExportAllSheet = false },
                 onCreateAndExport = { name ->
                     val songs = visibleTracks
-                    scope.launchLocalPlaylistMutation(
+                    scope.launchExportToNewLocalPlaylist(
                         operation = "createPlaylistFromYouTubeMusicAll",
-                        onResult = { result ->
-                            scope.showPlaylistBatchExportCreatedResult(
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                result = result
-                            )
-                        }
-                    ) {
-                        repo.createPlaylistWithSongs(name, songs)
-                    }
+                        context = context,
+                        snackbarHostState = snackbarHostState,
+                        repository = repo,
+                        name = name,
+                        songs = songs
+                    )
                     showExportAllSheet = false
                 },
                 onExportToPlaylist = { playlist ->
                     val songs = visibleTracks
-                    scope.launchLocalPlaylistMutation(
+                    scope.launchExportToLocalPlaylist(
                         operation = "exportAllSongsFromYouTubeMusic",
-                        onResult = { result ->
-                            scope.showPlaylistBatchExportAddedResult(
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                targetPlaylistId = playlist.id,
-                                targetPlaylistName = playlist.name,
-                                result = result
-                            )
-                        }
-                    ) {
-                        repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                    }
+                        context = context,
+                        snackbarHostState = snackbarHostState,
+                        repository = repo,
+                        target = playlist,
+                        songs = songs
+                    )
                     showExportAllSheet = false
                 }
             )

@@ -67,6 +67,20 @@ jobs:
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
 
+      - name: Advise on pull request size
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          PR_ADDITIONS: ${{ github.event.pull_request.additions }}
+          PR_DELETIONS: ${{ github.event.pull_request.deletions }}
+        run: python3 -B .github/scripts/pr_size.py
+
+      - name: Check quality ratchets
+        run: |
+          python3 -B tools_pub/quality/function_length.py
+          python3 -B tools_pub/quality/domain_dependency_budget.py
+          python3 -B tools_pub/quality/module_graph.py
+
       - name: Prepare shared build identity
         id: metadata
         run: python3 .github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"

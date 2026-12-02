@@ -30,6 +30,28 @@ class LanRoomEngineTest {
         assertEquals(deviceStep, room.snapshot().members.first().volume)
         assertEquals(.5f, room.snapshot().members.last().volume)
     }
+    @Test fun invalidInitialVolumesStaySilentWithoutChangingAnEstablishedRoomVolume() {
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -.1f, 1.1f)) {
+            val sent = mutableListOf<Pair<String, LanMessage>>()
+            val room = LanRoomEngine("r", "Room", LanClock { 0.0 }) { peer, message -> sent += peer to message }
+            assertTrue(room.join("host", "Host", true, invalid))
+            assertEquals(0f, room.snapshot().volume)
+            assertEquals(0f, room.snapshot().members.single().volume)
+            assertEquals(0f, sent.single { it.second.type == "WELCOME" }.second.room!!.volume)
+            room.request("host", LanMessage("SET_GLOBAL_VOLUME", volume = .65f))
+            sent.clear()
+
+            assertTrue(room.join("member", "Member", false, invalid))
+
+            val state = room.snapshot()
+            assertEquals(.65f, state.volume)
+            assertEquals(.65f, state.members.single { it.host }.volume)
+            assertEquals(0f, state.members.single { !it.host }.volume)
+            val welcome = sent.single { it.first == "member" && it.second.type == "WELCOME" }.second.room!!
+            assertEquals(state, welcome)
+            assertTrue(welcome.members.all { it.volume.isFinite() && it.volume in 0f..1f })
+        }
+    }
     @Test fun savedPermissionsArePresentInFirstWelcomeAndOnlyHostCanChangeThem() {
         val messages = mutableListOf<LanMessage>()
         val saved = LanPermissions(playPause = false, volume = true)
@@ -42,6 +64,37 @@ class LanRoomEngineTest {
         room.request("host", LanMessage("LAN_PERMISSIONS", permissions = LanPermissions()))
         assertEquals(LanPermissions(), room.snapshot().permissions)
         assertEquals(LanPermissions(), messages.last().event?.room?.permissions)
+    }
+
+    @Test fun aReconnectedHostKeepsTheRoomVolumePermissionsAndQueueButReportsItsOwnVolume() {
+        val sent = mutableListOf<Pair<String, LanMessage>>()
+        val room = LanRoomEngine("room", "Room", LanClock { 1_000.0 }) { peer, message -> sent += peer to message }
+        assertTrue(room.join("host", "Host", true, .4f))
+        assertEquals(.4f, room.snapshot().volume)
+        assertTrue(room.join("member", "Member", false, .2f))
+        val permissions = LanPermissions(playPause = false, seek = true, volume = true)
+        room.request("host", LanMessage("LAN_PERMISSIONS", permissions = permissions))
+        room.request("host", LanMessage("SET_GLOBAL_VOLUME", volume = .55f))
+        val tracks = (1..2).map { ListenTogetherTrack("netease:$it", "netease", "$it", name = "Song", artist = "Artist") }
+        room.request("host", LanMessage("LAN_QUEUE_EDIT", queueEdit = LanQueueEdit("INITIAL", tracks = tracks, currentIndex = 1)))
+        val confirmed = requireNotNull(room.snapshot().queue)
+        assertFalse(room.join("another-host", "Another", true, .9f))
+        assertEquals(.55f, room.snapshot().volume)
+        room.leave("host")
+        room.request("member", LanMessage("SET_GLOBAL_VOLUME", volume = .65f))
+        sent.clear()
+
+        assertTrue(room.join("reconnected-host", "Host", true, .3f))
+
+        val state = room.snapshot()
+        assertEquals(.65f, state.volume)
+        assertEquals(.3f, state.members.single { it.host }.volume)
+        assertEquals(.65f, state.members.single { !it.host }.volume)
+        assertEquals(permissions, state.permissions)
+        assertEquals(confirmed, state.queue)
+        val welcome = sent.single { it.first == "reconnected-host" && it.second.type == "WELCOME" }.second
+        assertEquals(.65f, welcome.room?.volume)
+        assertEquals(confirmed, welcome.room?.queue)
     }
     @Test fun volumeGrantLetsMembersAdjustTheGroupAndHostButNotOtherMembers() {
         val f = Fixture()
@@ -97,8 +150,17 @@ class LanRoomEngineTest {
             room.request("host", LanMessage("LAN_STREAM_PUBLISHED", loadGeneration = generation, streamResource = resource))
         }
         fun play(song: ListenTogetherTrack = this.song, resource: LanStreamResource? = stream) = publish(requestStream(song), resource)
-        fun loaded(peer: String, generation: Long = 1) {
+        fun loaded(peer: String, generation: Long = room.snapshot().playback.revision) {
             room.request(peer, LanMessage("AUDIO_SOURCE_READY", mediaId = stream.mediaId, loadGeneration = generation))
+            outputsReady()
+        }
+        fun outputsReady() {
+            val generation = room.snapshot().playback.revision
+            sent.filter { it.second.type == "LAN_ARM_PLAYBACK" && it.second.revision == generation }
+                .toList().forEach { (peer, message) ->
+                    room.request(peer, LanMessage("LAN_OUTPUT_READY", mediaId = message.mediaId,
+                        revision = generation, loadGeneration = generation))
+                }
         }
         fun loads() = sent.filter { it.second.event?.type == "LOAD_AUDIO_SOURCE" }
         fun actions() = sent.filter { it.second.type == "SCHEDULED_ACTION" }
@@ -112,7 +174,7 @@ class LanRoomEngineTest {
         assertTrue(f.actions().isEmpty())
         f.loaded("host")
         assertEquals(2, f.actions().size)
-        assertEquals(1400.0, f.actions().first().second.serverTimeToExecute!!, .0001)
+        assertEquals(2000.0, f.actions().first().second.serverTimeToExecute!!, .0001)
         assertTrue(f.room.snapshot().playback.playing)
         f.loaded("host") // An acknowledgement after completion must be ignored.
         assertEquals(2, f.actions().size)
@@ -127,13 +189,17 @@ class LanRoomEngineTest {
     }
     @Test fun timeoutNeverStartsPartiallyPreparedRoom() {
         val f = Fixture(); f.play(); f.now += 2999; f.room.tick(); assertTrue(f.actions().isEmpty())
-        f.now += 12_001; f.room.tick(); assertTrue(f.actions().isEmpty())
+        f.now += 27_001; f.room.tick(); assertTrue(f.actions().isEmpty())
         assertTrue(f.sent.any { it.second.code == "LOAD_TIMEOUT" })
         val empty = Fixture(); empty.play(); empty.room.leave("host"); empty.room.leave("member"); empty.now += 4000; empty.room.tick()
         assertTrue(empty.actions().isEmpty())
     }
-    @Test fun departingMemberReleasesBarrier() {
+    @Test fun departingMemberCancelsBarrierUntilAnExplicitPlay() {
         val f = Fixture(); f.play(); f.loaded("host"); f.room.leave("member")
+        assertTrue(f.actions().isEmpty())
+        assertFalse(f.room.snapshot().playback.preparing)
+        f.room.request("host", LanMessage("PLAY", track = f.song))
+        f.loaded("host")
         assertEquals(1, f.actions().size)
     }
     @Test fun permissionFailureDoesNotMutatePlaybackOrCancelPendingLoad() {
@@ -191,7 +257,7 @@ class LanRoomEngineTest {
         val f = Fixture(); f.play(); f.loaded("host"); f.loaded("member"); f.now = 5000.0
         f.room.request("host", LanMessage("PAUSE"))
         val paused = f.room.snapshot().playback
-        assertFalse(paused.playing); assertEquals(4.0, paused.positionSeconds, .0001)
+        assertFalse(paused.playing); assertEquals(3.0, paused.positionSeconds, .0001)
         f.room.request("member", LanMessage("SYNC"))
         assertEquals("LAN_PAUSED_STATE", f.sent.last().second.type)
         assertEquals(f.song.stableKey, f.sent.last().second.track?.stableKey)
@@ -208,18 +274,58 @@ class LanRoomEngineTest {
         f.loaded("host"); f.loaded("member")
         assertFalse(f.room.snapshot().playback.playing)
         f.room.request("host", LanMessage("PLAY", intent = "PLAY_PAUSE", track = f.song))
+        val retry = f.sent.last { it.second.type == "LAN_HOST_PLAY" }.second.loadGeneration!!
+        f.publish(retry); f.loaded("host"); f.loaded("member")
         val start = f.room.snapshot().playback
         f.now = start.executeAtMs - 1
         f.room.request("host", LanMessage("PAUSE"))
         assertFalse(f.room.snapshot().playback.playing)
         assertEquals(start.positionSeconds, f.room.snapshot().playback.positionSeconds, 0.0)
     }
-    @Test fun activeSyncProjectsToFutureExecutionTime() {
+    @Test fun activeSyncPreparesEveryMemberAtTheSameFrozenPosition() {
         val f = Fixture(); f.play(); f.loaded("host"); f.loaded("member"); f.now = 5000.0
+        f.sent.clear()
         f.room.request("member", LanMessage("SYNC"))
-        val m = f.sent.last().second
-        assertEquals(6900.0, m.serverTimeToExecute!!, .0001)
-        assertEquals(5.5, m.scheduledAction!!.trackTimeSeconds, .0001)
+        assertEquals(listOf("host", "member"), f.loads().map { it.first })
+        assertTrue(f.actions().isEmpty())
+        assertTrue(f.loads().all { it.second.event!!.trackTimeSeconds == 3.0 })
+        f.loaded("host"); f.loaded("member")
+        assertEquals(6000.0, f.actions().last().second.serverTimeToExecute!!, .0001)
+        assertEquals(3.0, f.actions().last().second.scheduledAction!!.trackTimeSeconds, .0001)
+    }
+
+    @Test fun syncDuringSourceResolutionKeepsTheOriginalRequestAndWaitsForEveryMember() {
+        val f = Fixture()
+        val generation = f.requestStream()
+        val resolving = f.room.snapshot()
+        assertTrue(resolving.playback.preparing)
+        f.sent.clear()
+
+        for (peer in listOf("host", "member")) f.room.request(peer, LanMessage("SYNC"))
+
+        assertEquals(resolving, f.room.snapshot())
+        assertTrue(f.sent.isEmpty())
+        f.publish(generation)
+        assertEquals(setOf("host", "member"), f.loads().map { it.first }.toSet())
+        assertTrue(f.loads().all { it.second.event!!.loadGeneration == generation })
+        f.loaded("host", generation)
+        assertTrue(f.actions().isEmpty())
+        f.loaded("member", generation)
+        assertEquals(2, f.actions().size)
+        assertTrue(f.actions().all { it.second.revision == generation && it.second.scheduledAction?.type == "PLAY" })
+    }
+
+    @Test fun syncingAnEmptyRoomDoesNotPublishAnEmptySourceOrStartPreparation() {
+        val f = Fixture()
+        val empty = f.room.snapshot()
+
+        for (peer in listOf("host", "member")) f.room.request(peer, LanMessage("SYNC"))
+
+        assertEquals(empty, f.room.snapshot())
+        assertNull(f.room.snapshot().playback.track)
+        assertFalse(f.room.snapshot().playback.playing)
+        assertFalse(f.room.snapshot().playback.preparing)
+        assertTrue(f.sent.isEmpty())
     }
 
     private fun Fixture.reportRefill(from: Double, until: Double, mediaId: String = stream.mediaId, revision: Long = 1) {
@@ -236,81 +342,79 @@ class LanRoomEngineTest {
         sent.clear()
     }
 
-    @Test fun refillBeforeRoomStartWaitsForThePublishedAnchor() {
+    @Test fun refillBeforeRoomStartRepreparesTheUnplayedAnchorForEveryone() {
         val f = Fixture()
         f.publishFutureStart(0.0, hostCompensationMs = 1_200.0)
-        assertEquals(2_400.0, f.room.snapshot().playback.executeAtMs, 0.0)
+        assertEquals(2_800.0, f.room.snapshot().playback.executeAtMs, 0.0)
         f.reportRefill(0.0, 2.0)
-        val (recipient, action) = f.sent.single()
-        assertEquals("member", recipient)
-        assertEquals(2_400.0, action.serverTimeToExecute!!, 0.0)
-        assertEquals(0.0, action.scheduledAction!!.trackTimeSeconds, 0.0)
+        assertEquals(listOf("host", "member"), f.loads().map { it.first })
+        assertTrue(f.loads().all { it.second.event!!.trackTimeSeconds == 0.0 })
+        assertTrue(f.actions().isEmpty())
     }
 
-    @Test fun refillBeforeRoomStartChecksTheBufferAtTheAnchoredMediaPosition() {
+    @Test fun repeatedRefillWhilePreparingDoesNotMoveTheAnchoredMediaPosition() {
         val f = Fixture()
         f.publishFutureStart(31.0, hostCompensationMs = 1_200.0)
         f.reportRefill(31.0, 32.0)
-        assertEquals(2_400.0, f.sent.single().second.serverTimeToExecute!!, 0.0)
-        assertEquals(31.0, f.sent.single().second.scheduledAction!!.trackTimeSeconds, 0.0)
+        assertEquals(31.0, f.room.snapshot().playback.positionSeconds, 0.0)
+        val generation = f.room.snapshot().playback.revision
 
         f.sent.clear()
         f.reportRefill(30.0, 30.75)
-        val fallback = f.sent.single().second
-        assertEquals(3_000.0, fallback.serverTimeToExecute!!, 0.0)
-        assertEquals(31.6, fallback.scheduledAction!!.trackTimeSeconds, .0001)
+        assertTrue(f.sent.isEmpty())
         f.sent.clear()
         f.room.request("member", LanMessage("SYNC"))
-        assertEquals(fallback, f.sent.single().second)
+        assertEquals(generation, f.loads().single().second.event!!.loadGeneration)
+        assertEquals(31.0, f.loads().single().second.event!!.trackTimeSeconds!!, 0.0)
     }
 
-    @Test fun refillFallbackAndLegacySyncCannotStartBeforeTheRoomAnchor() {
+    @Test fun ordinarySyncDuringRefillDoesNotReleaseOrRestartTheRoomBarrier() {
         val f = Fixture()
         f.publishFutureStart(31.0, hostCompensationMs = 4_000.0)
-        assertEquals(5_200.0, f.room.snapshot().playback.executeAtMs, 0.0)
+        assertEquals(5_600.0, f.room.snapshot().playback.executeAtMs, 0.0)
         f.reportRefill(0.0, 2.0)
-        val action = f.sent.single().second
-        assertEquals(5_200.0, action.serverTimeToExecute!!, 0.0)
-        assertEquals(31.0, action.scheduledAction!!.trackTimeSeconds, 0.0)
+        val generation = f.room.snapshot().playback.revision
+        assertTrue(f.actions().isEmpty())
         f.sent.clear()
         f.room.request("member", LanMessage("SYNC"))
-        val legacy = f.sent.single().second
-        assertEquals(5_200.0, legacy.serverTimeToExecute!!, 0.0)
-        assertEquals(31.0, legacy.scheduledAction!!.trackTimeSeconds, 0.0)
+        assertEquals(generation, f.loads().single().second.event!!.loadGeneration)
+        assertEquals(31.0, f.loads().single().second.event!!.trackTimeSeconds!!, 0.0)
+        assertTrue(f.actions().isEmpty())
     }
 
-    @Test fun refillTargetsOnlyThePreparedPeerAndKeepsItsTimingMargin() {
+    @Test fun refillWaitsForEveryPeerAndKeepsTheSlowestOutputTimingMargin() {
         val f = Fixture()
         f.play(); f.loaded("host"); f.loaded("member")
         f.room.observe("member", 500.0, 0.0)
         f.room.observe("host", 3000.0, 5000.0)
         f.now = 5000.0
-        val original = f.room.snapshot().playback
         f.sent.clear()
         f.reportRefill(3.0, 5.2)
-        val (recipient, message) = f.sent.single()
-        assertEquals("member", recipient)
-        assertEquals(5950.0, message.serverTimeToExecute!!, .0001)
-        assertEquals(4.55, message.scheduledAction!!.trackTimeSeconds, .0001)
-        assertEquals(original, f.room.snapshot().playback)
+        assertEquals(listOf("host", "member"), f.loads().map { it.first })
+        assertTrue(f.actions().isEmpty())
+        f.loaded("member")
+        assertTrue(f.actions().isEmpty())
+        f.loaded("host")
+        assertEquals(10600.0, f.actions().last().second.serverTimeToExecute!!, .0001)
+        assertEquals(3.0, f.actions().last().second.scheduledAction!!.trackTimeSeconds, .0001)
     }
 
-    @Test fun refillKeepsNormalLeadWhenProjectedPlaybackIsOutsideThePlayableWindow() {
-        val f = Fixture()
-        f.play(); f.loaded("host"); f.loaded("member")
-        f.now = 5000.0
-        // 首播目标为 4 秒，还需要保留起播所需的音频
+    @Test fun bufferedWindowReportsCannotBypassTheSharedRefillBarrier() {
         for ((start, end) in listOf(1.0 to 4.59, 4.1 to 12.0, 3.5 to 2.5)) {
+            val f = Fixture(); f.play(); f.loaded("host"); f.loaded("member"); f.now = 5000.0
             f.sent.clear()
             f.reportRefill(start, end)
-            assertEquals(6900.0, f.sent.single().second.serverTimeToExecute!!, .0001)
+            assertEquals(listOf("host", "member"), f.loads().map { it.first })
+            assertTrue(f.actions().isEmpty())
         }
+        val f = Fixture()
         val report = LanMessage("SYNC", mediaId = f.stream.mediaId, revision = 1)
         val buffered = report.copy(trackTimeSeconds = 2.0, bufferedUntilSeconds = 8.0)
         for (incomplete in listOf(report, buffered.copy(mediaId = null), buffered.copy(revision = null))) {
-            f.sent.clear()
-            f.room.request("member", incomplete)
-            assertEquals(6900.0, f.sent.single().second.serverTimeToExecute!!, .0001)
+            val peer = Fixture(); peer.play(); peer.loaded("host"); peer.loaded("member"); peer.sent.clear()
+            peer.room.request("member", incomplete)
+            assertEquals(listOf("host", "member"), peer.loads().map { it.first })
+            assertTrue(peer.actions().isEmpty())
         }
     }
 
@@ -323,15 +427,16 @@ class LanRoomEngineTest {
         f.reportRefill(0.0, 12.0, mediaId = "old-stream")
         assertTrue(f.sent.isEmpty())
         f.room.request("member", LanMessage("SYNC"))
-        assertEquals(6900.0, f.sent.single().second.serverTimeToExecute!!, .0001)
+        assertEquals(listOf("host", "member"), f.loads().map { it.first })
+        assertTrue(f.actions().isEmpty())
     }
     @Test fun compensationCanReturnToZeroAndOfflinePeersStopInflatingDelay() {
         val f = Fixture(); f.room.observe("member", 500.0, 4000.0); f.play(); f.loaded("host"); f.loaded("member")
-        assertEquals(5200.0, f.room.snapshot().playback.executeAtMs, .0001)
+        assertEquals(5600.0, f.room.snapshot().playback.executeAtMs, .0001)
         f.room.observe("member", 500.0, 0.0); f.play(); f.loaded("host", 2); f.loaded("member", 2)
-        assertEquals(1950.0, f.room.snapshot().playback.executeAtMs, .0001)
-        f.room.leave("member"); f.play(); f.loaded("host", 3)
-        assertEquals(1400.0, f.room.snapshot().playback.executeAtMs, .0001)
+        assertEquals(2000.0, f.room.snapshot().playback.executeAtMs, .0001)
+        f.room.leave("member"); f.play(); f.loaded("host")
+        assertEquals(2000.0, f.room.snapshot().playback.executeAtMs, .0001)
     }
     @Test fun outgoingMetadataNeverLeaksPlaybackLinks() {
         val f = Fixture()
@@ -394,7 +499,7 @@ class LanRoomEngineTest {
         assertEquals(paused, f.room.snapshot().playback)
         f.loaded("member", 2)
         assertFalse(f.room.snapshot().playback.playing)
-        assertEquals("PAUSE", f.actions().last().second.scheduledAction?.type)
+        assertEquals(paused.revision, f.sent.last { it.second.type == "LAN_HOLD" }.second.revision)
     }
     @Test fun livenessAndInputLimitsAreBounded() {
         val f = Fixture(); assertFalse(f.room.join("x", " ", false))
@@ -432,10 +537,11 @@ class LanRoomEngineTest {
         val f = Fixture(); f.play(); f.loaded("host"); f.loaded("member")
         f.room.join("late", "Late", false)
         f.room.request("late", LanMessage("SYNC"))
-        val (peer, plan) = f.actions().last()
+        val (peer, load) = f.loads().last()
         assertEquals("late", peer)
-        assertEquals(f.stream, plan.streamResource)
-        assertNull(plan.streamResource?.byteLength)
+        assertEquals(f.stream, load.event!!.streamResource)
+        assertNull(load.event!!.streamResource?.byteLength)
+        assertFalse(f.room.snapshot().playback.playing)
     }
 
     @Test fun loadFailureIsScopedToCurrentMediaAndGeneration() {
@@ -485,7 +591,7 @@ class LanRoomEngineTest {
         assertEquals(f.stream, f.actions().last().second.streamResource)
     }
 
-    @Test fun repeatedPlayWhilePreparingAndResumeDoNotPublishOrReloadTheStream() {
+    @Test fun repeatedPlayWhilePreparingIsIdempotentAndResumeReusesTheStream() {
         val f = Fixture()
         val generation = f.requestStream()
         val resume = LanMessage("PLAY", intent = "PLAY_PAUSE", track = f.song)
@@ -498,7 +604,9 @@ class LanRoomEngineTest {
         f.room.request("host", resume)
         f.room.request("host", resume)
         assertEquals(1, f.sent.count { it.second.type == "LAN_HOST_PLAY" })
-        assertEquals(2, f.loads().size)
+        assertEquals(4, f.loads().size)
+        assertTrue(f.room.snapshot().playback.preparing)
+        f.loaded("host"); f.loaded("member")
         assertTrue(f.room.snapshot().playback.playing)
     }
 
@@ -523,6 +631,7 @@ class LanRoomEngineTest {
         for (id in listOf("host", "member")) {
             f.room.request(id, LanMessage("AUDIO_SOURCE_READY", loadGeneration = second, mediaId = replacement.mediaId))
         }
+        f.outputsReady()
         assertEquals(replacement, f.actions().last().second.streamResource)
     }
 
@@ -546,7 +655,7 @@ class LanRoomEngineTest {
         assertEquals(lateCover, f.sent.last().second.presentationResource)
         f.room.join("late", "Late", false)
         f.room.request("late", LanMessage("SYNC"))
-        assertEquals(lateCover, f.actions().last().second.presentationResource)
+        assertEquals(lateCover, f.loads().last().second.presentationResource)
 
         f.room.request("host", LanMessage("PAUSE"))
         f.room.join("late-paused", "Late while paused", false)
@@ -651,6 +760,8 @@ class LanRoomEngineTest {
         f.room.request("host", start)
         assertEquals("DENIED", f.sent.last().second.code)
         f.room.request("host", LanMessage("PLAY", intent = "PLAY_PAUSE", track = f.song))
+        assertTrue(f.room.snapshot().playback.preparing)
+        f.loaded("host"); f.loaded("member")
         assertTrue(f.room.snapshot().playback.playing)
         assertEquals("PLAY", f.actions().last().second.scheduledAction!!.type)
     }
@@ -662,15 +773,18 @@ class LanRoomEngineTest {
         }
     }
 
-    @Test fun pauseAndPlayCanChangeTheRequestedStateDuringHostPreparation() {
+    @Test fun pauseCancelsHostPreparationAndPlayRequestsANewPublication() {
         val f = Fixture()
         val first = f.requestStream()
         f.room.request("host", LanMessage("PAUSE"))
         f.room.request("host", LanMessage("PLAY", track = f.song))
+        val second = f.sent.last { it.second.type == "LAN_HOST_PLAY" }.second.loadGeneration!!
         f.publish(first)
+        assertTrue(f.loads().isEmpty())
+        f.publish(second)
         f.loaded("host"); f.loaded("member")
         assertTrue(f.room.snapshot().playback.playing)
-        assertEquals(1, f.sent.count { it.second.type == "LAN_HOST_PLAY" })
+        assertEquals(2, f.sent.count { it.second.type == "LAN_HOST_PLAY" })
     }
 
     @Test fun callbacksForOldRelayDoNotInterruptResolutionOfTheNextTrack() {
@@ -696,26 +810,27 @@ class LanRoomEngineTest {
         assertTrue(f.room.snapshot().playback.preparing)
     }
 
-    @Test fun timeoutExcludesSlowMemberFromInitialStartAndItCanCatchUp() {
+    @Test fun timeoutKeepsTheReadyHostSilentUntilANewSharedPreparation() {
         val f = Fixture(); f.play(); f.loaded("host")
         f.room.observe("member", 4500.0, 5000.0)
-        f.now += 15_000; f.room.tick()
-        assertEquals(listOf("host"), f.actions().map { it.first })
-        assertEquals(16_400.0, f.room.snapshot().playback.executeAtMs, .0001)
+        f.now += 30_000; f.room.tick()
+        assertTrue(f.actions().isEmpty())
+        assertFalse(f.room.snapshot().playback.playing)
         assertTrue(f.sent.any { it.first == "member" && it.second.code == "LOAD_TIMEOUT" })
         f.room.request("member", LanMessage("SYNC"))
-        assertEquals("member", f.actions().last().first)
-        assertEquals(f.stream, f.actions().last().second.streamResource)
+        assertTrue(f.actions().isEmpty())
+        assertEquals("LOAD_TIMEOUT", f.sent.last().second.code)
     }
 
-    @Test fun failedGuestDoesNotBlockTheReadyHost() {
+    @Test fun failedGuestKeepsTheReadyHostSilent() {
         val f = Fixture(); f.play()
         f.room.request("member", LanMessage("LAN_LOAD_FAILED", loadGeneration = 1,
             mediaId = f.stream.mediaId, code = "AUDIO_FORMAT"))
         assertTrue(f.actions().isEmpty())
         assertTrue(f.sent.any { it.first == "member" && it.second.code == "AUDIO_FORMAT" })
         f.loaded("host")
-        assertEquals(listOf("host"), f.actions().map { it.first })
+        assertTrue(f.actions().isEmpty())
+        assertFalse(f.room.snapshot().playback.playing)
     }
 
     @Test fun unseekableHostCanRestartFromZeroAfterRejectingTheRequestedPosition() {
@@ -736,16 +851,17 @@ class LanRoomEngineTest {
         assertEquals(0.0, f.actions().last().second.scheduledAction!!.trackTimeSeconds, .0001)
     }
 
-    @Test fun unseekableGuestCannotAbortTheHostSeek() {
+    @Test fun unseekableGuestHoldsTheEntireSeek() {
         val f = Fixture(); f.play(); f.loaded("host"); f.loaded("member")
         f.room.request("host", LanMessage("PLAY", intent = "SEEK", track = f.song, trackTimeSeconds = 31.0))
         f.room.request("member", LanMessage("LAN_LOAD_FAILED", loadGeneration = 2,
             mediaId = f.stream.mediaId, code = "AUDIO_NOT_SEEKABLE"))
+        val previousActions = f.actions().size
         f.loaded("host", 2)
-        assertEquals("host", f.actions().last().first)
-        assertEquals(31.0, f.actions().last().second.scheduledAction!!.trackTimeSeconds, .0001)
+        assertEquals(previousActions, f.actions().size)
+        assertFalse(f.room.snapshot().playback.playing)
         val recipients = f.sent.filter { it.second.code == "AUDIO_NOT_SEEKABLE" }.map { it.first }
-        assertEquals(listOf("member"), recipients)
+        assertEquals(listOf("host", "member"), recipients)
     }
 
     @Test fun hostNaturalEndResetsTheNextPlayEvenWhenCatalogDurationIsLonger() {
@@ -756,9 +872,11 @@ class LanRoomEngineTest {
         val stopped = f.room.snapshot().playback
         assertFalse(stopped.playing)
         assertEquals(0.0, stopped.positionSeconds, .0001)
+        assertTrue(f.room.snapshot().members.none { it.ready || it.outputReady })
         assertEquals("PAUSE", f.actions().last().second.scheduledAction?.type)
         f.room.request("host", LanMessage("PLAY", track = f.song))
         assertEquals(0.0, f.room.snapshot().playback.positionSeconds, .0001)
+        f.loaded("host"); f.loaded("member")
         assertEquals("PLAY", f.actions().last().second.scheduledAction?.type)
     }
 

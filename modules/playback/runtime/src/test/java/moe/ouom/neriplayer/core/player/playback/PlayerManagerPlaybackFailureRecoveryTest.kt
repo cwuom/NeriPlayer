@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -107,7 +108,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         val previousInitialized = manager.initialized
         val previousQueue = manager.currentQueueSnapshot()
         val previousSong = manager._currentSongFlow.value
-        val previousPosition = manager._playbackPositionMs.value
+        val previousPosition = manager.playbackPositionFlow.value
         val previousRequestToken = manager.playbackRequestToken
         val previousResumeRequested = manager.resumePlaybackRequested
         val previousPendingLoad = manager.pendingMediaLoadActive
@@ -120,7 +121,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         val previousMediaUrl = manager._currentMediaUrl.value
         val previousAudioInfo = manager._currentPlaybackAudioInfo.value
         val previousUrlResolvedAt = manager.currentMediaUrlResolvedAtMs
-        val previousIsPlaying = manager._isPlayingFlow.value
+        val previousIsPlaying = manager.isPlayingFlow.value
         val previousPlayWhenReady = manager._playWhenReadyFlow.value
         val previousPlayerState = manager._playerPlaybackStateFlow.value
         val previousCandidates = manager.activePlaybackCandidates
@@ -159,7 +160,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 manager.initialized = previousInitialized
                 manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
                 manager._currentSongFlow.value = previousSong
-                manager._playbackPositionMs.value = previousPosition
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequestToken
                 manager.updateResumePlaybackRequested(previousResumeRequested)
                 manager.pendingMediaLoadActive = previousPendingLoad
@@ -172,7 +173,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 manager._currentMediaUrl.value = previousMediaUrl
                 manager._currentPlaybackAudioInfo.value = previousAudioInfo
                 manager.currentMediaUrlResolvedAtMs = previousUrlResolvedAt
-                manager._isPlayingFlow.value = previousIsPlaying
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousIsPlaying)
                 manager._playWhenReadyFlow.value = previousPlayWhenReady
                 manager._playerPlaybackStateFlow.value = previousPlayerState
                 manager.activePlaybackCandidates = previousCandidates

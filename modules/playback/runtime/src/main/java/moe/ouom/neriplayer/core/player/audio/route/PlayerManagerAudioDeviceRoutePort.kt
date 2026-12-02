@@ -30,7 +30,7 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
 
     override fun snapshot(): AudioDeviceRouteSnapshot = AudioDeviceRouteSnapshot(
         initialized = PlayerManager.initialized,
-        isPlaying = PlayerManager._isPlayingFlow.value,
+        isPlaying = PlayerManager.isPlayingFlow.value,
         playWhenReady = PlayerManager._playWhenReadyFlow.value,
         resumeRequested = PlayerManager.resumePlaybackRequested,
         usbExclusiveEnabled = PlayerManager.usbExclusivePlaybackEnabled,

@@ -63,7 +63,7 @@ internal fun PlayerManager.syncExternalBluetoothLyrics(song: SongItem?): Unit = 
             externalBluetoothLyrics = lyrics
             externalBluetoothPreferredLyricSource = preferredSource
             publishColorOsLyricTimeline(song)
-            updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
             if (shouldProvideExternalTranslatedLyricLine()) {
                 startExternalBluetoothTranslationLoad(song, songKey)
             }
@@ -80,7 +80,7 @@ internal fun PlayerManager.syncExternalTranslatedLyrics(song: SongItem?): Unit =
     if (!shouldProvideExternalTranslatedLyricLine()) {
         clearFloatingTranslatedLyricLine()
         song?.let { publishColorOsLyricTimeline(it) }
-        updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+        updateExternalBluetoothLyricLine(playbackPositionFlow.value)
         return@synchronized
     }
     if (!shouldProvideExternalLyricLine() || song == null) {
@@ -129,7 +129,7 @@ private fun PlayerManager.startExternalBluetoothTranslationLoad(
                 translations = translatedLyrics.filter { it.text.isNotBlank() }
             )
             publishColorOsLyricTimeline(song)
-            updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
         }
     }
 }
@@ -171,18 +171,21 @@ private suspend fun PlayerManager.loadExternalTranslatedLyrics(
     }
 }
 
-private fun PlayerManager.externalLyricOffsetMs(song: SongItem): Long = resolveEffectiveLyricOffsetMs(
-    lyricSource = song.matchedLyricSource,
-    cloudMusicDefaultOffsetMs = cloudMusicLyricDefaultOffsetMs,
-    qqMusicDefaultOffsetMs = qqMusicLyricDefaultOffsetMs,
-    userLyricOffsetMs = song.userLyricOffsetMs,
-    kugouDefaultOffsetMs = kugouLyricDefaultOffsetMs,
-    lrclibDefaultOffsetMs = lrclibLyricDefaultOffsetMs,
-    amllTtmlDefaultOffsetMs = amllTtmlLyricDefaultOffsetMs,
-    preferredLyricSource = externalBluetoothPreferredLyricSource,
-    biliCcSubtitleDefaultOffsetMs = biliCcSubtitleLyricDefaultOffsetMs,
-    isBiliCcSubtitleLyrics = isBiliCcSubtitleLyricsActive(song),
-)
+private fun PlayerManager.externalLyricOffsetMs(song: SongItem): Long {
+    val offsets = lyricDefaultOffsets.current
+    return resolveEffectiveLyricOffsetMs(
+        lyricSource = song.matchedLyricSource,
+        cloudMusicDefaultOffsetMs = offsets.cloudMusicMs,
+        qqMusicDefaultOffsetMs = offsets.qqMusicMs,
+        userLyricOffsetMs = song.userLyricOffsetMs,
+        kugouDefaultOffsetMs = offsets.kugouMs,
+        lrclibDefaultOffsetMs = offsets.lrclibMs,
+        amllTtmlDefaultOffsetMs = offsets.amllTtmlMs,
+        preferredLyricSource = externalBluetoothPreferredLyricSource,
+        biliCcSubtitleDefaultOffsetMs = offsets.biliCcSubtitleMs,
+        isBiliCcSubtitleLyrics = isBiliCcSubtitleLyricsActive(song),
+    )
+}
 
 /** 当前歌曲外部歌词的下一行距离；歌词不属于当前歌曲时返回 null */
 internal fun PlayerManager.msUntilNextExternalLyricLine(positionMs: Long): Long? {

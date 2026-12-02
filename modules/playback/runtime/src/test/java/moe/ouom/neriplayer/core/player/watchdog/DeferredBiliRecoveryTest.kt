@@ -33,6 +33,8 @@ import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -107,7 +109,7 @@ class DeferredBiliRecoveryTest {
         val searched = mutableListOf<String>()
         manager.activePlaybackUrlIndex = 1
         manager.loadedMediaRequestToken = manager.playbackRequestToken
-        manager._playbackPositionMs.value = 15_000L
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 15_000L)
         player.positionMs = 0L
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -117,7 +119,7 @@ class DeferredBiliRecoveryTest {
                 if (call.method.name == "persistStateImpl") Unit else call.callRealMethod()
             }.use {
                 withLateSearch(searched) {
-                    manager._playbackPositionMs.value = 18_000L
+                    manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 18_000L)
                 }.use {
                     assertTrue(recover("startup_stall"))
                     val semantics = requireNotNull(manager.urlRefreshController.currentSemantics())
@@ -174,7 +176,7 @@ class DeferredBiliRecoveryTest {
         val previousUrl = manager._currentMediaUrl.value
         val previousUrlTime = manager.currentMediaUrlResolvedAtMs
         val previousAudio = manager._currentPlaybackAudioInfo.value
-        val previousPositionFlow = manager._playbackPositionMs.value
+        val previousPositionFlow = manager.playbackPositionFlow.value
         val previousProgress = manager.playbackProgressAdvanceReported
         val previousBaseline = manager.playbackProgressBaselinePositionMs
         val previousEndKey = manager.lastHandledTrackEndKey
@@ -222,7 +224,7 @@ class DeferredBiliRecoveryTest {
                     manager._currentMediaUrl.value = previousUrl
                     manager.currentMediaUrlResolvedAtMs = previousUrlTime
                     manager._currentPlaybackAudioInfo.value = previousAudio
-                    manager._playbackPositionMs.value = previousPositionFlow
+                    manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionFlow)
                     manager.playbackProgressAdvanceReported = previousProgress
                     manager.playbackProgressBaselinePositionMs = previousBaseline
                     manager.lastHandledTrackEndKey = previousEndKey

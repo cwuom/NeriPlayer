@@ -15,6 +15,9 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingTopBarBut
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingPhoneTopActionButtonSize
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletPortraitContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletImmersiveContentWidth
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletLandscapeStandardCoverMaxSize
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideCoverMaxSize
+import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideCoverMaxSize
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideLayoutSpec
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseNowPlayingTabletPortraitLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideControlSlot
@@ -162,6 +165,21 @@ class NowPlayingAdaptiveLayoutTest {
             NowPlayingTabletPortraitContentMaxWidth,
             resolveNowPlayingTabletPortraitLayoutSpec(1_000.dp, 1_400.dp).contentWidth
         )
+    }
+
+    @Test
+    fun `tablet landscape cover follows the immersive mode toggle`() {
+        // #751: 平板横屏关闭沉浸模式后封面要明显变小, 开启时保留大封面
+        assertEquals(
+            NowPlayingTabletLandscapeStandardCoverMaxSize,
+            resolveNowPlayingWideCoverMaxSize(tabletLandscape = true, immersiveMode = false)
+        )
+        assertEquals(NowPlayingWideCoverMaxSize, resolveNowPlayingWideCoverMaxSize(tabletLandscape = true, immersiveMode = true))
+        assertTrue(NowPlayingTabletLandscapeStandardCoverMaxSize < NowPlayingWideCoverMaxSize)
+        // 手机横屏不受沉浸模式影响
+        listOf(false, true).forEach { immersive ->
+            assertEquals(NowPlayingWideCoverMaxSize, resolveNowPlayingWideCoverMaxSize(tabletLandscape = false, immersiveMode = immersive))
+        }
     }
 
     @Test

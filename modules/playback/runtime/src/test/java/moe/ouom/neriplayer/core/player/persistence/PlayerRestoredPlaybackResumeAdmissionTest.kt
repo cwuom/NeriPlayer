@@ -57,6 +57,7 @@ import org.mockito.Answers
 import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -105,7 +106,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
 
         assertSame(pending, manager.restoredPlaybackSnapshot())
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertTrue(playbackThreads.isEmpty())
 
@@ -122,7 +123,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
 
         assertSame(pending, manager.restoredPlaybackSnapshot())
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(playbackThreads.isEmpty())
     }
 
@@ -141,7 +142,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         request.cancelAndJoin()
 
         assertSame(pending, manager.restoredPlaybackSnapshot())
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(playbackThreads.isEmpty())
     }
 
@@ -355,7 +356,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertSame(pending, manager.restoredPlaybackSnapshot())
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertEquals(song, manager._currentSongFlow.value)
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(persistedResumeIntent.isEmpty())
     }
 
@@ -388,7 +389,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertTrue(providerThreads.isNotEmpty())
         assertTrue(providerThreads.none { it })
         assertSame(pending, manager.restoredPlaybackSnapshot())
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertEquals(song, manager.currentSongFlow.value)
         assertEquals(persistedAt, manager.lastStatePersistAtMs)
@@ -449,7 +450,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
         assertEquals(listOf(true), sourceUnavailableThreads)
         assertSame(pending, manager.restoredPlaybackSnapshot())
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(playbackThreads.isEmpty())
         assertTrue(persistedResumeIntent.isEmpty())
     }
@@ -732,7 +733,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         request.cancelAndJoin()
 
         assertSame(pending, manager.restoredPlaybackSnapshot())
-        assertEquals(PositionMs, manager._playbackPositionMs.value)
+        assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
@@ -749,7 +750,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             val previousSong = manager._currentSongFlow.value
             val previousQueue = manager.currentQueueSnapshot()
             val previousRestore = manager.restoredPlaybackSnapshot()
-            val previousPosition = manager._playbackPositionMs.value
+            val previousPosition = manager.playbackPositionFlow.value
             val previousToken = manager.playbackRequestToken
             val previousPersistTime = manager.lastStatePersistAtMs
             val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
@@ -779,13 +780,13 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                         manager.initialized = true
                         manager.publishCurrentQueue(listOf(fixture.song), 0)
                         manager._currentSongFlow.value = fixture.song
-                        manager._playbackPositionMs.value = PositionMs
+                        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
                         manager.setRestoredPlayback(PositionMs, true)
                         fixture.block()
                     } finally {
                         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
                         manager._currentSongFlow.value = previousSong
-                        manager._playbackPositionMs.value = previousPosition
+                        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                         manager.playbackRequestToken = previousToken
                         manager.lastStatePersistAtMs = previousPersistTime
                         manager.initialized = previousInitialized
@@ -921,7 +922,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             val pending = manager.restoredPlaybackSnapshot()
             val queue = manager.currentQueueSnapshot()
             val current = manager._currentSongFlow.value
-            val position = manager._playbackPositionMs.value
+            val position = manager.playbackPositionFlow.value
             val persisted = persistedResumeIntent.toList()
 
             schedule().join()
@@ -931,7 +932,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             assertSame(pending, manager.restoredPlaybackSnapshot())
             assertEquals(queue, manager.currentQueueSnapshot())
             assertEquals(current, manager._currentSongFlow.value)
-            assertEquals(position, manager._playbackPositionMs.value)
+            assertEquals(position, manager.playbackPositionFlow.value)
             assertEquals(persisted, persistedResumeIntent)
             assertTrue(playbackThreads.isEmpty())
         }
@@ -966,7 +967,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                 assertTrue(playbackThreads.isEmpty())
                 assertTrue(sourceUnavailableThreads.isEmpty())
                 assertEquals(0, resumedCallbacks)
-                assertEquals(PositionMs, manager._playbackPositionMs.value)
+                assertEquals(PositionMs, manager.playbackPositionFlow.value)
             } finally {
                 barrier.release.countDown()
             }

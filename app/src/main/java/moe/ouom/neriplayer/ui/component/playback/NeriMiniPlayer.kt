@@ -496,7 +496,8 @@ fun NeriMiniPlayer(
     tabletControls: MiniPlayerTabletControls? = null,
     clearCover: Boolean = false,
     // 不贴底栏单独悬浮时传入完整圆角外形, 玻璃层和裁切共用同一个形状
-    containerShape: Shape? = null
+    containerShape: Shape? = null,
+    immediatePlaybackWaiting: Boolean = false
 ) {
     val context = LocalContext.current
     val smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
@@ -1042,6 +1043,7 @@ fun NeriMiniPlayer(
                         PlaybackControlIndicator(
                             isPlaying = isPlaying,
                             isPlaybackWaiting = isPlaybackWaiting,
+                            immediateWaiting = immediatePlaybackWaiting,
                             isAudioRouteMuted = isAudioRouteMuted,
                             playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
                             pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),
@@ -1121,6 +1123,7 @@ fun NeriMiniPlayer(
                                 PlaybackControlIndicator(
                                     isPlaying = isPlaying,
                                     isPlaybackWaiting = isPlaybackWaiting,
+                                    immediateWaiting = immediatePlaybackWaiting,
                                     isAudioRouteMuted = isAudioRouteMuted,
                                     playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
                                     pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),

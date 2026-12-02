@@ -21,6 +21,7 @@
 - [ ] 我已更新相关文档或注释（如适用）/ I have updated relevant documentation or comments (if applicable)
 - [ ] 本次更改没有破坏原有行为 / This change does not break existing behavior
 - [ ] 本次更改向下兼容（如适用）/ This change is backward compatible (if applicable)
+- [ ] 改动只包含一个可独立审查的主题；超过 50 个文件或新增 1000 行时已拆分，或在下方说明无法拆分的原因 / The change covers one independently reviewable topic; above 50 files or 1,000 added lines it is split, or the reason it cannot be split is explained below
 - [ ] 没有提交密钥、Token 或其他敏感信息 / No secrets, tokens, or other sensitive information are committed
 - [ ] UI 变更已附截图或录屏（如适用）/ UI changes include screenshots or recordings (if applicable)
 

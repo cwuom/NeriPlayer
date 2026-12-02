@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.download.execution.host.DownloadOperationEntryPoint
@@ -985,11 +986,11 @@ class DownloadExecutionHostGroup2Test : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `deferred scheduler cannot lose an enqueue while its worker exits`() {
-        val hostSource = locateProjectFile(
+        val hostSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
                 "DownloadExecutionHost.kt"
         ).readText()
-        val pumpSource = locateProjectFile(
+        val pumpSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
                 "DownloadExecutionHostPump.kt"
         ).readText()

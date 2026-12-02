@@ -172,19 +172,25 @@ class PendingMediaLoadPolicyTest {
     }
 
     @Test
-    fun `older pending request is rejected after consecutive skip`() {
+    fun `only the last of consecutive skips applies its media whatever order resolutions return in`() {
+        var currentGeneration = 10L
+        val skips = List(5) { ++currentGeneration }
+        // 第 2 次切歌的解析最后才返回，模拟网络抖动下的乱序完成
+        val completionOrder = listOf(skips[0], skips[2], skips[4], skips[3], skips[1])
+
+        val applied = completionOrder.filter { generation ->
+            shouldApplyResolvedMedia(requestGeneration = generation, currentRequestGeneration = currentGeneration)
+        }
+
+        assertEquals(listOf(skips.last()), applied)
         assertFalse(
-            shouldApplyResolvedMedia(
-                requestGeneration = 10L,
-                currentRequestGeneration = 11L
-            )
+            shouldApplyResolvedMediaSideEffects(skips[1], currentGeneration, requestActive = true)
         )
-        assertTrue(
-            shouldApplyResolvedMedia(
-                requestGeneration = 11L,
-                currentRequestGeneration = 11L
-            )
+        assertFalse(
+            shouldApplyResolvedMediaSideEffects(skips.last(), currentGeneration, requestActive = false)
         )
+        // 只认相等的代次：比当前更新的代次同样不属于当前请求
+        assertFalse(shouldApplyResolvedMedia(currentGeneration + 1, currentGeneration))
     }
 
     @Test

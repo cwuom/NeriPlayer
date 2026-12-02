@@ -48,10 +48,10 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
         settingsRepo.xiaomiSuperIslandSettingsFlow.collect(superIsland::setSettings)
     }
     mainScope.launch {
-        _isPlayingFlow.collect { isPlaying ->
+        isPlayingFlow.collect { isPlaying ->
             if (!xiaomiSuperIslandLyricEnabled) return@collect
             if (isPlaying) {
-                updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+                updateExternalBluetoothLyricLine(playbackPositionFlow.value)
             } else {
                 superIsland.onPlaybackPaused()
             }
@@ -59,12 +59,12 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
     }
     mainScope.launch {
         // 缓冲与切歌时引擎会短暂停止，按播放意图判断才不会闪出暂停态
-        combine(_isPlayingFlow, _playbackControlPlayingFlow) { engine, control -> engine || control }
+        combine(isPlayingFlow, _playbackControlPlayingFlow) { engine, control -> engine || control }
             .distinctUntilChanged()
             .collect { playing ->
                 if (!liveUpdateLyricEnabled) return@collect
                 if (playing) {
-                    updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+                    updateExternalBluetoothLyricLine(playbackPositionFlow.value)
                 } else {
                     // 暂停态只更新已显示的 Live Update，由桥接层保留一段时间后收起
                     publishLiveUpdateNowPlaying()
@@ -74,7 +74,7 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
 }
 
 private fun PlayerManager.isLiveUpdatePlaying(): Boolean =
-    _isPlayingFlow.value || _playbackControlPlayingFlow.value
+    isPlayingFlow.value || _playbackControlPlayingFlow.value
 
 internal fun PlayerManager.releaseLiveLyricSurfaces() {
     colorOsLyricTimelineOwner.begin(null)
@@ -91,7 +91,7 @@ internal fun PlayerManager.releaseLiveLyricSurfaces() {
 
 internal fun PlayerManager.onLiveLyricSongChanged() {
     if (xiaomiSuperIslandLyricEnabled) {
-        xiaomiSuperIslandLyricBridge?.clear(preserveAggressiveIsolation = _isPlayingFlow.value)
+        xiaomiSuperIslandLyricBridge?.clear(preserveAggressiveIsolation = isPlayingFlow.value)
     }
 }
 
@@ -100,7 +100,7 @@ internal fun PlayerManager.publishLiveLyricSurfaces(
     positionMs: Long,
     lyricOffsetMs: Long
 ) {
-    val superIsland = xiaomiSuperIslandLyricBridge.takeIf { xiaomiSuperIslandLyricEnabled && _isPlayingFlow.value }
+    val superIsland = xiaomiSuperIslandLyricBridge.takeIf { xiaomiSuperIslandLyricEnabled && isPlayingFlow.value }
     val liveUpdateActive = liveUpdateLyricEnabled && isLiveUpdatePlaying()
     // 暂停中拖动进度也要更新还在保留期内的卡片；桥接层不会因暂停帧新建通知
     if (liveUpdateLyricEnabled && !liveUpdateActive) publishLiveUpdateNowPlaying(song, positionMs)
@@ -140,7 +140,7 @@ internal fun PlayerManager.clearLiveUpdateLyric() {
 
 internal fun PlayerManager.publishLiveUpdateNowPlaying(
     song: SongItem? = _currentSongFlow.value,
-    positionMs: Long = _playbackPositionMs.value,
+    positionMs: Long = playbackPositionFlow.value,
     lyric: String? = null,
     translation: String? = null,
 ) {
@@ -157,7 +157,7 @@ internal fun PlayerManager.publishLiveUpdateNowPlaying(
             lyric = lyric,
             translation = translation,
             playing = isLiveUpdatePlaying(),
-            advancing = _isPlayingFlow.value,
+            advancing = isPlayingFlow.value,
             positionMs = positionMs,
             durationMs = liveSurfaceDurationMs(song),
             playbackSpeed = playbackSoundStateFlow.value.speed,

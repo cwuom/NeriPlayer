@@ -83,6 +83,8 @@
     <string name="library_bili_collected_favorite">Subscribed favorites</string>
     <string name="library_bili_collection">Collection</string>
     <string name="library_bili_series">Series</string>
+    <string name="library_bili_watch_later">Watch later</string>
+    <string name="library_bili_watch_later_hint">Listen to videos saved to Watch later on Bilibili</string>
     <string name="library_youtube_music_empty">No YouTube Music playlists yet</string>
     <string name="library_youtube_music_hint">Make sure YouTube is signed in, then the app will load playlists from your library</string>
     <string name="library_youtube_music_open_playlist">Open Playlist</string>

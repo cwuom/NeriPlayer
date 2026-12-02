@@ -1,0 +1,281 @@
+package moe.ouom.neriplayer.core.player.lan
+
+import android.app.Application
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.persistence.PlaybackStatePersistenceSnapshot
+import moe.ouom.neriplayer.core.player.persistence.applyRemoteQueueUpdateImpl
+import moe.ouom.neriplayer.core.player.persistence.prepareStatePersist
+import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
+import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
+import moe.ouom.neriplayer.data.model.lan.LanQueueState
+import moe.ouom.neriplayer.data.model.lan.LanStreamResource
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
+class LanQueueSelectionConsistencyTest {
+    private val manager = PlayerManager
+
+    @Test fun aMemberSelectionUsesItsOwnMetadataAndPersistedPositionBeforeAudioPreparationCompletes() = withPlayer {
+        val adapter = LanPlayerAdapter { true }
+        val next = song(2)
+        LanPlayerQueueBinding.remember(listOf(next))
+
+        adapter.sharedQueue(queue(2, listOf(next), "2"))
+
+        assertSame(next, manager.currentSongFlow.value)
+        assertEquals(listOf(next), manager.currentQueueFlow.value)
+        assertEquals(0L, manager.playbackPositionFlow.value)
+        assertNull(manager.currentMediaUrlFlow.value)
+        assertFalse(manager.isPlayingFlow.value)
+        assertFalse(it.commands.any { command -> command == "play" || command == "prepare" })
+        val request = requireNotNull(manager.prepareStatePersist(shouldResumePlayback = false))
+        val snapshot = request.javaClass.getDeclaredField("snapshot").apply { isAccessible = true }
+            .get(request) as PlaybackStatePersistenceSnapshot
+        assertSame(next, snapshot.queue.playlist[snapshot.playback.index])
+        assertNull(snapshot.playback.mediaUrl)
+        assertEquals(0L, snapshot.playback.positionMs)
+    }
+
+    @Test fun leavingAfterAnUnpreparedMemberSelectionKeepsTheNextRoomTrackAndQueueConsistent() = withPlayer {
+        val adapter = LanPlayerAdapter { true }
+        val before = LanGuestPlaybackSnapshot.capture()
+        LanPlayerAdapter::class.java.getDeclaredField("originalPlayback").apply { isAccessible = true }.set(adapter, before)
+        val next = song(2)
+        LanPlayerQueueBinding.remember(listOf(next))
+
+        adapter.sharedQueue(queue(2, listOf(next), "2"))
+        adapter.end()
+
+        val nextQueue = requireNotNull(adapter.currentQueue())
+        val selected = nextQueue.entries.single { entry -> entry.id == nextQueue.currentId }.track
+        assertEquals(selected.stableKey, adapter.currentTrack()?.stableKey)
+        assertEquals("netease:2", selected.stableKey)
+        assertEquals(0.0, adapter.positionSeconds(), 0.0)
+        assertNull(manager.currentMediaUrlFlow.value)
+        assertFalse(adapter.isPlaying())
+    }
+
+    @Test fun aPreviouslyMixedQueueSnapshotUsesItsSelectedSongWithoutReusingOlderProgress() = withPlayer {
+        val adapter = LanPlayerAdapter { true }
+        it.isPlaying = true
+        manager.publishCurrentQueue(listOf(song(2)), 0)
+
+        val selected = requireNotNull(adapter.currentQueue()).entries.single().track
+
+        assertEquals("netease:2", selected.stableKey)
+        assertEquals(selected.stableKey, adapter.currentTrack()?.stableKey)
+        assertEquals(0.0, adapter.positionSeconds(), 0.0)
+        assertFalse(adapter.isPlaying())
+    }
+
+    @Test fun selectingAnotherOccurrenceOfTheSameSongResetsOnlyItsPlaybackProgress() = withPlayer {
+        val adapter = LanPlayerAdapter { true }
+        val original = requireNotNull(manager.currentSongFlow.value)
+        val entries = listOf(LanQueueEntry("first", track(original)), LanQueueEntry("second", track(original)))
+        LanPlayerQueueBinding.remember(listOf(original, original))
+        adapter.sharedQueue(LanQueueState(1, entries, "first"))
+        assertEquals(42_000L, manager.playbackPositionFlow.value)
+
+        adapter.sharedQueue(LanQueueState(2, entries, "second"))
+
+        assertSame(original, manager.currentSongFlow.value)
+        assertEquals(1, manager.currentIndex)
+        assertEquals(0L, manager.playbackPositionFlow.value)
+        assertNull(manager.currentMediaUrlFlow.value)
+    }
+
+    @Test fun completingGuestPreparationDuringAPendingMoveKeepsTheWholeQueueAndCurrentOccurrence() = withPlayer {
+        val adapter = LanPlayerAdapter { false }
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 1)
+        manager._currentSongFlow.value = songs[1]
+        adapter.sharedQueue(queue(1, songs, "2"))
+        LanPlayerQueueBinding.onCommand = {}
+        LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.applyRemoteQueueUpdateImpl(visible, index) }
+        assertTrue(LanPlayerQueueBinding.moveEntry("3", null, "prepend"))
+        assertEquals(listOf(songs[2], songs[0], songs[1]), manager.currentQueueFlow.value)
+
+        LanPlayerAdapter::class.java.getDeclaredMethod("publishRoomSong", ListenTogetherTrack::class.java,
+            Long::class.javaPrimitiveType, LanQueueSelection::class.java).apply { isAccessible = true }
+            .invoke(adapter, track(songs[1]), 0L, null)
+
+        assertEquals(listOf(songs[2], songs[0], songs[1]), manager.currentQueueFlow.value)
+        assertEquals(2, manager.currentIndex)
+        assertSame(songs[1], manager.currentSongFlow.value)
+        assertTrue(LanPlayerQueueBinding.hasPendingMoves)
+    }
+
+    @Test fun clearingPendingMovesOnDisconnectRetainsNewlyLoadedMetadata() = withPlayer {
+        val adapter = LanPlayerAdapter { true }
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 1)
+        manager._currentSongFlow.value = songs[1]
+        LanPlayerQueueBinding.remember(songs)
+        adapter.sharedQueue(queue(1, songs, "2"))
+        LanPlayerQueueBinding.onCommand = {}
+        LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.applyRemoteQueueUpdateImpl(visible, index) }
+        assertTrue(LanPlayerQueueBinding.moveEntry("3", null, "prepend"))
+        val refreshed = songs[1].copy(matchedLyric = "fresh lyrics", customCoverUrl = "/cache/fresh-cover.png")
+        manager.publishCurrentQueue(listOf(songs[2], songs[0], refreshed), 2)
+        manager._currentSongFlow.value = refreshed
+
+        adapter.queueConnectionLost()
+
+        assertEquals(listOf(songs[0], refreshed, songs[2]), manager.currentQueueFlow.value)
+        assertSame(refreshed, manager.currentQueueFlow.value[1])
+        assertEquals(1, manager.currentIndex)
+        assertFalse(LanPlayerQueueBinding.hasPendingMoves)
+    }
+
+    @Test fun anOlderPreparationCannotReplaceANewerRoomSelectionOrPersistItsOldProgress() {
+        for (hosting in listOf(true, false)) withPlayer { player ->
+            val adapter = LanPlayerAdapter { hosting }
+            val original = requireNotNull(manager.currentSongFlow.value)
+            LanPlayerQueueBinding.remember(listOf(original))
+            adapter.sharedQueue(queue(1, listOf(original), "1"))
+            adapter.sharedStreamResource(track(original), LanStreamResource(
+                "12345678-1234-1234-1234-123456789abc", "audio/mpeg"))
+            val next = song(2)
+            LanPlayerQueueBinding.remember(listOf(next))
+            adapter.sharedQueue(queue(2, listOf(next), "2"))
+            val commands = player.commands.toList()
+
+            publishPrepared(adapter, track(original), 42_000)
+
+            assertEquals("netease:2", adapter.currentTrack()?.stableKey)
+            assertEquals(listOf(next), manager.currentQueueFlow.value)
+            assertEquals(0L, manager.playbackPositionFlow.value)
+            assertNull(manager.currentMediaUrlFlow.value)
+            assertEquals(commands, player.commands)
+            val request = requireNotNull(manager.prepareStatePersist(shouldResumePlayback = false))
+            val snapshot = request.javaClass.getDeclaredField("snapshot").apply { isAccessible = true }
+                .get(request) as PlaybackStatePersistenceSnapshot
+            assertEquals(next, snapshot.queue.playlist[snapshot.playback.index])
+            assertEquals(0L, snapshot.playback.positionMs)
+            assertNull(snapshot.playback.mediaUrl)
+        }
+    }
+
+    @Test fun anOlderOccurrencePreparationCannotRestoreItsProgressIntoTheNewOccurrence() = withPlayer {
+        val adapter = LanPlayerAdapter { true }
+        val original = requireNotNull(manager.currentSongFlow.value)
+        val second = original.copy(matchedLyric = "second occurrence lyrics")
+        val entries = listOf(LanQueueEntry("first", track(original)), LanQueueEntry("second", track(second)))
+        LanPlayerQueueBinding.remember(listOf(original, second))
+        adapter.sharedQueue(LanQueueState(1, entries, "first"))
+        adapter.sharedStreamResource(track(original), LanStreamResource(
+            "12345678-1234-1234-1234-123456789abc", "audio/mpeg"))
+        adapter.sharedQueue(LanQueueState(2, entries, "second"))
+
+        publishPrepared(adapter, track(original), 42_000)
+
+        assertEquals(listOf(original, second), manager.currentQueueFlow.value)
+        assertEquals(1, manager.currentIndex)
+        assertSame(second, manager.currentSongFlow.value)
+        assertEquals(0L, manager.playbackPositionFlow.value)
+        assertNull(manager.currentMediaUrlFlow.value)
+    }
+
+    private fun publishPrepared(adapter: LanPlayerAdapter, preparedTrack: ListenTogetherTrack, positionMs: Long) {
+        LanPlayerAdapter::class.java.getDeclaredMethod("publishRoomSong", ListenTogetherTrack::class.java,
+            Long::class.javaPrimitiveType, LanQueueSelection::class.java).apply { isAccessible = true }
+            .invoke(adapter, preparedTrack, positionMs, null)
+    }
+
+    private fun withPlayer(check: (FakeExoPlayer) -> Unit) = runTest {
+        val previousSession = manager.queueStore.sessionSnapshot()
+        val previousSong = manager._currentSongFlow.value
+        val previousPosition = manager.playbackPositionFlow.value
+        val previousUrl = manager._currentMediaUrl.value
+        val previousUrlAt = manager.currentMediaUrlResolvedAtMs
+        val previousInfo = manager._currentPlaybackAudioInfo.value
+        val previousInitialized = manager.initialized
+        val previousPlaying = manager.isPlayingFlow.value
+        val previousControl = manager._playbackControlPlayingFlow.value
+        val previousWhenReady = manager._playWhenReadyFlow.value
+        val previousState = manager._playerPlaybackStateFlow.value
+        val previousDuration = manager.playbackProgressOwner.duration.value
+        val previousRevision = manager.currentQueueDisplayRevisionFlow.value
+        val previousRemember = manager.rememberLongFormPlaybackProgressEnabled
+        val previousLyricon = manager.lyriconEnabled
+        val previousMain = manager.mainScope
+        val previousIo = manager.ioScope
+        val previousStats = manager.playbackStatsOwner
+        val isolated = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val fake = FakeExoPlayer().apply { playbackState = Player.STATE_READY; positionMs = 42_000 }
+        `when`(fake.player.playbackParameters).thenReturn(PlaybackParameters.DEFAULT)
+        PlayerTestEnvironment.install()
+        fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
+            try {
+                manager.mainScope = isolated
+                manager.ioScope = isolated
+                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+                manager.initialized = true
+                manager.rememberLongFormPlaybackProgressEnabled = false
+                manager.lyriconEnabled = false
+                manager.publishCurrentQueue(listOf(song(1)), 0)
+                manager._currentSongFlow.value = manager.currentQueueFlow.value.single()
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 42_000)
+                manager._currentMediaUrl.value = "https://m7.music.126.net/old-song.flac"
+                manager.currentMediaUrlResolvedAtMs = 1234
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
+                manager._playbackControlPlayingFlow.value = true
+                manager._playWhenReadyFlow.value = true
+                manager._playerPlaybackStateFlow.value = Player.STATE_READY
+                LanPlaybackBinding.command = { _, _, _ -> }
+                check(fake)
+            } finally {
+                isolated.cancel()
+                LanPlaybackBinding.clear()
+                manager.queueStore.restoreSession(previousSession.queue, previousSession.shuffleEnabled, previousSession.shuffleRestore)
+                manager._currentSongFlow.value = previousSong
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+                manager._currentMediaUrl.value = previousUrl
+                manager.currentMediaUrlResolvedAtMs = previousUrlAt
+                manager._currentPlaybackAudioInfo.value = previousInfo
+                manager.initialized = previousInitialized
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
+                manager._playbackControlPlayingFlow.value = previousControl
+                manager._playWhenReadyFlow.value = previousWhenReady
+                manager._playerPlaybackStateFlow.value = previousState
+                manager.playbackProgressOwner.setDuration(previousDuration)
+                manager._currentQueueDisplayRevisionFlow.value = previousRevision
+                manager.rememberLongFormPlaybackProgressEnabled = previousRemember
+                manager.lyriconEnabled = previousLyricon
+                manager.mainScope = previousMain
+                manager.ioScope = previousIo
+                manager.playbackStatsOwner = previousStats
+                PlayerTestEnvironment.reset()
+            }
+        }
+    }
+
+    private fun queue(revision: Long, songs: List<SongItem>, currentId: String) = LanQueueState(revision,
+        songs.map { LanQueueEntry(it.id.toString(), track(it)) }, currentId)
+    private fun track(song: SongItem) = requireNotNull(LanPlaybackBinding.track(song))
+    private fun song(id: Long) = SongItem(id, "Song $id", "Artist", "Album", 0, 180_000, null,
+        channelId = "netease", audioId = "$id")
+}

@@ -1,13 +1,13 @@
 package moe.ouom.neriplayer.core.player.download
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioDownloadManagerPostCoreEnrichmentContractTest {
     @Test
     fun `post core sidecar writes keep the relaxed attempt requirement`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
         val mutationPermit = methodBody(source, "withNetworkPolicyMutationPermit")
@@ -33,11 +33,6 @@ class AudioDownloadManagerPostCoreEnrichmentContractTest {
         )
         assertTrue(cancellationGuard.contains("clearFenceAllowsWork"))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String =
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

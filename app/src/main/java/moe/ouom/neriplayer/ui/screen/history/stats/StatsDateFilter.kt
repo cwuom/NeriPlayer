@@ -3,11 +3,10 @@ package moe.ouom.neriplayer.ui.screen.history.stats
 import android.os.Parcelable
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import kotlinx.parcelize.Parcelize
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
-import moe.ouom.neriplayer.data.model.stats.PlaybackStatsTimeRange
+import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 
 @Parcelize
 internal data class StatsDateFilter(
@@ -26,8 +25,8 @@ internal data class StatsDateFilter(
             }
             PlaybackStatsPeriod.DAY -> anchor
             PlaybackStatsPeriod.WEEK -> anchor.with(TemporalAdjusters.previousOrSame(firstWeekday))
-            PlaybackStatsPeriod.MONTH -> anchor.withDayOfMonth(1)
-            PlaybackStatsPeriod.YEAR -> anchor.withDayOfYear(1)
+            PlaybackStatsPeriod.MONTH -> return ListeningReportPeriod(anchor.year, anchor.monthValue).dates(today)
+            PlaybackStatsPeriod.YEAR -> return ListeningReportPeriod(anchor.year).dates(today)
         }
         val end = shiftDate(start, 1).minusDays(1)
         return start..minOf(end, today)
@@ -51,8 +50,3 @@ internal data class StatsDateFilter(
 
 internal val ClosedRange<LocalDate>?.isSingleDay: Boolean
     get() = this != null && start == endInclusive
-
-internal fun ClosedRange<LocalDate>.toStatsTimeRange(zone: ZoneId) = PlaybackStatsTimeRange(
-    startInclusive = start.atStartOfDay(zone).toInstant().toEpochMilli(),
-    endExclusive = endInclusive.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-)

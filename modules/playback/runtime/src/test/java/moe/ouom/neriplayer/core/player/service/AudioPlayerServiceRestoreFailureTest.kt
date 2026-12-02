@@ -46,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -91,7 +92,7 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `manual playback started during validation protects the service from the old failure`() = withFixture {
-        manager._isPlayingFlow.value = true
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         manager._playWhenReadyFlow.value = true
 
         stopUnavailableSource()
@@ -275,8 +276,8 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.initialized = true
             manager.publishCurrentQueue(listOf(song), 0)
             manager._currentSongFlow.value = song
-            manager._playbackPositionMs.value = PositionMs
-            manager._isPlayingFlow.value = false
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
             manager._playWhenReadyFlow.value = false
             manager._playerPlaybackStateFlow.value = Player.STATE_IDLE
             managerField("resumePlaybackRequested").setBoolean(null, false)
@@ -353,12 +354,12 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.playJob = previousPlayJob
             manager.pendingPauseJob = previousPauseJob
             managerField("resumePlaybackRequested").setBoolean(null, previousResumeRequested)
-            manager._isPlayingFlow.value = previousPlaying
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
             manager._playWhenReadyFlow.value = previousPlayWhenReady
             manager._playerPlaybackStateFlow.value = previousPlayerState
             manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             manager._currentSongFlow.value = previousSong
-            manager._playbackPositionMs.value = previousPosition
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             manager.initialized = previousInitialized
             applicationField.set(null, previousApplication)
             environmentField.set(registry, previousEnvironment)

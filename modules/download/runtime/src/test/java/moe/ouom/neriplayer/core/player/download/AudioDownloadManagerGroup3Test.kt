@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsSegmentSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -273,7 +274,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `new transfer clears stale core marker before registering operation`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/" +
                 "AudioDownloadManagerRuntime.kt"
         ).readText()

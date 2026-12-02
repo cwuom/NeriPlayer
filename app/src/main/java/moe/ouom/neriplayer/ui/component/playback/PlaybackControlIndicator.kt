@@ -7,6 +7,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Pause
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,11 +57,13 @@ internal fun PlaybackControlIndicator(
     color: Color = LocalContentColor.current,
     progressIndicatorSize: Dp = 24.dp,
     progressStrokeWidth: Dp = 2.5.dp,
-    iconSize: Dp = 24.dp
+    iconSize: Dp = 24.dp,
+    immediateWaiting: Boolean = false
 ) {
     // Clean 用实心圆角字形, 与无底座的主键更协调; Material 保持描边字形
     val clean = NeriDesign.isClean
-    val delayedPlaybackWaiting = rememberDelayedPlaybackWaiting(isPlaybackWaiting)
+    val delayedPlaybackWaiting = rememberDelayedPlaybackWaiting(isPlaybackWaiting,
+        if (immediateWaiting) 0 else PLAYBACK_WAITING_VISUAL_DELAY_MS)
     val visualState = resolvePlaybackControlVisualState(
         isPlaying = isPlaying,
         isPlaybackWaiting = delayedPlaybackWaiting,
@@ -74,6 +78,15 @@ internal fun PlaybackControlIndicator(
         isAudioRouteMuted = isAudioRouteMuted,
         restoreVolumeContentDescription = restoreVolumeContentDescription
     )
+
+    if (immediateWaiting && visualState == PlaybackControlVisualState.WAITING) {
+        // 本地请求需要立即确认，等待圈不经过内容切换动画
+        Box(modifier, contentAlignment = Alignment.Center) {
+            PlaybackWaitingIndicator(resolvedContentDescription, waitingContentDescription, color,
+                progressIndicatorSize, progressStrokeWidth)
+        }
+        return
+    }
 
     AnimatedContent(
         targetState = visualState,
@@ -105,18 +118,18 @@ internal fun PlaybackControlIndicator(
                 modifier = Modifier.size(iconSize)
             )
 
-            PlaybackControlVisualState.WAITING -> CircularProgressIndicator(
-                modifier = Modifier
-                    .size(progressIndicatorSize)
-                    .semantics {
-                        contentDescription = resolvedContentDescription
-                        stateDescription = waitingContentDescription
-                    },
-                color = color,
-                strokeWidth = progressStrokeWidth
-            )
+            PlaybackControlVisualState.WAITING -> PlaybackWaitingIndicator(
+                resolvedContentDescription, waitingContentDescription, color, progressIndicatorSize, progressStrokeWidth)
         }
     }
+}
+
+@Composable
+private fun PlaybackWaitingIndicator(description: String, waitingDescription: String, color: Color, size: Dp, stroke: Dp) {
+    CircularProgressIndicator(modifier = Modifier.size(size).semantics {
+        contentDescription = description
+        stateDescription = waitingDescription
+    }, color = color, strokeWidth = stroke)
 }
 
 internal fun resolvePlaybackControlVisualState(
@@ -137,6 +150,7 @@ internal fun rememberDelayedPlaybackWaiting(
     isPlaybackWaiting: Boolean,
     delayMillis: Long = PLAYBACK_WAITING_VISUAL_DELAY_MS
 ): Boolean {
+    if (delayMillis <= 0) return isPlaybackWaiting
     var showWaiting by remember { mutableStateOf(false) }
 
     LaunchedEffect(isPlaybackWaiting, delayMillis) {

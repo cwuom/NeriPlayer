@@ -1,0 +1,80 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/core/download/execution/scheduling/ids/**/*.kt",
+    "moe/ouom/neriplayer/core/download/catalog/projection/*.kt",
+    "moe/ouom/neriplayer/core/download/catalog/assembly/*.kt",
+    "moe/ouom/neriplayer/core/download/catalog/host/DownloadedSongLocalMetadataAdapter.kt",
+    "moe/ouom/neriplayer/core/download/manager/batch/DownloadCancellationConvergenceRound.kt",
+    "moe/ouom/neriplayer/core/download/host/**/*.kt",
+    "moe/ouom/neriplayer/core/download/generation/**/*.kt",
+    "moe/ouom/neriplayer/core/download/execution/notification/refresh/**/*.kt",
+    "moe/ouom/neriplayer/core/download/execution/scheduling/deadline/**/*.kt",
+    "moe/ouom/neriplayer/core/download/execution/host/isolation/**/*.kt",
+    "moe/ouom/neriplayer/core/download/integration/legacy/**/*.kt",
+    "moe/ouom/neriplayer/core/download/presentation/progress/**/*.kt",
+    "moe/ouom/neriplayer/core/download/storage/migration/access/**/*.kt"
+  ],
+  "method_scopes": [
+    {
+      "source": "moe/ouom/neriplayer/core/download/storage/backend/ManagedTemporaryWriteJournal.kt",
+      "class": "moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteJournalKt",
+      "methods": [
+        "recoverInterruptedManagedTemporaryWrites"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt",
+      "class": "moe.ouom.neriplayer.core.download.ManagedDownloadStorage",
+      "methods": [
+        "migrateManagedDownloads",
+        "migrateManagedDownloads$default"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/download/storage/ManagedDownloadStorageJsonCodec.kt",
+      "class": "moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec",
+      "methods": [
+        "downloadedAudioMetadataFromJsonObject"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/download/catalog/DownloadedSongCatalogModels.kt",
+      "class": "moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogModelsKt",
+      "methods": [
+        "projectDownloadedSongMetadata"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/download/catalog/DownloadedSongBuilder.kt",
+      "class": "moe.ouom.neriplayer.core.download.catalog.DownloadedSongBuilder",
+      "methods": [
+        "build$default",
+        "build$lambda$0",
+        "build$lambda$1",
+        "readMetadata",
+        "fileInfo",
+        "resolveCoverInfo",
+        "resolveCoverInfo$lambda$0",
+        "resolveCoverInfo$lambda$1",
+        "resolveCoverInfo$lambda$0$0",
+        "resolveCoverInfo$lambda$2",
+        "resolveCoverInfo$lambda$3"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/download/catalog/DownloadedSongBuilder.kt",
+      "class": "moe.ouom.neriplayer.core.download.catalog.DownloadedSongBuilderKt",
+      "methods": [
+        "shouldInspectDownloadedLocalLyrics"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/download/manager/batch/GlobalDownloadManagerCancellation.kt",
+      "class": "moe.ouom.neriplayer.core.download.manager.batch.GlobalDownloadManagerCancellationKt",
+      "methods": [
+        "loadCancellationConvergenceRequests",
+        "isCancellationConvergenceCleanupState"
+      ]
+    }
+  ]
+}

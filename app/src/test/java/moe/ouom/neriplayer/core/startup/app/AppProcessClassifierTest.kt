@@ -41,6 +41,21 @@ class AppProcessClassifierTest {
     }
 
     @Test
+    fun `web login processes are never treated as the main process`() {
+        // 这些进程不装隐藏 API 豁免，名字与 AndroidManifest 中的 android:process 保持一致
+        listOf(":netease_login", ":bili_web_login", ":youtube_web_login").forEach { suffix ->
+            assertFalse(
+                suffix,
+                AppProcessClassifier.isMainProcess(
+                    currentProcessName = "moe.ouom.neriplayer$suffix",
+                    configuredMainProcessName = "moe.ouom.neriplayer",
+                    packageName = "moe.ouom.neriplayer"
+                )
+            )
+        }
+    }
+
+    @Test
     fun `trims UIDT jobs only in the main process on supported Android`() {
         assertTrue(
             shouldTrimUidtPendingJobs(

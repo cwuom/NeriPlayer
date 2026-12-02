@@ -1,5 +1,7 @@
 #include <jni.h>
 
+#include "native_crash_signal.h"
+
 #include <android/log.h>
 #include <cerrno>
 #include <csignal>
@@ -57,7 +59,7 @@ stack_t g_alternate_stack {};
 bool g_alternate_stack_ready = false;
 bool g_signal_handlers_installed = false;
 bool g_terminate_handler_installed = false;
-volatile sig_atomic_t g_handling_crash = 0;
+std::atomic<int> g_handling_crash{0};
 std::terminate_handler g_previous_terminate = nullptr;
 
 char g_crash_directory[kMaxPathLength] = {};
@@ -781,21 +783,21 @@ SignalHandlerEntry* FindSignalEntry(int signal_number) {
     return nullptr;
 }
 
-void RestorePreviousHandler(int signal_number) {
-    SignalHandlerEntry* entry = FindSignalEntry(signal_number);
-    if (entry != nullptr && entry->installed) {
-        sigaction(signal_number, &entry->previous_action, nullptr);
-        return;
-    }
-
+void ForwardSignalToPreviousHandler(int signal_number, siginfo_t* info, void* context) {
+    const SignalHandlerEntry* entry = FindSignalEntry(signal_number);
+    const bool invoked_previous = entry != nullptr && entry->installed &&
+        neri::crash::invokePreviousSignalHandler(
+            entry->previous_action, signal_number, info, context
+        );
     struct sigaction default_action {};
     default_action.sa_handler = SIG_DFL;
     sigemptyset(&default_action.sa_mask);
-    sigaction(signal_number, &default_action, nullptr);
-}
-
-[[noreturn]] void ForwardSignalToPreviousHandler(int signal_number) {
-    RestorePreviousHandler(signal_number);
+    const bool restored_default = sigaction(signal_number, &default_action, nullptr) == 0;
+    // 自定义处理器可能改写上下文，只有未调用它时才依赖原指令再次触发故障
+    if (restored_default && !invoked_previous &&
+        neri::crash::canRetryFaultingInstruction(signal_number, info)) {
+        return;
+    }
 
     sigset_t unblocked_signals;
     sigemptyset(&unblocked_signals);
@@ -807,20 +809,16 @@ void RestorePreviousHandler(int signal_number) {
 }
 
 void HandleSignal(int signal_number, siginfo_t* info, void* context) {
-    if (g_handling_crash != 0) {
-        ForwardSignalToPreviousHandler(signal_number);
+    if (neri::crash::tryClaimCrashLog(g_handling_crash)) {
+        WriteSignalCrashLog(signal_number, info, context);
     }
-
-    g_handling_crash = 1;
-    WriteSignalCrashLog(signal_number, info, context);
-    ForwardSignalToPreviousHandler(signal_number);
+    ForwardSignalToPreviousHandler(signal_number, info, context);
 }
 
 void HandleTerminate() {
-    if (g_handling_crash != 0) {
+    if (!neri::crash::tryClaimCrashLog(g_handling_crash)) {
         abort();
     }
-    g_handling_crash = 1;
 
     const char* reason = "uncaught native exception";
     try {

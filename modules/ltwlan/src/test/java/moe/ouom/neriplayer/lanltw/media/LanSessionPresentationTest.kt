@@ -7,12 +7,23 @@ import moe.ouom.neriplayer.data.model.lan.LanSharedWordTiming
 import moe.ouom.neriplayer.lanltw.protocol.LanCodec
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
 class LanSessionPresentationTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Before fun registerDiskSpace() {
+        ShadowStatFs.registerStats(temporary.root, 100_000, 90_000, 80_000)
+    }
 
     @Test fun longWordTimedLyricsTransferWithMemberCredentialsAndRetireOnExit(): Unit = runBlocking {
         val lyrics = List(60) { index ->

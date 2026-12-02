@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.playback
 
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -18,6 +19,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueNavigationStep
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 private fun PlayerManager.handleListenTogetherTrackFinishedIfNeeded(): Boolean {
     if (!canHandleListenTogetherTrackFinish()) return false
@@ -42,7 +44,7 @@ private fun PlayerManager.sendListenTogetherTrackFinish() {
         "listen together track finished: currentIndex=$currentIndex, nextIndex=${finishPlan.nextIndex}, shouldAdvance=${finishPlan.shouldAdvance}, finishPositionMs=$finishPositionMs"
     )
     pause(commandSource = PlaybackCommandSource.REMOTE_SYNC)
-    _playbackPositionMs.value = finishPositionMs
+    playbackStatus.publishPosition(PlaybackStatusWriter.LISTEN_TOGETHER, finishPositionMs)
     emitPlaybackCommand(
         type = "TRACK_FINISHED",
         source = PlaybackCommandSource.LOCAL,
@@ -87,7 +89,7 @@ internal fun PlayerManager.handleTrackEnded() {
         positionMs = finishedDurationMs,
         durationMs = finishedDurationMs
     )
-    _playbackPositionMs.value = 0L
+    playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, 0L)
     val isLastInPlaylist = currentIndex >= currentPlaylist.lastIndex
     NPLogger.d(
         "NERI-PlayerManager",
@@ -151,7 +153,7 @@ internal fun PlayerManager.advanceAfterPlaybackFailure(
 ) {
     clearPendingSeekPosition()
     persistCurrentLongFormPlaybackProgress()
-    _playbackPositionMs.value = 0L
+    playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, 0L)
 
     val action = resolvePlaybackFailureAdvanceAction(
         currentIndex = currentIndex,
@@ -302,7 +304,7 @@ private fun PlayerManager.applyNextTrack(
         source = commandSource,
         queue = currentPlaylist.toList(),
         currentIndex = currentIndex,
-        positionMs = _playbackPositionMs.value,
+        positionMs = playbackPositionFlow.value,
         force = force
     )
 }
@@ -375,13 +377,13 @@ private fun PlayerManager.applyPreviousTrack(targetIndex: Int, commandSource: Pl
         source = commandSource,
         queue = currentPlaylist.toList(),
         currentIndex = currentIndex,
-        positionMs = _playbackPositionMs.value
+        positionMs = playbackPositionFlow.value
     )
 }
 
 private fun PlayerManager.queueNavigationTransitionFade(): Boolean =
     PlayerQueueNavigationOwner.shouldUseTransitionFade(
-        fadeEnabled = playbackCrossfadeNextEnabled,
+        fadeEnabled = playbackFade.current.crossfadeNextEnabled,
         isPlaying = player.isPlaying,
         playWhenReady = player.playWhenReady,
     )
@@ -402,6 +404,7 @@ internal fun PlayerManager.cycleRepeatModeImpl(
 }
 
 private fun PlayerManager.cycleRepeatModeIfAllowed(commandSource: PlaybackCommandSource) {
+    if (LanPlayerQueueBinding.cycleRepeat(commandSource)) return
     if (shouldBlockLocalRoomControl(commandSource)) return
     val previousMode = repeatModeSetting
     val newMode = PlayerQueueNavigationOwner.nextRepeatMode(previousMode)
@@ -432,6 +435,7 @@ internal fun PlayerManager.setShuffleImpl(
 }
 
 private fun PlayerManager.setShuffleIfAllowed(enabled: Boolean, commandSource: PlaybackCommandSource) {
+    if (LanPlayerQueueBinding.shuffle(enabled, commandSource)) return
     if (shouldBlockLocalRoomControl(commandSource)) return
     turnOffHeartbeatBeforeShuffle(enabled, commandSource)
     applyShuffleRequest(enabled, commandSource)

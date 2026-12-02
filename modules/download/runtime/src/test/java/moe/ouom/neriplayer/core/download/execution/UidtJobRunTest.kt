@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtJobRunSteps
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtNotificationOwners
 import moe.ouom.neriplayer.core.download.execution.uidt.runUidtJob
-import java.io.File
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -145,7 +145,7 @@ class UidtJobRunTest {
 
     @Test
     fun `main thread job callbacks never touch the schedule lock or notification binder`() {
-        val source = projectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
                 "UidtDownloadJobService.kt"
         ).readText()
@@ -212,11 +212,6 @@ class UidtJobRunTest {
             reportCompletion = { wantsReschedule -> events += "report:$wantsReschedule" }
         )
     }
-
-    private fun projectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, signature: String): String {
         val signatureStart = source.indexOf(signature)

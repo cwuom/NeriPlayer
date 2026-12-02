@@ -31,7 +31,8 @@ internal fun buildPlaybackWidgetVisuals(
     artwork: Bitmap?,
     isDarkTheme: Boolean = false,
 ): PlaybackWidgetVisuals {
-    val squareArtwork = artwork?.takeIf { it.width > 0 && it.height > 0 }?.toSquareBitmap()
+    val sourceArtwork = artwork?.takeIf { it.width > 0 && it.height > 0 }
+    val squareArtwork = sourceArtwork?.toSquareBitmap()
     val palette = playbackWidgetPalette(
         seedColor = squareArtwork?.sampleThemeSeed() ?: Color.rgb(106, 163, 134),
         isDarkTheme = isDarkTheme,
@@ -51,7 +52,7 @@ internal fun buildPlaybackWidgetVisuals(
     val roundedArtwork = squareArtwork.toRoundedArtworkBitmap()
     return PlaybackWidgetVisuals(
         artwork = roundedArtwork,
-        compactArtwork = squareArtwork,
+        compactArtwork = sourceArtwork.toCompactArtworkBitmap(),
         primaryControl = createPrimaryControl(palette.primaryControlColor),
         backgroundColor = palette.backgroundColor,
         textPrimary = palette.textPrimary,
@@ -90,12 +91,14 @@ private fun playbackWidgetPalette(
 }
 
 private const val ARTWORK_MAX_DIMENSION_PX = 192
+private const val COMPACT_ARTWORK_MAX_DIMENSION_PX = 512
 private const val SURFACE_MAX_DIMENSION_PX = 1024
-private const val BACKDROP_BLUR_SOURCE_MAX_PX = 40
-private const val BACKDROP_BLUR_RADIUS_PX = 2
 private const val PRIMARY_CONTROL_SIZE_PX = 96
-private const val MINI_SCRIM_START_COLOR = 0x99000000.toInt()
-private const val MINI_SCRIM_END_COLOR = 0xB3000000.toInt()
+private const val MINI_FOOTER_DARK_INK = 0xFF142019.toInt()
+private const val MINI_FOOTER_MAX_ALPHA = 153
+private const val MINI_FOOTER_CONTRAST = 4.75
+
+internal data class PlaybackWidgetCompactBackdrop(val bitmap: Bitmap, val textColor: Int)
 
 internal fun playbackWidgetSurface(
     size: PlaybackWidgetSize,
@@ -120,103 +123,100 @@ internal fun playbackWidgetBackdrop(
     artwork: Bitmap,
     size: PlaybackWidgetSize,
     cornerRadiusDp: Float,
-    applyScrim: Boolean = false,
     renderScale: Float = 1f,
 ): Bitmap {
     // bitmap clipping also works on launchers where XML cannot clip the root view
     val output = playbackWidgetSurface(size, cornerRadiusDp, Color.WHITE, renderScale)
     val width = output.width
     val height = output.height
-    val blurSource = playbackWidgetBlurSource(artwork, width, height)
+    val cropWidth = minOf(artwork.width, (artwork.height * width.toFloat() / height).roundToInt())
+        .coerceAtLeast(1)
+    val cropHeight = minOf(artwork.height, (artwork.width * height.toFloat() / width).roundToInt())
+        .coerceAtLeast(1)
+    val left = (artwork.width - cropWidth) / 2
+    val top = (artwork.height - cropHeight) / 2
     val target = RectF(0f, 0f, width.toFloat(), height.toFloat())
     val canvas = Canvas(output)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         // an opaque base keeps the scrim readable even when cover pixels are transparent
         xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
     }
-    canvas.drawBitmap(blurSource, null, target, paint)
-    blurSource.recycle()
-    if (applyScrim) {
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
-        paint.shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
-            MINI_SCRIM_START_COLOR, MINI_SCRIM_END_COLOR,
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(target, paint)
-    }
+    canvas.drawBitmap(artwork, Rect(left, top, left + cropWidth, top + cropHeight), target, paint)
     return output
 }
 
-/**
- * 按目标比例居中裁切封面并逐级缩到很小，放大时由双线性过滤得到柔和的模糊底图，
- * 避免 192px 封面被直接拉伸到整块小组件时显得发糊发虚
- */
-internal fun playbackWidgetBlurSource(artwork: Bitmap, targetWidth: Int, targetHeight: Int): Bitmap {
-    val cropWidth = minOf(artwork.width, (artwork.height * targetWidth.toFloat() / targetHeight).roundToInt())
-        .coerceAtLeast(1)
-    val cropHeight = minOf(artwork.height, (artwork.width * targetHeight.toFloat() / targetWidth).roundToInt())
-        .coerceAtLeast(1)
-    val left = (artwork.width - cropWidth) / 2
-    val top = (artwork.height - cropHeight) / 2
-    val scale = minOf(1f, BACKDROP_BLUR_SOURCE_MAX_PX.toFloat() / maxOf(cropWidth, cropHeight))
-    val blurWidth = (cropWidth * scale).roundToInt().coerceAtLeast(1)
-    val blurHeight = (cropHeight * scale).roundToInt().coerceAtLeast(1)
-    var current = artwork
-    var currentSource = Rect(left, top, left + cropWidth, top + cropHeight)
-    // halving first keeps every bilinear step within 2x so cover details average instead of aliasing
-    while (maxOf(currentSource.width(), currentSource.height()) / 2 >= maxOf(blurWidth, blurHeight)) {
-        val halved = scaledBitmap(
-            current,
-            currentSource,
-            (currentSource.width() / 2).coerceAtLeast(blurWidth),
-            (currentSource.height() / 2).coerceAtLeast(blurHeight),
-        )
-        if (current !== artwork) current.recycle()
-        current = halved
-        currentSource = Rect(0, 0, halved.width, halved.height)
-    }
-    val blurSource = scaledBitmap(current, currentSource, blurWidth, blurHeight)
-    if (current !== artwork) current.recycle()
-    val pixels = IntArray(blurWidth * blurHeight)
-    blurSource.getPixels(pixels, 0, blurWidth, 0, 0, blurWidth, blurHeight)
-    val horizontal = boxBlurPass(pixels, blurWidth, blurHeight, BACKDROP_BLUR_RADIUS_PX, horizontal = true)
-    val blurred = boxBlurPass(horizontal, blurWidth, blurHeight, BACKDROP_BLUR_RADIUS_PX, horizontal = false)
-    blurSource.setPixels(blurred, 0, blurWidth, 0, 0, blurWidth, blurHeight)
-    return blurSource
-}
-
-/** 单方向盒式模糊，边缘取最近像素；横竖各一次即可近似高斯模糊 */
-internal fun boxBlurPass(
-    source: IntArray,
-    width: Int,
-    height: Int,
-    radius: Int,
-    horizontal: Boolean,
-): IntArray {
-    val output = IntArray(source.size)
-    val lineCount = if (horizontal) height else width
-    val lineLength = if (horizontal) width else height
-    val taps = radius * 2 + 1
-    for (line in 0 until lineCount) {
-        for (position in 0 until lineLength) {
-            var alpha = 0
-            var red = 0
-            var green = 0
-            var blue = 0
-            for (offset in -radius..radius) {
-                val sample = (position + offset).coerceIn(0, lineLength - 1)
-                val color = if (horizontal) source[line * width + sample] else source[sample * width + line]
-                alpha += color ushr 24
-                red += color ushr 16 and 0xFF
-                green += color ushr 8 and 0xFF
-                blue += color and 0xFF
-            }
-            val index = if (horizontal) line * width + position else position * width + line
-            output[index] = (alpha / taps shl 24) or (red / taps shl 16) or (green / taps shl 8) or (blue / taps)
+internal fun playbackWidgetCompactBackdrop(
+    artwork: Bitmap,
+    size: PlaybackWidgetSize,
+    cornerRadiusDp: Float,
+    renderScale: Float = 1f,
+    scrimContentStart: Float = 0.5f,
+): PlaybackWidgetCompactBackdrop {
+    val bitmap = playbackWidgetBackdrop(artwork, size, cornerRadiusDp, renderScale)
+    val contentStart = scrimContentStart.coerceIn(0.01f, 0.95f)
+    val top = (contentStart * bitmap.height).toInt()
+    val pixels = IntArray(bitmap.width * (bitmap.height - top))
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, top, bitmap.width, bitmap.height - top)
+    var minimumRed = 255
+    var minimumGreen = 255
+    var minimumBlue = 255
+    var maximumRed = 0
+    var maximumGreen = 0
+    var maximumBlue = 0
+    var redTotal = 0L
+    var greenTotal = 0L
+    var blueTotal = 0L
+    var count = 0
+    pixels.forEach { color ->
+        if (Color.alpha(color) == 255) {
+            val red = Color.red(color)
+            val green = Color.green(color)
+            val blue = Color.blue(color)
+            minimumRed = minOf(minimumRed, red)
+            minimumGreen = minOf(minimumGreen, green)
+            minimumBlue = minOf(minimumBlue, blue)
+            maximumRed = maxOf(maximumRed, red)
+            maximumGreen = maxOf(maximumGreen, green)
+            maximumBlue = maxOf(maximumBlue, blue)
+            redTotal += red
+            greenTotal += green
+            blueTotal += blue
+            count++
         }
     }
-    return output
+    val average = Color.rgb((redTotal / count.coerceAtLeast(1)).toInt(),
+        (greenTotal / count.coerceAtLeast(1)).toInt(), (blueTotal / count.coerceAtLeast(1)).toInt())
+    val lightFooter = ColorUtils.calculateContrast(MINI_FOOTER_DARK_INK, average) >=
+        ColorUtils.calculateContrast(Color.WHITE, average)
+    val ink = if (lightFooter) MINI_FOOTER_DARK_INK else Color.WHITE
+    val tint = if (lightFooter) Color.WHITE else Color.BLACK
+    // channel bounds protect every footer pixel without averaging away small bright or dark details
+    val worstBackground = if (lightFooter) Color.rgb(minimumRed, minimumGreen, minimumBlue)
+        else Color.rgb(maximumRed, maximumGreen, maximumBlue)
+    var lower = 0
+    var upper = MINI_FOOTER_MAX_ALPHA
+    while (lower < upper) {
+        val alpha = (lower + upper) / 2
+        val background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(tint, alpha), worstBackground)
+        if (ColorUtils.calculateContrast(ink, background) >= MINI_FOOTER_CONTRAST) upper = alpha
+        else lower = alpha + 1
+    }
+    val footerColor = ColorUtils.setAlphaComponent(tint, lower)
+    val fadeStart = (contentStart - 16f / size.heightDp.coerceAtLeast(1)).coerceAtLeast(0f)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        shader = LinearGradient(0f, 0f, 0f, bitmap.height.toFloat(),
+            intArrayOf(ColorUtils.setAlphaComponent(tint, 0), ColorUtils.setAlphaComponent(tint, 0),
+                footerColor, footerColor), floatArrayOf(0f, fadeStart, contentStart, 1f), Shader.TileMode.CLAMP)
+    }
+    Canvas(bitmap).drawRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), paint)
+    return PlaybackWidgetCompactBackdrop(bitmap, ink)
+}
+
+private fun Bitmap.toCompactArtworkBitmap(): Bitmap {
+    val scale = minOf(1f, COMPACT_ARTWORK_MAX_DIMENSION_PX.toFloat() / maxOf(width, height))
+    return scaledBitmap(this, Rect(0, 0, width, height),
+        (width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
 }
 
 private fun scaledBitmap(source: Bitmap, sourceRect: Rect, width: Int, height: Int): Bitmap {

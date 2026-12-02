@@ -16,6 +16,12 @@
     <string name="widget_playback_2x2_label">迷你播放器</string>
     <string name="widget_playback_4x2_description">跟随封面取色，显示歌曲、进度、播放控制和桌面歌词入口</string>
     <string name="widget_playback_2x2_description">以封面为主视觉，保留歌曲信息和三项播放控制</string>
+    <string name="widget_playback_transparent_4x1_label">透明横条播放器</string>
+    <string name="widget_playback_transparent_4x1_description">背景全透明，使用白色文字和图标，一行容纳歌曲信息和播放控制</string>
+    <string name="widget_playback_transparent_4x2_label">透明播放器</string>
+    <string name="widget_playback_transparent_4x2_description">背景全透明，使用白色文字和图标，显示歌曲、进度和播放控制</string>
+    <string name="widget_playback_transparent_2x2_label">透明迷你播放器</string>
+    <string name="widget_playback_transparent_2x2_description">背景全透明，使用白色文字和图标，保留歌曲信息和三项播放控制</string>
     <string name="widget_playback_idle_subtitle">把你的歌单放到桌面</string>
     <string name="widget_playback_ready">准备就绪</string>
     <string name="widget_playback_playing">正在播放</string>

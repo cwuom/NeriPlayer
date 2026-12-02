@@ -24,6 +24,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 class ExternalLyricSurfaceGateTest {
 
@@ -137,10 +138,10 @@ class ExternalLyricSurfaceGateTest {
     @Test
     fun `live lyric surfaces apply the lyric offset in the same direction as other surfaces`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
-        val previousPlaying = manager._isPlayingFlow.value
+        val previousPlaying = manager.isPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
         manager.liveUpdateLyricEnabled = true
-        manager._isPlayingFlow.value = true
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         val first = LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 10_000L)
         val second = LyricEntry(text = "second", startTimeMs = 10_000L, endTimeMs = 20_000L)
         manager.externalBluetoothLyrics = listOf(first, second)
@@ -155,17 +156,17 @@ class ExternalLyricSurfaceGateTest {
             assertEquals(8_500L, frame.positionMs)
             assertEquals(true, frame.playing)
         } finally {
-            manager._isPlayingFlow.value = previousPlaying
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
         }
     }
 
     @Test
     fun `live update keeps now playing during intros instead of cancelling`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
-        val previousPlaying = manager._isPlayingFlow.value
+        val previousPlaying = manager.isPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
         manager.liveUpdateLyricEnabled = true
-        manager._isPlayingFlow.value = true
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 10_000L, endTimeMs = 20_000L))
         try {
             manager.publishLiveLyricSurfaces(song, positionMs = 1_000L, lyricOffsetMs = 0L)
@@ -175,18 +176,18 @@ class ExternalLyricSurfaceGateTest {
             assertEquals(song.displayName(), frame.songTitle)
             verify(bridge, never()).clear()
         } finally {
-            manager._isPlayingFlow.value = previousPlaying
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
         }
     }
 
     @Test
     fun `buffering with a play intent keeps the live update in its playing state`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
-        val previousPlaying = manager._isPlayingFlow.value
+        val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager._playbackControlPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
         manager.liveUpdateLyricEnabled = true
-        manager._isPlayingFlow.value = false
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager._playbackControlPlayingFlow.value = true
         manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 20_000L))
         try {
@@ -197,7 +198,7 @@ class ExternalLyricSurfaceGateTest {
             assertEquals(true, frame.playing)
             assertFalse(frame.advancing)
         } finally {
-            manager._isPlayingFlow.value = previousPlaying
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
             manager._playbackControlPlayingFlow.value = previousControl
         }
     }
@@ -205,11 +206,11 @@ class ExternalLyricSurfaceGateTest {
     @Test
     fun `a seek while paused reaches the live update card that is still shown`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
-        val previousPlaying = manager._isPlayingFlow.value
+        val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager._playbackControlPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
         manager.liveUpdateLyricEnabled = true
-        manager._isPlayingFlow.value = false
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager._playbackControlPlayingFlow.value = false
         manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 200_000L))
         try {
@@ -219,7 +220,7 @@ class ExternalLyricSurfaceGateTest {
             assertEquals(90_000L, frame.positionMs)
             assertFalse(frame.playing)
         } finally {
-            manager._isPlayingFlow.value = previousPlaying
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
             manager._playbackControlPlayingFlow.value = previousControl
         }
     }

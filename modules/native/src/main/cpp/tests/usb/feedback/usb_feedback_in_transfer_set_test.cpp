@@ -435,6 +435,28 @@ void partialSubmitFailureRemainsDrainable() {
     assert(transfers.freeDrained(&error));
 }
 
+void callbackResubmitFailureRemainsDrainable() {
+    FakeBackend backend;
+    backend.failSubmitAt = 2;
+    RecordingConsumer consumer;
+    FeedbackInTransferSet transfers(&backend);
+    std::string error;
+    assert(transfers.allocate(config(1), &consumer, &error));
+    assert(transfers.submitAll(&error));
+
+    const std::array<uint8_t, 4> payload { 0x00, 0x00, 0x06, 0x00 };
+    backend.complete(
+        0, LIBUSB_TRANSFER_COMPLETED, LIBUSB_TRANSFER_COMPLETED, payload.data(),
+        payload.size(), static_cast<unsigned int>(payload.size())
+    );
+    const auto state = transfers.snapshot();
+    assert(state.state == FeedbackInTransferSetState::Failed);
+    assert(state.inFlight == 0U);
+    assert(state.transferErrors == 1U);
+    assert(transfers.beginStop(&error));
+    assert(transfers.freeDrained(&error));
+}
+
 void rejectsInvalidConfigurationAndExposesNames() {
     FakeBackend backend;
     RecordingConsumer consumer;
@@ -463,6 +485,7 @@ int main() {
     deviceLossDuringStopWaitsForDisconnectCallbacks();
     pauseDrainTimeoutThenCloseFreesOnlyAfterCallbacks();
     partialSubmitFailureRemainsDrainable();
+    callbackResubmitFailureRemainsDrainable();
     rejectsInvalidConfigurationAndExposesNames();
     return 0;
 }

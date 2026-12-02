@@ -64,8 +64,8 @@ import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
-import moe.ouom.neriplayer.core.player.watchdog.configureActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
+import moe.ouom.neriplayer.core.player.url.configureActivePlaybackCandidates
+import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
 import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackProgressAdvanceBaseline
 import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
@@ -85,6 +85,8 @@ import moe.ouom.neriplayer.data.ltw.playback.shouldSuppressListenTogetherResolve
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.player.lifecycle.awaitPlaybackMediaCache
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal const val OFFLINE_CACHE_URL_PREFIX = "http://offline.cache/"
 internal const val YOUTUBE_PLAYBACK_PREFER_M4A = false
@@ -113,13 +115,13 @@ internal suspend fun PlayerManager.resolveSongUrl(
     )
     val initialListenTogetherFallback = listenTogetherFallbackResult(song)
     val suppressListenTogetherResolverErrors = shouldSuppressListenTogetherResolverError(
-        listenerAudioLinkSharingActive = isListenTogetherAudioLinkFallbackEnabled(),
+        listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled(),
         controllerLinkConfirmedUnavailable =
-            isListenTogetherAuthoritativeStreamConfirmedUnavailable(song)
+            listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song)
     )
     val shouldDeferNeteaseAlternateSources =
         shouldPreferListenTogetherSourceBeforeNeteaseFallback(
-            listenerAudioLinkSharingActive = isListenTogetherAudioLinkFallbackEnabled()
+            listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
         )
     if (isLocalSong(song)) {
         val sourceContext = localMediaSourceContext(song)
@@ -427,15 +429,18 @@ internal suspend fun PlayerManager.resolveShareableListenTogetherStreamUrls(
     progressiveRelay: Boolean = false,
     firstQualityOnly: Boolean = false,
     forceRefresh: Boolean = false,
+    youtubeRecovery: YouTubePlaybackRecoveryStrategy? = null,
 ): ShareableListenTogetherStreamResolution {
     val track = song.toListenTogetherTrackOrNull()
         ?: return ShareableListenTogetherStreamResolution(emptyList(), isPreviewOnly = false)
     val resolution = when {
-        isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song, progressiveRelay, firstQualityOnly, forceRefresh)
+        isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song, progressiveRelay, firstQualityOnly, forceRefresh, youtubeRecovery)
         isBiliTrack(song) -> resolveBiliListenTogetherShareableStreams(song)
         else -> resolveNeteaseListenTogetherShareableStreams(song, firstQualityOnly)
     }
-    val trustedUrls = trustedListenTogetherStreamUrls(
+    val trustedUrls = if (progressiveRelay) {
+        lanPlayableStreamUrls(track.channelId, resolution.streamUrls)
+    } else trustedListenTogetherStreamUrls(
         channelId = track.channelId,
         streamUrls = resolution.streamUrls,
         maxCount = MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
@@ -462,10 +467,8 @@ private suspend fun PlayerManager.resolveNeteaseListenTogetherShareableStreams(
     for (qualityGroup in qualityGroups) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         for (requestedQuality in qualityGroup) {
-            val response = runCatching {
-                neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
-            }.getOrNull() ?: continue
-            when (val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)) {
+            val parsed = resolveNeteaseListenTogetherPlaybackResponse(song, requestedQuality) ?: continue
+            when (parsed) {
                 is NeteasePlaybackResponseParser.PlaybackResult.Success -> {
                     if (parsed.notice == NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
                         previewOnly = true
@@ -578,22 +581,19 @@ internal fun buildBiliListenTogetherStreamUrls(
 }
 
 private suspend fun PlayerManager.resolveYouTubeListenTogetherShareableStreams(
-    song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean
+    song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean,
+    recovery: YouTubePlaybackRecoveryStrategy?
 ): ShareableListenTogetherStreamResolution {
     val streamUrls = linkedSetOf<String>()
     val resolvedQualityKeys = linkedSetOf<String>()
-    val preferredQualityKey = effectiveYouTubeQuality()
+    val preferredQualityKey = recovery?.preferredQualityOverride ?: effectiveYouTubeQuality()
     for (requestedQuality in buildListenTogetherYouTubeQualityOrder(preferredQualityKey)) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_YOUTUBE_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         val result = getYouTubeMusicAudioUrl(
             song = song,
             suppressError = true,
             forceRefresh = forceRefresh,
-            youtubeRecoveryStrategy = YouTubePlaybackRecoveryStrategy(
-                preferredQualityOverride = requestedQuality,
-                requireDirect = progressiveRelay,
-                preferM4a = false
-            ),
+            youtubeRecoveryStrategy = listenTogetherYouTubeRecoveryStrategy(requestedQuality, progressiveRelay, recovery),
             sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false })
         ) as? SongUrlResult.Success ?: continue
         val streamUrl = result.url.takeIf(::isDirectStreamUrl) ?: continue
@@ -841,7 +841,7 @@ private fun PlayerManager.resumePlaybackFallback(
         if (resolvedSeekPositionMs != null) {
             if (!gate.runMutation {
                     player.seekTo(resolvedSeekPositionMs)
-                    _playbackPositionMs.value = resolvedSeekPositionMs
+                    playbackStatus.publishPosition(PlaybackStatusWriter.URL_REFRESH, resolvedSeekPositionMs)
                 }
             ) return@launch
         }
@@ -1124,7 +1124,7 @@ private suspend fun PlayerManager.handleRefreshResult(
                     if (resolvedSeekPositionMs != null) {
                         if (!gate.runMutation {
                                 player.seekTo(resolvedSeekPositionMs)
-                                _playbackPositionMs.value = resolvedSeekPositionMs
+                                playbackStatus.publishPosition(PlaybackStatusWriter.URL_REFRESH, resolvedSeekPositionMs)
                             }
                         ) return@withContext
                     }
@@ -1296,7 +1296,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
         val startPositionMs = resolveRefreshedMediaStartPosition(
             pendingSeekPositionMs = pendingSeekPositionOrNull(),
             requestedResumePositionMs = resumePositionMs,
-            observedPlaybackPositionMs = _playbackPositionMs.value,
+            observedPlaybackPositionMs = playbackPositionFlow.value,
             requestedPositionGeneration = semantics.positionGeneration,
             currentPositionGeneration = playbackPositionGeneration,
             observedPositionBelongsToRequestedMedia = observedPositionBelongsToRequestedMedia
@@ -1304,7 +1304,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
         if (startPositionMs > 0) {
             if (!gate.runMutation {
                     player.seekTo(startPositionMs)
-                    _playbackPositionMs.value = startPositionMs
+                    playbackStatus.publishPosition(PlaybackStatusWriter.URL_REFRESH, startPositionMs)
                 }
             ) return@withContext
         }
@@ -1560,7 +1560,7 @@ internal suspend fun PlayerManager.invalidateMismatchedCachedResource(
     shouldApplyMutation: () -> Boolean = { true }
 ) = withContext(Dispatchers.IO) {
     val expectedLength = expectedContentLength?.takeIf { it > 0L } ?: return@withContext
-    val mediaCache = cache ?: return@withContext
+    val mediaCache = awaitPlaybackMediaCache() ?: return@withContext
 
     try {
         val cachedSpans = mediaCache.getCachedSpans(cacheKey)
@@ -1609,7 +1609,7 @@ internal suspend fun PlayerManager.invalidateCachedResourceForPlaybackRecovery(
     shouldApplyMutation: () -> Boolean = { true }
 ): Boolean = withContext(Dispatchers.IO) {
     if (cacheKey.isBlank()) return@withContext false
-    val mediaCache = cache ?: return@withContext false
+    val mediaCache = awaitPlaybackMediaCache() ?: return@withContext false
     if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false
     try {
         if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false

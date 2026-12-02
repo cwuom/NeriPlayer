@@ -14,9 +14,9 @@ Usage:
   usb-async-lab gradle-gate --manifest <path> --task <task>
   usb-async-lab resource-audit --manifest <path> [--cleanup-owned]
   usb-async-lab self-check --manifest <path>
-  usb-async-lab qualify-explicit --manifest <path> [options]
-  usb-async-lab qualify-implicit --manifest <path> [options]
-  usb-async-lab canary --manifest <path> [options]
+  usb-async-lab qualify-explicit --manifest <path> [options] (not implemented)
+  usb-async-lab qualify-implicit --manifest <path> [options] (not implemented)
+  usb-async-lab canary --manifest <path> [options] (not implemented)
   usb-async-lab coverage-audit --manifest <path> [options]
   usb-async-lab rollback-drill --manifest <path> [options]
 

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.playback
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -159,7 +160,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `incomplete lookup checks the exact reference before song identity fallback`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
                 "AudioDownloadPlaybackCoordinator.kt"
         ).readText()
@@ -174,7 +175,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `finalization uses the SongItem alias bridge`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "finalizeCompletedDownload")
@@ -184,7 +185,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `recent bridge bypasses synchronous provider inspection`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
                 "AudioDownloadPlaybackCoordinator.kt"
         ).readText()
@@ -198,7 +199,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `missing managed reference forces one fresh root rebind`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
                 "AudioDownloadPlaybackCoordinator.kt"
         ).readText()
@@ -299,7 +300,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `raw managed playback source filters references from a previous saf root`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
                 "AudioDownloadPlaybackCoordinator.kt"
         ).readText()
@@ -347,7 +348,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `synchronous playback lookup consults the fast directory mutation gate`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
                 "AudioDownloadPlaybackCoordinator.kt"
         ).readText()
@@ -415,10 +416,5 @@ class AudioDownloadManagerPlaybackRaceTest {
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
             methodName = methodName
-        )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
         )
 }

@@ -1172,7 +1172,8 @@ class NowPlayingScreenTest {
         val queue = listOf(first, second, third)
         val selectedKeys = setOf(buildNowPlayingQueueEntries(queue)[1].key)
 
-        val invertedKeys = invertNowPlayingQueueSelection(queue, selectedKeys)
+        val queueKeys = buildNowPlayingQueueEntries(queue).mapTo(LinkedHashSet()) { it.key }
+        val invertedKeys = invertNowPlayingQueueSelection(queueKeys, selectedKeys)
 
         assertEquals(
             setOf(

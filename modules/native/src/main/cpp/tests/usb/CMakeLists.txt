@@ -71,6 +71,15 @@ endif()
 include("${NERI_CPP_ROOT}/cmake/NeriNativeCompileOptions.cmake")
 add_subdirectory("${NERI_CPP_ROOT}/third_party/libusb" third_party/libusb)
 add_subdirectory("${NERI_CPP_ROOT}/usb" usb)
+target_sources(
+    neri_usb_core
+    PRIVATE
+    "${NERI_CPP_ROOT}/usb/feedback/usb_explicit_feedback_engine.cpp"
+    "${NERI_CPP_ROOT}/usb/feedback/usb_explicit_feedback_engine_state.cpp"
+    "${NERI_CPP_ROOT}/usb/feedback/usb_feedback_transfer_lifecycle.cpp"
+    "${NERI_CPP_ROOT}/usb/uac2/usb_uac2_candidate_model.cpp"
+    "${NERI_CPP_ROOT}/usb/uac2/usb_uac2_descriptor_snapshot.cpp"
+)
 target_compile_options(neri_usb_core PRIVATE ${NERI_USB_TEST_COMPILE_OPTIONS})
 
 function(add_neri_usb_host_test target source)

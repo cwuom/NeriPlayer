@@ -132,31 +132,13 @@ inline IsoTransferWindowPlan planIsoTransferWindow(
     );
 }
 
-inline int isoTransferTargetCount(
-    bool,
-    int,
-    int,
-    int,
-    int baselineTransferCount,
-    int reserveTransferCount
-) {
-    const int normalizedBaseline = std::clamp(
+inline int isoTransferTargetCount(int baselineTransferCount) {
+    // 预热后扩大会让无反馈的 UAC1/UAC2 端点停止完成请求，调度余量由 PCM 环形缓冲承担
+    return std::clamp(
         baselineTransferCount,
         kMinimumIsoTransferCount,
         kMaximumActiveIsoTransferCount
     );
-    const int normalizedReserve = std::clamp(
-        reserveTransferCount,
-        normalizedBaseline,
-        kMaximumActiveIsoTransferCount
-    );
-    // The PCM ring owns foreground/background scheduling tolerance. Expanding
-    // submitted USB transfers after warmup caused no-feedback UAC1/UAC2
-    // endpoints to stop completing requests, while explicit-feedback routes
-    // already use a fixed transfer set. Keep every supported route at its
-    // protocol-selected baseline until a separate clocked reserve scheduler
-    // is available.
-    return std::min(normalizedBaseline, normalizedReserve);
 }
 
 inline int isoReserveActivationBudget(

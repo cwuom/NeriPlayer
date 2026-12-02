@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal data class LanGuestPlaybackSnapshot(
     val queueSession: PlayerQueueSessionSnapshot,
@@ -14,16 +15,23 @@ internal data class LanGuestPlaybackSnapshot(
     val mediaUrlResolvedAtMs: Long,
     val audioInfo: PlaybackAudioInfo?,
     val localPlaylistSource: LocalPlaylistPlaybackSource?,
+    val repeatMode: Int,
 ) {
     fun restore() = with(PlayerManager) {
         queueStore.restoreSession(queueSession.queue, queueSession.shuffleEnabled, queueSession.shuffleRestore)
+        repeatModeSetting = repeatMode
+        _repeatModeFlow.value = repeatMode
+        if (isPlayerInitialized()) {
+            syncExoRepeatMode()
+            player.shuffleModeEnabled = queueSession.shuffleEnabled
+        }
         bumpCurrentQueueDisplayRevision()
         localPlaylistPlaybackSource = localPlaylistSource
         _currentMediaUrl.value = mediaUrl
         currentMediaUrlResolvedAtMs = mediaUrlResolvedAtMs
         _currentPlaybackAudioInfo.value = audioInfo
         setCurrentSongForPlayback(song)
-        _playbackPositionMs.value = positionMs
+        playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
     }
 
     companion object {
@@ -36,6 +44,7 @@ internal data class LanGuestPlaybackSnapshot(
                 mediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs,
                 audioInfo = currentPlaybackAudioInfoFlow.value,
                 localPlaylistSource = localPlaylistPlaybackSource,
+                repeatMode = repeatModeSetting,
             )
         }
     }

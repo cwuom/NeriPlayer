@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
+import moe.ouom.neriplayer.core.player.lifecycle.awaitPlaybackMediaCache
 
 internal const val CACHED_PLAYBACK_DESCRIPTOR_VERSION = 2
 internal const val CACHED_PLAYBACK_DESCRIPTOR_METADATA_KEY =
@@ -408,7 +409,7 @@ private fun PlayerManager.loadPersistedPlaybackCacheKeySafety(
 
 internal suspend fun PlayerManager.loadPlaybackCacheKeySafety(cacheKey: String): Boolean {
     return withContext(Dispatchers.IO) {
-        val mediaCache = cache ?: return@withContext false
+        val mediaCache = awaitPlaybackMediaCache() ?: return@withContext false
         PlaybackCacheSafetyTracker.isUnsafe(mediaCache, cacheKey) ||
             loadPersistedPlaybackCacheKeySafety(mediaCache, cacheKey)
     }
@@ -432,7 +433,7 @@ internal suspend fun PlayerManager.synchronizeCachedPlaybackDescriptor(
     if (cacheKey.isBlank()) {
         return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
     }
-    val mediaCache = cache
+    val mediaCache = awaitPlaybackMediaCache()
         ?: return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
     if (cache !== mediaCache) {
         return@withContext CachedPlaybackDescriptorSynchronizationResult.SKIPPED

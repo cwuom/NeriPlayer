@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.player.download.source.AudioDownloadSourceResolver
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
@@ -29,10 +30,10 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `transfer cycle releases permit only after core commit and wakes the pump`() {
-        val attemptSource = locateProjectFile(
+        val attemptSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerAttempt.kt"
         ).readText()
-        val assetsSource = locateProjectFile(
+        val assetsSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/sidecar/AudioDownloadManagerAssets.kt"
         ).readText()
         val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt")
@@ -82,28 +83,28 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `late cancellation cleanup is scoped to the owning operation`() {
-        val managerSource = locateProjectFile(
+        val managerSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
-        val runtimeSource = locateProjectFile(
+        val runtimeSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
         ).readText()
-        val assetsSource = locateProjectFile(
+        val assetsSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/sidecar/AudioDownloadManagerAssets.kt"
         ).readText()
-        val attemptSource = locateProjectFile(
+        val attemptSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerAttempt.kt"
         ).readText()
-        val playbackFacadeSource = locateProjectFile(
+        val playbackFacadeSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/facade/AudioDownloadManagerFacadePlayback.kt"
         ).readText()
         val allManagerSources = managerSource + runtimeSource + assetsSource + attemptSource + playbackFacadeSource
         val trackedCallBody = methodBody(runtimeSource, "executeTrackedCall")
         val cancellationGuardBody = methodBody(runtimeSource, "ensureSongDownloadNotCancelled")
-        val transferSource = locateProjectFile(
+        val transferSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt"
         ).readText()
-        val coverSource = locateProjectFile(
+        val coverSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/cover/" +
                 "AudioDownloadCoverCoordinator.kt"
         ).readText()
@@ -147,7 +148,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `batch progress publication leaves aggregation lock before invoking hook`() {
-        val batchSource = locateProjectFile(
+        val batchSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/" +
                 "AudioDownloadBatchCoordinator.kt"
         ).readText()
@@ -171,7 +172,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `completed bridge is retained until a real transport starts`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
         ).readText()
         val executionBody = methodBody(source, "executeDownloadSong")
@@ -190,10 +191,10 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `fresh transfer bypasses the audio manager fast cache`() {
-        val facadeSource = locateProjectFile(
+        val facadeSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
-        val executionSource = locateProjectFile(
+        val executionSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
         ).readText()
         val executionBody = methodBody(executionSource, "executeDownloadSong")
@@ -210,7 +211,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `recent completed bridge is checked before SAF inspection`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
                 "AudioDownloadPlaybackCoordinator.kt"
         ).readText()
@@ -257,7 +258,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `parallelism cache uses a conservative fallback until the persisted setting is readable`() {
         assertEquals(DEFAULT_DOWNLOAD_PARALLELISM, INITIAL_DOWNLOAD_PARALLELISM)
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/network/DownloadParallelism.kt"
         ).readText()
 
@@ -479,7 +480,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `range 416 clears stale resume state before retrying from zero`() {
-        val transferSource = locateProjectFile(
+        val transferSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt"
         ).readText()
         val directBody = methodBody(transferSource, "downloadResponse")

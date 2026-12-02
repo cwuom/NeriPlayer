@@ -17,6 +17,12 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.playlist.addCurrentToFavoritesImpl
+import moe.ouom.neriplayer.core.player.playlist.removeCurrentFromFavoritesImpl
+import moe.ouom.neriplayer.core.player.playlist.toggleCurrentFavoriteImpl
+import moe.ouom.neriplayer.core.player.playlist.addCurrentToPlaylistImpl
+import moe.ouom.neriplayer.core.player.playback.playBiliVideoAsAudioImpl
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerManagerCurrentSongCommandsTest {
@@ -24,7 +30,7 @@ class PlayerManagerCurrentSongCommandsTest {
     private val pausedScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
     private val previousQueue = manager.currentQueueSnapshot()
     private val previousIoScope = manager.ioScope
-    private val previousPosition = manager._playbackPositionMs.value
+    private val previousPosition = manager.playbackPositionFlow.value
     private val previousSuppressAutoResume = manager.suppressAutoResumeForCurrentSession
 
     @Before
@@ -39,7 +45,7 @@ class PlayerManagerCurrentSongCommandsTest {
         manager.initialized = false
         manager._currentSongFlow.value = null
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-        manager._playbackPositionMs.value = previousPosition
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
         manager.suppressAutoResumeForCurrentSession = previousSuppressAutoResume
         manager.ioScope = previousIoScope
         pausedScope.cancel()
@@ -94,12 +100,12 @@ class PlayerManagerCurrentSongCommandsTest {
     fun `auto resume suppression keeps the last known position without a player`() {
         manager.initialized = true
         manager.publishCurrentQueue(listOf(song), 0)
-        manager._playbackPositionMs.value = -5L
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, -5L)
 
         manager.suppressFutureAutoResumeForCurrentSessionImpl()
 
         assertTrue(manager.suppressAutoResumeForCurrentSession)
-        assertEquals(0L, manager._playbackPositionMs.value)
+        assertEquals(0L, manager.playbackPositionFlow.value)
     }
 
     @Test
@@ -112,7 +118,7 @@ class PlayerManagerCurrentSongCommandsTest {
             manager.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
 
             assertTrue(manager.suppressAutoResumeForCurrentSession)
-            assertEquals(42_000L, manager._playbackPositionMs.value)
+            assertEquals(42_000L, manager.playbackPositionFlow.value)
         }
     }
 
