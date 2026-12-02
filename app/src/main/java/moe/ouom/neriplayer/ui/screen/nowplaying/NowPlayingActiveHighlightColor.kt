@@ -66,7 +66,8 @@ internal fun resolveNowPlayingActiveIconColor(
     accentColor: Color,
     seedColor: Color,
     inactiveContentColor: Color,
-    backgroundColor: Color
+    backgroundColor: Color,
+    monochromePalette: Boolean = false
 ): Color {
     val safeBackground = backgroundColor.orNowPlayingFallback(Color.Black).copy(alpha = 1f)
     val fallbackContent = if (isNowPlayingDarkBackground(safeBackground)) Color.White else Color.Black
@@ -75,6 +76,18 @@ internal fun resolveNowPlayingActiveIconColor(
     val safeAccent = accentColor.orNowPlayingFallback(safeSeed).copy(alpha = 1f)
 
     if (isNowPlayingActiveIconReadable(safeAccent, safeInactive, safeBackground)) {
+        return safeAccent
+    }
+    // 单色调色板的黑白墨色是用户选的风格, 只要可读就沿用, 不再替换成种子色或兜底蓝 (#793)
+    if (
+        monochromePalette &&
+        isNowPlayingActiveIconReadable(
+            safeAccent,
+            safeInactive,
+            safeBackground,
+            requireSaturation = false
+        )
+    ) {
         return safeAccent
     }
 
@@ -100,7 +113,8 @@ internal fun resolveNowPlayingActiveIconColor(
 internal fun isNowPlayingActiveIconReadable(
     activeColor: Color,
     inactiveContentColor: Color,
-    backgroundColor: Color
+    backgroundColor: Color,
+    requireSaturation: Boolean = true
 ): Boolean {
     val safeBackground = backgroundColor.orNowPlayingFallback(Color.Black).copy(alpha = 1f)
     val safeActive = activeColor.orNowPlayingFallback(Color.Transparent).copy(alpha = 1f)
@@ -115,7 +129,7 @@ internal fun isNowPlayingActiveIconReadable(
             nowPlayingRelativeLuminance(safeInactive.toArgb())
     )
 
-    return saturation >= NowPlayingActiveIconMinSaturation &&
+    return (!requireSaturation || saturation >= NowPlayingActiveIconMinSaturation) &&
         backgroundContrast >= NowPlayingActiveIconMinBackgroundContrast &&
         (
             colorDistance >= NowPlayingActiveIconMinColorDistance ||
