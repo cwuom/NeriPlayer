@@ -33,9 +33,6 @@ import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPla
 import moe.ouom.neriplayer.core.player.lifecycle.prepareUsbExclusiveRouteForManualPlayback
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
-import moe.ouom.neriplayer.core.player.lyrics.externalLyricBoundaryProgressIntervalMs
-import moe.ouom.neriplayer.core.player.lyrics.isExternalBluetoothLyricCadenceActive
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.core.player.persistence.persistStateNow
@@ -527,7 +524,7 @@ internal fun PlayerManager.playAtIndex(
                         selectedMimeType,
                         allowCustomCacheKey = cacheSynchronization.allowsCustomCacheKey()
                     )
-                    syncLyriconSong(currentSongFlow.value ?: song)
+                    externalLyricOutput.syncLyriconSong(currentSongFlow.value ?: song)
                     currentMedia.publishMediaUrl(selectedUrl)
                     currentMedia.publishAudioInfo(selectedAudioInfo)
                     updateAudioOffloadPreferences("resolved_stream_source")
@@ -1286,10 +1283,10 @@ private fun PlayerManager.progressUpdateIntervalMs(): Long = resolveProgressInte
     baseIntervalMs = resolvePlaybackProgressUpdateIntervalMs(
         playbackProgressAdvanceReported = playbackAttempt.progressAdvanceReported,
         interactiveNowPlayingVisible = interactiveNowPlayingVisible,
-        realtimeExternalLyricsActive = isExternalBluetoothLyricCadenceActive()
+        realtimeExternalLyricsActive = externalLyricOutput.isRealtimeCadenceActive()
     ),
     interactiveNowPlayingVisible = interactiveNowPlayingVisible,
-    lyricBoundaryIntervalMs = { externalLyricBoundaryProgressIntervalMs(readProgressPosition()) }
+    lyricBoundaryIntervalMs = { externalLyricOutput.lyricBoundaryProgressIntervalMs(readProgressPosition()) }
 )
 
 private fun PlayerManager.runProgressUpdateTick() {
@@ -1316,7 +1313,7 @@ private fun PlayerManager.publishProgressPosition(positionMs: Long) {
     val durationMs = readProgressDuration()
     if (applyProgressAutoSkipIfNeeded(positionMs, durationMs)) return
     updateLyriconProgressIfEnabled(positionMs, durationMs)
-    updateExternalBluetoothLyricLine(positionMs)
+    externalLyricOutput.updateLine(positionMs)
     maybePersistPlaybackProgress(positionMs)
     maybePersistLongFormPlaybackProgress(positionMs)
     maybeReportProgressStats(positionMs)

@@ -29,20 +29,16 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 class ExternalLyricSurfaceGateTest {
 
     private val manager = PlayerManager
+    private val output = manager.externalLyricOutput
     private val previousIoScope = manager.ioScope
     private val previousFlags = surfaces.map { (_, flag) -> flag.get() }
-    private val previousLoadJob = manager.externalBluetoothLyricsLoadJob
-    private val previousTranslationJob = manager.externalBluetoothTranslationLoadJob
-    private val previousSongKey = manager.externalBluetoothLyricsSongKey
-    private val previousPreferredSource = manager.externalBluetoothPreferredLyricSource
-    private val previousLyrics = manager.externalBluetoothLyrics
-    private val previousTranslatedLyrics = manager.floatingTranslatedLyrics
-    private val previousTranslationMatches = manager.floatingTranslationMatchesByIndex
-    private val previousLine = manager._externalBluetoothLyricLineFlow.value
-    private val previousTranslatedLine = manager._floatingTranslatedLyricLineFlow.value
-    private val previousPayload = manager._externalBluetoothLyricPayloadFlow.value
-    private val previousSuperIsland = manager.xiaomiSuperIslandLyricBridge
-    private val previousLiveUpdate = manager.liveLyricNotificationBridge
+    private val previousSongKey = output.lyricsSongKey
+    private val previousLyrics = output.lyrics
+    private val previousLine = output.lyricLine.value
+    private val previousTranslatedLine = output.translatedLyricLine.value
+    private val previousPayload = output.payload.value
+    private val previousSuperIsland = output.superIslandBridge
+    private val previousLiveUpdate = output.liveUpdateBridge
     private val loadScope = TestScope()
     private val song = SongItem(
         id = 42L,
@@ -58,10 +54,8 @@ class ExternalLyricSurfaceGateTest {
     fun detachLyricSurfaces() {
         surfaces.forEach { (_, flag) -> flag.set(false) }
         manager.runtimeSession.installForTest(ioScope = loadScope)
-        manager.externalBluetoothLyricsLoadJob = null
-        manager.externalBluetoothTranslationLoadJob = null
-        manager.xiaomiSuperIslandLyricBridge = null
-        manager.liveLyricNotificationBridge = null
+        output.discardLyricsForRelease()
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = null)
     }
 
     @After
@@ -69,26 +63,18 @@ class ExternalLyricSurfaceGateTest {
         loadScope.cancel()
         surfaces.zip(previousFlags).forEach { (surface, enabled) -> surface.second.set(enabled) }
         manager.runtimeSession.installForTest(ioScope = previousIoScope)
-        manager.externalBluetoothLyricsLoadJob = previousLoadJob
-        manager.externalBluetoothTranslationLoadJob = previousTranslationJob
-        manager.externalBluetoothLyricsSongKey = previousSongKey
-        manager.externalBluetoothPreferredLyricSource = previousPreferredSource
-        manager.externalBluetoothLyrics = previousLyrics
-        manager.floatingTranslatedLyrics = previousTranslatedLyrics
-        manager.floatingTranslationMatchesByIndex = previousTranslationMatches
-        manager._externalBluetoothLyricLineFlow.value = previousLine
-        manager._floatingTranslatedLyricLineFlow.value = previousTranslatedLine
-        manager._externalBluetoothLyricPayloadFlow.value = previousPayload
-        manager.xiaomiSuperIslandLyricBridge = previousSuperIsland
-        manager.liveLyricNotificationBridge = previousLiveUpdate
+        output.discardLyricsForRelease()
+        output.replaceLoadedLyricsForTest(previousSongKey, previousLyrics)
+        output.replacePublishedLinesForTest(previousLine, previousTranslatedLine, previousPayload)
+        output.replaceLiveSurfaceBridgesForTest(previousSuperIsland, previousLiveUpdate)
     }
 
     @Test
     fun `lyrics are not loaded while every external lyric surface is disabled`() {
-        manager.syncExternalBluetoothLyrics(song)
+        output.syncLyrics(song)
 
-        assertNull(manager.externalBluetoothLyricsLoadJob)
-        assertEquals(song.stableKey(), manager.externalBluetoothLyricsSongKey)
+        assertNull(output.lyricsLoadJob)
+        assertEquals(song.stableKey(), output.lyricsSongKey)
     }
 
     @Test
@@ -96,14 +82,14 @@ class ExternalLyricSurfaceGateTest {
         surfaces.forEach { (name, flag) ->
             flag.set(true)
 
-            manager.syncExternalBluetoothLyrics(song)
-            val load = manager.externalBluetoothLyricsLoadJob
+            output.syncLyrics(song)
+            val load = output.lyricsLoadJob
             assertEquals(name, true, load?.isActive)
 
-            manager.syncExternalBluetoothLyrics(null)
+            output.syncLyrics(null)
             assertEquals(name, true, load?.isCancelled)
-            assertNull(name, manager.externalBluetoothLyricsLoadJob)
-            assertNull(name, manager.externalBluetoothLyricsSongKey)
+            assertNull(name, output.lyricsLoadJob)
+            assertNull(name, output.lyricsSongKey)
 
             flag.set(false)
         }
@@ -111,15 +97,17 @@ class ExternalLyricSurfaceGateTest {
 
     @Test
     fun `clearing the external line resets every published lyric value`() {
-        manager._externalBluetoothLyricLineFlow.value = "line"
-        manager._floatingTranslatedLyricLineFlow.value = "translation"
-        manager._externalBluetoothLyricPayloadFlow.value = ExternalBluetoothLyricPayload("line", "translation")
+        output.replacePublishedLinesForTest(
+            line = "line",
+            translatedLine = "translation",
+            payload = ExternalBluetoothLyricPayload("line", "translation")
+        )
 
-        manager.clearExternalBluetoothLyricLine()
+        output.clearLine()
 
-        assertNull(manager._externalBluetoothLyricLineFlow.value)
-        assertNull(manager._floatingTranslatedLyricLineFlow.value)
-        assertEquals(ExternalBluetoothLyricPayload(), manager._externalBluetoothLyricPayloadFlow.value)
+        assertNull(output.lyricLine.value)
+        assertNull(output.translatedLyricLine.value)
+        assertEquals(ExternalBluetoothLyricPayload(), output.payload.value)
     }
 
     @Test
@@ -127,26 +115,26 @@ class ExternalLyricSurfaceGateTest {
         manager.playerPreferences.updateLyricOutput { current -> current.copy(xiaomiSuperIslandLyricEnabled = true) }
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
 
-        manager.releaseLiveLyricSurfaces()
+        output.releaseLiveSurfaces()
 
         assertFalse(manager.playerPreferences.lyricOutput.xiaomiSuperIslandLyricEnabled)
         assertFalse(manager.playerPreferences.lyricOutput.liveUpdateLyricEnabled)
-        assertNull(manager.xiaomiSuperIslandLyricBridge)
-        assertNull(manager.liveLyricNotificationBridge)
+        assertNull(output.superIslandBridge)
+        assertNull(output.liveUpdateBridge)
     }
 
     @Test
     fun `live lyric surfaces apply the lyric offset in the same direction as other surfaces`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousPlaying = manager.isPlayingFlow.value
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         val first = LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 10_000L)
         val second = LyricEntry(text = "second", startTimeMs = 10_000L, endTimeMs = 20_000L)
-        manager.externalBluetoothLyrics = listOf(first, second)
+        output.replaceLoadedLyricsForTest(output.lyricsSongKey, listOf(first, second))
         try {
-            manager.publishLiveLyricSurfaces(song, positionMs = 8_500L, lyricOffsetMs = 2_000L)
+            output.publishLiveSurfaces(song, positionMs = 8_500L, lyricOffsetMs = 2_000L)
 
             val frame = capturePublishedFrame(bridge)
             assertEquals("second", frame.lyric)
@@ -164,12 +152,12 @@ class ExternalLyricSurfaceGateTest {
     fun `live update keeps now playing during intros instead of cancelling`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousPlaying = manager.isPlayingFlow.value
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
-        manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 10_000L, endTimeMs = 20_000L))
+        output.replaceLoadedLyricsForTest(output.lyricsSongKey, listOf(LyricEntry(text = "first", startTimeMs = 10_000L, endTimeMs = 20_000L)))
         try {
-            manager.publishLiveLyricSurfaces(song, positionMs = 1_000L, lyricOffsetMs = 0L)
+            output.publishLiveSurfaces(song, positionMs = 1_000L, lyricOffsetMs = 0L)
 
             val frame = capturePublishedFrame(bridge)
             assertNull(frame.lyric)
@@ -185,13 +173,13 @@ class ExternalLyricSurfaceGateTest {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager.playbackControlPlayingFlow.value
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager.nowPlaying.publishPlaybackControlPlaying(true)
-        manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 20_000L))
+        output.replaceLoadedLyricsForTest(output.lyricsSongKey, listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 20_000L)))
         try {
-            manager.publishLiveLyricSurfaces(song, positionMs = 1_000L, lyricOffsetMs = 0L)
+            output.publishLiveSurfaces(song, positionMs = 1_000L, lyricOffsetMs = 0L)
 
             val frame = capturePublishedFrame(bridge)
             assertEquals("first", frame.lyric)
@@ -208,13 +196,13 @@ class ExternalLyricSurfaceGateTest {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager.playbackControlPlayingFlow.value
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager.nowPlaying.publishPlaybackControlPlaying(false)
-        manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 200_000L))
+        output.replaceLoadedLyricsForTest(output.lyricsSongKey, listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 200_000L)))
         try {
-            manager.publishLiveLyricSurfaces(song, positionMs = 90_000L, lyricOffsetMs = 0L)
+            output.publishLiveSurfaces(song, positionMs = 90_000L, lyricOffsetMs = 0L)
 
             val frame = capturePublishedFrame(bridge)
             assertEquals(90_000L, frame.positionMs)
@@ -228,10 +216,10 @@ class ExternalLyricSurfaceGateTest {
     @Test
     fun `artwork reaches the live update bridge while it is switched off`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = false) }
 
-        manager.updateLiveUpdateArtwork(song, artwork = null, coverSource = "cover://neri")
+        output.updateLiveUpdateArtwork(song, artwork = null, coverSource = "cover://neri")
 
         verify(bridge).setArtwork(song.stableKey(), null, "cover://neri")
     }
@@ -242,11 +230,11 @@ class ExternalLyricSurfaceGateTest {
         val previousSoundOwner = manager.playbackSoundOwner
         val soundOwner = mock(PlaybackSoundOwner::class.java)
         `when`(soundOwner.state).thenReturn(MutableStateFlow(PlaybackSoundState(speed = 1.5f)))
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.runtimeSession.installForTest(playbackSoundOwner = soundOwner)
         try {
-            manager.publishLiveUpdateNowPlaying(song, positionMs = 1_000L)
+            output.publishLiveUpdateNowPlaying(song, positionMs = 1_000L)
 
             assertEquals(1.5f, capturePublishedFrame(bridge).playbackSpeed)
         } finally {
@@ -258,16 +246,16 @@ class ExternalLyricSurfaceGateTest {
     fun `clearing the lyric only collapses the live update once the song is gone`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousSong = manager.currentSongFlow.value
-        manager.liveLyricNotificationBridge = bridge
+        output.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = bridge)
         manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         try {
             manager.nowPlaying.publishCurrentSong(song)
-            manager.clearLiveUpdateLyric()
+            output.clearLiveUpdateLyric()
             assertNull(capturePublishedFrame(bridge).lyric)
             verify(bridge, never()).clear()
 
             manager.nowPlaying.publishCurrentSong(null)
-            manager.clearLiveUpdateLyric()
+            output.clearLiveUpdateLyric()
             verify(bridge).clear()
         } finally {
             manager.nowPlaying.publishCurrentSong(previousSong)

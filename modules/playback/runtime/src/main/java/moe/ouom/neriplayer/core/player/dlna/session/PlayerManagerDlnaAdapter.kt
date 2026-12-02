@@ -12,7 +12,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.handleTrackEnded
 import moe.ouom.neriplayer.core.player.playback.pauseImpl
@@ -124,7 +123,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 speed = 1f
             )
         }
-        manager.updateExternalBluetoothLyricLine(positionMs.coerceAtLeast(0L))
+        manager.externalLyricOutput.updateLine(positionMs.coerceAtLeast(0L))
         DlnaCastManager.castStateFlow.value.qualityReport?.let { report ->
             val currentInfo = manager.currentMedia.audioInfo.value
             if (currentInfo != null &&

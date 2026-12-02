@@ -15,14 +15,14 @@ private fun lanPresentationForLyrics(song: SongItem, useLanPresentation: Boolean
     if (useLanPresentation) LanSharedPresentationStore.forSong(song) else null
 
 internal suspend fun PlayerManager.getNeteaseLyricsImpl(songId: Long): List<LyricEntry> {
-    return PlayerLyricsProvider.getNeteaseLyrics(songId, neteaseClient, neteaseLyricsCache)
+    return PlayerLyricsProvider.getNeteaseLyrics(songId, neteaseClient, lyricsCaches.netease)
 }
 
 internal suspend fun PlayerManager.getNeteaseTranslatedLyricsImpl(songId: Long): List<LyricEntry> {
     return PlayerLyricsProvider.getNeteaseTranslatedLyrics(
         songId,
         neteaseClient,
-        neteaseLyricsCache
+        lyricsCaches.netease
     )
 }
 
@@ -30,7 +30,7 @@ internal suspend fun PlayerManager.getNeteaseRomanizedLyricsImpl(songId: Long): 
     return PlayerLyricsProvider.getNeteaseRomanizedLyrics(
         songId,
         neteaseClient,
-        neteaseLyricsCache
+        lyricsCaches.netease
     )
 }
 
@@ -38,7 +38,7 @@ internal suspend fun PlayerManager.getPreferredNeteaseLyricContentImpl(songId: L
     return PlayerLyricsProvider.getPreferredNeteaseLyricContent(
         songId,
         neteaseClient,
-        neteaseLyricsCache
+        lyricsCaches.netease
     )
 }
 
@@ -46,7 +46,7 @@ internal suspend fun PlayerManager.getPreferredNeteaseRomanizedLyricContentImpl(
     return PlayerLyricsProvider.getPreferredNeteaseRomanizedLyricContent(
         songId,
         neteaseClient,
-        neteaseLyricsCache
+        lyricsCaches.netease
     )
 }
 
@@ -63,7 +63,7 @@ internal suspend fun PlayerManager.getTranslatedLyricsImpl(
         song = song,
         application = application,
         neteaseClient = neteaseClient,
-        neteaseLyricsCache = neteaseLyricsCache,
+        neteaseLyricsCache = lyricsCaches.netease,
         editableLyricsMatcher = PlayerDependencies.repositories.editableLyricsMatcher,
         preferWordTimedLyrics = preferWordTimedLyrics,
         defaultLyricSource = if (skipPreferredSource) {
@@ -71,7 +71,7 @@ internal suspend fun PlayerManager.getTranslatedLyricsImpl(
         } else {
             defaultLyricSource
         },
-        ytMusicLyricsCache = ytMusicLyricsCache,
+        ytMusicLyricsCache = lyricsCaches.youTubeMusic,
         biliSourceTag = BILI_SOURCE_TAG,
         biliClient = biliClient,
         biliSubtitleOptions = BiliSubtitleLyricsOptions(
@@ -91,7 +91,7 @@ internal suspend fun PlayerManager.getRomanizedLyricsImpl(song: SongItem, useLan
         song = song,
         application = application,
         neteaseClient = neteaseClient,
-        neteaseLyricsCache = neteaseLyricsCache,
+        neteaseLyricsCache = lyricsCaches.netease,
         editableLyricsMatcher = PlayerDependencies.repositories.editableLyricsMatcher,
         preferWordTimedLyrics = preferWordTimedLyrics,
         defaultLyricSource = defaultLyricSource,
@@ -112,7 +112,7 @@ internal suspend fun PlayerManager.getLyricsImpl(
         song = song,
         application = application,
         neteaseClient = neteaseClient,
-        neteaseLyricsCache = neteaseLyricsCache,
+        neteaseLyricsCache = lyricsCaches.netease,
         youtubeMusicClient = youtubeMusicClient,
         lrcLibClient = lrcLibClient,
         editableLyricsMatcher = PlayerDependencies.repositories.editableLyricsMatcher,
@@ -124,7 +124,7 @@ internal suspend fun PlayerManager.getLyricsImpl(
         } else {
             defaultLyricSource
         },
-        ytMusicLyricsCache = ytMusicLyricsCache,
+        ytMusicLyricsCache = lyricsCaches.youTubeMusic,
         biliSourceTag = BILI_SOURCE_TAG,
         biliClient = biliClient,
         biliSubtitleOptions = BiliSubtitleLyricsOptions(
@@ -146,6 +146,6 @@ internal suspend fun PlayerManager.getPreferredLyricSourceResultImpl(
         preferWordTimed = preferWordTimedLyrics,
         editableLyricsMatcher = PlayerDependencies.repositories.editableLyricsMatcher,
         neteaseClient = neteaseClient,
-        neteaseLyricsCache = neteaseLyricsCache,
+        neteaseLyricsCache = lyricsCaches.netease,
     )
 }

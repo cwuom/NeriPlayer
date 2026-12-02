@@ -8,9 +8,6 @@ import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.lifecycle.evictLyricCachesForSourcePreferenceChange
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
-import moe.ouom.neriplayer.core.player.lyrics.syncExternalBluetoothLyrics
-import moe.ouom.neriplayer.core.player.lyrics.syncExternalTranslatedLyrics
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
@@ -24,13 +21,13 @@ internal fun PlayerManager.observeLyriconSetting() {
                 if (!LyriconManager.isInitialized()) {
                     LyriconManager.initialize(application)
                 }
-                syncLyriconSong(currentSongFlow.value)
+                externalLyricOutput.syncLyriconSong(currentSongFlow.value)
                 LyriconManager.setPlaybackState(isPlayingFlow.value)
                 if (isPlayingFlow.value) {
                     LyriconManager.setPosition(playbackPositionFlow.value)
                 }
             } else {
-                cancelLyriconUpdate()
+                externalLyricOutput.cancelLyriconUpdate()
             }
         }
     }
@@ -65,8 +62,8 @@ internal fun PlayerManager.observeLyricSourcePreferenceSettings() {
                     "默认歌词源设置更新: ${source.storageValue}"
                 )
                 evictLyricCachesForSourcePreferenceChange()
-                syncLyriconSong(currentSongFlow.value)
-                syncExternalBluetoothLyrics(currentSongFlow.value)
+                externalLyricOutput.syncLyriconSong(currentSongFlow.value)
+                externalLyricOutput.syncLyrics(currentSongFlow.value)
             }
         }
     }
@@ -80,25 +77,25 @@ internal fun PlayerManager.observeExternalLyricSurfaceSettings() {
             playerPreferences.updateLyricOutput {
                 it.copy(statusBarLyricsEnable = enabled && FlymeStatusBarLyricSupport.isSupported)
             }
-            syncExternalBluetoothLyrics(currentSongFlow.value)
+            externalLyricOutput.syncLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.externalBluetoothLyricsEnabledFlow.collect { enabled ->
             playerPreferences.updateLyricOutput { it.copy(externalBluetoothLyricsEnabled = enabled) }
-            syncExternalBluetoothLyrics(currentSongFlow.value)
+            externalLyricOutput.syncLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.externalBluetoothTranslationEnabledFlow.collect { enabled ->
             playerPreferences.updateLyricOutput { it.copy(externalBluetoothTranslationEnabled = enabled) }
-            syncExternalTranslatedLyrics(currentSongFlow.value)
+            externalLyricOutput.syncTranslatedLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.dynamicIslandLyricsEnabledFlow.collect { enabled ->
             playerPreferences.updateLyricOutput { it.copy(dynamicIslandLyricsEnabled = enabled) }
-            syncExternalBluetoothLyrics(currentSongFlow.value)
+            externalLyricOutput.syncLyrics(currentSongFlow.value)
         }
     }
 }
@@ -122,8 +119,8 @@ internal fun PlayerManager.observeFloatingLyricsSettings() {
             val showTranslationChanged = previous.floatingLyricsShowTranslation != normalized.showTranslation
             FloatingLyricsOverlayManager.updatePreferences(normalized)
             when {
-                floatingLyricsEnabledChanged -> syncExternalBluetoothLyrics(currentSongFlow.value)
-                showTranslationChanged -> syncExternalTranslatedLyrics(currentSongFlow.value)
+                floatingLyricsEnabledChanged -> externalLyricOutput.syncLyrics(currentSongFlow.value)
+                showTranslationChanged -> externalLyricOutput.syncTranslatedLyrics(currentSongFlow.value)
             }
         }
     }
@@ -134,7 +131,7 @@ internal fun PlayerManager.observeFloatingLyricsSettings() {
     }
     mainScope.launch {
         combine(
-            floatingLyricsContentSource.content,
+            externalLyricOutput.floatingLyricsContent,
             currentSongFlow
         ) { content, currentSong ->
             content.takeIf { currentSong != null && it.songKey == currentSong.stableKey() }
@@ -151,36 +148,36 @@ internal fun PlayerManager.observeLyricDefaultOffsetSettings() {
     ioScope.launch {
         settingsRepo.cloudMusicLyricDefaultOffsetMsFlow.collect { offsetMs ->
             lyricDefaultOffsets.update { it.copy(cloudMusicMs = offsetMs) }
-            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
-            updateLyriconLyricOffset()
+            externalLyricOutput.updateLine(playbackPositionFlow.value)
+            externalLyricOutput.updateLyriconLyricOffset()
         }
     }
     ioScope.launch {
         settingsRepo.qqMusicLyricDefaultOffsetMsFlow.collect { offsetMs ->
             lyricDefaultOffsets.update { it.copy(qqMusicMs = offsetMs) }
-            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
-            updateLyriconLyricOffset()
+            externalLyricOutput.updateLine(playbackPositionFlow.value)
+            externalLyricOutput.updateLyriconLyricOffset()
         }
     }
     ioScope.launch {
         settingsRepo.kugouLyricDefaultOffsetMsFlow.collect { offsetMs ->
             lyricDefaultOffsets.update { it.copy(kugouMs = offsetMs) }
-            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
-            updateLyriconLyricOffset()
+            externalLyricOutput.updateLine(playbackPositionFlow.value)
+            externalLyricOutput.updateLyriconLyricOffset()
         }
     }
     ioScope.launch {
         settingsRepo.lrclibLyricDefaultOffsetMsFlow.collect { offsetMs ->
             lyricDefaultOffsets.update { it.copy(lrclibMs = offsetMs) }
-            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
-            updateLyriconLyricOffset()
+            externalLyricOutput.updateLine(playbackPositionFlow.value)
+            externalLyricOutput.updateLyriconLyricOffset()
         }
     }
     ioScope.launch {
         settingsRepo.amllTtmlLyricDefaultOffsetMsFlow.collect { offsetMs ->
             lyricDefaultOffsets.update { it.copy(amllTtmlMs = offsetMs) }
-            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
-            updateLyriconLyricOffset()
+            externalLyricOutput.updateLine(playbackPositionFlow.value)
+            externalLyricOutput.updateLyriconLyricOffset()
         }
     }
 }

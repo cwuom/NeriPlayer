@@ -28,7 +28,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     private val song = SongItem(7_200_001L, "Song", "Artist", "netease", 0L, 60_000L, null)
     private val otherSong = song.copy(id = 7_200_002L, name = "Other")
     private val lines = listOf(LyricEntry("first", 2_000L, 4_000L))
-    private val timelineOwner = PlayerManager.colorOsLyricTimelineOwner
+    private val timelineOwner = PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner
     private val previousSong = PlayerManager.currentSongFlow.value
     private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
     private val previousBluetoothPayload = PlayerManager.externalBluetoothLyricPayloadFlow.value
@@ -51,7 +51,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
         timelineOwner.begin(null)
         PlayerManager.nowPlaying.publishCurrentSong(previousSong)
         PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(previousEnabled)
-        PlayerManager._externalBluetoothLyricPayloadFlow.value = previousBluetoothPayload
+        PlayerManager.externalLyricOutput.replacePublishedLinesForTest(payload = previousBluetoothPayload)
         PlayerTestEnvironment.reset()
     }
 
@@ -113,7 +113,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
         val request = publish(song)
         val original = requireNotNull(source.metadata().colorOsLyricInfo)
         assertEquals("[00:02.000]first\n", JSONObject(original).getString("lyric"))
-        PlayerManager._externalBluetoothLyricPayloadFlow.value = ExternalBluetoothLyricPayload("next line")
+        PlayerManager.externalLyricOutput.replacePublishedLinesForTest(payload = ExternalBluetoothLyricPayload("next line"))
         val nextLine = source.metadata()
         assertEquals("next line", nextLine.payload.lyric)
         assertSame(original, nextLine.colorOsLyricInfo)

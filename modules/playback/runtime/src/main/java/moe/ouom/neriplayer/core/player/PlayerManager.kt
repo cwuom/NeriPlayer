@@ -74,13 +74,11 @@ import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerManagerRuntimeSes
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.integration.lyrics.PlayerManagerLyriconLyricsLoader
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
-import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import moe.ouom.neriplayer.core.player.media.LocalPlaybackMediaResolver
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
-import moe.ouom.neriplayer.core.player.lyrics.syncExternalBluetoothLyrics
-import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContentSource
-import moe.ouom.neriplayer.core.player.service.lyrics.coloros.ColorOsLyricTimelineOwner
-import moe.ouom.neriplayer.core.player.service.lyrics.coloros.ColorOsLyricRequest
+import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
+import moe.ouom.neriplayer.core.player.lyrics.output.PlayerManagerExternalLyricOutputPort
+import moe.ouom.neriplayer.core.player.service.lyrics.coloros.ColorOsLyricTimeline
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PreferredQualityKeys
@@ -97,10 +95,9 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
-import moe.ouom.neriplayer.core.player.metadata.NeteaseLyricsCacheEntry
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
-import moe.ouom.neriplayer.core.player.metadata.YouTubeMusicLyricsCacheEntry
+import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsCaches
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.command.LocalRoomControlRestriction
@@ -188,8 +185,6 @@ import moe.ouom.neriplayer.core.player.persistence.updateSongTranslatedLyricsImp
 import moe.ouom.neriplayer.core.player.lyrics.updateUserLyricOffsetImpl
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
-import moe.ouom.neriplayer.core.player.service.lyrics.XiaomiSuperIslandLyricBridge
-import moe.ouom.neriplayer.core.player.service.lyrics.LiveLyricNotificationBridge
 import moe.ouom.neriplayer.core.player.url.YOUTUBE_PLAYBACK_PREFER_M4A
 import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
 import moe.ouom.neriplayer.core.player.url.safeCustomPlaybackCacheKey
@@ -310,14 +305,17 @@ object PlayerManager {
     internal val usbInterruptedPlaybackOwner: UsbInterruptedPlaybackOwner
         get() = runtimeSession.usbInterruptedPlaybackOwner
     internal val playbackProgressTicker = PlaybackProgressTicker()
-    private val lyriconOutput = LyriconPlaybackOutput(
-        loader = PlayerManagerLyriconLyricsLoader,
-        stableKey = { it.stableKey() },
-        sameIdentity = { song, currentSong -> currentSong?.sameIdentityAs(song) == true },
-        isBiliCcSubtitleLyrics = { song -> PlayerLyricsProvider.isBiliCcOriginal(song) },
+    // 与 releaseMediaJobsAndLyrics 共用 PlayerManager 的监视器，释放与歌词同步互斥
+    internal val externalLyricOutput = ExternalLyricOutputOwner(
+        port = PlayerManagerExternalLyricOutputPort,
+        monitor = this,
+        lyricon = LyriconPlaybackOutput(
+            loader = PlayerManagerLyriconLyricsLoader,
+            stableKey = { it.stableKey() },
+            sameIdentity = { song, currentSong -> currentSong?.sameIdentityAs(song) == true },
+            isBiliCcSubtitleLyrics = { song -> PlayerLyricsProvider.isBiliCcOriginal(song) },
+        ),
     )
-    internal var externalBluetoothLyricsLoadJob: Job? = null
-    internal var externalBluetoothTranslationLoadJob: Job? = null
     internal val playbackVolume = PlaybackVolumeOwner(PlayerManagerPlaybackVolumePort)
     internal val audioDeviceRouteOwner: AudioDeviceRouteOwner get() = runtimeSession.audioDeviceRouteOwner
     val audioRouteMuteSuppressedFlow: StateFlow<Boolean>
@@ -361,8 +359,6 @@ object PlayerManager {
         get() = playerPreferences.lyricSource.preferWordTimedLyrics
     val defaultLyricSource: LyricSourcePreference
         get() = playerPreferences.lyricSource.defaultLyricSource
-    internal var xiaomiSuperIslandLyricBridge: XiaomiSuperIslandLyricBridge? = null
-    internal var liveLyricNotificationBridge: LiveLyricNotificationBridge? = null
     internal val lyricDefaultOffsets = LyricSourceDefaultOffsetsOwner()
     val usbExclusivePlaybackEnabled: Boolean
         get() = playerPreferences.output.usbExclusivePlaybackEnabled
@@ -474,29 +470,14 @@ object PlayerManager {
 
     val currentAudioDeviceFlow: StateFlow<AudioDevice?> = nowPlaying.currentAudioDevice
 
-    @Volatile
-    internal var externalBluetoothLyricsSongKey: String? = null
-    @Volatile
-    internal var externalBluetoothPreferredLyricSource: LyricSourcePreference? = null
-    @Volatile
-    internal var externalBluetoothLyrics: List<LyricEntry> = emptyList()
-    @Volatile
-    internal var floatingTranslatedLyrics: List<LyricEntry> = emptyList()
-    @Volatile
-    internal var floatingTranslationMatchesByIndex: Map<Int, LyricEntry> = emptyMap()
-    internal val _externalBluetoothLyricLineFlow = MutableStateFlow<String?>(null)
-    val externalBluetoothLyricLineFlow: StateFlow<String?> = _externalBluetoothLyricLineFlow
-    internal val _floatingTranslatedLyricLineFlow = MutableStateFlow<String?>(null)
-    internal val floatingLyricsContentSource = FloatingLyricsContentSource()
-    val floatingTranslatedLyricLineFlow: StateFlow<String?> = _floatingTranslatedLyricLineFlow
-    internal val _externalBluetoothLyricPayloadFlow =
-        MutableStateFlow(ExternalBluetoothLyricPayload())
-    internal val externalBluetoothLyricPayloadFlow: StateFlow<ExternalBluetoothLyricPayload> =
-        _externalBluetoothLyricPayloadFlow
-    internal val colorOsLyricTimelineOwner = ColorOsLyricTimelineOwner()
-    internal val colorOsLyricTimelineFlow = colorOsLyricTimelineOwner.timeline
-    internal var externalLyricRequest: ColorOsLyricRequest? = null
-    internal var externalTranslationRequestId = 0L
+    val externalBluetoothLyricLineFlow: StateFlow<String?>
+        get() = externalLyricOutput.lyricLine
+    val floatingTranslatedLyricLineFlow: StateFlow<String?>
+        get() = externalLyricOutput.translatedLyricLine
+    internal val externalBluetoothLyricPayloadFlow: StateFlow<ExternalBluetoothLyricPayload>
+        get() = externalLyricOutput.payload
+    internal val colorOsLyricTimelineFlow: StateFlow<ColorOsLyricTimeline?>
+        get() = externalLyricOutput.colorOsLyricTimeline
 
     internal val eventChannels = PlayerEventChannels()
     val playerEventFlow: SharedFlow<PlayerEvent> = eventChannels.playerEvents
@@ -579,10 +560,12 @@ object PlayerManager {
     val lrcLibClient by lazy { PlayerDependencies.repositories.lrcLibClient }
     val amllTtmlClient by lazy { PlayerDependencies.repositories.amllTtmlClient }
 
-    // YouTube Music 歌词缓存, 避免短时间内重复请求
-    val ytMusicLyricsCache = android.util.LruCache<String, YouTubeMusicLyricsCacheEntry>(20)
-    // 网易云歌词缓存, 避免原文/翻译和编辑器回退重复打接口
-    val neteaseLyricsCache = android.util.LruCache<Long, NeteaseLyricsCacheEntry>(20)
+    internal val lyricsCaches = PlayerLyricsCaches()
+
+    /** 清空网易云、YouTube Music 歌词缓存以及按来源派生的歌词缓存 */
+    fun clearLyricsCaches() {
+        lyricsCaches.clear()
+    }
 
     internal val currentCacheSize: Long get() = engine.currentCacheSize
 
@@ -603,14 +586,14 @@ object PlayerManager {
 
     private fun publishCurrentSong(song: SongItem?) {
         synchronized(storageCachePlaybackLock) { nowPlaying.publishCurrentSong(song) }
-        lyriconOutput.publishSong(song)
+        externalLyricOutput.publishLyriconSong(song)
         playbackProgressOwner.onCurrentSongPublished(song)
         heartbeatOnCurrentSongChanged(song)
     }
 
     private fun syncChangedSongOutputs(song: SongItem?, syncLyricon: Boolean) {
-        if (syncLyricon) syncLyriconSong(song)
-        syncExternalBluetoothLyrics(song)
+        if (syncLyricon) externalLyricOutput.syncLyriconSong(song)
+        externalLyricOutput.syncLyrics(song)
         playbackStatsOwner.onSongChanged(
             song = song,
             localPlaylistId = currentSongLocalPlaylistId(song),
@@ -636,39 +619,6 @@ object PlayerManager {
 
     internal fun persistCurrentLongFormPlaybackProgress() {
         playbackProgressOwner.persistCurrentLongFormProgress()
-    }
-
-    internal fun syncLyriconSong(
-        song: SongItem?,
-        lyricOffsetOverrideMs: Long? = null,
-    ) {
-        lyriconOutput.syncSong(ioScope, song, lyriconPreferencesSnapshot(), lyricOffsetOverrideMs)
-    }
-
-    internal fun cancelLyriconUpdate() {
-        lyriconOutput.cancel()
-    }
-
-    internal fun hasPendingLyriconUpdate(): Boolean {
-        return lyriconOutput.hasPendingUpdate()
-    }
-
-    internal fun updateLyriconLyricOffset(song: SongItem? = currentSongFlow.value) {
-        lyriconOutput.updateOffset(song, lyriconPreferencesSnapshot(), playbackPositionFlow.value)
-    }
-
-    private fun lyriconPreferencesSnapshot(): LyriconPreferences {
-        val offsets = lyricDefaultOffsets.current
-        return LyriconPreferences(
-            enabled = playerPreferences.lyricOutput.lyriconEnabled,
-            preferredSource = defaultLyricSource,
-            cloudMusicOffsetMs = offsets.cloudMusicMs,
-            qqMusicOffsetMs = offsets.qqMusicMs,
-            kugouOffsetMs = offsets.kugouMs,
-            lrcLibOffsetMs = offsets.lrclibMs,
-            amllTtmlOffsetMs = offsets.amllTtmlMs,
-            biliCcSubtitleOffsetMs = offsets.biliCcSubtitleMs,
-        )
     }
 
     internal fun isApplicationInitialized(): Boolean = engine.isApplicationInitialized()

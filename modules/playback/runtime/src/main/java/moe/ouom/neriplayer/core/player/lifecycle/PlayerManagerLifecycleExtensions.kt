@@ -40,9 +40,6 @@ import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackRouteDiagnostics
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
-import moe.ouom.neriplayer.core.player.lyrics.attachLiveLyricSurfaces
-import moe.ouom.neriplayer.core.player.lyrics.clearExternalBluetoothLyricLine
-import moe.ouom.neriplayer.core.player.lyrics.releaseLiveLyricSurfaces
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
 import moe.ouom.neriplayer.core.player.persistence.applyRestoredStateSnapshot
@@ -416,7 +413,7 @@ private fun PlayerManager.createCachedPlaybackDataSourceFactory(
 }
 
 private fun PlayerManager.observePlaybackSettings() {
-    attachLiveLyricSurfaces()
+    externalLyricOutput.attachLiveSurfaces()
     observeBiliSubtitleLyricsSettings()
     observePlatformPlayHistorySync()
     observeCacheSizeSetting()
@@ -515,7 +512,7 @@ private fun PlayerManager.rollbackInitialization(e: Throwable, effectiveMaxCache
     rollbackInitializationStep("cancelled mainScope", "cancel mainScope") { mainScope.cancel() }
     rollbackInitializationStep("cancelled ioScope", "cancel ioScope") { ioScope.cancel() }
     rollbackInitializationStep("released lyricon", "release lyricon") { LyriconManager.release() }
-    rollbackInitializationStep("released live lyrics", "release live lyrics") { releaseLiveLyricSurfaces() }
+    rollbackInitializationStep("released live lyrics", "release live lyrics") { externalLyricOutput.releaseLiveSurfaces() }
     engine.markUninitialized()
 }
 
@@ -809,19 +806,10 @@ private fun PlayerManager.releaseUsbSessionsAndJobs() {
 private fun PlayerManager.releaseMediaJobsAndLyrics(): Unit = synchronized(this) {
     playbackAttempt.cancelPlayJob()
     genericUrlPrefetch.release()
-    cancelLyriconUpdate()
-    cancelJobForRelease(externalBluetoothLyricsLoadJob)
-    externalBluetoothLyricsLoadJob = null
-    cancelJobForRelease(externalBluetoothTranslationLoadJob)
-    externalBluetoothTranslationLoadJob = null
-    externalBluetoothLyrics = emptyList()
-    externalBluetoothPreferredLyricSource = null
-    floatingTranslatedLyrics = emptyList()
-    floatingTranslationMatchesByIndex = emptyMap()
-    externalBluetoothLyricsSongKey = null
+    externalLyricOutput.discardLyricsForRelease()
     playerPreferences.resetLyricOutputsForRelease()
-    clearExternalBluetoothLyricLine()
-    releaseLiveLyricSurfaces()
+    externalLyricOutput.clearLine()
+    externalLyricOutput.releaseLiveSurfaces()
     FloatingLyricsOverlayManager.release()
     LyriconManager.release()
 }

@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.lan
 
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.lanltw.audio.LanAudioState
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
@@ -38,7 +37,7 @@ internal class LanAudioPresentation(
             if (positionChanged || playingChanged) updateLyriconProgress(positionMs, player.playbackDurationFlow.value, 1f)
             if (playingChanged) setLyriconPlaying(state.playing)
         }
-        if (positionChanged) player.updateExternalBluetoothLyricLine(positionMs)
+        if (positionChanged) player.externalLyricOutput.updateLine(positionMs)
         if (state.playing) player.playbackStatsOwner.onProgress(positionMs, writesEnabled = true)
     }
 

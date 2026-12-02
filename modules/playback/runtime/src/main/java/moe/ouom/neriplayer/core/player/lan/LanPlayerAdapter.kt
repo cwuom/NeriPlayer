@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.lyrics.syncExternalBluetoothLyrics
 import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.pauseImpl
@@ -431,8 +430,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         } else null
         if (updated != null) PlayerManager.setCurrentSongForPlayback(updated)
         else {
-            PlayerManager.syncExternalBluetoothLyrics(song)
-            PlayerManager.syncLyriconSong(song)
+            PlayerManager.externalLyricOutput.syncLyrics(song)
+            PlayerManager.externalLyricOutput.syncLyriconSong(song)
         }
         applyGuestCover(updated ?: song, shared)
     }
@@ -573,8 +572,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
             PlayerManager.nowPlaying.publishPlayerPlaybackState(PlayerManager.player.playbackState)
             PlayerManager.setPlaybackSpeed(savedSpeed, persist = false)
             if (shared && song === PlayerManager.currentSongFlow.value) {
-                PlayerManager.syncExternalBluetoothLyrics(song)
-                PlayerManager.syncLyriconSong(song)
+                PlayerManager.externalLyricOutput.syncLyrics(song)
+                PlayerManager.externalLyricOutput.syncLyriconSong(song)
             }
             PlayerManager.scheduleStatePersist(shouldResumePlayback = false, debounceMs = 0)
         }

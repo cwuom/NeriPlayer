@@ -91,19 +91,22 @@ class LanQueueSelectionTest {
         val oldPosition = PlayerManager.playbackPositionFlow.value
         val oldDuration = PlayerManager.playbackDurationFlow.value
         val oldState = PlayerManager.playerPlaybackStateFlow.value
-        val oldLyrics = PlayerManager.externalBluetoothLyrics
-        val oldKey = PlayerManager.externalBluetoothLyricsSongKey
+        val output = PlayerManager.externalLyricOutput
+        val oldLyrics = output.lyrics
+        val oldKey = output.lyricsSongKey
         val oldEnabled = PlayerManager.playerPreferences.lyricOutput.externalBluetoothLyricsEnabled
         val oldLine = PlayerManager.externalBluetoothLyricLineFlow.value
         val oldPayload = PlayerManager.externalBluetoothLyricPayloadFlow.value
         try {
             LanPlaybackBinding.externalAudio = true
             PlayerManager.nowPlaying.publishCurrentSong(current)
-            PlayerManager.externalBluetoothLyricsSongKey = current.stableKey()
             PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = true) }
-            PlayerManager.externalBluetoothLyrics = listOf(
-                LyricEntry("first", 1_000L, 20_000L),
-                LyricEntry("second", 30_000L, 59_000L),
+            output.replaceLoadedLyricsForTest(
+                current.stableKey(),
+                listOf(
+                    LyricEntry("first", 1_000L, 20_000L),
+                    LyricEntry("second", 30_000L, 59_000L),
+                )
             )
             val presentation = LanAudioPresentation()
             presentation.update(LanAudioState(positionSeconds = 10.0, durationSeconds = 60.0))
@@ -116,11 +119,9 @@ class LanQueueSelectionTest {
             PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, oldPosition)
             PlayerManager.playbackProgressOwner.setDuration(oldDuration)
             PlayerManager.nowPlaying.publishPlayerPlaybackState(oldState)
-            PlayerManager.externalBluetoothLyrics = oldLyrics
-            PlayerManager.externalBluetoothLyricsSongKey = oldKey
+            output.replaceLoadedLyricsForTest(oldKey, oldLyrics)
             PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = oldEnabled) }
-            PlayerManager._externalBluetoothLyricLineFlow.value = oldLine
-            PlayerManager._externalBluetoothLyricPayloadFlow.value = oldPayload
+            output.replacePublishedLinesForTest(line = oldLine, payload = oldPayload)
         }
     }
 

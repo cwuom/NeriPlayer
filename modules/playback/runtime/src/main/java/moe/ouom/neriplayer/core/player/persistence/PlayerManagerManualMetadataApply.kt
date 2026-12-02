@@ -60,7 +60,7 @@ internal suspend fun PlayerManager.applyManualMetadataSelection(
         options = options,
         matchLyrics = { PlayerDependencies.repositories.editableLyricsMatcher.matchLyrics(it) },
         loadRomanized = { id ->
-            PlayerLyricsProvider.getNeteaseRomanizedLyrics(id, neteaseClient, neteaseLyricsCache)
+            PlayerLyricsProvider.getNeteaseRomanizedLyrics(id, neteaseClient, lyricsCaches.netease)
         }
     )
     report(SongMetadataApplyStage.PREPARING_COVER)

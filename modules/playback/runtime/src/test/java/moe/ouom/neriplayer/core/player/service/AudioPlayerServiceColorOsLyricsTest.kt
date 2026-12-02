@@ -133,7 +133,7 @@ class AudioPlayerServiceColorOsLyricsTest {
             PlayerManager.nowPlaying.publishCurrentSong(song)
             PlayerManager.publishCurrentQueue(listOf(song), 0)
             PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
-            PlayerManager.colorOsLyricTimelineOwner.begin(null)
+            PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
             service = Robolectric.buildService(AudioPlayerService::class.java).get()
             serviceScope = serviceField("serviceScope").get(service) as CoroutineScope
             val source = object : PlaybackServicePresentationSource by AndroidPlaybackServicePresentationSource(service) {
@@ -160,7 +160,7 @@ class AudioPlayerServiceColorOsLyricsTest {
         }
 
         fun publish(text: String) {
-            val owner = PlayerManager.colorOsLyricTimelineOwner
+            val owner = PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner
             val request = owner.begin(song.stableKey())
             assertTrue(owner.publish(request, listOf(LyricEntry(text, 1_000L, 2_000L)), emptyList(), 0L))
         }
@@ -177,7 +177,7 @@ class AudioPlayerServiceColorOsLyricsTest {
         override fun close() {
             serviceScope.cancel()
             invoke("unregisterNoisyReceiverForDestroy")
-            PlayerManager.colorOsLyricTimelineOwner.begin(null)
+            PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
             PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(previousEnabled)

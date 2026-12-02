@@ -109,10 +109,10 @@ internal suspend fun PlayerManager.rebaseUserLyricOffsetsForSourceImpl(
             )
         }
     if (currentSongForRebase != null && rebasedCurrentSong != null) {
-        val hasPendingLyriconUpdate = hasPendingLyriconUpdate()
+        val hasPendingLyriconUpdate = externalLyricOutput.hasPendingLyriconUpdate()
         setCurrentSongForPlayback(rebasedCurrentSong, syncLyricon = false)
         if (hasPendingLyriconUpdate) {
-            syncLyriconSong(
+            externalLyricOutput.syncLyriconSong(
                 song = rebasedCurrentSong,
                 lyricOffsetOverrideMs = saturatingAddLyricOffsetMs(
                     value = previousDefaultOffsetMs,

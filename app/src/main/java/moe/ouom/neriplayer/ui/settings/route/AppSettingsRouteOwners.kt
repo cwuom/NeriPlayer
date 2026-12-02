@@ -12,7 +12,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.appearance.AdvancedBlurQualityPreference
@@ -85,10 +84,7 @@ internal fun rememberAppSettingsCacheClearOwner(application: Application): AppSe
                 PlayerManager.clearStorageCaches(options)
             },
             clearLyricsCache = {
-                PlayerLyricsProvider.clearLyricsCaches(
-                    neteaseLyricsCache = PlayerManager.neteaseLyricsCache,
-                    ytMusicLyricsCache = PlayerManager.ytMusicLyricsCache
-                )
+                PlayerManager.clearLyricsCaches()
             },
             clearExtraCaches = { options ->
                 // Cancel server snapshot writers before the shared Room cleanup.

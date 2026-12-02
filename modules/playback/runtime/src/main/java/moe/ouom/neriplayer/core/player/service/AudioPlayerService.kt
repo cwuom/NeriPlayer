@@ -99,7 +99,6 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerManager.externalBluetoothLyricLineFlow
-import moe.ouom.neriplayer.core.player.lyrics.updateLiveUpdateArtwork
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackArtwork
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.service.lyrics.coloros.observeColorOsLyricMetadata
@@ -1512,7 +1511,7 @@ class AudioPlayerService : Service() {
         val snapshot = artworkOwner.snapshotFor(song)
         publishLanArtwork(song, snapshot)
         if (song == null) return
-        PlayerManager.updateLiveUpdateArtwork(
+        PlayerManager.externalLyricOutput.updateLiveUpdateArtwork(
             song = song,
             artwork = snapshot.notificationBitmap.takeIf { snapshot.notificationReady },
             coverSource = snapshot.coverSource,

@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.player.playback
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.policy.pending.PendingSeekAction
 import moe.ouom.neriplayer.core.player.policy.pending.SeekExecutionAction
@@ -197,7 +196,7 @@ private fun PlayerManager.syncSeekOutputs(positionMs: Long) {
     if (playerPreferences.lyricOutput.lyriconEnabled) {
         LyriconManager.setPosition(positionMs)
     }
-    updateExternalBluetoothLyricLine(positionMs)
+    externalLyricOutput.updateLine(positionMs)
     playbackStatsOwner.onManualSeek(positionMs)
     playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, positionMs)
 }
