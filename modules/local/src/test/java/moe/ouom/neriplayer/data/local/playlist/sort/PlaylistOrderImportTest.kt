@@ -394,6 +394,40 @@ class PlaylistOrderImportTest {
         assertEquals(listOf(2L, 1L), plainMatch.orderedSongs.map { it.id })
     }
 
+    @Test
+    fun `guessed csv fields win over the whole line fallback`() {
+        val songs = listOf(
+            song(id = 1, name = "晴天（周杰伦）", artist = "Uploader"),
+            song(id = 2, name = "晴天 (Live)", artist = "周杰伦")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("晴天,周杰伦").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `full artist credit wins over a partial overlap`() {
+        val songs = listOf(
+            song(id = 1, name = "Stay", artist = "Justin Bieber/Alessia Cara"),
+            song(id = 2, name = "Stay", artist = "The Kid LAROI/Justin Bieber")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Stay,Justin Bieber / The Kid LAROI").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `only recognised version suffixes are stripped from titles`() {
+        val songs = listOf(song(id = 1, name = "I (Who Have Nothing)"), song(id = 2, name = "I (Live)"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("I").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

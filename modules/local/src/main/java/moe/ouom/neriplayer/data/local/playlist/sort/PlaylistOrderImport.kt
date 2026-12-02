@@ -313,7 +313,8 @@ private fun splitCsvLine(line: String): List<String> {
     return fields
 }
 
-private enum class MatchPass { EXACT, FUZZY }
+/** 匹配分三轮：精确、模糊，最后才轮到无表头 csv 的整行兜底。 */
+private enum class MatchPass { EXACT, FUZZY, WHOLE_LINE_FALLBACK }
 
 /**
  * 歌曲一侧参与匹配的键，只算一次。也用来判断预览之后歌名、歌手有没有被改过。
@@ -336,15 +337,29 @@ private fun songMatchKey(song: SongItem): SongMatchKey {
     val title = normalizeMatchKey(rawTitle)
     return SongMatchKey(
         title = title,
-        baseTitle = normalizeMatchKey(rawTitle.replace(TRAILING_VERSION_SUFFIX, ""))
-            .takeIf { it.isNotEmpty() && it != title },
+        baseTitle = stripVersionSuffix(rawTitle)?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() },
         artist = normalizeMatchKey(rawArtist),
         artistNames = artistNameKeys(rawArtist)
     )
 }
 
-/** 末尾一组括号里的版本说明：`光 (Live)`、`晴天（伴奏）`、`Song [Remastered]`。 */
-private val TRAILING_VERSION_SUFFIX = Regex("""\s*[(（\[【][^()（）\[\]【】]*[)）\]】]$""")
+/** 末尾一组括号：`光 (Live)`、`晴天（伴奏）`、`Song [Remastered]`。 */
+private val TRAILING_BRACKET = Regex("""\s*[(（\[【]([^()（）\[\]【】]*)[)）\]】]$""")
+
+/**
+ * 能认定为版本说明的括号内容。`I (Who Have Nothing)` 这类括号本身是歌名的一部分，不能剥，
+ * 否则 `I` 会命中它；英文按整词认，`(Stayin' Alive)`、`(Against All Odds)` 不算。
+ */
+private val VERSION_SUFFIX_MARKER = Regex(
+    """(?i)\b(?:live|remaster(?:ed)?|acoustic|instrumental|demo|radio edit|karaoke)\b|伴奏|现场|纯音乐|演唱会|原声|钢琴版|重制"""
+)
+
+/** 去掉末尾的版本说明后的歌名；末尾不是可识别的版本说明时返回 null。 */
+private fun stripVersionSuffix(rawTitle: String): String? {
+    val suffix = TRAILING_BRACKET.find(rawTitle) ?: return null
+    if (!VERSION_SUFFIX_MARKER.containsMatchIn(suffix.groupValues[1])) return null
+    return rawTitle.substring(0, suffix.range.first)
+}
 
 /** 合作歌手按本地歌手页同一套规则拆开，`A/B` 和 `B/A` 视为同一组歌手。 */
 private fun artistNameKeys(rawArtist: String): Set<String> =
@@ -372,6 +387,13 @@ private class EntryNeedles(entry: PlaylistOrderEntry) {
     }
 
     val wholeLine: String? = entry.wholeLine?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() }
+
+    /**
+     * txt 的整行和拆分结果一样是对原文的直接理解，在精确轮里比较；csv 的列是明确字段，
+     * 整行只是给 `Hello, Goodbye` 这类被逗号误拆的歌名兜底，等字段的精确、模糊匹配都落空后再用。
+     */
+    val wholeLinePass: MatchPass =
+        if (entry.fixedOrientation) MatchPass.WHOLE_LINE_FALLBACK else MatchPass.EXACT
 }
 
 private fun bestMatchIndex(
@@ -399,6 +421,7 @@ private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass)
         val titleScore = when (pass) {
             MatchPass.EXACT -> if (key.title == orientation.title) 40 else 0
             MatchPass.FUZZY -> fuzzyTitleScore(orientation.title, key)
+            MatchPass.WHOLE_LINE_FALLBACK -> 0
         }
         val artistScore = artistScore(orientation.artist, key)
         if (titleScore == 0 || artistScore == null) 0 else titleScore + artistScore
@@ -406,7 +429,7 @@ private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass)
     // 整行是对原文最字面的理解：胜过只对上歌名的拆分结果（40），但让给歌名、歌手都精确对上的（48），
     // 否则 `周杰伦 - 晴天` 会被标题恰好叫「周杰伦晴天」的上传版本抢走。
     // 只用于精确命中：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
-    val wholeLineScore = if (pass == MatchPass.EXACT && needles.wholeLine == key.title) 45 else 0
+    val wholeLineScore = if (pass == needles.wholeLinePass && needles.wholeLine == key.title) 45 else 0
     return maxOf(orientationScore, wholeLineScore)
 }
 
@@ -426,8 +449,9 @@ private fun fuzzyTitleScore(needle: String, key: SongMatchKey): Int {
 /** 歌手对不上返回 null；没写歌手或歌曲没有歌手信息时不加分也不扣分。 */
 private fun artistScore(needle: ArtistNeedle?, key: SongMatchKey): Int? = when {
     needle == null || needle.key.isEmpty() || key.artist.isEmpty() -> 0
-    key.artist == needle.key -> 8
-    needle.names.any { it in key.artistNames } -> 6
+    key.artist == needle.key || (needle.names.isNotEmpty() && needle.names == key.artistNames) -> 8
+    // 只对上其中一位歌手的版本要让给署名完整对上的
+    needle.names.any { it in key.artistNames } -> 5
     key.artist.contains(needle.key) || needle.key.contains(key.artist) -> 4
     else -> null
 }
