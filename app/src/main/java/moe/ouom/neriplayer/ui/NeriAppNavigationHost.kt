@@ -273,6 +273,8 @@ internal fun AppLauncherShortcutEffect(
     onRequestConsumed: (LauncherShortcutRequest) -> Unit
 ) {
     val latestOnLauncherShortcutRequestConsumed by rememberUpdatedState(onRequestConsumed)
+    // 收藏歌单最长要等几秒，期间用户可能切了标签页，导航要按切换后的当前路由判断
+    val latestNavigateToMainTab by rememberUpdatedState(navigateToMainTab)
     fun showLauncherShortcutToast(messageRes: Int) {
         AppFeedback.showToast(
             context = context,
@@ -284,7 +286,7 @@ internal fun AppLauncherShortcutEffect(
         if (!playbackBootstrapReady) return@LaunchedEffect
 
         launcherShortcutMainTabRoute(request.action)?.let { route ->
-            navigateToMainTab(route)
+            latestNavigateToMainTab(route)
             latestOnLauncherShortcutRequestConsumed(request)
             return@LaunchedEffect
         }
@@ -299,7 +301,7 @@ internal fun AppLauncherShortcutEffect(
                         true
                     )
                 } else {
-                    navigateToMainTab(Destinations.Library.route)
+                    latestNavigateToMainTab(Destinations.Library.route)
                     showLauncherShortcutToast(
                         AppR.string.launcher_shortcut_no_resumable_queue
                     )
@@ -320,7 +322,7 @@ internal fun AppLauncherShortcutEffect(
                     emptyList()
                 }
                 if (favoritesSongs.isEmpty()) {
-                    navigateToMainTab(Destinations.Library.route)
+                    latestNavigateToMainTab(Destinations.Library.route)
                     showLauncherShortcutToast(
                         AppR.string.launcher_shortcut_favorites_empty
                     )

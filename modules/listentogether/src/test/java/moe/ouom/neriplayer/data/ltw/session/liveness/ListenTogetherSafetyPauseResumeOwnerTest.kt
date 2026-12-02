@@ -61,6 +61,16 @@ class ListenTogetherSafetyPauseResumeOwnerTest {
     }
 
     @Test
+    fun `a response superseded by a newer safety pause is neither applied nor settled`() = runTest {
+        val f = Fixture(this)
+        f.port.onRefresh = { f.player.safetyResumeInFlight = false }
+        f.owner.resume()
+        runCurrent()
+        assertTrue(f.port.applied.isEmpty())
+        assertTrue(f.player.calls.isEmpty())
+    }
+
+    @Test
     fun `missing room and server failures remain retryable with precise error`() = runTest {
         val f = Fixture(this)
         f.port.response = ListenTogetherStateResponse(ok = false, error = "offline")

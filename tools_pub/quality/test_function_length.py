@@ -67,6 +67,22 @@ class FunctionParserTest(unittest.TestCase):
         ''')
         self.assertEqual({"f(Int)": 3, "g()": 2}, found)
 
+    def test_expression_body_continues_after_condition_on_its_own_line(self):
+        found = lengths('''\
+            fun f(flag: Boolean) =
+                if (flag)
+                    listOf(
+                        1,
+                        2,
+                    )
+                else emptyList()
+            val after = 1
+
+            fun g(a: Boolean) = if (a) listOf(1) else listOf(2)
+            val alsoAfter = 2
+        ''')
+        self.assertEqual({"f(Boolean)": 7, "g(Boolean)": 1}, found)
+
     def test_skips_declarations_without_bodies_and_anonymous_functions(self):
         found = lengths('''\
             interface Port {

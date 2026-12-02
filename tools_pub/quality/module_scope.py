@@ -25,7 +25,7 @@ def main():
     args = parser.parse_args()
     selected = select_scope(load_scope(args.scope), args.source_root)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(selected, ensure_ascii=False, indent=2) + "\n")
+    args.output.write_text(json.dumps(selected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

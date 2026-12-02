@@ -94,6 +94,28 @@ class CrashReportStoreTest {
     }
 
     @Test
+    fun `a marker still being written is not deleted by a concurrent check`() {
+        val baseDir = temporaryFolder.newFolder("external")
+        val context = context(baseDir)
+        val log = File(crashDirectory(baseDir), "crash_6.log").apply { writeText("jvm") }
+        val flag = File(crashDirectory(baseDir), FLAG_FILE)
+        val checker = Thread { CrashReportStore.hasPendingCrashReport(context) }
+
+        // 模拟崩溃线程已创建空标记、尚未写入内容
+        synchronized(CrashReportStore.pendingMarkerLock) {
+            flag.writeText("")
+            checker.start()
+            checker.join(CHECK_WAIT_MS)
+            assertTrue("check must wait for the writer", checker.isAlive)
+            flag.writeText("jvm\n${log.name}")
+        }
+        checker.join()
+
+        assertTrue(flag.exists())
+        assertTrue(CrashReportStore.hasPendingCrashReport(context))
+    }
+
+    @Test
     fun `full crash report is read only from existing files`() {
         val directory = temporaryFolder.newFolder("reports")
         val report = File(directory, "crash_3.log").apply { writeText("stack trace") }
@@ -127,5 +149,6 @@ class CrashReportStoreTest {
 
     private companion object {
         const val FLAG_FILE = "pending_startup_crash.flag"
+        const val CHECK_WAIT_MS = 200L
     }
 }

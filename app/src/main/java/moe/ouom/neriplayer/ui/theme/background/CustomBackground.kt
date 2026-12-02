@@ -183,14 +183,18 @@ private object SharedBlurRenderScript {
         val rs = renderScript ?: RenderScript.create(context.applicationContext).also { renderScript = it }
         val blur = script ?: ScriptIntrinsicBlur.create(rs, Element.U8_4(rs)).also { script = it }
         val inputAllocation = Allocation.createFromBitmap(rs, input)
-        val outputAllocation = Allocation.createTyped(rs, inputAllocation.type)
         try {
-            blur.setRadius(radius)
-            blur.setInput(inputAllocation)
-            blur.forEach(outputAllocation)
-            outputAllocation.copyTo(output)
+            // 输出分配可能因内存不足失败，输入分配也要在这里释放
+            val outputAllocation = Allocation.createTyped(rs, inputAllocation.type)
+            try {
+                blur.setRadius(radius)
+                blur.setInput(inputAllocation)
+                blur.forEach(outputAllocation)
+                outputAllocation.copyTo(output)
+            } finally {
+                outputAllocation.destroy()
+            }
         } finally {
-            outputAllocation.destroy()
             inputAllocation.destroy()
         }
     }

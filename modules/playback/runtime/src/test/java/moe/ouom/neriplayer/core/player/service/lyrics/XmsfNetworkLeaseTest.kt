@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.service.lyrics
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +69,71 @@ class XmsfNetworkLeaseTest {
 
         assertEquals(1, alarm.cancels)
         assertFalse(lease.isLive(1L))
+    }
+
+    @Test
+    fun `a failed restore keeps retrying with backoff until it succeeds`() = runBlocking {
+        var blocked = true
+        var restoreSucceeds = false
+        val restore: suspend () -> Boolean = {
+            if (restoreSucceeds) {
+                blocked = false
+                lease.release()
+            }
+            restoreSucceeds
+        }
+
+        lease.handleExpiry(0L, isBlocked = { blocked }, restore = restore)
+        lease.handleExpiry(60_000L, isBlocked = { blocked }, restore = restore)
+        assertEquals(listOf(60_000L, 180_000L), alarm.armedAt)
+
+        restoreSucceeds = true
+        lease.handleExpiry(180_000L, isBlocked = { blocked }, restore = restore)
+
+        assertFalse(blocked)
+        assertEquals(listOf(60_000L, 180_000L), alarm.armedAt)
+        assertEquals(1, alarm.cancels)
+    }
+
+    @Test
+    fun `restore retries back off up to the cap and reset on renewal`() {
+        var now = 0L
+        repeat(8) {
+            lease.scheduleRestoreRetry(now)
+            now = alarm.armedAt.last()
+        }
+        val delays = alarm.armedAt.zipWithNext { earlier, later -> later - earlier }
+        assertEquals(
+            listOf(120_000L, 240_000L, 480_000L, 960_000L, 1_800_000L, 1_800_000L, 1_800_000L),
+            delays
+        )
+
+        lease.renew(now)
+        lease.release()
+        lease.scheduleRestoreRetry(now)
+        assertEquals(now + 60_000L, alarm.armedAt.last())
+    }
+
+    @Test
+    fun `an expiry without a cut only clears the alarm`() = runBlocking {
+        lease.renew(0L)
+        var restoreCalls = 0
+
+        lease.handleExpiry(120_000L, isBlocked = { false }) { restoreCalls++; true }
+
+        assertEquals(0, restoreCalls)
+        assertEquals(1, alarm.cancels)
+    }
+
+    @Test
+    fun `an expiry during renewal neither restores nor retries`() = runBlocking {
+        lease.renew(0L)
+        var restoreCalls = 0
+
+        lease.handleExpiry(30_000L, isBlocked = { true }) { restoreCalls++; false }
+
+        assertEquals(0, restoreCalls)
+        assertEquals(listOf(120_000L, 120_000L), alarm.armedAt)
     }
 
     @Test

@@ -53,6 +53,7 @@ object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
     override fun setListenTogetherSyncPlaybackRate(rate: Float) = PlayerManager.setListenTogetherSyncPlaybackRate(rate)
     override fun retryListenTogetherSafetyPauseResume() = PlayerManager.listenTogetherGate.retrySafetyPauseResume()
     override fun completeListenTogetherSafetyPauseResume() = PlayerManager.listenTogetherGate.completeSafetyPauseResume()
+    override fun isListenTogetherSafetyPauseResumeInFlight() = PlayerManager.listenTogetherGate.isSafetyPauseResumeInFlight()
     override fun clearListenTogetherSafetyPause() = PlayerManager.listenTogetherGate.clearSafetyPause()
     override fun shouldHoldListenTogetherPlaybackForSafetyPause(causeType: String?) = PlayerManager.listenTogetherGate.shouldHoldPlaybackForSafetyPause(causeType)
     override fun shouldWaitForListenTogetherAuthoritativeStream(song: SongItem) = PlayerManager.listenTogetherGate.shouldWaitForAuthoritativeStream(song)

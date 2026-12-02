@@ -105,6 +105,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.NeriPlayerApplication
@@ -1261,7 +1262,8 @@ class MainActivity : ComponentActivity() {
                 return@LaunchedEffect
             }
             lastShownListenTogetherNotice = noticeKey
-            showListenTogetherStatusFeedback(displayNotice)
+            // 已本地化的文案含昵称，再解析会把昵称里的 unauthorized 等词当成错误码
+            AppFeedback.showToast(context = this@MainActivity, message = displayNotice)
         }
     }
 
@@ -1300,7 +1302,7 @@ class MainActivity : ComponentActivity() {
             joinSecret = invite.joinSecret
         )
         sessionManager.connectWebSocket()
-        clearPendingListenTogetherInvite()
+        clearHandledListenTogetherInvite(invite)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1460,6 +1462,10 @@ class MainActivity : ComponentActivity() {
 
     private fun clearPendingListenTogetherInvite() {
         pendingListenTogetherInvite.value = null
+    }
+
+    private fun clearHandledListenTogetherInvite(invite: ListenTogetherInvite) {
+        pendingListenTogetherInvite.update { pending -> pendingInviteAfterJoin(pending, invite) }
     }
 
     private fun clearListenTogetherInviteCache() {
@@ -1776,3 +1782,9 @@ private fun StartupLoadingPlaceholder(showIndicator: Boolean) {
         Box(modifier = Modifier.fillMaxSize())
     }
 }
+
+/** 入房期间用户可能又打开了另一个邀请，只清掉本次处理的那份，后到的留给用户确认 */
+internal fun pendingInviteAfterJoin(
+    pending: ListenTogetherInvite?,
+    joined: ListenTogetherInvite
+): ListenTogetherInvite? = pending?.takeUnless { it.signature == joined.signature }

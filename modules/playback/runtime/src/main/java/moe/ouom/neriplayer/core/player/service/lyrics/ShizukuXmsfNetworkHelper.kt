@@ -102,17 +102,20 @@ internal object ShizukuXmsfNetworkHelper {
         }
     }
 
-    /** 租约闹钟到点：持有方仍在续约就顺延，否则把上次留下的断网恢复掉 */
+    /** 租约闹钟到点：持有方仍在续约就顺延，否则把上次留下的断网恢复掉，失败时退避重试 */
     suspend fun restoreAfterLeaseExpiry(context: Context, nowElapsedMs: Long) {
         val appContext = context.applicationContext
         networkMutex.withLock {
-            if (lease(appContext).rearmIfLive(nowElapsedMs)) return@withLock
-            if (isMarkedBlocked(appContext)) {
+            lease(appContext).handleExpiry(nowElapsedMs, isBlocked = { isMarkedBlocked(appContext) }) {
                 Log.i(TAG, "XMSF lease expired; restoring networking")
                 setXmsfNetworkingEnabled(appContext, true)
-            } else {
-                lease(appContext).release()
             }
         }
+    }
+
+    /** 闹钟回调超时没跑完时用，保证仍在断网就还有下一次恢复 */
+    fun scheduleRestoreRetryIfBlocked(context: Context, nowElapsedMs: Long) {
+        val appContext = context.applicationContext
+        if (isMarkedBlocked(appContext)) lease(appContext).scheduleRestoreRetry(nowElapsedMs)
     }
 }

@@ -64,7 +64,7 @@ def dependencies(root, modules):
 
 
 def render(root):
-    owned = [line.strip() for line in (root / REGISTRY).read_text().splitlines() if line.strip()]
+    owned = [line.strip() for line in (root / REGISTRY).read_text(encoding="utf-8").splitlines() if line.strip()]
     edges, app_uses_owned = dependencies(root, [":app", *owned])
     support = sorted({target for _, target, _ in edges if target not in owned and target != ":app"})
     lines = [

@@ -55,7 +55,7 @@ def check(root, tighten=False):
                 notices.append(f"{file_name} {name}: budget has no matching domain")
     if tighten:
         output = {file: dict(sorted(domains.items())) for file, domains in sorted(tightened.items())}
-        (root / BUDGET).write_text(json.dumps(output, indent=2) + "\n")
+        (root / BUDGET).write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
     return errors, notices, totals
 
 

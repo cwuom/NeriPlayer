@@ -56,6 +56,8 @@ internal class ListenTogetherSafetyPauseResumeOwner(
             playback.clearListenTogetherSafetyPause()
             return
         }
+        // 刷新期间又发生了安全暂停（如再次断开耳机），保持暂停，等下一次本地播放再恢复
+        if (!playback.isListenTogetherSafetyPauseResumeInFlight()) return
         val latest = roomToApply(roomId, responseState)
         val position = if (latest.version == responseState.version) expected else null
         val applied = port.apply(latest, LISTEN_TOGETHER_LISTENER_SAFETY_RESUME_CAUSE, position)

@@ -72,10 +72,13 @@ internal class ListenTogetherPlaybackGate(private val port: ListenTogetherPlayba
         )
     }
 
+    @Synchronized
     fun markSafetyPausePendingResume() {
         safetyPausePendingResume = true
         safetyResumeInFlight = false
     }
+
+    fun isSafetyPauseResumeInFlight(): Boolean = safetyResumeInFlight
 
     fun shouldHoldPlaybackForSafetyPause(causeType: String?): Boolean {
         return shouldHoldListenTogetherPlaybackForSafetyPause(
@@ -96,15 +99,23 @@ internal class ListenTogetherPlaybackGate(private val port: ListenTogetherPlayba
         return true
     }
 
+    /**
+     * 只结算仍在途的那次恢复：恢复期间又登记了新的安全暂停时，在途标记已被重置，
+     * 旧请求的结果不能把新暂停一并清掉
+     */
+    @Synchronized
     fun completeSafetyPauseResume() {
+        if (!safetyResumeInFlight) return
         safetyPausePendingResume = false
         safetyResumeInFlight = false
     }
 
+    @Synchronized
     fun retrySafetyPauseResume() {
         safetyResumeInFlight = false
     }
 
+    @Synchronized
     fun clearSafetyPause() {
         safetyPausePendingResume = false
         safetyResumeInFlight = false

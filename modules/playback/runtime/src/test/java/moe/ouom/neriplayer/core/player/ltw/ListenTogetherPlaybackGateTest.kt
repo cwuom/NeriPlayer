@@ -47,14 +47,32 @@ class ListenTogetherPlaybackGateTest {
 
     @Test
     fun `safety pause holds playback until the resume completes`() {
+        joinAsListener()
         assertFalse(gate.shouldHoldPlaybackForSafetyPause(causeType = "remote_play"))
 
         gate.markSafetyPausePendingResume()
         assertTrue(gate.shouldHoldPlaybackForSafetyPause(causeType = "remote_play"))
         assertFalse(gate.shouldHoldPlaybackForSafetyPause(LISTEN_TOGETHER_LISTENER_SAFETY_RESUME_CAUSE))
 
+        assertTrue(gate.requestSafetyPauseResume())
         gate.completeSafetyPauseResume()
         assertFalse(gate.shouldHoldPlaybackForSafetyPause(causeType = "remote_play"))
+    }
+
+    @Test
+    fun `a resume started before a newer safety pause cannot clear it`() {
+        joinAsListener()
+        gate.markSafetyPausePendingResume()
+        assertTrue(gate.requestSafetyPauseResume())
+        assertTrue(gate.isSafetyPauseResumeInFlight())
+
+        gate.markSafetyPausePendingResume()
+        assertFalse(gate.isSafetyPauseResumeInFlight())
+        gate.completeSafetyPauseResume()
+
+        assertTrue(gate.shouldHoldPlaybackForSafetyPause(causeType = "remote_play"))
+        assertTrue(gate.requestSafetyPauseResume())
+        assertEquals(2, port.listenTogether.resumeRequests)
     }
 
     @Test

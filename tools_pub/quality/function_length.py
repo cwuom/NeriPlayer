@@ -29,6 +29,7 @@ NEXT_LINE_CONTINUES = re.compile(
     r'(?:\.|\?\.|\?:|&&|\|\||[-+*/%:]|=(?!=)|->|(?:else|catch|finally|as|is|in|!is|!in)\b)'
 )
 HEADER_CONTINUES = re.compile(r'(?:[{:,]|=(?!=)|where\b)')
+CONDITION = re.compile(r'\bif\s*\(')
 ANONYMOUS_OBJECT = re.compile(r'\s*[:{]')
 RECEIVER_DOT = re.compile(r'\s*\.')
 NON_SPACE = re.compile(r'\S')
@@ -178,13 +179,22 @@ def expression_end(masked, start):
         elif depth == 0 and character == "\n" and last is not None:
             line_start = masked.rfind("\n", 0, index) + 1
             current = masked[line_start:index]
-            if current.strip() and not LINE_CONTINUES.search(current) and not NEXT_LINE_CONTINUES.match(
-                    next_significant(masked, index)):
+            if current.strip() and not LINE_CONTINUES.search(current) and not ends_with_condition(
+                    current) and not NEXT_LINE_CONTINUES.match(next_significant(masked, index)):
                 break
         if not character.isspace():
             last = index
         index += 1
     return start if last is None else last
+
+
+def ends_with_condition(line):
+    """`if (flag)` 换行后分支还在下一行，条件括号收在行尾时表达式没有结束"""
+    stripped = line.rstrip()
+    conditions = list(CONDITION.finditer(stripped))
+    if not conditions:
+        return False
+    return skip_balanced(stripped, conditions[-1].end() - 1, "(", ")") == len(stripped)
 
 
 def skip_balanced(masked, index, opening, closing):
@@ -366,14 +376,14 @@ def module_slug(module):
 
 def source_roots(root):
     registry = root / "gradle/owned-modules.txt"
-    modules = [line for line in registry.read_text().splitlines() if line.strip()]
+    modules = [line for line in registry.read_text(encoding="utf-8").splitlines() if line.strip()]
     roots = {":app": root / "app/src/main"}
     roots.update({module: root / "modules" / module[1:].replace(":", "/") / "src/main" for module in modules})
     return roots
 
 
 def load_config(root):
-    config = json.loads((root / CONFIG).read_text())
+    config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
     limits = config.get("limits", {})
     if (not isinstance(limits.get("default"), int) or not isinstance(limits.get("composable"), int)
             or limits["default"] <= 0 or limits["composable"] <= 0):
@@ -402,7 +412,7 @@ def load_baseline(root, module):
     path = root / BASELINE_DIRECTORY / f"{module_slug(module)}.json"
     if not path.is_file():
         return {}
-    baseline = json.loads(path.read_text())
+    baseline = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(baseline, dict) or not all(
         isinstance(entries, dict) and all(isinstance(lines, int) and lines > 0 for lines in entries.values())
         for entries in baseline.values()
@@ -416,10 +426,10 @@ def write_baseline(root, module, baseline):
     entries = {file: dict(sorted(functions.items())) for file, functions in sorted(baseline.items()) if functions}
     if not entries:
         if path.is_file():
-            path.write_text("{}\n")
+            path.write_text("{}\n", encoding="utf-8")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n")
+    path.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def scan(root, exempt):

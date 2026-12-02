@@ -29,10 +29,12 @@ internal class XmsfNetworkLease(
 ) {
     private var expiresAtElapsedMs = 0L
     private var alarmAtElapsedMs = 0L
+    private var restoreRetries = 0
 
     @Synchronized
     fun renew(nowElapsedMs: Long) {
         expiresAtElapsedMs = nowElapsedMs + durationMs
+        restoreRetries = 0
         if (alarmAtElapsedMs < expiresAtElapsedMs) {
             alarmAtElapsedMs = expiresAtElapsedMs + durationMs
             alarm.arm(alarmAtElapsedMs)
@@ -51,9 +53,36 @@ internal class XmsfNetworkLease(
         return true
     }
 
+    /** 恢复失败（如 Shizuku 暂不可用）时按退避重排闹钟，直到恢复成功后 [release] */
+    @Synchronized
+    fun scheduleRestoreRetry(nowElapsedMs: Long) {
+        val delayMs = (durationMs shl restoreRetries).coerceAtMost(MAX_RESTORE_RETRY_DELAY_MS)
+        restoreRetries = (restoreRetries + 1).coerceAtMost(MAX_RESTORE_BACKOFF_SHIFT)
+        alarmAtElapsedMs = nowElapsedMs + delayMs
+        alarm.arm(alarmAtElapsedMs)
+    }
+
+    /**
+     * 闹钟到点：持有方仍在续约就顺延；已不再断网就收起闹钟；
+     * 否则恢复联网，失败且仍处于断网时排下一次重试，避免停播后 XMSF 一直断着
+     */
+    suspend fun handleExpiry(
+        nowElapsedMs: Long,
+        isBlocked: () -> Boolean,
+        restore: suspend () -> Boolean,
+    ) {
+        if (rearmIfLive(nowElapsedMs)) return
+        if (!isBlocked()) {
+            release()
+            return
+        }
+        if (!restore() && isBlocked()) scheduleRestoreRetry(nowElapsedMs)
+    }
+
     @Synchronized
     fun release() {
         expiresAtElapsedMs = 0L
+        restoreRetries = 0
         if (alarmAtElapsedMs == 0L) return
         alarmAtElapsedMs = 0L
         alarm.cancel()
@@ -61,6 +90,8 @@ internal class XmsfNetworkLease(
 
     companion object {
         const val DEFAULT_DURATION_MS = 60_000L
+        const val MAX_RESTORE_RETRY_DELAY_MS = 30 * 60_000L
+        private const val MAX_RESTORE_BACKOFF_SHIFT = 5
     }
 }
 
@@ -99,7 +130,10 @@ internal class XmsfNetworkLeaseReceiver : BroadcastReceiver() {
             try {
                 withTimeoutOrNull(RECEIVER_BUDGET_MS) {
                     ShizukuXmsfNetworkHelper.restoreAfterLeaseExpiry(appContext, SystemClock.elapsedRealtime())
-                } ?: Log.w(XiaomiSuperIslandLyricBridge.TAG, "XMSF lease restore did not finish in time")
+                } ?: run {
+                    Log.w(XiaomiSuperIslandLyricBridge.TAG, "XMSF lease restore did not finish in time")
+                    ShizukuXmsfNetworkHelper.scheduleRestoreRetryIfBlocked(appContext, SystemClock.elapsedRealtime())
+                }
             } finally {
                 pending.finish()
             }
