@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Generate listening report</string>
+    <string name="report_month">Monthly listening report</string>
+    <string name="report_year">Yearly listening report</string>
+    <string name="report_period">%1$s to %2$s</string>
+    <string name="report_summary">You listened for %1$s across %2$s, %3$s and %4$s.</string>
+    <string name="report_favorite">Your most listened-to track was %1$s.</string>
+    <string name="report_tracks">Tracks by listening time</string>
+    <string name="report_artists">Artists by listening time</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old">Some older records lack dates. Only listening attributable to this period is included.</string>
+    <string name="report_export">Export Markdown</string>
+    <string name="report_saved">Report saved</string>
+    <string name="report_save_failed">Could not save report. Try again.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d active day</item>
+        <item quantity="other">%d active days</item>
+    </plurals>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">生成听歌报告</string>
+    <string name="report_month">听歌月报</string>
+    <string name="report_year">听歌年报</string>
+    <string name="report_period">%1$s 至 %2$s</string>
+    <string name="report_summary">听了 %1$s，共播放 %2$s，听过 %3$s歌，%4$s留下了收听记录。</string>
+    <string name="report_favorite">收听时间最长的歌曲是《%1$s》。</string>
+    <string name="report_tracks">歌曲排行（按收听时长）</string>
+    <string name="report_artists">歌手排行（按收听时长）</string>
+    <string name="report_rank_line">%1$s　%2$s，播放 %3$s</string>
+    <string name="report_old">部分旧记录缺少日期明细，本期只包含能确定归属的数据。</string>
+    <string name="report_export">导出 Markdown</string>
+    <string name="report_saved">报告已保存</string>
+    <string name="report_save_failed">保存失败，请重试</string>
+    <plurals name="report_active_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+</resources>

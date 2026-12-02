@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalConfiguration
+import moe.ouom.neriplayer.ui.screen.history.stats.report.ListeningReportAction
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.WeekFields
@@ -128,6 +129,7 @@ fun PlaybackStatsScreen(
                     onSortModeChange = { sortMode = it },
                     onBack = onBack,
                     onClearRequest = { showClearDialog = true },
+                    reportAction = { ListeningReportAction(selection.period, dates?.start) },
                     showSort = showRankings,
                     modifier = Modifier.scrollToTopOnTitleBarTap { rankingListState.scrollToTopForReselect() }
                 )
@@ -172,7 +174,8 @@ internal fun PlaybackStatsTopBar(
     onBack: () -> Unit,
     onClearRequest: () -> Unit,
     showSort: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reportAction: @Composable () -> Unit = {}
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -190,6 +193,7 @@ internal fun PlaybackStatsTopBar(
             }
         },
         actions = {
+            reportAction()
             if (showSort) Box {
                 HapticIconButton(onClick = { showSortMenu = true }) {
                     Icon(
