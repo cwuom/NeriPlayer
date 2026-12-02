@@ -428,6 +428,30 @@ class PlaylistOrderImportTest {
         assertEquals(1, match.matchedCount)
     }
 
+    @Test
+    fun `whole line exact title beats a loose guessed csv field match`() {
+        val songs = listOf(
+            song(id = 1, name = "Hello God", artist = "Dolly Parton"),
+            song(id = 2, name = "Hello, Dolly!", artist = "Louis Armstrong")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Hello, Dolly!").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `exact title with a partial artist credit beats the whole line`() {
+        val songs = listOf(
+            song(id = 1, name = "周杰伦《珊瑚海》", artist = "Uploader"),
+            song(id = 2, name = "珊瑚海", artist = "周杰伦 / 梁心颐")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("周杰伦 - 珊瑚海").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

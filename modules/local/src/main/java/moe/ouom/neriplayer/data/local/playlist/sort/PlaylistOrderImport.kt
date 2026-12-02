@@ -221,7 +221,7 @@ private fun isCsvHeader(line: String): Boolean {
 
 /**
  * csv 的列位置有含义：不剥序号（`3.14` 是歌名），空的歌名列整行跳过，不能让歌手顶上来当歌名。
- * 没有表头时 csv 只是按逗号猜出来的，`Hello, Goodbye` 这类带逗号的歌名还要按整行再试一次。
+ * 没有表头时 csv 只是按逗号猜出来的，`Hello, Goodbye` 这类带逗号的歌名还要按整行精确匹配一次。
  */
 private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
     val hasHeader = isCsvHeader(lines.first())
@@ -313,8 +313,23 @@ private fun splitCsvLine(line: String): List<String> {
     return fields
 }
 
-/** 匹配分三轮：精确、模糊，最后才轮到无表头 csv 的整行兜底。 */
-private enum class MatchPass { EXACT, FUZZY, WHOLE_LINE_FALLBACK }
+private enum class MatchPass { EXACT, FUZZY }
+
+/*
+ * 精确轮的分数梯度，从高到低：
+ * 歌名精确 + 歌手（40 + 4..8）> 去版本后缀的歌名 + 歌手完整对上（38 + 8）> 整行精确（43）
+ * > 只对上歌名（40）> 只对上去版本后缀的歌名（38）。
+ * 整行只该胜过「只对上歌名」的拆分结果：`2001: A Space Odyssey` 要命中整名那首；
+ * 但歌名、歌手都对上的拆分结果更可信，`周杰伦 - 晴天` 不能被标题恰好叫「周杰伦《晴天》」的上传版本抢走。
+ */
+private const val SCORE_TITLE_EXACT = 40
+private const val SCORE_BASE_TITLE_EXACT = 38
+private const val SCORE_WHOLE_LINE_EXACT = 43
+private const val SCORE_TITLE_CONTAINS = 30
+private const val SCORE_TITLE_CONTAINED = 20
+private const val SCORE_ARTIST_EXACT = 8
+private const val SCORE_ARTIST_PARTIAL = 5
+private const val SCORE_ARTIST_CONTAINS = 4
 
 /**
  * 歌曲一侧参与匹配的键，只算一次。也用来判断预览之后歌名、歌手有没有被改过。
@@ -387,13 +402,6 @@ private class EntryNeedles(entry: PlaylistOrderEntry) {
     }
 
     val wholeLine: String? = entry.wholeLine?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() }
-
-    /**
-     * txt 的整行和拆分结果一样是对原文的直接理解，在精确轮里比较；csv 的列是明确字段，
-     * 整行只是给 `Hello, Goodbye` 这类被逗号误拆的歌名兜底，等字段的精确、模糊匹配都落空后再用。
-     */
-    val wholeLinePass: MatchPass =
-        if (entry.fixedOrientation) MatchPass.WHOLE_LINE_FALLBACK else MatchPass.EXACT
 }
 
 private fun bestMatchIndex(
@@ -419,40 +427,41 @@ private fun bestMatchIndex(
 private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass): Int {
     val orientationScore = needles.orientations.maxOfOrNull { orientation ->
         val titleScore = when (pass) {
-            MatchPass.EXACT -> if (key.title == orientation.title) 40 else 0
-            MatchPass.FUZZY -> fuzzyTitleScore(orientation.title, key)
-            MatchPass.WHOLE_LINE_FALLBACK -> 0
+            MatchPass.EXACT -> exactTitleScore(orientation.title, key)
+            MatchPass.FUZZY -> fuzzyTitleScore(orientation.title, key.title)
         }
         val artistScore = artistScore(orientation.artist, key)
         if (titleScore == 0 || artistScore == null) 0 else titleScore + artistScore
     } ?: 0
-    // 整行是对原文最字面的理解：胜过只对上歌名的拆分结果（40），但让给歌名、歌手都精确对上的（48），
-    // 否则 `周杰伦 - 晴天` 会被标题恰好叫「周杰伦晴天」的上传版本抢走。
-    // 只用于精确命中：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
-    val wholeLineScore = if (pass == needles.wholeLinePass && needles.wholeLine == key.title) 45 else 0
+    // 整行只用于精确命中：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
+    val wholeLineScore =
+        if (pass == MatchPass.EXACT && needles.wholeLine == key.title) SCORE_WHOLE_LINE_EXACT else 0
     return maxOf(orientationScore, wholeLineScore)
 }
 
-private fun fuzzyTitleScore(needle: String, key: SongMatchKey): Int {
-    val title = key.title
-    return when {
-        title.isEmpty() -> 0
-        key.baseTitle == needle -> 35
-        // 单字做包含匹配会命中一大片歌名，只认上面的去版本后缀比较
-        needle.length < 2 -> 0
-        title.contains(needle) -> 30
-        title.length >= 2 && needle.contains(title) -> 20
-        else -> 0
-    }
+/** `光 (Live)` 这类只差版本后缀的也算精确：`光` 这种单字歌名在模糊轮里不做包含匹配。 */
+private fun exactTitleScore(needle: String, key: SongMatchKey): Int = when (needle) {
+    key.title -> SCORE_TITLE_EXACT
+    key.baseTitle -> SCORE_BASE_TITLE_EXACT
+    else -> 0
+}
+
+private fun fuzzyTitleScore(needle: String, title: String): Int = when {
+    // 单字做包含匹配会命中一大片歌名
+    title.isEmpty() || needle.length < 2 -> 0
+    title.contains(needle) -> SCORE_TITLE_CONTAINS
+    title.length >= 2 && needle.contains(title) -> SCORE_TITLE_CONTAINED
+    else -> 0
 }
 
 /** 歌手对不上返回 null；没写歌手或歌曲没有歌手信息时不加分也不扣分。 */
 private fun artistScore(needle: ArtistNeedle?, key: SongMatchKey): Int? = when {
     needle == null || needle.key.isEmpty() || key.artist.isEmpty() -> 0
-    key.artist == needle.key || (needle.names.isNotEmpty() && needle.names == key.artistNames) -> 8
+    key.artist == needle.key || (needle.names.isNotEmpty() && needle.names == key.artistNames) ->
+        SCORE_ARTIST_EXACT
     // 只对上其中一位歌手的版本要让给署名完整对上的
-    needle.names.any { it in key.artistNames } -> 5
-    key.artist.contains(needle.key) || needle.key.contains(key.artist) -> 4
+    needle.names.any { it in key.artistNames } -> SCORE_ARTIST_PARTIAL
+    key.artist.contains(needle.key) || needle.key.contains(key.artist) -> SCORE_ARTIST_CONTAINS
     else -> null
 }
 
