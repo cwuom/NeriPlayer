@@ -22,6 +22,14 @@ internal data class NowPlayingOrientationState(
     }
 }
 
+/** 全屏编辑等页面临时指定屏幕方向；传 null 撤销，交回原有的方向策略 */
+internal interface TemporaryOrientationHost {
+    fun setTemporaryOrientation(orientation: Int?)
+}
+
+internal fun resolveActivityOrientation(policyOrientation: Int, temporaryOrientation: Int?): Int =
+    temporaryOrientation ?: policyOrientation
+
 internal fun shouldHideTabletNavigationBar(
     smallestScreenWidthDp: Int,
     isLandscape: Boolean,

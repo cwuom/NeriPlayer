@@ -295,7 +295,7 @@ private fun MainActivity.setNeriContent(
     }
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private val settingsRepository by lazy { SettingsRepository(applicationContext) }
     private val startupCrashReportManager by lazy { StartupCrashReportManager(applicationContext) }
     private var externalAudioImportJob: Job? = null
@@ -317,6 +317,7 @@ class MainActivity : ComponentActivity() {
     }
     private var safeModeActive = false
     private var nowPlayingOrientationState = NowPlayingOrientationState()
+    private var temporaryOrientation: Int? = null
     private var preferHighRefreshRate = false
     private var nowPlayingShownForRefreshRate = false
     private var powerPressureForRefreshRate = false
@@ -1318,9 +1319,18 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun setTemporaryOrientation(orientation: Int?) {
+        temporaryOrientation = orientation
+        applyNowPlayingOrientation()
+    }
+
     private fun applyNowPlayingOrientation() {
-        val orientation = nowPlayingOrientationState.requestedOrientation(
-            resources.configuration.smallestScreenWidthDp
+        // 临时方向优先，否则手机竖屏锁会在转屏后的配置回调里把它改回去
+        val orientation = resolveActivityOrientation(
+            policyOrientation = nowPlayingOrientationState.requestedOrientation(
+                resources.configuration.smallestScreenWidthDp
+            ),
+            temporaryOrientation = temporaryOrientation
         )
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }

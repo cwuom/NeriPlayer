@@ -148,9 +148,6 @@
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/backup/SettingsBackupRestoreSection.kt": {
     "SettingsBackupRestoreSection(Boolean,Float,(Boolean)->Unit,Boolean,Int,BackupRestoreUiState,ConfigTransferUiState,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,AutoSettingsRepository,kotlinx.coroutines.CoroutineScope,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Int?,String?,Int,(()->Unit)?)": 961
   },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/floating/SettingsFloatingLyricsSection.kt": {
-    "SettingsFloatingLyricsSection(FloatingLyricsPreferences,(FloatingLyricsPreferences)->Unit,String?,Int,(()->Unit)?)": 479
-  },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/lyrics/SettingsLyricsOffsetSection.kt": {
     "SettingsLyricsSection(Boolean,Float,(Boolean)->Unit,Boolean,AutoSettingsRepository,SettingsRepository,CoroutineScope,FloatingLyricsPreferences,(FloatingLyricsPreferences)->Unit,()->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,()->Unit,Int?,String?,Int,(()->Unit)?)": 227
   },
