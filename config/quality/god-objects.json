@@ -2,11 +2,11 @@
   "PlayerManager": {
     "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/PlayerManager.kt",
     "budget": {
-      "mutableProperties": 118,
-      "exposedMutableState": 24,
-      "extensionFiles": 58,
-      "extensionMembers": 505,
-      "lines": 1838
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 46,
+      "extensionMembers": 407,
+      "lines": 1574
     }
   },
   "GlobalDownloadManager": {
