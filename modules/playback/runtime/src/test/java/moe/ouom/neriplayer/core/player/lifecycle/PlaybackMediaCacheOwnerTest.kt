@@ -94,6 +94,50 @@ class PlaybackMediaCacheOwnerTest {
     }
 
     @Test
+    fun `work skipped while the limit was unknown resumes once it becomes known`() = withStore { directory, provider ->
+        val writable = mutableListOf<SimpleCache>()
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, null, onCacheWritable = { writable += it as SimpleCache })
+        try {
+            val cache = owner.acquireCache()
+            assertTrue(writable.isEmpty())
+
+            owner.updateMaxCacheSize(-1L)
+            owner.updateMaxCacheSize(64L)
+
+            assertEquals(listOf(cache), writable)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
+    fun `a limit known from the start never reports a late writable transition`() = withStore { directory, provider ->
+        var calls = 0
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, 64L, onCacheWritable = { calls++ })
+        try {
+            owner.acquireCache()
+            owner.updateMaxCacheSize(-1L)
+            assertEquals(0, calls)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
+    fun `an unknown limit that turns out disabled stays read only`() = withStore { directory, provider ->
+        var calls = 0
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, null, onCacheWritable = { calls++ })
+        try {
+            owner.acquireCache()
+            owner.updateMaxCacheSize(0L)
+            assertEquals(0, calls)
+            assertFalse(owner.canWriteCache)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
     fun `a storage preparation failure is retried later instead of failing playback`() = withStore { directory, provider ->
         var now = 0L
         var attempts = 0

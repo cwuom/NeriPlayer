@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.util.crash
 
 import android.content.Context
 import java.io.File
+import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.util.crash.CrashReportStore.CrashOrigin
 import moe.ouom.neriplayer.util.crash.CrashReportStore.PendingCrashReport
 import org.junit.Assert.assertEquals
@@ -105,8 +106,7 @@ class CrashReportStoreTest {
         synchronized(CrashReportStore.pendingMarkerLock) {
             flag.writeText("")
             checker.start()
-            checker.join(CHECK_WAIT_MS)
-            assertTrue("check must wait for the writer", checker.isAlive)
+            awaitBlockedOnMarkerLock(checker)
             flag.writeText("jvm\n${log.name}")
         }
         checker.join()
@@ -145,10 +145,20 @@ class CrashReportStoreTest {
         return context
     }
 
+    // 只确认线程还活着不够：它可能还没被调度到检查点，必须看到它卡在标记锁上
+    private fun awaitBlockedOnMarkerLock(thread: Thread) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BLOCK_WAIT_MS)
+        while (thread.state != Thread.State.BLOCKED) {
+            assertTrue("check finished without waiting for the marker lock", thread.isAlive)
+            assertTrue("check never reached the marker lock", System.nanoTime() < deadline)
+            Thread.sleep(1)
+        }
+    }
+
     private fun crashDirectory(baseDir: File): File = File(baseDir, "crashes").apply { mkdirs() }
 
     private companion object {
         const val FLAG_FILE = "pending_startup_crash.flag"
-        const val CHECK_WAIT_MS = 200L
+        const val BLOCK_WAIT_MS = 5_000L
     }
 }

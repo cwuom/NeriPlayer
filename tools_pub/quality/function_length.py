@@ -189,12 +189,12 @@ def expression_end(masked, start):
 
 
 def ends_with_condition(line):
-    """`if (flag)` 换行后分支还在下一行，条件括号收在行尾时表达式没有结束"""
+    """`if (flag)` 换行后分支还在下一行：任一 `if` 的条件括号收在行尾时表达式没有结束"""
     stripped = line.rstrip()
-    conditions = list(CONDITION.finditer(stripped))
-    if not conditions:
-        return False
-    return skip_balanced(stripped, conditions[-1].end() - 1, "(", ")") == len(stripped)
+    return any(
+        skip_balanced(stripped, condition.end() - 1, "(", ")") == len(stripped)
+        for condition in CONDITION.finditer(stripped)
+    )
 
 
 def skip_balanced(masked, index, opening, closing):

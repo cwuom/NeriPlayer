@@ -66,6 +66,14 @@ internal fun PlayerManager.installPlaybackMediaCacheOwner(
                     migrateRetainedPlaybackCaches(owner, storage)
                 }
             }
+        },
+        // 偏好快照缺失时缓存先以只读打开，旧缓存的导入要等真实上限到达后再做
+        onCacheWritable = { opened ->
+            synchronized(mediaCachePublicationLock) {
+                if (playbackMediaCacheOwner === owner && cache === opened) {
+                    migrateRetainedPlaybackCaches(owner, storage)
+                }
+            }
         }
     )
     playbackMediaCacheOwner = owner

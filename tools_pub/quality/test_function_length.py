@@ -80,8 +80,14 @@ class FunctionParserTest(unittest.TestCase):
 
             fun g(a: Boolean) = if (a) listOf(1) else listOf(2)
             val alsoAfter = 2
+
+            fun h(a: Boolean, b: Boolean) =
+                if (if (a) b else false)
+                    1
+                else 2
+            val last = 3
         ''')
-        self.assertEqual({"f(Boolean)": 7, "g(Boolean)": 1}, found)
+        self.assertEqual({"f(Boolean)": 7, "g(Boolean)": 1, "h(Boolean,Boolean)": 4}, found)
 
     def test_skips_declarations_without_bodies_and_anonymous_functions(self):
         found = lengths('''\

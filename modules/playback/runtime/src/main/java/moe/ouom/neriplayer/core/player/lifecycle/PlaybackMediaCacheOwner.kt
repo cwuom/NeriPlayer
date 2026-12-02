@@ -30,6 +30,8 @@ internal class PlaybackMediaCacheOwner(
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
     private val recoveryDirectory: File? = null,
     private val onCacheOpened: (Cache) -> Unit = {},
+    /** 已打开的缓存在上限从未知变为已知时调用，打开时因只读跳过的工作在这里补做 */
+    private val onCacheWritable: (Cache) -> Unit = {},
     private val availableCacheBytes: (File) -> Long = { active ->
         active.parentFile?.let { StatFs(it.absolutePath).availableBytes } ?: 0L
     }
@@ -88,9 +90,11 @@ internal class PlaybackMediaCacheOwner(
     }
 
     fun updateMaxCacheSize(bytes: Long) = synchronized(lock) {
+        val limitWasUnknown = !maxCacheSizeKnown
         maxCacheSize = CacheSizePolicy.normalizeCacheSizeBytes(bytes)
         maxCacheSizeKnown = true
         mediaCache?.let { evictor?.updateLimit(it, maxCacheSize) }
+        if (limitWasUnknown && maxCacheSize != 0L) mediaCache?.let(onCacheWritable)
         // 启用缓存后应立即允许重试，不延续禁用前的错误退避
         lastFailureAt = null
         if (mediaCache == null && maxCacheSize != 0L && !closed) acquireCache()
