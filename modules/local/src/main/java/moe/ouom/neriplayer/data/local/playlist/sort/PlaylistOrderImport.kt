@@ -25,7 +25,9 @@ package moe.ouom.neriplayer.data.local.playlist.sort
 
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.media.displayArtist
+import moe.ouom.neriplayer.data.local.media.LOCAL_METADATA_PLACEHOLDERS
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.local.playlist.artist.splitLocalArtistNames
 import moe.ouom.neriplayer.data.model.SongItem
 
 /**
@@ -67,7 +69,7 @@ const val MAX_PLAYLIST_ORDER_ENTRIES = 20_000
  * 空行、`#` 注释行和表头行不计入 [PlaylistOrderParseResult.skippedLineCount]。
  */
 fun parsePlaylistOrderText(raw: String): PlaylistOrderParseResult {
-    val lines = raw.removePrefix("﻿")
+    val lines = raw.removePrefix("\uFEFF")
         .lineSequence()
         .map(::collapseWhitespace)
         .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -96,7 +98,7 @@ fun matchPlaylistOrder(
     entries: List<PlaylistOrderEntry>
 ): PlaylistOrderMatch {
     val source = songs.toList()
-    val keys = source.map(::SongMatchKey)
+    val keys = source.map(::songMatchKey)
     val needles = entries.map(::EntryNeedles)
     val assigned = arrayOfNulls<Int>(entries.size)
     val used = BooleanArray(source.size)
@@ -116,17 +118,18 @@ fun matchPlaylistOrder(
     }
     val matchedCount = order.size
     source.indices.filterTo(order) { !used[it] }
-    return PlaylistOrderMatch(source, order, matchedCount, unmatched)
+    return PlaylistOrderMatch(source, keys, order, matchedCount, unmatched)
 }
 
 /**
  * 导入预览：[orderedSongs] 是按匹配那一刻的歌单快照算出的新顺序。
  *
- * 落盘前要用 [orderFor] 拿当前歌单换算，快照之后歌单被同步或别处改过（哪怕只是换了顺序）
- * 预览就不再成立，不能拿旧顺序覆盖新状态。
+ * 落盘前要用 [orderFor] 拿当前歌单换算，快照之后歌单被同步或别处改过（哪怕只是换了顺序，
+ * 或改了参与匹配的歌名、歌手）预览就不再成立，不能拿旧顺序覆盖新状态。
  */
 class PlaylistOrderMatch internal constructor(
     private val sourceSongs: List<SongItem>,
+    private val sourceKeys: List<SongMatchKey>,
     private val orderedIndices: List<Int>,
     val matchedCount: Int,
     val unmatchedEntries: List<String>
@@ -140,10 +143,12 @@ class PlaylistOrderMatch internal constructor(
     val hasMatch: Boolean
         get() = matchedCount > 0
 
-    /** [current] 与匹配时的快照逐首同一身份、同一位置时，返回按预览重排后的 [current]；否则返回 null。 */
+    /** [current] 与匹配时的快照逐首同一身份、同一位置、同一匹配键时，返回按预览重排后的 [current]；否则返回 null。 */
     fun orderFor(current: List<SongItem>): List<SongItem>? {
         if (current.size != sourceSongs.size) return null
-        val unchanged = current.indices.all { current[it].identity() == sourceSongs[it].identity() }
+        val unchanged = current.indices.all {
+            current[it].identity() == sourceSongs[it].identity() && songMatchKey(current[it]) == sourceKeys[it]
+        }
         return if (unchanged) orderedIndices.map(current::get) else null
     }
 }
@@ -214,9 +219,13 @@ private fun isCsvHeader(line: String): Boolean {
     return fields[0] in CSV_TITLE_HEADER_LABELS && fields[1] in CSV_ARTIST_HEADER_LABELS
 }
 
-/** csv 的列位置有含义：不剥序号（`3.14` 是歌名），空的歌名列整行跳过，不能让歌手顶上来当歌名。 */
+/**
+ * csv 的列位置有含义：不剥序号（`3.14` 是歌名），空的歌名列整行跳过，不能让歌手顶上来当歌名。
+ * 没有表头时 csv 只是按逗号猜出来的，`Hello, Goodbye` 这类带逗号的歌名还要按整行再试一次。
+ */
 private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
-    val rows = if (isCsvHeader(lines.first())) lines.drop(1) else lines
+    val hasHeader = isCsvHeader(lines.first())
+    val rows = if (hasHeader) lines.drop(1) else lines
     val entries = ArrayList<PlaylistOrderEntry>(rows.size)
     var skipped = 0
     rows.forEach { line ->
@@ -228,7 +237,8 @@ private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
             entries += PlaylistOrderEntry(
                 primary = title,
                 secondary = fields.getOrNull(1)?.takeIf { it.isNotEmpty() },
-                fixedOrientation = true
+                fixedOrientation = true,
+                wholeLine = if (hasHeader) null else trimQuotes(line).takeIf { it != title }
             )
         }
     }
@@ -250,7 +260,9 @@ private fun parseTextLine(line: String): PlaylistOrderEntry? {
     val stripped = trimQuotes(stripIndexPrefix(line))
     if (stripped.isEmpty()) return null
     val tabFields = stripped.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
-    val fields = if (tabFields.size >= 2) {
+    // tab 分隔的两列是用户明确给出的字段，不再拿整行去猜歌名
+    val explicitColumns = tabFields.size >= 2
+    val fields = if (explicitColumns) {
         tabFields
     } else {
         stripped.split(DASH_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
@@ -259,7 +271,7 @@ private fun parseTextLine(line: String): PlaylistOrderEntry? {
     return PlaylistOrderEntry(
         primary = primary,
         secondary = fields.getOrNull(1),
-        wholeLine = whole.takeIf { it.isNotEmpty() && it != primary }
+        wholeLine = whole.takeIf { !explicitColumns && it.isNotEmpty() && it != primary }
     )
 }
 
@@ -303,20 +315,60 @@ private fun splitCsvLine(line: String): List<String> {
 
 private enum class MatchPass { EXACT, FUZZY }
 
-/** 歌曲一侧的归一化结果只算一次，匹配循环里不再重复归一化。 */
-private class SongMatchKey(song: SongItem) {
-    val title = normalizeMatchKey(song.displayName().ifBlank { song.name })
-    val artist = normalizeMatchKey(song.displayArtist().ifBlank { song.artist })
+/**
+ * 歌曲一侧参与匹配的键，只算一次。也用来判断预览之后歌名、歌手有没有被改过。
+ *
+ * [baseTitle] 是去掉末尾括号版本说明（如 `(Live)`）后的歌名，`光` 这类单字歌名靠它命中 `光 (Live)`；
+ * `未知艺术家` 这类占位歌手按没有歌手信息处理，不能拿来否决文件里写的歌手。
+ */
+internal data class SongMatchKey(
+    val title: String,
+    val baseTitle: String?,
+    val artist: String,
+    val artistNames: Set<String>
+)
+
+private fun songMatchKey(song: SongItem): SongMatchKey {
+    val rawTitle = song.displayName().ifBlank { song.name }
+    val rawArtist = song.displayArtist().ifBlank { song.artist }
+        .takeUnless { it.trim().lowercase() in LOCAL_METADATA_PLACEHOLDERS }
+        .orEmpty()
+    val title = normalizeMatchKey(rawTitle)
+    return SongMatchKey(
+        title = title,
+        baseTitle = normalizeMatchKey(rawTitle.replace(TRAILING_VERSION_SUFFIX, ""))
+            .takeIf { it.isNotEmpty() && it != title },
+        artist = normalizeMatchKey(rawArtist),
+        artistNames = artistNameKeys(rawArtist)
+    )
 }
+
+/** 末尾一组括号里的版本说明：`光 (Live)`、`晴天（伴奏）`、`Song [Remastered]`。 */
+private val TRAILING_VERSION_SUFFIX = Regex("""\s*[(（\[【][^()（）\[\]【】]*[)）\]】]$""")
+
+/** 合作歌手按本地歌手页同一套规则拆开，`A/B` 和 `B/A` 视为同一组歌手。 */
+private fun artistNameKeys(rawArtist: String): Set<String> =
+    splitLocalArtistNames(rawArtist, unknownArtist = "")
+        .map(::normalizeMatchKey)
+        .filterTo(HashSet()) { it.isNotEmpty() }
+
+private class ArtistNeedle(raw: String) {
+    val key = normalizeMatchKey(raw)
+    val names = artistNameKeys(raw)
+}
+
+private class Orientation(val title: String, val artist: ArtistNeedle?)
 
 private class EntryNeedles(entry: PlaylistOrderEntry) {
     private val primary = normalizeMatchKey(entry.primary)
-    private val secondary = entry.secondary?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() }
+    private val secondary = entry.secondary?.takeIf { normalizeMatchKey(it).isNotEmpty() }
 
     /** (歌名, 歌手) 的候选摆法 */
-    val orientations: List<Pair<String, String?>> = buildList {
-        if (primary.isNotEmpty()) add(primary to secondary)
-        if (secondary != null && !entry.fixedOrientation) add(secondary to primary.takeIf { it.isNotEmpty() })
+    val orientations: List<Orientation> = buildList {
+        if (primary.isNotEmpty()) add(Orientation(primary, secondary?.let(::ArtistNeedle)))
+        if (secondary != null && !entry.fixedOrientation) {
+            add(Orientation(normalizeMatchKey(secondary), ArtistNeedle(entry.primary).takeIf { primary.isNotEmpty() }))
+        }
     }
 
     val wholeLine: String? = entry.wholeLine?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() }
@@ -343,32 +395,40 @@ private fun bestMatchIndex(
 }
 
 private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass): Int {
-    val orientationScore = needles.orientations.maxOfOrNull { (title, artist) ->
+    val orientationScore = needles.orientations.maxOfOrNull { orientation ->
         val titleScore = when (pass) {
-            MatchPass.EXACT -> if (key.title == title) 40 else 0
-            MatchPass.FUZZY -> fuzzyTitleScore(title, key.title)
+            MatchPass.EXACT -> if (key.title == orientation.title) 40 else 0
+            MatchPass.FUZZY -> fuzzyTitleScore(orientation.title, key)
         }
-        val artistScore = artistScore(artist, key.artist)
+        val artistScore = artistScore(orientation.artist, key)
         if (titleScore == 0 || artistScore == null) 0 else titleScore + artistScore
     } ?: 0
-    // 整行是对原文最字面的理解，精确命中时优先于剥序号、拆字段后的结果；
+    // 整行是对原文最字面的理解：胜过只对上歌名的拆分结果（40），但让给歌名、歌手都精确对上的（48），
+    // 否则 `周杰伦 - 晴天` 会被标题恰好叫「周杰伦晴天」的上传版本抢走。
     // 只用于精确命中：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
-    val wholeLineScore = if (pass == MatchPass.EXACT && needles.wholeLine == key.title) 50 else 0
+    val wholeLineScore = if (pass == MatchPass.EXACT && needles.wholeLine == key.title) 45 else 0
     return maxOf(orientationScore, wholeLineScore)
 }
 
-private fun fuzzyTitleScore(needle: String, title: String): Int = when {
-    title.isEmpty() || needle.length < 2 -> 0
-    title.contains(needle) -> 30
-    title.length >= 2 && needle.contains(title) -> 20
-    else -> 0
+private fun fuzzyTitleScore(needle: String, key: SongMatchKey): Int {
+    val title = key.title
+    return when {
+        title.isEmpty() -> 0
+        key.baseTitle == needle -> 35
+        // 单字做包含匹配会命中一大片歌名，只认上面的去版本后缀比较
+        needle.length < 2 -> 0
+        title.contains(needle) -> 30
+        title.length >= 2 && needle.contains(title) -> 20
+        else -> 0
+    }
 }
 
 /** 歌手对不上返回 null；没写歌手或歌曲没有歌手信息时不加分也不扣分。 */
-private fun artistScore(needle: String?, artist: String): Int? = when {
-    needle == null || artist.isEmpty() -> 0
-    artist == needle -> 8
-    artist.contains(needle) || needle.contains(artist) -> 4
+private fun artistScore(needle: ArtistNeedle?, key: SongMatchKey): Int? = when {
+    needle == null || needle.key.isEmpty() || key.artist.isEmpty() -> 0
+    key.artist == needle.key -> 8
+    needle.names.any { it in key.artistNames } -> 6
+    key.artist.contains(needle.key) || needle.key.contains(key.artist) -> 4
     else -> null
 }
 

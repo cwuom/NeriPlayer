@@ -11,7 +11,7 @@ import org.junit.Test
 class LocalPlaylistOrderDocumentTest {
     @Test
     fun `utf8 text is kept even when it contains a replacement character`() {
-        val text = "�A\n晴天"
+        val text = "\uFFFDA\n晴天"
 
         assertEquals(text, loadedText(text.toByteArray(Charsets.UTF_8)))
     }

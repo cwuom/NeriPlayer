@@ -325,12 +325,73 @@ class PlaylistOrderImportTest {
         val b = song(id = 2, name = "B")
         val c = song(id = 3, name = "C")
         val match = matchPlaylistOrder(listOf(a, b, c), parsePlaylistOrderText("C").entries)
-        val renamedB = b.copy(customName = "B2")
+        val recoveredB = b.copy(coverUrl = "cover")
 
-        assertEquals(listOf(3L, 1L, 2L), match.orderFor(listOf(a, renamedB, c))?.map { it.id })
-        assertEquals("B2", match.orderFor(listOf(a, renamedB, c))?.last()?.customName)
+        assertEquals(listOf(3L, 1L, 2L), match.orderFor(listOf(a, recoveredB, c))?.map { it.id })
+        assertEquals("cover", match.orderFor(listOf(a, recoveredB, c))?.last()?.coverUrl)
         assertNull(match.orderFor(listOf(b, a, c)))
         assertNull(match.orderFor(listOf(a, b)))
+        assertNull(match.orderFor(listOf(a, b.copy(customName = "C"), c)))
+        assertNull(match.orderFor(listOf(a, b.copy(customArtist = "Other"), c)))
+    }
+
+    @Test
+    fun `whole line does not beat an exact title and artist`() {
+        val songs = listOf(
+            song(id = 1, name = "周杰伦《晴天》", artist = "Uploader"),
+            song(id = 2, name = "晴天", artist = "周杰伦")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("周杰伦 - 晴天").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `tab separated columns are not retried as a whole line`() {
+        val parse = parsePlaylistOrderText("晴天\t周杰伦")
+
+        assertNull(parse.entries.single().wholeLine)
+    }
+
+    @Test
+    fun `placeholder artist counts as missing artist`() {
+        val songs = listOf(song(id = 1, name = "晴天", artist = "未知艺术家"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("周杰伦 - 晴天").entries)
+
+        assertEquals(1, match.matchedCount)
+    }
+
+    @Test
+    fun `featured artists match in any order`() {
+        val songs = listOf(song(id = 1, name = "Other", artist = "Alice"), song(id = 2, name = "Duet", artist = "Alice/Bob"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Duet,Bob/Alice").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `comma inside a guessed csv title still matches the whole line`() {
+        val songs = listOf(song(id = 1, name = "Hello", artist = "Lionel"), song(id = 2, name = "Hello, Goodbye", artist = "The Beatles"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Hello, Goodbye").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+    }
+
+    @Test
+    fun `single character title matches its version suffix but prefers the plain song`() {
+        val liveOnly = listOf(song(id = 1, name = "光年之外"), song(id = 2, name = "光 (Live)", artist = "陈粒"))
+        val both = listOf(song(id = 1, name = "光 (Live)"), song(id = 2, name = "光"))
+
+        val liveMatch = matchPlaylistOrder(liveOnly, parsePlaylistOrderText("陈粒 - 光").entries)
+        val plainMatch = matchPlaylistOrder(both, parsePlaylistOrderText("光").entries)
+
+        assertEquals(listOf(2L, 1L), liveMatch.orderedSongs.map { it.id })
+        assertEquals(listOf(2L, 1L), plainMatch.orderedSongs.map { it.id })
     }
 
     private fun PlaylistOrderEntry.fields() = primary to secondary
