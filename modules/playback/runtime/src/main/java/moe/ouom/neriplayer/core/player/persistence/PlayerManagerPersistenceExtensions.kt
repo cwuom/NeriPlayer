@@ -176,17 +176,17 @@ internal fun PlayerManager.applyRestoredStateSnapshot(snapshot: RestoredPlayerSt
             "restoreState: sanitized playlist became empty, originalSize=${snapshot.originalPlaylistSize}, persistedIndex=${snapshot.persistedIndex}"
         )
         setCurrentSongForPlayback(null)
-        _currentMediaUrl.value = null
-        _currentPlaybackAudioInfo.value = null
+        currentMedia.publishMediaUrl(null)
+        currentMedia.publishAudioInfo(null)
         playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, 0L)
-        currentMediaUrlResolvedAtMs = 0L
+        currentMedia.clearResolvedAt()
         clearRestoredPlayback()
         updateResumePlaybackRequested(false)
         return
     }
 
     setCurrentSongForPlayback(currentPlaylist.getOrNull(currentIndex))
-    _currentMediaUrl.value = snapshot.currentMediaUrl
+    currentMedia.publishMediaUrl(snapshot.currentMediaUrl)
     repeatModeSetting = snapshot.repeatMode
     syncExoRepeatMode()
     _repeatModeFlow.value = repeatModeSetting
@@ -197,12 +197,12 @@ internal fun PlayerManager.applyRestoredStateSnapshot(snapshot: RestoredPlayerSt
     playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, restoredResumePositionMs)
     // 放在进度等字段之后：恢复心动开关不落盘，但仍按恢复完的状态做重置
     restoreHeartbeatModeFromState(snapshot.heartbeatMode, snapshot.heartbeatInsertedKeys)
-    currentMediaUrlResolvedAtMs = 0L
+    currentMedia.clearResolvedAt()
     statePersistenceWriter.invalidate()
     lastStatePersistAtMs = SystemClock.elapsedRealtime()
     NPLogger.d(
         "NERI-PlayerManager",
-        "restoreState completed: queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, restoredResumePositionMs=$restoredResumePositionMs, restoredShouldResumePlayback=$restoredShouldResumePlayback, shuffle=${shuffleModeFlow.value}, repeatMode=$repeatModeSetting, currentSong=${_currentSongFlow.value?.name}, mediaUrlPresent=${!_currentMediaUrl.value.isNullOrBlank()}"
+        "restoreState completed: queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, restoredResumePositionMs=$restoredResumePositionMs, restoredShouldResumePlayback=$restoredShouldResumePlayback, shuffle=${shuffleModeFlow.value}, repeatMode=$repeatModeSetting, currentSong=${_currentSongFlow.value?.name}, mediaUrlPresent=${!currentMedia.mediaUrl.value.isNullOrBlank()}"
     )
 }
 

@@ -21,8 +21,8 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     private val previousInitialized = manager.initialized
     private val previousResumeRequested = manager.resumePlaybackRequested
     private val previousSong = manager._currentSongFlow.value
-    private val previousMediaUrl = manager._currentMediaUrl.value
-    private val previousAudioInfo = manager._currentPlaybackAudioInfo.value
+    private val previousMediaUrl = manager.currentMedia.mediaUrl.value
+    private val previousAudioInfo = manager.currentMedia.audioInfo.value
     private val previousRequiresPcm = manager.lastRequiresPcmAudioProcessing
     private val previousFallback = manager.audioOffloadStallFallbackActive
     private val previousAttempts = manager.startupStallRecoveryAttempts
@@ -35,8 +35,8 @@ class PlayerManagerAudioOffloadStallFallbackTest {
         manager.initialized = previousInitialized
         manager.updateResumePlaybackRequested(previousResumeRequested)
         manager._currentSongFlow.value = previousSong
-        manager._currentMediaUrl.value = previousMediaUrl
-        manager._currentPlaybackAudioInfo.value = previousAudioInfo
+        manager.currentMedia.publishMediaUrl(previousMediaUrl)
+        manager.currentMedia.publishAudioInfo(previousAudioInfo)
         manager.lastRequiresPcmAudioProcessing = previousRequiresPcm
         manager.audioOffloadStallFallbackActive = previousFallback
         manager.startupStallRecoveryAttempts = previousAttempts
@@ -68,8 +68,8 @@ class PlayerManagerAudioOffloadStallFallbackTest {
             manager.initialized = true
             manager.updateResumePlaybackRequested(true)
             manager._currentSongFlow.value = downloadedNeteaseSong()
-            manager._currentMediaUrl.value = "file:///storage/emulated/0/Music/offload.mp3"
-            manager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL)
+            manager.currentMedia.publishMediaUrl("file:///storage/emulated/0/Music/offload.mp3")
+            manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL))
             manager.lastRequiresPcmAudioProcessing = false
             manager.audioOffloadStallFallbackActive = false
             manager.startupStallRecoveryAttempts = 0

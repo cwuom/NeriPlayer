@@ -40,7 +40,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.gson.Gson
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,7 +104,6 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.playback.RestoredPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
-import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.NeteaseLyricsCacheEntry
@@ -116,14 +114,17 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.command.LocalRoomControlRestriction
 import moe.ouom.neriplayer.core.player.policy.command.resolveLocalRoomControlRestriction
-import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshInFlightController
 import moe.ouom.neriplayer.core.player.policy.storage.RestorableLocalMediaState
 import moe.ouom.neriplayer.core.player.policy.usb.UsbAudioSinkReconfigurationSnapshot
-import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
-import moe.ouom.neriplayer.core.player.runtime.prefetch.PlaybackDemandArbiter
-import moe.ouom.neriplayer.core.player.prefetch.clearPlaybackDemandCacheKey
-import moe.ouom.neriplayer.core.player.prefetch.prefetchYouTubePlayableUrlWindowImpl
-import moe.ouom.neriplayer.core.player.prefetch.prefetchYouTubeQueueWindowImpl
+import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
+import moe.ouom.neriplayer.core.player.prefetch.PlaybackDemandTracker
+import moe.ouom.neriplayer.core.player.prefetch.PlayerCacheMediaPrefetcher
+import moe.ouom.neriplayer.core.player.prefetch.PlayerManagerGenericUrlPrefetchPort
+import moe.ouom.neriplayer.core.player.prefetch.PlayerManagerPrefetchCachePort
+import moe.ouom.neriplayer.core.player.prefetch.PlayerManagerServerMediaPrefetchPort
+import moe.ouom.neriplayer.core.player.prefetch.PlayerManagerYouTubePrefetchPort
+import moe.ouom.neriplayer.core.player.prefetch.ServerMediaPrefetcher
+import moe.ouom.neriplayer.core.player.prefetch.YouTubePrefetchOwner
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.core.player.policy.command.resolveExoRepeatMode
 import moe.ouom.neriplayer.core.player.policy.command.shouldShowPauseButtonForPlaybackControls
@@ -207,6 +208,8 @@ import moe.ouom.neriplayer.core.player.service.lyrics.LiveLyricNotificationBridg
 import moe.ouom.neriplayer.core.player.url.YOUTUBE_PLAYBACK_PREFER_M4A
 import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
 import moe.ouom.neriplayer.core.player.url.safeCustomPlaybackCacheKey
+import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
+import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.usb.confirmation.UsbExclusiveLoudPlaybackConfirmation
 import moe.ouom.neriplayer.core.player.usb.confirmation.UsbExclusiveLoudPlaybackConfirmationOwner
 import moe.ouom.neriplayer.core.player.usb.confirmation.PlayerManagerUsbLoudPlaybackSnapshotPort
@@ -243,7 +246,6 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.heartbeat.heartbeatOnCurrentSongChanged
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
@@ -537,21 +539,10 @@ object PlayerManager {
     internal const val STARTUP_STALL_BUFFERING_GRACE_MS = 2_000L
     internal const val STARTUP_STALL_USB_EARLY_TIMEOUT_MS = 4_000L
     internal const val STARTUP_STALL_MAX_RECOVERY_ATTEMPTS = 3
-    internal data class UrlRefreshOperation(
-        val deferred: CompletableDeferred<SongUrlResult>,
-        val job: Job
-    )
-    internal val urlRefreshController = RefreshInFlightController<UrlRefreshOperation>()
+    internal val urlRefresh = PlaybackUrlRefreshState(URL_REFRESH_COOLDOWN_MS) { ioScope }
     internal val expeditedYouTubeSeekRecoveryPending: Boolean
         get() = playbackProgressOwner.expeditedYouTubeSeekRecoveryPending
     internal var playbackPositionGeneration: Long = 0L
-    internal var lastUrlRefreshKey: String? = null
-    internal var lastUrlRefreshAtMs: Long = 0L
-    internal var biliHttpErrorRefreshRequestToken: Long? = null
-    internal var currentMediaUrlResolvedAtMs: Long = 0L
-    internal var currentPlaybackDemandCacheKey: String? = null
-    // One-shot retry position for the current server track, independent of restart preferences.
-    internal var serverRecoveryPosition: Pair<String, Long>? = null
     private val restoredPlayback = AtomicReference<RestoredPlaybackState>(RestoredPlaybackState.None)
     internal val restoredResumePositionMs: Long
         get() = restoredPlayback.get().positionMs
@@ -583,7 +574,7 @@ object PlayerManager {
     internal var resumePlaybackRequested = false
         private set(value) {
             field = value
-            urlRefreshController.cancelIfPlaybackIntentChanged(value)
+            urlRefresh.cancelIfPlaybackIntentChanged(value)
             syncPlaybackControlPlayingState()
         }
     @Volatile
@@ -597,7 +588,7 @@ object PlayerManager {
     val lyricsPreferenceRevisionFlow: StateFlow<Long> = _lyricsPreferenceRevisionFlow
     @Volatile
     internal var localPlaylistPlaybackSource: LocalPlaylistPlaybackSource? = null
-    internal val playbackDemandArbiter = PlaybackDemandArbiter()
+    internal val playbackDemand = PlaybackDemandTracker()
 
     val currentQueueFlow: StateFlow<List<SongItem>> = queueStore.playlistFlow
     internal val _currentQueueDisplayRevisionFlow = MutableStateFlow(0L)
@@ -675,11 +666,10 @@ object PlayerManager {
     val playbackCommandFlow: SharedFlow<PlaybackCommand> = _playbackCommandFlow.asSharedFlow()
 
     /** 当前曲目的解析后媒体地址, 供恢复播放和错误恢复使用 */
-    internal val _currentMediaUrl = MutableStateFlow<String?>(null)
-    val currentMediaUrlFlow: StateFlow<String?> = _currentMediaUrl
+    internal val currentMedia = CurrentPlaybackMediaOwner()
+    val currentMediaUrlFlow: StateFlow<String?> = currentMedia.mediaUrl
 
-    internal val _currentPlaybackAudioInfo = MutableStateFlow<PlaybackAudioInfo?>(null)
-    val currentPlaybackAudioInfoFlow: StateFlow<PlaybackAudioInfo?> = _currentPlaybackAudioInfo
+    val currentPlaybackAudioInfoFlow: StateFlow<PlaybackAudioInfo?> = currentMedia.audioInfo
 
     val playbackSoundStateFlow: StateFlow<PlaybackSoundState>
         get() = playbackSoundOwner.state
@@ -700,12 +690,18 @@ object PlayerManager {
         get() = _localPlaylistsReadyFlow.value
 
     internal var playJob: Job? = null
-    internal var currentYouTubePrefetchJob: Job? = null
-    internal var currentYouTubePrefetchVideoIds: Set<String> = emptySet()
-    internal val youtubeStreamWarmupJobs = ConcurrentHashMap<String, Job>()
-    internal val genericUrlPrefetchCache = GenericUrlPrefetchCache()
-    internal var currentGenericUrlPrefetchJob: Job? = null
-    internal var currentGenericUrlPrefetchKey: String? = null
+    internal val mediaPrefetcher = PlayerCacheMediaPrefetcher(PlayerManagerPrefetchCachePort, playbackDemand)
+    internal val youtubePrefetch = YouTubePrefetchOwner(
+        PlayerManagerYouTubePrefetchPort, PlayerManagerPrefetchCachePort, mediaPrefetcher, playbackDemand
+    )
+    internal val genericUrlPrefetch = GenericUrlPrefetchOwner(
+        PlayerManagerGenericUrlPrefetchPort,
+        PlayerManagerPrefetchCachePort,
+        mediaPrefetcher,
+        ServerMediaPrefetcher(PlayerManagerServerMediaPrefetchPort, PlayerManagerPrefetchCachePort, playbackDemand),
+        playbackDemand,
+        SystemClock::elapsedRealtime
+    )
     @Volatile
     internal var playbackRequestToken = 0L
         set(value) = synchronized(storageCachePlaybackLock) { field = value }
@@ -975,15 +971,13 @@ object PlayerManager {
         cancelPendingPauseRequest(resetVolumeToFull = true)
         listenTogetherGate.clearSafetyPause()
         advancePlaybackRequestToken()
-        urlRefreshController.cancelCurrent()
+        urlRefresh.cancelInFlight()
         cancelPlaybackStartupWatchdog(reason = "listen_together_reset")
         clearActivePlaybackCandidates()
         playJob?.cancel()
         playJob = null
         pendingMediaLoadActive = false
-        currentYouTubePrefetchJob?.cancel()
-        currentYouTubePrefetchJob = null
-        currentYouTubePrefetchVideoIds = emptySet()
+        youtubePrefetch.cancelQueueWindow()
         updateResumePlaybackRequested(false)
         clearRestoredPlayback()
         stopProgressUpdates()
@@ -994,8 +988,7 @@ object PlayerManager {
         playbackStatus.publishPlaying(PlaybackStatusWriter.LISTEN_TOGETHER, false)
         clearPendingSeekPosition()
         playbackStatus.publishPosition(PlaybackStatusWriter.LISTEN_TOGETHER, 0L)
-        _currentMediaUrl.value = null
-        currentMediaUrlResolvedAtMs = 0L
+        currentMedia.clearMediaUrl()
         setCurrentSongForPlayback(null)
         publishCurrentQueue(emptyList(), -1)
         consecutivePlayFailures = 0
@@ -1042,10 +1035,10 @@ object PlayerManager {
     internal fun stopCurrentPlaybackForListenTogetherAwaitingStream() {
         NPLogger.d(
             "NERI-PlayerManager",
-            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${_currentSongFlow.value?.name}, mediaUrl=${_currentMediaUrl.value}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
+            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${_currentSongFlow.value?.name}, mediaUrl=${currentMedia.mediaUrl.value}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
-        clearPlaybackDemandCacheKey(reason = "listen_together_awaiting_stream")
+        playbackDemand.clear(reason = "listen_together_awaiting_stream")
         cancelPlaybackStartupWatchdog(reason = "listen_together_awaiting_stream")
         clearActivePlaybackCandidates()
         stopProgressUpdates()
@@ -1054,8 +1047,7 @@ object PlayerManager {
         runCatching { player.stop() }
         runCatching { player.clearMediaItems() }
         playbackStatus.publishPlaying(PlaybackStatusWriter.LISTEN_TOGETHER, false)
-        _currentMediaUrl.value = null
-        currentMediaUrlResolvedAtMs = 0L
+        currentMedia.clearMediaUrl()
         pendingMediaLoadActive = false
         pendingMediaLoadPositionMs = 0L
         clearPendingSeekPosition()
@@ -1518,7 +1510,7 @@ object PlayerManager {
         playlist: List<SongItem>,
         startIndex: Int,
         source: String = "manual"
-    ) = prefetchYouTubeQueueWindowImpl(
+    ) = youtubePrefetch.prefetchQueueWindow(
         playlist = playlist,
         startIndex = startIndex,
         source = source
@@ -1528,7 +1520,7 @@ object PlayerManager {
         playlist: List<SongItem>,
         startIndex: Int,
         source: String = "manual_url_only"
-    ) = prefetchYouTubePlayableUrlWindowImpl(
+    ) = youtubePrefetch.prefetchPlayableUrlWindow(
         playlist = playlist,
         startIndex = startIndex,
         source = source

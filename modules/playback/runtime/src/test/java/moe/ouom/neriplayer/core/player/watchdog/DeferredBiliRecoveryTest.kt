@@ -35,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
+import moe.ouom.neriplayer.core.player.url.refresh.UrlRefreshOperation
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -57,7 +58,7 @@ class DeferredBiliRecoveryTest {
         assertTrue(recover())
         assertEquals(primary.candidateUrls.single(), manager.currentPlaybackCandidate()?.url)
         assertEquals(12_000L, manager.activePlaybackResumePositionMs)
-        assertNull(manager.urlRefreshController.currentSemantics())
+        assertNull(manager.urlRefresh.inFlightSemantics())
     }
 
     @Test
@@ -69,10 +70,10 @@ class DeferredBiliRecoveryTest {
             manager.playbackRequestToken++
         }.use {
             assertTrue(recover())
-            val first = requireNotNull(manager.urlRefreshController.currentSemantics())
+            val first = requireNotNull(manager.urlRefresh.inFlightSemantics())
             assertEquals("main-video", first.failedNeteaseAutoBiliCandidateId)
             assertTrue(recover("startup_stall"))
-            assertSame(first, manager.urlRefreshController.currentSemantics())
+            assertSame(first, manager.urlRefresh.inFlightSemantics())
             runCurrent()
         }
         assertEquals(listOf("main-video"), searched)
@@ -85,21 +86,17 @@ class DeferredBiliRecoveryTest {
         manager.activePlaybackUrlIndex = 1
         val searched = mutableListOf<String>()
         withLateSearch(searched) {
-            val previous = requireNotNull(manager.urlRefreshController.currentSemantics())
-            manager.urlRefreshController.startOrReuse(
+            val previous = requireNotNull(manager.urlRefresh.inFlightSemantics())
+            manager.urlRefresh.startOrReuse(
                 semantics = previous.copy(reason = "replacement", failedNeteaseAutoBiliCandidateId = null),
-                start = { PlayerManager.UrlRefreshOperation(CompletableDeferred(), Job()) },
-                cancel = { operation ->
-                    operation.job.cancel()
-                    operation.deferred.cancel()
-                }
+                start = { UrlRefreshOperation(CompletableDeferred(), Job()) }
             )
         }.use {
             assertTrue(recover())
             runCurrent()
         }
         assertEquals(listOf("main-video"), searched)
-        assertEquals("replacement", manager.urlRefreshController.currentSemantics()?.reason)
+        assertEquals("replacement", manager.urlRefresh.inFlightSemantics()?.reason)
         assertEquals(primary.candidateUrls.single(), manager.currentPlaybackCandidate()?.url)
         assertTrue(player.commands.isEmpty())
     }
@@ -122,10 +119,10 @@ class DeferredBiliRecoveryTest {
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 18_000L)
                 }.use {
                     assertTrue(recover("startup_stall"))
-                    val semantics = requireNotNull(manager.urlRefreshController.currentSemantics())
+                    val semantics = requireNotNull(manager.urlRefresh.inFlightSemantics())
                     assertEquals(15_000L, semantics.resumePositionMs)
-                    val active = manager.urlRefreshController.startOrReuse(
-                        semantics, start = { error("missing refresh") }, cancel = {}
+                    val active = manager.urlRefresh.startOrReuse(
+                        semantics, start = { error("missing refresh") }
                     )
                     active.operation.job.join()
                 }
@@ -168,14 +165,14 @@ class DeferredBiliRecoveryTest {
         val previousIndex = manager.activePlaybackUrlIndex
         val previousPosition = manager.activePlaybackResumePositionMs
         val previousCommand = manager.activePlaybackCommandSource
-        val previousRefreshKey = manager.lastUrlRefreshKey
-        val previousRefreshTime = manager.lastUrlRefreshAtMs
+        val previousRefreshKey = manager.urlRefresh.lastRefreshKey
+        val previousRefreshTime = manager.urlRefresh.lastRefreshAtMs
         val previousInitialized = manager.initialized
         val previousLoaded = manager.loadedMediaRequestToken
         val previousPending = manager.pendingMediaLoadActive
-        val previousUrl = manager._currentMediaUrl.value
-        val previousUrlTime = manager.currentMediaUrlResolvedAtMs
-        val previousAudio = manager._currentPlaybackAudioInfo.value
+        val previousUrl = manager.currentMedia.mediaUrl.value
+        val previousUrlTime = manager.currentMedia.resolvedAtMs
+        val previousAudio = manager.currentMedia.audioInfo.value
         val previousPositionFlow = manager.playbackPositionFlow.value
         val previousProgress = manager.playbackProgressAdvanceReported
         val previousBaseline = manager.playbackProgressBaselinePositionMs
@@ -186,7 +183,7 @@ class DeferredBiliRecoveryTest {
         val previousFade = manager.volumeFadeJob
         val previousSeek = manager.pendingSeekPositionOrNull()
         val previousExpedited = manager.expeditedYouTubeSeekRecoveryPending
-        check(manager.urlRefreshController.currentSemantics() == null)
+        check(manager.urlRefresh.inFlightSemantics() == null)
         PlayerTestEnvironment.install()
         val fake = FakeExoPlayer().apply { positionMs = 12_000L }
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
@@ -205,7 +202,7 @@ class DeferredBiliRecoveryTest {
                     manager.clearPendingSeekPosition()
                     block(fake)
                 } finally {
-                    manager.urlRefreshController.cancelCurrent()
+                    manager.urlRefresh.cancelInFlight()
                     backgroundScope.coroutineContext.cancelChildren()
                     manager.mainScope = previousMain
                     manager.ioScope = previousIo
@@ -216,14 +213,13 @@ class DeferredBiliRecoveryTest {
                     manager.activePlaybackUrlIndex = previousIndex
                     manager.activePlaybackResumePositionMs = previousPosition
                     manager.activePlaybackCommandSource = previousCommand
-                    manager.lastUrlRefreshKey = previousRefreshKey
-                    manager.lastUrlRefreshAtMs = previousRefreshTime
+                    manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshTime)
                     manager.initialized = previousInitialized
                     manager.loadedMediaRequestToken = previousLoaded
                     manager.pendingMediaLoadActive = previousPending
-                    manager._currentMediaUrl.value = previousUrl
-                    manager.currentMediaUrlResolvedAtMs = previousUrlTime
-                    manager._currentPlaybackAudioInfo.value = previousAudio
+                    manager.currentMedia.publishMediaUrl(previousUrl)
+                    manager.currentMedia.markResolvedAt(previousUrlTime)
+                    manager.currentMedia.publishAudioInfo(previousAudio)
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionFlow)
                     manager.playbackProgressAdvanceReported = previousProgress
                     manager.playbackProgressBaselinePositionMs = previousBaseline

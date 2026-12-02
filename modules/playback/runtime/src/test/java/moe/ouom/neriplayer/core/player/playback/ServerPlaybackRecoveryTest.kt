@@ -28,7 +28,7 @@ class ServerPlaybackRecoveryTest {
     private val previousSong = manager._currentSongFlow.value
     private val previousPosition = manager.playbackPositionFlow.value
     private val previousToken = manager.playbackRequestToken
-    private val previousRecovery = manager.serverRecoveryPosition
+    private val previousRecovery = manager.urlRefresh.serverRecoveryPosition
     private val previousRestoredPosition = manager.restoredResumePositionMs
     private val previousRestoredResume = manager.restoredShouldResumePlayback
     private val previousRememberProgress = manager.keepLastPlaybackProgressEnabled
@@ -50,7 +50,7 @@ class ServerPlaybackRecoveryTest {
         manager._currentSongFlow.value = song
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 30_000L)
         manager.playbackRequestToken = 10L
-        manager.serverRecoveryPosition = null
+        manager.urlRefresh.clearServerRecoveryPosition()
         manager.keepLastPlaybackProgressEnabled = false
         manager.pendingMediaLoadActive = true
         manager.clearPendingSeekPosition()
@@ -62,7 +62,10 @@ class ServerPlaybackRecoveryTest {
         manager._currentSongFlow.value = previousSong
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
         manager.playbackRequestToken = previousToken
-        manager.serverRecoveryPosition = previousRecovery
+        manager.urlRefresh.clearServerRecoveryPosition()
+        previousRecovery?.let { (songKey, positionMs) ->
+            manager.urlRefresh.rememberServerRecoveryPosition(songKey, positionMs)
+        }
         manager.setRestoredPlayback(previousRestoredPosition, previousRestoredResume)
         manager.keepLastPlaybackProgressEnabled = previousRememberProgress
         manager.clearPendingSeekPosition()
@@ -98,7 +101,7 @@ class ServerPlaybackRecoveryTest {
                 assertEquals(expected, manager.playbackPositionFlow.value)
                 assertEquals(expected, manager.restoredResumePositionMs)
                 assertFalse(manager.restoredShouldResumePlayback)
-                assertEquals(AppQueueSongIdentity.stableKey(song) to expected, manager.serverRecoveryPosition)
+                assertEquals(AppQueueSongIdentity.stableKey(song) to expected, manager.urlRefresh.serverRecoveryPosition)
                 assertEquals(expected, manager.resolveManualResumeWithServerRecovery(song, false).resumePositionMs)
                 assertEquals(song, manager.currentSongFlow.value)
                 assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
@@ -113,33 +116,33 @@ class ServerPlaybackRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         manager.rememberPendingSeekPosition(75_000L)
         val recovery = AppQueueSongIdentity.stableKey(song) to 60_000L
-        manager.serverRecoveryPosition = recovery
+        manager.urlRefresh.rememberServerRecoveryPosition(recovery.first, recovery.second)
 
         assertTrue(manager.preserveServerPlaybackForRetry(song, 30_000L, 9L))
 
         assertEquals(10L, manager.playbackRequestToken)
         assertEquals(30_000L, manager.playbackPositionFlow.value)
         assertEquals(75_000L, manager.pendingSeekPositionOrNull())
-        assertEquals(recovery, manager.serverRecoveryPosition)
+        assertEquals(recovery, manager.urlRefresh.serverRecoveryPosition)
     }
 
     @Test
     fun `ordinary sources keep their existing URL failure path`() = runTest {
         val ordinarySong = song.copy(channelId = null, audioId = null, mediaUri = null)
         assertFalse(manager.preserveServerPlaybackForRetry(ordinarySong, 30_000L, 10L))
-        assertNull(manager.serverRecoveryPosition)
+        assertNull(manager.urlRefresh.serverRecoveryPosition)
         assertEquals(10L, manager.playbackRequestToken)
     }
 
     @Test
     fun `release clears session recovery even when the player is already released`() {
-        manager.serverRecoveryPosition = AppQueueSongIdentity.stableKey(song) to 60_000L
+        manager.urlRefresh.rememberServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), 60_000L)
         manager.initialized = false
         assertEquals(60_000L, manager.resolveManualResumeWithServerRecovery(song, false).resumePositionMs)
 
         manager.release()
 
-        assertNull(manager.serverRecoveryPosition)
+        assertNull(manager.urlRefresh.serverRecoveryPosition)
         assertEquals(0L, manager.resolveManualResumeWithServerRecovery(song, false).resumePositionMs)
     }
 }

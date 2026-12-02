@@ -45,7 +45,7 @@ class PlayerManagerUrlRefreshCooldownTest {
     fun `bilibili http failures can refresh once per playback request`() = runTest {
         withPlaybackState {
             val biliSong = song(518L).copy(album = "${PlayerManager.BILI_SOURCE_TAG}|BV1Test")
-            manager._currentPlaybackAudioInfo.value = null
+            manager.currentMedia.publishAudioInfo(null)
 
             assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
             assertFalse(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
@@ -60,13 +60,13 @@ class PlayerManagerUrlRefreshCooldownTest {
     fun `bilibili http refresh limit follows the resolved audio source`() = runTest {
         withPlaybackState {
             val neteaseSong = song(518L)
-            manager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(PlaybackAudioSource.BILIBILI)
+            manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.BILIBILI))
 
             assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
             assertFalse(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
             assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = true))
 
-            manager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(PlaybackAudioSource.NETEASE)
+            manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.NETEASE))
 
             assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
         }
@@ -255,12 +255,12 @@ class PlayerManagerUrlRefreshCooldownTest {
         val previousRequestToken = manager.playbackRequestToken
         val previousPositionGeneration = manager.playbackPositionGeneration
         val previousResumeRequested = manager.resumePlaybackRequested
-        val previousRefreshKey = manager.lastUrlRefreshKey
-        val previousRefreshAt = manager.lastUrlRefreshAtMs
-        val previousBiliHttpErrorRefreshRequestToken = manager.biliHttpErrorRefreshRequestToken
+        val previousRefreshKey = manager.urlRefresh.lastRefreshKey
+        val previousRefreshAt = manager.urlRefresh.lastRefreshAtMs
+        val previousBiliHttpErrorRefreshRequestToken = manager.urlRefresh.biliHttpErrorRefreshRequestToken
         val previousFailures = manager.consecutivePlayFailures
-        val previousMediaUrl = manager._currentMediaUrl.value
-        val previousAudioInfo = manager._currentPlaybackAudioInfo.value
+        val previousMediaUrl = manager.currentMedia.mediaUrl.value
+        val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousIndex = manager.currentIndex
         val previousQueue = manager.currentPlaylist
         val previousInitialized = manager.initialized
@@ -305,9 +305,11 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.playbackPositionGeneration = 20L
                 manager.updateResumePlaybackRequested(false)
                 manager.consecutivePlayFailures = 0
-                manager.lastUrlRefreshKey = manager.computeCacheKey(requireNotNull(manager._currentSongFlow.value))
-                manager.lastUrlRefreshAtMs = SystemClock.elapsedRealtime()
-                manager.biliHttpErrorRefreshRequestToken = null
+                manager.urlRefresh.markRefreshStarted(
+                    manager.computeCacheKey(requireNotNull(manager._currentSongFlow.value)),
+                    SystemClock.elapsedRealtime()
+                )
+                manager.urlRefresh.resetBiliHttpErrorRefresh()
                 fake.check()
             } finally {
                 backgroundScope.coroutineContext.cancelChildren()
@@ -318,12 +320,12 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.playbackRequestToken = previousRequestToken
                 manager.playbackPositionGeneration = previousPositionGeneration
                 manager.updateResumePlaybackRequested(previousResumeRequested)
-                manager.lastUrlRefreshKey = previousRefreshKey
-                manager.lastUrlRefreshAtMs = previousRefreshAt
-                manager.biliHttpErrorRefreshRequestToken = previousBiliHttpErrorRefreshRequestToken
+                manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
+                manager.urlRefresh.resetBiliHttpErrorRefresh()
+                previousBiliHttpErrorRefreshRequestToken?.let(manager.urlRefresh::tryClaimBiliHttpErrorRefresh)
                 manager.consecutivePlayFailures = previousFailures
-                manager._currentMediaUrl.value = previousMediaUrl
-                manager._currentPlaybackAudioInfo.value = previousAudioInfo
+                manager.currentMedia.publishMediaUrl(previousMediaUrl)
+                manager.currentMedia.publishAudioInfo(previousAudioInfo)
                 manager.currentIndex = previousIndex
                 manager.publishCurrentQueue(previousQueue, previousIndex)
                 manager.initialized = previousInitialized

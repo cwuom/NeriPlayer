@@ -411,9 +411,9 @@ class PlayerManagerQueueRemovalTest {
         val previousPlaying = manager.isPlayingFlow.value
         val previousPlayWhenReady = manager._playWhenReadyFlow.value
         val previousPlayerState = manager._playerPlaybackStateFlow.value
-        val previousMediaUrl = manager._currentMediaUrl.value
-        val previousAudioInfo = manager._currentPlaybackAudioInfo.value
-        val previousUrlResolvedAt = manager.currentMediaUrlResolvedAtMs
+        val previousMediaUrl = manager.currentMedia.mediaUrl.value
+        val previousAudioInfo = manager.currentMedia.audioInfo.value
+        val previousUrlResolvedAt = manager.currentMedia.resolvedAtMs
         val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
         val previousFailures = manager.consecutivePlayFailures
         val previousPendingLoad = manager.pendingMediaLoadActive
@@ -456,7 +456,7 @@ class PlayerManagerQueueRemovalTest {
                 manager.publishCurrentQueue(songs, currentIndex)
                 manager._currentSongFlow.value = songs[currentIndex]
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, POSITION_MS)
-                manager._currentMediaUrl.value = MEDIA_URL
+                manager.currentMedia.publishMediaUrl(MEDIA_URL)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
                 manager._playWhenReadyFlow.value = true
                 manager._playerPlaybackStateFlow.value = Player.STATE_READY
@@ -490,9 +490,9 @@ class PlayerManagerQueueRemovalTest {
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
                 manager._playWhenReadyFlow.value = previousPlayWhenReady
                 manager._playerPlaybackStateFlow.value = previousPlayerState
-                manager._currentMediaUrl.value = previousMediaUrl
-                manager._currentPlaybackAudioInfo.value = previousAudioInfo
-                manager.currentMediaUrlResolvedAtMs = previousUrlResolvedAt
+                manager.currentMedia.publishMediaUrl(previousMediaUrl)
+                manager.currentMedia.publishAudioInfo(previousAudioInfo)
+                manager.currentMedia.markResolvedAt(previousUrlResolvedAt)
                 manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
                 manager.consecutivePlayFailures = previousFailures
                 manager.pendingMediaLoadActive = previousPendingLoad

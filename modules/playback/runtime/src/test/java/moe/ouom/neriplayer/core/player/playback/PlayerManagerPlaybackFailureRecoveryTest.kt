@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.prefetch.replacePlaybackDemandCacheKey
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
@@ -46,8 +45,8 @@ class PlayerManagerPlaybackFailureRecoveryTest {
             assertStoppedWithQueueRetained(fake)
             val prompt = events.single() as PlayerEvent.ShowLoginPrompt
             assertTrue(prompt.message.isNotBlank())
-            assertNull(manager.currentPlaybackDemandCacheKey)
-            assertFalse(manager.playbackDemandArbiter.shouldYieldPrefetch(DEMAND_KEY))
+            assertNull(manager.playbackDemand.currentCacheKey)
+            assertFalse(manager.playbackDemand.shouldYieldPrefetch(DEMAND_KEY))
         }
     }
 
@@ -63,8 +62,8 @@ class PlayerManagerPlaybackFailureRecoveryTest {
 
             assertStoppedWithQueueRetained(fake)
             assertTrue(events.isEmpty())
-            assertNull(manager.currentPlaybackDemandCacheKey)
-            assertFalse(manager.playbackDemandArbiter.shouldYieldPrefetch(DEMAND_KEY))
+            assertNull(manager.playbackDemand.currentCacheKey)
+            assertFalse(manager.playbackDemand.shouldYieldPrefetch(DEMAND_KEY))
         }
     }
 
@@ -81,8 +80,8 @@ class PlayerManagerPlaybackFailureRecoveryTest {
 
             assertTrue(manager.pendingMediaLoadActive)
             assertTrue(manager.resumePlaybackRequested)
-            assertEquals(DEMAND_KEY, manager.currentPlaybackDemandCacheKey)
-            assertTrue(manager.playbackDemandArbiter.shouldYieldPrefetch(DEMAND_KEY))
+            assertEquals(DEMAND_KEY, manager.playbackDemand.currentCacheKey)
+            assertTrue(manager.playbackDemand.shouldYieldPrefetch(DEMAND_KEY))
             assertEquals(0, manager.consecutivePlayFailures)
             assertTrue(fake.commands.isEmpty())
             assertTrue(events.isEmpty())
@@ -99,7 +98,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         assertEquals(0, manager.currentIndex)
         assertEquals(song, manager.currentSongFlow.value)
         assertEquals(Player.STATE_IDLE, manager.playerPlaybackStateFlow.value)
-        assertNull(manager._currentMediaUrl.value)
+        assertNull(manager.currentMedia.mediaUrl.value)
     }
 
     private fun TestScope.withPendingPlayback(check: (FakeExoPlayer, List<PlayerEvent>) -> Unit) {
@@ -115,12 +114,12 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         val previousPendingPosition = manager.pendingMediaLoadPositionMs
         val previousPendingSeek = manager.pendingSeekPositionOrNull()
         val previousFailures = manager.consecutivePlayFailures
-        val previousDemandKey = manager.currentPlaybackDemandCacheKey
+        val previousDemandKey = manager.playbackDemand.currentCacheKey
         val previousRepeatMode = manager.repeatModeSetting
         val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
-        val previousMediaUrl = manager._currentMediaUrl.value
-        val previousAudioInfo = manager._currentPlaybackAudioInfo.value
-        val previousUrlResolvedAt = manager.currentMediaUrlResolvedAtMs
+        val previousMediaUrl = manager.currentMedia.mediaUrl.value
+        val previousAudioInfo = manager.currentMedia.audioInfo.value
+        val previousUrlResolvedAt = manager.currentMedia.resolvedAtMs
         val previousIsPlaying = manager.isPlayingFlow.value
         val previousPlayWhenReady = manager._playWhenReadyFlow.value
         val previousPlayerState = manager._playerPlaybackStateFlow.value
@@ -141,20 +140,20 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.publishCurrentQueue(listOf(song), 0)
                 manager._currentSongFlow.value = song
-                manager._currentMediaUrl.value = null
+                manager.currentMedia.publishMediaUrl(null)
                 manager.playbackRequestToken = 10L
                 manager.pendingMediaLoadActive = true
                 manager.pendingMediaLoadPositionMs = 0L
                 manager.consecutivePlayFailures = 0
                 manager.repeatModeSetting = Player.REPEAT_MODE_ALL
-                manager.replacePlaybackDemandCacheKey(DEMAND_KEY, "recovery_test")
+                manager.playbackDemand.replace(DEMAND_KEY, "recovery_test")
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                     manager.playerEventFlow.collect { events += it }
                 }
                 check(fake, events)
             } finally {
                 backgroundScope.coroutineContext.cancelChildren()
-                manager.replacePlaybackDemandCacheKey(previousDemandKey, "recovery_test_restore")
+                manager.playbackDemand.replace(previousDemandKey, "recovery_test_restore")
                 manager.mainScope = previousMainScope
                 manager.ioScope = previousIoScope
                 manager.initialized = previousInitialized
@@ -170,9 +169,9 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 manager.consecutivePlayFailures = previousFailures
                 manager.repeatModeSetting = previousRepeatMode
                 manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
-                manager._currentMediaUrl.value = previousMediaUrl
-                manager._currentPlaybackAudioInfo.value = previousAudioInfo
-                manager.currentMediaUrlResolvedAtMs = previousUrlResolvedAt
+                manager.currentMedia.publishMediaUrl(previousMediaUrl)
+                manager.currentMedia.publishAudioInfo(previousAudioInfo)
+                manager.currentMedia.markResolvedAt(previousUrlResolvedAt)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousIsPlaying)
                 manager._playWhenReadyFlow.value = previousPlayWhenReady
                 manager._playerPlaybackStateFlow.value = previousPlayerState

@@ -22,7 +22,6 @@ import moe.ouom.neriplayer.core.player.policy.command.shouldClearResumePlaybackR
 import moe.ouom.neriplayer.core.player.policy.command.shouldResumeSilentlyForListenTogetherNoisyPause
 import moe.ouom.neriplayer.core.player.policy.pending.shouldAcceptPlayerCallback
 import moe.ouom.neriplayer.core.player.policy.pending.shouldExposePlayerCallbackState
-import moe.ouom.neriplayer.core.player.prefetch.prefetchNextGenericTrackUrl
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
@@ -104,7 +103,7 @@ private fun PlayerManager.handlePlaybackStateChanged(state: Int) {
     if (state == Player.STATE_READY) {
         if (shouldAcceptPlayerCallback(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) {
             maybeBackfillCurrentSongDurationFromPlayer()
-            prefetchNextGenericTrackUrl()
+            genericUrlPrefetch.prefetchNextTrack()
         }
         if (player.playWhenReady || player.isPlaying) {
             startProgressUpdates()
@@ -268,7 +267,7 @@ private fun PlayerManager.handleMediaItemTransition(mediaItem: MediaItem?) {
     // 曲目与实际音源都在 setMediaItem 之前写好, 这里取到的就是新曲目
     PlaybackLoudnessMemory.startTrack(
         song = mediaItem?.let { _currentSongFlow.value },
-        source = mediaItem?.let { _currentPlaybackAudioInfo.value?.source }
+        source = mediaItem?.let { currentMedia.audioInfo.value?.source }
     )
     resetPlaybackRuntimeWatchdog(reason = "media_item_transition")
     playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, player.currentPosition.coerceAtLeast(0L))

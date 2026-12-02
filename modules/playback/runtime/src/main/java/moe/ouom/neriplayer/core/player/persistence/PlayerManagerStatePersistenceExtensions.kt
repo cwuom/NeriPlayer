@@ -34,7 +34,7 @@ else statePersistenceCoordinator.prepare {
         session = session,
         playback = PersistedPlaybackState(
             index = session.queue.currentIndex,
-            mediaUrl = _currentMediaUrl.value.takeUnless { isCurrentListenTogetherFallbackMediaUrl() },
+            mediaUrl = currentMedia.mediaUrl.value.takeUnless { isCurrentListenTogetherFallbackMediaUrl() },
             positionMs = if (keepLastPlaybackProgressEnabled) positionMs.coerceAtLeast(0L) else 0L,
             shouldResumePlayback = shouldResumePlayback && !suppressAutoResumeForCurrentSession,
             repeatMode = if (keepPlaybackModeStateEnabled) repeatModeSetting else Player.REPEAT_MODE_OFF,

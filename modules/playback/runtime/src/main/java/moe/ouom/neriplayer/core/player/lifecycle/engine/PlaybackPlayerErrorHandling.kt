@@ -87,7 +87,7 @@ private fun PlayerManager.handlePlayerErrorAsTrackEnd(error: PlaybackException):
 
 private fun PlayerManager.capturePlayerErrorContext(error: PlaybackException): PlayerErrorContext {
     val currentSong = _currentSongFlow.value
-    val currentUrl = _currentMediaUrl.value
+    val currentUrl = currentMedia.mediaUrl.value
     val isOfflineCache = currentUrl?.startsWith("http://offline.cache/") == true
     val isLocalFileMissingRecovery = shouldRecoverMissingLocalPlayback(
         error = error,

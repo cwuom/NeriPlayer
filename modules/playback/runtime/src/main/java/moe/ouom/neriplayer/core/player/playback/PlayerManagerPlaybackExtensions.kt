@@ -68,11 +68,6 @@ import moe.ouom.neriplayer.core.player.policy.progress.shouldRunPlaybackProgress
 import moe.ouom.neriplayer.core.player.policy.skip.BiliSkipSegmentSource
 import moe.ouom.neriplayer.core.player.presentation.skip.resolveBiliSkipSegmentPromptMessageRes
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
-import moe.ouom.neriplayer.core.player.prefetch.cancelGenericUrlPrefetchUnlessReusableForSong
-import moe.ouom.neriplayer.core.player.prefetch.cancelYouTubePrefetchForPlaybackDemand
-import moe.ouom.neriplayer.core.player.prefetch.clearPlaybackDemandCacheKey
-import moe.ouom.neriplayer.core.player.prefetch.kickoffYouTubePlaybackIntentWarmup
-import moe.ouom.neriplayer.core.player.prefetch.replacePlaybackDemandCacheKey
 import moe.ouom.neriplayer.core.player.resolver.youtube.YouTubeSeekRefreshPolicy
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.url.cancelUrlRefreshIfNotReusableForPendingLoad
@@ -584,7 +579,7 @@ internal fun PlayerManager.playAtIndex(
 
     val song = currentPlaylist[index]
     if (LanPlaybackBinding.playExternal(song, commandSource)) return
-    serverRecoveryPosition = null
+    urlRefresh.clearServerRecoveryPosition()
     var keepTransitionWakeLockUntilPlaybackProgress = false
     val resolvedResumePositionMs = resolveRememberedLongFormPlaybackStartPosition(
         song = song,
@@ -601,23 +596,23 @@ internal fun PlayerManager.playAtIndex(
             "forceStartupProtectionFade=$forceStartupProtectionFade, " +
             "nextToken=${playbackRequestToken + 1}, stack=[${debugStackHint()}]"
     )
-    replacePlaybackDemandCacheKey(
+    playbackDemand.replace(
         cacheKey = song
             .takeUnless { isLocalSong(it) || isDirectStreamUrl(it.streamUrl) }
             ?.let(::computeCacheKey),
         reason = "play_at_index_request"
     )
-    kickoffYouTubePlaybackIntentWarmup(song, source = "play_at_index")
+    youtubePrefetch.kickoffPlaybackIntentWarmup(song, source = "play_at_index")
     cancelPendingPauseRequest()
     val previousSong = _currentSongFlow.value
     val retainCurrentAudioInfo = commandSource == PlaybackCommandSource.REMOTE_SYNC &&
         previousSong?.sameIdentityAs(song) == true
     setCurrentSongForPlayback(song, syncLyricon = false)
-    _currentMediaUrl.value = null
+    currentMedia.publishMediaUrl(null)
     if (!retainCurrentAudioInfo) {
-        _currentPlaybackAudioInfo.value = null
+        currentMedia.publishAudioInfo(null)
     }
-    currentMediaUrlResolvedAtMs = 0L
+    currentMedia.clearResolvedAt()
     updateResumePlaybackRequested(!startPaused)
     clearUsbExclusiveInterruptedPlaybackIntent("play_at_index")
     clearRestoredPlayback()
@@ -628,8 +623,8 @@ internal fun PlayerManager.playAtIndex(
     bumpCurrentQueueDisplayRevision()
 
     playJob?.cancel()
-    cancelYouTubePrefetchForPlaybackDemand(song, reason = "play_at_index")
-    cancelGenericUrlPrefetchUnlessReusableForSong(song, reason = "play_at_index")
+    youtubePrefetch.cancelForPlaybackDemand(song, reason = "play_at_index")
+    genericUrlPrefetch.cancelUnlessReusableFor(song, reason = "play_at_index")
     advancePlaybackRequestToken()
     val requestToken = playbackRequestToken
     resumeLongFormWhenHistoryLoads(song, allowRememberedLongFormPosition, requestToken)
@@ -741,7 +736,7 @@ internal fun PlayerManager.playAtIndex(
                     }
                     maybeUpdateSongDuration(song, result.durationMs ?: 0L)
                     val cacheKey = result.cacheKeyOverride ?: computeCacheKey(song)
-                    replacePlaybackDemandCacheKey(
+                    playbackDemand.replace(
                         cacheKey = cacheKey.takeUnless {
                             isLocalSong(song) || isDirectStreamUrl(song.streamUrl)
                         },
@@ -757,7 +752,7 @@ internal fun PlayerManager.playAtIndex(
                     val selectedAudioInfo = resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
                         candidate = selectedCandidate,
                         resolvedAudioInfo = result.audioInfo,
-                        existingAudioInfo = _currentPlaybackAudioInfo.value
+                        existingAudioInfo = currentMedia.audioInfo.value
                     )
                     val selectedMimeType = selectedCandidate?.mimeType ?: result.mimeType
                     val selectedExpectedContentLength =
@@ -798,10 +793,10 @@ internal fun PlayerManager.playAtIndex(
                         allowCustomCacheKey = cacheSynchronization.allowsCustomCacheKey()
                     )
                     syncLyriconSong(_currentSongFlow.value ?: song)
-                    _currentMediaUrl.value = selectedUrl
-                    _currentPlaybackAudioInfo.value = selectedAudioInfo
+                    currentMedia.publishMediaUrl(selectedUrl)
+                    currentMedia.publishAudioInfo(selectedAudioInfo)
                     updateAudioOffloadPreferences("resolved_stream_source")
-                    currentMediaUrlResolvedAtMs = SystemClock.elapsedRealtime()
+                    currentMedia.markResolvedAt(SystemClock.elapsedRealtime())
                     scheduleStatePersist(
                         positionMs = resolvedResumePositionMs,
                         shouldResumePlayback = !startPaused
@@ -1032,7 +1027,7 @@ internal fun PlayerManager.enterPendingMediaLoad(requestedPositionMs: Long) {
 
 private fun PlayerManager.maybeWarmNextYouTubeMusicAfterCurrentResolved() {
     val currentSong = _currentSongFlow.value ?: return
-    if (!isYouTubeMusicTrack(currentSong) || currentMediaUrlResolvedAtMs <= 0) {
+    if (!isYouTubeMusicTrack(currentSong) || currentMedia.resolvedAtMs <= 0) {
         return
     }
     val nextStartIndex = currentIndex + 1
@@ -1129,10 +1124,10 @@ internal fun PlayerManager.playImpl(
         "play requested: source=$commandSource, prepared=$preparedInPlayer, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, song=${song?.name}, stack=[${debugStackHint()}]"
     )
     if (preparedInPlayer && song != null && !isLocalSong(song)) {
-        val url = _currentMediaUrl.value
+        val url = currentMedia.mediaUrl.value
         if (!url.isNullOrBlank()) {
-            val ageMs = if (currentMediaUrlResolvedAtMs > 0L) {
-                SystemClock.elapsedRealtime() - currentMediaUrlResolvedAtMs
+            val ageMs = if (currentMedia.resolvedAtMs > 0L) {
+                SystemClock.elapsedRealtime() - currentMedia.resolvedAtMs
             } else {
                 Long.MAX_VALUE
             }
@@ -1630,7 +1625,7 @@ private fun PlayerManager.reportFirstProgressAdvanceIfDetected() {
     startupStallRecoveryAttempts = 0
     // 解析成功不代表能解码，只有真正出声才结束连续失败计数
     consecutivePlayFailures = 0
-    biliHttpErrorRefreshRequestToken = null
+    urlRefresh.resetBiliHttpErrorRefresh()
     cancelPlaybackStartupWatchdog(reason = "position_advanced")
     PlaybackTransitionWakeLock.release(playbackRequestToken, "position_advanced")
     recordPlaybackRuntimeProgress(player.currentPosition)
@@ -1740,10 +1735,10 @@ private fun PlayerManager.maybePersistPlaybackStatsProgress() {
 }
 
 internal fun PlayerManager.stopPlaybackPreservingQueueImpl(clearMediaUrl: Boolean = false) {
-    serverRecoveryPosition = null
+    urlRefresh.clearServerRecoveryPosition()
     logQueueStopStart(clearMediaUrl)
     cancelPendingPauseRequest(resetVolumeToFull = true)
-    clearPlaybackDemandCacheKey(reason = "stop_playback_preserving_queue")
+    playbackDemand.clear(reason = "stop_playback_preserving_queue")
     advancePlaybackRequestToken()
     cancelActivePlayForQueueStop()
     pendingMediaLoadActive = false
@@ -1786,9 +1781,7 @@ private fun PlayerManager.cancelActivePlayForQueueStop() {
 }
 
 private fun PlayerManager.cancelPrefetchForQueueStop() {
-    currentYouTubePrefetchJob?.cancel()
-    currentYouTubePrefetchJob = null
-    currentYouTubePrefetchVideoIds = emptySet()
+    youtubePrefetch.cancelQueueWindow()
 }
 
 private fun PlayerManager.stopPlayerForQueuePreservation() {
@@ -1822,9 +1815,7 @@ private fun PlayerManager.restoreNonemptyQueueAfterStop(clearMediaUrl: Boolean) 
 }
 
 private fun PlayerManager.clearQueueStopMediaUrl() {
-    _currentMediaUrl.value = null
-    _currentPlaybackAudioInfo.value = null
-    currentMediaUrlResolvedAtMs = 0L
+    currentMedia.clear()
 }
 
 private fun PlayerManager.logQueueStopComplete() {
@@ -1836,6 +1827,6 @@ private fun PlayerManager.logQueueStopComplete() {
 
 private fun PlayerManager.currentSongNameForProgressLog(): String? = _currentSongFlow.value?.name
 
-private fun PlayerManager.hasQueueStopMediaUrl(): Boolean = hasNonBlankMediaUrl(_currentMediaUrl.value)
+private fun PlayerManager.hasQueueStopMediaUrl(): Boolean = hasNonBlankMediaUrl(currentMedia.mediaUrl.value)
 
 internal fun hasNonBlankMediaUrl(url: String?): Boolean = !url.isNullOrBlank()

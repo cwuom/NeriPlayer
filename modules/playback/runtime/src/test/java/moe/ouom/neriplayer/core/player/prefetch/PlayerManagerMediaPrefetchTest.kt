@@ -34,7 +34,7 @@ class PlayerManagerMediaPrefetchTest {
     @Test
     fun `disabled cache stops network prefetch even when an earlier cache instance is retained`() =
         withDisabledCache { _, server ->
-            val bytes = PlayerManager.prefetchIntoPlayerCache(URL, KEY, 262_144L)
+            val bytes = PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(URL, KEY, 262_144L)
 
             assertEquals(0L, bytes)
             assertEquals(0, server.requests.size)
@@ -52,7 +52,7 @@ class PlayerManagerMediaPrefetchTest {
                 cache.releaseHoleSpan(hole)
             }
 
-            assertEquals(0L, PlayerManager.prefetchIntoPlayerCache(URL, KEY, 262_144L))
+            assertEquals(0L, PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(URL, KEY, 262_144L))
             assertEquals(0, server.requests.size)
         }
 
@@ -68,7 +68,7 @@ class PlayerManagerMediaPrefetchTest {
                 requireNotNull(owner.acquireCache())
                 PlayerManager.playbackMediaCacheOwner = owner
                 PlayerManager.currentCacheSize = -1L
-                assertEquals(0L, PlayerManager.prefetchIntoPlayerCache(URL, KEY, 262_144L))
+                assertEquals(0L, PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(URL, KEY, 262_144L))
                 assertEquals(0, server.requests.size)
             } finally {
                 PlayerManager.playbackMediaCacheOwner = previousOwner

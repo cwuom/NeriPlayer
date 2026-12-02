@@ -127,18 +127,20 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         }
         manager.updateExternalBluetoothLyricLine(positionMs.coerceAtLeast(0L))
         DlnaCastManager.castStateFlow.value.qualityReport?.let { report ->
-            val currentInfo = manager._currentPlaybackAudioInfo.value
+            val currentInfo = manager.currentMedia.audioInfo.value
             if (currentInfo != null &&
                 (currentInfo.sampleRateHz != report.sampleRateHz ||
                     currentInfo.bitDepth != report.bitDepth ||
                     currentInfo.codecLabel != report.resolvedFormat)
             ) {
-                manager._currentPlaybackAudioInfo.value = currentInfo.copy(
-                    codecLabel = report.resolvedFormat.ifBlank { currentInfo.codecLabel },
-                    mimeType = report.mimeType.ifBlank { currentInfo.mimeType },
-                    sampleRateHz = report.sampleRateHz ?: currentInfo.sampleRateHz,
-                    bitDepth = report.bitDepth ?: currentInfo.bitDepth,
-                    channelCount = report.channelCount ?: currentInfo.channelCount
+                manager.currentMedia.publishAudioInfo(
+                    currentInfo.copy(
+                        codecLabel = report.resolvedFormat.ifBlank { currentInfo.codecLabel },
+                        mimeType = report.mimeType.ifBlank { currentInfo.mimeType },
+                        sampleRateHz = report.sampleRateHz ?: currentInfo.sampleRateHz,
+                        bitDepth = report.bitDepth ?: currentInfo.bitDepth,
+                        channelCount = report.channelCount ?: currentInfo.channelCount
+                    )
                 )
             }
         }
@@ -221,7 +223,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                     manager.clearPendingSeekPosition()
                     manager.currentIndex = step.index
                     manager.setCurrentSongForPlayback(targetSong, syncLyricon = true)
-                    audioInfo?.let { manager._currentPlaybackAudioInfo.value = it }
+                    audioInfo?.let { manager.currentMedia.publishAudioInfo(it) }
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
                     manager.updateResumePlaybackRequested(true)
                     manager._playWhenReadyFlow.value = true
@@ -388,7 +390,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         val resolvedInfo = result.audioInfo ?: return
         manager.runPlayerActionOnMainThread {
             if (manager._currentSongFlow.value?.sameIdentityAs(song) == true) {
-                manager._currentPlaybackAudioInfo.value = resolvedInfo
+                manager.currentMedia.publishAudioInfo(resolvedInfo)
             }
         }
     }

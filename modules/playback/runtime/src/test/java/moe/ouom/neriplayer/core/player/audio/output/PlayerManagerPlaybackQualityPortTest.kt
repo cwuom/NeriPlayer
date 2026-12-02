@@ -84,7 +84,7 @@ class PlayerManagerPlaybackQualityPortTest {
                 PlayerManagerPlaybackQualityPort.refreshCurrentSong(PlaybackAudioSource.NETEASE, "quality_changed")
 
                 assertEquals(listOf(450L), recast.map { it.id })
-                assertNull(PlayerManager.urlRefreshController.currentSemantics())
+                assertNull(PlayerManager.urlRefresh.inFlightSemantics())
                 verify(player, never()).play()
             } finally {
                 PlayerManagerPlaybackQualityPort.activeCastRefresher = previousRefresher
@@ -101,7 +101,7 @@ class PlayerManagerPlaybackQualityPortTest {
                 PlayerManagerPlaybackQualityPort.refreshCurrentSong(PlaybackAudioSource.BILIBILI, "quality_changed")
 
                 assertEquals(0, recastCalls)
-                assertNull(PlayerManager.urlRefreshController.currentSemantics())
+                assertNull(PlayerManager.urlRefresh.inFlightSemantics())
             } finally {
                 PlayerManagerPlaybackQualityPort.activeCastRefresher = previousRefresher
             }
@@ -109,7 +109,7 @@ class PlayerManagerPlaybackQualityPortTest {
 
     private suspend fun refreshRequest(): RefreshRequestSemantics {
         PlayerManagerPlaybackQualityPort.refreshCurrentSong(PlaybackAudioSource.NETEASE, "quality_changed")
-        return requireNotNull(PlayerManager.urlRefreshController.currentSemantics())
+        return requireNotNull(PlayerManager.urlRefresh.inFlightSemantics())
     }
 
     private fun withPlaybackState(
@@ -125,10 +125,10 @@ class PlayerManagerPlaybackQualityPortTest {
         val previousApplication = applicationField.get(null)
         val previousIoScope = manager.ioScope
         val previousSong = manager._currentSongFlow.value
-        val previousAudioInfo = manager._currentPlaybackAudioInfo.value
+        val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousResumeRequested = manager.resumePlaybackRequested
-        val previousRefreshKey = manager.lastUrlRefreshKey
-        val previousRefreshAtMs = manager.lastUrlRefreshAtMs
+        val previousRefreshKey = manager.urlRefresh.lastRefreshKey
+        val previousRefreshAtMs = manager.urlRefresh.lastRefreshAtMs
         val previousMuteVolume = manager.audioRouteMuteRestoreVolume
         val previousExplicitMuteRestore = manager.audioRouteMuteRequiresExplicitRestore
         val previousMuteSuppressed = manager._audioRouteMuteSuppressedFlow.value
@@ -162,19 +162,18 @@ class PlayerManagerPlaybackQualityPortTest {
                 durationMs = 60_000L,
                 coverUrl = null
             )
-            manager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(PlaybackAudioSource.NETEASE)
+            manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.NETEASE))
             manager.updateResumePlaybackRequested(resumeRequested)
             manager.audioRouteMuteRestoreVolume = null
             manager.audioRouteMuteRequiresExplicitRestore = false
             check(player)
         } finally {
-            manager.urlRefreshController.cancelCurrent()
+            manager.urlRefresh.cancelInFlight()
             manager.ioScope = previousIoScope
             manager._currentSongFlow.value = previousSong
-            manager._currentPlaybackAudioInfo.value = previousAudioInfo
+            manager.currentMedia.publishAudioInfo(previousAudioInfo)
             manager.updateResumePlaybackRequested(previousResumeRequested)
-            manager.lastUrlRefreshKey = previousRefreshKey
-            manager.lastUrlRefreshAtMs = previousRefreshAtMs
+            manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAtMs)
             manager.audioRouteMuteRestoreVolume = previousMuteVolume
             manager.audioRouteMuteRequiresExplicitRestore = previousExplicitMuteRestore
             manager._audioRouteMuteSuppressedFlow.value = previousMuteSuppressed

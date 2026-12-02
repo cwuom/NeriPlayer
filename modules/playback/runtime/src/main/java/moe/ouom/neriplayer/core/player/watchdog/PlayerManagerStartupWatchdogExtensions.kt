@@ -223,12 +223,12 @@ private fun PlayerManager.recoverPlaybackStartupStall(requestToken: Long) {
     if (requestToken != playbackRequestToken) return
     startupStallRecoveryAttempts += 1
 
-    val offlineCacheKey = offlineCacheKeyFromUrl(_currentMediaUrl.value)
+    val offlineCacheKey = offlineCacheKeyFromUrl(currentMedia.mediaUrl.value)
     if (
         offlineCacheKey != null &&
         shouldInvalidateOfflineCacheForStartupStall(
             recoveryAttempt = startupStallRecoveryAttempts,
-            currentUrl = _currentMediaUrl.value
+            currentUrl = currentMedia.mediaUrl.value
         )
     ) {
         val song = _currentSongFlow.value
@@ -414,7 +414,7 @@ internal fun PlayerManager.trySwitchToNextPlaybackCandidateForRecovery(
     if (candidate == null) {
         val failedMatch = currentPlaybackCandidate()?.deferredNeteaseAutoBiliCandidateId ?: return false
         if (!resumePlaybackRequested || isListenTogetherActive()) return false
-        if (urlRefreshController.currentSemantics() != null) return true
+        if (urlRefresh.hasInFlightRefresh()) return true
         val position = pendingSeekPositionOrNull()
             ?: maxOf(player.currentPosition, playbackPositionFlow.value).coerceAtLeast(0L)
         refreshCurrentSongUrlImpl(
@@ -480,7 +480,7 @@ private suspend fun PlayerManager.applyPlaybackCandidate(
     val selectedAudioInfo = resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
         candidate = candidate,
         resolvedAudioInfo = null,
-        existingAudioInfo = _currentPlaybackAudioInfo.value
+        existingAudioInfo = currentMedia.audioInfo.value
     )
     val cacheSynchronization = synchronizeCachedPlaybackDescriptor(
         cacheKey = cacheKey,
@@ -491,7 +491,7 @@ private suspend fun PlayerManager.applyPlaybackCandidate(
         shouldApplyMutation = { requestToken == playbackRequestToken }
     )
     if (requestToken != playbackRequestToken) return
-    _currentPlaybackAudioInfo.value = selectedAudioInfo
+    currentMedia.publishAudioInfo(selectedAudioInfo)
     updateAudioOffloadPreferences("playback_candidate_source")
     val mediaItem = buildMediaItem(
         song = song,
@@ -516,8 +516,7 @@ private suspend fun PlayerManager.applyPlaybackCandidate(
     }
     resetPlaybackProgressAdvanceBaseline(resumePositionMs)
     clearPendingSeekPosition()
-    _currentMediaUrl.value = candidate.url
-    currentMediaUrlResolvedAtMs = SystemClock.elapsedRealtime()
+    currentMedia.publishResolvedMediaUrl(candidate.url, SystemClock.elapsedRealtime())
     player.prepare()
     startPlayerPlaybackWithFade(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
     startProgressUpdates()

@@ -192,7 +192,7 @@ private fun PlayerManager.prepareInitializationSession(app: Application, effecti
     currentCacheSize = effectiveMaxCacheSize ?: 0L
 
     statePersistenceCoordinator.reopen()
-    urlRefreshController.cancelCurrent()
+    urlRefresh.cancelInFlight()
     ioScope = newIoScope()
     mainScope = newMainScope()
     playbackSoundOwner.rebindScopes(mainScope, ioScope)
@@ -569,7 +569,7 @@ private fun PlayerManager.initialAudioDeviceDescription(): String {
 private fun PlayerManager.rollbackInitialization(e: Throwable, effectiveMaxCacheSize: Long?) {
     statePersistenceCoordinator.close()
     statePersistenceWriter.invalidate()
-    urlRefreshController.cancelCurrent()
+    urlRefresh.cancelInFlight()
     NPLogger.e(
         "NERI-PlayerManager",
         "initialize(): failed, cacheSize=$effectiveMaxCacheSize, currentPlaylistSize=${currentPlaylist.size}, currentIndex=$currentIndex",
@@ -622,7 +622,7 @@ private fun PlayerManager.finishInitializationAttempt() {
     if (!initialized) {
         statePersistenceCoordinator.close()
         statePersistenceWriter.invalidate()
-        urlRefreshController.cancelCurrent()
+        urlRefresh.cancelInFlight()
     }
     synchronized(initializationLock) {
         initializationInProgress = false
@@ -718,7 +718,7 @@ internal fun PlayerManager.updateAudioOffloadPreferences(reason: String) {
         volumeNormalizationEnabled = playbackSoundConfig.volumeNormalizationEnabled,
         highResolutionOutputEnabled = playbackHighResolutionOutputEnabled,
         audioReactiveActive = AudioReactive.enabled,
-        audioSource = _currentPlaybackAudioInfo.value?.source,
+        audioSource = currentMedia.audioInfo.value?.source,
         listenTogetherPlaybackRate = listenTogetherSyncPlaybackRate,
         offloadStallFallbackActive = audioOffloadStallFallbackActive,
     )
@@ -830,7 +830,7 @@ internal fun PlayerManager.scheduleUsbAudioSinkReconfiguration(
 }
 
 internal fun PlayerManager.releaseImpl() {
-    serverRecoveryPosition = null
+    urlRefresh.clearServerRecoveryPosition()
     if (!initialized) {
         NPLogger.d("NERI-PlayerManager", "release(): ignored because manager is already released")
         return
@@ -838,7 +838,7 @@ internal fun PlayerManager.releaseImpl() {
     logPlaybackReleaseBegin()
     statePersistenceCoordinator.close()
     statePersistenceWriter.invalidate()
-    urlRefreshController.cancelCurrent()
+    urlRefresh.cancelInFlight()
     clearRestoredPlayback()
     try {
         preparePlaybackRelease()
@@ -857,7 +857,7 @@ internal fun PlayerManager.releaseImpl() {
 private fun PlayerManager.logPlaybackReleaseBegin() {
     NPLogger.d(
         "NERI-PlayerManager",
-        "release(): begin, currentSong=${_currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, mediaUrl=${_currentMediaUrl.value}, stack=[${debugStackHint()}]"
+        "release(): begin, currentSong=${_currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, mediaUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
     )
 }
 
@@ -898,10 +898,7 @@ private fun PlayerManager.releaseUsbSessionsAndJobs() {
 private fun PlayerManager.releaseMediaJobsAndLyrics(): Unit = synchronized(this) {
     cancelJobForRelease(playJob)
     playJob = null
-    cancelJobForRelease(currentGenericUrlPrefetchJob)
-    currentGenericUrlPrefetchJob = null
-    currentGenericUrlPrefetchKey = null
-    genericUrlPrefetchCache.clear()
+    genericUrlPrefetch.release()
     cancelLyriconUpdate()
     cancelJobForRelease(externalBluetoothLyricsLoadJob)
     externalBluetoothLyricsLoadJob = null
@@ -958,9 +955,7 @@ private fun PlayerManager.releasePlaybackScopes() {
 
 private fun PlayerManager.clearPlaybackStateAfterRelease() {
     playbackStatus.publishPlaying(PlaybackStatusWriter.LIFECYCLE, false)
-    _currentMediaUrl.value = null
-    _currentPlaybackAudioInfo.value = null
-    currentMediaUrlResolvedAtMs = 0L
+    currentMedia.clear()
     setCurrentSongForPlayback(null)
     publishCurrentQueue(emptyList(), -1)
     clearPendingSeekPosition()

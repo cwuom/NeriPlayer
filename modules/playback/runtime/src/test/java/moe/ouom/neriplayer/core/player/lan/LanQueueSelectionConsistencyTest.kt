@@ -209,9 +209,9 @@ class LanQueueSelectionConsistencyTest {
         val previousSession = manager.queueStore.sessionSnapshot()
         val previousSong = manager._currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
-        val previousUrl = manager._currentMediaUrl.value
-        val previousUrlAt = manager.currentMediaUrlResolvedAtMs
-        val previousInfo = manager._currentPlaybackAudioInfo.value
+        val previousUrl = manager.currentMedia.mediaUrl.value
+        val previousUrlAt = manager.currentMedia.resolvedAtMs
+        val previousInfo = manager.currentMedia.audioInfo.value
         val previousInitialized = manager.initialized
         val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager._playbackControlPlayingFlow.value
@@ -239,8 +239,8 @@ class LanQueueSelectionConsistencyTest {
                 manager.publishCurrentQueue(listOf(song(1)), 0)
                 manager._currentSongFlow.value = manager.currentQueueFlow.value.single()
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 42_000)
-                manager._currentMediaUrl.value = "https://m7.music.126.net/old-song.flac"
-                manager.currentMediaUrlResolvedAtMs = 1234
+                manager.currentMedia.publishMediaUrl("https://m7.music.126.net/old-song.flac")
+                manager.currentMedia.markResolvedAt(1234)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
                 manager._playbackControlPlayingFlow.value = true
                 manager._playWhenReadyFlow.value = true
@@ -253,9 +253,9 @@ class LanQueueSelectionConsistencyTest {
                 manager.queueStore.restoreSession(previousSession.queue, previousSession.shuffleEnabled, previousSession.shuffleRestore)
                 manager._currentSongFlow.value = previousSong
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                manager._currentMediaUrl.value = previousUrl
-                manager.currentMediaUrlResolvedAtMs = previousUrlAt
-                manager._currentPlaybackAudioInfo.value = previousInfo
+                manager.currentMedia.publishMediaUrl(previousUrl)
+                manager.currentMedia.markResolvedAt(previousUrlAt)
+                manager.currentMedia.publishAudioInfo(previousInfo)
                 manager.initialized = previousInitialized
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
                 manager._playbackControlPlayingFlow.value = previousControl

@@ -126,7 +126,7 @@ internal object PlaybackNetworkResumeOwner {
  */
 internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Boolean {
     val song = _currentSongFlow.value ?: return false
-    val requiresNetwork = !isLocalSong(song) && mediaUrlRequiresNetwork(_currentMediaUrl.value)
+    val requiresNetwork = !isLocalSong(song) && mediaUrlRequiresNetwork(currentMedia.mediaUrl.value)
     if (!shouldHoldPlaybackForNetwork(resumePlaybackRequested, isPlaybackNetworkUsable(application), requiresNetwork)) {
         return false
     }

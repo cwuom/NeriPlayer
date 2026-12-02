@@ -245,9 +245,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         if (!occurrenceChanged && LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)?.stableKey == track.stableKey) return
         // 队列确认先于音源准备，旧歌曲的地址和进度不能随新选择落盘
         displayedMediaId = null
-        PlayerManager._currentMediaUrl.value = null
-        PlayerManager.currentMediaUrlResolvedAtMs = 0
-        PlayerManager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(lanAudioSource(track.channelId))
+        PlayerManager.currentMedia.clearMediaUrl()
+        PlayerManager.currentMedia.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track.channelId)))
         PlayerManager.setCurrentSongForPlayback(selected)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
         PlayerManager.playbackProgressOwner.setDuration(track.durationMs)
@@ -408,9 +407,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         val song = selection.song
         PlayerManager.player.stop()
         PlayerManager.player.clearMediaItems()
-        PlayerManager._currentMediaUrl.value = null
-        PlayerManager.currentMediaUrlResolvedAtMs = 0
-        PlayerManager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(lanAudioSource(track.channelId))
+        PlayerManager.currentMedia.clearMediaUrl()
+        PlayerManager.currentMedia.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track.channelId)))
         engine?.audioFormat?.let(::updateAudioFormat)
         PlayerManager.setCurrentSongForPlayback(song)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
@@ -478,8 +476,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
 
     private fun updateAudioFormat(format: Format) {
         val source = incoming ?: return
-        PlayerManager._currentPlaybackAudioInfo.value = lanStreamingAudioMetadata(source.track.channelId,
-            source.resource.qualityKey, format) { PlayerManager.application.getString(it) }
+        PlayerManager.currentMedia.publishAudioInfo(lanStreamingAudioMetadata(source.track.channelId,
+            source.resource.qualityKey, format) { PlayerManager.application.getString(it) })
     }
 
     override fun ready(track: ListenTogetherTrack): Boolean = incoming?.takeIf { it.track.stableKey == track.stableKey }

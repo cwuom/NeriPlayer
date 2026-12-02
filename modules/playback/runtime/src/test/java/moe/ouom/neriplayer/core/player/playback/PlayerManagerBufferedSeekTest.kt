@@ -40,11 +40,11 @@ class PlayerManagerBufferedSeekTest {
             manager.seekTo(350_000L)
 
             assertEquals(listOf("seekTo(350000)"), fake.commands)
-            assertNull(manager.urlRefreshController.currentSemantics())
+            assertNull(manager.urlRefresh.inFlightSemantics())
             assertNull(manager.pendingSeekPositionOrNull())
             assertSame(loadedItem, fake.mediaItem)
             assertEquals(cacheKey, fake.mediaItem?.localConfiguration?.customCacheKey)
-            assertEquals(streamUrl, manager._currentMediaUrl.value)
+            assertEquals(streamUrl, manager.currentMedia.mediaUrl.value)
         }
     }
 
@@ -53,7 +53,7 @@ class PlayerManagerBufferedSeekTest {
             manager.seekTo(650_000L)
 
             assertEquals(listOf("seekTo(650000)"), fake.commands)
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
             assertEquals(650_000L, manager.pendingSeekPositionOrNull())
         }
     }
@@ -64,7 +64,7 @@ class PlayerManagerBufferedSeekTest {
 
             manager.seekTo(350_000L)
 
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
         }
     }
 
@@ -74,7 +74,7 @@ class PlayerManagerBufferedSeekTest {
 
             manager.seekTo(350_000L)
 
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
         }
     }
 
@@ -84,7 +84,7 @@ class PlayerManagerBufferedSeekTest {
 
             manager.seekTo(350_000L)
 
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
         }
     }
 
@@ -100,9 +100,9 @@ class PlayerManagerBufferedSeekTest {
         val previousPendingLoad = manager.pendingMediaLoadActive
         val previousPendingPosition = manager.pendingMediaLoadPositionMs
         val previousPendingSeek = manager.pendingSeekPositionOrNull()
-        val previousMediaUrl = manager._currentMediaUrl.value
-        val previousRefreshKey = manager.lastUrlRefreshKey
-        val previousRefreshAt = manager.lastUrlRefreshAtMs
+        val previousMediaUrl = manager.currentMedia.mediaUrl.value
+        val previousRefreshKey = manager.urlRefresh.lastRefreshKey
+        val previousRefreshAt = manager.urlRefresh.lastRefreshAtMs
         val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
         val previousLyricon = manager.lyriconEnabled
         val previousStats = manager.playbackStatsOwner
@@ -118,7 +118,7 @@ class PlayerManagerBufferedSeekTest {
         PlayerTestEnvironment.install()
         fake.installInto(manager) {
             try {
-                manager.urlRefreshController.cancelCurrent()
+                manager.urlRefresh.cancelInFlight()
                 manager.mainScope = backgroundScope
                 manager.ioScope = backgroundScope
                 manager.initialized = true
@@ -130,13 +130,13 @@ class PlayerManagerBufferedSeekTest {
                 manager.pendingMediaLoadActive = false
                 manager.pendingMediaLoadPositionMs = 120_000L
                 manager.clearPendingSeekPosition()
-                manager._currentMediaUrl.value = streamUrl
+                manager.currentMedia.publishMediaUrl(streamUrl)
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.lyriconEnabled = false
                 manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
                 block(fake)
             } finally {
-                manager.urlRefreshController.cancelCurrent()
+                manager.urlRefresh.cancelInFlight()
                 backgroundScope.coroutineContext.cancelChildren()
                 manager.mainScope = previousMainScope
                 manager.ioScope = previousIoScope
@@ -150,9 +150,8 @@ class PlayerManagerBufferedSeekTest {
                 manager.pendingMediaLoadPositionMs = previousPendingPosition
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
-                manager._currentMediaUrl.value = previousMediaUrl
-                manager.lastUrlRefreshKey = previousRefreshKey
-                manager.lastUrlRefreshAtMs = previousRefreshAt
+                manager.currentMedia.publishMediaUrl(previousMediaUrl)
+                manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
                 manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
                 manager.lyriconEnabled = previousLyricon
                 manager.playbackStatsOwner = previousStats

@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 
 internal fun PlayerManager.updateNeteaseInputFormat(event: AnalyticsListener.EventTime, format: Format) {
-    val info = _currentPlaybackAudioInfo.value ?: return
+    val info = currentMedia.audioInfo.value ?: return
     if (info.source != PlaybackAudioSource.NETEASE || DlnaCastManager.isCastingActive()) return
     // 暂停也会递增请求令牌但不重载媒体，只有等待新媒体加载时才拒绝回调。
     if (!shouldAcceptPlayerCallback(playbackRequestToken, loadedMediaRequestToken, isPendingMediaLoadActive())) return
@@ -26,11 +26,11 @@ internal fun PlayerManager.updateNeteaseInputFormat(event: AnalyticsListener.Eve
     val timeline = player.currentTimeline
     if (period != event.currentMediaPeriodId || timeline.isEmpty) return
     if (timeline.getUidOfPeriod(player.currentPeriodIndex) != period.periodUid) return
-    val url = _currentMediaUrl.value ?: return
+    val url = currentMedia.mediaUrl.value ?: return
     val playingUri = player.currentMediaItem?.localConfiguration?.uri ?: return
     if (playingUri.toString() != stripListenTogetherStreamQualityMetadata(url)) return
 
-    _currentPlaybackAudioInfo.compareAndSet(info, info.withNeteaseInputFormat(format))
+    currentMedia.replaceAudioInfo(info, info.withNeteaseInputFormat(format))
 }
 
 internal fun PlaybackAudioInfo.withNeteaseInputFormat(format: Format): PlaybackAudioInfo {

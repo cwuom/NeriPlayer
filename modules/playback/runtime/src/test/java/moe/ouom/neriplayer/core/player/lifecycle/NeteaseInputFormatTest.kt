@@ -64,9 +64,9 @@ class NeteaseInputFormatTest {
     @Test
     fun `a late format callback cannot change the next stream's label`() = withCurrentStream { manager, report ->
         report(MediaPeriodId("previous"))
-        assertEquals(info, manager._currentPlaybackAudioInfo.value)
+        assertEquals(info, manager.currentMedia.audioInfo.value)
         report(MediaPeriodId("current"))
-        assertEquals("24 bit · 96 kHz · 3129 kbps", manager._currentPlaybackAudioInfo.value?.specLabel)
+        assertEquals("24 bit · 96 kHz · 3129 kbps", manager.currentMedia.audioInfo.value?.specLabel)
     }
 
     @Test
@@ -76,10 +76,10 @@ class NeteaseInputFormatTest {
             manager.playbackRequestToken += 1
             manager.pendingMediaLoadActive = true
             report(MediaPeriodId("current"))
-            assertEquals(info, manager._currentPlaybackAudioInfo.value)
+            assertEquals(info, manager.currentMedia.audioInfo.value)
             manager.pendingMediaLoadActive = false
             report(MediaPeriodId("current"))
-            assertEquals("24 bit · 96 kHz · 3129 kbps", manager._currentPlaybackAudioInfo.value?.specLabel)
+            assertEquals("24 bit · 96 kHz · 3129 kbps", manager.currentMedia.audioInfo.value?.specLabel)
         }
 
     private fun withCurrentStream(block: (PlayerManager, report: (MediaPeriodId) -> Unit) -> Unit) {
@@ -91,8 +91,8 @@ class NeteaseInputFormatTest {
         `when`(timeline.getUidOfPeriod(0)).thenReturn(MediaPeriodId("current").periodUid)
         val input = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_FLAC)
             .setPcmEncoding(C.ENCODING_PCM_24BIT).setSampleRate(96000).build()
-        val savedInfo = manager._currentPlaybackAudioInfo.value
-        val savedUrl = manager._currentMediaUrl.value
+        val savedInfo = manager.currentMedia.audioInfo.value
+        val savedUrl = manager.currentMedia.mediaUrl.value
         val savedToken = manager.loadedMediaRequestToken
         val savedRequestToken = manager.playbackRequestToken
         val savedPending = manager.pendingMediaLoadActive
@@ -100,8 +100,8 @@ class NeteaseInputFormatTest {
             try {
                 manager.loadedMediaRequestToken = manager.playbackRequestToken
                 manager.pendingMediaLoadActive = false
-                manager._currentMediaUrl.value = url
-                manager._currentPlaybackAudioInfo.value = info
+                manager.currentMedia.publishMediaUrl(url)
+                manager.currentMedia.publishAudioInfo(info)
                 block(manager) { period ->
                     manager.updateNeteaseInputFormat(
                         EventTime(0, timeline, 0, period, 0, timeline, 0, period, 0, 0),
@@ -109,8 +109,8 @@ class NeteaseInputFormatTest {
                     )
                 }
             } finally {
-                manager._currentPlaybackAudioInfo.value = savedInfo
-                manager._currentMediaUrl.value = savedUrl
+                manager.currentMedia.publishAudioInfo(savedInfo)
+                manager.currentMedia.publishMediaUrl(savedUrl)
                 manager.loadedMediaRequestToken = savedToken
                 manager.playbackRequestToken = savedRequestToken
                 manager.pendingMediaLoadActive = savedPending

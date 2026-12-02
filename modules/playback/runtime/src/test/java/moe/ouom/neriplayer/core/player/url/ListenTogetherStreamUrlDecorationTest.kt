@@ -40,7 +40,7 @@ class ListenTogetherStreamUrlDecorationTest {
 
     @Before
     fun rememberPlayerState() {
-        previousMediaUrl = PlayerManager._currentMediaUrl.value
+        previousMediaUrl = PlayerManager.currentMedia.mediaUrl.value
         previousCandidates = PlayerManager.activePlaybackCandidates
         previousIndex = PlayerManager.activePlaybackUrlIndex
         previousNeteaseQuality = PlayerManager.preferredQuality
@@ -50,7 +50,7 @@ class ListenTogetherStreamUrlDecorationTest {
 
     @After
     fun restorePlayerState() {
-        PlayerManager._currentMediaUrl.value = previousMediaUrl
+        PlayerManager.currentMedia.publishMediaUrl(previousMediaUrl)
         PlayerManager.activePlaybackCandidates = previousCandidates
         PlayerManager.activePlaybackUrlIndex = previousIndex
         PlayerManager.preferredQuality = previousNeteaseQuality
@@ -142,10 +142,10 @@ class ListenTogetherStreamUrlDecorationTest {
     @Test
     fun `current media is a listen together fallback only for its shared candidate`() {
         PlayerManager.activePlaybackUrlIndex = 0
-        PlayerManager._currentMediaUrl.value = null
+        PlayerManager.currentMedia.publishMediaUrl(null)
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
-        PlayerManager._currentMediaUrl.value = streamUrl
+        PlayerManager.currentMedia.publishMediaUrl(streamUrl)
         PlayerManager.activePlaybackCandidates = emptyList()
         assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
 
@@ -169,13 +169,13 @@ class ListenTogetherStreamUrlDecorationTest {
     fun `missing media or preview playback requires the authoritative stream`() {
         PlayerManager.activePlaybackUrlIndex = 0
         PlayerManager.activePlaybackCandidates = emptyList()
-        PlayerManager._currentMediaUrl.value = null
+        PlayerManager.currentMedia.publishMediaUrl(null)
         assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
-        PlayerManager._currentMediaUrl.value = "  "
+        PlayerManager.currentMedia.publishMediaUrl("  ")
         assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
-        PlayerManager._currentMediaUrl.value = streamUrl
+        PlayerManager.currentMedia.publishMediaUrl(streamUrl)
         assertFalse(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
         PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(streamUrl, isPreviewClip = true))

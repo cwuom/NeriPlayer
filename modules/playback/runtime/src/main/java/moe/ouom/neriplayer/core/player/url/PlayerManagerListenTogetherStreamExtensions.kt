@@ -101,7 +101,7 @@ internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<Stri
     val shareableCandidates = activePlaybackCandidates
         .filterNot(::isListenTogetherSessionStreamCandidate)
     return collectListenTogetherShareableStreamUrls(
-        currentMediaUrl = _currentMediaUrl.value,
+        currentMediaUrl = currentMedia.mediaUrl.value,
         currentPlaybackCandidate = currentCandidate,
         activePlaybackCandidates = shareableCandidates,
         allowUntrackedCurrentStream = currentSong != null &&
@@ -119,7 +119,7 @@ internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<Stri
         val audioInfo = resolveListenTogetherPublishedStreamAudioInfo(
             matchingCandidate = matchingCandidate,
             currentCandidate = currentCandidate,
-            currentAudioInfo = _currentPlaybackAudioInfo.value
+            currentAudioInfo = currentMedia.audioInfo.value
         )
         decorateListenTogetherStreamUrl(
             streamUrl = streamUrl,
@@ -441,7 +441,7 @@ internal fun PlayerManager.listenTogetherPreferredQualityKey(song: SongItem): St
 }
 
 private fun PlayerManager.listenTogetherFallbackAudioInfo(song: SongItem): PlaybackAudioInfo {
-    val currentAudioInfo = _currentPlaybackAudioInfo.value
+    val currentAudioInfo = currentMedia.audioInfo.value
         ?.takeIf { _currentSongFlow.value?.sameTrackAs(song) == true }
         ?.takeIf { !it.qualityLabel.isNullOrBlank() }
     if (currentAudioInfo != null) return currentAudioInfo
@@ -563,7 +563,7 @@ internal fun shouldUseDirectStreamShortcut(
 }
 
 internal fun PlayerManager.isCurrentListenTogetherFallbackMediaUrl(): Boolean {
-    val currentUrl = _currentMediaUrl.value ?: return false
+    val currentUrl = currentMedia.mediaUrl.value ?: return false
     val candidate = currentPlaybackCandidate() ?: return false
     return candidate.url == currentUrl &&
         candidate.cacheKeyOverride?.startsWith(LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX) == true
@@ -580,7 +580,7 @@ internal fun hasUsableListenTogetherLocalDirectStream(
 }
 
 internal fun PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean {
-    if (_currentMediaUrl.value.isNullOrBlank()) return true
+    if (currentMedia.mediaUrl.value.isNullOrBlank()) return true
     return currentPlaybackCandidate()?.isPreviewClip == true
 }
 

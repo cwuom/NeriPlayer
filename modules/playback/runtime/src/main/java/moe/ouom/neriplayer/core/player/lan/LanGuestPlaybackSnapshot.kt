@@ -27,9 +27,7 @@ internal data class LanGuestPlaybackSnapshot(
         }
         bumpCurrentQueueDisplayRevision()
         localPlaylistPlaybackSource = localPlaylistSource
-        _currentMediaUrl.value = mediaUrl
-        currentMediaUrlResolvedAtMs = mediaUrlResolvedAtMs
-        _currentPlaybackAudioInfo.value = audioInfo
+        currentMedia.restore(mediaUrl, mediaUrlResolvedAtMs, audioInfo)
         setCurrentSongForPlayback(song)
         playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
     }
@@ -41,7 +39,7 @@ internal data class LanGuestPlaybackSnapshot(
                 song = currentSongFlow.value,
                 positionMs = playbackPositionFlow.value,
                 mediaUrl = currentMediaUrlFlow.value,
-                mediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs,
+                mediaUrlResolvedAtMs = currentMedia.resolvedAtMs,
                 audioInfo = currentPlaybackAudioInfoFlow.value,
                 localPlaylistSource = localPlaylistPlaybackSource,
                 repeatMode = repeatModeSetting,

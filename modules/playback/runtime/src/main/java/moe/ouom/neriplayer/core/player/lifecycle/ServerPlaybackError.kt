@@ -15,7 +15,7 @@ internal fun PlayerManager.handleServerPlaybackError(error: Throwable): Boolean 
     val failedPosition = player.currentPosition.coerceAtLeast(0L)
     pause()
     if (failedSong != null) {
-        serverRecoveryPosition = AppQueueSongIdentity.stableKey(failedSong) to failedPosition
+        urlRefresh.rememberServerRecoveryPosition(AppQueueSongIdentity.stableKey(failedSong), failedPosition)
     }
     postPlayerEvent(PlayerEvent.ShowError(getLocalizedString(subsonicErrorMessageRes(serverError))))
     return true

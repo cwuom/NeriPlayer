@@ -144,7 +144,7 @@ class MediaPrefetchCancellationTest {
         if (open) response.onResponseStart(SocketEffect.Stall) else response.onResponseBody(SocketEffect.Stall)
         server.enqueue(response.build())
         val worker = scope.async {
-            PlayerManager.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())
+            PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())
         }
         val stopped: Boolean
         val callCancelled: Boolean
@@ -172,7 +172,7 @@ class MediaPrefetchCancellationTest {
         }
         server.enqueue(MockResponse.Builder().body("x".repeat(TARGET_BYTES)).build())
         val worker = scope.async {
-            PlayerManager.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())
+            PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())
         }
         val stopped: Boolean
         val requestsWhileLocked: Int
@@ -193,7 +193,7 @@ class MediaPrefetchCancellationTest {
     fun anUncancelledPrefetchStoresTheActualResponseBytes() = runBlocking {
         server.enqueue(MockResponse.Builder().body("audio-payload").build())
 
-        val bytes = PlayerManager.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())
+        val bytes = PlayerManager.mediaPrefetcher.prefetchIntoPlayerCache(server.url("/audio").toString(), KEY, TARGET_BYTES.toLong())
 
         assertEquals(13L, bytes)
         val cachedFile = requireNotNull(cache.getCachedSpans(KEY).single().file)

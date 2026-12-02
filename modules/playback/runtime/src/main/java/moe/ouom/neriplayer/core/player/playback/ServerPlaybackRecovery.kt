@@ -17,14 +17,14 @@ internal fun PlayerManager.resolveManualResumeWithServerRecovery(
     song: SongItem?, isPlayerPrepared: Boolean
 ): ManualResumePlaybackDecision {
     val serverRetryPosition = song?.let { current ->
-        serverRecoveryPosition?.takeIf { it.first == AppQueueSongIdentity.stableKey(current) }?.second
+        urlRefresh.serverRecoveryPositionFor(AppQueueSongIdentity.stableKey(current))
     }
     return resolveManualResumePlaybackDecision(
         keepLastPlaybackProgressEnabled = keepLastPlaybackProgressEnabled || serverRetryPosition != null,
         restoredResumePositionMs = serverRetryPosition ?: restoredResumePositionMs,
         persistedPlaybackPositionMs = serverRetryPosition ?: playbackPositionFlow.value,
         isPlayerPrepared = isPlayerPrepared,
-        currentMediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs
+        currentMediaUrlResolvedAtMs = currentMedia.resolvedAtMs
     )
 }
 
@@ -39,7 +39,7 @@ internal suspend fun PlayerManager.preserveServerPlaybackForRetry(
         stopPlaybackPreservingQueue(clearMediaUrl = true)
         playbackStatus.publishPosition(PlaybackStatusWriter.RECOVERY, retryPositionMs)
         setRestoredPlayback(retryPositionMs, shouldResume = false)
-        serverRecoveryPosition = AppQueueSongIdentity.stableKey(song) to retryPositionMs
+        urlRefresh.rememberServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), retryPositionMs)
         scheduleStatePersist(positionMs = retryPositionMs, shouldResumePlayback = false)
     }
     return true
