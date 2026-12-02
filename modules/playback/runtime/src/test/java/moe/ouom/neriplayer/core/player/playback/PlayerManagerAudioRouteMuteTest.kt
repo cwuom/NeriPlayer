@@ -20,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerManagerAudioRouteMuteTest {
@@ -37,7 +38,7 @@ class PlayerManagerAudioRouteMuteTest {
         manager.audioRouteMuteRestoreVolume = null
         manager.audioRouteMuteRequiresExplicitRestore = false
         manager._audioRouteMuteSuppressedFlow.value = false
-        manager._isPlayingFlow.value = false
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager.progressJob = null
         manager.volumeFadeJob?.cancel()
         manager.volumeFadeJob = null
@@ -126,7 +127,7 @@ class PlayerManagerAudioRouteMuteTest {
     fun `route loss stays muted while a pending fade out completes`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         manager.mainScope = backgroundScope
-        manager._isPlayingFlow.value = true
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         try {
             fake.installInto(manager) {
                 val fade = launch {

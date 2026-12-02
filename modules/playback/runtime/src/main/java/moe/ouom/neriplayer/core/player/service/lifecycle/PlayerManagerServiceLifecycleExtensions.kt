@@ -5,6 +5,8 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.currentPositionMsOr
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
 
 internal fun PlayerManager.suspendPlaybackForServiceRestart(reason: String) {
     if (!isPlayerInitialized() || currentSongFlow.value == null) return
@@ -13,7 +15,7 @@ internal fun PlayerManager.suspendPlaybackForServiceRestart(reason: String) {
     val positionMs = if (player.currentMediaItem == null) reportedPositionMs
         else player.currentPositionMsOr(reportedPositionMs)
 
-    playbackRequestToken += 1L
+    advancePlaybackRequestToken()
     playJob?.cancel()
     playJob = null
     cancelPlaybackStartupWatchdog(reason = "service_restart")
@@ -30,9 +32,9 @@ internal fun PlayerManager.suspendPlaybackForServiceRestart(reason: String) {
         )
     }
 
-    _isPlayingFlow.value = false
+    playbackStatus.publishPlaying(PlaybackStatusWriter.LIFECYCLE, false)
     _playWhenReadyFlow.value = false
-    _playbackPositionMs.value = positionMs
+    playbackStatus.publishPosition(PlaybackStatusWriter.LIFECYCLE, positionMs)
     stopProgressUpdates()
     setRestoredPlayback(positionMs, shouldResume)
     updateResumePlaybackRequested(shouldResume)

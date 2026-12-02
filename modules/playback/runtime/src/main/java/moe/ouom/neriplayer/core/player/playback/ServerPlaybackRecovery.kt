@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.policy.pending.shouldApplyResolvedMedia
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 /** Preserve the failed server song's retry position without changing ordinary resume settings. */
 internal fun PlayerManager.resolveManualResumeWithServerRecovery(
@@ -21,7 +22,7 @@ internal fun PlayerManager.resolveManualResumeWithServerRecovery(
     return resolveManualResumePlaybackDecision(
         keepLastPlaybackProgressEnabled = keepLastPlaybackProgressEnabled || serverRetryPosition != null,
         restoredResumePositionMs = serverRetryPosition ?: restoredResumePositionMs,
-        persistedPlaybackPositionMs = serverRetryPosition ?: _playbackPositionMs.value,
+        persistedPlaybackPositionMs = serverRetryPosition ?: playbackPositionFlow.value,
         isPlayerPrepared = isPlayerPrepared,
         currentMediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs
     )
@@ -36,7 +37,7 @@ internal suspend fun PlayerManager.preserveServerPlaybackForRetry(
         if (!shouldApplyResolvedMedia(requestToken, playbackRequestToken)) return@withContext
         val retryPositionMs = pendingSeekPositionOrNull() ?: positionMs
         stopPlaybackPreservingQueue(clearMediaUrl = true)
-        _playbackPositionMs.value = retryPositionMs
+        playbackStatus.publishPosition(PlaybackStatusWriter.RECOVERY, retryPositionMs)
         setRestoredPlayback(retryPositionMs, shouldResume = false)
         serverRecoveryPosition = AppQueueSongIdentity.stableKey(song) to retryPositionMs
         scheduleStatePersist(positionMs = retryPositionMs, shouldResumePlayback = false)

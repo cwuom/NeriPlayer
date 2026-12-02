@@ -79,16 +79,19 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        AndroidRuntimeCompatibility.installHiddenApiExemptions()
-        AppFeedback.initialize(this)
-        installPlayerDependencies(this)
-        // 冷启动首个播放点击可能早于 Compose 的 SideEffect, 先把 Application 绑给播放器
-        PlayerManager.bindApplication(this)
         val runningInMainProcess = AppProcessClassifier.isMainProcess(
             currentProcessName = getProcessName(),
             configuredMainProcessName = applicationInfo.processName,
             packageName = packageName
         )
+        // WebView 登录进程不碰隐藏 API，豁免只留给跑播放器和厂商歌词的主进程
+        if (runningInMainProcess) {
+            AndroidRuntimeCompatibility.installHiddenApiExemptions()
+        }
+        AppFeedback.initialize(this)
+        installPlayerDependencies(this)
+        // 冷启动首个播放点击可能早于 Compose 的 SideEffect, 先把 Application 绑给播放器
+        PlayerManager.bindApplication(this)
         installPlaybackStatsCaptureBarrier(runningInMainProcess)
         configureWebViewDataDirectoryIfNeeded(runningInMainProcess)
 
@@ -99,7 +102,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             safeModeRequested = runningInMainProcess && SafeModeManager.shouldEnterSafeMode(this)
         )
         if (startupPlan.shouldCapturePreviousAnr) {
-            AnrWatchdog.capturePreviousAnrIfNeeded(this)
+            AnrWatchdog.capturePreviousAnrInBackground(this)
         }
         ExceptionHandler.init(
             this,

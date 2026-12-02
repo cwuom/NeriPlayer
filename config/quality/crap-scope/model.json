@@ -1,0 +1,32 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/data/model/download/execution/**/*.kt",
+    "moe/ouom/neriplayer/data/model/ltw/track/ListenTogetherStreamResolution.kt",
+    "moe/ouom/neriplayer/data/model/playback/queue/PlayerQueueSessionSnapshot.kt",
+    "moe/ouom/neriplayer/data/model/sync/SyncWorkerModels.kt",
+    "moe/ouom/neriplayer/data/model/sync/transport/*.kt",
+    "moe/ouom/neriplayer/data/model/sync/SyncMergeModels.kt",
+    "moe/ouom/neriplayer/data/model/sync/SyncSessionModels.kt",
+    "moe/ouom/neriplayer/data/model/sync/SyncLocatedRemoteFile.kt",
+    "moe/ouom/neriplayer/data/model/sync/SyncLyricPolicy.kt",
+    "moe/ouom/neriplayer/data/model/ltw/ListenTogetherServerTestResult.kt",
+    "moe/ouom/neriplayer/data/model/youtube/playback/YouTubeHlsAudioPlaylist.kt",
+    "moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicContentModels.kt",
+    "moe/ouom/neriplayer/data/model/youtube/music/ParsedYouTubeMusicHomeShelf.kt",
+    "moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicBootstrapConfig.kt",
+    "moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicBrowseResponse.kt",
+    "moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicPlaylistPage.kt",
+    "moe/ouom/neriplayer/data/model/youtube/playback/YouTubePlayableAudio.kt",
+    "moe/ouom/neriplayer/data/model/ltw/session/ListenTogetherPendingEvents.kt",
+    "moe/ouom/neriplayer/data/model/playback/queue/*.kt",
+    "moe/ouom/neriplayer/data/model/lyrics/amll/AmllResolvedLyrics.kt",
+    "moe/ouom/neriplayer/data/model/storage/*.kt",
+    "moe/ouom/neriplayer/data/model/youtube/auth/YouTubeAuthAutoRefreshResult.kt",
+    "moe/ouom/neriplayer/data/model/youtube/playback/YouTubePlaybackBootstrap.kt",
+    "moe/ouom/neriplayer/data/model/youtube/playback/YouTubePlayerPlayabilityStatus.kt",
+    "moe/ouom/neriplayer/data/model/youtube/playback/YouTubeMusicPlaybackQuality.kt",
+    "moe/ouom/neriplayer/data/model/youtube/playback/YouTubePlayerClientProfile.kt",
+    "moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicRequestLocale.kt",
+    "moe/ouom/neriplayer/data/model/stats/PlaybackStatsTimeRangeExtensions.kt"
+  ]
+}

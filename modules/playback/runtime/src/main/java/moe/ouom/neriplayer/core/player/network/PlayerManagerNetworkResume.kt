@@ -135,7 +135,7 @@ internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Bool
     val positionMs = if (isPendingMediaLoadActive()) {
         pendingMediaLoadPositionMs
     } else {
-        player.currentPositionMsOr(_playbackPositionMs.value)
+        player.currentPositionMsOr(playbackPositionFlow.value)
     }.coerceAtLeast(0L)
     pauseImpl(
         forcePersist = true,

@@ -100,8 +100,7 @@ private fun NetworkCapabilities.reachabilitySignature(): Int {
     return networkReachabilitySignature(
         hasInternet = hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
         validated = hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
-        notSuspended = Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
-            hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED),
+        notSuspended = hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED),
         transportMask = transports
     )
 }

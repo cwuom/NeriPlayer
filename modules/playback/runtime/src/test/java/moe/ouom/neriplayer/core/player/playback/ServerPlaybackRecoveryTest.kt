@@ -19,13 +19,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ServerPlaybackRecoveryTest {
     private val manager = PlayerManager
     private val previousQueue = manager.currentQueueSnapshot()
     private val previousSong = manager._currentSongFlow.value
-    private val previousPosition = manager._playbackPositionMs.value
+    private val previousPosition = manager.playbackPositionFlow.value
     private val previousToken = manager.playbackRequestToken
     private val previousRecovery = manager.serverRecoveryPosition
     private val previousRestoredPosition = manager.restoredResumePositionMs
@@ -47,7 +48,7 @@ class ServerPlaybackRecoveryTest {
         PlayerTestEnvironment.install()
         manager.publishCurrentQueue(listOf(song), 0)
         manager._currentSongFlow.value = song
-        manager._playbackPositionMs.value = 30_000L
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 30_000L)
         manager.playbackRequestToken = 10L
         manager.serverRecoveryPosition = null
         manager.keepLastPlaybackProgressEnabled = false
@@ -59,7 +60,7 @@ class ServerPlaybackRecoveryTest {
     fun tearDown() {
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager._currentSongFlow.value = previousSong
-        manager._playbackPositionMs.value = previousPosition
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
         manager.playbackRequestToken = previousToken
         manager.serverRecoveryPosition = previousRecovery
         manager.setRestoredPlayback(previousRestoredPosition, previousRestoredResume)

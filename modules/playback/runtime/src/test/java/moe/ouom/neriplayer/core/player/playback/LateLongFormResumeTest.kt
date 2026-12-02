@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LateLongFormResumeTest {
@@ -64,7 +65,7 @@ class LateLongFormResumeTest {
         val previousIoScope = manager.ioScope
         val previousInitialized = manager.initialized
         val previousSong = manager._currentSongFlow.value
-        val previousPositionMs = manager._playbackPositionMs.value
+        val previousPositionMs = manager.playbackPositionFlow.value
         val previousPositionGeneration = manager.playbackPositionGeneration
         val previousRequestToken = manager.playbackRequestToken
         val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
@@ -77,7 +78,7 @@ class LateLongFormResumeTest {
             manager.ioScope = backgroundScope
             manager.initialized = true
             manager._currentSongFlow.value = song
-            manager._playbackPositionMs.value = 800L
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 800L)
             manager.playbackPositionGeneration = 10L
             manager.playbackRequestToken = 20L
             manager.rememberLongFormPlaybackProgressEnabled = true
@@ -91,7 +92,7 @@ class LateLongFormResumeTest {
             manager.ioScope = previousIoScope
             manager.initialized = previousInitialized
             manager._currentSongFlow.value = previousSong
-            manager._playbackPositionMs.value = previousPositionMs
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionMs)
             manager.playbackPositionGeneration = previousPositionGeneration
             manager.playbackRequestToken = previousRequestToken
             manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress

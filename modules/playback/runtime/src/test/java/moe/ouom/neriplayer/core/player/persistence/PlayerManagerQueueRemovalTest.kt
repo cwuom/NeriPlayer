@@ -41,6 +41,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -319,7 +320,7 @@ class PlayerManagerQueueRemovalTest {
         val songs = List(4) { song(it.toLong()) }
         withQueue(songs, currentIndex = 1) { fake, commands ->
             manager.updateResumePlaybackRequested(false)
-            manager._isPlayingFlow.value = false
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
             manager._playWhenReadyFlow.value = false
             manager._playerPlaybackStateFlow.value = Player.STATE_IDLE
             fake.isPlaying = false
@@ -403,11 +404,11 @@ class PlayerManagerQueueRemovalTest {
         val previousRepeatFlow = manager.repeatModeFlow.value
         val previousRevision = manager.currentQueueDisplayRevisionFlow.value
         val previousSong = manager._currentSongFlow.value
-        val previousPosition = manager._playbackPositionMs.value
+        val previousPosition = manager.playbackPositionFlow.value
         val previousDuration = manager.playbackProgressOwner.duration.value
         val previousRequestToken = manager.playbackRequestToken
         val previousResumeRequested = manager.resumePlaybackRequested
-        val previousPlaying = manager._isPlayingFlow.value
+        val previousPlaying = manager.isPlayingFlow.value
         val previousPlayWhenReady = manager._playWhenReadyFlow.value
         val previousPlayerState = manager._playerPlaybackStateFlow.value
         val previousMediaUrl = manager._currentMediaUrl.value
@@ -454,9 +455,9 @@ class PlayerManagerQueueRemovalTest {
                 manager.queueStore.setShuffleMode(false, clearRestore = true)
                 manager.publishCurrentQueue(songs, currentIndex)
                 manager._currentSongFlow.value = songs[currentIndex]
-                manager._playbackPositionMs.value = POSITION_MS
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, POSITION_MS)
                 manager._currentMediaUrl.value = MEDIA_URL
-                manager._isPlayingFlow.value = true
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
                 manager._playWhenReadyFlow.value = true
                 manager._playerPlaybackStateFlow.value = Player.STATE_READY
                 manager.updateResumePlaybackRequested(true)
@@ -482,11 +483,11 @@ class PlayerManagerQueueRemovalTest {
                 manager._repeatModeFlow.value = previousRepeatFlow
                 manager._currentQueueDisplayRevisionFlow.value = previousRevision
                 manager._currentSongFlow.value = previousSong
-                manager._playbackPositionMs.value = previousPosition
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackProgressOwner.setDuration(previousDuration)
                 manager.playbackRequestToken = previousRequestToken
                 manager.updateResumePlaybackRequested(previousResumeRequested)
-                manager._isPlayingFlow.value = previousPlaying
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
                 manager._playWhenReadyFlow.value = previousPlayWhenReady
                 manager._playerPlaybackStateFlow.value = previousPlayerState
                 manager._currentMediaUrl.value = previousMediaUrl

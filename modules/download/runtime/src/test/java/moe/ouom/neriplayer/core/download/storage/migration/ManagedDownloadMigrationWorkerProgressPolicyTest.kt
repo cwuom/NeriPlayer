@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -583,7 +584,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `worker reopens stale directory processing state after acquiring the lease`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -798,7 +799,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `superseded worker does not run pending recovery after ownership changes`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -816,7 +817,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `directory mutation deferral is retried before coroutine cancellation`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -841,7 +842,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `all early retry exits use the bounded helper`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -855,7 +856,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `generic migration failure persists recovery state without cancellation`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -884,7 +885,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `all terminal migration failure exits use the ordered terminal helper`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -1497,15 +1498,5 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
             cleanupFilesProcessed = 0,
             cleanupFilesTotal = 0
         )
-    }
-
-    private fun locateProjectFile(relativePath: String): java.io.File {
-        var directory = java.io.File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = java.io.File(directory, relativePath)
-            if (candidate.isFile) return candidate
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $relativePath")
     }
 }

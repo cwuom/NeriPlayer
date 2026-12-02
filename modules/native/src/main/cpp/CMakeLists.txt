@@ -9,6 +9,9 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_VISIBILITY_PRESET hidden)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 include(cmake/NeriNativeCompileOptions.cmake)
 add_subdirectory(third_party/libusb)
@@ -39,9 +42,12 @@ target_link_libraries(
     ${NERI_LOG_LIBRARY}
     ${NERI_DL_LIBRARY}
 )
+set(NERI_NATIVE_EXPORTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NeriNativeExports.map")
+set_property(TARGET neri_native APPEND PROPERTY LINK_DEPENDS "${NERI_NATIVE_EXPORTS}")
 target_link_options(
     neri_native
     PRIVATE
+    "-Wl,--version-script=${NERI_NATIVE_EXPORTS}"
     -Wl,-z,max-page-size=16384
     "$<$<NOT:$<CONFIG:Debug>>:-Wl,--gc-sections>"
 )

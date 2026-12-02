@@ -48,6 +48,23 @@ class LocalManagementLineBudgetPolicyTest {
     }
 
     @Test
+    fun `default scope discovers local management families in unlisted modules`() {
+        val root = temporaryFolder.newFolder("discovered-modules")
+        val nested = "modules/storage/runtime/src/test/java/moe/ouom/neriplayer/data/local/NewTest.kt"
+        val flat = "modules/archive/src/main/java/moe/ouom/neriplayer/core/download/NewOwner.kt"
+        listOf(nested, flat).forEach { relativePath ->
+            val file = File(root, relativePath)
+            requireNotNull(file.parentFile).mkdirs()
+            writeLines(file, 2_000, "\n", false)
+        }
+
+        val report = LocalManagementLineBudget.verify(root)
+
+        assertEquals(listOf(flat, nested), report.inspectedFiles)
+        assertEquals(2, report.violations.count { it.contains("2000 个物理行") })
+    }
+
+    @Test
     fun `counts 1999 and 2000 lines with or without a final newline`() {
         val cases = listOf(
             LineFixture("lf-final-1999.kt", 1_999, "\n", true, true),

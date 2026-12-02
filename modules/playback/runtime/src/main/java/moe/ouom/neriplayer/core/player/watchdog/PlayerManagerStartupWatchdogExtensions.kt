@@ -13,13 +13,11 @@ import moe.ouom.neriplayer.core.player.debug.playbackStateName
 import moe.ouom.neriplayer.core.player.lifecycle.recoverUsbExclusivePlaybackIfUnhealthy
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
-import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.advanceAfterPlaybackFailure
 import moe.ouom.neriplayer.core.player.playback.preparePlayerForManagedStart
 import moe.ouom.neriplayer.core.player.playback.startPlayerPlaybackWithFade
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
-import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.command.resolvePlaybackStartPlan
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_RUNTIME_STALL_POLL_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.policy.progress.hasPlaybackProgressAdvancedSinceBaseline
@@ -36,33 +34,8 @@ import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import kotlin.time.Duration.Companion.milliseconds
-
-internal fun PlayerManager.configureActivePlaybackCandidates(
-    result: SongUrlResult.Success,
-    resumePositionMs: Long,
-    commandSource: PlaybackCommandSource,
-    resetRecoveryAttempts: Boolean = true
-) {
-    activePlaybackCandidates = result.playbackCandidates()
-    activePlaybackUrlIndex = 0
-    activePlaybackResumePositionMs = resumePositionMs.coerceAtLeast(0L)
-    activePlaybackCommandSource = commandSource
-    if (resetRecoveryAttempts) {
-        startupStallRecoveryAttempts = 0
-        resetPlaybackRuntimeWatchdog(reason = "playback_candidates_configured")
-    }
-    resetPlaybackProgressAdvanceBaseline(activePlaybackResumePositionMs)
-}
-
-internal fun PlayerManager.clearActivePlaybackCandidates() {
-    activePlaybackCandidates = emptyList()
-    activePlaybackUrlIndex = 0
-    activePlaybackResumePositionMs = 0L
-    activePlaybackCommandSource = PlaybackCommandSource.LOCAL
-    startupStallRecoveryAttempts = 0
-    resetPlaybackRuntimeWatchdog(reason = "playback_candidates_cleared")
-    resetPlaybackProgressAdvanceBaseline(0L)
-}
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
 
 internal fun shouldInvalidateOfflineCacheForStartupStall(
     recoveryAttempt: Int,
@@ -70,10 +43,6 @@ internal fun shouldInvalidateOfflineCacheForStartupStall(
 ): Boolean {
     return recoveryAttempt == 1 &&
         offlineCacheKeyFromUrl(currentUrl) != null
-}
-
-internal fun PlayerManager.currentPlaybackCandidate(): PlaybackUrlCandidate? {
-    return activePlaybackCandidates.getOrNull(activePlaybackUrlIndex)
 }
 
 internal fun PlayerManager.resetPlaybackProgressAdvanceBaseline(positionMs: Long) {
@@ -89,7 +58,7 @@ internal fun PlayerManager.schedulePlaybackStartupWatchdog(reason: String) {
     playbackStartupWatchdogToken = watchdogToken
     playbackStartupWatchdogJob?.cancel()
     val startPositionMs = player.currentPositionMsOr(
-        _playbackPositionMs.value.coerceAtLeast(0L)
+        playbackPositionFlow.value.coerceAtLeast(0L)
     )
     val startedAtMs = SystemClock.elapsedRealtime()
     val earlyTimeoutMs = startupEarlyWatchdogTimeoutMs(timeoutMs)
@@ -447,7 +416,7 @@ internal fun PlayerManager.trySwitchToNextPlaybackCandidateForRecovery(
         if (!resumePlaybackRequested || isListenTogetherActive()) return false
         if (urlRefreshController.currentSemantics() != null) return true
         val position = pendingSeekPositionOrNull()
-            ?: maxOf(player.currentPosition, _playbackPositionMs.value).coerceAtLeast(0L)
+            ?: maxOf(player.currentPosition, playbackPositionFlow.value).coerceAtLeast(0L)
         refreshCurrentSongUrlImpl(
             resumePositionMs = position,
             allowFallback = false,
@@ -540,7 +509,7 @@ private suspend fun PlayerManager.applyPlaybackCandidate(
     syncExoRepeatMode()
     if (resumePositionMs > 0L) {
         player.seekTo(resumePositionMs)
-        _playbackPositionMs.value = resumePositionMs
+        playbackStatus.publishPosition(PlaybackStatusWriter.RECOVERY, resumePositionMs)
     }
     if (!recoveryReason.startsWith("runtime_stall")) {
         resetPlaybackRuntimeWatchdog(reason = "candidate_applied")

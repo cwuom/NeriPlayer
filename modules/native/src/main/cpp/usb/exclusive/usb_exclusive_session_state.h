@@ -35,6 +35,7 @@ struct TransferUserData {
     int slot = -1;
     int64_t queuedPlayerFrames = 0;
     uint64_t playerSequence = 0;
+    // 随传输提交一次发布，直到取消排空后才释放
     uint64_t generation = 0;
     bool forceSilence = false;
 };
@@ -57,7 +58,7 @@ struct UsbDeviceState {
     int channelCount = 0;
     int subslotBytes = 0;
     int bitsPerSample = 0;
-    int frameBytes = 0;
+    std::atomic<int> frameBytes { 0 };
     int endpointMaxPacketBytes = 0;
     int endpointInterval = 0;
     bool explicitFeedbackEnabled = false;
@@ -158,7 +159,7 @@ struct UsbRecoveryState {
     std::atomic<bool> transportFailed { false };
     std::mutex lock;
     std::string lastError;
-    int64_t nativeStreamGeneration = 0;
+    std::atomic<int64_t> nativeStreamGeneration { 0 };
     int64_t recoveryEpoch = 1;
     neri::usb::UsbRecoveryActionLatch recoveryActionLatch;
 };

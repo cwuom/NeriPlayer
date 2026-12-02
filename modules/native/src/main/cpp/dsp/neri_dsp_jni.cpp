@@ -1,4 +1,4 @@
-#include "dsp/neri_dsp_engine.h"
+#include "dsp/neri_dsp_engine_handles.h"
 
 #include <android/log.h>
 #include <jni.h>
@@ -8,15 +8,10 @@
 #define LOG_TAG "NeriDsp"
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 
-using neri::dsp::Engine;
-
 namespace {
 
 constexpr int kStatsLength = 8;
-
-Engine* engineFrom(jlong handle) {
-    return reinterpret_cast<Engine*>(handle);
-}
+neri::dsp::EngineHandles g_engineHandles;
 
 uint8_t* directAddress(JNIEnv* env, jobject buffer, jint offset, jint size) {
     if (buffer == nullptr || offset < 0 || size < 0) {
@@ -47,8 +42,11 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     JNIEnv* /*env*/,
     jclass /*clazz*/
 ) {
-    auto* engine = new (std::nothrow) Engine();
-    return reinterpret_cast<jlong>(engine);
+    try {
+        return g_engineHandles.create();
+    } catch (const std::bad_alloc&) {
+        return 0;
+    }
 }
 
 extern "C"
@@ -58,7 +56,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     jclass /*clazz*/,
     jlong handle
 ) {
-    delete engineFrom(handle);
+    g_engineHandles.destroy(handle);
 }
 
 extern "C"
@@ -71,7 +69,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     jint channelCount,
     jint encoding
 ) {
-    Engine* engine = engineFrom(handle);
+    const auto engine = g_engineHandles.acquire(handle);
     if (engine == nullptr) {
         return JNI_FALSE;
     }
@@ -91,7 +89,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     jlong handle,
     jfloatArray params
 ) {
-    Engine* engine = engineFrom(handle);
+    const auto engine = g_engineHandles.acquire(handle);
     if (engine == nullptr || params == nullptr) {
         return JNI_FALSE;
     }
@@ -112,7 +110,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     jclass /*clazz*/,
     jlong handle
 ) {
-    Engine* engine = engineFrom(handle);
+    const auto engine = g_engineHandles.acquire(handle);
     if (engine != nullptr) {
         engine->reset();
     }
@@ -130,7 +128,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     jint outputOffset,
     jint size
 ) {
-    Engine* engine = engineFrom(handle);
+    const auto engine = g_engineHandles.acquire(handle);
     if (engine == nullptr || !engine->configured()) {
         return -1;
     }
@@ -150,7 +148,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     jlong handle,
     jlongArray output
 ) {
-    Engine* engine = engineFrom(handle);
+    const auto engine = g_engineHandles.acquire(handle);
     if (engine == nullptr || output == nullptr || env->GetArrayLength(output) < kStatsLength) {
         return JNI_FALSE;
     }

@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,7 +9,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `begin clear reuses a pending in process epoch`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -22,7 +22,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `unpersisted epoch is abandoned only after conservative checks`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -39,7 +39,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `persisted fence probe is separate from delete intent`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -52,7 +52,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `download progress probe is limited to task purpose`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -67,7 +67,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `capture blocks known owners but permits unrelated keys`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -94,7 +94,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `schedule tickets use a monotonic clear epoch`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -104,7 +104,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `failed owner persistence cannot change capture state`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -136,7 +136,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `active fence retry preserves persisted timestamp and owners`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -154,7 +154,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `task fence cannot be released before owner capture completes`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -175,7 +175,7 @@ class DownloadClearFenceStoreContractTest {
 
     @Test
     fun `expired task fence cannot bypass durable convergence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/clear/" +
                 "DownloadClearFenceStore.kt"
         ).readText()
@@ -206,9 +206,4 @@ class DownloadClearFenceStoreContractTest {
         }
         error("unterminated method body: $methodName")
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

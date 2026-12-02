@@ -54,8 +54,8 @@ internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
     }
     ioScope.launch {
         settingsRepo.biliCcSubtitleLyricDefaultOffsetMsFlow.collect { offsetMs ->
-            biliCcSubtitleLyricDefaultOffsetMs = offsetMs
-            updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+            lyricDefaultOffsets.update { it.copy(biliCcSubtitleMs = offsetMs) }
+            updateExternalBluetoothLyricLine(playbackPositionFlow.value)
             updateLyriconLyricOffset()
         }
     }

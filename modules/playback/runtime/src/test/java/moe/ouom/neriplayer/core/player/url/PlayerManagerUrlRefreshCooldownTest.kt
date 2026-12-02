@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -102,12 +103,12 @@ class PlayerManagerUrlRefreshCooldownTest {
             requestCooldownFallback()
             manager.playbackPositionGeneration++
             positionMs = 90_000L
-            manager._playbackPositionMs.value = 90_000L
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 90_000L)
 
             runCurrent()
 
             assertTrue(commands.isEmpty())
-            assertEquals(90_000L, manager._playbackPositionMs.value)
+            assertEquals(90_000L, manager.playbackPositionFlow.value)
         }
     }
 
@@ -147,7 +148,7 @@ class PlayerManagerUrlRefreshCooldownTest {
             runCurrent()
 
             assertEquals(listOf("seekTo(12000)", "playWhenReady=false", "pause"), commands)
-            assertEquals(12_000L, manager._playbackPositionMs.value)
+            assertEquals(12_000L, manager.playbackPositionFlow.value)
             assertFalse(playWhenReady)
         }
     }
@@ -172,13 +173,13 @@ class PlayerManagerUrlRefreshCooldownTest {
             requestCooldownFailure()
             manager.playbackPositionGeneration++
             positionMs = 90_000L
-            manager._playbackPositionMs.value = 90_000L
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 90_000L)
 
             runCurrent()
 
             assertTrue(commands.isEmpty())
             assertEquals(0, manager.consecutivePlayFailures)
-            assertEquals(90_000L, manager._playbackPositionMs.value)
+            assertEquals(90_000L, manager.playbackPositionFlow.value)
         }
     }
 
@@ -250,7 +251,7 @@ class PlayerManagerUrlRefreshCooldownTest {
         val previousMainScope = manager.mainScope
         val previousIoScope = manager.ioScope
         val previousSong = manager._currentSongFlow.value
-        val previousPosition = manager._playbackPositionMs.value
+        val previousPosition = manager.playbackPositionFlow.value
         val previousRequestToken = manager.playbackRequestToken
         val previousPositionGeneration = manager.playbackPositionGeneration
         val previousResumeRequested = manager.resumePlaybackRequested
@@ -282,7 +283,7 @@ class PlayerManagerUrlRefreshCooldownTest {
         val previousProgressBaseline = manager.playbackProgressBaselinePositionMs
         val previousProgressReported = manager.playbackProgressAdvanceReported
         val previousTrackEnd = manager.lastHandledTrackEndKey
-        val previousIsPlaying = manager._isPlayingFlow.value
+        val previousIsPlaying = manager.isPlayingFlow.value
         val previousPlayWhenReady = manager._playWhenReadyFlow.value
         val previousPlaybackState = manager._playerPlaybackStateFlow.value
         val previousPendingMediaLoad = manager.pendingMediaLoadActive
@@ -299,7 +300,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.playbackStartupWatchdogJob = null
                 manager.playbackRuntimeWatchdogJob = null
                 manager._currentSongFlow.value = song(518L)
-                manager._playbackPositionMs.value = 40_000L
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 40_000L)
                 manager.playbackRequestToken = 10L
                 manager.playbackPositionGeneration = 20L
                 manager.updateResumePlaybackRequested(false)
@@ -313,7 +314,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.mainScope = previousMainScope
                 manager.ioScope = previousIoScope
                 manager._currentSongFlow.value = previousSong
-                manager._playbackPositionMs.value = previousPosition
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequestToken
                 manager.playbackPositionGeneration = previousPositionGeneration
                 manager.updateResumePlaybackRequested(previousResumeRequested)
@@ -346,7 +347,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.playbackProgressBaselinePositionMs = previousProgressBaseline
                 manager.playbackProgressAdvanceReported = previousProgressReported
                 manager.lastHandledTrackEndKey = previousTrackEnd
-                manager._isPlayingFlow.value = previousIsPlaying
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousIsPlaying)
                 manager._playWhenReadyFlow.value = previousPlayWhenReady
                 manager._playerPlaybackStateFlow.value = previousPlaybackState
                 manager.pendingMediaLoadActive = previousPendingMediaLoad

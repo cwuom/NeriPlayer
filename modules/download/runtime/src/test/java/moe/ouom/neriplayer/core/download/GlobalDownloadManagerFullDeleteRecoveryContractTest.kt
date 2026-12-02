@@ -1,13 +1,13 @@
 package moe.ouom.neriplayer.core.download
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GlobalDownloadManagerFullDeleteRecoveryContractTest {
     @Test
     fun `full delete writes intent before hiding catalog and clears after durable catalog`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val beginBody = methodBody(source, "beginDownloadedSongDeleteSession")
@@ -28,7 +28,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `startup reactivates and replays a pending full delete even after fence release`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val initializeBody = methodBody(source, "initialize")
@@ -55,7 +55,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `full delete does not treat its intent as an already active fence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val cancellationBody = methodBody(source, "requestAllDownloadTaskCancellation")
@@ -77,7 +77,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `full delete uses managed snapshot fallback and keeps intent for residual references`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val deleteBody = methodBody(source, "deleteDownloadedSongsOnIo")
@@ -96,7 +96,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `post core enrichment retry is gated by the clear fence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
@@ -108,7 +108,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `full delete deferred and failed paths schedule durable recovery`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val recoveryBody = methodBody(source, "scheduleFullLibraryDeleteRecoveryIfNeeded")
@@ -125,11 +125,12 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `full delete cancellation skips duplicate provider cleanup before snapshot delete`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val cancellationBody = methodBody(source, "requestAllDownloadTaskCancellation")
-        val cleanupBody = methodBody(source, "cancelDownloadTasksInBackground")
+        val entryBody = methodBody(source, "cancelDownloadTasksInBackground")
+        val stageBody = methodBody(source, "runDownloadClearSettlement")
 
         assertTrue(
             cancellationBody.contains(
@@ -137,24 +138,25 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
                     "                                purpose == DownloadClearPurpose.FULL_LIBRARY_DELETE"
             )
         )
+        assertTrue(entryBody.contains("skipProviderArtifactCleanup = skipProviderArtifactCleanup"))
         assertTrue(
-            cleanupBody.contains(
-                "if (awaitProviderCleanup && !skipProviderArtifactCleanup)"
+            stageBody.contains(
+                "if (request.awaitProviderCleanup && !request.skipProviderArtifactCleanup)"
             )
         )
-        assertTrue(cleanupBody.contains("if (skipProviderArtifactCleanup)"))
+        assertTrue(stageBody.contains("if (request.skipProviderArtifactCleanup)"))
         assertTrue(
-            cleanupBody.indexOf("if (skipProviderArtifactCleanup)") <
-                cleanupBody.lastIndexOf("if (awaitProviderCleanup)")
+            stageBody.indexOf("if (request.skipProviderArtifactCleanup)") <
+                stageBody.lastIndexOf("if (request.awaitProviderCleanup)")
         )
     }
 
     @Test
     fun `full delete persists precise references before normal and replay execution`() {
-        val plannerSource = locateProjectFile(
+        val plannerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/cleanup/ManagedDownloadDeletePlanner.kt"
         ).readText()
-        val managerSource = locateProjectFile(
+        val managerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         assertTrue(!plannerSource.contains("compactedDirectoryReferences"))
@@ -171,7 +173,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
 
     @Test
     fun `durable full delete awaits physical cleanup instead of returning accepted songs`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val deleteBody = methodBody(source, "deleteDownloadedSongsWithResultImpl")
@@ -181,11 +183,6 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         assertTrue(deleteBody.contains(".await()"))
         assertTrue(!source.contains("FULL_LIBRARY_DELETE_ACK_TARGET_MS"))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String =
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

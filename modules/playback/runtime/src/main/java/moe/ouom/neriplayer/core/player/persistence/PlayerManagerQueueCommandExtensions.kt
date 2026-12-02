@@ -116,7 +116,7 @@ private fun PlayerManager.applyCurrentReplacement(song: SongItem, source: Playba
         source = source,
         queue = updatedQueue.playlist,
         currentIndex = updatedQueue.currentIndex,
-        positionMs = _playbackPositionMs.value
+        positionMs = playbackPositionFlow.value
     )
 }
 
@@ -292,7 +292,7 @@ private fun PlayerManager.applyQueueReorder(
         source = source,
         queue = updatedQueue.playlist,
         currentIndex = updatedQueue.currentIndex,
-        positionMs = _playbackPositionMs.value
+        positionMs = playbackPositionFlow.value
     )
 
     scheduleStatePersist(debounceMs = 0L)
@@ -361,7 +361,7 @@ private fun PlayerManager.emitQueueUpdateCommand(shouldPlay: Boolean? = null) {
         source = PlaybackCommandSource.LOCAL,
         queue = currentPlaylist.toList(),
         currentIndex = currentIndex,
-        positionMs = _playbackPositionMs.value,
+        positionMs = playbackPositionFlow.value,
         shouldPlay = shouldPlay
     )
 }

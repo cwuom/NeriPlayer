@@ -1,0 +1,191 @@
+[
+  {
+    "name": "player-runtime",
+    "package": "moe.ouom.neriplayer.core.player.runtime.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.time.ZoneId",
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "android.os.SystemClock",
+      "android.media.session.PlaybackState",
+      "androidx.media3.common.C",
+      "androidx.media3.common.Player",
+      "moe.ouom.neriplayer.common.logging.NPLogger",
+      "moe.ouom.neriplayer.common.concurrent.RequestGeneration*",
+      "moe.ouom.neriplayer.data.model.*",
+      "moe.ouom.neriplayer.core.player.policy.command.*",
+      "moe.ouom.neriplayer.core.player.policy.pending.*",
+      "moe.ouom.neriplayer.core.player.policy.progress.*",
+      "moe.ouom.neriplayer.core.player.policy.wake.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-audio-processing",
+    "package": "moe.ouom.neriplayer.core.player.audio.processing.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.nio.*",
+      "java.util.concurrent.atomic.AtomicReference",
+      "kotlin.*",
+      "androidx.media3.common.*",
+      "moe.ouom.neriplayer.data.model.playback.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-audio-reactive",
+    "package": "moe.ouom.neriplayer.core.player.audio.reactive.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.nio.*",
+      "kotlin.*",
+      "kotlinx.coroutines.flow.*",
+      "androidx.media3.common.*",
+      "androidx.media3.exoplayer.audio.TeeAudioProcessor",
+      "androidx.media3.exoplayer.audio.TeeAudioProcessor$AudioBufferSink"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "playback-queue",
+    "package": "moe.ouom.neriplayer.core.player.queue.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "kotlinx.coroutines.flow.*",
+      "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.playback.queue.InsertQueueEdit",
+      "moe.ouom.neriplayer.data.model.playback.queue.ListenTogetherTrackFinishPlan",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlaybackFailureAdvanceAction",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState$Companion",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot",
+      "moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot$Companion",
+      "moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement",
+      "moe.ouom.neriplayer.data.model.playback.queue.QueueNavigationStep",
+      "moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion",
+      "moe.ouom.neriplayer.data.model.playback.queue.RemotePlaybackModeUpdate",
+      "moe.ouom.neriplayer.data.model.playback.queue.RemoveQueueEdit",
+      "moe.ouom.neriplayer.data.model.playback.queue.RemovedQueuePlaybackAction",
+      "moe.ouom.neriplayer.data.model.playback.queue.ReplaceCurrentQueueEdit"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-audio",
+    "package": "moe.ouom.neriplayer.core.player.policy.audio.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.playback.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-command",
+    "package": "moe.ouom.neriplayer.core.player.policy.command.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "androidx.media3.common.Player",
+      "moe.ouom.neriplayer.data.model.playback.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-offload",
+    "package": "moe.ouom.neriplayer.core.player.policy.offload.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-pending",
+    "package": "moe.ouom.neriplayer.core.player.policy.pending.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "androidx.media3.common.Player"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-progress",
+    "package": "moe.ouom.neriplayer.core.player.policy.progress.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "androidx.media3.common.Player"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-service",
+    "package": "moe.ouom.neriplayer.core.player.policy.service.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-skip",
+    "package": "moe.ouom.neriplayer.core.player.policy.skip.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.bilibili.skip.BiliSponsorBlockSegment*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-storage",
+    "package": "moe.ouom.neriplayer.core.player.policy.storage.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*"
+    ],
+    "bridges": {}
+  },
+  {
+    "name": "player-policy-wake",
+    "package": "moe.ouom.neriplayer.core.player.policy.wake.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "androidx.media3.common.C"
+    ],
+    "bridges": {}
+  }
+]

@@ -9,9 +9,17 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.startup.AppStartupWorkGate
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -27,19 +35,42 @@ internal object AnrWatchdog {
     private const val LAST_CAPTURED_EXIT_KEY = "last_captured_exit"
     private const val TEST_ANR_BLOCK_MS = 16_000L
     private const val MAX_EXIT_TRACE_BYTES = 1024 * 1024
+    // 启动门最多等 3 秒，再给最多 1MB 的 trace 拷贝留出余量
+    private const val PREVIOUS_ANR_CAPTURE_WAIT_MS = 10_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val previousAnrCapture = StartupCaptureGate()
 
-    fun capturePreviousAnrIfNeeded(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return
-        }
-        if (CrashReportStore.hasPendingCrashReport(context.applicationContext)) {
+    /**
+     * 上次 ANR 的 trace 可能要拷贝 1MB 并 fsync，放到后台并等首屏可交互后再做，
+     * 不再拖慢 ANR 之后的那次冷启动。
+     */
+    fun capturePreviousAnrInBackground(context: Context) {
+        val appContext = context.applicationContext
+        previousAnrCapture.launch(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            shouldCapture = { shouldInspectPreviousAnr(appContext) },
+            awaitStartup = { AppStartupWorkGate.awaitInteractiveContentOrTimeout() },
+            capture = { capturePreviousAnrIfNeeded(appContext) }
+        )
+    }
+
+    /** 读待处理报告前先等本次捕获结束，否则启动弹窗会漏掉刚写入的 ANR 报告 */
+    suspend fun awaitPreviousAnrCapture() {
+        previousAnrCapture.await(PREVIOUS_ANR_CAPTURE_WAIT_MS)
+    }
+
+    // 已有待处理报告时不必等启动门，安全模式页也就不会被这里拖住
+    private fun shouldInspectPreviousAnr(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !CrashReportStore.hasPendingCrashReport(context)
+
+    private fun capturePreviousAnrIfNeeded(context: Context) {
+        if (!shouldInspectPreviousAnr(context)) {
             return
         }
 
         runCatching {
-            capturePreviousAnrOnApi30(context.applicationContext)
+            capturePreviousAnrOnApi30(context)
         }.onFailure { error ->
             NPLogger.e(TAG, "Failed to inspect historical ANR exit info", error)
         }
@@ -75,11 +106,16 @@ internal object AnrWatchdog {
         }
 
         val logFile = writeHistoricalExitReport(context, exitInfo)
-        CrashReportStore.markPendingCrash(
+        val marked = CrashReportStore.markPendingCrashIfAbsent(
             context = context,
             logFile = logFile,
             origin = CrashReportStore.CrashOrigin.Anr
         )
+        if (!marked) {
+            // 捕获期间本次启动已崩溃并留下报告，ANR 留到那份报告处理完后再记录
+            logFile.delete()
+            return
+        }
         prefs.edit { putString(LAST_CAPTURED_EXIT_KEY, captureKey) }
     }
 
@@ -172,5 +208,37 @@ internal object AnrWatchdog {
     @SuppressLint("NewApi")
     private fun ApplicationExitInfo.captureKey(): String {
         return "$timestamp:$pid:$reason:$status"
+    }
+}
+
+/** 启动期的一次性后台捕获：读取方等它结束，从未排过捕获时直接放行 */
+internal class StartupCaptureGate {
+    @Volatile
+    private var pending: CompletableDeferred<Unit>? = null
+
+    fun launch(
+        scope: CoroutineScope,
+        shouldCapture: () -> Boolean,
+        awaitStartup: suspend () -> Unit,
+        capture: () -> Unit
+    ): Job {
+        val done = CompletableDeferred<Unit>().also { pending = it }
+        return scope.launch {
+            try {
+                if (shouldCapture()) {
+                    awaitStartup()
+                    capture()
+                }
+            } finally {
+                done.complete(Unit)
+            }
+        }
+    }
+
+    /** @return 捕获已结束或从未排过；超时返回 false，调用方照常继续 */
+    suspend fun await(timeoutMs: Long): Boolean {
+        val done = pending ?: return true
+        if (done.isCompleted) return true
+        return withTimeoutOrNull(timeoutMs) { done.await() } != null
     }
 }

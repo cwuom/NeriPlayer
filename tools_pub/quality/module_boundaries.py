@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import sys
 
+import module_graph
+
 
 PROJECT_REFERENCE = re.compile(r'project\("(:[\w:-]+)"\)')
 CONFIGURED_PROJECT_REFERENCE = re.compile(
@@ -557,7 +559,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args()
-    errors = verify(args.root)
+    errors = verify(args.root) + module_graph.check(args.root)
     for error in errors:
         print(error, file=sys.stderr)
     if not errors:

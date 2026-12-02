@@ -38,14 +38,15 @@ val moduleCoverageReport = tasks.register<JacocoReport>("moduleCoverageReport") 
 }
 val moduleCrapScope = layout.buildDirectory.file("reports/crap/scope.json")
 val generateModuleCrapScope = tasks.register<Exec>("generateModuleCrapScope") {
-    inputs.file(rootProject.file("config/quality/crap-scope.json"))
+    inputs.dir(rootProject.file("config/quality/crap-scope"))
     inputs.file(rootProject.file("tools_pub/quality/module_scope.py"))
+    inputs.file(rootProject.file("tools_pub/quality/quality_config.py"))
     inputs.dir(layout.projectDirectory.dir("src/main/java"))
     outputs.file(moduleCrapScope)
     workingDir(rootProject.projectDir)
     commandLine(
         "python3", "-B", "tools_pub/quality/module_scope.py",
-        "--scope", rootProject.file("config/quality/crap-scope.json"),
+        "--scope", rootProject.file("config/quality/crap-scope"),
         "--source-root", layout.projectDirectory.dir("src/main/java").asFile,
         "--output", moduleCrapScope.get().asFile,
     )

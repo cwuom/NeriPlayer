@@ -827,7 +827,7 @@ class ModuleBoundariesTest(unittest.TestCase):
             "platform-youtube-repository", "platform-comments", "platform-lyrics-provider",
             "lyrics-output", "lyrics-lyricon",
         )
-        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies.json")
+        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies")
                    if domain["name"] in names]
         self.assertEqual(set(names), {domain["name"] for domain in domains})
         classes = {domain["package"] + "nested.Future" for domain in domains}
@@ -842,7 +842,7 @@ class ModuleBoundariesTest(unittest.TestCase):
     def test_bytecode_metadata_and_provider_cannot_reach_lyrics_output(self):
         root = Path(__file__).resolve().parents[2]
         names = ("platform-lyrics-client", "platform-search-client", "platform-lyrics-provider")
-        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies.json")
+        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies")
                    if domain["name"] in names]
         self.assertEqual(len(names), len(domains))
         classes = {domain["package"] + "nested.Future" for domain in domains}
@@ -858,7 +858,7 @@ class ModuleBoundariesTest(unittest.TestCase):
     def test_bytecode_platform_clients_preserve_original_shared_models(self):
         root = Path(__file__).resolve().parents[2]
         names = ("platform-bilibili-client", "platform-netease-client", "platform-youtube-client")
-        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies.json")
+        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies")
                    if domain["name"] in names]
         self.assertEqual(len(names), len(domains))
         classes = {domain["package"] + "nested.Future" for domain in domains}
@@ -874,7 +874,7 @@ class ModuleBoundariesTest(unittest.TestCase):
 
     def test_bytecode_clients_reject_same_platform_state_and_foreign_clients(self):
         root = Path(__file__).resolve().parents[2]
-        domains = {domain["name"]: domain for domain in load_domains(root / "config/quality/domain-dependencies.json")}
+        domains = {domain["name"]: domain for domain in load_domains(root / "config/quality/domain-dependencies")}
         for name, dependency in (
             ("platform-bilibili-client", "platform.bilibili.auth.BiliCookieRepository"),
             ("platform-netease-client", "platform.netease.NeteasePlaylistCacheRepository"),
@@ -908,7 +908,7 @@ class ModuleBoundariesTest(unittest.TestCase):
 
     def test_parser_bytecode_cannot_reference_output_or_provider(self):
         root = Path(__file__).resolve().parents[2]
-        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies.json")
+        domains = [domain for domain in load_domains(root / "config/quality/domain-dependencies")
                    if domain["name"] == "lyrics-parser"]
         self.assertEqual(1, len(domains))
         owner = domains[0]["package"] + "nested.Future"

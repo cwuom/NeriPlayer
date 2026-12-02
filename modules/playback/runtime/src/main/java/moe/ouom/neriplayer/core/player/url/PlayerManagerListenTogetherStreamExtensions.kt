@@ -27,7 +27,7 @@ import moe.ouom.neriplayer.data.ltw.playback.currentTrack
 import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
-import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
+import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
 import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
@@ -381,7 +381,7 @@ private fun isDirectHttpStreamUrl(value: String): Boolean {
 
 internal fun PlayerManager.listenTogetherFallbackStreamUrls(song: SongItem): List<String> {
     if (!isListenTogetherActive() || isCurrentUserControllerInListenTogether()) return emptyList()
-    val room = activeListenTogetherRoomState() ?: return emptyList()
+    val room = listenTogetherGate.roomState() ?: return emptyList()
     if (!room.settings.shareAudioLinks || room.roomStatus != ListenTogetherRoomStatuses.ACTIVE) {
         return emptyList()
     }

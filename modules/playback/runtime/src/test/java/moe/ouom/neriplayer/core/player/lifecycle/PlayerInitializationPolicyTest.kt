@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lifecycle
 
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +28,34 @@ class PlayerInitializationPolicyTest {
         assertTrue(shouldUsePlaybackMediaCache(128L))
         assertTrue(shouldUsePlaybackMediaCache(CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES))
         assertFalse(shouldUsePlaybackMediaCache(-2L))
+    }
+
+    @Test
+    fun `missing preference snapshot leaves the cache limit unknown instead of using the default`() {
+        val fallback = PlaybackPreferenceSnapshot()
+
+        val (preferences, limit) = fallbackStartupPreferences(cached = null) { fallback }
+
+        assertEquals(fallback, preferences)
+        assertNull(limit)
+    }
+
+    @Test
+    fun `cached preference snapshot supplies the user's cache limit`() {
+        val cached = PlaybackPreferenceSnapshot(maxCacheSizeBytes = CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES)
+
+        val (preferences, limit) = fallbackStartupPreferences(cached) { error("cached snapshot must win") }
+
+        assertEquals(cached, preferences)
+        assertEquals(CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES, limit)
+    }
+
+    @Test
+    fun `startup cache limit normalization keeps an unknown limit unknown`() {
+        assertNull(normalizeStartupCacheLimit(null))
+        assertEquals(CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES, normalizeStartupCacheLimit(-1L))
+        assertEquals(0L, normalizeStartupCacheLimit(-2L))
+        assertEquals(CacheSizePolicy.MAX_FINITE_CACHE_SIZE_BYTES, normalizeStartupCacheLimit(Long.MAX_VALUE))
     }
 
     @Test

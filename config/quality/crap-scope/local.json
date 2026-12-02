@@ -1,0 +1,28 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/data/local/database/store/PlayHistoryRoomMapper.kt",
+    "moe/ouom/neriplayer/data/local/database/store/PlaylistUsageRoomMapper.kt",
+    "moe/ouom/neriplayer/data/settings/AutoSettingsSchema.kt",
+    "moe/ouom/neriplayer/data/settings/playback/PlaybackSettingsSection.kt",
+    "moe/ouom/neriplayer/data/local/storage/accounting/*.kt",
+    "moe/ouom/neriplayer/data/local/storage/scan/*.kt",
+    "moe/ouom/neriplayer/data/local/storage/cleanup/*.kt",
+    "moe/ouom/neriplayer/data/local/storage/policy/*.kt",
+    "moe/ouom/neriplayer/data/local/storage/source/StorageLocations.kt",
+    "moe/ouom/neriplayer/data/settings/appearance/UiDensityScalePreference.kt",
+    "moe/ouom/neriplayer/data/settings/lyrics/**/*.kt",
+    "moe/ouom/neriplayer/data/settings/download/**/*.kt",
+    "moe/ouom/neriplayer/data/settings/storage/**/*.kt",
+    "moe/ouom/neriplayer/data/network/**/*.kt",
+    "moe/ouom/neriplayer/data/local/media/source/**/*.kt",
+    "moe/ouom/neriplayer/data/traffic/**/*.kt",
+    "moe/ouom/neriplayer/data/backup/BackupMetadataMapper.kt",
+    "moe/ouom/neriplayer/data/backup/BackupPlaylistRestorePolicy.kt",
+    "moe/ouom/neriplayer/data/stats/PlaybackStatsDailyBuckets.kt",
+    "moe/ouom/neriplayer/data/search/ExploreSearchHistoryPolicy.kt",
+    "moe/ouom/neriplayer/data/local/storage/host/Storage*.kt",
+    "moe/ouom/neriplayer/data/local/storage/mapping/Storage*.kt",
+    "moe/ouom/neriplayer/data/local/storage/presentation/Storage*.kt",
+    "moe/ouom/neriplayer/data/local/storage/Storage*.kt"
+  ]
+}

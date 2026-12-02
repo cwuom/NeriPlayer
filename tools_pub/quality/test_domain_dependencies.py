@@ -180,7 +180,7 @@ class DomainDependenciesTest(unittest.TestCase):
                     load_domains(self.config)
 
     def test_local_bili_host_is_outside_protected_platform_repositories(self):
-        config = Path(__file__).resolve().parents[2] / "config/quality/domain-dependencies.json"
+        config = Path(__file__).resolve().parents[2] / "config/quality/domain-dependencies"
         domain = next(domain for domain in load_domains(config) if domain["name"] == "platform-bilibili-repository")
         host = "moe.ouom.neriplayer.data.local.platform.bilibili.BiliVideoSkipRepositoryProvider"
         repository = "moe.ouom.neriplayer.platform.bilibili.skip.BiliVideoSkipRepository"

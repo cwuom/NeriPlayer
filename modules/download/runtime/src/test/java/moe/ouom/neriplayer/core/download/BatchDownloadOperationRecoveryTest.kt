@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.download.presentation.BatchOperationScheduleAction
@@ -9,7 +10,6 @@ import moe.ouom.neriplayer.core.download.presentation.selectBatchArtifactLeaseFo
 import moe.ouom.neriplayer.core.download.presentation.selectBatchDownloadCandidates
 import moe.ouom.neriplayer.core.download.presentation.shouldPreserveBatchPreparationForHandedOffOperation
 import moe.ouom.neriplayer.core.download.presentation.shouldRehandoffRecoveredDownloadOperation
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -279,7 +279,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch preparation never tears down an operation that raced into the OS host`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val preparationBody = methodBody(source, "prepareAndScheduleBatchDownloadSession")
@@ -324,7 +324,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch scheduling delegates every operation to the durable host admission`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulingBody = methodBody(source, "schedulePendingBatchDownload")
@@ -339,7 +339,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch persists its membership before publishing and hands off prepared songs early`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val startBody = methodBody(source, "startBatchDownload")
@@ -376,7 +376,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `finalization recovery reuses one snapshot and accepts formal audio`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val recoveryBody = methodBody(source, "findPendingAudioForFinalization")
@@ -407,7 +407,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch clears a preloaded presentation when no task can be prepared`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val preparationBody = methodBody(source, "prepareAndScheduleBatchDownloadSession")
@@ -442,7 +442,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch restart rehydrates reusable operations and rehands off only inactive inflight work`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val startBody = methodBody(source, "startBatchDownload")
@@ -480,7 +480,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `post core recovery keeps durable enrichment state when finalization is not yet confirmed`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val executeBody = methodBody(source, "executeDownloadOperation")
@@ -506,10 +506,10 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `post core rows without an audio reference reenter the transfer path`() {
-        val managerSource = locateProjectFile(
+        val managerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val roomSource = locateProjectFile(
+        val roomSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt"
         ).readText()
         val executeBody = methodBody(managerSource, "executeDownloadOperation")
@@ -544,7 +544,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `automatic post core recovery never reclaims a referenced artifact`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val reopenBody = methodBody(
@@ -566,7 +566,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `post core recovery fences stale request callbacks with a stable recovery lease`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val recoveryBody = methodBody(source, "recoverPostCoreDownloadOperation")
@@ -582,7 +582,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `operation identity can settle a batch member when task attempt is unavailable`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val terminalBody = methodBody(source, "markBatchDownloadPresentationTerminal")
@@ -602,7 +602,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `user requested unavailable artifact bypasses recovery and enters a fresh transfer`() {
-        val managerSource = locateProjectFile(
+        val managerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val prepareBody = methodBody(managerSource, "prepareConfirmedDownload")
@@ -626,7 +626,7 @@ class BatchDownloadOperationRecoveryTest {
             startBody.contains("cleanupBeforeStart && !preserveArtifactForRepair")
         )
         assertTrue(
-            locateProjectFile(
+            sourceFamilyFile(
                 "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/artifact/" +
                     "ManagedDownloadArtifactCoordinator.kt"
             ).readText().contains(
@@ -637,10 +637,10 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `new user request promotes reused inflight operation intent`() {
-        val managerSource = locateProjectFile(
+        val managerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val roomSource = locateProjectFile(
+        val roomSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt"
         ).readText()
         val batchBody = methodBody(managerSource, "startBatchDownload")
@@ -672,13 +672,13 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch staging uses bounded operation snapshots instead of per song reads`() {
-        val managerSource = locateProjectFile(
+        val managerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val roomReadStoreSource = locateProjectFile(
+        val roomReadStoreSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomReadStore.kt"
         ).readText()
-        val recoveryStoreSource = locateProjectFile(
+        val recoveryStoreSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/DownloadRecoveryRoomStore.kt"
         ).readText()
         val stagingBody = methodBody(managerSource, "stageAndPromotePendingDownloadQueue")
@@ -722,7 +722,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch wakes the shared pump after the first durable page`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val batchBody = methodBody(source, "startBatchDownload")
@@ -754,7 +754,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch preflight settles finalized audio before staging and retains waiting operations`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val batchBody = methodBody(source, "startBatchDownload")
@@ -785,10 +785,10 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `definitive storage exhaustion marks all operations before asynchronous clearing`() {
-        val managerSource = locateProjectFile(
+        val managerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val audioSource = locateProjectFile(
+        val audioSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
         val cancellationBody = methodBody(
@@ -810,7 +810,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch presentation snapshots active attempts once instead of scanning per song`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val presentationBody = methodBody(source, "beginBatchDownloadPresentation")
@@ -823,7 +823,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `new download intents wait for storage deletion before becoming runnable`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val singleBody = methodBody(source, "scheduleUserDownload")
@@ -875,7 +875,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch session fixes one durable operation before artifact claim and scheduling`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val launchBody = methodBody(source, "startBatchDownloadConfirmed")
@@ -909,7 +909,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `stale batch ticket cannot recreate a task after clear all`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val prepareTasksBody = methodBody(source, "prepareBatchDownloadTasks")
@@ -937,7 +937,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `recovery planning keeps mutations behind the captured admission ticket`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val recoveryBody = methodBody(source, "recoverPendingResumableDownloadsLocked")
@@ -970,7 +970,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `stale batch ticket cannot schedule an OS host after clear all`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulingBody = methodBody(source, "schedulePendingBatchDownload")
@@ -993,7 +993,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch scheduling stops after the first admission expires`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val batchBody = methodBody(source, "schedulePendingBatchDownloads")
@@ -1012,7 +1012,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `batch clears stale cancellation identities before reading in flight operations`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val batchBody = methodBody(source, "startBatchDownload")
@@ -1030,7 +1030,7 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `user waiting requests do not reuse a legacy deterministic identity`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/" +
                 "DownloadRecoveryRoomStore.kt"
         ).readText()
@@ -1044,11 +1044,6 @@ class BatchDownloadOperationRecoveryTest {
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
             methodName = methodName
-        )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
         )
 
     private fun song(id: Long): SongItem {

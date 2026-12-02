@@ -291,51 +291,13 @@ class AudioPlayerServicePolicyTest {
     }
 
     @Test
-    fun `android o and above always use foreground service start`() {
-        assertTrue(
-            shouldUseForegroundServiceStart(
-                sdkInt = 26,
-                forceForeground = false,
-                shouldRunPlaybackServiceInForeground = false,
-                callerHasResumedUi = false
-            )
-        )
-    }
-
-    @Test
-    fun `pre o can use background start when foreground is unnecessary`() {
-        assertFalse(
-            shouldUseForegroundServiceStart(
-                sdkInt = 25,
-                forceForeground = false,
-                shouldRunPlaybackServiceInForeground = false,
-                callerHasResumedUi = false
-            )
-        )
-    }
-
-    @Test
-    fun `forced listen together sync uses foreground service when caller is not resumed`() {
-        assertTrue(
-            shouldUseForegroundServiceStart(
-                sdkInt = 25,
-                forceForeground = true,
-                shouldRunPlaybackServiceInForeground = false,
-                callerHasResumedUi = false
-            )
-        )
+    fun `callers without a resumed activity always use foreground service start`() {
+        assertTrue(shouldUseForegroundServiceStart(callerHasResumedUi = false))
     }
 
     @Test
     fun `resumed activity caller avoids foreground service timer`() {
-        assertFalse(
-            shouldUseForegroundServiceStart(
-                sdkInt = 36,
-                forceForeground = true,
-                shouldRunPlaybackServiceInForeground = true,
-                callerHasResumedUi = true
-            )
-        )
+        assertFalse(shouldUseForegroundServiceStart(callerHasResumedUi = true))
     }
 
     @Test

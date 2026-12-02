@@ -23,6 +23,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -92,7 +93,7 @@ class PlayerManagerBufferedSeekTest {
         val previousIoScope = manager.ioScope
         val previousInitialized = manager.initialized
         val previousSong = manager._currentSongFlow.value
-        val previousPosition = manager._playbackPositionMs.value
+        val previousPosition = manager.playbackPositionFlow.value
         val previousRequest = manager.playbackRequestToken
         val previousLoadedRequest = manager.loadedMediaRequestToken
         val previousPositionGeneration = manager.playbackPositionGeneration
@@ -122,7 +123,7 @@ class PlayerManagerBufferedSeekTest {
                 manager.ioScope = backgroundScope
                 manager.initialized = true
                 manager._currentSongFlow.value = song
-                manager._playbackPositionMs.value = 120_000L
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 120_000L)
                 manager.playbackRequestToken = 10L
                 manager.loadedMediaRequestToken = 10L
                 manager.playbackPositionGeneration = 20L
@@ -141,7 +142,7 @@ class PlayerManagerBufferedSeekTest {
                 manager.ioScope = previousIoScope
                 manager.initialized = previousInitialized
                 manager._currentSongFlow.value = previousSong
-                manager._playbackPositionMs.value = previousPosition
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequest
                 manager.loadedMediaRequestToken = previousLoadedRequest
                 manager.playbackPositionGeneration = previousPositionGeneration
