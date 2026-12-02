@@ -34,6 +34,9 @@ internal class FakePlaybackWatchdogPort(
     var requiresPcm: Boolean? = null
     var offloadFallbackActive = false
     var usbRecoveryScheduled = false
+
+    /** USB 恢复会重建输出链路，测试借它模拟恢复过程中播放器状态被改掉 */
+    var onUsbRecovery: () -> Unit = {}
     var switchCandidateResult = false
     var castingActive = false
     var urlRefreshInFlight = false
@@ -93,6 +96,7 @@ internal class FakePlaybackWatchdogPort(
 
     override fun recoverUsbExclusivePlaybackIfUnhealthy(reason: String, forceRecovery: Boolean): Boolean {
         calls += "usb($reason,force=$forceRecovery)"
+        onUsbRecovery()
         return usbRecoveryScheduled
     }
 

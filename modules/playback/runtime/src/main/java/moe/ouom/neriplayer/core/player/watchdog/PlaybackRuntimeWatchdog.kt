@@ -189,10 +189,18 @@ internal class PlaybackRuntimeWatchdog(
     )
 
     private fun shouldWatch(): Boolean {
+        if (!hasWatchablePlaybackSession()) return false
+        if (port.isUrlRefreshInFlight()) return false
+        return isPlaybackExpectedToAdvance()
+    }
+
+    private fun hasWatchablePlaybackSession(): Boolean {
         if (!port.isInitialized() || !port.isPlayerInitialized() || attempt.isPendingMediaLoadActive()) return false
         if (port.isCastingActive()) return false
-        if (port.currentSong() == null || player.currentMediaItem == null) return false
-        if (port.isUrlRefreshInFlight()) return false
+        return port.currentSong() != null && player.currentMediaItem != null
+    }
+
+    private fun isPlaybackExpectedToAdvance(): Boolean {
         if (!port.resumePlaybackRequested() || !player.playWhenReady) return false
         if (!attempt.progressAdvanceReported) return false
         return player.playbackState == Player.STATE_READY ||
@@ -209,28 +217,10 @@ internal class PlaybackRuntimeWatchdog(
         recoveryAttempts += 1
         val attemptNumber = recoveryAttempts
         markRecoveryAttempt(positionMs)
-        NPLogger.w(
-            "NERI-PlaybackWatchdog",
-            "runtime playback stall: source=$reason, attempt=$attemptNumber, " +
-                "elapsedMs=$elapsedSinceProgressMs, state=${playbackStateName(player.playbackState)}, " +
-                "isPlaying=${player.isPlaying}, playWhenReady=${player.playWhenReady}, " +
-                "suppression=${player.playbackSuppressionReason}, positionMs=$positionMs, " +
-                "bufferedMs=${runCatching { player.totalBufferedDuration }.getOrDefault(0L)}, " +
-                "requestToken=$requestToken"
-        )
+        logStall(reason, attemptNumber, elapsedSinceProgressMs, positionMs, requestToken)
 
         if (attemptNumber == 1) {
-            runCatching {
-                port.applyAudioFocusPolicyOnMainThread()
-                player.playWhenReady = true
-                player.play()
-            }.onFailure { error ->
-                NPLogger.w(
-                    "NERI-PlaybackWatchdog",
-                    "runtime playback soft restart failed",
-                    error
-                )
-            }
+            softRestart()
             return
         }
 
@@ -244,6 +234,42 @@ internal class PlaybackRuntimeWatchdog(
             return
         }
 
+        refreshUrlOrKeepQueue(positionMs)
+    }
+
+    private fun logStall(
+        reason: String,
+        attemptNumber: Int,
+        elapsedSinceProgressMs: Long,
+        positionMs: Long,
+        requestToken: Long
+    ) {
+        NPLogger.w(
+            "NERI-PlaybackWatchdog",
+            "runtime playback stall: source=$reason, attempt=$attemptNumber, " +
+                "elapsedMs=$elapsedSinceProgressMs, state=${playbackStateName(player.playbackState)}, " +
+                "isPlaying=${player.isPlaying}, playWhenReady=${player.playWhenReady}, " +
+                "suppression=${player.playbackSuppressionReason}, positionMs=$positionMs, " +
+                "bufferedMs=${runCatching { player.totalBufferedDuration }.getOrDefault(0L)}, " +
+                "requestToken=$requestToken"
+        )
+    }
+
+    private fun softRestart() {
+        runCatching {
+            port.applyAudioFocusPolicyOnMainThread()
+            player.playWhenReady = true
+            player.play()
+        }.onFailure { error ->
+            NPLogger.w(
+                "NERI-PlaybackWatchdog",
+                "runtime playback soft restart failed",
+                error
+            )
+        }
+    }
+
+    private fun refreshUrlOrKeepQueue(positionMs: Long) {
         val song = port.currentSong()
         if (song != null && !port.isLocalSong(song)) {
             port.refreshUrlForStallRecovery(

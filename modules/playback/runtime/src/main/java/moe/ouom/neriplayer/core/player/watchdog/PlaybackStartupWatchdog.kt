@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoverySt
 import moe.ouom.neriplayer.core.player.url.YOUTUBE_STABLE_RECOVERY_QUALITY
 import moe.ouom.neriplayer.core.player.url.offlineCacheKeyFromUrl
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
+import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import kotlin.time.Duration.Companion.milliseconds
 
 internal fun shouldInvalidateOfflineCacheForStartupStall(
@@ -186,6 +187,10 @@ internal class PlaybackStartupWatchdog(
         if (attempt.progressAdvanceReported) return false
         if (!port.isInitialized() || !port.resumePlaybackRequested() || attempt.isPendingMediaLoadActive()) return false
         if (!port.isPlayerInitialized()) return false
+        return isStartingCurrentSong()
+    }
+
+    private fun isStartingCurrentSong(): Boolean {
         if (player.currentMediaItem == null || !player.playWhenReady) return false
         if (port.currentSong() == null) return false
         return player.playbackState == Player.STATE_BUFFERING ||
@@ -235,15 +240,25 @@ internal class PlaybackStartupWatchdog(
         if (!port.isUsbExclusivePlaybackEnabled()) return false
         val nativeState = port.usbNativeState()
         val pathState = port.usbAudioPathState()
+        val nativePathSelected = isNativeUsbPathSelected(nativeState, pathState)
+        val hasNativeWork = hasPendingNativeUsbWork(nativeState)
+        return nativePathSelected && hasNativeWork
+    }
+
+    private fun isNativeUsbPathSelected(
+        nativeState: UsbExclusiveNativeState,
+        pathState: UsbExclusiveAudioPathState
+    ): Boolean {
         val requestedNative = pathState.requestedPath == UsbExclusiveAudioPathState.REQUESTED_NATIVE_USB
         val effectiveNative = pathState.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB
         val playerNativeSession = nativeState.source == "player_pcm" && nativeState.opened
-        val hasNativeWork =
-            nativeState.streaming ||
-                nativeState.queuedAudioFrames > 0L ||
-                nativeState.pcmLevelBytes > 0L
-        return (requestedNative || effectiveNative || playerNativeSession) && hasNativeWork
+        return requestedNative || effectiveNative || playerNativeSession
     }
+
+    private fun hasPendingNativeUsbWork(nativeState: UsbExclusiveNativeState): Boolean =
+        nativeState.streaming ||
+            nativeState.queuedAudioFrames > 0L ||
+            nativeState.pcmLevelBytes > 0L
 
     private fun isPlaybackStalled(startPositionMs: Long): Boolean {
         if (!shouldWatch()) return false
@@ -256,10 +271,7 @@ internal class PlaybackStartupWatchdog(
         if (requestToken != attempt.requestToken) return
         recoveryAttempts += 1
 
-        if (tryInvalidateOfflineCache()) return
-        if (tryRecoverUsbExclusive(requestToken)) return
-        if (tryRestartSystemFallbackSink(requestToken)) return
-        if (tryDisableAudioOffload(requestToken)) return
+        if (tryRecoverInPlace(requestToken)) return
 
         if (recoveryAttempts > PlayerManager.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) {
             attempt.recordPlayFailure()
@@ -282,6 +294,12 @@ internal class PlaybackStartupWatchdog(
         attempt.recordPlayFailure()
         port.advanceAfterPlaybackFailure(source = "startup_stall")
     }
+
+    private fun tryRecoverInPlace(requestToken: Long): Boolean =
+        tryInvalidateOfflineCache() ||
+            tryRecoverUsbExclusive(requestToken) ||
+            tryRestartSystemFallbackSink(requestToken) ||
+            tryDisableAudioOffload(requestToken)
 
     private fun tryInvalidateOfflineCache(): Boolean {
         val offlineCacheKey = offlineCacheKeyFromUrl(port.currentMediaUrl())

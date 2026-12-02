@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.watchdog
 
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
@@ -9,9 +10,12 @@ import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_RUNTIME_READY_NO
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_RUNTIME_STALL_TIMEOUT_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackRuntimeWatchdogTest {
@@ -186,6 +190,99 @@ class PlaybackRuntimeWatchdogTest {
         assertFalse(h.watchdog.isRunning())
         assertTrue(h.port.calls.isEmpty())
     }
+
+    @Test
+    fun `runtime watch needs a playing session that already made progress`() = runTest {
+        listOf(
+            case("manager not initialized") { port.initialized = false },
+            case("player not initialized") { port.playerInitialized = false },
+            case("media still loading") { attempt.beginMediaLoad(0L) },
+            case("no current song") { port.song = null },
+            case("no media item") { port.fake.mediaItem = null },
+            case("playback not requested") { port.resumeRequested = false },
+            case("not asked to play") { port.fake.playWhenReady = false },
+            case("playback ended") { port.fake.playbackState = Player.STATE_ENDED }
+        ).forEach { (name, setup) ->
+            val h = harness().apply(setup)
+            h.watchdog.schedule("state_ready")
+            assertFalse(name, h.watchdog.isRunning())
+        }
+
+        val rebuffering = harness()
+        rebuffering.port.fake.playbackState = Player.STATE_BUFFERING
+        rebuffering.watchdog.schedule("state_buffering")
+        assertTrue("a mid-track rebuffer is watched", rebuffering.watchdog.isRunning())
+    }
+
+    @Test
+    fun `polling stops once a url refresh takes over`() = runTest {
+        val h = harness()
+
+        h.watchdog.schedule("position_advanced")
+        testScheduler.advanceTimeBy(PLAYBACK_RUNTIME_STALL_POLL_PERIOD_MS + 1L)
+        assertTrue(h.watchdog.isRunning())
+        h.port.urlRefreshInFlight = true
+        testScheduler.advanceTimeBy(PLAYBACK_RUNTIME_STALL_POLL_PERIOD_MS)
+
+        assertFalse(h.watchdog.isRunning())
+        assertNull(h.watchdog.snapshotForTest().job)
+        assertTrue(h.port.calls.isEmpty())
+    }
+
+    @Test
+    fun `a replaced polling loop exits on its next wake and keeps the newer job`() = runTest {
+        val h = harness()
+        h.watchdog.schedule("position_advanced")
+        val stale = h.watchdog.snapshotForTest().job!!
+        val newer = Job()
+        h.watchdog.overrideForTest { copy(job = newer, token = token + 1L) }
+
+        testScheduler.advanceTimeBy(PLAYBACK_RUNTIME_STALL_POLL_PERIOD_MS + 1L)
+
+        assertTrue(stale.isCompleted)
+        assertSame(newer, h.watchdog.snapshotForTest().job)
+        assertTrue(h.port.calls.isEmpty())
+        newer.cancel()
+    }
+
+    @Test
+    fun `a failing soft restart with an unreadable buffer still escalates on the next stall`() = runTest {
+        val h = harness()
+        val player = h.port.fake.player
+        doThrow(IllegalStateException("player released")).`when`(player).play()
+        `when`(player.totalBufferedDuration).thenThrow(IllegalStateException("player released"))
+
+        h.watchdog.schedule("position_advanced")
+        testScheduler.advanceTimeBy(PLAYBACK_RUNTIME_STALL_TIMEOUT_MS + 1L)
+        assertEquals(listOf("focus"), h.port.calls)
+        assertEquals(1, h.watchdog.snapshotForTest().recoveryAttempts)
+
+        testScheduler.advanceTimeBy(PLAYBACK_RUNTIME_STALL_TIMEOUT_MS)
+        assertEquals(
+            listOf(
+                "focus",
+                "switch(runtime_stall,invalidate=false,token=${h.requestToken})",
+                "refresh(runtime_stall_READY,position=30000,source=LOCAL,stableQuality=null,cache=null)"
+            ),
+            h.port.calls
+        )
+    }
+
+    @Test
+    fun `the second stall stops at a successful candidate switch`() = runTest {
+        val h = harness()
+        h.port.switchCandidateResult = true
+
+        h.watchdog.schedule("position_advanced")
+        testScheduler.advanceTimeBy(PLAYBACK_RUNTIME_STALL_TIMEOUT_MS * 2 + 1L)
+
+        assertEquals(
+            listOf("focus", "switch(runtime_stall,invalidate=false,token=${h.requestToken})"),
+            h.port.calls
+        )
+    }
+
+    private fun case(name: String, setup: Harness.() -> Unit) = name to setup
 
     private companion object {
         const val CLOCK_OFFSET_MS = 10_000L
