@@ -30,13 +30,18 @@ class NowPlayingWideLyricsPresentationTest {
     }
 
     @Test
-    fun `tablet lyrics retain one full presentation regardless of page state or saved renderer`() {
+    fun `tablet lyrics retain one full presentation and follow the saved renderer`() {
         listOf(600.dp, 719.dp, 720.dp, 1280.dp).forEach { width ->
             listOf(false, true).forEach { fullPage ->
                 listOf(false, true).forEach { advanced ->
                     val tablet = presentation(fullPage = fullPage, width = width, advanced = advanced)
                     assertTrue("tablet full presentation at width=$width", tablet.fullPage)
-                    assertEquals(NowPlayingWideLyricsMode.ADVANCED, tablet.coverMode)
+                    // #750: 关闭高级歌词后平板也要切回居中歌词
+                    assertEquals(
+                        "tablet renderer at width=$width advanced=$advanced",
+                        if (advanced) NowPlayingWideLyricsMode.ADVANCED else NowPlayingWideLyricsMode.SYNCED,
+                        tablet.coverMode
+                    )
                     assertEquals(1.3f, tablet.typography.lyricScale, 0f)
                     assertEquals(1.5f, tablet.typography.translationScale, 0f)
                     val empty = presentation(
