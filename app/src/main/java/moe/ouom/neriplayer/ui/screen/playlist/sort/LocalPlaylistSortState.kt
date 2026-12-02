@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
@@ -25,8 +26,8 @@ internal class LocalPlaylistSortBinding(
     val statsReady: Boolean,
     val onOrderChange: (LocalPlaylistSortOrder) -> Unit,
     val onSaveAsCustomOrder: () -> Unit,
-    /** 从 txt / csv 匹配出来的顺序，按当前歌单校验后再落盘 */
-    val onImportOrder: (List<SongItem>) -> Unit
+    /** 从 txt / csv 匹配出来的预览；落盘前按当前歌单换算，歌单在预览之后变过就放弃 */
+    val onImportOrder: (PlaylistOrderMatch) -> Unit
 )
 
 /**

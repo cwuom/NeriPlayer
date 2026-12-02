@@ -59,5 +59,7 @@
     <string name="playlist_sort_import_unmatched">未匹配：%1$s</string>
     <string name="playlist_sort_import_empty">文件里没有匹配到歌单中的歌曲</string>
     <string name="playlist_sort_import_too_large">文件超过 2 MB，请换一个更小的 txt / csv</string>
+    <string name="playlist_sort_import_too_many_rows">文件超过 %1$d 行，请换一个更小的 txt / csv</string>
+    <string name="playlist_sort_import_unreadable">无法读取这个文件，请确认是 utf-8 或 gbk 编码的 txt / csv</string>
     <string name="playlist_sort_import_again">重新选择</string>
 </resources>

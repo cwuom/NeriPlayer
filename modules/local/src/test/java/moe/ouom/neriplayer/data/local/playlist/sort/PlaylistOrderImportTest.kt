@@ -16,6 +16,7 @@ package moe.ouom.neriplayer.data.local.playlist.sort
 
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,7 +70,7 @@ class PlaylistOrderImportTest {
         val result = parsePlaylistOrderText("晴天,周杰伦\n稻香,周杰伦")
 
         assertEquals(2, result.entries.size)
-        assertEquals(PlaylistOrderEntry("晴天", "周杰伦"), result.entries[0])
+        assertEquals("晴天" to "周杰伦", result.entries[0].fields())
     }
 
     @Test
@@ -83,16 +84,16 @@ class PlaylistOrderImportTest {
         )
 
         assertEquals(2, result.entries.size)
-        assertEquals(PlaylistOrderEntry("晴天", "周杰伦"), result.entries[0])
-        assertEquals(PlaylistOrderEntry("Hello, World", "Adele"), result.entries[1])
+        assertEquals("晴天" to "周杰伦", result.entries[0].fields())
+        assertEquals("Hello, World" to "Adele", result.entries[1].fields())
     }
 
     @Test
     fun `dash separator keeps both fields without assuming orientation`() {
         val result = parsePlaylistOrderText("晴天 - 周杰伦\n周杰伦 – 稻香")
 
-        assertEquals(PlaylistOrderEntry("晴天", "周杰伦"), result.entries[0])
-        assertEquals(PlaylistOrderEntry("周杰伦", "稻香"), result.entries[1])
+        assertEquals("晴天" to "周杰伦", result.entries[0].fields())
+        assertEquals("周杰伦" to "稻香", result.entries[1].fields())
     }
 
     @Test
@@ -182,7 +183,7 @@ class PlaylistOrderImportTest {
         val parse = parsePlaylistOrderText("1984 - David Bowie")
         val match = matchPlaylistOrder(songs, parse.entries)
 
-        assertEquals(PlaylistOrderEntry("1984", "David Bowie"), parse.entries.single())
+        assertEquals("1984" to "David Bowie", parse.entries.single().fields())
         assertEquals(1, match.matchedCount)
         assertEquals(listOf(1L), match.orderedSongs.map { it.id })
     }
@@ -191,7 +192,7 @@ class PlaylistOrderImportTest {
     fun `dash row index is stripped when both fields follow`() {
         val parse = parsePlaylistOrderText("12 - 晴天 - 周杰伦")
 
-        assertEquals(PlaylistOrderEntry("晴天", "周杰伦"), parse.entries.single())
+        assertEquals("晴天" to "周杰伦", parse.entries.single().fields())
     }
 
     @Test
@@ -216,9 +217,123 @@ class PlaylistOrderImportTest {
         val parse = parsePlaylistOrderText("Hello,Adele")
         val match = matchPlaylistOrder(songs, parse.entries)
 
-        assertEquals(PlaylistOrderEntry("Hello", "Adele"), parse.entries.single())
+        assertEquals("Hello" to "Adele", parse.entries.single().fields())
         assertEquals(2L, match.orderedSongs.first().id)
     }
+
+    @Test
+    fun `fuzzy line does not take a song another line names exactly`() {
+        val songs = listOf(song(id = 1, name = "Intro Live"), song(id = 2, name = "Outro"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Intro\nIntro Live").entries)
+
+        assertEquals(listOf(1L, 2L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+        assertEquals(listOf("Intro"), match.unmatchedEntries)
+    }
+
+    @Test
+    fun `explicit artist that does not match leaves the row unmatched`() {
+        val songs = listOf(
+            song(id = 1, name = "Intro", artist = "A"),
+            song(id = 2, name = "Intro", artist = "B")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Intro,A\nIntro,A").entries)
+
+        assertEquals(listOf(1L, 2L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+        assertEquals(listOf("Intro - A"), match.unmatchedEntries)
+    }
+
+    @Test
+    fun `csv columns are not tried in reverse`() {
+        val songs = listOf(song(id = 1, name = "Adele", artist = "Hello"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("title,artist\nHello,Adele").entries)
+
+        assertEquals(0, match.matchedCount)
+    }
+
+    @Test
+    fun `csv title keeps a leading number`() {
+        val songs = listOf(song(id = 1, name = "14", artist = "A"), song(id = 2, name = "3.14", artist = "A"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("3.14,A").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `csv row with an empty title column is skipped`() {
+        val result = parsePlaylistOrderText("title,artist\n,Adele\nHello,Adele")
+
+        assertEquals(listOf("Hello" to "Adele"), result.entries.map { it.fields() })
+        assertEquals(1, result.skippedLineCount)
+    }
+
+    @Test
+    fun `whole line matches titles that index and separator rules would cut`() {
+        val songs = listOf(
+            song(id = 1, name = "A Space Odyssey"),
+            song(id = 2, name = "2001: A Space Odyssey"),
+            song(id = 3, name = "AC"),
+            song(id = 4, name = "AC | DC")
+        )
+
+        val match = matchPlaylistOrder(
+            songs,
+            parsePlaylistOrderText("2001: A Space Odyssey\nAC | DC").entries
+        )
+
+        assertEquals(listOf(2L, 4L, 1L, 3L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
+    @Test
+    fun `symbol only and supplementary plane titles still match`() {
+        val songs = listOf(song(id = 1, name = "𠮷"), song(id = 2, name = "!"), song(id = 3, name = "?"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("!\n𠮷").entries)
+
+        assertEquals(listOf(2L, 1L, 3L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
+    @Test(timeout = 5_000)
+    fun `long whitespace runs are parsed in linear time`() {
+        val line = "A" + " ".repeat(200_000) + "- B"
+
+        val result = parsePlaylistOrderText(line)
+
+        assertEquals("A" to "B", result.entries.single().fields())
+    }
+
+    @Test
+    fun `documents over the row limit are rejected before matching`() {
+        val text = (0..MAX_PLAYLIST_ORDER_ENTRIES).joinToString("\n") { "song $it" }
+
+        val result = parsePlaylistOrderText(text)
+
+        assertTrue(result.tooManyEntries)
+        assertTrue(result.entries.isEmpty())
+    }
+
+    @Test
+    fun `preview applies only to the playlist snapshot it was matched against`() {
+        val a = song(id = 1, name = "A")
+        val b = song(id = 2, name = "B")
+        val c = song(id = 3, name = "C")
+        val match = matchPlaylistOrder(listOf(a, b, c), parsePlaylistOrderText("C").entries)
+        val renamedB = b.copy(customName = "B2")
+
+        assertEquals(listOf(3L, 1L, 2L), match.orderFor(listOf(a, renamedB, c))?.map { it.id })
+        assertEquals("B2", match.orderFor(listOf(a, renamedB, c))?.last()?.customName)
+        assertNull(match.orderFor(listOf(b, a, c)))
+        assertNull(match.orderFor(listOf(a, b)))
+    }
+
+    private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(
         id = id,

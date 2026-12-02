@@ -60,5 +60,7 @@
     <string name="playlist_sort_import_unmatched">Unmatched: %1$s</string>
     <string name="playlist_sort_import_empty">No songs in this playlist were found in the file</string>
     <string name="playlist_sort_import_too_large">The file is over 2 MB, please pick a smaller TXT / CSV</string>
+    <string name="playlist_sort_import_too_many_rows">The file has more than %1$d lines, please pick a smaller TXT / CSV</string>
+    <string name="playlist_sort_import_unreadable">Can\'t read this file. Please use a UTF-8 or GBK encoded TXT / CSV</string>
     <string name="playlist_sort_import_again">Choose another file</string>
 </resources>

@@ -1594,8 +1594,8 @@ fun LocalPlaylistDetailScreen(
                 scope.launch { writeSortOrder(order) }
             }
 
-            // 把排序结果写回歌单，写入前后都按身份校验，避免覆盖并发修改
-            fun persistSongOrder(buildOrder: suspend (List<SongItem>) -> List<SongItem>) {
+            // 把排序结果写回歌单，写入前后都按身份校验，避免覆盖并发修改；buildOrder 返回 null 表示这份顺序已不适用于当前歌单
+            fun persistSongOrder(buildOrder: suspend (List<SongItem>) -> List<SongItem>?) {
                 val successMessageRes = AppR.string.playlist_sort_saved
                 if (blockSync || !isCurrentTabReorderable) return
                 val previousSongs = localSongs.toList()
@@ -1604,7 +1604,7 @@ fun LocalPlaylistDetailScreen(
                     val newSongs = withContext(Dispatchers.Default) { buildOrder(previousSongs) }
                     if (blockSync || localSongs.toList() != previousSongs) return@launch
                     val expected = previousSongs.map { it.identity() }
-                    val newIdentities = newSongs.map { it.identity() }
+                    val newIdentities = newSongs?.map { it.identity() }
                     if (newIdentities == expected) {
                         // 顺序已经一致时只需切回自定义顺序，偏好写不进去就不能说成功
                         val message = if (writeSortOrder(LocalPlaylistSortOrder.Default)) {
@@ -1615,11 +1615,9 @@ fun LocalPlaylistDetailScreen(
                         snackbarHostState.showNeriSnackbar(composeResources.getString(message))
                         return@launch
                     }
-                    // 先切回自定义顺序再改列表；这一步失败就整个放弃，不留下半改的界面状态
-                    if (!writeSortOrder(LocalPlaylistSortOrder.Default)) {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(AppR.string.playlist_sort_save_failed)
-                        )
+                    // 顺序已不适用（导入预览过期），或先切回自定义顺序失败，都整个放弃，不留下半改的界面状态
+                    if (newSongs == null || newIdentities == null || !writeSortOrder(LocalPlaylistSortOrder.Default)) {
+                        snackbarHostState.showNeriSnackbar(composeResources.getString(AppR.string.playlist_sort_save_failed))
                         return@launch
                     }
                     val historyBoundary = repo.history?.latestEntryId()
@@ -1692,25 +1690,7 @@ fun LocalPlaylistDetailScreen(
                         persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
                     }
                 },
-                onImportOrder = { orderedSongs ->
-                    val currentIdentities = localSongs.map { it.identity() }
-                    val orderedIdentities = orderedSongs.map { it.identity() }
-                    // 面板打开时拿的是快照：歌单在这期间被同步或别处改过，导入的顺序就不适用了
-                    if (orderedIdentities.size == currentIdentities.size &&
-                        orderedIdentities.toSet() == currentIdentities.toSet()
-                    ) {
-                        persistSongOrder { songs ->
-                            val songsByIdentity = songs.associateBy { it.identity() }
-                            orderedIdentities.mapNotNull { songsByIdentity[it] }
-                        }
-                    } else {
-                        scope.launch {
-                            snackbarHostState.showNeriSnackbar(
-                                composeResources.getString(AppR.string.playlist_sort_save_failed)
-                            )
-                        }
-                    }
-                }
+                onImportOrder = { match -> persistSongOrder { songs -> match.orderFor(songs) } }
             )
 
             var requestedBiliParts by remember(playlistId, offlineMode) {
