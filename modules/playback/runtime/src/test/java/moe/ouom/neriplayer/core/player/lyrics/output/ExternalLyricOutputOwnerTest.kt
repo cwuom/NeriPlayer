@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsets
+import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS
@@ -34,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -295,6 +297,239 @@ class ExternalLyricOutputOwnerTest {
         assertFalse(owner.hasPendingLyriconUpdate())
     }
 
+    @Test
+    fun `a new lyric sync cancels the running translation load`() {
+        port.song = song
+        port.externalBluetoothTranslationEnabled = true
+        port.translationsGate = CompletableDeferred()
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        owner.syncTranslatedLyrics(song)
+        val translation = owner.translationLoadJob
+
+        owner.syncLyrics(song)
+
+        assertEquals(true, translation?.isCancelled)
+        assertNull(owner.translationLoadJob)
+        assertEquals(true, owner.lyricsLoadJob?.isActive)
+    }
+
+    @Test
+    fun `turning translations off without a song only clears the translated line`() {
+        owner.replacePublishedLinesForTest(translatedLine = "旧翻译")
+
+        owner.syncTranslatedLyrics(null)
+
+        assertNull(owner.translatedLyricLine.value)
+        assertNull(owner.colorOsLyricTimeline.value)
+        assertNull(owner.translationLoadJob)
+    }
+
+    @Test
+    fun `a translation sync without a song clears the published lines`() {
+        port.externalBluetoothTranslationEnabled = true
+        owner.replacePublishedLinesForTest(
+            line = "old",
+            translatedLine = "旧翻译",
+            payload = ExternalBluetoothLyricPayload(lyric = "old")
+        )
+
+        owner.syncTranslatedLyrics(null)
+
+        assertNull(owner.lyricLine.value)
+        assertNull(owner.translatedLyricLine.value)
+        assertEquals(ExternalBluetoothLyricPayload(), owner.payload.value)
+        assertNull(owner.translationLoadJob)
+        assertTrue("translation requests=${port.translationRequests}", port.translationRequests.isEmpty())
+    }
+
+    @Test
+    fun `a translation sync reloads lyrics that are empty or belong to another song`() {
+        port.song = song
+        port.externalBluetoothTranslationEnabled = true
+        port.lyricsResult = lyrics
+
+        owner.replaceLoadedLyricsForTest(song.stableKey(), emptyList())
+        owner.syncTranslatedLyrics(song)
+        assertNull("empty lyrics reload before translating", owner.translationLoadJob)
+        assertEquals(true, owner.lyricsLoadJob?.isActive)
+
+        owner.replaceLoadedLyricsForTest(otherSong.stableKey(), lyrics)
+        owner.syncTranslatedLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(song to true), port.lyricRequests)
+        assertEquals(listOf(song to true), port.translationRequests)
+        assertEquals(song.stableKey(), owner.lyricsSongKey)
+        assertEquals(lyrics, owner.lyrics)
+    }
+
+    @Test
+    fun `line updates clear lyrics that do not belong to the current song`() {
+        port.externalBluetoothLyricsEnabled = true
+        val stale = { owner.replacePublishedLinesForTest(line = "stale") }
+
+        stale()
+        owner.updateLine(0L)
+        assertNull("no current song", owner.lyricLine.value)
+
+        port.song = song
+        owner.replaceLoadedLyricsForTest(null, lyrics)
+        stale()
+        owner.updateLine(0L)
+        assertNull("lyrics without a song key", owner.lyricLine.value)
+
+        owner.replaceLoadedLyricsForTest(otherSong.stableKey(), lyrics)
+        stale()
+        owner.updateLine(0L)
+        assertNull("lyrics of another song", owner.lyricLine.value)
+    }
+
+    @Test
+    fun `floating lyrics follow the line only while enabled`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+
+        owner.updateLine(2_500L)
+
+        assertEquals(
+            FloatingLyricsContent(songKey = song.stableKey(), lyric = "second"),
+            owner.floatingLyricsContent.value
+        )
+        assertEquals("second", owner.lyricLine.value)
+
+        port.floatingLyricsEnabled = false
+        port.externalBluetoothLyricsEnabled = true
+        owner.updateLine(2_500L)
+
+        assertEquals(FloatingLyricsContent(), owner.floatingLyricsContent.value)
+        assertEquals("second", owner.lyricLine.value)
+    }
+
+    @Test
+    fun `realtime cadence needs a realtime surface and a lyric payload`() {
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        fun cadence(
+            deviceType: Int? = null,
+            bluetoothLyrics: Boolean = false,
+            bluetoothTranslation: Boolean = false,
+            dynamicIsland: Boolean = false,
+            superIsland: Boolean = false,
+            liveUpdate: Boolean = false,
+        ): Boolean {
+            port.audioDeviceType = deviceType
+            port.externalBluetoothLyricsEnabled = bluetoothLyrics
+            port.externalBluetoothTranslationEnabled = bluetoothTranslation
+            port.dynamicIslandLyricsEnabled = dynamicIsland
+            port.xiaomiSuperIslandLyricEnabled = superIsland
+            port.liveUpdateLyricEnabled = liveUpdate
+            return owner.isRealtimeCadenceActive()
+        }
+
+        assertFalse("nothing enabled", cadence())
+        assertFalse(
+            "wired output",
+            cadence(deviceType = AudioDeviceInfo.TYPE_WIRED_HEADPHONES, bluetoothLyrics = true)
+        )
+        assertFalse("bluetooth output without a lyric payload", cadence(deviceType = bluetooth))
+        assertTrue("bluetooth lyrics", cadence(deviceType = bluetooth, bluetoothLyrics = true))
+        assertTrue("bluetooth translation", cadence(deviceType = bluetooth, bluetoothTranslation = true))
+        assertTrue("dynamic island", cadence(dynamicIsland = true))
+        assertTrue("super island", cadence(superIsland = true))
+        assertTrue("live update", cadence(liveUpdate = true))
+    }
+
+    @Test
+    fun `super island receives the current line with its translation and the player duration`() {
+        val translation = LyricEntry(text = "第一句", startTimeMs = 0L, endTimeMs = 2_000L)
+        owner.replaceLiveSurfaceBridgesForTest(superIsland = port.superIsland, liveUpdate = port.liveUpdate)
+        port.song = song
+        port.positionMs = 500L
+        port.durationMs = 200_000L
+        port.isPlaying.value = true
+        port.xiaomiSuperIslandLyricEnabled = true
+        port.lyricsResult = lyrics
+        port.translationsResult = listOf(translation)
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        val sent = mockingDetails(port.superIsland).invocations
+            .filter { it.method.name == "sendLyric" }
+            .map { it.arguments.toList() }
+        assertEquals(
+            "sent=$sent",
+            listOf(song, lyrics.first(), translation.text, 500L, 200_000L),
+            sent.last().let { listOf(it[0], it[1], (it[2] as LyricEntry?)?.text, it[3], it[4]) }
+        )
+        assertTrue("live update is disabled", publishedFrames(port.liveUpdate).isEmpty())
+    }
+
+    @Test
+    fun `a paused live update only refreshes the retained card`() {
+        owner.replaceLiveSurfaceBridgesForTest(superIsland = port.superIsland, liveUpdate = port.liveUpdate)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        port.song = song
+        port.liveUpdateLyricEnabled = true
+        port.xiaomiSuperIslandLyricEnabled = true
+
+        owner.publishLiveSurfaces(song, positionMs = 2_500L, lyricOffsetMs = 0L)
+
+        val frame = publishedFrames(port.liveUpdate).single()
+        assertNull(frame.lyric)
+        assertFalse(frame.playing)
+        assertEquals(2_500L, frame.positionMs)
+        assertEquals(song.durationMs, frame.durationMs)
+        assertTrue(
+            "island calls=${mockingDetails(port.superIsland).invocations}",
+            mockingDetails(port.superIsland).invocations.isEmpty()
+        )
+    }
+
+    @Test
+    fun `before the first line the island clears and live update keeps now playing`() {
+        owner.replaceLiveSurfaceBridgesForTest(superIsland = port.superIsland, liveUpdate = port.liveUpdate)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        port.song = song
+        port.isPlaying.value = true
+        port.xiaomiSuperIslandLyricEnabled = true
+        port.liveUpdateLyricEnabled = true
+
+        owner.publishLiveSurfaces(song, positionMs = 500L, lyricOffsetMs = -1_000L)
+
+        verify(port.superIsland).clear(false)
+        val frame = publishedFrames(port.liveUpdate).single()
+        assertNull(frame.lyric)
+        assertTrue(frame.playing)
+
+        port.liveUpdateLyricEnabled = false
+        owner.publishLiveSurfaces(song, positionMs = 500L, lyricOffsetMs = -1_000L)
+
+        verify(port.superIsland, times(2)).clear(false)
+        assertEquals(1, publishedFrames(port.liveUpdate).size)
+    }
+
+    @Test
+    fun `live update falls back to the translation embedded in the line`() {
+        owner.replaceLiveSurfaceBridgesForTest(superIsland = null, liveUpdate = port.liveUpdate)
+        owner.replaceLoadedLyricsForTest(
+            song.stableKey(),
+            listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 2_000L, translation = "内嵌翻译"))
+        )
+        port.song = song
+        port.playbackControlPlaying.value = true
+        port.liveUpdateLyricEnabled = true
+
+        owner.publishLiveSurfaces(song, positionMs = 500L, lyricOffsetMs = 0L)
+
+        val frame = publishedFrames(port.liveUpdate).single()
+        assertEquals("first", frame.lyric)
+        assertEquals("内嵌翻译", frame.translation)
+        assertTrue(frame.playing)
+        assertFalse(frame.advancing)
+    }
+
     private fun publishedFrames(bridge: LiveLyricNotificationBridge): List<LiveUpdateFrame> =
         mockingDetails(bridge).invocations
             .filter { it.method.name == "publish" }
@@ -307,6 +542,7 @@ class ExternalLyricOutputOwnerTest {
         override val playbackControlPlaying = MutableStateFlow(false)
         var song: SongItem? = null
         var positionMs = 0L
+        var durationMs = 0L
         var engineSpeed = 1f
         var audioDeviceType: Int? = null
 
@@ -349,7 +585,7 @@ class ExternalLyricOutputOwnerTest {
 
         override fun currentSong(): SongItem? = song
         override fun playbackPositionMs(): Long = positionMs
-        override fun playbackDurationMs(): Long = 0L
+        override fun playbackDurationMs(): Long = durationMs
         override fun playbackSpeed(): Float = 1f
         override fun enginePlaybackSpeed(): Float = engineSpeed
         override fun currentAudioDeviceType(): Int? = audioDeviceType

@@ -1,9 +1,14 @@
 package moe.ouom.neriplayer.core.player.url.refresh
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshRequestHandle
@@ -158,6 +163,52 @@ class PlaybackUrlRefreshStateTest {
         assertFalse("lazy body never runs after cancellation", ran)
         assertTrue(operation.job.isCancelled)
         assertTrue(operation.deferred.isCancelled)
+    }
+
+    @Test
+    fun `a refresh that ends without a result cancels its waiters`() = runTest {
+        val state = PlaybackUrlRefreshState(COOLDOWN_MS) { this }
+        val results = mutableListOf<CompletableDeferred<SongUrlResult>>()
+
+        state.startOrJoin(semantics()) { _, deferred -> results += deferred }
+        runCurrent()
+
+        assertTrue("results=$results", results.single().isCancelled)
+        assertFalse(state.hasInFlightRefresh())
+    }
+
+    @Test
+    fun `a failing refresh hands its error to the waiters`() = runTest {
+        val failure = IllegalStateException("resolver failed")
+        val refreshScope = CoroutineScope(
+            SupervisorJob() + StandardTestDispatcher(testScheduler) + CoroutineExceptionHandler { _, _ -> }
+        )
+        val state = PlaybackUrlRefreshState(COOLDOWN_MS) { refreshScope }
+        val results = mutableListOf<CompletableDeferred<SongUrlResult>>()
+
+        state.startOrJoin(semantics()) { _, deferred ->
+            results += deferred
+            throw failure
+        }
+        runCurrent()
+
+        assertSame(failure, results.single().getCompletionExceptionOrNull())
+        assertFalse(state.hasInFlightRefresh())
+        refreshScope.cancel()
+    }
+
+    @Test
+    fun `a refresh launched on a cancelled scope never stays in flight`() = runTest {
+        val refreshScope = CoroutineScope(Job().apply { cancel() })
+        val state = PlaybackUrlRefreshState(COOLDOWN_MS) { refreshScope }
+        var ran = false
+
+        state.startOrJoin(semantics()) { _, _ -> ran = true }
+        runCurrent()
+
+        assertFalse("the refresh body must not run", ran)
+        assertFalse(state.hasInFlightRefresh())
+        assertNull(state.inFlightSemantics())
     }
 
     @Test

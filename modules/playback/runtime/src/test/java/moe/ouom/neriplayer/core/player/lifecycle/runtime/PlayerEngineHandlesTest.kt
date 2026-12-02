@@ -9,16 +9,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner
+import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.mockito.Mockito.`when`
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.inOrder
@@ -27,6 +33,9 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 
 class PlayerEngineHandlesTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
     private val scope = CoroutineScope(SupervisorJob())
     private val engine = PlayerEngineHandles(mediaCacheMigrationScope = { scope })
 
@@ -219,6 +228,56 @@ class PlayerEngineHandlesTest {
 
         assertTrue(migration.isCancelled)
         assertNull(engine.mediaCacheMigrationJob)
+    }
+
+    @Test
+    fun `retained cache import needs an open writable cache and another stored directory`() {
+        val storage = PlaybackMediaCacheStorage(temp.newFolder("files"), temp.newFolder("cache"))
+        storage.primaryDirectory.mkdirs()
+        val owner = mock(PlaybackMediaCacheOwner::class.java)
+        `when`(owner.canWriteCache).thenReturn(true)
+        `when`(owner.activeDirectory).thenReturn(storage.primaryDirectory)
+
+        engine.migrateRetainedPlaybackCaches(owner, storage)
+        assertNull("no cache is open yet", engine.mediaCacheMigrationJob)
+
+        engine.installForTest(cache = mock(Cache::class.java))
+        engine.migrateRetainedPlaybackCaches(owner, storage)
+        assertNull("only the active directory exists", engine.mediaCacheMigrationJob)
+
+        storage.legacyDirectory.mkdirs()
+        `when`(owner.activeDirectory).thenReturn(null)
+        engine.migrateRetainedPlaybackCaches(owner, storage)
+        assertNull("the owner has no active directory", engine.mediaCacheMigrationJob)
+
+        `when`(owner.activeDirectory).thenReturn(storage.primaryDirectory)
+        `when`(owner.canWriteCache).thenReturn(false)
+        engine.migrateRetainedPlaybackCaches(owner, storage)
+        assertNull("caching is disabled", engine.mediaCacheMigrationJob)
+    }
+
+    @Test
+    fun `a new retained cache import replaces the running one`() {
+        val migrationScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val isolatedEngine = PlayerEngineHandles(mediaCacheMigrationScope = { migrationScope })
+        val storage = PlaybackMediaCacheStorage(temp.newFolder("files"), temp.newFolder("cache"))
+        storage.legacyDirectory.mkdirs()
+        val owner = mock(PlaybackMediaCacheOwner::class.java)
+        `when`(owner.canWriteCache).thenReturn(true)
+        `when`(owner.activeDirectory).thenReturn(storage.primaryDirectory)
+        val previous = Job()
+        isolatedEngine.installForTest(cache = mock(Cache::class.java), mediaCacheMigrationJob = previous)
+
+        try {
+            isolatedEngine.migrateRetainedPlaybackCaches(owner, storage)
+
+            assertTrue(previous.isCancelled)
+            val started = isolatedEngine.mediaCacheMigrationJob
+            assertNotSame(previous, started)
+            assertEquals(true, started?.isActive)
+        } finally {
+            migrationScope.cancel()
+        }
     }
 
     @Test

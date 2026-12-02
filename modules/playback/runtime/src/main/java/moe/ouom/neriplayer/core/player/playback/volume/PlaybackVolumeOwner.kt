@@ -76,8 +76,10 @@ internal class PlaybackVolumeOwner(private val port: PlaybackVolumePort) {
         return if (isAudioRouteMuteSuppressed()) 0f else volume
     }
 
+    private fun isVolumeFadeActive(): Boolean = volumeFadeJob?.isActive == true
+
     fun cancelVolumeFade(resetToFull: Boolean = false) {
-        val hadActiveFade = volumeFadeJob?.isActive == true
+        val hadActiveFade = isVolumeFadeActive()
         if (hadActiveFade || resetToFull) {
             NPLogger.d(
                 TAG,
@@ -181,7 +183,7 @@ internal class PlaybackVolumeOwner(private val port: PlaybackVolumePort) {
     }
 
     fun cancelPendingPauseRequest(resetVolumeToFull: Boolean = false) {
-        val hadPendingPause = pendingPauseJob?.isActive == true
+        val hadPendingPause = isPendingPauseActive()
         if (hadPendingPause || resetVolumeToFull) {
             NPLogger.d(
                 TAG,
@@ -190,16 +192,16 @@ internal class PlaybackVolumeOwner(private val port: PlaybackVolumePort) {
         }
         pendingPauseJob?.cancel()
         pendingPauseJob = null
-        if (
-            resetVolumeToFull &&
-            hadPendingPause &&
-            !isAudioRouteMuteSuppressed() &&
-            port.isPlayerInitialized()
-        ) {
-            port.runPlayerActionOnMainThread {
-                if (port.isPlayerInitialized()) {
-                    port.playerVolume = 1f
-                }
+        if (resetVolumeToFull && hadPendingPause) {
+            restoreFullVolumeAfterCancelledPause()
+        }
+    }
+
+    private fun restoreFullVolumeAfterCancelledPause() {
+        if (isAudioRouteMuteSuppressed() || !port.isPlayerInitialized()) return
+        port.runPlayerActionOnMainThread {
+            if (port.isPlayerInitialized()) {
+                port.playerVolume = 1f
             }
         }
     }
@@ -247,34 +249,42 @@ internal class PlaybackVolumeOwner(private val port: PlaybackVolumePort) {
     fun suppressPlaybackForAudioRouteLoss(reason: String) {
         if (!port.isPlayerInitialized() || port.isCastingActive()) return
         port.runPlayerActionOnMainThread {
-            if (!port.isPlayerInitialized()) return@runPlayerActionOnMainThread
-            val requiresExplicitRestore = port.shouldMuteListenTogetherListenerForAudioRouteLoss()
-            val interruptedStart = volumeFadeJob?.isActive == true || port.isPendingMediaLoadActive()
-            cancelVolumeFade(resetToFull = false)
-            val currentVolume = runCatching { port.playerVolume.coerceIn(0f, 1f) }.getOrDefault(1f)
-            val restoreVolume = resolveAudioRouteMuteRestoreVolume(
-                // 淡入被取消后不会再走向满音量，恢复时不能保留临时的零音量或中间值
-                currentVolume = if (interruptedStart) 1f else currentVolume,
-                existingRestoreVolume = audioRouteMuteRestoreVolume
-            )
-            if (restoreVolume == null) {
-                audioRouteMuteRestoreVolume = null
-                audioRouteMuteRequiresExplicitRestore = false
-                audioRouteMuteSuppressedState.value = false
-                port.resetRuntimeWatchdog(reason = "audio_route_mute_noop")
-                return@runPlayerActionOnMainThread
-            }
-            audioRouteMuteRestoreVolume = restoreVolume
-            audioRouteMuteRequiresExplicitRestore =
-                audioRouteMuteRequiresExplicitRestore || requiresExplicitRestore
-            audioRouteMuteSuppressedState.value = true
-            port.resetRuntimeWatchdog(reason = "audio_route_mute_entered")
-            port.playerVolume = 0f
-            NPLogger.d(
-                TAG,
-                "suppressPlaybackForAudioRouteLoss(): reason=$reason, capturedVolume=$restoreVolume, explicitRestore=${audioRouteMuteRequiresExplicitRestore}, currentSong=${port.currentSongName()}"
-            )
+            if (port.isPlayerInitialized()) muteForAudioRouteLoss(reason)
         }
+    }
+
+    private fun muteForAudioRouteLoss(reason: String) {
+        val requiresExplicitRestore = port.shouldMuteListenTogetherListenerForAudioRouteLoss()
+        val restoreVolume = captureAudioRouteMuteRestoreVolume()
+        if (restoreVolume == null) {
+            audioRouteMuteRestoreVolume = null
+            audioRouteMuteRequiresExplicitRestore = false
+            audioRouteMuteSuppressedState.value = false
+            port.resetRuntimeWatchdog(reason = "audio_route_mute_noop")
+            return
+        }
+        audioRouteMuteRestoreVolume = restoreVolume
+        audioRouteMuteRequiresExplicitRestore =
+            audioRouteMuteRequiresExplicitRestore || requiresExplicitRestore
+        audioRouteMuteSuppressedState.value = true
+        port.resetRuntimeWatchdog(reason = "audio_route_mute_entered")
+        port.playerVolume = 0f
+        NPLogger.d(
+            TAG,
+            "suppressPlaybackForAudioRouteLoss(): reason=$reason, capturedVolume=$restoreVolume, explicitRestore=${audioRouteMuteRequiresExplicitRestore}, currentSong=${port.currentSongName()}"
+        )
+    }
+
+    /** 先取消淡入再读音量，读到的才是不会再变化的值；返回 null 表示本就无声且没有待恢复音量 */
+    private fun captureAudioRouteMuteRestoreVolume(): Float? {
+        val interruptedStart = isVolumeFadeActive() || port.isPendingMediaLoadActive()
+        cancelVolumeFade(resetToFull = false)
+        val currentVolume = runCatching { port.playerVolume.coerceIn(0f, 1f) }.getOrDefault(1f)
+        return resolveAudioRouteMuteRestoreVolume(
+            // 淡入被取消后不会再走向满音量，恢复时不能保留临时的零音量或中间值
+            currentVolume = if (interruptedStart) 1f else currentVolume,
+            existingRestoreVolume = audioRouteMuteRestoreVolume
+        )
     }
 
     fun restoreAudioRouteMute() {

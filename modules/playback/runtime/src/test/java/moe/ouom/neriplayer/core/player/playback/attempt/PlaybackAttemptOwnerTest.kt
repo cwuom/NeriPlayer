@@ -159,4 +159,34 @@ class PlaybackAttemptOwnerTest {
         owner.restoreForTest(snapshot)
         assertTrue(owner.pendingMediaLoad.value)
     }
+
+    @Test
+    fun `restoring a snapshot rewrites every changed field and back`() {
+        val initial = owner.snapshotForTest()
+        val changed = PlaybackAttemptSnapshot(
+            playJob = Job(),
+            requestToken = 4L,
+            loadedMediaRequestToken = 3L,
+            pendingMediaLoadActive = true,
+            pendingMediaLoadPositionMs = 2_000L,
+            candidates = listOf(PlaybackUrlCandidate("https://audio.example/c")),
+            activeUrlIndex = 1,
+            resumePositionMs = 6_000L,
+            commandSource = PlaybackCommandSource.REMOTE_SYNC,
+            consecutivePlayFailures = 2,
+            positionGeneration = 5L,
+            progressBaselinePositionMs = 7_000L,
+            progressAdvanceReported = true,
+            lastHandledTrackEndKey = "song-c",
+            lastTrackEndHandledAtMs = 8_000L
+        )
+
+        owner.restoreForTest(changed)
+        assertEquals(changed, owner.snapshotForTest())
+        assertTrue(owner.pendingMediaLoad.value)
+
+        owner.restoreForTest(initial)
+        assertEquals(initial, owner.snapshotForTest())
+        assertFalse(owner.pendingMediaLoad.value)
+    }
 }

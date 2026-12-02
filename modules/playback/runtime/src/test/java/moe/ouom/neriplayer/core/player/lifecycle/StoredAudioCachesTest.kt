@@ -82,6 +82,55 @@ class StoredAudioCachesTest {
     }
 
     @Test
+    fun `a replaced cache owner stops retained imports before the next resource`() = withMigrationCaches(-1L) { storage, owner, primary, retained ->
+        importStopsAfterFirstResource(storage, owner, primary, retained) {
+            installForTest(playbackMediaCacheOwner = null)
+        }
+    }
+
+    @Test
+    fun `a detached primary cache stops retained imports before the next resource`() = withMigrationCaches(-1L) { storage, owner, primary, retained ->
+        importStopsAfterFirstResource(storage, owner, primary, retained) {
+            installForTest(cache = null)
+        }
+    }
+
+    private suspend fun PlayerEngineHandles.importStopsAfterFirstResource(
+        storage: PlaybackMediaCacheStorage,
+        owner: PlaybackMediaCacheOwner,
+        primary: Cache,
+        retained: SimpleCache,
+        detach: PlayerEngineHandles.() -> Unit
+    ) {
+        val payload = byteArrayOf(1, 2, 3, 4)
+        store(retained, "retained-one", payload)
+        store(retained, "retained-two", payload)
+        val keys = retained.keys.toList()
+        var detached = false
+        keys.forEach { key ->
+            primary.addListener(key, object : Cache.Listener {
+                override fun onSpanAdded(cache: Cache, span: CacheSpan) {
+                    if (!detached) {
+                        detached = true
+                        detach()
+                    }
+                }
+
+                override fun onSpanRemoved(cache: Cache, span: CacheSpan) = Unit
+                override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) = Unit
+            })
+        }
+
+        retained.release()
+        migrateRetainedPlaybackCaches(owner, storage)
+        mediaCacheMigrationJob?.join()
+
+        assertTrue("import never reached the primary cache", detached)
+        assertEquals("imported keys=${primary.keys}", 4L, primary.cacheSpace)
+        assertEquals(1, keys.count { primary.getCachedSpans(it).isNotEmpty() })
+    }
+
+    @Test
     fun `explicit audio cleanup reaches persistent legacy and recovery stores`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val storage = PlaybackMediaCacheStorage(context.filesDir, context.cacheDir)

@@ -234,6 +234,13 @@ internal class PlaybackAttemptOwner(
     /** 只写与当前值不同的字段，测试改一个字段时不会顺带覆盖后台协程刚写入的其他字段 */
     fun restoreForTest(snapshot: PlaybackAttemptSnapshot) {
         val current = snapshotForTest()
+        restoreRequestStateForTest(snapshot, current)
+        restoreCandidateStateForTest(snapshot, current)
+        restoreProgressStateForTest(snapshot, current)
+        restoreTrackEndStateForTest(snapshot, current)
+    }
+
+    private fun restoreRequestStateForTest(snapshot: PlaybackAttemptSnapshot, current: PlaybackAttemptSnapshot) {
         if (snapshot.playJob !== current.playJob) playJob = snapshot.playJob
         if (snapshot.requestToken != current.requestToken) {
             synchronized(requestTokenLock) { requestToken = snapshot.requestToken }
@@ -247,10 +254,16 @@ internal class PlaybackAttemptOwner(
         if (snapshot.pendingMediaLoadPositionMs != current.pendingMediaLoadPositionMs) {
             pendingMediaLoadPositionMs = snapshot.pendingMediaLoadPositionMs
         }
+    }
+
+    private fun restoreCandidateStateForTest(snapshot: PlaybackAttemptSnapshot, current: PlaybackAttemptSnapshot) {
         if (snapshot.candidates !== current.candidates) candidates = snapshot.candidates
         if (snapshot.activeUrlIndex != current.activeUrlIndex) activeUrlIndex = snapshot.activeUrlIndex
         if (snapshot.resumePositionMs != current.resumePositionMs) resumePositionMs = snapshot.resumePositionMs
         if (snapshot.commandSource != current.commandSource) commandSource = snapshot.commandSource
+    }
+
+    private fun restoreProgressStateForTest(snapshot: PlaybackAttemptSnapshot, current: PlaybackAttemptSnapshot) {
         if (snapshot.consecutivePlayFailures != current.consecutivePlayFailures) {
             consecutivePlayFailures = snapshot.consecutivePlayFailures
         }
@@ -261,6 +274,9 @@ internal class PlaybackAttemptOwner(
         if (snapshot.progressAdvanceReported != current.progressAdvanceReported) {
             progressAdvanceReported = snapshot.progressAdvanceReported
         }
+    }
+
+    private fun restoreTrackEndStateForTest(snapshot: PlaybackAttemptSnapshot, current: PlaybackAttemptSnapshot) {
         if (snapshot.lastHandledTrackEndKey != current.lastHandledTrackEndKey) {
             lastHandledTrackEndKey = snapshot.lastHandledTrackEndKey
         }

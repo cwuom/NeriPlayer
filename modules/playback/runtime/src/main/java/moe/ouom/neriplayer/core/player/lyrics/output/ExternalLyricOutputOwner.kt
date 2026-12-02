@@ -194,15 +194,20 @@ internal class ExternalLyricOutputOwner(
             updateLine(port.playbackPositionMs())
             return@synchronized
         }
+        reloadTranslatedLyrics(song)
+    }
+
+    /** 翻译输出开启时：歌词已属于这首歌就只重载翻译，否则连同歌词一起重新加载 */
+    private fun reloadTranslatedLyrics(song: SongItem?) {
         if (!shouldProvideLyricLine() || song == null) {
             clearLine()
-            return@synchronized
+            return
         }
 
         val songKey = song.stableKey()
         if (lyricsSongKey != songKey || lyrics.isEmpty()) {
             syncLyrics(song)
-            return@synchronized
+            return
         }
 
         startTranslationLoad(song, songKey)
@@ -424,14 +429,22 @@ internal class ExternalLyricOutputOwner(
     }
 
     fun isRealtimeCadenceActive(): Boolean {
-        val deviceType = port.currentAudioDeviceType()
-        val hasBluetoothOutput = deviceType != null && isBluetoothOutputType(deviceType)
-        return (port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled ||
-            port.liveUpdateLyricEnabled || hasBluetoothOutput) &&
-            (port.externalBluetoothLyricsEnabled || port.externalBluetoothTranslationEnabled ||
-                port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled) &&
-            lyrics.isNotEmpty()
+        val hasBluetoothOutput = hasBluetoothOutputDevice()
+        return hasRealtimeLyricSurface(hasBluetoothOutput) && hasRealtimeLyricPayload() && lyrics.isNotEmpty()
     }
+
+    private fun hasBluetoothOutputDevice(): Boolean {
+        val deviceType = port.currentAudioDeviceType()
+        return deviceType != null && isBluetoothOutputType(deviceType)
+    }
+
+    private fun hasRealtimeLyricSurface(hasBluetoothOutput: Boolean): Boolean =
+        port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled ||
+            port.liveUpdateLyricEnabled || hasBluetoothOutput
+
+    private fun hasRealtimeLyricPayload(): Boolean =
+        port.externalBluetoothLyricsEnabled || port.externalBluetoothTranslationEnabled ||
+            port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled
 
     /** 播放器释放时丢弃已加载的歌词与进行中的加载；调用方同时持有 [monitor] 完成整段释放 */
     fun discardLyricsForRelease(): Unit = synchronized(monitor) {
@@ -539,8 +552,8 @@ internal class ExternalLyricOutputOwner(
         positionMs: Long,
         lyricOffsetMs: Long
     ) {
-        val superIsland = superIslandBridge.takeIf { port.xiaomiSuperIslandLyricEnabled && port.isPlaying.value }
-        val liveUpdateActive = port.liveUpdateLyricEnabled && isLiveUpdatePlaying()
+        val superIsland = activeSuperIslandBridge()
+        val liveUpdateActive = isLiveUpdateActive()
         // 暂停中拖动进度也要更新还在保留期内的卡片；桥接层不会因暂停帧新建通知
         if (port.liveUpdateLyricEnabled && !liveUpdateActive) publishLiveUpdateNowPlaying(song, positionMs)
         if (superIsland == null && !liveUpdateActive) return
@@ -549,11 +562,36 @@ internal class ExternalLyricOutputOwner(
         val lyricIndex = lyrics.indexOfLast { it.startTimeMs <= lyricPositionMs }
         val currentEntry = lyrics.getOrNull(lyricIndex)
         if (currentEntry == null) {
-            superIsland?.clear()
-            // 前奏、间奏或无歌词时仍保留正在播放信息，不让 Live Update 反复消失再出现
-            if (liveUpdateActive) publishLiveUpdateNowPlaying(song, positionMs)
+            clearLiveSurfaceLyric(superIsland, liveUpdateActive, song, positionMs)
             return
         }
+        sendLiveSurfaceLyric(superIsland, liveUpdateActive, song, positionMs, lyricIndex, currentEntry)
+    }
+
+    private fun activeSuperIslandBridge(): XiaomiSuperIslandLyricBridge? =
+        superIslandBridge.takeIf { port.xiaomiSuperIslandLyricEnabled && port.isPlaying.value }
+
+    private fun isLiveUpdateActive(): Boolean = port.liveUpdateLyricEnabled && isLiveUpdatePlaying()
+
+    private fun clearLiveSurfaceLyric(
+        superIsland: XiaomiSuperIslandLyricBridge?,
+        liveUpdateActive: Boolean,
+        song: SongItem,
+        positionMs: Long
+    ) {
+        superIsland?.clear()
+        // 前奏、间奏或无歌词时仍保留正在播放信息，不让 Live Update 反复消失再出现
+        if (liveUpdateActive) publishLiveUpdateNowPlaying(song, positionMs)
+    }
+
+    private fun sendLiveSurfaceLyric(
+        superIsland: XiaomiSuperIslandLyricBridge?,
+        liveUpdateActive: Boolean,
+        song: SongItem,
+        positionMs: Long,
+        lyricIndex: Int,
+        currentEntry: LyricEntry
+    ) {
         val translation = translationMatchesByIndex[lyricIndex]
         superIsland?.sendLyric(
             song = song,

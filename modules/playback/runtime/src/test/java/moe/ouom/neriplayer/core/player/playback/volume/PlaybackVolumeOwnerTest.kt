@@ -302,10 +302,130 @@ class PlaybackVolumeOwnerTest {
         assertNull(owner.audioRouteMuteRestoreVolume)
     }
 
+    @Test
+    fun `cancelling a finished fade only drops the stale job`() {
+        owner.volumeFadeJobForTest = Job().apply { complete() }
+        port.playerVolume = 0.3f
+        val writes = port.volumeWrites
+
+        owner.cancelVolumeFade()
+
+        assertNull(owner.volumeFadeJobForTest)
+        assertEquals(writes, port.volumeWrites)
+    }
+
+    @Test
+    fun `cancelling without a pending pause or reset leaves the volume alone`() {
+        port.playerVolume = 0.2f
+        val writes = port.volumeWrites
+
+        owner.cancelPendingPauseRequest()
+        owner.pendingPauseJobForTest = Job().apply { complete() }
+        owner.cancelPendingPauseRequest(resetVolumeToFull = true)
+
+        assertNull(owner.pendingPauseJobForTest)
+        assertEquals(writes, port.volumeWrites)
+        assertEquals(listOf(false, false, false), port.syncedPendingPauseStates)
+    }
+
+    @Test
+    fun `a cancelled pause keeps a muted route or a released player silent`() = testScope.runTest {
+        owner.schedulePauseAfterFadeOut { CompletableDeferred<Unit>().await() }
+        owner.overrideAudioRouteMuteForTest(restoreVolume = 0.5f, suppressed = true)
+        port.playerVolume = 0f
+        owner.cancelPendingPauseRequest(resetVolumeToFull = true)
+        assertEquals("muted route", 0f, port.playerVolume, 0f)
+
+        owner.overrideAudioRouteMuteForTest(restoreVolume = null, suppressed = false)
+        owner.schedulePauseAfterFadeOut { CompletableDeferred<Unit>().await() }
+        port.playerInitialized = false
+        val writes = port.volumeWrites
+        owner.cancelPendingPauseRequest(resetVolumeToFull = true)
+
+        assertEquals("released player", writes, port.volumeWrites)
+        assertFalse(owner.isPendingPauseActive())
+    }
+
+    @Test
+    fun `fade out leaves a released player, a zero duration and a silent player untouched`() = testScope.runTest {
+        port.playing = true
+        port.playerVolume = 0.8f
+        port.playerInitialized = false
+        owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 200L)
+        port.playerInitialized = true
+        owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 0L)
+        assertEquals(0.8f, port.playerVolume, 0f)
+
+        port.playerVolume = 0f
+        val writes = port.volumeWrites
+        owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 200L)
+
+        assertEquals(writes, port.volumeWrites)
+    }
+
+    @Test
+    fun `fade out stops writing once the player is released`() = testScope.runTest {
+        port.playing = true
+        port.playerVolume = 0.8f
+        val fade = launch { owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 200L) }
+        runCurrent()
+        val writes = port.volumeWrites
+
+        port.playerInitialized = false
+        advanceUntilIdle()
+
+        assertTrue(fade.isCompleted)
+        assertEquals(writes, port.volumeWrites)
+    }
+
+    @Test
+    fun `route loss during a fade in cancels it and restores to full volume`() = testScope.runTest {
+        port.playerVolume = 0f
+        owner.startFadeIn(fadeDurationMs = 200L)
+        val fade = owner.volumeFadeJobForTest
+        advanceTimeBy(60L)
+        runCurrent()
+
+        owner.suppressPlaybackForAudioRouteLoss("fade_in")
+
+        assertTrue(fade?.isCancelled == true)
+        assertEquals(1f, owner.audioRouteMuteRestoreVolume)
+        assertEquals(0f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `route loss with an unreadable volume assumes full volume`() {
+        port.volumeReadFailure = IllegalStateException("player released")
+
+        owner.suppressPlaybackForAudioRouteLoss("unreadable")
+
+        assertEquals(1f, owner.audioRouteMuteRestoreVolume)
+        assertTrue(owner.audioRouteMuteSuppressedFlow.value)
+        assertEquals(listOf("audio_route_mute_entered"), port.watchdogResets)
+    }
+
+    @Test
+    fun `an explicit listener mute survives a later ordinary route loss`() {
+        port.listenTogetherListener = true
+        port.playerVolume = 0.5f
+        owner.suppressPlaybackForAudioRouteLoss("listener")
+
+        port.listenTogetherListener = false
+        owner.suppressPlaybackForAudioRouteLoss("unplugged")
+
+        assertTrue(owner.audioRouteMuteRequiresExplicitRestore)
+        assertEquals(0.5f, owner.audioRouteMuteRestoreVolume)
+    }
+
     private class FakePlaybackVolumePort(override val mainScope: CoroutineScope) : PlaybackVolumePort {
         lateinit var owner: PlaybackVolumeOwner
         var volumeWrites = 0
+        var volumeReadFailure: RuntimeException? = null
         override var playerVolume: Float = 1f
+            get() {
+                volumeReadFailure?.let { throw it }
+                return field
+            }
             set(value) {
                 volumeWrites++
                 field = value
