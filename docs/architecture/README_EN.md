@@ -25,7 +25,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 | Download rules / execution | `:download:logic` / `:download:runtime` | Clear-downloads is split by stage in `manager/batch/GlobalDownloadManagerClear*.kt` |
 | Native | `modules/native/src/main/cpp` | Only `Java_*` symbols are exported (`cmake/NeriNativeExports.map`); new JNI entry points keep static `Java_` registration or update the export map; realtime callbacks take no locks, allocate nothing and do not log |
 | Settings | `data/settings` in `:local` (KSP schema) plus the app settings screens | See extension path 5 |
-| Vendor-private capabilities | Settings entries are shown only after the capability check | See the extension paths and `UnavailableSettingKeys` |
+| Vendor-private capabilities | Settings a device cannot offer are listed in `UnavailableSettingKeys` | See the extension paths |
 | Screens and components | Responsibility subpackages under app `ui/` | Put new implementations in `lyrics/`, `playback/`, `navigation/` and similar, not in the `ui/component/` root |
 
 ## 2. Checks, fastest first

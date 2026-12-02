@@ -25,7 +25,7 @@
 | 下载规则 / 执行 | `:download:logic` / `:download:runtime` | 清空下载按阶段拆在 `manager/batch/GlobalDownloadManagerClear*.kt` |
 | Native | `modules/native/src/main/cpp` | 只导出 `Java_*`（`cmake/NeriNativeExports.map`）；新增 JNI 入口沿用 `Java_` 静态注册或同步更新导出表；实时回调里不加锁、不分配、不打日志 |
 | 设置 | `:local` 的 `data/settings`（KSP schema）+ app 设置页 | 见扩展路径第 5 节 |
-| 厂商私有能力 | 设置入口统一走能力判定后再显示 | 见扩展路径与 `UnavailableSettingKeys` |
+| 厂商私有能力 | 按设备能力不提供的设置项登记在 `UnavailableSettingKeys` | 见扩展路径 |
 | 页面与组件 | app `ui/` 按职责子包 | 新实现放进 `lyrics/`、`playback/`、`navigation/` 等子包，不放进 `ui/component/` 根目录 |
 
 ## 2. 检查（由快到慢）

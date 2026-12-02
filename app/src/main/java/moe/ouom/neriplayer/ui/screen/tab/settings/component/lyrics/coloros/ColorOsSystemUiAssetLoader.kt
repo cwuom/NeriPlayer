@@ -6,9 +6,9 @@ import java.io.ByteArrayOutputStream
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsConfigException
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsConfigStatus
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsSystemUiAsset
-import moe.ouom.neriplayer.core.player.service.lyrics.COLOROS_SYSTEM_UI_LYRIC_ASSET as SYSTEM_UI_ASSET
-import moe.ouom.neriplayer.core.player.service.lyrics.COLOROS_SYSTEM_UI_PACKAGE as SYSTEM_UI_PACKAGE
 
+private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+private const val SYSTEM_UI_ASSET = "app_systemui_oplus_media_controller_config.xml"
 private const val MAX_SYSTEM_UI_ASSET_BYTES = 128 * 1024
 
 internal fun loadColorOsSystemUiAsset(context: Context): ColorOsSystemUiAsset {

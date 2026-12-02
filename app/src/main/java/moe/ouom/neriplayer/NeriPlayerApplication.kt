@@ -48,7 +48,6 @@ import moe.ouom.neriplayer.core.startup.app.AppProcessClassifier
 import moe.ouom.neriplayer.core.startup.app.AppStartupPlanner
 import moe.ouom.neriplayer.core.startup.app.WebViewDataDirectorySuffix
 import moe.ouom.neriplayer.core.startup.app.YouTubeMusicUiGatewayInitializer
-import moe.ouom.neriplayer.core.player.service.lyrics.RomLyricSurfaceCapabilities
 import moe.ouom.neriplayer.core.player.shizuku.AndroidRuntimeCompatibility
 import moe.ouom.neriplayer.data.local.media.metadata.LocalMediaMetadataRecoveryStore
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
@@ -88,7 +87,6 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
         // WebView 登录进程不碰隐藏 API，豁免只留给跑播放器和厂商歌词的主进程
         if (runningInMainProcess) {
             AndroidRuntimeCompatibility.installHiddenApiExemptions()
-            RomLyricSurfaceCapabilities.bind(this)
         }
         AppFeedback.initialize(this)
         installPlayerDependencies(this)

@@ -30,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R
@@ -78,7 +79,7 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
     // 复用应用的图片加载器，避免再维护一套独立的内存与磁盘缓存
     private val imageLoader by lazy { Coil.imageLoader(appContext) }
     private val appIcon by lazy { Icon.createWithResource(appContext, appContext.applicationInfo.icon) }
-    private val networkMutex = ShizukuXmsfNetworkHelper.networkMutex
+    private val networkMutex = Mutex()
     private val artworkCache = object : LruCache<String, XiaomiSuperIslandArtwork>(ARTWORK_CACHE_BYTES) {
         override fun sizeOf(key: String, value: XiaomiSuperIslandArtwork): Int = value.byteCount
     }
@@ -101,7 +102,6 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
     private var aggressiveNetworkCutActive = false
     private var aggressiveTrackKey: String? = null
     private var aggressiveCutGeneration = 0L
-    @Volatile
     private var xmsfNetworkingBlocked = false
 
     private data class RenderRequest(
@@ -130,10 +130,9 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
     }
 
     fun setEnabled(enabled: Boolean) = onMain {
-        // 入口在不支持的机型上被隐藏，备份恢复带来的旧开关也不能再在这类机型上发焦点通知
-        this.enabled = enabled && RomLyricSurfaceCapabilities.support(appContext).xiaomiSuperIsland
+        this.enabled = enabled
         lastPayloadKey = null
-        if (this.enabled) ensureChannel() else clearImpl()
+        if (enabled) ensureChannel() else clearImpl()
         updateKeepAlive()
     }
 
@@ -141,15 +140,11 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
         val previousMode = this.settings.xmsfBypassMode
         this.settings = settings.sanitized()
         lastPayloadKey = null
-        val mode = this.settings.xmsfBypassMode
         if (
             previousMode == XiaomiSuperIslandSettings.XMSF_MODE_AGGRESSIVE &&
-            mode != XiaomiSuperIslandSettings.XMSF_MODE_AGGRESSIVE
+            this.settings.xmsfBypassMode != XiaomiSuperIslandSettings.XMSF_MODE_AGGRESSIVE
         ) {
             restoreXmsfNetworkingAsync(expectedAggressiveGeneration = aggressiveCutGeneration)
-        } else if (mode == XiaomiSuperIslandSettings.XMSF_MODE_DISABLED && xmsfNetworkingBlocked) {
-            // 关掉断网绕过时不等下一次歌词派发，立即收回可能残留的断网
-            restoreXmsfNetworkingAsync()
         }
         updateKeepAlive()
     }
@@ -196,7 +191,6 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
     ) {
         if (!enabled) return
         pauseDismissJob?.cancel()
-        if (xmsfNetworkingBlocked) ShizukuXmsfNetworkHelper.renewLease(appContext)
         val activeSettings = settings
         val original = line.text.trim()
         val translated = (translation?.text ?: line.translation).orEmpty().trim()
@@ -431,8 +425,7 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
                 // Capsulyric keeps the deny window open across lyric updates and track changes.
                 // Only issue the expensive binder transaction again if the policy was not already
                 // established; a later update still gets a fresh generation guard.
-                // 租约闹钟可能已在续约中断后收回了断网，此时标记会被清掉，需要重新建立
-                if (!aggressiveNetworkCutActive || !ShizukuXmsfNetworkHelper.isMarkedBlocked(appContext)) {
+                if (!aggressiveNetworkCutActive) {
                     aggressiveNetworkCutActive = blockXmsfNetworking()
                 }
                 aggressiveTrackKey = trackKey
@@ -472,11 +465,9 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
         val blocked = withContext(NonCancellable) {
             ShizukuXmsfNetworkHelper.setXmsfNetworkingEnabled(appContext, false)
         }
-        // 重试中途失败时规则可能已部分生效；只要落了断网标记就按已断网处理，之后照常恢复
-        if (blocked || ShizukuXmsfNetworkHelper.isMarkedBlocked(appContext)) {
+        if (blocked) {
             xmsfNetworkingBlocked = true
-        }
-        if (!blocked) {
+        } else {
             Log.w(TAG, "XMSF bypass unavailable; sending Focus notification directly")
         }
         return blocked
