@@ -68,7 +68,7 @@ class LateLongFormResumeTest {
         val previousPositionMs = manager.playbackPositionFlow.value
         val previousPositionGeneration = manager.playbackPositionGeneration
         val previousRequestToken = manager.playbackRequestToken
-        val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
+        val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
         val previousPendingLoad = manager.pendingMediaLoadActive
         val previousPendingLoadPositionMs = manager.pendingMediaLoadPositionMs
         val previousPendingSeekPosition = manager.pendingSeekPositionOrNull()
@@ -80,7 +80,7 @@ class LateLongFormResumeTest {
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 800L)
             manager.playbackPositionGeneration = 10L
             manager.playbackRequestToken = 20L
-            manager.rememberLongFormPlaybackProgressEnabled = true
+            manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = true) }
             manager.pendingMediaLoadActive = false
             val fake = FakeExoPlayer().apply { positionMs = 800L }
             fake.installInto(manager) {
@@ -93,7 +93,7 @@ class LateLongFormResumeTest {
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionMs)
             manager.playbackPositionGeneration = previousPositionGeneration
             manager.playbackRequestToken = previousRequestToken
-            manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
+            manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
             manager.pendingMediaLoadActive = previousPendingLoad
             manager.pendingMediaLoadPositionMs = previousPendingLoadPositionMs
             manager.clearPendingSeekPosition()

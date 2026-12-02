@@ -52,7 +52,6 @@ import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.core.player.persistence.restoreState
 import moe.ouom.neriplayer.core.player.playback.AppPlaybackStatsWritePort
 import moe.ouom.neriplayer.core.player.persistence.stats.AppPlaybackStatsPendingWrites
-import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
 import moe.ouom.neriplayer.core.player.policy.offload.pcmAudioRequirements
 import moe.ouom.neriplayer.core.player.policy.offload.shouldUpdateAudioOffloadForReactiveChange
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -62,6 +61,7 @@ import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
 import moe.ouom.neriplayer.core.player.url.clearActivePlaybackCandidates
 import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
@@ -171,27 +171,33 @@ private fun PlayerManager.applyInitialPlaybackPreferences(
 ) {
     val initialPlaybackPreferences =
         startupPlaybackPreferences ?: readPlaybackPreferenceSnapshotSync(app)
-    preferredQuality = initialPlaybackPreferences.audioQuality
-    youtubePreferredQuality = initialPlaybackPreferences.youtubeAudioQuality
-    biliPreferredQuality = initialPlaybackPreferences.biliAudioQuality
-    mobileDataFollowDefaultAudioQuality =
-        initialPlaybackPreferences.mobileDataFollowDefaultAudioQuality
-    mobileDataNeteaseAudioQuality =
-        initialPlaybackPreferences.mobileDataNeteaseAudioQuality
-    mobileDataYouTubeAudioQuality =
-        initialPlaybackPreferences.mobileDataYouTubeAudioQuality
-    mobileDataBiliAudioQuality =
-        initialPlaybackPreferences.mobileDataBiliAudioQuality
-    keepLastPlaybackProgressEnabled =
-        initialPlaybackPreferences.keepLastPlaybackProgress
-    rememberLongFormPlaybackProgressEnabled =
-        initialPlaybackPreferences.rememberLongFormPlaybackProgress
-    keepPlaybackModeStateEnabled =
-        initialPlaybackPreferences.keepPlaybackModeState
-    neteaseAutoSourceSwitchEnabled =
-        initialPlaybackPreferences.neteaseAutoSourceSwitch
-    neteaseLocalSourceFallbackEnabled =
-        initialPlaybackPreferences.neteaseLocalSourceFallback
+    playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.NETEASE, initialPlaybackPreferences.audioQuality)
+    playbackQualityOwner.setPreferredQuality(
+        PlaybackAudioSource.YOUTUBE_MUSIC,
+        initialPlaybackPreferences.youtubeAudioQuality
+    )
+    playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.BILIBILI, initialPlaybackPreferences.biliAudioQuality)
+    playerPreferences.updateQuality {
+        it.copy(
+            mobileDataFollowDefaultAudioQuality = initialPlaybackPreferences.mobileDataFollowDefaultAudioQuality,
+            mobileDataNeteaseAudioQuality = initialPlaybackPreferences.mobileDataNeteaseAudioQuality,
+            mobileDataYouTubeAudioQuality = initialPlaybackPreferences.mobileDataYouTubeAudioQuality,
+            mobileDataBiliAudioQuality = initialPlaybackPreferences.mobileDataBiliAudioQuality
+        )
+    }
+    playerPreferences.updateBehavior {
+        it.copy(
+            keepLastPlaybackProgressEnabled = initialPlaybackPreferences.keepLastPlaybackProgress,
+            rememberLongFormPlaybackProgressEnabled = initialPlaybackPreferences.rememberLongFormPlaybackProgress,
+            keepPlaybackModeStateEnabled = initialPlaybackPreferences.keepPlaybackModeState
+        )
+    }
+    playerPreferences.updateQuality {
+        it.copy(
+            neteaseAutoSourceSwitchEnabled = initialPlaybackPreferences.neteaseAutoSourceSwitch,
+            neteaseLocalSourceFallbackEnabled = initialPlaybackPreferences.neteaseLocalSourceFallback
+        )
+    }
     playbackFade.update {
         it.copy(
             fadeInEnabled = initialPlaybackPreferences.playbackFadeIn,
@@ -202,14 +208,17 @@ private fun PlayerManager.applyInitialPlaybackPreferences(
             crossfadeOutDurationMs = initialPlaybackPreferences.playbackCrossfadeOutDurationMs
         )
     }
-    stopOnBluetoothDisconnectEnabled =
-        initialPlaybackPreferences.stopOnBluetoothDisconnect
-    usbExclusivePlaybackEnabled =
-        initialPlaybackPreferences.usbExclusivePlayback
-    usbExclusivePreferences = initialPlaybackPreferences.toUsbExclusivePreferences()
+    playerPreferences.updateOutput {
+        it.copy(
+            stopOnBluetoothDisconnectEnabled = initialPlaybackPreferences.stopOnBluetoothDisconnect,
+            usbExclusivePlaybackEnabled = initialPlaybackPreferences.usbExclusivePlayback,
+            usbExclusivePreferences = initialPlaybackPreferences.toUsbExclusivePreferences()
+        )
+    }
     UsbExclusiveAudioPathTracker.updateRequested(usbExclusivePlaybackEnabled)
-    allowMixedPlaybackEnabled =
-        initialPlaybackPreferences.allowMixedPlayback
+    playerPreferences.updateOutput {
+        it.copy(allowMixedPlaybackEnabled = initialPlaybackPreferences.allowMixedPlayback)
+    }
     lyricDefaultOffsets.update {
         it.copy(
             cloudMusicMs = initialPlaybackPreferences.cloudMusicLyricDefaultOffsetMs,
@@ -219,16 +228,24 @@ private fun PlayerManager.applyInitialPlaybackPreferences(
             amllTtmlMs = initialPlaybackPreferences.amllTtmlLyricDefaultOffsetMs
         )
     }
-    externalBluetoothLyricsEnabled = false
-    externalBluetoothTranslationEnabled = false
-    dynamicIslandLyricsEnabled = false
-    amllLyricsEnabled = initialPlaybackPreferences.amllLyricsEnabled
-    preferWordTimedLyrics = initialPlaybackPreferences.preferWordTimedLyrics
-    defaultLyricSource = LyricSourcePreferencePolicy.fromStorage(
-        initialPlaybackPreferences.defaultLyricSource
-    )
-    lyriconEnabled = initialPlaybackPreferences.lyriconEnabled
-    LyriconManager.setEnabled(lyriconEnabled)
+    playerPreferences.updateLyricOutput {
+        it.copy(
+            externalBluetoothLyricsEnabled = false,
+            externalBluetoothTranslationEnabled = false,
+            dynamicIslandLyricsEnabled = false
+        )
+    }
+    playerPreferences.updateLyricSource {
+        it.copy(
+            amllLyricsEnabled = initialPlaybackPreferences.amllLyricsEnabled,
+            preferWordTimedLyrics = initialPlaybackPreferences.preferWordTimedLyrics,
+            defaultLyricSource = LyricSourcePreferencePolicy.fromStorage(
+                initialPlaybackPreferences.defaultLyricSource
+            )
+        )
+    }
+    playerPreferences.updateLyricOutput { it.copy(lyriconEnabled = initialPlaybackPreferences.lyriconEnabled) }
+    LyriconManager.setEnabled(playerPreferences.lyricOutput.lyriconEnabled)
     initializeLyriconIfEnabled(app)
     playbackSoundOwner.restoreInitialPreferences(
         initialPlaybackPreferences.toPlaybackSoundConfig(),
@@ -236,14 +253,17 @@ private fun PlayerManager.applyInitialPlaybackPreferences(
     )
     audioEffectsOwner.restore(initialPlaybackPreferences.toAudioEffectsSettings())
     val fade = playbackFade.current
+    val quality = playerPreferences.quality
+    val behavior = playerPreferences.behavior
+    val output = playerPreferences.output
     NPLogger.d(
         "NERI-PlayerManager",
-        "initialize(): prefs quality=$preferredQuality, youtubeQuality=$youtubePreferredQuality, biliQuality=$biliPreferredQuality, mobileDataFollowDefault=$mobileDataFollowDefaultAudioQuality, mobileDataQuality=$mobileDataNeteaseAudioQuality/$mobileDataYouTubeAudioQuality/$mobileDataBiliAudioQuality, keepProgress=$keepLastPlaybackProgressEnabled, rememberLongFormProgress=$rememberLongFormPlaybackProgressEnabled, keepMode=$keepPlaybackModeStateEnabled, neteaseAutoSourceSwitch=$neteaseAutoSourceSwitchEnabled, neteaseLocalSourceFallback=$neteaseLocalSourceFallbackEnabled, fadeIn=${fade.fadeInEnabled}/${fade.fadeInDurationMs}ms, crossfade=${fade.crossfadeNextEnabled}/${fade.crossfadeInDurationMs}ms, highResolutionOutput=$playbackHighResolutionOutputEnabled, stopOnBluetoothDisconnect=$stopOnBluetoothDisconnectEnabled, usbExclusivePlayback=$usbExclusivePlaybackEnabled, allowMixedPlayback=$allowMixedPlaybackEnabled"
+        "initialize(): prefs quality=${playbackQualityOwner.neteasePreferredQuality}, youtubeQuality=${playbackQualityOwner.youtubePreferredQuality}, biliQuality=${playbackQualityOwner.biliPreferredQuality}, mobileDataFollowDefault=${quality.mobileDataFollowDefaultAudioQuality}, mobileDataQuality=${quality.mobileDataNeteaseAudioQuality}/${quality.mobileDataYouTubeAudioQuality}/${quality.mobileDataBiliAudioQuality}, keepProgress=${behavior.keepLastPlaybackProgressEnabled}, rememberLongFormProgress=${behavior.rememberLongFormPlaybackProgressEnabled}, keepMode=${behavior.keepPlaybackModeStateEnabled}, neteaseAutoSourceSwitch=${quality.neteaseAutoSourceSwitchEnabled}, neteaseLocalSourceFallback=${quality.neteaseLocalSourceFallbackEnabled}, fadeIn=${fade.fadeInEnabled}/${fade.fadeInDurationMs}ms, crossfade=${fade.crossfadeNextEnabled}/${fade.crossfadeInDurationMs}ms, highResolutionOutput=$playbackHighResolutionOutputEnabled, stopOnBluetoothDisconnect=${output.stopOnBluetoothDisconnectEnabled}, usbExclusivePlayback=${output.usbExclusivePlaybackEnabled}, allowMixedPlayback=${output.allowMixedPlaybackEnabled}"
     )
 }
 
 private fun PlayerManager.initializeLyriconIfEnabled(app: Application) {
-    if (lyriconEnabled) initializeLyriconWhenNeeded(app)
+    if (playerPreferences.lyricOutput.lyriconEnabled) initializeLyriconWhenNeeded(app)
 }
 
 private fun initializeLyriconWhenNeeded(app: Application) {
@@ -774,7 +794,7 @@ private fun PlayerManager.preparePlaybackRelease() {
 private fun PlayerManager.stopPlaybackForRelease() {
     stopProgressUpdates()
     cancelVolumeFade(resetToFull = true)
-    clearAudioRouteMuteSuppression(
+    playbackVolume.clearAudioRouteMuteSuppression(
         reason = "release",
         preserveExplicitRestore = false
     )
@@ -803,12 +823,7 @@ private fun PlayerManager.releaseMediaJobsAndLyrics(): Unit = synchronized(this)
     floatingTranslatedLyrics = emptyList()
     floatingTranslationMatchesByIndex = emptyMap()
     externalBluetoothLyricsSongKey = null
-    externalBluetoothLyricsEnabled = false
-    externalBluetoothTranslationEnabled = false
-    dynamicIslandLyricsEnabled = false
-    floatingLyricsEnabled = false
-    floatingLyricsShowTranslation = true
-    statusBarLyricsEnable = false
+    playerPreferences.resetLyricOutputsForRelease()
     clearExternalBluetoothLyricLine()
     releaseLiveLyricSurfaces()
     FloatingLyricsOverlayManager.release()

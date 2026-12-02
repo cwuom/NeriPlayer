@@ -17,7 +17,6 @@ import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
-import moe.ouom.neriplayer.core.player.playback.suppressPlaybackForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.policy.command.shouldClearResumePlaybackRequestOnPlayWhenReadyPause
 import moe.ouom.neriplayer.core.player.policy.command.shouldResumeSilentlyForListenTogetherNoisyPause
 import moe.ouom.neriplayer.core.player.policy.pending.shouldAcceptPlayerCallback
@@ -213,7 +212,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
                 "NERI-PlayerManager",
                 "restore Listen Together listener playWhenReady after noisy route by muting locally"
             )
-            suppressPlaybackForAudioRouteLoss(
+            playbackVolume.suppressPlaybackForAudioRouteLoss(
                 reason = "listen_together_exoplayer_becoming_noisy"
             )
             playImpl(
@@ -226,7 +225,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
             shouldClearResumePlaybackRequestOnPlayWhenReadyPause(
                 playWhenReady = playWhenReady,
                 playWhenReadyChangeReason = reason,
-                pendingPauseJobActive = pendingPauseJob?.isActive == true,
+                pendingPauseJobActive = playbackVolume.isPendingPauseActive(),
                 playJobActive = playJob?.isActive == true
             )
         ) {

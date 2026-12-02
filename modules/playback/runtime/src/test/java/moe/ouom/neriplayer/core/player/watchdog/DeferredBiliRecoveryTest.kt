@@ -180,7 +180,7 @@ class DeferredBiliRecoveryTest {
         val previousEndAt = manager.lastTrackEndHandledAtMs
         val previousOffload = manager.lastRequiresPcmAudioProcessing
         val previousTransport = manager.playbackTransportOwner
-        val previousFade = manager.volumeFadeJob
+        val previousFade = manager.playbackVolume.volumeFadeJobForTest
         val previousSeek = manager.pendingSeekPositionOrNull()
         val previousExpedited = manager.expeditedYouTubeSeekRecoveryPending
         check(manager.urlRefresh.inFlightSemantics() == null)
@@ -197,7 +197,7 @@ class DeferredBiliRecoveryTest {
                     manager.activePlaybackCommandSource = PlaybackCommandSource.LOCAL
                     manager.engine.installForTest(initialized = false)
                     manager.runtimeSession.installForTest(playbackTransportOwner = mock(PlaybackTransportOwner::class.java))
-                    manager.volumeFadeJob = null
+                    manager.playbackVolume.volumeFadeJobForTest = null
                     manager.clearPendingSeekPosition()
                     block(fake)
                 } finally {
@@ -225,7 +225,7 @@ class DeferredBiliRecoveryTest {
                     manager.lastTrackEndHandledAtMs = previousEndAt
                     manager.engine.installForTest(lastRequiresPcmAudioProcessing = previousOffload)
                     manager.runtimeSession.installForTest(playbackTransportOwner = previousTransport)
-                    manager.volumeFadeJob = previousFade
+                    manager.playbackVolume.volumeFadeJobForTest = previousFade
                     manager.clearPendingSeekPosition()
                     previousSeek?.let(manager::rememberPendingSeekPosition)
                     manager.playbackProgressOwner.setExpeditedYouTubeSeekRecoveryPending(previousExpedited)

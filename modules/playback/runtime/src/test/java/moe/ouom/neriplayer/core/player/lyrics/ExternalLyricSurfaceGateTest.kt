@@ -124,13 +124,13 @@ class ExternalLyricSurfaceGateTest {
 
     @Test
     fun `releasing live lyric surfaces switches the island and live update off`() {
-        manager.xiaomiSuperIslandLyricEnabled = true
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(xiaomiSuperIslandLyricEnabled = true) }
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
 
         manager.releaseLiveLyricSurfaces()
 
-        assertFalse(manager.xiaomiSuperIslandLyricEnabled)
-        assertFalse(manager.liveUpdateLyricEnabled)
+        assertFalse(manager.playerPreferences.lyricOutput.xiaomiSuperIslandLyricEnabled)
+        assertFalse(manager.playerPreferences.lyricOutput.liveUpdateLyricEnabled)
         assertNull(manager.xiaomiSuperIslandLyricBridge)
         assertNull(manager.liveLyricNotificationBridge)
     }
@@ -140,7 +140,7 @@ class ExternalLyricSurfaceGateTest {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousPlaying = manager.isPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         val first = LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 10_000L)
         val second = LyricEntry(text = "second", startTimeMs = 10_000L, endTimeMs = 20_000L)
@@ -165,7 +165,7 @@ class ExternalLyricSurfaceGateTest {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousPlaying = manager.isPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
         manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 10_000L, endTimeMs = 20_000L))
         try {
@@ -186,7 +186,7 @@ class ExternalLyricSurfaceGateTest {
         val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager.playbackControlPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager.nowPlaying.publishPlaybackControlPlaying(true)
         manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 20_000L))
@@ -209,7 +209,7 @@ class ExternalLyricSurfaceGateTest {
         val previousPlaying = manager.isPlayingFlow.value
         val previousControl = manager.playbackControlPlayingFlow.value
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
         manager.nowPlaying.publishPlaybackControlPlaying(false)
         manager.externalBluetoothLyrics = listOf(LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 200_000L))
@@ -229,7 +229,7 @@ class ExternalLyricSurfaceGateTest {
     fun `artwork reaches the live update bridge while it is switched off`() {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = false
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = false) }
 
         manager.updateLiveUpdateArtwork(song, artwork = null, coverSource = "cover://neri")
 
@@ -243,7 +243,7 @@ class ExternalLyricSurfaceGateTest {
         val soundOwner = mock(PlaybackSoundOwner::class.java)
         `when`(soundOwner.state).thenReturn(MutableStateFlow(PlaybackSoundState(speed = 1.5f)))
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         manager.runtimeSession.installForTest(playbackSoundOwner = soundOwner)
         try {
             manager.publishLiveUpdateNowPlaying(song, positionMs = 1_000L)
@@ -259,7 +259,7 @@ class ExternalLyricSurfaceGateTest {
         val bridge = mock(LiveLyricNotificationBridge::class.java)
         val previousSong = manager.currentSongFlow.value
         manager.liveLyricNotificationBridge = bridge
-        manager.liveUpdateLyricEnabled = true
+        manager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = true) }
         try {
             manager.nowPlaying.publishCurrentSong(song)
             manager.clearLiveUpdateLyric()
@@ -285,36 +285,36 @@ class ExternalLyricSurfaceGateTest {
     private companion object {
         val surfaces = listOf(
             "bluetooth lyrics" to SurfaceFlag(
-                { PlayerManager.externalBluetoothLyricsEnabled },
-                { PlayerManager.externalBluetoothLyricsEnabled = it }
+                { PlayerManager.playerPreferences.lyricOutput.externalBluetoothLyricsEnabled },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = it) } }
             ),
             "bluetooth translation" to SurfaceFlag(
-                { PlayerManager.externalBluetoothTranslationEnabled },
-                { PlayerManager.externalBluetoothTranslationEnabled = it }
+                { PlayerManager.playerPreferences.lyricOutput.externalBluetoothTranslationEnabled },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = it) } }
             ),
             "dynamic island" to SurfaceFlag(
-                { PlayerManager.dynamicIslandLyricsEnabled },
-                { PlayerManager.dynamicIslandLyricsEnabled = it }
+                { PlayerManager.playerPreferences.lyricOutput.dynamicIslandLyricsEnabled },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(dynamicIslandLyricsEnabled = it) } }
             ),
             "ColorOS lockscreen" to SurfaceFlag(
-                { PlayerManager.colorOsLockscreenLyricsEnabled },
-                { PlayerManager.colorOsLockscreenLyricsEnabled = it }
+                { PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled },
+                { PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(it) }
             ),
             "xiaomi super island" to SurfaceFlag(
-                { PlayerManager.xiaomiSuperIslandLyricEnabled },
-                { PlayerManager.xiaomiSuperIslandLyricEnabled = it }
+                { PlayerManager.playerPreferences.lyricOutput.xiaomiSuperIslandLyricEnabled },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(xiaomiSuperIslandLyricEnabled = it) } }
             ),
             "live update" to SurfaceFlag(
-                { PlayerManager.liveUpdateLyricEnabled },
-                { PlayerManager.liveUpdateLyricEnabled = it }
+                { PlayerManager.playerPreferences.lyricOutput.liveUpdateLyricEnabled },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(liveUpdateLyricEnabled = it) } }
             ),
             "status bar" to SurfaceFlag(
-                { PlayerManager.statusBarLyricsEnable },
-                { PlayerManager.statusBarLyricsEnable = it }
+                { PlayerManager.playerPreferences.lyricOutput.statusBarLyricsEnable },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(statusBarLyricsEnable = it) } }
             ),
             "floating lyrics" to SurfaceFlag(
-                { PlayerManager.floatingLyricsEnabled },
-                { PlayerManager.floatingLyricsEnabled = it }
+                { PlayerManager.playerPreferences.lyricOutput.floatingLyricsEnabled },
+                { PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(floatingLyricsEnabled = it) } }
             )
         )
     }

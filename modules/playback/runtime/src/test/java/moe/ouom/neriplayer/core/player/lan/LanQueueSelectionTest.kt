@@ -93,14 +93,14 @@ class LanQueueSelectionTest {
         val oldState = PlayerManager.playerPlaybackStateFlow.value
         val oldLyrics = PlayerManager.externalBluetoothLyrics
         val oldKey = PlayerManager.externalBluetoothLyricsSongKey
-        val oldEnabled = PlayerManager.externalBluetoothLyricsEnabled
+        val oldEnabled = PlayerManager.playerPreferences.lyricOutput.externalBluetoothLyricsEnabled
         val oldLine = PlayerManager.externalBluetoothLyricLineFlow.value
         val oldPayload = PlayerManager.externalBluetoothLyricPayloadFlow.value
         try {
             LanPlaybackBinding.externalAudio = true
             PlayerManager.nowPlaying.publishCurrentSong(current)
             PlayerManager.externalBluetoothLyricsSongKey = current.stableKey()
-            PlayerManager.externalBluetoothLyricsEnabled = true
+            PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = true) }
             PlayerManager.externalBluetoothLyrics = listOf(
                 LyricEntry("first", 1_000L, 20_000L),
                 LyricEntry("second", 30_000L, 59_000L),
@@ -118,7 +118,7 @@ class LanQueueSelectionTest {
             PlayerManager.nowPlaying.publishPlayerPlaybackState(oldState)
             PlayerManager.externalBluetoothLyrics = oldLyrics
             PlayerManager.externalBluetoothLyricsSongKey = oldKey
-            PlayerManager.externalBluetoothLyricsEnabled = oldEnabled
+            PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = oldEnabled) }
             PlayerManager._externalBluetoothLyricLineFlow.value = oldLine
             PlayerManager._externalBluetoothLyricPayloadFlow.value = oldPayload
         }

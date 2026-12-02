@@ -36,7 +36,7 @@ class PlayerManagerPlaybackIntentTest {
     @After
     fun tearDown() {
         activeJob.cancel()
-        PlayerManager.usbExclusivePlaybackEnabled = previousUsbExclusive
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = previousUsbExclusive) }
         PlayerManager.playbackResume.updateResumeRequested(previousResumeRequested)
         PlayerManager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
         PlayerManager.nowPlaying.publishPlaybackControlPlaying(previousControlPlaying)
@@ -53,10 +53,10 @@ class PlayerManagerPlaybackIntentTest {
     fun `usb exclusive transport starts from the sink only while playback is wanted`() {
         PlayerManager.playbackResume.updateResumeRequested(false)
         PlayerManager.nowPlaying.publishPlayWhenReady(true)
-        PlayerManager.usbExclusivePlaybackEnabled = false
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
         assertFalse(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
 
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
         assertFalse(PlayerManager.shouldStartUsbExclusiveTransportFromSink())

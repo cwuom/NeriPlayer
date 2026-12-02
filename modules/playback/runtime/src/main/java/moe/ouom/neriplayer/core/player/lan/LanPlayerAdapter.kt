@@ -522,7 +522,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         }
         LanPlaybackBinding.externalAudio = true
         LanPlaybackBinding.interruptAudio = { reason -> audioFailure(reason) }
-        engine = LanMedia3AudioEngine(PlayerManager.application, !PlayerManager.allowMixedPlaybackEnabled,
+        engine = LanMedia3AudioEngine(PlayerManager.application,
+            !PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             presentation::update, ::updateAudioFormat, { LanPlaybackBinding.ended() }, { audioFailure("SOURCE") },
             { audioFailure("AUDIO_SUSPENDED") }, { preparationError = "AUDIO_NOT_SEEKABLE" },
             onRefilled = playbackRefilled, resumeUnseekableLocally = hosting())

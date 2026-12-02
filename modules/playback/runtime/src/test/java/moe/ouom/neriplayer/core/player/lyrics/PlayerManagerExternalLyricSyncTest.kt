@@ -36,8 +36,9 @@ class PlayerManagerExternalLyricSyncTest {
         with(PlayerManager) {
             externalBluetoothLyricsLoadJob = null
             externalBluetoothTranslationLoadJob = null
-            externalBluetoothLyricsEnabled = false
-            externalBluetoothTranslationEnabled = false
+            playerPreferences.updateLyricOutput { current ->
+                current.copy(externalBluetoothLyricsEnabled = false, externalBluetoothTranslationEnabled = false)
+            }
             externalBluetoothLyrics = emptyList()
             externalBluetoothLyricsSongKey = null
             nowPlaying.publishCurrentSong(null)
@@ -51,7 +52,7 @@ class PlayerManagerExternalLyricSyncTest {
     @Test
     fun `an obsolete settings reload cannot cancel the current track lyric request`() {
         PlayerManager.nowPlaying.publishCurrentSong(otherSong)
-        PlayerManager.externalBluetoothLyricsEnabled = true
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = true) }
         PlayerManager.syncExternalBluetoothLyrics(otherSong)
         val currentLoad = PlayerManager.externalBluetoothLyricsLoadJob
 
@@ -65,7 +66,7 @@ class PlayerManagerExternalLyricSyncTest {
     @Test
     fun `an obsolete translation settings reload cannot cancel the current track translation request`() {
         PlayerManager.nowPlaying.publishCurrentSong(otherSong)
-        PlayerManager.externalBluetoothTranslationEnabled = true
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
         PlayerManager.externalBluetoothLyrics = lyrics
         PlayerManager.externalBluetoothLyricsSongKey = otherSong.stableKey()
         PlayerManager.syncExternalTranslatedLyrics(otherSong)
@@ -109,7 +110,7 @@ class PlayerManagerExternalLyricSyncTest {
 
     @Test
     fun `missing song clears the line even when translations are enabled`() {
-        PlayerManager.externalBluetoothTranslationEnabled = true
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
         PlayerManager._externalBluetoothLyricLineFlow.value = "stale"
 
         PlayerManager.syncExternalTranslatedLyrics(null)
@@ -120,7 +121,7 @@ class PlayerManagerExternalLyricSyncTest {
 
     @Test
     fun `translations for a song without loaded lyrics reload the lyrics first`() {
-        PlayerManager.externalBluetoothTranslationEnabled = true
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
         PlayerManager.externalBluetoothLyrics = lyrics
         PlayerManager.externalBluetoothLyricsSongKey = otherSong.stableKey()
 
@@ -134,7 +135,7 @@ class PlayerManagerExternalLyricSyncTest {
 
     @Test
     fun `translations for the loaded song start a translation load and replace the previous one`() {
-        PlayerManager.externalBluetoothTranslationEnabled = true
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
         PlayerManager.externalBluetoothLyrics = lyrics
         PlayerManager.externalBluetoothLyricsSongKey = song.stableKey()
 

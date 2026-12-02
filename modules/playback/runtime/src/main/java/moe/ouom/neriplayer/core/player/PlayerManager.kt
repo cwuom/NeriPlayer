@@ -121,8 +121,6 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoverySt
 import moe.ouom.neriplayer.core.player.policy.command.resolveExoRepeatMode
 import moe.ouom.neriplayer.core.player.policy.command.shouldShowPauseButtonForPlaybackControls
 import moe.ouom.neriplayer.core.player.playback.applyListenTogetherPlaybackModeImpl
-import moe.ouom.neriplayer.core.player.playback.cancelPendingPauseRequestImpl
-import moe.ouom.neriplayer.core.player.playback.cancelVolumeFadeImpl
 import moe.ouom.neriplayer.core.player.playback.cycleRepeatModeImpl
 import moe.ouom.neriplayer.core.player.playback.handleTrackEndedIfNeededImpl
 import moe.ouom.neriplayer.core.player.playback.nextImpl
@@ -137,7 +135,6 @@ import moe.ouom.neriplayer.core.player.playback.playBiliVideoPartsImpl
 import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.playback.playPlaylistImpl
 import moe.ouom.neriplayer.core.player.playback.previousImpl
-import moe.ouom.neriplayer.core.player.playback.restoreAudioRouteMuteImpl
 import moe.ouom.neriplayer.core.player.playback.seekToImpl
 import moe.ouom.neriplayer.core.player.playback.setShuffleImpl
 import moe.ouom.neriplayer.core.player.playback.stopPlaybackPreservingQueueImpl
@@ -221,7 +218,6 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
-import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
@@ -236,6 +232,9 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsetsOwner
 import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
 import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
+import moe.ouom.neriplayer.core.player.playback.volume.PlaybackVolumeOwner
+import moe.ouom.neriplayer.core.player.playback.volume.PlayerManagerPlaybackVolumePort
+import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
 import moe.ouom.neriplayer.core.player.ltw.PlayerManagerListenTogetherGatePort
 import moe.ouom.neriplayer.core.player.state.LocalPlaylistsMirror
@@ -320,22 +319,13 @@ object PlayerManager {
     )
     internal var externalBluetoothLyricsLoadJob: Job? = null
     internal var externalBluetoothTranslationLoadJob: Job? = null
-    internal var volumeFadeJob: Job? = null
-    internal var pendingPauseJob: Job? = null
-        set(value) {
-            field = value
-            syncPlaybackControlPlayingState()
-        }
+    internal val playbackVolume = PlaybackVolumeOwner(PlayerManagerPlaybackVolumePort)
     internal var playbackStartupWatchdogJob: Job? = null
     @Volatile
     internal var playbackStartupWatchdogToken = 0L
     internal val audioDeviceRouteOwner: AudioDeviceRouteOwner get() = runtimeSession.audioDeviceRouteOwner
-    @Volatile
-    internal var audioRouteMuteRestoreVolume: Float? = null
-    @Volatile
-    internal var audioRouteMuteRequiresExplicitRestore = false
-    internal val _audioRouteMuteSuppressedFlow = MutableStateFlow(false)
-    val audioRouteMuteSuppressedFlow: StateFlow<Boolean> = _audioRouteMuteSuppressedFlow
+    val audioRouteMuteSuppressedFlow: StateFlow<Boolean>
+        get() = playbackVolume.audioRouteMuteSuppressedFlow
     internal val playbackSoundOwner: PlaybackSoundOwner get() = runtimeSession.playbackSoundOwner
     internal val audioEffectsOwner = AudioEffectsOwner(ioScope, PlayerManagerAudioEffectsPort)
     internal val playbackTransportOwner: PlaybackTransportOwner get() = runtimeSession.playbackTransportOwner
@@ -361,77 +351,27 @@ object PlayerManager {
     internal val stateFile: File get() = engine.stateFile
     internal val playbackStateFile: File get() = engine.playbackStateFile
 
-    internal var preferredQuality: String
-        get() = playbackQualityOwner.neteasePreferredQuality
-        set(value) = playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.NETEASE, value)
-    internal var youtubePreferredQuality: String
-        get() = playbackQualityOwner.youtubePreferredQuality
-        set(value) = playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, value)
-    internal var biliPreferredQuality: String
-        get() = playbackQualityOwner.biliPreferredQuality
-        set(value) = playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.BILIBILI, value)
+    internal val playerPreferences = PlayerPreferencesOwner()
 
     /** 各平台的音质偏好, 供切换弹窗回显; 不能拿当前流实测档位充数, 否则只发得出低码率时会显示低档 */
     val preferredQualityKeys: StateFlow<PreferredQualityKeys>
         get() = playbackQualityOwner.preferredKeys
-    internal var mobileDataFollowDefaultAudioQuality = true
-    internal var mobileDataNeteaseAudioQuality: String = "standard"
-    internal var mobileDataYouTubeAudioQuality: String = "low"
-    internal var mobileDataBiliAudioQuality: String = "low"
     internal val playbackFade = PlaybackFadePreferencesOwner()
     internal val playbackSoundConfig: PlaybackSoundConfig
         get() = playbackSoundOwner.config
     internal val playbackHighResolutionOutputEnabled: Boolean
         get() = playbackSoundOwner.highResolutionEnabled
-    internal var lyriconEnabled = false
-    @Volatile
-    internal var amllLyricsEnabled = false
-    @Volatile
-    var preferWordTimedLyrics = true
-        internal set
-    @Volatile
-    var defaultLyricSource = LyricSourcePreference.Automatic
-    // B 站 CC 字幕歌词开关，以及用户选定的字幕轨道语言（空串表示自动选择）
-    @Volatile
-    internal var biliCcSubtitleLyricsEnabled = true
-    @Volatile
-    internal var biliCcSubtitleLanguage = ""
-    @Volatile
-    internal var biliCcSubtitleAiOnlyEnabled = true
-    internal var statusBarLyricsEnable = false
-    internal var externalBluetoothLyricsEnabled = false
-    internal var externalBluetoothTranslationEnabled = false
-    internal var dynamicIslandLyricsEnabled = false
-    internal val colorOsLockscreenLyricsEnabledFlow = MutableStateFlow(false)
-    internal var colorOsLockscreenLyricsEnabled: Boolean
-        get() = colorOsLockscreenLyricsEnabledFlow.value
-        set(value) { colorOsLockscreenLyricsEnabledFlow.value = value }
-    internal var xiaomiSuperIslandLyricEnabled = false
-    internal var liveUpdateLyricEnabled = false
+    val preferWordTimedLyrics: Boolean
+        get() = playerPreferences.lyricSource.preferWordTimedLyrics
+    val defaultLyricSource: LyricSourcePreference
+        get() = playerPreferences.lyricSource.defaultLyricSource
     internal var xiaomiSuperIslandLyricBridge: XiaomiSuperIslandLyricBridge? = null
     internal var liveLyricNotificationBridge: LiveLyricNotificationBridge? = null
-    internal var floatingLyricsEnabled = false
-    internal var floatingLyricsShowTranslation = true
     internal val lyricDefaultOffsets = LyricSourceDefaultOffsetsOwner()
-    @Volatile
-    internal var biliSkipSegmentPromptEnabled = false
-    internal var keepLastPlaybackProgressEnabled = true
-    internal var rememberLongFormPlaybackProgressEnabled = true
-    internal var keepPlaybackModeStateEnabled = true
-    @Volatile
-    internal var neteaseAutoSourceSwitchEnabled = false
-    @Volatile
-    internal var neteaseLocalSourceFallbackEnabled = false
-    internal var stopOnBluetoothDisconnectEnabled = true
-    @Volatile
-    var usbExclusivePlaybackEnabled = false
+    val usbExclusivePlaybackEnabled: Boolean
+        get() = playerPreferences.output.usbExclusivePlaybackEnabled
     internal val usbExclusiveAppInForeground: Boolean
         get() = usbExclusiveLivenessOwner.appInForeground
-    @Volatile
-    internal var usbExclusivePreferences = UsbExclusivePreferences()
-    @Volatile
-    internal var usbExclusiveFloatingKeepAliveEnabled = false
-    internal var allowMixedPlaybackEnabled = false
 
     internal val queueStore = PlayerQueueStateStore(AppQueueSongIdentity)
     internal val queueEdits = PlayerQueueEditOwner(AppQueueSongIdentity)
@@ -510,8 +450,8 @@ object PlayerManager {
 
     internal val nowPlaying = NowPlayingStateOwner()
     val currentSongFlow: StateFlow<SongItem?> = nowPlaying.currentSong
-    internal val _lyricsPreferenceRevisionFlow = MutableStateFlow(0L)
-    val lyricsPreferenceRevisionFlow: StateFlow<Long> = _lyricsPreferenceRevisionFlow
+    val lyricsPreferenceRevisionFlow: StateFlow<Long>
+        get() = playerPreferences.lyricsPreferenceRevisionFlow
     internal val playbackDemand = PlaybackDemandTracker()
 
     val currentQueueFlow: StateFlow<List<SongItem>> = queueStore.playlistFlow
@@ -733,7 +673,7 @@ object PlayerManager {
     private fun lyriconPreferencesSnapshot(): LyriconPreferences {
         val offsets = lyricDefaultOffsets.current
         return LyriconPreferences(
-            enabled = lyriconEnabled,
+            enabled = playerPreferences.lyricOutput.lyriconEnabled,
             preferredSource = defaultLyricSource,
             cloudMusicOffsetMs = offsets.cloudMusicMs,
             qqMusicOffsetMs = offsets.qqMusicMs,
@@ -758,7 +698,7 @@ object PlayerManager {
         nowPlaying.publishPlaybackControlPlaying(
             shouldShowPauseButtonForPlaybackControls(
                 resumePlaybackRequested = resumePlaybackRequested,
-                pendingPauseJobActive = pendingPauseJob?.isActive == true
+                pendingPauseJobActive = playbackVolume.isPendingPauseActive()
             )
         )
     }
@@ -1296,7 +1236,10 @@ object PlayerManager {
         context = application,
         youtubeQualityOverride = youtubeQualityOverride,
         youtubePreferM4a = youtubePreferM4aOverride ?: YOUTUBE_PLAYBACK_PREFER_M4A,
-        neteaseFallbackEnabled = { neteaseAutoSourceSwitchEnabled || neteaseLocalSourceFallbackEnabled },
+        neteaseFallbackEnabled = {
+            val quality = playerPreferences.quality
+            quality.neteaseAutoSourceSwitchEnabled || quality.neteaseLocalSourceFallbackEnabled
+        },
         youtubeQuality = ::effectiveYouTubeQuality,
         biliQuality = ::effectiveBiliQuality,
         neteaseQuality = ::effectiveNeteaseQuality
@@ -1354,10 +1297,10 @@ object PlayerManager {
     }
 
     internal fun cancelVolumeFade(resetToFull: Boolean = false) =
-        this.cancelVolumeFadeImpl(resetToFull)
+        playbackVolume.cancelVolumeFade(resetToFull)
 
     internal fun cancelPendingPauseRequest(resetVolumeToFull: Boolean = false) =
-        this.cancelPendingPauseRequestImpl(resetVolumeToFull)
+        playbackVolume.cancelPendingPauseRequest(resetVolumeToFull)
 
     /** 未预读偏好的入口同样要遵循用户的缓存上限，包括 0 表示关闭缓存；快照缺失时上限按未知处理 */
     fun initialize(app: Application) =
@@ -1479,7 +1422,7 @@ object PlayerManager {
 
     fun togglePlayPause() = this.togglePlayPauseImpl()
 
-    internal fun restoreAudioRouteMute() = this.restoreAudioRouteMuteImpl()
+    internal fun restoreAudioRouteMute() = playbackVolume.restoreAudioRouteMute()
 
     fun togglePlayPauseWithoutFade() = this.togglePlayPauseImpl(allowFade = false)
 

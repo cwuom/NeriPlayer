@@ -34,7 +34,7 @@ internal class LanAudioPresentation(
             player.syncPlaybackStatsPlayingState(state.playing, reason = "lan_media3")
         }
         lastPlaying = state.playing
-        if (player.lyriconEnabled) {
+        if (player.playerPreferences.lyricOutput.lyriconEnabled) {
             if (positionChanged || playingChanged) updateLyriconProgress(positionMs, player.playbackDurationFlow.value, 1f)
             if (playingChanged) setLyriconPlaying(state.playing)
         }
@@ -44,7 +44,7 @@ internal class LanAudioPresentation(
 
     fun end() {
         lastPlaying = null
-        if (PlayerManager.lyriconEnabled) {
+        if (PlayerManager.playerPreferences.lyricOutput.lyriconEnabled) {
             setLyriconPlaying(false)
             updateLyriconProgress(PlayerManager.playbackPositionFlow.value, PlayerManager.playbackDurationFlow.value, 1f)
         }

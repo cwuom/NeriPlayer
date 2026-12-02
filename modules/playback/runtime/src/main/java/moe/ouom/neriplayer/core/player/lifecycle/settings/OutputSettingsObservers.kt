@@ -11,14 +11,16 @@ import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 
 internal fun PlayerManager.observeUsbKeepAliveSetting() {
     ioScope.launch {
-        settingsRepo.usbExclusiveFloatingKeepAliveFlow.collect { usbExclusiveFloatingKeepAliveEnabled = it }
+        settingsRepo.usbExclusiveFloatingKeepAliveFlow.collect { enabled ->
+            playerPreferences.updateOutput { it.copy(usbExclusiveFloatingKeepAliveEnabled = enabled) }
+        }
     }
 }
 
 internal fun PlayerManager.observeAudioOutputSettings() {
     ioScope.launch {
         settingsRepo.stopOnBluetoothDisconnectFlow.collect { enabled ->
-            stopOnBluetoothDisconnectEnabled = enabled
+            playerPreferences.updateOutput { it.copy(stopOnBluetoothDisconnectEnabled = enabled) }
         }
     }
     ioScope.launch {
@@ -37,7 +39,7 @@ internal fun PlayerManager.observeAudioOutputSettings() {
     }
     ioScope.launch {
         settingsRepo.allowMixedPlaybackFlow.collect { enabled ->
-            allowMixedPlaybackEnabled = enabled
+            playerPreferences.updateOutput { it.copy(allowMixedPlaybackEnabled = enabled) }
             if (enabled) {
                 clearUsbExclusiveInterruptedPlaybackIntent("allow_mixed_playback_enabled")
                 StartupAudioFocusController.release("allow_mixed_playback_enabled")

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.lifecycle
 
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
@@ -11,7 +10,7 @@ import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
 // 来源偏好变化时同时刷新页面和外部歌词，避免继续沿用旧来源缓存
 internal fun PlayerManager.evictLyricCachesForSourcePreferenceChange() {
     PlayerLyricsProvider.clearLyricsCaches(neteaseLyricsCache, ytMusicLyricsCache)
-    _lyricsPreferenceRevisionFlow.update { it + 1L }
+    playerPreferences.advanceLyricsPreferenceRevision()
     syncExternalBluetoothLyrics(currentSongFlow.value)
 }
 
@@ -24,8 +23,8 @@ internal fun PlayerManager.evictLyricCachesForSourcePreferenceChange() {
 internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
     ioScope.launch {
         settingsRepo.biliCcSubtitleLyricsEnabledFlow.collect { enabled ->
-            val changed = biliCcSubtitleLyricsEnabled != enabled
-            biliCcSubtitleLyricsEnabled = enabled
+            val previous = playerPreferences.updateLyricSource { it.copy(biliCcSubtitleLyricsEnabled = enabled) }
+            val changed = previous.biliCcSubtitleLyricsEnabled != enabled
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
                 syncLyriconSong(currentSongFlow.value)
@@ -34,8 +33,8 @@ internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
     }
     ioScope.launch {
         settingsRepo.biliCcSubtitleLanguageFlow.collect { language ->
-            val changed = biliCcSubtitleLanguage != language
-            biliCcSubtitleLanguage = language
+            val previous = playerPreferences.updateLyricSource { it.copy(biliCcSubtitleLanguage = language) }
+            val changed = previous.biliCcSubtitleLanguage != language
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
                 syncLyriconSong(currentSongFlow.value)
@@ -44,8 +43,8 @@ internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
     }
     ioScope.launch {
         settingsRepo.biliCcSubtitleAiOnlyEnabledFlow.collect { enabled ->
-            val changed = biliCcSubtitleAiOnlyEnabled != enabled
-            biliCcSubtitleAiOnlyEnabled = enabled
+            val previous = playerPreferences.updateLyricSource { it.copy(biliCcSubtitleAiOnlyEnabled = enabled) }
+            val changed = previous.biliCcSubtitleAiOnlyEnabled != enabled
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
                 syncLyriconSong(currentSongFlow.value)

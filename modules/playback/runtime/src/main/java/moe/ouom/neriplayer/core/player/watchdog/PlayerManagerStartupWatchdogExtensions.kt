@@ -314,7 +314,7 @@ private fun PlayerManager.recoverPlaybackStartupStall(requestToken: Long) {
 }
 
 private fun PlayerManager.tryRecoverUsbExclusiveStartupStall(requestToken: Long): Boolean {
-    if (!usbExclusivePlaybackEnabled || allowMixedPlaybackEnabled) return false
+    if (!usbExclusivePlaybackEnabled || playerPreferences.output.allowMixedPlaybackEnabled) return false
     if (!isPlayerInitialized() || requestToken != playbackRequestToken) return false
     if (startupStallRecoveryAttempts > STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) return false
     val positionMs = player.currentPosition.coerceAtLeast(0L)

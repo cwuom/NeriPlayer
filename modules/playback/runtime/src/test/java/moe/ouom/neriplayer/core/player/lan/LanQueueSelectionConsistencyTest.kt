@@ -219,8 +219,8 @@ class LanQueueSelectionConsistencyTest {
         val previousState = manager.playerPlaybackStateFlow.value
         val previousDuration = manager.playbackProgressOwner.duration.value
         val previousRevision = manager.currentQueueDisplayRevisionFlow.value
-        val previousRemember = manager.rememberLongFormPlaybackProgressEnabled
-        val previousLyricon = manager.lyriconEnabled
+        val previousRemember = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
+        val previousLyricon = manager.playerPreferences.lyricOutput.lyriconEnabled
         val previousMain = manager.mainScope
         val previousIo = manager.ioScope
         val previousStats = manager.playbackStatsOwner
@@ -236,8 +236,8 @@ class LanQueueSelectionConsistencyTest {
                     playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
                 )
                 manager.engine.installForTest(initialized = true)
-                manager.rememberLongFormPlaybackProgressEnabled = false
-                manager.lyriconEnabled = false
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = false) }
                 manager.publishCurrentQueue(listOf(song(1)), 0)
                 manager.nowPlaying.publishCurrentSong(manager.currentQueueFlow.value.single())
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 42_000)
@@ -265,8 +265,8 @@ class LanQueueSelectionConsistencyTest {
                 manager.nowPlaying.publishPlayerPlaybackState(previousState)
                 manager.playbackProgressOwner.setDuration(previousDuration)
                 manager.nowPlaying.restoreQueueDisplayRevisionForTest(previousRevision)
-                manager.rememberLongFormPlaybackProgressEnabled = previousRemember
-                manager.lyriconEnabled = previousLyricon
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRemember) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = previousLyricon) }
                 manager.runtimeSession.installForTest(
                     mainScope = previousMain,
                     ioScope = previousIo,

@@ -18,8 +18,6 @@ import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbExclusivePlaybackRes
 import moe.ouom.neriplayer.core.player.lifecycle.stopPlaybackAfterUsbExclusiveNativeFailure
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import moe.ouom.neriplayer.core.player.playback.pauseForAudioRouteLoss
-import moe.ouom.neriplayer.core.player.playback.restorePlaybackAfterTransientAudioRouteLoss
-import moe.ouom.neriplayer.core.player.playback.suppressPlaybackForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
@@ -34,8 +32,8 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         playWhenReady = PlayerManager.playWhenReadyFlow.value,
         resumeRequested = PlayerManager.resumePlaybackRequested,
         usbExclusiveEnabled = PlayerManager.usbExclusivePlaybackEnabled,
-        allowMixedPlayback = PlayerManager.allowMixedPlaybackEnabled,
-        stopOnBluetoothDisconnect = PlayerManager.stopOnBluetoothDisconnectEnabled,
+        allowMixedPlayback = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
+        stopOnBluetoothDisconnect = PlayerManager.playerPreferences.output.stopOnBluetoothDisconnectEnabled,
         listenTogetherActive = PlayerManager.isListenTogetherActive(),
         listenTogetherController = PlayerManager.isCurrentUserControllerInListenTogether(),
         interruptedUsbPlayback = PlayerManager.usbExclusiveInterruptedPlaybackIntent != null
@@ -127,7 +125,7 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         PlayerManager.shouldMuteListenTogetherListenerForAudioRouteLoss()
 
     override fun suppressPlayback(reason: String) {
-        PlayerManager.suppressPlaybackForAudioRouteLoss(reason)
+        PlayerManager.playbackVolume.suppressPlaybackForAudioRouteLoss(reason)
     }
 
     override fun pausePlayback(reason: String) {
@@ -147,6 +145,6 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     }
 
     override fun restorePlayback(reason: String) {
-        PlayerManager.restorePlaybackAfterTransientAudioRouteLoss(reason)
+        PlayerManager.playbackVolume.restorePlaybackAfterTransientAudioRouteLoss(reason)
     }
 }

@@ -1,0 +1,353 @@
+package moe.ouom.neriplayer.core.player.playback.volume
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlaybackVolumeOwnerTest {
+    private val testScope = TestScope(StandardTestDispatcher())
+    private val port = FakePlaybackVolumePort(testScope)
+    private val owner = PlaybackVolumeOwner(port).also { port.owner = it }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher(testScope.testScheduler))
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `fade in ramps to full volume and forgets its job when done`() = testScope.runTest {
+        port.playerVolume = 0f
+
+        owner.startFadeIn(fadeDurationMs = 200L)
+        assertTrue(owner.volumeFadeJobForTest?.isActive == true)
+        advanceUntilIdle()
+
+        assertEquals(1f, port.playerVolume, 0f)
+        assertNull(owner.volumeFadeJobForTest)
+    }
+
+    @Test
+    fun `fade in is skipped while the route mute holds a restore volume`() = testScope.runTest {
+        owner.overrideAudioRouteMuteForTest(restoreVolume = 0.7f, suppressed = true)
+        port.playerVolume = 0f
+
+        owner.startFadeIn(fadeDurationMs = 200L)
+        advanceUntilIdle()
+
+        assertNull(owner.volumeFadeJobForTest)
+        assertEquals(0f, port.playerVolume, 0f)
+        assertEquals(0f, owner.volumeWhileAudioRouteMuted(0.5f), 0f)
+    }
+
+    @Test
+    fun `cancelling a fade only resets the volume when asked and not muted`() {
+        val fade = Job()
+        owner.volumeFadeJobForTest = fade
+        port.playerVolume = 0.3f
+
+        owner.cancelVolumeFade()
+
+        assertTrue(fade.isCancelled)
+        assertNull(owner.volumeFadeJobForTest)
+        assertEquals(0.3f, port.playerVolume, 0f)
+
+        owner.cancelVolumeFade(resetToFull = true)
+        assertEquals(1f, port.playerVolume, 0f)
+
+        port.playerVolume = 0f
+        owner.overrideAudioRouteMuteForTest(restoreVolume = 0.5f)
+        owner.cancelVolumeFade(resetToFull = true)
+        assertEquals(0f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `a scheduled pause is tracked until it runs and keeps playback controls in sync`() = testScope.runTest {
+        val release = CompletableDeferred<Unit>()
+
+        owner.schedulePauseAfterFadeOut { release.await() }
+
+        assertTrue(owner.isPendingPauseActive())
+        assertEquals(listOf(true), port.syncedPendingPauseStates)
+        release.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(owner.isPendingPauseActive())
+        assertNull(owner.pendingPauseJobForTest)
+        assertEquals(listOf(true, false), port.syncedPendingPauseStates)
+    }
+
+    @Test
+    fun `a replaced pause does not clear the newer pending pause`() = testScope.runTest {
+        owner.schedulePauseAfterFadeOut { }
+        val first = owner.pendingPauseJobForTest
+        owner.schedulePauseAfterFadeOut { CompletableDeferred<Unit>().await() }
+        val second = owner.pendingPauseJobForTest
+
+        runCurrent()
+
+        assertTrue("first=$first", first?.isCompleted == true)
+        assertTrue(owner.pendingPauseJobForTest === second)
+        assertTrue(owner.isPendingPauseActive())
+        owner.cancelPendingPauseRequest()
+    }
+
+    @Test
+    fun `detaching a running pause keeps the job alive`() = testScope.runTest {
+        owner.schedulePauseAfterFadeOut { CompletableDeferred<Unit>().await() }
+        val job = owner.pendingPauseJobForTest
+
+        owner.detachPendingPause()
+
+        assertNull(owner.pendingPauseJobForTest)
+        assertTrue(job?.isActive == true)
+        assertEquals(listOf(true, false), port.syncedPendingPauseStates)
+        job?.cancel()
+    }
+
+    @Test
+    fun `cancelling a pending pause restores full volume only when one was pending`() = testScope.runTest {
+        port.playerVolume = 0.2f
+        owner.cancelPendingPauseRequest(resetVolumeToFull = true)
+        assertEquals(0.2f, port.playerVolume, 0f)
+
+        owner.schedulePauseAfterFadeOut { CompletableDeferred<Unit>().await() }
+        val job = owner.pendingPauseJobForTest
+        owner.cancelPendingPauseRequest(resetVolumeToFull = true)
+
+        assertTrue(job?.isCancelled == true)
+        assertFalse(owner.isPendingPauseActive())
+        assertEquals(1f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `route loss mutes once and keeps the first audible restore volume`() {
+        port.playerVolume = 0.8f
+        owner.suppressPlaybackForAudioRouteLoss("unplugged")
+        port.playerVolume = 0.3f
+        owner.suppressPlaybackForAudioRouteLoss("unplugged_again")
+
+        assertEquals(0f, port.playerVolume, 0f)
+        assertEquals(0.8f, owner.audioRouteMuteRestoreVolume)
+        assertTrue(owner.audioRouteMuteSuppressedFlow.value)
+        assertTrue(owner.isAudioRouteMuteSuppressed())
+        assertEquals(listOf("audio_route_mute_entered", "audio_route_mute_entered"), port.watchdogResets)
+
+        owner.restoreAudioRouteMute()
+
+        assertEquals(0.8f, port.playerVolume, 0f)
+        assertNull(owner.audioRouteMuteRestoreVolume)
+        assertFalse(owner.audioRouteMuteSuppressedFlow.value)
+        assertEquals(listOf("audio_route_mute_restored"), port.watchdogSchedules)
+    }
+
+    @Test
+    fun `route loss on a silent player or while casting does not mute`() {
+        port.playerVolume = 0f
+        owner.suppressPlaybackForAudioRouteLoss("silent")
+        assertFalse(owner.audioRouteMuteSuppressedFlow.value)
+        assertEquals(listOf("audio_route_mute_noop"), port.watchdogResets)
+
+        port.playerVolume = 0.6f
+        port.casting = true
+        owner.suppressPlaybackForAudioRouteLoss("casting")
+        assertNull(owner.audioRouteMuteRestoreVolume)
+        assertEquals(0.6f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `route loss during a fade or media load restores to full volume`() {
+        port.playerVolume = 0.05f
+        port.pendingMediaLoad = true
+
+        owner.suppressPlaybackForAudioRouteLoss("loading")
+
+        assertEquals(1f, owner.audioRouteMuteRestoreVolume)
+    }
+
+    @Test
+    fun `listener mute waits for an explicit restore`() {
+        port.listenTogetherListener = true
+        port.playbackActive = true
+        port.playerVolume = 0.5f
+        owner.suppressPlaybackForAudioRouteLoss("listener")
+
+        owner.restorePlaybackAfterTransientAudioRouteLoss("route_back")
+        owner.clearAudioRouteMuteSuppression("route_restored")
+
+        assertTrue(owner.audioRouteMuteRequiresExplicitRestore)
+        assertTrue(owner.audioRouteMuteSuppressedFlow.value)
+        assertEquals(0f, port.playerVolume, 0f)
+
+        owner.clearAudioRouteMuteSuppression("released", preserveExplicitRestore = false)
+
+        assertNull(owner.audioRouteMuteRestoreVolume)
+        assertFalse(owner.audioRouteMuteRequiresExplicitRestore)
+        assertFalse(owner.audioRouteMuteSuppressedFlow.value)
+        assertEquals("audio_route_mute_cleared", port.watchdogResets.last())
+    }
+
+    @Test
+    fun `transient route recovery restores volume only for active playback`() {
+        owner.overrideAudioRouteMuteForTest(restoreVolume = 0.6f, suppressed = true)
+        port.playerVolume = 0f
+
+        owner.restorePlaybackAfterTransientAudioRouteLoss("idle")
+
+        assertEquals(0f, port.playerVolume, 0f)
+        assertFalse(owner.audioRouteMuteSuppressedFlow.value)
+
+        owner.overrideAudioRouteMuteForTest(restoreVolume = 0.6f, suppressed = true)
+        port.playbackActive = true
+        owner.restorePlaybackAfterTransientAudioRouteLoss("playing")
+
+        assertEquals(0.6f, port.playerVolume, 0f)
+        assertEquals(listOf("audio_route_mute_transient_restored"), port.watchdogSchedules)
+    }
+
+    @Test
+    fun `restoring without a captured volume only clears the flags`() {
+        owner.overrideAudioRouteMuteForTest(requiresExplicitRestore = true, suppressed = true)
+        port.playerVolume = 0.4f
+
+        owner.restoreAudioRouteMute()
+
+        assertEquals(0.4f, port.playerVolume, 0f)
+        assertFalse(owner.audioRouteMuteRequiresExplicitRestore)
+        assertFalse(owner.audioRouteMuteSuppressedFlow.value)
+        assertTrue(port.watchdogResets.isEmpty())
+    }
+
+    @Test
+    fun `fade out steps down to silence while playing`() = testScope.runTest {
+        port.playing = true
+        port.playerVolume = 0.8f
+
+        owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 200L)
+
+        assertEquals(0f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `fade out is skipped when disabled or not playing`() = testScope.runTest {
+        port.playerVolume = 0.8f
+        owner.fadeOutCurrentPlaybackIfNeeded(enabled = false, fadeOutDurationMs = 200L)
+        owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 200L)
+
+        assertEquals(0.8f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `fade out keeps a muted route silent`() = testScope.runTest {
+        port.playing = true
+        port.playerVolume = 0.8f
+        val fade = launch { owner.fadeOutCurrentPlaybackIfNeeded(enabled = true, fadeOutDurationMs = 200L) }
+        runCurrent()
+
+        owner.suppressPlaybackForAudioRouteLoss("fade_out")
+        // 未静音时第二步会把音量降到 0.48
+        advanceTimeBy(50L)
+        runCurrent()
+
+        assertTrue(owner.audioRouteMuteSuppressedFlow.value)
+        assertEquals(0f, port.playerVolume, 0f)
+        advanceUntilIdle()
+        assertTrue(fade.isCompleted)
+    }
+
+    @Test
+    fun `pause volume is restored only when the route is not muted`() {
+        port.playerVolume = 0f
+        owner.restoreFullVolumeUnlessMuted()
+        assertEquals(1f, port.playerVolume, 0f)
+
+        port.playerVolume = 0f
+        owner.overrideAudioRouteMuteForTest(restoreVolume = 0.5f)
+        owner.restoreFullVolumeUnlessMuted()
+        assertEquals(0f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `uninitialized player is never touched`() {
+        port.playerInitialized = false
+        owner.volumeFadeJobForTest = Job()
+
+        owner.cancelVolumeFade(resetToFull = true)
+        owner.suppressPlaybackForAudioRouteLoss("no_player")
+
+        assertEquals(0, port.volumeWrites)
+        assertNull(owner.audioRouteMuteRestoreVolume)
+    }
+
+    private class FakePlaybackVolumePort(override val mainScope: CoroutineScope) : PlaybackVolumePort {
+        lateinit var owner: PlaybackVolumeOwner
+        var volumeWrites = 0
+        override var playerVolume: Float = 1f
+            set(value) {
+                volumeWrites++
+                field = value
+            }
+        var playerInitialized = true
+        var casting = false
+        var pendingMediaLoad = false
+        var playing = false
+        var playbackActive = false
+        var listenTogetherListener = false
+        val syncedPendingPauseStates = mutableListOf<Boolean>()
+        val watchdogResets = mutableListOf<String>()
+        val watchdogSchedules = mutableListOf<String>()
+
+        override fun isPlayerInitialized(): Boolean = playerInitialized
+
+        override fun runPlayerActionOnMainThread(action: () -> Unit) {
+            if (playerInitialized) action()
+        }
+
+        override fun currentSongName(): String? = null
+
+        override fun syncPlaybackControlPlayingState() {
+            syncedPendingPauseStates += owner.isPendingPauseActive()
+        }
+
+        override fun isCastingActive(): Boolean = casting
+
+        override fun isPendingMediaLoadActive(): Boolean = pendingMediaLoad
+
+        override fun isPlaying(): Boolean = playing
+
+        override fun isPlaybackActiveForRouteRestore(): Boolean = playbackActive
+
+        override fun shouldMuteListenTogetherListenerForAudioRouteLoss(): Boolean = listenTogetherListener
+
+        override fun resetRuntimeWatchdog(reason: String) {
+            watchdogResets += reason
+        }
+
+        override fun scheduleRuntimeWatchdog(reason: String) {
+            watchdogSchedules += reason
+        }
+    }
+}

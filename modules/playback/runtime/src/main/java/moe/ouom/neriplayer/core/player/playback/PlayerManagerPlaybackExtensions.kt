@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -81,6 +80,7 @@ import moe.ouom.neriplayer.core.player.url.synchronizeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSeek
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
+import moe.ouom.neriplayer.core.player.playback.volume.shouldDeferAudioRouteMuteRestore
 import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
 import moe.ouom.neriplayer.core.player.url.clearActivePlaybackCandidates
 import moe.ouom.neriplayer.core.player.url.configureActivePlaybackCandidates
@@ -105,192 +105,6 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 private val playbackAutoSkipPolicy = PlaybackAutoSkipPolicy(BiliPlaybackAutoSkipTargets)
 
-internal fun PlayerManager.cancelVolumeFadeImpl(resetToFull: Boolean = false) {
-    val hadActiveFade = volumeFadeJob?.isActive == true
-    if (hadActiveFade || resetToFull) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "cancelVolumeFade: hadActiveFade=$hadActiveFade, resetToFull=$resetToFull, currentSong=${currentSongFlow.value?.name}"
-        )
-    }
-    volumeFadeJob?.cancel()
-    volumeFadeJob = null
-    if (resetToFull && !isAudioRouteMuteSuppressed() && isPlayerInitialized()) {
-        runPlayerActionOnMainThread {
-            runCatching { player.volume = 1f }
-        }
-    }
-}
-
-internal fun PlayerManager.cancelPendingPauseRequestImpl(resetVolumeToFull: Boolean = false) {
-    val hadPendingPause = pendingPauseJob?.isActive == true
-    if (hadPendingPause || resetVolumeToFull) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "cancelPendingPauseRequest: hadPendingPause=$hadPendingPause, resetVolumeToFull=$resetVolumeToFull, currentSong=${currentSongFlow.value?.name}"
-        )
-    }
-    pendingPauseJob?.cancel()
-    pendingPauseJob = null
-    if (
-        resetVolumeToFull &&
-        hadPendingPause &&
-        !isAudioRouteMuteSuppressed() &&
-        isPlayerInitialized()
-    ) {
-        runPlayerActionOnMainThread {
-            if (isPlayerInitialized()) {
-                player.volume = 1f
-            }
-        }
-    }
-}
-
-private fun PlayerManager.isAudioRouteMuteSuppressed(): Boolean {
-    return audioRouteMuteRestoreVolume?.let { it > 0f } == true
-}
-
-private fun PlayerManager.volumeWhileAudioRouteMuted(volume: Float): Float {
-    return if (isAudioRouteMuteSuppressed()) 0f else volume
-}
-
-internal fun PlayerManager.clearAudioRouteMuteSuppression(reason: String) {
-    clearAudioRouteMuteSuppression(
-        reason = reason,
-        preserveExplicitRestore = shouldMuteListenTogetherListenerForAudioRouteLoss()
-    )
-}
-
-internal fun PlayerManager.clearAudioRouteMuteSuppression(
-    reason: String,
-    preserveExplicitRestore: Boolean
-) {
-    if (
-        preserveExplicitRestore &&
-        shouldDeferAudioRouteMuteRestore(audioRouteMuteRequiresExplicitRestore)
-    ) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "clearAudioRouteMuteSuppression(): keep explicit listener mute, reason=$reason, currentSong=${currentSongFlow.value?.name}"
-        )
-        return
-    }
-    val suppressedVolume = audioRouteMuteRestoreVolume
-    audioRouteMuteRestoreVolume = null
-    audioRouteMuteRequiresExplicitRestore = false
-    _audioRouteMuteSuppressedFlow.value = false
-    if (suppressedVolume == null) return
-    resetPlaybackRuntimeWatchdog(reason = "audio_route_mute_cleared")
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "clearAudioRouteMuteSuppression(): reason=$reason, suppressedVolume=$suppressedVolume, currentSong=${currentSongFlow.value?.name}"
-    )
-}
-
-internal fun shouldDeferAudioRouteMuteRestore(
-    requiresExplicitRestore: Boolean
-): Boolean = requiresExplicitRestore
-
-internal fun resolveAudioRouteMuteRestoreVolume(
-    currentVolume: Float,
-    existingRestoreVolume: Float?
-): Float? {
-    return existingRestoreVolume?.takeIf { it > 0f }
-        ?: currentVolume.coerceIn(0f, 1f).takeIf { it > 0f }
-}
-
-internal fun PlayerManager.suppressPlaybackForAudioRouteLoss(reason: String) {
-    if (!isPlayerInitialized() || moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.isCastingActive()) return
-    runPlayerActionOnMainThread {
-        if (!isPlayerInitialized()) return@runPlayerActionOnMainThread
-        val requiresExplicitRestore = shouldMuteListenTogetherListenerForAudioRouteLoss()
-        val interruptedStart = volumeFadeJob?.isActive == true || isPendingMediaLoadActive()
-        cancelVolumeFade(resetToFull = false)
-        val currentVolume = runCatching { player.volume.coerceIn(0f, 1f) }.getOrDefault(1f)
-        val restoreVolume = resolveAudioRouteMuteRestoreVolume(
-            // 淡入被取消后不会再走向满音量，恢复时不能保留临时的零音量或中间值
-            currentVolume = if (interruptedStart) 1f else currentVolume,
-            existingRestoreVolume = audioRouteMuteRestoreVolume
-        )
-        if (restoreVolume == null) {
-            audioRouteMuteRestoreVolume = null
-            audioRouteMuteRequiresExplicitRestore = false
-            _audioRouteMuteSuppressedFlow.value = false
-            resetPlaybackRuntimeWatchdog(reason = "audio_route_mute_noop")
-            return@runPlayerActionOnMainThread
-        }
-        audioRouteMuteRestoreVolume = restoreVolume
-        audioRouteMuteRequiresExplicitRestore =
-            audioRouteMuteRequiresExplicitRestore || requiresExplicitRestore
-        _audioRouteMuteSuppressedFlow.value = true
-        resetPlaybackRuntimeWatchdog(reason = "audio_route_mute_entered")
-        player.volume = 0f
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "suppressPlaybackForAudioRouteLoss(): reason=$reason, capturedVolume=$restoreVolume, explicitRestore=${audioRouteMuteRequiresExplicitRestore}, currentSong=${currentSongFlow.value?.name}"
-        )
-    }
-}
-
-internal fun PlayerManager.restoreAudioRouteMuteImpl() {
-    val restoreVolume = audioRouteMuteRestoreVolume ?: run {
-        audioRouteMuteRequiresExplicitRestore = false
-        _audioRouteMuteSuppressedFlow.value = false
-        return
-    }
-    audioRouteMuteRestoreVolume = null
-    audioRouteMuteRequiresExplicitRestore = false
-    _audioRouteMuteSuppressedFlow.value = false
-    resetPlaybackRuntimeWatchdog(reason = "audio_route_mute_restored")
-    if (!isPlayerInitialized()) return
-    runPlayerActionOnMainThread {
-        if (!isPlayerInitialized()) return@runPlayerActionOnMainThread
-        player.volume = restoreVolume.coerceIn(0f, 1f)
-        schedulePlaybackRuntimeWatchdog(reason = "audio_route_mute_restored")
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "restoreAudioRouteMuteImpl(): restoredVolume=$restoreVolume, currentSong=${currentSongFlow.value?.name}"
-        )
-    }
-}
-
-internal fun PlayerManager.restorePlaybackAfterTransientAudioRouteLoss(reason: String) {
-    if (shouldDeferAudioRouteMuteRestore(audioRouteMuteRequiresExplicitRestore)) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "restorePlaybackAfterTransientAudioRouteLoss(): keep listener muted until explicit restore, reason=$reason, currentSong=${currentSongFlow.value?.name}"
-        )
-        return
-    }
-    val restoreVolume = audioRouteMuteRestoreVolume ?: run {
-        _audioRouteMuteSuppressedFlow.value = false
-        return
-    }
-    audioRouteMuteRestoreVolume = null
-    _audioRouteMuteSuppressedFlow.value = false
-    resetPlaybackRuntimeWatchdog(reason = "audio_route_mute_transient_restored")
-    if (!isPlayerInitialized()) return
-    val shouldRestore = runCatching {
-        player.playWhenReady || player.isPlaying
-    }.getOrDefault(false) || isPlayingFlow.value || playJob?.isActive == true
-    if (!shouldRestore) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "restorePlaybackAfterTransientAudioRouteLoss(): skipped restore for inactive playback, reason=$reason, currentSong=${currentSongFlow.value?.name}"
-        )
-        return
-    }
-    runPlayerActionOnMainThread {
-        if (!isPlayerInitialized()) return@runPlayerActionOnMainThread
-        player.volume = restoreVolume.coerceIn(0f, 1f)
-        schedulePlaybackRuntimeWatchdog(reason = "audio_route_mute_transient_restored")
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "restorePlaybackAfterTransientAudioRouteLoss(): reason=$reason, restoredVolume=$restoreVolume, currentSong=${currentSongFlow.value?.name}"
-        )
-    }
-}
-
 internal fun PlayerManager.pauseForAudioRouteLoss(reason: String) {
     if (moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.isCastingActive()) return
     if (shouldMuteListenTogetherListenerForAudioRouteLoss()) {
@@ -302,7 +116,7 @@ internal fun PlayerManager.pauseForAudioRouteLoss(reason: String) {
     }
     nowPlaying.publishPlayWhenReady(false)
     playbackStatus.publishPlaying(PlaybackStatusWriter.PLAYBACK_CONTROL, false)
-    if (lyriconEnabled) {
+    if (playerPreferences.lyricOutput.lyriconEnabled) {
         LyriconManager.setPlaybackState(false)
     }
     syncPlaybackControlPlayingState()
@@ -365,60 +179,7 @@ internal fun PlayerManager.preparePlayerForManagedStart(plan: PlaybackStartPlan)
         "preparePlayerForManagedStart: useFadeIn=${effectivePlan.useFadeIn}, fadeDurationMs=${effectivePlan.fadeDurationMs}, initialVolume=${effectivePlan.initialVolume}, currentSong=${currentSongFlow.value?.name}"
     )
     player.playWhenReady = false
-    player.volume = volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
-}
-
-internal suspend fun PlayerManager.fadeOutCurrentPlaybackIfNeeded(
-    enabled: Boolean,
-    fadeOutDurationMs: Long = playbackFade.current.crossfadeOutDurationMs
-) {
-    if (!enabled || !isPlayerInitialized()) {
-        return
-    }
-
-    val shouldFade = isPlayingFlow.value
-    if (!shouldFade) {
-        return
-    }
-
-    val durationMs = fadeOutDurationMs.coerceAtLeast(0L)
-    if (durationMs <= 0L) {
-        return
-    }
-
-    cancelVolumeFade()
-    val startVolume = withContext(Dispatchers.Main) { player.volume.coerceIn(0f, 1f) }
-    if (startVolume <= 0f) {
-        return
-    }
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "fadeOutCurrentPlaybackIfNeeded: durationMs=$durationMs, startVolume=$startVolume, currentSong=${currentSongFlow.value?.name}"
-    )
-
-    val steps = fadeStepsFor(durationMs)
-    if (steps <= 0) return
-    val stepDelay = (durationMs / steps).coerceAtLeast(1L)
-    repeat(steps) { step ->
-        val fraction = (step + 1).toFloat() / steps
-        withContext(Dispatchers.Main) {
-            if (!isPlayerInitialized()) {
-                return@withContext
-            }
-            player.volume = volumeWhileAudioRouteMuted((startVolume * (1f - fraction)).coerceAtLeast(0f))
-        }
-        delay(stepDelay.milliseconds)
-    }
-
-    withContext(Dispatchers.Main) {
-        if (isPlayerInitialized()) {
-            player.volume = 0f
-        }
-    }
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "fadeOutCurrentPlaybackIfNeeded completed: durationMs=$durationMs, currentSong=${currentSongFlow.value?.name}"
-    )
+    player.volume = playbackVolume.volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
 }
 
 internal fun PlayerManager.startPlayerPlaybackWithFade(plan: PlaybackStartPlan) {
@@ -441,30 +202,14 @@ internal fun PlayerManager.startPlayerPlaybackWithFade(plan: PlaybackStartPlan) 
             return@runPlayerActionOnMainThread
         }
         applyAudioFocusPolicyOnMainThread()
-        player.volume = volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
+        player.volume = playbackVolume.volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
         player.playWhenReady = true
         player.play()
     }
-    if (!effectivePlan.useFadeIn || isAudioRouteMuteSuppressed()) {
+    if (!effectivePlan.useFadeIn) {
         return
     }
-
-    val steps = fadeStepsFor(effectivePlan.fadeDurationMs)
-    if (steps <= 0) return
-    val stepDelay = (effectivePlan.fadeDurationMs / steps).coerceAtLeast(1L)
-    volumeFadeJob = mainScope.launch {
-        repeat(steps) { step ->
-            delay(stepDelay.milliseconds)
-            if (!isPlayerInitialized()) return@launch
-            player.volume = volumeWhileAudioRouteMuted(
-                ((step + 1).toFloat() / steps).coerceAtMost(1f)
-            )
-        }
-        if (isPlayerInitialized()) {
-            player.volume = volumeWhileAudioRouteMuted(1f)
-        }
-        volumeFadeJob = null
-    }
+    playbackVolume.startFadeIn(effectivePlan.fadeDurationMs)
 }
 
 internal fun PlayerManager.resolveCurrentPlaybackStartPlan(
@@ -659,7 +404,7 @@ internal fun PlayerManager.playAtIndex(
         try {
         val localResult = resolveSongUrl(
             song = song,
-            deferNeteaseAutoBiliAlternates = neteaseAutoSourceSwitchEnabled && !startPaused &&
+            deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && !startPaused &&
                 commandSource == PlaybackCommandSource.LOCAL && !isListenTogetherActive(),
             playbackRequestTokenOverride = requestToken,
             shouldApplyCacheMutation = {
@@ -689,7 +434,7 @@ internal fun PlayerManager.playAtIndex(
                     return@launch
                 }
 
-                fadeOutCurrentPlaybackIfNeeded(
+                playbackVolume.fadeOutCurrentPlaybackIfNeeded(
                     enabled = useTrackTransitionFade || useUsbTransitionProtection,
                     fadeOutDurationMs = if (useUsbTransitionProtection) {
                         USB_TRACK_TRANSITION_PROTECTION_FADE_DURATION_MS
@@ -1102,7 +847,7 @@ internal fun PlayerManager.playImpl(
         return
     }
     val resumeVolumeFromPendingPause = if (
-        pendingPauseJob?.isActive == true &&
+        playbackVolume.isPendingPauseActive() &&
         isPlayerInitialized()
     ) {
         runCatching { player.volume.coerceIn(0f, 1f) }.getOrNull()
@@ -1309,13 +1054,13 @@ internal fun PlayerManager.pauseImpl(
             }
             nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
         }
-        if (lyriconEnabled) {
+        if (playerPreferences.lyricOutput.lyriconEnabled) {
             LyriconManager.setPlaybackState(false)
         }
-        clearAudioRouteMuteSuppression(
+        playbackVolume.clearAudioRouteMuteSuppression(
             reason = debugReason,
             preserveExplicitRestore = shouldDeferAudioRouteMuteRestore(
-                audioRouteMuteRequiresExplicitRestore
+                playbackVolume.audioRouteMuteRequiresExplicitRestore
             )
         )
         persistPausedPlaybackState(
@@ -1356,34 +1101,26 @@ internal fun PlayerManager.pauseImpl(
     )
     if (pauseVolumePlan.shouldFadeOut) {
         val scheduledPauseToken = playbackRequestToken
-        lateinit var scheduledPauseJob: Job
-        scheduledPauseJob = mainScope.launch {
-            try {
-                fadeOutCurrentPlaybackIfNeeded(
-                    enabled = true,
-                    fadeOutDurationMs = playbackFade.current.fadeOutDurationMs
+        playbackVolume.schedulePauseAfterFadeOut {
+            playbackVolume.fadeOutCurrentPlaybackIfNeeded(
+                enabled = true,
+                fadeOutDurationMs = playbackFade.current.fadeOutDurationMs
+            )
+            if (scheduledPauseToken != playbackRequestToken) {
+                NPLogger.d(
+                    "NERI-PlayerManager",
+                    "暂停请求已过期，跳过淡出后的暂停: requestToken=$scheduledPauseToken, currentToken=$playbackRequestToken"
                 )
-                if (scheduledPauseToken != playbackRequestToken) {
-                    NPLogger.d(
-                        "NERI-PlayerManager",
-                        "暂停请求已过期，跳过淡出后的暂停: requestToken=$scheduledPauseToken, currentToken=$playbackRequestToken"
-                    )
-                    return@launch
-                }
-                pauseInternal(
-                    forcePersist = forcePersist,
-                    resetVolumeBeforePause = pauseVolumePlan.resetVolumeBeforePause,
-                    restoreVolumeAfterPause = pauseVolumePlan.restoreVolumeAfterPause,
-                    debugReason = debugReason,
-                    flushPlayerOutput = flushPlayerOutput,
-                )
-            } finally {
-                if (pendingPauseJob === scheduledPauseJob) {
-                    pendingPauseJob = null
-                }
+                return@schedulePauseAfterFadeOut
             }
+            pauseInternal(
+                forcePersist = forcePersist,
+                resetVolumeBeforePause = pauseVolumePlan.resetVolumeBeforePause,
+                restoreVolumeAfterPause = pauseVolumePlan.restoreVolumeAfterPause,
+                debugReason = debugReason,
+                flushPlayerOutput = flushPlayerOutput,
+            )
         }
-        pendingPauseJob = scheduledPauseJob
     } else {
         pauseInternal(
             forcePersist = forcePersist,
@@ -1419,7 +1156,7 @@ private fun PlayerManager.pauseInternal(
     debugReason: String,
     flushPlayerOutput: Boolean,
 ) {
-    pendingPauseJob = null
+    playbackVolume.detachPendingPause()
     playbackResume.updateResumeRequested(false)
     val currentSong = currentSongFlow.value
     val currentPosition = player.currentPosition.coerceAtLeast(0L)
@@ -1443,11 +1180,11 @@ private fun PlayerManager.pauseInternal(
         reason = debugReason
     )
     flushShortLocalSongIfNeeded(currentSong, expectedDuration, currentPosition)
-    restorePauseVolumeIfNeeded(restoreVolumeAfterPause)
-    clearAudioRouteMuteSuppression(
+    if (restoreVolumeAfterPause) playbackVolume.restoreFullVolumeUnlessMuted()
+    playbackVolume.clearAudioRouteMuteSuppression(
         reason = debugReason,
         preserveExplicitRestore = shouldDeferAudioRouteMuteRestore(
-            audioRouteMuteRequiresExplicitRestore
+            playbackVolume.audioRouteMuteRequiresExplicitRestore
         )
     )
     persistLongFormPlaybackProgress(
@@ -1480,7 +1217,7 @@ private fun PlayerManager.pausePlayerOutput(flushPlayerOutput: Boolean) {
 }
 
 private fun PlayerManager.pauseLyriconIfEnabled() {
-    if (lyriconEnabled) LyriconManager.setPlaybackState(false)
+    if (playerPreferences.lyricOutput.lyriconEnabled) LyriconManager.setPlaybackState(false)
 }
 
 private fun PlayerManager.flushShortLocalSongIfNeeded(
@@ -1503,30 +1240,18 @@ private fun PlayerManager.flushShortSongIfNeeded(expectedDuration: Long, current
     playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, currentPosition)
 }
 
-private fun PlayerManager.restorePauseVolumeIfNeeded(restoreVolumeAfterPause: Boolean) {
-    if (!restoreVolumeAfterPause) return
-    restoreUnmutedPauseVolume()
-}
-
-private fun PlayerManager.restoreUnmutedPauseVolume() {
-    if (isAudioRouteMuteSuppressed()) return
-    runPlayerActionOnMainThread {
-        if (isPlayerInitialized()) player.volume = 1f
-    }
-}
-
 internal fun PlayerManager.togglePlayPauseImpl(allowFade: Boolean = true) {
     if (LanPlaybackBinding.toggle()) return
     ensureInitialized()
     if (!initialized) return
     if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptTogglePlayPause()) return
-    if (isAudioRouteMuteSuppressed()) {
-        restoreAudioRouteMuteImpl()
+    if (playbackVolume.isAudioRouteMuteSuppressed()) {
+        playbackVolume.restoreAudioRouteMute()
         return
     }
     if (shouldPausePlaybackWhenToggling(
             resumePlaybackRequested = resumePlaybackRequested,
-            pendingPauseJobActive = pendingPauseJob?.isActive == true,
+            pendingPauseJobActive = playbackVolume.isPendingPauseActive(),
             playerIsPlaying = player.isPlaying,
             playerPlayWhenReady = player.playWhenReady,
             playJobActive = playJob?.isActive == true
@@ -1664,7 +1389,7 @@ private fun PlayerManager.applyProgressAutoSkipIfNeeded(positionMs: Long, durati
 }
 
 private fun PlayerManager.updateLyriconProgressIfEnabled(positionMs: Long, durationMs: Long) {
-    if (!lyriconEnabled) return
+    if (!playerPreferences.lyricOutput.lyriconEnabled) return
     // 与高级歌词同源: 进度环原始媒体位置, 显示 lead 在 LyriconManager 内处理
     LyriconManager.updatePlaybackProgress(
         positionMs = positionMs,
@@ -1706,7 +1431,7 @@ private fun PlayerManager.applyPlaybackAutoSkip(skip: PlaybackAutoSkipDecision, 
 
 private fun PlayerManager.showPlaybackAutoSkipPrompt(source: BiliSkipSegmentSource) {
     resolveBiliSkipSegmentPromptMessageRes(
-        promptsEnabled = biliSkipSegmentPromptEnabled,
+        promptsEnabled = playerPreferences.behavior.biliSkipSegmentPromptEnabled,
         source = source
     )?.let { messageRes ->
         PlayerFeedback.showToast(context = application, message = getLocalizedString(messageRes))
@@ -1753,7 +1478,7 @@ internal fun PlayerManager.stopPlaybackPreservingQueueImpl(clearMediaUrl: Boolea
     playbackTransportOwner.resetForRelease()
     stopProgressUpdates()
     cancelVolumeFade(resetToFull = true)
-    clearAudioRouteMuteSuppression(reason = "stop_playback_preserving_queue")
+    playbackVolume.clearAudioRouteMuteSuppression(reason = "stop_playback_preserving_queue")
     persistCurrentLongFormPlaybackProgress()
     syncPlaybackStatsPlayingState(
         playing = false,

@@ -43,9 +43,9 @@ class ListenTogetherStreamUrlDecorationTest {
         previousMediaUrl = PlayerManager.currentMedia.mediaUrl.value
         previousCandidates = PlayerManager.activePlaybackCandidates
         previousIndex = PlayerManager.activePlaybackUrlIndex
-        previousNeteaseQuality = PlayerManager.preferredQuality
-        previousYouTubeQuality = PlayerManager.youtubePreferredQuality
-        previousBiliQuality = PlayerManager.biliPreferredQuality
+        previousNeteaseQuality = PlayerManager.playbackQualityOwner.neteasePreferredQuality
+        previousYouTubeQuality = PlayerManager.playbackQualityOwner.youtubePreferredQuality
+        previousBiliQuality = PlayerManager.playbackQualityOwner.biliPreferredQuality
     }
 
     @After
@@ -53,9 +53,9 @@ class ListenTogetherStreamUrlDecorationTest {
         PlayerManager.currentMedia.publishMediaUrl(previousMediaUrl)
         PlayerManager.activePlaybackCandidates = previousCandidates
         PlayerManager.activePlaybackUrlIndex = previousIndex
-        PlayerManager.preferredQuality = previousNeteaseQuality
-        PlayerManager.youtubePreferredQuality = previousYouTubeQuality
-        PlayerManager.biliPreferredQuality = previousBiliQuality
+        PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.NETEASE, previousNeteaseQuality)
+        PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, previousYouTubeQuality)
+        PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.BILIBILI, previousBiliQuality)
     }
 
     @Test
@@ -187,9 +187,9 @@ class ListenTogetherStreamUrlDecorationTest {
 
     @Test
     fun `playback source and preferred quality follow the track platform`() {
-        PlayerManager.preferredQuality = "lossless"
-        PlayerManager.youtubePreferredQuality = "very_high"
-        PlayerManager.biliPreferredQuality = "medium"
+        PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.NETEASE, "lossless")
+        PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, "very_high")
+        PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.BILIBILI, "medium")
         val youtubeByChannel = song.copy(channelId = ListenTogetherChannels.YOUTUBE_MUSIC)
         val youtubeByUri = song.copy(channelId = null, mediaUri = "ytmusic://video/abc123")
         val biliByChannel = song.copy(channelId = ListenTogetherChannels.BILIBILI)

@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.usb.route
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.restorePlaybackAfterTransientAudioRouteLoss
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 
@@ -30,7 +29,7 @@ internal object PlayerManagerUsbSinkRoutePort : UsbSinkRoutePort {
 
     override fun stopCurrentSink(reason: String, resumePlayback: Boolean): Boolean =
         runCatching {
-            PlayerManager.restorePlaybackAfterTransientAudioRouteLoss(reason = "usb_reconfigure:$reason")
+            PlayerManager.playbackVolume.restorePlaybackAfterTransientAudioRouteLoss(reason = "usb_reconfigure:$reason")
             PlayerManager.player.playWhenReady = false
             PlayerManager.player.stop()
         }.onFailure { error ->

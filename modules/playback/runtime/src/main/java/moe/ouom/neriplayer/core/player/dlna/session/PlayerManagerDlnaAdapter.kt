@@ -116,7 +116,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             manager.playbackProgressOwner.setDuration(durationMs)
         }
         manager.syncDlnaRemotePlaybackStats(isPlaying, positionMs)
-        if (manager.lyriconEnabled) {
+        if (manager.playerPreferences.lyricOutput.lyriconEnabled) {
             LyriconManager.setPlaybackState(isPlaying)
             LyriconManager.updatePlaybackProgress(
                 positionMs = positionMs.coerceAtLeast(0L),

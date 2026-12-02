@@ -75,9 +75,9 @@ internal suspend fun PlayerManager.getTranslatedLyricsImpl(
         biliSourceTag = BILI_SOURCE_TAG,
         biliClient = biliClient,
         biliSubtitleOptions = BiliSubtitleLyricsOptions(
-            enabled = biliCcSubtitleLyricsEnabled,
-            preferredLanguage = biliCcSubtitleLanguage,
-            aiSubtitleAllowed = biliCcSubtitleAiOnlyEnabled
+            enabled = playerPreferences.lyricSource.biliCcSubtitleLyricsEnabled,
+            preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
+            aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
         )
     )
 }
@@ -95,7 +95,7 @@ internal suspend fun PlayerManager.getRomanizedLyricsImpl(song: SongItem, useLan
         editableLyricsMatcher = PlayerDependencies.repositories.editableLyricsMatcher,
         preferWordTimedLyrics = preferWordTimedLyrics,
         defaultLyricSource = defaultLyricSource,
-        amllLyricsEnabled = amllLyricsEnabled
+        amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled
     )
 }
 
@@ -117,7 +117,7 @@ internal suspend fun PlayerManager.getLyricsImpl(
         lrcLibClient = lrcLibClient,
         editableLyricsMatcher = PlayerDependencies.repositories.editableLyricsMatcher,
         amllTtmlClient = amllTtmlClient,
-        amllLyricsEnabled = amllLyricsEnabled,
+        amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled,
         preferWordTimedLyrics = preferWordTimedLyrics,
         defaultLyricSource = if (skipPreferredSource) {
             LyricSourcePreference.Automatic
@@ -128,9 +128,9 @@ internal suspend fun PlayerManager.getLyricsImpl(
         biliSourceTag = BILI_SOURCE_TAG,
         biliClient = biliClient,
         biliSubtitleOptions = BiliSubtitleLyricsOptions(
-            enabled = biliCcSubtitleLyricsEnabled,
-            preferredLanguage = biliCcSubtitleLanguage,
-            aiSubtitleAllowed = biliCcSubtitleAiOnlyEnabled
+            enabled = playerPreferences.lyricSource.biliCcSubtitleLyricsEnabled,
+            preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
+            aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
         )
     )
 }

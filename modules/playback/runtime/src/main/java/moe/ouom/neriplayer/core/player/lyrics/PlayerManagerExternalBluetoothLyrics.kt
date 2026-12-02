@@ -218,7 +218,7 @@ internal fun PlayerManager.updateExternalBluetoothLyricLine(positionMs: Long): U
 
     val lyricOffsetMs = externalLyricOffsetMs(song)
     colorOsLyricTimelineOwner.updateOffset(lyricOffsetMs)
-    if (floatingLyricsEnabled) {
+    if (playerPreferences.lyricOutput.floatingLyricsEnabled) {
         floatingLyricsContentSource.update(
             songKey = songKey,
             lyrics = externalBluetoothLyrics,
@@ -249,10 +249,11 @@ internal fun PlayerManager.updateExternalBluetoothLyricLine(positionMs: Long): U
     if (_floatingTranslatedLyricLineFlow.value != translatedLine) {
         _floatingTranslatedLyricLineFlow.value = translatedLine
     }
+    val outputs = playerPreferences.lyricOutput
     val payload = resolveExternalBluetoothLyricPayload(
-        lyricEnabled = externalBluetoothLyricsEnabled || dynamicIslandLyricsEnabled,
-        translationEnabled = externalBluetoothTranslationEnabled ||
-            dynamicIslandLyricsEnabled,
+        lyricEnabled = outputs.externalBluetoothLyricsEnabled || outputs.dynamicIslandLyricsEnabled,
+        translationEnabled = outputs.externalBluetoothTranslationEnabled ||
+            outputs.dynamicIslandLyricsEnabled,
         lyricLine = line,
         translationLine = translatedLine
     )
@@ -285,30 +286,32 @@ private fun PlayerManager.clearFloatingTranslatedLyricLine() {
 }
 
 private fun PlayerManager.shouldProvideExternalLyricLine(): Boolean {
-    return externalBluetoothLyricsEnabled ||
-        externalBluetoothTranslationEnabled ||
-        dynamicIslandLyricsEnabled ||
-        colorOsLockscreenLyricsEnabled ||
-        xiaomiSuperIslandLyricEnabled ||
-        liveUpdateLyricEnabled ||
-        statusBarLyricsEnable ||
-        floatingLyricsEnabled
+    val outputs = playerPreferences.lyricOutput
+    return outputs.externalBluetoothLyricsEnabled ||
+        outputs.externalBluetoothTranslationEnabled ||
+        outputs.dynamicIslandLyricsEnabled ||
+        playerPreferences.colorOsLockscreenLyricsEnabled ||
+        outputs.xiaomiSuperIslandLyricEnabled ||
+        outputs.liveUpdateLyricEnabled ||
+        outputs.statusBarLyricsEnable ||
+        outputs.floatingLyricsEnabled
 }
 
 private fun PlayerManager.shouldProvideExternalTranslatedLyricLine(): Boolean {
+    val outputs = playerPreferences.lyricOutput
     return shouldProvideExternalTranslatedLyricLine(
-        externalBluetoothTranslationEnabled = externalBluetoothTranslationEnabled,
-        floatingLyricsEnabled = floatingLyricsEnabled,
-        floatingLyricsShowTranslation = floatingLyricsShowTranslation,
-        dynamicIslandLyricsEnabled = dynamicIslandLyricsEnabled,
-        xiaomiSuperIslandLyricEnabled = xiaomiSuperIslandLyricEnabled,
-        liveUpdateLyricEnabled = liveUpdateLyricEnabled,
-        colorOsLockscreenLyricsEnabled = colorOsLockscreenLyricsEnabled,
+        externalBluetoothTranslationEnabled = outputs.externalBluetoothTranslationEnabled,
+        floatingLyricsEnabled = outputs.floatingLyricsEnabled,
+        floatingLyricsShowTranslation = outputs.floatingLyricsShowTranslation,
+        dynamicIslandLyricsEnabled = outputs.dynamicIslandLyricsEnabled,
+        xiaomiSuperIslandLyricEnabled = outputs.xiaomiSuperIslandLyricEnabled,
+        liveUpdateLyricEnabled = outputs.liveUpdateLyricEnabled,
+        colorOsLockscreenLyricsEnabled = playerPreferences.colorOsLockscreenLyricsEnabled,
     )
 }
 
 private fun PlayerManager.publishColorOsLyricTimeline(song: SongItem) {
-    if (!colorOsLockscreenLyricsEnabled || externalBluetoothLyricsSongKey != song.stableKey()) return
+    if (!playerPreferences.colorOsLockscreenLyricsEnabled || externalBluetoothLyricsSongKey != song.stableKey()) return
     val request = externalLyricRequest ?: return
     colorOsLyricTimelineOwner.publish(
         request, externalBluetoothLyrics, floatingTranslatedLyrics, externalLyricOffsetMs(song),
@@ -335,8 +338,11 @@ internal fun shouldProvideExternalTranslatedLyricLine(
 internal fun PlayerManager.isExternalBluetoothLyricCadenceActive(): Boolean {
     val deviceType = currentAudioDeviceFlow.value?.type
     val hasBluetoothOutput = deviceType != null && isBluetoothOutputType(deviceType)
-    return (dynamicIslandLyricsEnabled || xiaomiSuperIslandLyricEnabled || liveUpdateLyricEnabled || hasBluetoothOutput) &&
-        (externalBluetoothLyricsEnabled || externalBluetoothTranslationEnabled ||
-            dynamicIslandLyricsEnabled || xiaomiSuperIslandLyricEnabled || liveUpdateLyricEnabled) &&
+    val outputs = playerPreferences.lyricOutput
+    return (outputs.dynamicIslandLyricsEnabled || outputs.xiaomiSuperIslandLyricEnabled ||
+        outputs.liveUpdateLyricEnabled || hasBluetoothOutput) &&
+        (outputs.externalBluetoothLyricsEnabled || outputs.externalBluetoothTranslationEnabled ||
+            outputs.dynamicIslandLyricsEnabled || outputs.xiaomiSuperIslandLyricEnabled ||
+            outputs.liveUpdateLyricEnabled) &&
         externalBluetoothLyrics.isNotEmpty()
 }

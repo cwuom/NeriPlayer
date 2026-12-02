@@ -20,7 +20,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         val playbackSignals = playerPlaybackSignals(usbEnabled, initialized)
         return UsbInterruptedPlaybackSnapshot(
             usbEnabled = usbEnabled,
-            mixedPlaybackEnabled = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             resumeRequested = PlayerManager.resumePlaybackRequested,
             playerInitialized = initialized,
             queueSize = playlist.size,

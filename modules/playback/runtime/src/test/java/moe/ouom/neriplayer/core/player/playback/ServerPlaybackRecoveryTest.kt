@@ -31,7 +31,7 @@ class ServerPlaybackRecoveryTest {
     private val previousRecovery = manager.urlRefresh.serverRecoveryPosition
     private val previousRestoredPosition = manager.playbackResume.restoredResumePositionMs
     private val previousRestoredResume = manager.playbackResume.restoredShouldResume
-    private val previousRememberProgress = manager.keepLastPlaybackProgressEnabled
+    private val previousRememberProgress = manager.playerPreferences.behavior.keepLastPlaybackProgressEnabled
     private val previousPendingSeek = manager.pendingSeekPositionOrNull()
     private val previousPendingLoad = manager.pendingMediaLoadActive
     private val previousInitialized = manager.initialized
@@ -51,7 +51,7 @@ class ServerPlaybackRecoveryTest {
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 30_000L)
         manager.playbackRequestToken = 10L
         manager.urlRefresh.clearServerRecoveryPosition()
-        manager.keepLastPlaybackProgressEnabled = false
+        manager.playerPreferences.updateBehavior { current -> current.copy(keepLastPlaybackProgressEnabled = false) }
         manager.pendingMediaLoadActive = true
         manager.clearPendingSeekPosition()
     }
@@ -67,7 +67,7 @@ class ServerPlaybackRecoveryTest {
             manager.urlRefresh.rememberServerRecoveryPosition(songKey, positionMs)
         }
         manager.playbackResume.setRestored(previousRestoredPosition, previousRestoredResume)
-        manager.keepLastPlaybackProgressEnabled = previousRememberProgress
+        manager.playerPreferences.updateBehavior { current -> current.copy(keepLastPlaybackProgressEnabled = previousRememberProgress) }
         manager.clearPendingSeekPosition()
         previousPendingSeek?.let(manager::rememberPendingSeekPosition)
         manager.pendingMediaLoadActive = previousPendingLoad
@@ -104,7 +104,7 @@ class ServerPlaybackRecoveryTest {
                 assertEquals(song, manager.currentSongFlow.value)
                 assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
                 assertNull(manager.pendingSeekPositionOrNull())
-                assertFalse(manager.keepLastPlaybackProgressEnabled)
+                assertFalse(manager.playerPreferences.behavior.keepLastPlaybackProgressEnabled)
             }
         }
     }

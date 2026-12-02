@@ -211,8 +211,8 @@ internal fun PlayerManager.restoreState() {
         app = application,
         stateFile = stateFile,
         playbackStateFile = playbackStateFile,
-        keepLastPlaybackProgressEnabled = keepLastPlaybackProgressEnabled,
-        keepPlaybackModeStateEnabled = keepPlaybackModeStateEnabled
+        keepLastPlaybackProgressEnabled = playerPreferences.behavior.keepLastPlaybackProgressEnabled,
+        keepPlaybackModeStateEnabled = playerPreferences.behavior.keepPlaybackModeStateEnabled
     ) ?: return
     applyRestoredStateSnapshot(snapshot)
 }

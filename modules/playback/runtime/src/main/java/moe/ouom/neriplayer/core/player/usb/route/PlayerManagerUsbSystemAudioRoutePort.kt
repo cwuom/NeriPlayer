@@ -9,8 +9,6 @@ import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPla
 import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
 import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
-import moe.ouom.neriplayer.core.player.playback.restorePlaybackAfterTransientAudioRouteLoss
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -47,7 +45,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     override fun prepareForDisable(reason: String) {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release_start:$reason")
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release_start:$reason")
         PlayerManager.playbackResume.updateResumeRequested(false)
         PlayerManager.clearUsbExclusiveInterruptedPlaybackIntent("usb_exclusive_disabled")
     }
@@ -95,7 +93,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
 
     override fun clearReleaseMute(reason: String) {
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release:$reason")
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release:$reason")
     }
 
     override fun restoreAudioFocus() {
@@ -103,7 +101,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     override fun restoreTransientPlayback(reason: String) {
-        PlayerManager.restorePlaybackAfterTransientAudioRouteLoss(reason)
+        PlayerManager.playbackVolume.restorePlaybackAfterTransientAudioRouteLoss(reason)
     }
 
     override fun scheduleSinkReconfiguration(reason: String) {
@@ -126,7 +124,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     ): Boolean {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_system_audio_reset:$reason")
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_system_audio_reset:$reason")
         PlayerManager.advancePlaybackRequestToken()
         PlayerManager.playJob?.cancel()
         PlayerManager.playJob = null

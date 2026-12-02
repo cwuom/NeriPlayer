@@ -17,7 +17,7 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 class LanAudioPresentationTest {
     @Test fun lyriconFollowsActualPlaybackSeeksAndRoomExit() {
         val player = PlayerManager
-        val wasEnabled = player.lyriconEnabled
+        val wasEnabled = player.playerPreferences.lyricOutput.lyriconEnabled
         val externalAudio = LanPlaybackBinding.externalAudio
         val previousPlaying = player.isPlayingFlow.value
         val previousPosition = player.playbackPositionFlow.value
@@ -35,7 +35,7 @@ class LanAudioPresentationTest {
         })
         try {
             player.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
-            player.lyriconEnabled = true
+            player.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = true) }
             LanPlaybackBinding.externalAudio = true
             val start = LanAudioState(playing = true, positionSeconds = 1.0, durationSeconds = 60.0)
             presentation.update(start)
@@ -50,7 +50,7 @@ class LanAudioPresentationTest {
             assertEquals(listOf(true, false, true, false, true), playing)
             assertEquals(listOf(1000L, 2000L, 2000L, 42000L, 42000L, 42000L, 42000L), positions)
         } finally {
-            player.lyriconEnabled = wasEnabled
+            player.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = wasEnabled) }
             LanPlaybackBinding.externalAudio = externalAudio
             player.runtimeSession.installForTest(playbackStatsOwner = previousStats)
             player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)

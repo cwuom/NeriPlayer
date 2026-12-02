@@ -35,15 +35,23 @@ else statePersistenceCoordinator.prepare {
         playback = PersistedPlaybackState(
             index = session.queue.currentIndex,
             mediaUrl = currentMedia.mediaUrl.value.takeUnless { isCurrentListenTogetherFallbackMediaUrl() },
-            positionMs = if (keepLastPlaybackProgressEnabled) positionMs.coerceAtLeast(0L) else 0L,
+            positionMs = if (playerPreferences.behavior.keepLastPlaybackProgressEnabled) {
+                positionMs.coerceAtLeast(0L)
+            } else {
+                0L
+            },
             shouldResumePlayback = shouldResumePlayback && !playbackResume.autoResumeSuppressedForSession,
-            repeatMode = if (keepPlaybackModeStateEnabled) repeatModeSetting else Player.REPEAT_MODE_OFF,
+            repeatMode = if (playerPreferences.behavior.keepPlaybackModeStateEnabled) {
+                repeatModeSetting
+            } else {
+                Player.REPEAT_MODE_OFF
+            },
             // 心动模式是用户显式功能开关，不是循环/随机那种瞬态播放模式，
             // 因此不受 keepPlaybackModeStateEnabled 管，照样落盘；恢复侧见 applyRestoredStateSnapshot。
             heartbeatMode = HeartbeatMode.normalized(heartbeatModeState),
             heartbeatInsertedKeys = heartbeatInsertedKeysSnapshot()
         ),
-        keepShuffleMode = keepPlaybackModeStateEnabled
+        keepShuffleMode = playerPreferences.behavior.keepPlaybackModeStateEnabled
     )
 }
 

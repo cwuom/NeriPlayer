@@ -103,8 +103,8 @@ class PlayerManagerBufferedSeekTest {
         val previousMediaUrl = manager.currentMedia.mediaUrl.value
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
         val previousRefreshAt = manager.urlRefresh.lastRefreshAtMs
-        val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
-        val previousLyricon = manager.lyriconEnabled
+        val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
+        val previousLyricon = manager.playerPreferences.lyricOutput.lyriconEnabled
         val previousStats = manager.playbackStatsOwner
         val song = SongItem(42L, "Long audio", "Artist", "Album", 1L, 1_800_000L, null,
             mediaUri = "https://music.youtube.com/watch?v=buffered-video", channelId = "youtubeMusic", audioId = "buffered-video")
@@ -130,8 +130,8 @@ class PlayerManagerBufferedSeekTest {
                 manager.pendingMediaLoadPositionMs = 120_000L
                 manager.clearPendingSeekPosition()
                 manager.currentMedia.publishMediaUrl(streamUrl)
-                manager.rememberLongFormPlaybackProgressEnabled = false
-                manager.lyriconEnabled = false
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = false) }
                 manager.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
                 block(fake)
             } finally {
@@ -150,8 +150,8 @@ class PlayerManagerBufferedSeekTest {
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)
                 manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
-                manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
-                manager.lyriconEnabled = previousLyricon
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = previousLyricon) }
                 manager.runtimeSession.installForTest(playbackStatsOwner = previousStats)
                 PlayerTestEnvironment.reset()
             }

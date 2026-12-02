@@ -289,9 +289,9 @@ class PlayerManagerUrlRefreshCooldownTest {
         val previousPlayWhenReady = manager.playWhenReadyFlow.value
         val previousPlaybackState = manager.playerPlaybackStateFlow.value
         val previousPendingMediaLoad = manager.pendingMediaLoadActive
-        val previousMuteVolume = manager.audioRouteMuteRestoreVolume
-        val previousExplicitMute = manager.audioRouteMuteRequiresExplicitRestore
-        val previousMuted = manager._audioRouteMuteSuppressedFlow.value
+        val previousMuteVolume = manager.playbackVolume.audioRouteMuteRestoreVolume
+        val previousExplicitMute = manager.playbackVolume.audioRouteMuteRequiresExplicitRestore
+        val previousMuted = manager.audioRouteMuteSuppressedFlow.value
         val fake = FakeExoPlayer().apply { positionMs = 40_000L }
         PlayerTestEnvironment.install()
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
@@ -353,9 +353,9 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
                 manager.nowPlaying.publishPlayerPlaybackState(previousPlaybackState)
                 manager.pendingMediaLoadActive = previousPendingMediaLoad
-                manager.audioRouteMuteRestoreVolume = previousMuteVolume
-                manager.audioRouteMuteRequiresExplicitRestore = previousExplicitMute
-                manager._audioRouteMuteSuppressedFlow.value = previousMuted
+                manager.playbackVolume.overrideAudioRouteMuteForTest(restoreVolume = previousMuteVolume)
+                manager.playbackVolume.overrideAudioRouteMuteForTest(requiresExplicitRestore = previousExplicitMute)
+                manager.playbackVolume.overrideAudioRouteMuteForTest(suppressed = previousMuted)
                 PlayerTestEnvironment.reset()
             }
         }

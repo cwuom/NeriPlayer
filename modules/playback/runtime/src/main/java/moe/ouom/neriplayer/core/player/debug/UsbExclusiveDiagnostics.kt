@@ -62,7 +62,7 @@ object UsbExclusiveDiagnostics {
         val nativeState = UsbExclusiveSessionController.state.value
         val pathState = UsbExclusiveAudioPathTracker.state.value
         val usbPreferences = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.usbExclusivePreferences
+            PlayerManager.playerPreferences.output.usbExclusivePreferences
         } else {
             settings.toUsbExclusivePreferences()
         }
@@ -72,7 +72,7 @@ object UsbExclusiveDiagnostics {
             settings.usbExclusivePlayback
         }
         val allowMixedPlayback = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.allowMixedPlaybackEnabled
+            PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled
         } else {
             settings.allowMixedPlayback
         }
@@ -171,7 +171,7 @@ object UsbExclusiveDiagnostics {
         ensurePermissionReceiverRegistered(appContext)
 
         val selectedDeviceKey = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.usbExclusivePreferences.selectedDeviceKey
+            PlayerManager.playerPreferences.output.usbExclusivePreferences.selectedDeviceKey
         } else {
             readPlaybackPreferenceSnapshotSync(appContext)
                 .toUsbExclusivePreferences()

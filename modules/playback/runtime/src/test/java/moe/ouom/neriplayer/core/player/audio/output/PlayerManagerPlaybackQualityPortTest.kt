@@ -127,9 +127,9 @@ class PlayerManagerPlaybackQualityPortTest {
         val previousResumeRequested = manager.resumePlaybackRequested
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
         val previousRefreshAtMs = manager.urlRefresh.lastRefreshAtMs
-        val previousMuteVolume = manager.audioRouteMuteRestoreVolume
-        val previousExplicitMuteRestore = manager.audioRouteMuteRequiresExplicitRestore
-        val previousMuteSuppressed = manager._audioRouteMuteSuppressedFlow.value
+        val previousMuteVolume = manager.playbackVolume.audioRouteMuteRestoreVolume
+        val previousExplicitMuteRestore = manager.playbackVolume.audioRouteMuteRequiresExplicitRestore
+        val previousMuteSuppressed = manager.audioRouteMuteSuppressedFlow.value
         val player = mock(ExoPlayer::class.java)
         var actualPlayWhenReady = playWhenReady
         var actualIsPlaying = isPlaying
@@ -161,8 +161,8 @@ class PlayerManagerPlaybackQualityPortTest {
             ))
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.NETEASE))
             manager.playbackResume.updateResumeRequested(resumeRequested)
-            manager.audioRouteMuteRestoreVolume = null
-            manager.audioRouteMuteRequiresExplicitRestore = false
+            manager.playbackVolume.overrideAudioRouteMuteForTest(restoreVolume = null)
+            manager.playbackVolume.overrideAudioRouteMuteForTest(requiresExplicitRestore = false)
             check(player)
         } finally {
             manager.urlRefresh.cancelInFlight()
@@ -171,9 +171,9 @@ class PlayerManagerPlaybackQualityPortTest {
             manager.currentMedia.publishAudioInfo(previousAudioInfo)
             manager.playbackResume.updateResumeRequested(previousResumeRequested)
             manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAtMs)
-            manager.audioRouteMuteRestoreVolume = previousMuteVolume
-            manager.audioRouteMuteRequiresExplicitRestore = previousExplicitMuteRestore
-            manager._audioRouteMuteSuppressedFlow.value = previousMuteSuppressed
+            manager.playbackVolume.overrideAudioRouteMuteForTest(restoreVolume = previousMuteVolume)
+            manager.playbackVolume.overrideAudioRouteMuteForTest(requiresExplicitRestore = previousExplicitMuteRestore)
+            manager.playbackVolume.overrideAudioRouteMuteForTest(suppressed = previousMuteSuppressed)
             PlayerManager.engine.installForTest(player = previousPlayer, application = previousApplication)
             Dispatchers.resetMain()
         }

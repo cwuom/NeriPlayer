@@ -18,7 +18,7 @@ import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 internal fun PlayerManager.observeLyriconSetting() {
     ioScope.launch {
         settingsRepo.lyriconEnabledFlow.collect { enabled ->
-            lyriconEnabled = enabled
+            playerPreferences.updateLyricOutput { it.copy(lyriconEnabled = enabled) }
             LyriconManager.setEnabled(enabled)
             if (enabled) {
                 if (!LyriconManager.isInitialized()) {
@@ -39,8 +39,8 @@ internal fun PlayerManager.observeLyriconSetting() {
 internal fun PlayerManager.observeLyricSourcePreferenceSettings() {
     ioScope.launch {
         settingsRepo.amllLyricsEnabledFlow.collect { enabled ->
-            val changed = amllLyricsEnabled != enabled
-            amllLyricsEnabled = enabled
+            val previous = playerPreferences.updateLyricSource { it.copy(amllLyricsEnabled = enabled) }
+            val changed = previous.amllLyricsEnabled != enabled
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
             }
@@ -48,8 +48,8 @@ internal fun PlayerManager.observeLyricSourcePreferenceSettings() {
     }
     ioScope.launch {
         settingsRepo.preferWordTimedLyricsFlow.collect { enabled ->
-            val changed = preferWordTimedLyrics != enabled
-            preferWordTimedLyrics = enabled
+            val previous = playerPreferences.updateLyricSource { it.copy(preferWordTimedLyrics = enabled) }
+            val changed = previous.preferWordTimedLyrics != enabled
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
             }
@@ -57,8 +57,8 @@ internal fun PlayerManager.observeLyricSourcePreferenceSettings() {
     }
     ioScope.launch {
         settingsRepo.defaultLyricSourceFlow.collect { source ->
-            val changed = defaultLyricSource != source
-            defaultLyricSource = source
+            val previous = playerPreferences.updateLyricSource { it.copy(defaultLyricSource = source) }
+            val changed = previous.defaultLyricSource != source
             if (changed) {
                 NPLogger.d(
                     "NERI-PlayerManager",
@@ -77,25 +77,27 @@ internal fun PlayerManager.observeExternalLyricSurfaceSettings() {
         settingsRepo.statusBarLyricsEnabledFlow.collect { enabled ->
             // 设备不支持时状态栏歌词整体失效：用户可能从备份里恢复出 enabled=true，
             // 若不在这里收口，歌词链路仍会加载并空转。
-            statusBarLyricsEnable = enabled && FlymeStatusBarLyricSupport.isSupported
+            playerPreferences.updateLyricOutput {
+                it.copy(statusBarLyricsEnable = enabled && FlymeStatusBarLyricSupport.isSupported)
+            }
             syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.externalBluetoothLyricsEnabledFlow.collect { enabled ->
-            externalBluetoothLyricsEnabled = enabled
+            playerPreferences.updateLyricOutput { it.copy(externalBluetoothLyricsEnabled = enabled) }
             syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.externalBluetoothTranslationEnabledFlow.collect { enabled ->
-            externalBluetoothTranslationEnabled = enabled
+            playerPreferences.updateLyricOutput { it.copy(externalBluetoothTranslationEnabled = enabled) }
             syncExternalTranslatedLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.dynamicIslandLyricsEnabledFlow.collect { enabled ->
-            dynamicIslandLyricsEnabled = enabled
+            playerPreferences.updateLyricOutput { it.copy(dynamicIslandLyricsEnabled = enabled) }
             syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
@@ -110,10 +112,14 @@ internal fun PlayerManager.observeFloatingLyricsSettings() {
     ioScope.launch {
         settingsRepo.floatingLyricsPreferencesFlow.collect { preferences ->
             val normalized = preferences.normalized()
-            val floatingLyricsEnabledChanged = floatingLyricsEnabled != normalized.enabled
-            val showTranslationChanged = floatingLyricsShowTranslation != normalized.showTranslation
-            floatingLyricsEnabled = normalized.enabled
-            floatingLyricsShowTranslation = normalized.showTranslation
+            val previous = playerPreferences.updateLyricOutput {
+                it.copy(
+                    floatingLyricsEnabled = normalized.enabled,
+                    floatingLyricsShowTranslation = normalized.showTranslation
+                )
+            }
+            val floatingLyricsEnabledChanged = previous.floatingLyricsEnabled != normalized.enabled
+            val showTranslationChanged = previous.floatingLyricsShowTranslation != normalized.showTranslation
             FloatingLyricsOverlayManager.updatePreferences(normalized)
             when {
                 floatingLyricsEnabledChanged -> syncExternalBluetoothLyrics(currentSongFlow.value)

@@ -110,7 +110,7 @@ internal fun PlayerManager.schedulePlaybackRuntimeWatchdog(reason: String) {
                         bufferedDurationMs = bufferedMs,
                         playbackSuppressionReason = player.playbackSuppressionReason,
                         audioRouteMuteSuppressed = audioRouteMuteSuppressedFlow.value,
-                        pendingPause = pendingPauseJob?.isActive == true,
+                        pendingPause = playbackVolume.isPendingPauseActive(),
                         progressAdvanceReported = playbackProgressAdvanceReported,
                         elapsedSinceProgressMs = elapsedSinceProgressMs,
                         recoveryAttempts = playbackRuntimeStallRecoveryAttempts,

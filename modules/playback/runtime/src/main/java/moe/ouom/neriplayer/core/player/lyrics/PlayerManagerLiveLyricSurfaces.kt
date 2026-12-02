@@ -16,9 +16,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 
 /** 厂商歌词输出随播放器会话初始化和释放，避免保留已取消的协程作用域及上首歌词 */
 internal fun PlayerManager.attachLiveLyricSurfaces() {
-    colorOsLockscreenLyricsEnabled = false
-    xiaomiSuperIslandLyricEnabled = false
-    liveUpdateLyricEnabled = false
+    playerPreferences.disableLiveLyricSurfaces()
     val superIsland = XiaomiSuperIslandLyricBridge(application)
     val liveUpdate = LiveLyricNotificationBridge(application)
     xiaomiSuperIslandLyricBridge = superIsland
@@ -26,20 +24,20 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
 
     ioScope.launch {
         settingsRepo.colorOsLockscreenLyricsEnabledFlow.collect { enabled ->
-            colorOsLockscreenLyricsEnabled = enabled
+            playerPreferences.setColorOsLockscreenLyricsEnabled(enabled)
             syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.liveUpdateLyricEnabledFlow.collect { enabled ->
-            liveUpdateLyricEnabled = enabled
+            playerPreferences.updateLyricOutput { it.copy(liveUpdateLyricEnabled = enabled) }
             liveUpdate.setEnabled(enabled)
             syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.xiaomiSuperIslandLyricEnabledFlow.collect { enabled ->
-            xiaomiSuperIslandLyricEnabled = enabled
+            playerPreferences.updateLyricOutput { it.copy(xiaomiSuperIslandLyricEnabled = enabled) }
             superIsland.setEnabled(enabled)
             syncExternalBluetoothLyrics(currentSongFlow.value)
         }
@@ -49,7 +47,7 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
     }
     mainScope.launch {
         isPlayingFlow.collect { isPlaying ->
-            if (!xiaomiSuperIslandLyricEnabled) return@collect
+            if (!playerPreferences.lyricOutput.xiaomiSuperIslandLyricEnabled) return@collect
             if (isPlaying) {
                 updateExternalBluetoothLyricLine(playbackPositionFlow.value)
             } else {
@@ -62,7 +60,7 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
         combine(isPlayingFlow, playbackControlPlayingFlow) { engine, control -> engine || control }
             .distinctUntilChanged()
             .collect { playing ->
-                if (!liveUpdateLyricEnabled) return@collect
+                if (!playerPreferences.lyricOutput.liveUpdateLyricEnabled) return@collect
                 if (playing) {
                     updateExternalBluetoothLyricLine(playbackPositionFlow.value)
                 } else {
@@ -80,9 +78,7 @@ internal fun PlayerManager.releaseLiveLyricSurfaces() {
     colorOsLyricTimelineOwner.begin(null)
     externalLyricRequest = null
     externalTranslationRequestId++
-    colorOsLockscreenLyricsEnabled = false
-    xiaomiSuperIslandLyricEnabled = false
-    liveUpdateLyricEnabled = false
+    playerPreferences.disableLiveLyricSurfaces()
     xiaomiSuperIslandLyricBridge?.destroy()
     xiaomiSuperIslandLyricBridge = null
     liveLyricNotificationBridge?.setEnabled(false)
@@ -90,7 +86,7 @@ internal fun PlayerManager.releaseLiveLyricSurfaces() {
 }
 
 internal fun PlayerManager.onLiveLyricSongChanged() {
-    if (xiaomiSuperIslandLyricEnabled) {
+    if (playerPreferences.lyricOutput.xiaomiSuperIslandLyricEnabled) {
         xiaomiSuperIslandLyricBridge?.clear(preserveAggressiveIsolation = isPlayingFlow.value)
     }
 }
@@ -100,10 +96,14 @@ internal fun PlayerManager.publishLiveLyricSurfaces(
     positionMs: Long,
     lyricOffsetMs: Long
 ) {
-    val superIsland = xiaomiSuperIslandLyricBridge.takeIf { xiaomiSuperIslandLyricEnabled && isPlayingFlow.value }
-    val liveUpdateActive = liveUpdateLyricEnabled && isLiveUpdatePlaying()
+    val superIsland = xiaomiSuperIslandLyricBridge.takeIf {
+        playerPreferences.lyricOutput.xiaomiSuperIslandLyricEnabled && isPlayingFlow.value
+    }
+    val liveUpdateActive = playerPreferences.lyricOutput.liveUpdateLyricEnabled && isLiveUpdatePlaying()
     // 暂停中拖动进度也要更新还在保留期内的卡片；桥接层不会因暂停帧新建通知
-    if (liveUpdateLyricEnabled && !liveUpdateActive) publishLiveUpdateNowPlaying(song, positionMs)
+    if (playerPreferences.lyricOutput.liveUpdateLyricEnabled && !liveUpdateActive) {
+        publishLiveUpdateNowPlaying(song, positionMs)
+    }
     if (superIsland == null && !liveUpdateActive) return
     // 与歌词页、蓝牙歌词一致：偏移为正表示歌词提前显示
     val lyricPositionMs = positionMs + lyricOffsetMs
@@ -144,7 +144,7 @@ internal fun PlayerManager.publishLiveUpdateNowPlaying(
     lyric: String? = null,
     translation: String? = null,
 ) {
-    val bridge = liveLyricNotificationBridge.takeIf { liveUpdateLyricEnabled } ?: return
+    val bridge = liveLyricNotificationBridge.takeIf { playerPreferences.lyricOutput.liveUpdateLyricEnabled } ?: return
     if (song == null) {
         bridge.clear()
         return

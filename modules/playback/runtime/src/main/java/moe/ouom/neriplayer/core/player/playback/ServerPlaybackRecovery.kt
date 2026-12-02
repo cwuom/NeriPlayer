@@ -20,7 +20,8 @@ internal fun PlayerManager.resolveManualResumeWithServerRecovery(
         urlRefresh.serverRecoveryPositionFor(AppQueueSongIdentity.stableKey(current))
     }
     return resolveManualResumePlaybackDecision(
-        keepLastPlaybackProgressEnabled = keepLastPlaybackProgressEnabled || serverRetryPosition != null,
+        keepLastPlaybackProgressEnabled =
+            playerPreferences.behavior.keepLastPlaybackProgressEnabled || serverRetryPosition != null,
         restoredResumePositionMs = serverRetryPosition ?: playbackResume.restoredResumePositionMs,
         persistedPlaybackPositionMs = serverRetryPosition ?: playbackPositionFlow.value,
         isPlayerPrepared = isPlayerPrepared,

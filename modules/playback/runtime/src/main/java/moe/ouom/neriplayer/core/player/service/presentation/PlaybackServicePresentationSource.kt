@@ -107,15 +107,15 @@ internal class AndroidPlaybackServicePresentationSource(
     override fun metadata(): PlaybackServiceMetadataInputs = PlaybackServiceMetadataInputs(
         payload = PlayerManager.externalBluetoothLyricPayloadFlow.value,
         audioDeviceType = PlayerManager.currentAudioDeviceFlow.value?.type,
-        forceSendLyrics = PlayerManager.dynamicIslandLyricsEnabled,
+        forceSendLyrics = PlayerManager.playerPreferences.lyricOutput.dynamicIslandLyricsEnabled,
         album = metadataAlbum(),
-        colorOsLyricsEnabled = PlayerManager.colorOsLockscreenLyricsEnabled,
+        colorOsLyricsEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled,
         colorOsLyricInfo = currentColorOsLyricInfo(),
-        bluetoothTranslationEnabled = PlayerManager.externalBluetoothTranslationEnabled,
+        bluetoothTranslationEnabled = PlayerManager.playerPreferences.lyricOutput.externalBluetoothTranslationEnabled,
     )
 
     private fun currentColorOsLyricInfo(): String? {
-        if (!PlayerManager.colorOsLockscreenLyricsEnabled) return null
+        if (!PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled) return null
         val song = playbackSurfaceSong()
         val timeline = PlayerManager.colorOsLyricTimelineFlow.value
         val identity = Triple(song?.stableKey(), song?.displayName().orEmpty(), song?.displayArtist().orEmpty())

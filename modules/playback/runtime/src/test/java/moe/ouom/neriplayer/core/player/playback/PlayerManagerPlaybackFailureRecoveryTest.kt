@@ -116,7 +116,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         val previousFailures = manager.consecutivePlayFailures
         val previousDemandKey = manager.playbackDemand.currentCacheKey
         val previousRepeatMode = manager.repeatModeSetting
-        val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
+        val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
         val previousMediaUrl = manager.currentMedia.mediaUrl.value
         val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousUrlResolvedAt = manager.currentMedia.resolvedAtMs
@@ -136,7 +136,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
             try {
                 manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
                 manager.engine.installForTest(initialized = false)
-                manager.rememberLongFormPlaybackProgressEnabled = false
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
                 manager.publishCurrentQueue(listOf(song), 0)
                 manager.nowPlaying.publishCurrentSong(song)
                 manager.currentMedia.publishMediaUrl(null)
@@ -166,7 +166,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
                 manager.consecutivePlayFailures = previousFailures
                 manager.nowPlaying.updateRepeatModeSetting(previousRepeatMode)
-                manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)
                 manager.currentMedia.publishAudioInfo(previousAudioInfo)
                 manager.currentMedia.markResolvedAt(previousUrlResolvedAt)

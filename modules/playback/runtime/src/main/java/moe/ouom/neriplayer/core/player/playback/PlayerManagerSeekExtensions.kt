@@ -194,7 +194,7 @@ private fun PlayerManager.seekPlayerIfReady(positionMs: Long, action: SeekExecut
 }
 
 private fun PlayerManager.syncSeekOutputs(positionMs: Long) {
-    if (lyriconEnabled) {
+    if (playerPreferences.lyricOutput.lyriconEnabled) {
         LyriconManager.setPosition(positionMs)
     }
     updateExternalBluetoothLyricLine(positionMs)

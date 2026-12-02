@@ -11,21 +11,21 @@ import moe.ouom.neriplayer.data.traffic.currentTrafficNetworkType
 internal fun PlayerManager.effectiveNeteaseQuality(): String {
     return resolveTrafficAwareQuality(
         source = PlaybackAudioSource.NETEASE,
-        defaultQuality = preferredQuality
+        defaultQuality = playbackQualityOwner.neteasePreferredQuality
     )
 }
 
 internal fun PlayerManager.effectiveYouTubeQuality(): String {
     return resolveTrafficAwareQuality(
         source = PlaybackAudioSource.YOUTUBE_MUSIC,
-        defaultQuality = youtubePreferredQuality
+        defaultQuality = playbackQualityOwner.youtubePreferredQuality
     )
 }
 
 internal fun PlayerManager.effectiveBiliQuality(): String {
     return resolveTrafficAwareQuality(
         source = PlaybackAudioSource.BILIBILI,
-        defaultQuality = biliPreferredQuality
+        defaultQuality = playbackQualityOwner.biliPreferredQuality
     )
 }
 
@@ -40,17 +40,17 @@ private fun PlayerManager.resolveTrafficAwareQuality(
     if (networkType == TrafficNetworkType.WIFI) {
         return defaultQuality
     }
-    if (mobileDataFollowDefaultAudioQuality) {
+    if (playerPreferences.quality.mobileDataFollowDefaultAudioQuality) {
         return defaultQuality
     }
 
     return when (source) {
         PlaybackAudioSource.NETEASE ->
-            normalizeMobileDataNeteaseAudioQuality(mobileDataNeteaseAudioQuality)
+            normalizeMobileDataNeteaseAudioQuality(playerPreferences.quality.mobileDataNeteaseAudioQuality)
         PlaybackAudioSource.YOUTUBE_MUSIC ->
-            normalizeMobileDataYouTubeAudioQuality(mobileDataYouTubeAudioQuality)
+            normalizeMobileDataYouTubeAudioQuality(playerPreferences.quality.mobileDataYouTubeAudioQuality)
         PlaybackAudioSource.BILIBILI ->
-            normalizeMobileDataBiliAudioQuality(mobileDataBiliAudioQuality)
+            normalizeMobileDataBiliAudioQuality(playerPreferences.quality.mobileDataBiliAudioQuality)
         else -> defaultQuality
     }
 }

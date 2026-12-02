@@ -42,7 +42,7 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
         PlayerManager.currentSongFlow.value?.durationMs ?: 0L
     )
 
-    override fun isNeteaseLocalFallbackEnabled(): Boolean = PlayerManager.neteaseLocalSourceFallbackEnabled
+    override fun isNeteaseLocalFallbackEnabled(): Boolean = PlayerManager.playerPreferences.quality.neteaseLocalSourceFallbackEnabled
 
     override fun isReadableLocalMediaUri(url: String): Boolean = PlayerManager.isReadableLocalMediaUri(url)
 

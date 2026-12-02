@@ -233,7 +233,7 @@ class AudioPlayerServiceRestoreFailureTest {
         private val previousPlayerState = manager.playerPlaybackStateFlow.value
         private val previousResumeRequested = manager.resumePlaybackRequested
         private val previousPlayJob = manager.playJob
-        private val previousPauseJob = manager.pendingPauseJob
+        private val previousPauseJob = manager.playbackVolume.pendingPauseJobForTest
         private val previousSleepTimer = manager.sleepTimerManager
         private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply {
             isAccessible = true
@@ -280,7 +280,7 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
             manager.playbackResume.updateResumeRequested(false)
             manager.playJob = null
-            manager.pendingPauseJob = null
+            manager.playbackVolume.pendingPauseJobForTest = null
             manager.runtimeSession.installForTest(sleepTimerManager = SleepTimerManager(scope, {}))
             manager.playbackResume.setRestored(PositionMs, true)
             pending = manager.playbackResume.restoredSnapshot()
@@ -350,7 +350,7 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.sleepTimerManager.cancel(notifyStateChanged = false)
             manager.runtimeSession.installForTest(sleepTimerManager = previousSleepTimer)
             manager.playJob = previousPlayJob
-            manager.pendingPauseJob = previousPauseJob
+            manager.playbackVolume.pendingPauseJobForTest = previousPauseJob
             manager.playbackResume.updateResumeRequested(previousResumeRequested)
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
             manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)

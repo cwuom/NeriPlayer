@@ -10,7 +10,8 @@ import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
-    override fun rememberLongFormEnabled(): Boolean = PlayerManager.rememberLongFormPlaybackProgressEnabled
+    override fun rememberLongFormEnabled(): Boolean =
+        PlayerManager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
 
     override fun rememberedPosition(song: SongItem): Long =
         PlayerDependencies.repositories.playHistoryRepo.rememberedPlaybackPosition(song)

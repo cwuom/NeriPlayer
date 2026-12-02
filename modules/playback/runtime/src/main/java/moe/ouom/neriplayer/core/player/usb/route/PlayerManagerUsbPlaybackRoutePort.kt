@@ -14,7 +14,6 @@ import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
 import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
 import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.usb.shouldSkipUsbExclusiveRouteRebuildForManualPlayback
@@ -64,7 +63,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         val media = PlayerManager.usbRoutePlayerSnapshot()
         return UsbPlaybackRouteSnapshot(
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
-            mixedPlaybackEnabled = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             playerInitialized = media.initialized,
             playbackActive = isPlaybackActiveForSwitch(),
             hasMediaItem = media.hasMediaItem,
@@ -78,13 +77,14 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     override fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()
 
     override fun setPlaybackEnabled(enabled: Boolean) {
-        PlayerManager.usbExclusivePlaybackEnabled = enabled
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = enabled) }
     }
 
-    override fun currentPreferences(): UsbExclusivePreferences = PlayerManager.usbExclusivePreferences
+    override fun currentPreferences(): UsbExclusivePreferences =
+        PlayerManager.playerPreferences.output.usbExclusivePreferences
 
     override fun setPreferences(preferences: UsbExclusivePreferences) {
-        PlayerManager.usbExclusivePreferences = preferences
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePreferences = preferences) }
         PlayerManager.audioEffectsOwner.onUsbPreferencesChanged()
     }
 
@@ -176,7 +176,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     private fun cancelPendingNativePlayback(reason: String) {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression("usb_native_failure:$reason")
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression("usb_native_failure:$reason")
         PlayerManager.advancePlaybackRequestToken()
         PlayerManager.playJob?.cancel()
         PlayerManager.playJob = null
@@ -210,7 +210,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         val diagnostics = UsbExclusiveDiagnostics.snapshot(PlayerManager.application)
         return !shouldSkipUsbExclusiveRouteRebuildForManualPlayback(
             usbExclusivePlaybackEnabled = PlayerManager.usbExclusivePlaybackEnabled,
-            allowMixedPlaybackEnabled = PlayerManager.allowMixedPlaybackEnabled,
+            allowMixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             hasUsbAudioOutput = diagnostics.hasUsbAudioOutput,
             hasUsbHostAudioDevice = diagnostics.hasUsbHostAudioDevice
         )

@@ -17,8 +17,8 @@ internal fun PlayerManager.observeCacheSizeSetting() {
 internal fun PlayerManager.observePreferredAudioQualitySettings() {
     ioScope.launch {
         settingsRepo.audioQualityFlow.collect { q ->
-            val previousQuality = preferredQuality
-            preferredQuality = q
+            val previousQuality = playbackQualityOwner.neteasePreferredQuality
+            playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.NETEASE, q)
             if (previousQuality != q) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.NETEASE,
@@ -29,8 +29,8 @@ internal fun PlayerManager.observePreferredAudioQualitySettings() {
     }
     ioScope.launch {
         settingsRepo.youtubeAudioQualityFlow.collect { q ->
-            val previousQuality = youtubePreferredQuality
-            youtubePreferredQuality = q
+            val previousQuality = playbackQualityOwner.youtubePreferredQuality
+            playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, q)
             if (previousQuality != q) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.YOUTUBE_MUSIC,
@@ -41,8 +41,8 @@ internal fun PlayerManager.observePreferredAudioQualitySettings() {
     }
     ioScope.launch {
         settingsRepo.biliAudioQualityFlow.collect { q ->
-            val previousQuality = biliPreferredQuality
-            biliPreferredQuality = q
+            val previousQuality = playbackQualityOwner.biliPreferredQuality
+            playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.BILIBILI, q)
             if (previousQuality != q) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.BILIBILI,
@@ -56,9 +56,10 @@ internal fun PlayerManager.observePreferredAudioQualitySettings() {
 internal fun PlayerManager.observeMobileDataAudioQualitySettings() {
     ioScope.launch {
         settingsRepo.mobileDataFollowDefaultAudioQualityFlow.collect { enabled ->
-            val previousValue = mobileDataFollowDefaultAudioQuality
-            mobileDataFollowDefaultAudioQuality = enabled
-            if (previousValue != enabled) {
+            val previous = playerPreferences.updateQuality {
+                it.copy(mobileDataFollowDefaultAudioQuality = enabled)
+            }
+            if (previous.mobileDataFollowDefaultAudioQuality != enabled) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.NETEASE,
                     reason = "mobile_data_follow_default_quality_changed"
@@ -76,9 +77,8 @@ internal fun PlayerManager.observeMobileDataAudioQualitySettings() {
     }
     ioScope.launch {
         settingsRepo.mobileDataNeteaseAudioQualityFlow.collect { q ->
-            val previousQuality = mobileDataNeteaseAudioQuality
-            mobileDataNeteaseAudioQuality = q
-            if (previousQuality != q) {
+            val previous = playerPreferences.updateQuality { it.copy(mobileDataNeteaseAudioQuality = q) }
+            if (previous.mobileDataNeteaseAudioQuality != q) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.NETEASE,
                     reason = "mobile_data_netease_quality_changed"
@@ -88,9 +88,8 @@ internal fun PlayerManager.observeMobileDataAudioQualitySettings() {
     }
     ioScope.launch {
         settingsRepo.mobileDataYouTubeAudioQualityFlow.collect { q ->
-            val previousQuality = mobileDataYouTubeAudioQuality
-            mobileDataYouTubeAudioQuality = q
-            if (previousQuality != q) {
+            val previous = playerPreferences.updateQuality { it.copy(mobileDataYouTubeAudioQuality = q) }
+            if (previous.mobileDataYouTubeAudioQuality != q) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.YOUTUBE_MUSIC,
                     reason = "mobile_data_youtube_quality_changed"
@@ -100,9 +99,8 @@ internal fun PlayerManager.observeMobileDataAudioQualitySettings() {
     }
     ioScope.launch {
         settingsRepo.mobileDataBiliAudioQualityFlow.collect { q ->
-            val previousQuality = mobileDataBiliAudioQuality
-            mobileDataBiliAudioQuality = q
-            if (previousQuality != q) {
+            val previous = playerPreferences.updateQuality { it.copy(mobileDataBiliAudioQuality = q) }
+            if (previous.mobileDataBiliAudioQuality != q) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.BILIBILI,
                     reason = "mobile_data_bili_quality_changed"
@@ -115,9 +113,8 @@ internal fun PlayerManager.observeMobileDataAudioQualitySettings() {
 internal fun PlayerManager.observeNeteaseSourceFallbackSettings() {
     ioScope.launch {
         settingsRepo.neteaseAutoSourceSwitchFlow.collect { enabled ->
-            val previousEnabled = neteaseAutoSourceSwitchEnabled
-            neteaseAutoSourceSwitchEnabled = enabled
-            if (!previousEnabled && enabled) {
+            val previous = playerPreferences.updateQuality { it.copy(neteaseAutoSourceSwitchEnabled = enabled) }
+            if (!previous.neteaseAutoSourceSwitchEnabled && enabled) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.NETEASE,
                     reason = "netease_auto_source_switch_enabled"
@@ -127,9 +124,8 @@ internal fun PlayerManager.observeNeteaseSourceFallbackSettings() {
     }
     ioScope.launch {
         settingsRepo.neteaseLocalSourceFallbackFlow.collect { enabled ->
-            val previousEnabled = neteaseLocalSourceFallbackEnabled
-            neteaseLocalSourceFallbackEnabled = enabled
-            if (!previousEnabled && enabled) {
+            val previous = playerPreferences.updateQuality { it.copy(neteaseLocalSourceFallbackEnabled = enabled) }
+            if (!previous.neteaseLocalSourceFallbackEnabled && enabled) {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.NETEASE,
                     reason = "netease_local_source_fallback_enabled"

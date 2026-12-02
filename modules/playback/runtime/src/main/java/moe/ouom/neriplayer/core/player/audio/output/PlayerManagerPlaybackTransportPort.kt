@@ -34,7 +34,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             hasCurrentSong = hasCurrentSong(song),
             resumeRequested = manager.resumePlaybackRequested,
             playJobActive = jobIsActive(manager.playJob),
-            pendingPauseJobActive = jobIsActive(manager.pendingPauseJob),
+            pendingPauseJobActive = manager.playbackVolume.isPendingPauseActive(),
             playWhenReady = manager.playWhenReadyFlow.value,
             isPlaying = manager.isPlayingFlow.value,
             playerPlaybackState = manager.playerPlaybackStateFlow.value,
@@ -84,7 +84,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         val native = UsbExclusiveSessionController.state.value
         return UsbFocusSnapshot(
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
-            mixedPlayback = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlayback = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             effectiveNativePath = path.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB,
             requestedNativePath = path.requestedPath == UsbExclusiveAudioPathState.REQUESTED_NATIVE_USB,
             sinkPlaying = path.sinkPlaying,
