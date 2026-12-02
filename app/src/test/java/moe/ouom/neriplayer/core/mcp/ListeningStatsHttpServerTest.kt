@@ -1,0 +1,80 @@
+package moe.ouom.neriplayer.core.mcp
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.serialization.json.*
+import moe.ouom.neriplayer.data.stats.report.ListeningReport
+import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
+import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+class ListeningStatsHttpServerTest {
+    private var token = "test-token"
+    private val server = ListeningStatsHttpServer("127.0.0.1", 0, { token }, ListeningStatsProtocol(::fixture))
+    private val client = OkHttpClient()
+    private var calls = 0
+
+    private fun fixture(period: ListeningReportPeriod): ListeningReport {
+        calls++
+        return ListeningReport(period, period.dates(LocalDate.of(2025, 1, 6)), ZoneId.of("UTC"),
+            12_345, 1, 1, 1, true, listOf(ListeningReportRank("Song", 12_345, 1, "Artist")),
+            listOf(ListeningReportRank("Artist", 12_345, 1)))
+    }
+
+    @Before fun start() = server.start(3000, true)
+    @After fun stop() = server.stop()
+
+    @Test fun discoversAndReadsCalendarStatisticsWithoutLeakingStorageFields() {
+        val init = rpc("initialize", """{"protocolVersion":"2025-06-18","capabilities":{}}""")
+        assertEquals("2025-06-18", init["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
+        val list = rpc("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray
+        assertEquals("get_listening_stats", list.single().jsonObject["name"]!!.jsonPrimitive.content)
+        for ((input, end) in listOf("2024-02" to "2024-02-29", "2024" to "2024-12-31")) {
+            val result = call(input)["result"]!!.jsonObject
+            val stats = result["structuredContent"]!!.jsonObject
+            assertEquals(end, stats["endDateInclusive"]!!.jsonPrimitive.content)
+            assertEquals(true, stats["missingBreakdown"]!!.jsonPrimitive.boolean)
+            val track = stats["tracks"]!!.jsonArray.single().jsonObject
+            assertEquals(setOf("name", "artist", "playCount", "listenMs"), track.keys)
+            assertEquals(12_345L, track["listenMs"]!!.jsonPrimitive.long)
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun validatesCredentialsOriginAndPeriodBeforeReadingStats() {
+        assertEquals(401, post("{}", authorization = null).first)
+        assertEquals(403, post("{}", origin = "http://untrusted.invalid").first)
+        token = "rotated"
+        assertEquals(401, post("{}", authorization = "Bearer test-token").first)
+        assertEquals(200, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""").first)
+        assertEquals(202, post("""{"jsonrpc":"2.0","method":"notifications/initialized"}""").first)
+        for (bad in listOf("2024-13", "2024-2", "9999", "yesterday")) {
+            assertEquals(-32602, call(bad)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        }
+        assertEquals(0, calls)
+    }
+
+    private fun call(period: String) = rpc("tools/call",
+        """{"name":"get_listening_stats","arguments":{"period":"$period"}}""")
+
+    private fun rpc(method: String, params: String = "{}"): JsonObject {
+        val (status, text) = post("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""")
+        assertEquals(200, status)
+        return Json.parseToJsonElement(text).jsonObject
+    }
+
+    private fun post(body: String, authorization: String? = "Bearer $token", origin: String? = null): Pair<Int, String> {
+        val request = Request.Builder().url("http://127.0.0.1:${server.listeningPort}/mcp")
+            .post(body.toRequestBody("application/json".toMediaType()))
+        authorization?.let { request.header("Authorization", it) }
+        origin?.let { request.header("Origin", it) }
+        return client.newCall(request.build()).execute().use { it.code to it.body.string() }
+    }
+}

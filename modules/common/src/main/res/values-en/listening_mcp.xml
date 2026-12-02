@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">Local network MCP</string>
+    <string name="mcp_desc">Let AI clients on a trusted local network read listening statistics. HTTP traffic is unencrypted.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Starting…</string>
+    <string name="mcp_running">Local network MCP is running</string>
+    <string name="mcp_start">Start service</string>
+    <string name="mcp_stop">Stop service</string>
+    <string name="mcp_copy_url">Copy address</string>
+    <string name="mcp_copy_token">Copy access token</string>
+    <string name="mcp_reset">Reset token</string>
+    <string name="mcp_reset_done">Access token reset</string>
+    <string name="mcp_unavailable">No local network. Check Wi-Fi or hotspot.</string>
+    <string name="mcp_failed">Could not start the service. Check the port or try a different one.</string>
+    <string name="mcp_token_failed">Could not read or save the access token. Try again.</string>
+</resources>
