@@ -1410,7 +1410,7 @@ internal fun LyricsContentPane(
     }
     val effectiveRawTranslatedLyrics = if (usePhoneticTranslation) null else rawTranslatedLyrics
 
-    if (advancedLyricsEnabled || useTabletLayout) {
+    if (advancedLyricsEnabled) {
         AdvancedLyricsView(
             lyrics = lyrics,
             currentTimeMs = effectiveLyricTimeMs,
