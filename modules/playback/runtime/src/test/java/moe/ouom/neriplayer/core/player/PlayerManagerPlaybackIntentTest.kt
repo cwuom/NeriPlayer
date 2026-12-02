@@ -18,12 +18,12 @@ import org.junit.Test
 class PlayerManagerPlaybackIntentTest {
     private val previousUsbExclusive = PlayerManager.usbExclusivePlaybackEnabled
     private val previousResumeRequested = PlayerManager.resumePlaybackRequested
-    private val previousPlayWhenReady = PlayerManager._playWhenReadyFlow.value
-    private val previousControlPlaying = PlayerManager._playbackControlPlayingFlow.value
+    private val previousPlayWhenReady = PlayerManager.playWhenReadyFlow.value
+    private val previousControlPlaying = PlayerManager.playbackControlPlayingFlow.value
     private val previousPlayJob = PlayerManager.playJob
-    private val previousSong = PlayerManager._currentSongFlow.value
+    private val previousSong = PlayerManager.currentSongFlow.value
     private val previousQueue = PlayerManager.currentQueueSnapshot()
-    private val previousQueueRevision = PlayerManager._currentQueueDisplayRevisionFlow.value
+    private val previousQueueRevision = PlayerManager.currentQueueDisplayRevisionFlow.value
     private val previousTrackEndKey = PlayerManager.lastHandledTrackEndKey
     private val previousTrackEndAtMs = PlayerManager.lastTrackEndHandledAtMs
     private val activeJob = Job()
@@ -37,13 +37,13 @@ class PlayerManagerPlaybackIntentTest {
     fun tearDown() {
         activeJob.cancel()
         PlayerManager.usbExclusivePlaybackEnabled = previousUsbExclusive
-        PlayerManager.updateResumePlaybackRequested(previousResumeRequested)
-        PlayerManager._playWhenReadyFlow.value = previousPlayWhenReady
-        PlayerManager._playbackControlPlayingFlow.value = previousControlPlaying
+        PlayerManager.playbackResume.updateResumeRequested(previousResumeRequested)
+        PlayerManager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(previousControlPlaying)
         PlayerManager.playJob = previousPlayJob
-        PlayerManager._currentSongFlow.value = previousSong
+        PlayerManager.nowPlaying.publishCurrentSong(previousSong)
         PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-        PlayerManager._currentQueueDisplayRevisionFlow.value = previousQueueRevision
+        PlayerManager.nowPlaying.restoreQueueDisplayRevisionForTest(previousQueueRevision)
         PlayerManager.lastHandledTrackEndKey = previousTrackEndKey
         PlayerManager.lastTrackEndHandledAtMs = previousTrackEndAtMs
         PlayerTestEnvironment.reset()
@@ -51,32 +51,32 @@ class PlayerManagerPlaybackIntentTest {
 
     @Test
     fun `usb exclusive transport starts from the sink only while playback is wanted`() {
-        PlayerManager.updateResumePlaybackRequested(false)
-        PlayerManager._playWhenReadyFlow.value = true
+        PlayerManager.playbackResume.updateResumeRequested(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(true)
         PlayerManager.usbExclusivePlaybackEnabled = false
         assertFalse(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
 
         PlayerManager.usbExclusivePlaybackEnabled = true
-        PlayerManager._playWhenReadyFlow.value = false
-        PlayerManager._playbackControlPlayingFlow.value = false
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
         assertFalse(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
 
-        PlayerManager._playbackControlPlayingFlow.value = true
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(true)
         assertTrue(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
 
-        PlayerManager._playbackControlPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = true
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(true)
         assertTrue(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
 
-        PlayerManager._playWhenReadyFlow.value = false
-        PlayerManager.updateResumePlaybackRequested(true)
-        PlayerManager._playbackControlPlayingFlow.value = false
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+        PlayerManager.playbackResume.updateResumeRequested(true)
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
         assertTrue(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
     }
 
     @Test
     fun `playback snapshot resumes while a resume request or play job is pending`() {
-        PlayerManager.updateResumePlaybackRequested(false)
+        PlayerManager.playbackResume.updateResumeRequested(false)
         PlayerManager.playJob = null
         assertFalse(PlayerManager.shouldResumePlaybackSnapshot())
 
@@ -87,7 +87,7 @@ class PlayerManagerPlaybackIntentTest {
         assertTrue(PlayerManager.shouldResumePlaybackSnapshot())
 
         PlayerManager.playJob = null
-        PlayerManager.updateResumePlaybackRequested(true)
+        PlayerManager.playbackResume.updateResumeRequested(true)
         assertTrue(PlayerManager.shouldResumePlaybackSnapshot())
     }
 
@@ -114,12 +114,12 @@ class PlayerManagerPlaybackIntentTest {
 
     @Test
     fun `track end fallback records the current song key for deduplication`() {
-        PlayerManager._currentSongFlow.value = null
+        PlayerManager.nowPlaying.publishCurrentSong(null)
         PlayerManager.markTrackEndHandledForStatsFallback()
         assertEquals(PENDING_TRACK_END_DEDUPLICATION_KEY, PlayerManager.lastHandledTrackEndKey)
 
         val current = song(3L)
-        PlayerManager._currentSongFlow.value = current
+        PlayerManager.nowPlaying.publishCurrentSong(current)
         PlayerManager.markTrackEndHandledForStatsFallback()
         assertEquals(current.stableKey(), PlayerManager.lastHandledTrackEndKey)
     }
@@ -127,10 +127,10 @@ class PlayerManagerPlaybackIntentTest {
     @Test
     fun `current song identity ignores display-only edits`() {
         val current = song(4L)
-        PlayerManager._currentSongFlow.value = null
+        PlayerManager.nowPlaying.publishCurrentSong(null)
         assertFalse(PlayerManager.isCurrentSong(current))
 
-        PlayerManager._currentSongFlow.value = current
+        PlayerManager.nowPlaying.publishCurrentSong(current)
         assertTrue(PlayerManager.isCurrentSong(current.copy(customName = "Renamed")))
         assertFalse(PlayerManager.isCurrentSong(song(5L)))
     }

@@ -73,7 +73,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertTrue(providerThreads.isNotEmpty())
         assertTrue(providerThreads.none { it })
         assertEquals(listOf(true), playbackThreads)
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
     }
 
@@ -83,14 +83,14 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
         assertTrue(providerThreads.none { it })
         assertEquals(listOf(true), playbackThreads)
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
     }
 
     @Test
     fun `remote restored playback does not inspect the local provider`() = withFixture {
         val remote = song.copy(localFilePath = null, mediaUri = null)
         manager.publishCurrentQueue(listOf(remote), 0)
-        manager._currentSongFlow.value = remote
+        manager.nowPlaying.publishCurrentSong(remote)
 
         assertEquals(PositionMs, manager.resumeRestoredPlaybackIfNeeded())
 
@@ -101,11 +101,11 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
     @Test
     fun `unreadable provider keeps progress pending and can resume after authorization recovers`() = withFixture {
         readable.set(false)
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
 
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertTrue(playbackThreads.isEmpty())
@@ -118,11 +118,11 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
     @Test
     fun `provider permission failure does not consume the pending restore`() = withFixture {
         permissionFailure.set(SecurityException("grant unavailable"))
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
 
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(playbackThreads.isEmpty())
     }
@@ -131,7 +131,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
     fun `cancelling a blocked provider probe does not consume the pending restore`() = withFixture {
         val barrier = ProbeBarrier()
         beforeOpen = barrier::awaitRelease
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
         val request = async(start = CoroutineStart.UNDISPATCHED) { manager.resumeRestoredPlaybackIfNeeded() }
         try {
             barrier.entered.await()
@@ -141,7 +141,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         }
         request.cancelAndJoin()
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(playbackThreads.isEmpty())
     }
@@ -156,7 +156,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertRejectedAfterProbe {
             val replacement = song.copy(mediaUri = "/storage/emulated/0/Music/Other/replacement.mp3")
             manager.publishCurrentQueue(listOf(replacement), 0)
-            manager._currentSongFlow.value = replacement
+            manager.nowPlaying.publishCurrentSong(replacement)
         }
     }
 
@@ -169,14 +169,14 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `pausing during the probe preserves the paused restore instead of resuming it`() = withFixture {
-        assertRejectedAfterProbe { manager.suppressRestoredAutoResume() }
-        assertEquals(RestoredPlaybackState.Paused(PositionMs), manager.restoredPlaybackSnapshot())
+        assertRejectedAfterProbe { manager.playbackResume.suppressRestoredAutoResume() }
+        assertEquals(RestoredPlaybackState.Paused(PositionMs), manager.playbackResume.restoredSnapshot())
     }
 
     @Test
     fun `an equal replacement restore state cannot be consumed by the old probe`() = withFixture {
-        assertRejectedAfterProbe { manager.setRestoredPlayback(PositionMs, true) }
-        assertEquals(RestoredPlaybackState.ResumePending(PositionMs), manager.restoredPlaybackSnapshot())
+        assertRejectedAfterProbe { manager.playbackResume.setRestored(PositionMs, true) }
+        assertEquals(RestoredPlaybackState.ResumePending(PositionMs), manager.playbackResume.restoredSnapshot())
     }
 
     @Test
@@ -210,7 +210,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
         assertTrue(providerThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertEquals(listOf(false), persistedResumeIntent)
     }
 
@@ -228,7 +228,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
         assertNull(request.await())
         assertTrue(playbackThreads.isEmpty())
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertEquals(listOf(false), persistedResumeIntent)
     }
 
@@ -252,7 +252,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertEquals(listOf(true), sourceUnavailableThreads)
         assertEquals(1, resumedCallbacks)
         assertEquals(1, playbackThreads.size)
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertTrue(persistedResumeIntent.isEmpty())
     }
 
@@ -287,26 +287,26 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertRejectedAfterProbe(unavailable = true) {
             val replacement = song.copy(localFilePath = "/storage/emulated/0/Music/Other/replacement.mp3")
             manager.publishCurrentQueue(listOf(replacement), 0)
-            manager._currentSongFlow.value = replacement
+            manager.nowPlaying.publishCurrentSong(replacement)
         }
     }
 
     @Test
     fun `a failed old service probe cannot notify after only the current song changes`() = withFixture {
         assertRejectedAfterProbe(unavailable = true) {
-            manager._currentSongFlow.value = song.copy(name = "New current song")
+            manager.nowPlaying.publishCurrentSong(song.copy(name = "New current song"))
         }
     }
 
     @Test
     fun `a failed old service probe cannot notify for an equal replacement pending state`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true) { manager.setRestoredPlayback(PositionMs, true) }
+        assertRejectedAfterProbe(unavailable = true) { manager.playbackResume.setRestored(PositionMs, true) }
     }
 
     @Test
     fun `a failed service probe cannot notify after the user pauses`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true) { manager.suppressRestoredAutoResume() }
-        assertEquals(RestoredPlaybackState.Paused(PositionMs), manager.restoredPlaybackSnapshot())
+        assertRejectedAfterProbe(unavailable = true) { manager.playbackResume.suppressRestoredAutoResume() }
+        assertEquals(RestoredPlaybackState.Paused(PositionMs), manager.playbackResume.restoredSnapshot())
     }
 
     @Test
@@ -331,7 +331,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertEquals(0, resumedCallbacks)
         assertTrue(playbackThreads.isEmpty())
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertEquals(listOf(false), persistedResumeIntent)
     }
 
@@ -340,7 +340,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         readable.set(false)
         val barrier = ProbeBarrier()
         beforeOpen = barrier::awaitRelease
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
         val request = scheduleResume()
         try {
             barrier.entered.await()
@@ -353,22 +353,22 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertEquals(0, resumedCallbacks)
         assertTrue(playbackThreads.isEmpty())
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
-        assertEquals(song, manager._currentSongFlow.value)
+        assertEquals(song, manager.currentSongFlow.value)
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(persistedResumeIntent.isEmpty())
     }
 
     @Test
     fun `absent paused and unselected queues do not probe the provider`() = withFixture {
-        manager.clearRestoredPlayback()
+        manager.playbackResume.clearRestored()
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
         scheduleResume().join()
-        manager.setRestoredPlayback(PositionMs, false)
+        manager.playbackResume.setRestored(PositionMs, false)
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
         scheduleResume().join()
-        manager.setRestoredPlayback(PositionMs, true)
+        manager.playbackResume.setRestored(PositionMs, true)
         manager.publishCurrentQueue(emptyList(), -1)
         assertNull(manager.resumeRestoredPlaybackIfNeeded())
         scheduleResume().join()
@@ -381,18 +381,18 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `bootstrap source validation checks readable media on IO without resuming or consuming it`() = withFixture {
-        val pending = manager.restoredPlaybackSnapshot()
-        val persistedAt = manager.lastStatePersistAtMs
+        val pending = manager.playbackResume.restoredSnapshot()
+        val persistedAt = manager.statePersistClock.lastPersistAtMs
 
         scheduleValidation().join()
 
         assertTrue(providerThreads.isNotEmpty())
         assertTrue(providerThreads.none { it })
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertEquals(song, manager.currentSongFlow.value)
-        assertEquals(persistedAt, manager.lastStatePersistAtMs)
+        assertEquals(persistedAt, manager.statePersistClock.lastPersistAtMs)
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
         assertTrue(persistedResumeIntent.isEmpty())
@@ -410,7 +410,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         readable.set(false)
         val fileSong = song.copy(localFilePath = "file://${song.localFilePath}")
         manager.publishCurrentQueue(listOf(fileSong), 0)
-        manager._currentSongFlow.value = fileSong
+        manager.nowPlaying.publishCurrentSong(fileSong)
 
         assertUnavailableKeepsPending { scheduleValidation() }
     }
@@ -443,13 +443,13 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
     fun `bootstrap validation can recheck authorization without automatically playing readable media`() = withFixture {
         readable.set(false)
         assertUnavailableKeepsPending { scheduleValidation() }
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
 
         readable.set(true)
         scheduleValidation().join()
 
         assertEquals(listOf(true), sourceUnavailableThreads)
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertTrue(playbackThreads.isEmpty())
         assertTrue(persistedResumeIntent.isEmpty())
@@ -488,18 +488,18 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
     @Test
     fun `granted readable content validates without consuming progress and resumes on request`() = withFixture {
         selectGrantedContentSource()
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
 
         scheduleValidation().join()
 
         assertContentOpenedOnIO()
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
         assertTrue(persistedResumeIntent.isEmpty())
         assertEquals(PositionMs, manager.resumeRestoredPlaybackIfNeeded())
         assertContentOpenedOnIO()
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertEquals(listOf(true), playbackThreads)
         assertTrue(sourceUnavailableThreads.isEmpty())
     }
@@ -513,7 +513,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         scheduleResume().join()
 
         assertEquals(listOf(true), playbackThreads)
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertPermittedResolutionOnIO()
         val request = resolutionRequests.single()
@@ -527,11 +527,11 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         readable.set(false)
         val replacement = directory.newFile("bootstrap-migrated.mp3").apply { writeText("audio") }
         permittedResolution.set(PlayerLocalPlaybackResolution.Playable(replacement.path))
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
 
         scheduleValidation().join()
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
         assertTrue(persistedResumeIntent.isEmpty())
@@ -592,7 +592,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         permittedResolution.set(PlayerLocalPlaybackResolution.Missing)
         val barrier = ProbeBarrier()
         beforeResolution = barrier::awaitRelease
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
         val request = scheduleValidation()
         try {
             barrier.entered.await()
@@ -602,21 +602,21 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         }
         request.join()
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
     }
 
     @Test
     fun `bootstrap source validation skips remote media without consuming pending progress`() = withFixture {
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
         val remote = song.copy(localFilePath = null, mediaUri = null)
         manager.publishCurrentQueue(listOf(remote), 0)
-        manager._currentSongFlow.value = remote
+        manager.nowPlaying.publishCurrentSong(remote)
 
         scheduleValidation().join()
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertTrue(providerThreads.isEmpty())
         assertTrue(sourceUnavailableThreads.isEmpty())
         assertTrue(playbackThreads.isEmpty())
@@ -625,18 +625,18 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
     @Test
     fun `bootstrap source validation skips absent paused and unselected restore states`() = withFixture {
-        manager.clearRestoredPlayback()
+        manager.playbackResume.clearRestored()
         scheduleValidation().join()
-        assertSame(RestoredPlaybackState.None, manager.restoredPlaybackSnapshot())
-        manager.setRestoredPlayback(PositionMs, false)
-        val paused = manager.restoredPlaybackSnapshot()
+        assertSame(RestoredPlaybackState.None, manager.playbackResume.restoredSnapshot())
+        manager.playbackResume.setRestored(PositionMs, false)
+        val paused = manager.playbackResume.restoredSnapshot()
         scheduleValidation().join()
-        assertSame(paused, manager.restoredPlaybackSnapshot())
-        manager.setRestoredPlayback(PositionMs, true)
-        val pending = manager.restoredPlaybackSnapshot()
+        assertSame(paused, manager.playbackResume.restoredSnapshot())
+        manager.playbackResume.setRestored(PositionMs, true)
+        val pending = manager.playbackResume.restoredSnapshot()
         manager.publishCurrentQueue(emptyList(), -1)
         scheduleValidation().join()
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
 
         assertTrue(providerThreads.isEmpty())
         assertTrue(sourceUnavailableThreads.isEmpty())
@@ -666,21 +666,21 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
     @Test
     fun `a replacement current song rejects a failed bootstrap validation`() = withFixture {
         assertRejectedAfterProbe(unavailable = true, validationOnly = true) {
-            manager._currentSongFlow.value = song.copy(localFilePath = "/new/source.mp3")
+            manager.nowPlaying.publishCurrentSong(song.copy(localFilePath = "/new/source.mp3"))
         }
     }
 
     @Test
     fun `an equal replacement pending state rejects a failed bootstrap validation`() = withFixture {
         assertRejectedAfterProbe(unavailable = true, validationOnly = true) {
-            manager.setRestoredPlayback(PositionMs, true)
+            manager.playbackResume.setRestored(PositionMs, true)
         }
     }
 
     @Test
     fun `pausing rejects a failed bootstrap validation without consuming the paused state`() = withFixture {
-        assertRejectedAfterProbe(unavailable = true, validationOnly = true) { manager.suppressRestoredAutoResume() }
-        assertEquals(RestoredPlaybackState.Paused(PositionMs), manager.restoredPlaybackSnapshot())
+        assertRejectedAfterProbe(unavailable = true, validationOnly = true) { manager.playbackResume.suppressRestoredAutoResume() }
+        assertEquals(RestoredPlaybackState.Paused(PositionMs), manager.playbackResume.restoredSnapshot())
     }
 
     @Test
@@ -693,11 +693,11 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         listOf("listener", "controller").forEach { role ->
             withFixture {
                 session.value = ListenTogetherSessionState(roomId = "room", role = role)
-                val pending = manager.restoredPlaybackSnapshot()
+                val pending = manager.playbackResume.restoredSnapshot()
 
                 scheduleValidation().join()
 
-                assertSame(pending, manager.restoredPlaybackSnapshot())
+                assertSame(pending, manager.playbackResume.restoredSnapshot())
                 assertTrue(providerThreads.isEmpty())
                 assertTrue(sourceUnavailableThreads.isEmpty())
                 assertTrue(playbackThreads.isEmpty())
@@ -722,7 +722,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         readable.set(false)
         val barrier = ProbeBarrier()
         beforeOpen = barrier::awaitRelease
-        val pending = manager.restoredPlaybackSnapshot()
+        val pending = manager.playbackResume.restoredSnapshot()
         val request = scheduleValidation()
         try {
             barrier.entered.await()
@@ -732,7 +732,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         }
         request.cancelAndJoin()
 
-        assertSame(pending, manager.restoredPlaybackSnapshot())
+        assertSame(pending, manager.playbackResume.restoredSnapshot())
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
         assertTrue(sourceUnavailableThreads.isEmpty())
@@ -747,12 +747,12 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
             val previousApplication = applicationField.get(null)
             val previousInitialized = manager.initialized
-            val previousSong = manager._currentSongFlow.value
+            val previousSong = manager.currentSongFlow.value
             val previousQueue = manager.currentQueueSnapshot()
-            val previousRestore = manager.restoredPlaybackSnapshot()
+            val previousRestore = manager.playbackResume.restoredSnapshot()
             val previousPosition = manager.playbackPositionFlow.value
             val previousToken = manager.playbackRequestToken
-            val previousPersistTime = manager.lastStatePersistAtMs
+            val previousPersistTime = manager.statePersistClock.lastPersistAtMs
             val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
             val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
             val previousEnvironment = environmentField.get(registry)
@@ -779,23 +779,23 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                         manager.application = fixture.application
                         manager.initialized = true
                         manager.publishCurrentQueue(listOf(fixture.song), 0)
-                        manager._currentSongFlow.value = fixture.song
+                        manager.nowPlaying.publishCurrentSong(fixture.song)
                         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
-                        manager.setRestoredPlayback(PositionMs, true)
+                        manager.playbackResume.setRestored(PositionMs, true)
                         fixture.block()
                     } finally {
                         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-                        manager._currentSongFlow.value = previousSong
+                        manager.nowPlaying.publishCurrentSong(previousSong)
                         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                         manager.playbackRequestToken = previousToken
-                        manager.lastStatePersistAtMs = previousPersistTime
+                        manager.statePersistClock.markPersisted(previousPersistTime)
                         manager.initialized = previousInitialized
                         applicationField.set(null, previousApplication)
                         environmentField.set(registry, previousEnvironment)
                         when (previousRestore) {
-                            RestoredPlaybackState.None -> manager.clearRestoredPlayback()
-                            is RestoredPlaybackState.Paused -> manager.setRestoredPlayback(previousRestore.positionMs, false)
-                            is RestoredPlaybackState.ResumePending -> manager.setRestoredPlayback(previousRestore.positionMs, true)
+                            RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
+                            is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
+                            is RestoredPlaybackState.ResumePending -> manager.playbackResume.setRestored(previousRestore.positionMs, true)
                         }
                     }
                 }
@@ -872,7 +872,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             doReturn(document).`when`(permission).uri
             val contentSong = song.copy(localFilePath = null, mediaUri = document.toString())
             manager.publishCurrentQueue(listOf(contentSong), 0)
-            manager._currentSongFlow.value = contentSong
+            manager.nowPlaying.publishCurrentSong(contentSong)
         }
 
         fun assertContentOpenedOnIO() {
@@ -919,9 +919,9 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
         }
 
         suspend fun assertUnavailableKeepsPending(schedule: () -> Job = { scheduleResume() }) {
-            val pending = manager.restoredPlaybackSnapshot()
+            val pending = manager.playbackResume.restoredSnapshot()
             val queue = manager.currentQueueSnapshot()
-            val current = manager._currentSongFlow.value
+            val current = manager.currentSongFlow.value
             val position = manager.playbackPositionFlow.value
             val persisted = persistedResumeIntent.toList()
 
@@ -929,9 +929,9 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
 
             assertEquals(listOf(true), sourceUnavailableThreads)
             assertEquals(0, resumedCallbacks)
-            assertSame(pending, manager.restoredPlaybackSnapshot())
+            assertSame(pending, manager.playbackResume.restoredSnapshot())
             assertEquals(queue, manager.currentQueueSnapshot())
-            assertEquals(current, manager._currentSongFlow.value)
+            assertEquals(current, manager.currentSongFlow.value)
             assertEquals(position, manager.playbackPositionFlow.value)
             assertEquals(persisted, persistedResumeIntent)
             assertTrue(playbackThreads.isEmpty())
@@ -954,15 +954,15 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             try {
                 barrier.entered.await()
                 mutate()
-                val restoredAfterMutation = manager.restoredPlaybackSnapshot()
+                val restoredAfterMutation = manager.playbackResume.restoredSnapshot()
                 val queueAfterMutation = manager.currentQueueSnapshot()
-                val currentAfterMutation = manager._currentSongFlow.value
+                val currentAfterMutation = manager.currentSongFlow.value
                 val persistedAfterMutation = persistedResumeIntent.toList()
                 barrier.release.countDown()
                 assertNull(request.await())
-                assertSame(restoredAfterMutation, manager.restoredPlaybackSnapshot())
+                assertSame(restoredAfterMutation, manager.playbackResume.restoredSnapshot())
                 assertEquals(queueAfterMutation, manager.currentQueueSnapshot())
-                assertEquals(currentAfterMutation, manager._currentSongFlow.value)
+                assertEquals(currentAfterMutation, manager.currentSongFlow.value)
                 assertEquals(persistedAfterMutation, persistedResumeIntent)
                 assertTrue(playbackThreads.isEmpty())
                 assertTrue(sourceUnavailableThreads.isEmpty())

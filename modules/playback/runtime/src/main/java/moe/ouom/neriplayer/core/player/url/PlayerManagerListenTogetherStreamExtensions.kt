@@ -86,7 +86,7 @@ internal suspend fun PlayerManager.resolveNeteaseListenTogetherPlaybackResponse(
 }
 
 internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<String> {
-    val currentSong = _currentSongFlow.value
+    val currentSong = currentSongFlow.value
     val currentSource = currentSong?.let(::listenTogetherPlaybackSource)
     if (
         !shouldPublishCurrentListenTogetherStream(
@@ -442,7 +442,7 @@ internal fun PlayerManager.listenTogetherPreferredQualityKey(song: SongItem): St
 
 private fun PlayerManager.listenTogetherFallbackAudioInfo(song: SongItem): PlaybackAudioInfo {
     val currentAudioInfo = currentMedia.audioInfo.value
-        ?.takeIf { _currentSongFlow.value?.sameTrackAs(song) == true }
+        ?.takeIf { currentSongFlow.value?.sameTrackAs(song) == true }
         ?.takeIf { !it.qualityLabel.isNullOrBlank() }
     if (currentAudioInfo != null) return currentAudioInfo
 

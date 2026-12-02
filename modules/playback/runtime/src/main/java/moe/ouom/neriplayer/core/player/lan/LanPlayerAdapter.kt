@@ -231,8 +231,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
         PlayerManager.playbackProgressOwner.setDuration(0)
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
-        PlayerManager._playbackControlPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
         clearCover()
         LanSharedPresentationStore.clear()
         presentation.end()
@@ -251,8 +251,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
         PlayerManager.playbackProgressOwner.setDuration(track.durationMs)
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
-        PlayerManager._playbackControlPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
     }
 
     override fun hostMediaServer(server: LanMediaServer) {
@@ -378,7 +378,7 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
             }
         }
         audio.invalidate()
-        PlayerManager._playerPlaybackStateFlow.value = Player.STATE_IDLE
+        PlayerManager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
         PlayerManager.playbackProgressOwner.setDuration(track.durationMs)
         return false
     }
@@ -518,7 +518,7 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         if (!hosting()) {
             PlayerManager.scheduleStatePersist(positionMs = snapshot.positionMs, shouldResumePlayback = false, debounceMs = 0)
             LanPlaybackBinding.guestPlayback = snapshot
-            PlayerManager.localPlaylistPlaybackSource = null
+            PlayerManager.nowPlaying.bindLocalPlaylistSource(null)
         }
         LanPlaybackBinding.externalAudio = true
         LanPlaybackBinding.interruptAudio = { reason -> audioFailure(reason) }
@@ -565,11 +565,11 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         LanPlaybackBinding.clear()
         LanPlaybackArtwork.update(null, null)
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
-        PlayerManager._playbackControlPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
         presentation.end()
         if (PlayerManager.initialized) {
-            PlayerManager._playerPlaybackStateFlow.value = PlayerManager.player.playbackState
+            PlayerManager.nowPlaying.publishPlayerPlaybackState(PlayerManager.player.playbackState)
             PlayerManager.setPlaybackSpeed(savedSpeed, persist = false)
             if (shared && song === PlayerManager.currentSongFlow.value) {
                 PlayerManager.syncExternalBluetoothLyrics(song)

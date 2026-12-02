@@ -40,7 +40,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     @Before
     fun setUp() {
         PlayerTestEnvironment.install()
-        PlayerManager._currentSongFlow.value = null
+        PlayerManager.nowPlaying.publishCurrentSong(null)
         PlayerManager.colorOsLockscreenLyricsEnabled = false
         timelineOwner.begin(null)
         source = AndroidPlaybackServicePresentationSource(context)
@@ -49,7 +49,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     @After
     fun tearDown() {
         timelineOwner.begin(null)
-        PlayerManager._currentSongFlow.value = previousSong
+        PlayerManager.nowPlaying.publishCurrentSong(previousSong)
         PlayerManager.colorOsLockscreenLyricsEnabled = previousEnabled
         PlayerManager._externalBluetoothLyricPayloadFlow.value = previousBluetoothPayload
         PlayerTestEnvironment.reset()
@@ -57,7 +57,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
 
     @Test
     fun `disabled metadata omits a loaded timeline and toggling removes the cached payload`() {
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         publish(song)
         assertFalse(source.metadata().colorOsLyricsEnabled)
         assertNull(source.metadata().colorOsLyricInfo)
@@ -80,7 +80,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
         publish(song)
         assertNull(source.metadata().colorOsLyricInfo)
 
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         val metadata = JSONObject(requireNotNull(source.metadata().colorOsLyricInfo))
         assertEquals(song.stableKey(), metadata.getString("songId"))
         assertEquals("moe.ouom.neriplayer.adaptertest", metadata.getString("provider"))
@@ -92,15 +92,15 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     @Test
     fun `a timeline from another track never attaches to current metadata`() {
         PlayerManager.colorOsLockscreenLyricsEnabled = true
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         publish(otherSong)
         assertNull(source.metadata().colorOsLyricInfo)
 
-        PlayerManager._currentSongFlow.value = otherSong
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
         val otherMetadata = JSONObject(requireNotNull(source.metadata().colorOsLyricInfo))
         assertEquals(otherSong.stableKey(), otherMetadata.getString("trackKey"))
         assertEquals("Other", otherMetadata.getString("songName"))
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         assertNull(source.metadata().colorOsLyricInfo)
         publish(song)
         assertEquals("Song", JSONObject(requireNotNull(source.metadata().colorOsLyricInfo)).getString("songName"))
@@ -109,7 +109,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     @Test
     fun `adapter reuses full payload across line changes and updates translation offset identity and clear`() {
         PlayerManager.colorOsLockscreenLyricsEnabled = true
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         val request = publish(song)
         val original = requireNotNull(source.metadata().colorOsLyricInfo)
         assertEquals("[00:02.000]first\n", JSONObject(original).getString("lyric"))
@@ -128,7 +128,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
         assertEquals("[00:01.500]first\n", offset.getString("lyric"))
         assertEquals("[00:01.500]第一句\n", offset.getString("translationLyric"))
 
-        PlayerManager._currentSongFlow.value = song.copy(customName = "Display name", customArtist = "Display artist")
+        PlayerManager.nowPlaying.publishCurrentSong(song.copy(customName = "Display name", customArtist = "Display artist"))
         val renamed = requireNotNull(source.metadata().colorOsLyricInfo)
         assertEquals("Display name", JSONObject(renamed).getString("songName"))
         assertEquals("Display artist", JSONObject(renamed).getString("artist"))

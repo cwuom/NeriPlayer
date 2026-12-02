@@ -12,7 +12,7 @@ import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
 internal fun PlayerManager.evictLyricCachesForSourcePreferenceChange() {
     PlayerLyricsProvider.clearLyricsCaches(neteaseLyricsCache, ytMusicLyricsCache)
     _lyricsPreferenceRevisionFlow.update { it + 1L }
-    syncExternalBluetoothLyrics(_currentSongFlow.value)
+    syncExternalBluetoothLyrics(currentSongFlow.value)
 }
 
 /**
@@ -28,7 +28,7 @@ internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
             biliCcSubtitleLyricsEnabled = enabled
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
-                syncLyriconSong(_currentSongFlow.value)
+                syncLyriconSong(currentSongFlow.value)
             }
         }
     }
@@ -38,7 +38,7 @@ internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
             biliCcSubtitleLanguage = language
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
-                syncLyriconSong(_currentSongFlow.value)
+                syncLyriconSong(currentSongFlow.value)
             }
         }
     }
@@ -48,7 +48,7 @@ internal fun PlayerManager.observeBiliSubtitleLyricsSettings() {
             biliCcSubtitleAiOnlyEnabled = enabled
             if (changed) {
                 evictLyricCachesForSourcePreferenceChange()
-                syncLyriconSong(_currentSongFlow.value)
+                syncLyriconSong(currentSongFlow.value)
             }
         }
     }

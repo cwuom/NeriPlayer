@@ -19,14 +19,14 @@ internal data class LanGuestPlaybackSnapshot(
 ) {
     fun restore() = with(PlayerManager) {
         queueStore.restoreSession(queueSession.queue, queueSession.shuffleEnabled, queueSession.shuffleRestore)
-        repeatModeSetting = repeatMode
-        _repeatModeFlow.value = repeatMode
+        nowPlaying.updateRepeatModeSetting(repeatMode)
+        nowPlaying.publishRepeatMode(repeatMode)
         if (isPlayerInitialized()) {
             syncExoRepeatMode()
             player.shuffleModeEnabled = queueSession.shuffleEnabled
         }
         bumpCurrentQueueDisplayRevision()
-        localPlaylistPlaybackSource = localPlaylistSource
+        nowPlaying.bindLocalPlaylistSource(localPlaylistSource)
         currentMedia.restore(mediaUrl, mediaUrlResolvedAtMs, audioInfo)
         setCurrentSongForPlayback(song)
         playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
@@ -41,7 +41,7 @@ internal data class LanGuestPlaybackSnapshot(
                 mediaUrl = currentMediaUrlFlow.value,
                 mediaUrlResolvedAtMs = currentMedia.resolvedAtMs,
                 audioInfo = currentPlaybackAudioInfoFlow.value,
-                localPlaylistSource = localPlaylistPlaybackSource,
+                localPlaylistSource = nowPlaying.localPlaylistSource,
                 repeatMode = repeatModeSetting,
             )
         }

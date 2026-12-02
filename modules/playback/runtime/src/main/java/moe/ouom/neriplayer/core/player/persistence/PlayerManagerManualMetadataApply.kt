@@ -146,7 +146,7 @@ internal suspend fun PlayerManager.applyManualMetadataSelection(
 
 private fun PlayerManager.latestManualMetadataSong(song: SongItem): SongItem =
     currentQueueSnapshot().playlist.firstOrNull { it.sameIdentityAs(song) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(song) }
+        ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(song) }
         ?: localRepo.playlists.value.firstNotNullOfOrNull { playlist ->
             playlist.songs.firstOrNull { it.sameIdentityAs(song) }
         }

@@ -52,7 +52,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         restoreRequested(includeRestore) && isRestorableSong(song)
 
     private fun restoreRequested(includeRestore: Boolean): Boolean =
-        if (includeRestore) PlayerManager.restoredShouldResumePlayback else false
+        if (includeRestore) PlayerManager.playbackResume.restoredShouldResume else false
 
     private fun readPositionIfRequested(includePosition: Boolean): Long =
         if (includePosition) runCatching {

@@ -40,7 +40,7 @@ class PlayerManagerExternalLyricSyncTest {
             externalBluetoothTranslationEnabled = false
             externalBluetoothLyrics = emptyList()
             externalBluetoothLyricsSongKey = null
-            _currentSongFlow.value = null
+            nowPlaying.publishCurrentSong(null)
             clearExternalBluetoothLyricLine()
             ioScope = previousIoScope
         }
@@ -50,7 +50,7 @@ class PlayerManagerExternalLyricSyncTest {
 
     @Test
     fun `an obsolete settings reload cannot cancel the current track lyric request`() {
-        PlayerManager._currentSongFlow.value = otherSong
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
         PlayerManager.externalBluetoothLyricsEnabled = true
         PlayerManager.syncExternalBluetoothLyrics(otherSong)
         val currentLoad = PlayerManager.externalBluetoothLyricsLoadJob
@@ -64,7 +64,7 @@ class PlayerManagerExternalLyricSyncTest {
 
     @Test
     fun `an obsolete translation settings reload cannot cancel the current track translation request`() {
-        PlayerManager._currentSongFlow.value = otherSong
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
         PlayerManager.externalBluetoothTranslationEnabled = true
         PlayerManager.externalBluetoothLyrics = lyrics
         PlayerManager.externalBluetoothLyricsSongKey = otherSong.stableKey()
@@ -85,10 +85,10 @@ class PlayerManagerExternalLyricSyncTest {
         PlayerManager.externalBluetoothLyricsSongKey = song.stableKey()
         assertNull(PlayerManager.msUntilNextExternalLyricLine(500L))
 
-        PlayerManager._currentSongFlow.value = otherSong
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
         assertNull(PlayerManager.msUntilNextExternalLyricLine(500L))
 
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         val untilSecondLine = requireNotNull(PlayerManager.msUntilNextExternalLyricLine(200L))
         assertTrue(untilSecondLine in 1L..2_000L)
         assertEquals(untilSecondLine - 100L, PlayerManager.msUntilNextExternalLyricLine(300L))

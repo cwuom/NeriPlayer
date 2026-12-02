@@ -33,11 +33,11 @@ internal fun PlayerManager.suspendPlaybackForServiceRestart(reason: String) {
     }
 
     playbackStatus.publishPlaying(PlaybackStatusWriter.LIFECYCLE, false)
-    _playWhenReadyFlow.value = false
+    nowPlaying.publishPlayWhenReady(false)
     playbackStatus.publishPosition(PlaybackStatusWriter.LIFECYCLE, positionMs)
     stopProgressUpdates()
-    setRestoredPlayback(positionMs, shouldResume)
-    updateResumePlaybackRequested(shouldResume)
+    playbackResume.setRestored(positionMs, shouldResume)
+    playbackResume.updateResumeRequested(shouldResume)
     scheduleStatePersist(
         positionMs = positionMs,
         shouldResumePlayback = shouldResume,

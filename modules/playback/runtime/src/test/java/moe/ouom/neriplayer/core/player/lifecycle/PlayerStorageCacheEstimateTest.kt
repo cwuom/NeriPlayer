@@ -134,7 +134,7 @@ class PlayerStorageCacheEstimateTest {
         val previousImageLoader = imageLoaderField.get(null)
         val previousImageFactory = imageFactoryField.get(null)
         val previousCache = PlayerManager.cache
-        val previousSong = PlayerManager._currentSongFlow.value
+        val previousSong = PlayerManager.currentSongFlow.value
         val previousUrl = PlayerManager.currentMedia.mediaUrl.value
         val cache = mock(Cache::class.java)
         val disk = mock(DiskCache::class.java)
@@ -154,13 +154,13 @@ class PlayerStorageCacheEstimateTest {
             PlayerManager.application = application
             playerField.set(null, null)
             PlayerManager.cache = cache
-            PlayerManager._currentSongFlow.value = null
+            PlayerManager.nowPlaying.publishCurrentSong(null)
             PlayerManager.currentMedia.publishMediaUrl(null)
             Coil.setImageLoader(loader)
             check(cache, disk, loader, history)
         } finally {
             PlayerManager.cache = previousCache
-            PlayerManager._currentSongFlow.value = previousSong
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.currentMedia.publishMediaUrl(previousUrl)
             applicationField.set(null, previousApplication)
             playerField.set(null, previousPlayer)

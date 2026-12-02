@@ -92,7 +92,7 @@ class PlayerManagerBufferedSeekTest {
         val previousMainScope = manager.mainScope
         val previousIoScope = manager.ioScope
         val previousInitialized = manager.initialized
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
         val previousRequest = manager.playbackRequestToken
         val previousLoadedRequest = manager.loadedMediaRequestToken
@@ -122,7 +122,7 @@ class PlayerManagerBufferedSeekTest {
                 manager.mainScope = backgroundScope
                 manager.ioScope = backgroundScope
                 manager.initialized = true
-                manager._currentSongFlow.value = song
+                manager.nowPlaying.publishCurrentSong(song)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 120_000L)
                 manager.playbackRequestToken = 10L
                 manager.loadedMediaRequestToken = 10L
@@ -141,7 +141,7 @@ class PlayerManagerBufferedSeekTest {
                 manager.mainScope = previousMainScope
                 manager.ioScope = previousIoScope
                 manager.initialized = previousInitialized
-                manager._currentSongFlow.value = previousSong
+                manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequest
                 manager.loadedMediaRequestToken = previousLoadedRequest

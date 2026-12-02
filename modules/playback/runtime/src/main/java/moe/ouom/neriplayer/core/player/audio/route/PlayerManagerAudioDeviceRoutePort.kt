@@ -31,7 +31,7 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     override fun snapshot(): AudioDeviceRouteSnapshot = AudioDeviceRouteSnapshot(
         initialized = PlayerManager.initialized,
         isPlaying = PlayerManager.isPlayingFlow.value,
-        playWhenReady = PlayerManager._playWhenReadyFlow.value,
+        playWhenReady = PlayerManager.playWhenReadyFlow.value,
         resumeRequested = PlayerManager.resumePlaybackRequested,
         usbExclusiveEnabled = PlayerManager.usbExclusivePlaybackEnabled,
         allowMixedPlayback = PlayerManager.allowMixedPlaybackEnabled,
@@ -83,7 +83,7 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     )
 
     override fun publishCurrentDevice(device: AudioDevice) {
-        PlayerManager._currentAudioDevice.value = device
+        PlayerManager.nowPlaying.publishAudioDevice(device)
     }
 
     override fun registerCallback(callback: AudioDeviceCallback) {

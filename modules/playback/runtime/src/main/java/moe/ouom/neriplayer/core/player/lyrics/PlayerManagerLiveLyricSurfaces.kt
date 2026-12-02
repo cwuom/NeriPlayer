@@ -27,21 +27,21 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
     ioScope.launch {
         settingsRepo.colorOsLockscreenLyricsEnabledFlow.collect { enabled ->
             colorOsLockscreenLyricsEnabled = enabled
-            syncExternalBluetoothLyrics(_currentSongFlow.value)
+            syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.liveUpdateLyricEnabledFlow.collect { enabled ->
             liveUpdateLyricEnabled = enabled
             liveUpdate.setEnabled(enabled)
-            syncExternalBluetoothLyrics(_currentSongFlow.value)
+            syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.xiaomiSuperIslandLyricEnabledFlow.collect { enabled ->
             xiaomiSuperIslandLyricEnabled = enabled
             superIsland.setEnabled(enabled)
-            syncExternalBluetoothLyrics(_currentSongFlow.value)
+            syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
@@ -59,7 +59,7 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
     }
     mainScope.launch {
         // 缓冲与切歌时引擎会短暂停止，按播放意图判断才不会闪出暂停态
-        combine(isPlayingFlow, _playbackControlPlayingFlow) { engine, control -> engine || control }
+        combine(isPlayingFlow, playbackControlPlayingFlow) { engine, control -> engine || control }
             .distinctUntilChanged()
             .collect { playing ->
                 if (!liveUpdateLyricEnabled) return@collect
@@ -74,7 +74,7 @@ internal fun PlayerManager.attachLiveLyricSurfaces() {
 }
 
 private fun PlayerManager.isLiveUpdatePlaying(): Boolean =
-    isPlayingFlow.value || _playbackControlPlayingFlow.value
+    isPlayingFlow.value || playbackControlPlayingFlow.value
 
 internal fun PlayerManager.releaseLiveLyricSurfaces() {
     colorOsLyricTimelineOwner.begin(null)
@@ -139,7 +139,7 @@ internal fun PlayerManager.clearLiveUpdateLyric() {
 }
 
 internal fun PlayerManager.publishLiveUpdateNowPlaying(
-    song: SongItem? = _currentSongFlow.value,
+    song: SongItem? = currentSongFlow.value,
     positionMs: Long = playbackPositionFlow.value,
     lyric: String? = null,
     translation: String? = null,

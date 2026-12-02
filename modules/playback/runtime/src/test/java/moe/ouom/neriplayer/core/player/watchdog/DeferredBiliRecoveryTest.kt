@@ -66,7 +66,7 @@ class DeferredBiliRecoveryTest {
         manager.activePlaybackUrlIndex = 1
         val searched = mutableListOf<String>()
         withLateSearch(searched) {
-            manager._currentSongFlow.value = song.copy(id = 519L)
+            manager.nowPlaying.publishCurrentSong(song.copy(id = 519L))
             manager.playbackRequestToken++
         }.use {
             assertTrue(recover())
@@ -158,7 +158,7 @@ class DeferredBiliRecoveryTest {
     private fun withPlayer(block: suspend TestScope.(FakeExoPlayer) -> Unit) {
         val previousMain = manager.mainScope
         val previousIo = manager.ioScope
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousResume = manager.resumePlaybackRequested
         val previousToken = manager.playbackRequestToken
         val previousCandidates = manager.activePlaybackCandidates
@@ -191,8 +191,8 @@ class DeferredBiliRecoveryTest {
                 try {
                     manager.mainScope = backgroundScope
                     manager.ioScope = backgroundScope
-                    manager._currentSongFlow.value = song
-                    manager.updateResumePlaybackRequested(true)
+                    manager.nowPlaying.publishCurrentSong(song)
+                    manager.playbackResume.updateResumeRequested(true)
                     manager.activePlaybackCandidates = primary.playbackCandidates()
                     manager.activePlaybackUrlIndex = 0
                     manager.activePlaybackCommandSource = PlaybackCommandSource.LOCAL
@@ -206,8 +206,8 @@ class DeferredBiliRecoveryTest {
                     backgroundScope.coroutineContext.cancelChildren()
                     manager.mainScope = previousMain
                     manager.ioScope = previousIo
-                    manager._currentSongFlow.value = previousSong
-                    manager.updateResumePlaybackRequested(previousResume)
+                    manager.nowPlaying.publishCurrentSong(previousSong)
+                    manager.playbackResume.updateResumeRequested(previousResume)
                     manager.playbackRequestToken = previousToken
                     manager.activePlaybackCandidates = previousCandidates
                     manager.activePlaybackUrlIndex = previousIndex

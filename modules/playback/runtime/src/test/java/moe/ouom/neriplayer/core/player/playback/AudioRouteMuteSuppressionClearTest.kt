@@ -17,7 +17,7 @@ class AudioRouteMuteSuppressionClearTest {
     private val previousRestoreVolume = manager.audioRouteMuteRestoreVolume
     private val previousRequiresExplicitRestore = manager.audioRouteMuteRequiresExplicitRestore
     private val previousSuppressed = manager._audioRouteMuteSuppressedFlow.value
-    private val previousSong = manager._currentSongFlow.value
+    private val previousSong = manager.currentSongFlow.value
     private val previousWatchdogJob = manager.playbackRuntimeWatchdogJob
     private val previousWatchdogToken = manager.playbackRuntimeWatchdogToken
     private val previousStallAttempts = manager.playbackRuntimeStallRecoveryAttempts
@@ -28,7 +28,7 @@ class AudioRouteMuteSuppressionClearTest {
     fun setUp() {
         manager.playbackRuntimeWatchdogJob = null
         manager.playbackRuntimeWatchdogToken = 20L
-        manager._currentSongFlow.value = null
+        manager.nowPlaying.publishCurrentSong(null)
     }
 
     @After
@@ -36,7 +36,7 @@ class AudioRouteMuteSuppressionClearTest {
         manager.audioRouteMuteRestoreVolume = previousRestoreVolume
         manager.audioRouteMuteRequiresExplicitRestore = previousRequiresExplicitRestore
         manager._audioRouteMuteSuppressedFlow.value = previousSuppressed
-        manager._currentSongFlow.value = previousSong
+        manager.nowPlaying.publishCurrentSong(previousSong)
         manager.playbackRuntimeWatchdogJob = previousWatchdogJob
         manager.playbackRuntimeWatchdogToken = previousWatchdogToken
         manager.playbackRuntimeStallRecoveryAttempts = previousStallAttempts
@@ -48,7 +48,7 @@ class AudioRouteMuteSuppressionClearTest {
     fun `clearing an active route mute restarts runtime stall tracking`() {
         val watchdog = Job()
         manager.playbackRuntimeWatchdogJob = watchdog
-        manager._currentSongFlow.value = SONG
+        manager.nowPlaying.publishCurrentSong(SONG)
         suppress(restoreVolume = 0.7f, requiresExplicitRestore = true)
 
         manager.clearAudioRouteMuteSuppression("route_restored", preserveExplicitRestore = false)
@@ -70,7 +70,7 @@ class AudioRouteMuteSuppressionClearTest {
 
     @Test
     fun `explicit listener mute is kept while it must be restored explicitly`() {
-        manager._currentSongFlow.value = SONG
+        manager.nowPlaying.publishCurrentSong(SONG)
         suppress(restoreVolume = 0.7f, requiresExplicitRestore = true)
 
         manager.clearAudioRouteMuteSuppression("route_restored", preserveExplicitRestore = true)

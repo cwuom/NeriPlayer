@@ -399,7 +399,7 @@ private fun PlayerManager.prepareBiliPlaybackSkipsForResolvedPlayback(
     if (
         !isBiliTrack(song) ||
         isListenTogetherActive() ||
-        _currentSongFlow.value?.sameIdentityAs(song) != true
+        currentSongFlow.value?.sameIdentityAs(song) != true
     ) {
         return
     }
@@ -861,7 +861,7 @@ private fun PlayerManager.refreshCooldownSideEffectGate(
     val resumeRequested = resumePlaybackRequested
     // 冷却回退没有在途刷新句柄，也必须在主线程执行前确认用户没有改动播放状态
     return RefreshSideEffectGate {
-        _currentSongFlow.value?.sameIdentityAs(song) == true &&
+        currentSongFlow.value?.sameIdentityAs(song) == true &&
             playbackRequestToken == semantics.requestGeneration &&
             playbackPositionGeneration == semantics.positionGeneration &&
             resumePlaybackRequested == resumeRequested &&
@@ -902,7 +902,7 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
     allowLocalSongRecovery: Boolean = false,
     failedNeteaseAutoBiliCandidateId: String? = null
 ) {
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     if (isLocalSong(song) && !allowLocalSongRecovery) return
     NPLogger.d(
         "NERI-PlayerManager",
@@ -1037,7 +1037,7 @@ private suspend fun PlayerManager.handleRefreshResult(
                 val applied = applyResolvedMediaItem(
                     gate = gate,
                     semantics = semantics,
-                    song = _currentSongFlow.value ?: song,
+                    song = currentSongFlow.value ?: song,
                     result = result,
                     mimeType = result.mimeType,
                     expectedContentLength = result.expectedContentLength,
@@ -1133,7 +1133,7 @@ private fun PlayerManager.canApplyRefreshResult(
     song: SongItem
 ): Boolean {
     val semantics = request.semantics
-    return _currentSongFlow.value?.sameIdentityAs(song) == true &&
+    return currentSongFlow.value?.sameIdentityAs(song) == true &&
         shouldApplyRefreshResult(
             owner = semantics,
             current = semantics.copy(requestGeneration = playbackRequestToken),
@@ -1377,7 +1377,7 @@ private suspend fun PlayerManager.checkLocalCache(
         audioInfo = mergeLocalPlaybackAudioInfoWithRemoteQuality(
             localAudioInfo = localAudioInfo,
             previousAudioInfo = currentMedia.audioInfo.value
-                ?.takeIf { _currentSongFlow.value?.sameIdentityAs(song) == true }
+                ?.takeIf { currentSongFlow.value?.sameIdentityAs(song) == true }
         )
     )
 }
@@ -1548,7 +1548,7 @@ internal fun PlayerManager.currentPlaybackCacheKeyForRecovery(): String? {
             ?.let { return it }
     }
 
-    val song = _currentSongFlow.value ?: return null
+    val song = currentSongFlow.value ?: return null
     if (isLocalSong(song)) return null
     return currentPlaybackCandidate()?.cacheKeyOverride
         ?.takeIf { it.isNotBlank() }
@@ -1781,7 +1781,7 @@ private suspend fun PlayerManager.getBiliAudioUrl(
             return@withContext SongUrlResult.Failure
         }
 
-        if (!isListenTogetherActive() && _currentSongFlow.value?.sameIdentityAs(song) == true) {
+        if (!isListenTogetherActive() && currentSongFlow.value?.sameIdentityAs(song) == true) {
             val requestToken = playbackRequestTokenOverride ?: playbackRequestToken
             BiliSponsorBlockPlaybackController.onBiliTrackResolved(
                 song = song,

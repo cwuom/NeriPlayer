@@ -35,7 +35,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
     @Test
     fun `single login-required track stops repeat all and releases pending playback`() = runTest {
         withPendingPlayback { fake, events ->
-            manager.updateResumePlaybackRequested(true)
+            manager.playbackResume.updateResumeRequested(true)
 
             playbackFailureRecoveryOwner.onResolutionFailure(
                 10L, PlaybackResolutionFailure.LOGIN_REQUIRED, PlaybackCommandSource.LOCAL
@@ -53,7 +53,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
     @Test
     fun `paused URL resolution failure clears pending playback without starting another track`() = runTest {
         withPendingPlayback { fake, events ->
-            manager.updateResumePlaybackRequested(false)
+            manager.playbackResume.updateResumeRequested(false)
 
             playbackFailureRecoveryOwner.onResolutionFailure(
                 10L, PlaybackResolutionFailure.URL_UNAVAILABLE, PlaybackCommandSource.LOCAL
@@ -71,7 +71,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
     fun `old login error leaves newer pending playback and cache demand untouched`() = runTest {
         withPendingPlayback { fake, events ->
             manager.playbackRequestToken = 11L
-            manager.updateResumePlaybackRequested(true)
+            manager.playbackResume.updateResumeRequested(true)
 
             playbackFailureRecoveryOwner.onResolutionFailure(
                 10L, PlaybackResolutionFailure.LOGIN_REQUIRED, PlaybackCommandSource.LOCAL
@@ -106,7 +106,7 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         val previousIoScope = manager.ioScope
         val previousInitialized = manager.initialized
         val previousQueue = manager.currentQueueSnapshot()
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
         val previousRequestToken = manager.playbackRequestToken
         val previousResumeRequested = manager.resumePlaybackRequested
@@ -121,8 +121,8 @@ class PlayerManagerPlaybackFailureRecoveryTest {
         val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousUrlResolvedAt = manager.currentMedia.resolvedAtMs
         val previousIsPlaying = manager.isPlayingFlow.value
-        val previousPlayWhenReady = manager._playWhenReadyFlow.value
-        val previousPlayerState = manager._playerPlaybackStateFlow.value
+        val previousPlayWhenReady = manager.playWhenReadyFlow.value
+        val previousPlayerState = manager.playerPlaybackStateFlow.value
         val previousCandidates = manager.activePlaybackCandidates
         val previousCandidateIndex = manager.activePlaybackUrlIndex
         val previousCandidatePosition = manager.activePlaybackResumePositionMs
@@ -139,13 +139,13 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 manager.initialized = false
                 manager.rememberLongFormPlaybackProgressEnabled = false
                 manager.publishCurrentQueue(listOf(song), 0)
-                manager._currentSongFlow.value = song
+                manager.nowPlaying.publishCurrentSong(song)
                 manager.currentMedia.publishMediaUrl(null)
                 manager.playbackRequestToken = 10L
                 manager.pendingMediaLoadActive = true
                 manager.pendingMediaLoadPositionMs = 0L
                 manager.consecutivePlayFailures = 0
-                manager.repeatModeSetting = Player.REPEAT_MODE_ALL
+                manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_ALL)
                 manager.playbackDemand.replace(DEMAND_KEY, "recovery_test")
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                     manager.playerEventFlow.collect { events += it }
@@ -158,23 +158,23 @@ class PlayerManagerPlaybackFailureRecoveryTest {
                 manager.ioScope = previousIoScope
                 manager.initialized = previousInitialized
                 manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-                manager._currentSongFlow.value = previousSong
+                manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequestToken
-                manager.updateResumePlaybackRequested(previousResumeRequested)
+                manager.playbackResume.updateResumeRequested(previousResumeRequested)
                 manager.pendingMediaLoadActive = previousPendingLoad
                 manager.pendingMediaLoadPositionMs = previousPendingPosition
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
                 manager.consecutivePlayFailures = previousFailures
-                manager.repeatModeSetting = previousRepeatMode
+                manager.nowPlaying.updateRepeatModeSetting(previousRepeatMode)
                 manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)
                 manager.currentMedia.publishAudioInfo(previousAudioInfo)
                 manager.currentMedia.markResolvedAt(previousUrlResolvedAt)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousIsPlaying)
-                manager._playWhenReadyFlow.value = previousPlayWhenReady
-                manager._playerPlaybackStateFlow.value = previousPlayerState
+                manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
+                manager.nowPlaying.publishPlayerPlaybackState(previousPlayerState)
                 manager.activePlaybackCandidates = previousCandidates
                 manager.activePlaybackUrlIndex = previousCandidateIndex
                 manager.activePlaybackResumePositionMs = previousCandidatePosition

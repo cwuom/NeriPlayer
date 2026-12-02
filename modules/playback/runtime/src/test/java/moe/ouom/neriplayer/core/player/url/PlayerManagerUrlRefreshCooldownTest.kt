@@ -89,7 +89,7 @@ class PlayerManagerUrlRefreshCooldownTest {
     fun `cooldown fallback ignores a different current song`() = runTest {
         withPlaybackState {
             requestCooldownFallback()
-            manager._currentSongFlow.value = song(519L)
+            manager.nowPlaying.publishCurrentSong(song(519L))
 
             runCurrent()
 
@@ -115,9 +115,9 @@ class PlayerManagerUrlRefreshCooldownTest {
     @Test
     fun `cooldown fallback does not resume after the user pauses`() = runTest {
         withPlaybackState {
-            manager.updateResumePlaybackRequested(true)
+            manager.playbackResume.updateResumeRequested(true)
             requestCooldownFallback(resume = true)
-            manager.updateResumePlaybackRequested(false)
+            manager.playbackResume.updateResumeRequested(false)
 
             runCurrent()
 
@@ -130,7 +130,7 @@ class PlayerManagerUrlRefreshCooldownTest {
     fun `cooldown paused fallback does not pause a newer play request`() = runTest {
         withPlaybackState {
             requestCooldownFallback()
-            manager.updateResumePlaybackRequested(true)
+            manager.playbackResume.updateResumeRequested(true)
             playWhenReady = true
 
             runCurrent()
@@ -199,8 +199,8 @@ class PlayerManagerUrlRefreshCooldownTest {
             manager.initialized = true
             val queue = listOf(song(518L), song(519L))
             manager.publishCurrentQueue(queue, 0)
-            manager._currentSongFlow.value = queue.first()
-            manager.updateResumePlaybackRequested(resumeRequested)
+            manager.nowPlaying.publishCurrentSong(queue.first())
+            manager.playbackResume.updateResumeRequested(resumeRequested)
             manager.pendingMediaLoadActive = true
             manager.rememberPendingSeekPosition(12_000L)
             try {
@@ -215,7 +215,7 @@ class PlayerManagerUrlRefreshCooldownTest {
 
                 assertEquals(queue, manager.currentPlaylist)
                 assertEquals(0, manager.currentIndex)
-                assertEquals(queue.first(), manager._currentSongFlow.value)
+                assertEquals(queue.first(), manager.currentSongFlow.value)
                 assertFalse(manager.resumePlaybackRequested)
                 assertFalse(playWhenReady)
                 assertFalse(manager.pendingMediaLoadActive)
@@ -250,7 +250,7 @@ class PlayerManagerUrlRefreshCooldownTest {
     private fun TestScope.withPlaybackState(check: FakeExoPlayer.() -> Unit) {
         val previousMainScope = manager.mainScope
         val previousIoScope = manager.ioScope
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
         val previousRequestToken = manager.playbackRequestToken
         val previousPositionGeneration = manager.playbackPositionGeneration
@@ -284,8 +284,8 @@ class PlayerManagerUrlRefreshCooldownTest {
         val previousProgressReported = manager.playbackProgressAdvanceReported
         val previousTrackEnd = manager.lastHandledTrackEndKey
         val previousIsPlaying = manager.isPlayingFlow.value
-        val previousPlayWhenReady = manager._playWhenReadyFlow.value
-        val previousPlaybackState = manager._playerPlaybackStateFlow.value
+        val previousPlayWhenReady = manager.playWhenReadyFlow.value
+        val previousPlaybackState = manager.playerPlaybackStateFlow.value
         val previousPendingMediaLoad = manager.pendingMediaLoadActive
         val previousMuteVolume = manager.audioRouteMuteRestoreVolume
         val previousExplicitMute = manager.audioRouteMuteRequiresExplicitRestore
@@ -299,14 +299,14 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.progressJob = null
                 manager.playbackStartupWatchdogJob = null
                 manager.playbackRuntimeWatchdogJob = null
-                manager._currentSongFlow.value = song(518L)
+                manager.nowPlaying.publishCurrentSong(song(518L))
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 40_000L)
                 manager.playbackRequestToken = 10L
                 manager.playbackPositionGeneration = 20L
-                manager.updateResumePlaybackRequested(false)
+                manager.playbackResume.updateResumeRequested(false)
                 manager.consecutivePlayFailures = 0
                 manager.urlRefresh.markRefreshStarted(
-                    manager.computeCacheKey(requireNotNull(manager._currentSongFlow.value)),
+                    manager.computeCacheKey(requireNotNull(manager.currentSongFlow.value)),
                     SystemClock.elapsedRealtime()
                 )
                 manager.urlRefresh.resetBiliHttpErrorRefresh()
@@ -315,18 +315,18 @@ class PlayerManagerUrlRefreshCooldownTest {
                 backgroundScope.coroutineContext.cancelChildren()
                 manager.mainScope = previousMainScope
                 manager.ioScope = previousIoScope
-                manager._currentSongFlow.value = previousSong
+                manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackRequestToken = previousRequestToken
                 manager.playbackPositionGeneration = previousPositionGeneration
-                manager.updateResumePlaybackRequested(previousResumeRequested)
+                manager.playbackResume.updateResumeRequested(previousResumeRequested)
                 manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
                 manager.urlRefresh.resetBiliHttpErrorRefresh()
                 previousBiliHttpErrorRefreshRequestToken?.let(manager.urlRefresh::tryClaimBiliHttpErrorRefresh)
                 manager.consecutivePlayFailures = previousFailures
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)
                 manager.currentMedia.publishAudioInfo(previousAudioInfo)
-                manager.currentIndex = previousIndex
+                manager.selectQueueIndex(previousIndex)
                 manager.publishCurrentQueue(previousQueue, previousIndex)
                 manager.initialized = previousInitialized
                 manager.playJob = previousPlayJob
@@ -350,8 +350,8 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.playbackProgressAdvanceReported = previousProgressReported
                 manager.lastHandledTrackEndKey = previousTrackEnd
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousIsPlaying)
-                manager._playWhenReadyFlow.value = previousPlayWhenReady
-                manager._playerPlaybackStateFlow.value = previousPlaybackState
+                manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
+                manager.nowPlaying.publishPlayerPlaybackState(previousPlaybackState)
                 manager.pendingMediaLoadActive = previousPendingMediaLoad
                 manager.audioRouteMuteRestoreVolume = previousMuteVolume
                 manager.audioRouteMuteRequiresExplicitRestore = previousExplicitMute

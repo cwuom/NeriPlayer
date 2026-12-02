@@ -77,9 +77,9 @@ class PlayerManagerPlaybackTransportProviderIsolationTest {
         val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
         val previousApplication = applicationField.get(null)
         val previousInitialized = manager.initialized
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousQueue = manager.currentQueueSnapshot()
-        val previousRestore = manager.restoredPlaybackSnapshot()
+        val previousRestore = manager.playbackResume.restoredSnapshot()
         val application = mock(Application::class.java)
         val resolver = mock(ContentResolver::class.java)
         val permission = mock(UriPermission::class.java)
@@ -109,9 +109,9 @@ class PlayerManagerPlaybackTransportProviderIsolationTest {
             manager.application = application
             manager.initialized = true
             manager.publishCurrentQueue(listOf(song), 0)
-            manager._currentSongFlow.value = song
-            manager.setRestoredPlayback(positionMs = 12_345L, shouldResume = true)
-            val pending = manager.restoredPlaybackSnapshot()
+            manager.nowPlaying.publishCurrentSong(song)
+            manager.playbackResume.setRestored(positionMs = 12_345L, shouldResume = true)
+            val pending = manager.playbackResume.restoredSnapshot()
 
             // 初始启动和 Compose 的服务启动重试都只能读取内存中的恢复状态
             repeat(2) {
@@ -120,20 +120,20 @@ class PlayerManagerPlaybackTransportProviderIsolationTest {
                 assertEquals(expectedCandidate, snapshot.restoredPlaybackCanAutoResume)
             }
 
-            assertSame(pending, manager.restoredPlaybackSnapshot())
-            assertTrue(manager.restoredShouldResumePlayback)
+            assertSame(pending, manager.playbackResume.restoredSnapshot())
+            assertTrue(manager.playbackResume.restoredShouldResume)
             assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
             assertEquals(0, manager.currentQueueSnapshot().currentIndex)
             assertEquals("同步启动快照不得访问 DocumentsProvider", emptyList<String>(), providerCalls)
         } finally {
             manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-            manager._currentSongFlow.value = previousSong
+            manager.nowPlaying.publishCurrentSong(previousSong)
             manager.initialized = previousInitialized
             applicationField.set(null, previousApplication)
             when (previousRestore) {
-                RestoredPlaybackState.None -> manager.clearRestoredPlayback()
-                is RestoredPlaybackState.Paused -> manager.setRestoredPlayback(previousRestore.positionMs, false)
-                is RestoredPlaybackState.ResumePending -> manager.setRestoredPlayback(previousRestore.positionMs, true)
+                RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
+                is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
+                is RestoredPlaybackState.ResumePending -> manager.playbackResume.setRestored(previousRestore.positionMs, true)
             }
         }
     }

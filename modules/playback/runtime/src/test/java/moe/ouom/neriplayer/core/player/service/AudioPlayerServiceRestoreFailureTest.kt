@@ -93,7 +93,7 @@ class AudioPlayerServiceRestoreFailureTest {
     @Test
     fun `manual playback started during validation protects the service from the old failure`() = withFixture {
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
-        manager._playWhenReadyFlow.value = true
+        manager.nowPlaying.publishPlayWhenReady(true)
 
         stopUnavailableSource()
 
@@ -161,7 +161,7 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `removing the task during track loading keeps the playback request and foreground service`() = withFixture {
-        manager.clearRestoredPlayback()
+        manager.playbackResume.clearRestored()
         val playRequest = Job()
         manager.playJob = playRequest
         assertTrue(manager.isTransportActiveWithoutInitialization())
@@ -176,13 +176,13 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `removing the task with a paused queue leaves playback paused`() = withFixture {
-        manager.setRestoredPlayback(PositionMs, false)
+        manager.playbackResume.setRestored(PositionMs, false)
 
         removeTask()
 
         assertForegroundServiceRetained()
         assertFalse(manager.isTransportActiveWithoutInitialization())
-        assertFalse(manager.restoredShouldResumePlayback)
+        assertFalse(manager.playbackResume.restoredShouldResume)
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(false), persistedResumeIntent)
     }
@@ -228,7 +228,7 @@ class AudioPlayerServiceRestoreFailureTest {
         private val previousQueue = manager.currentQueueSnapshot()
         private val previousSong = manager.currentSongFlow.value
         private val previousPosition = manager.playbackPositionFlow.value
-        private val previousRestore = manager.restoredPlaybackSnapshot()
+        private val previousRestore = manager.playbackResume.restoredSnapshot()
         private val previousPlaying = manager.isPlayingFlow.value
         private val previousPlayWhenReady = manager.playWhenReadyFlow.value
         private val previousPlayerState = manager.playerPlaybackStateFlow.value
@@ -275,17 +275,17 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.application = application
             manager.initialized = true
             manager.publishCurrentQueue(listOf(song), 0)
-            manager._currentSongFlow.value = song
+            manager.nowPlaying.publishCurrentSong(song)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
-            manager._playWhenReadyFlow.value = false
-            manager._playerPlaybackStateFlow.value = Player.STATE_IDLE
-            managerField("resumePlaybackRequested").setBoolean(null, false)
+            manager.nowPlaying.publishPlayWhenReady(false)
+            manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
+            manager.playbackResume.updateResumeRequested(false)
             manager.playJob = null
             manager.pendingPauseJob = null
             manager.sleepTimerManager = SleepTimerManager(scope, {})
-            manager.setRestoredPlayback(PositionMs, true)
-            pending = manager.restoredPlaybackSnapshot()
+            manager.playbackResume.setRestored(PositionMs, true)
+            pending = manager.playbackResume.restoredSnapshot()
             nativeState.value = UsbExclusiveNativeState()
 
             service.startForeground(1, Notification.Builder(application, "restore-test")
@@ -339,7 +339,7 @@ class AudioPlayerServiceRestoreFailureTest {
         }
 
         fun assertPendingProgressUnchanged() {
-            assertSame(pending, manager.restoredPlaybackSnapshot())
+            assertSame(pending, manager.playbackResume.restoredSnapshot())
             assertEquals(PositionMs, manager.playbackPositionFlow.value)
             assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
             assertEquals(0, manager.currentQueueSnapshot().currentIndex)
@@ -353,12 +353,12 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.sleepTimerManager = previousSleepTimer
             manager.playJob = previousPlayJob
             manager.pendingPauseJob = previousPauseJob
-            managerField("resumePlaybackRequested").setBoolean(null, previousResumeRequested)
+            manager.playbackResume.updateResumeRequested(previousResumeRequested)
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
-            manager._playWhenReadyFlow.value = previousPlayWhenReady
-            manager._playerPlaybackStateFlow.value = previousPlayerState
+            manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
+            manager.nowPlaying.publishPlayerPlaybackState(previousPlayerState)
             manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-            manager._currentSongFlow.value = previousSong
+            manager.nowPlaying.publishCurrentSong(previousSong)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             manager.initialized = previousInitialized
             applicationField.set(null, previousApplication)
@@ -366,9 +366,9 @@ class AudioPlayerServiceRestoreFailureTest {
             nativeState.value = previousNativeState
             foregroundField.setBoolean(null, previousForegroundActive)
             when (previousRestore) {
-                RestoredPlaybackState.None -> manager.clearRestoredPlayback()
-                is RestoredPlaybackState.Paused -> manager.setRestoredPlayback(previousRestore.positionMs, false)
-                is RestoredPlaybackState.ResumePending -> manager.setRestoredPlayback(previousRestore.positionMs, true)
+                RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
+                is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
+                is RestoredPlaybackState.ResumePending -> manager.playbackResume.setRestored(previousRestore.positionMs, true)
             }
         }
     }

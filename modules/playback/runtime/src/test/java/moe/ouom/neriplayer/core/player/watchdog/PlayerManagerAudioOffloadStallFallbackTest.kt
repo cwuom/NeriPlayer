@@ -20,7 +20,7 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     private val manager = PlayerManager
     private val previousInitialized = manager.initialized
     private val previousResumeRequested = manager.resumePlaybackRequested
-    private val previousSong = manager._currentSongFlow.value
+    private val previousSong = manager.currentSongFlow.value
     private val previousMediaUrl = manager.currentMedia.mediaUrl.value
     private val previousAudioInfo = manager.currentMedia.audioInfo.value
     private val previousRequiresPcm = manager.lastRequiresPcmAudioProcessing
@@ -33,8 +33,8 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     fun tearDown() {
         manager.cancelPlaybackStartupWatchdog("test_teardown")
         manager.initialized = previousInitialized
-        manager.updateResumePlaybackRequested(previousResumeRequested)
-        manager._currentSongFlow.value = previousSong
+        manager.playbackResume.updateResumeRequested(previousResumeRequested)
+        manager.nowPlaying.publishCurrentSong(previousSong)
         manager.currentMedia.publishMediaUrl(previousMediaUrl)
         manager.currentMedia.publishAudioInfo(previousAudioInfo)
         manager.lastRequiresPcmAudioProcessing = previousRequiresPcm
@@ -66,8 +66,8 @@ class PlayerManagerAudioOffloadStallFallbackTest {
         manager.mainScope = backgroundScope
         fake.installInto(manager) {
             manager.initialized = true
-            manager.updateResumePlaybackRequested(true)
-            manager._currentSongFlow.value = downloadedNeteaseSong()
+            manager.playbackResume.updateResumeRequested(true)
+            manager.nowPlaying.publishCurrentSong(downloadedNeteaseSong())
             manager.currentMedia.publishMediaUrl("file:///storage/emulated/0/Music/offload.mp3")
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL))
             manager.lastRequiresPcmAudioProcessing = false

@@ -124,7 +124,7 @@ class PlayerManagerPlaybackQualityPortTest {
         val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
         val previousApplication = applicationField.get(null)
         val previousIoScope = manager.ioScope
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousResumeRequested = manager.resumePlaybackRequested
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
@@ -153,7 +153,7 @@ class PlayerManagerPlaybackQualityPortTest {
             manager.application = mock(Application::class.java)
             // 只检查真实 Port 创建的刷新请求，解析任务留在调度器中并在结束时取消
             manager.ioScope = backgroundScope
-            manager._currentSongFlow.value = SongItem(
+            manager.nowPlaying.publishCurrentSong(SongItem(
                 id = 450L,
                 name = "Quality refresh",
                 artist = "Test artist",
@@ -161,18 +161,18 @@ class PlayerManagerPlaybackQualityPortTest {
                 albumId = 0L,
                 durationMs = 60_000L,
                 coverUrl = null
-            )
+            ))
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.NETEASE))
-            manager.updateResumePlaybackRequested(resumeRequested)
+            manager.playbackResume.updateResumeRequested(resumeRequested)
             manager.audioRouteMuteRestoreVolume = null
             manager.audioRouteMuteRequiresExplicitRestore = false
             check(player)
         } finally {
             manager.urlRefresh.cancelInFlight()
             manager.ioScope = previousIoScope
-            manager._currentSongFlow.value = previousSong
+            manager.nowPlaying.publishCurrentSong(previousSong)
             manager.currentMedia.publishAudioInfo(previousAudioInfo)
-            manager.updateResumePlaybackRequested(previousResumeRequested)
+            manager.playbackResume.updateResumeRequested(previousResumeRequested)
             manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAtMs)
             manager.audioRouteMuteRestoreVolume = previousMuteVolume
             manager.audioRouteMuteRequiresExplicitRestore = previousExplicitMuteRestore

@@ -180,29 +180,29 @@ internal fun PlayerManager.applyRestoredStateSnapshot(snapshot: RestoredPlayerSt
         currentMedia.publishAudioInfo(null)
         playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, 0L)
         currentMedia.clearResolvedAt()
-        clearRestoredPlayback()
-        updateResumePlaybackRequested(false)
+        playbackResume.clearRestored()
+        playbackResume.updateResumeRequested(false)
         return
     }
 
     setCurrentSongForPlayback(currentPlaylist.getOrNull(currentIndex))
     currentMedia.publishMediaUrl(snapshot.currentMediaUrl)
-    repeatModeSetting = snapshot.repeatMode
+    nowPlaying.updateRepeatModeSetting(snapshot.repeatMode)
     syncExoRepeatMode()
-    _repeatModeFlow.value = repeatModeSetting
+    nowPlaying.publishRepeatMode(repeatModeSetting)
     player.shuffleModeEnabled = snapshot.shuffleEnabled
 
-    setRestoredPlayback(snapshot.resumePositionMs, snapshot.shouldResumePlayback)
-    updateResumePlaybackRequested(false)
-    playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, restoredResumePositionMs)
+    playbackResume.setRestored(snapshot.resumePositionMs, snapshot.shouldResumePlayback)
+    playbackResume.updateResumeRequested(false)
+    playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, playbackResume.restoredResumePositionMs)
     // 放在进度等字段之后：恢复心动开关不落盘，但仍按恢复完的状态做重置
     restoreHeartbeatModeFromState(snapshot.heartbeatMode, snapshot.heartbeatInsertedKeys)
     currentMedia.clearResolvedAt()
     statePersistenceWriter.invalidate()
-    lastStatePersistAtMs = SystemClock.elapsedRealtime()
+    statePersistClock.markPersisted(SystemClock.elapsedRealtime())
     NPLogger.d(
         "NERI-PlayerManager",
-        "restoreState completed: queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, restoredResumePositionMs=$restoredResumePositionMs, restoredShouldResumePlayback=$restoredShouldResumePlayback, shuffle=${shuffleModeFlow.value}, repeatMode=$repeatModeSetting, currentSong=${_currentSongFlow.value?.name}, mediaUrlPresent=${!currentMedia.mediaUrl.value.isNullOrBlank()}"
+        "restoreState completed: queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, restoredResumePositionMs=$playbackResume.restoredResumePositionMs, restoredShouldResumePlayback=$playbackResume.restoredShouldResume, shuffle=${shuffleModeFlow.value}, repeatMode=$repeatModeSetting, currentSong=${currentSongFlow.value?.name}, mediaUrlPresent=${!currentMedia.mediaUrl.value.isNullOrBlank()}"
     )
 }
 
@@ -222,8 +222,8 @@ internal fun PlayerManager.suppressFutureAutoResumeForCurrentSessionImpl(
 ) {
     ensureInitialized()
     if (!initialized || currentPlaylist.isEmpty()) return
-    suppressAutoResumeForCurrentSession = true
-    suppressRestoredAutoResume()
+    playbackResume.suppressAutoResumeForSession()
+    playbackResume.suppressRestoredAutoResume()
     val positionMs = if (isPlayerInitialized()) {
         player.currentPosition.coerceAtLeast(0L)
     } else {
@@ -232,7 +232,7 @@ internal fun PlayerManager.suppressFutureAutoResumeForCurrentSessionImpl(
     playbackStatus.publishPosition(PlaybackStatusWriter.PERSISTENCE, positionMs)
     NPLogger.d(
         "NERI-PlayerManager",
-        "suppressFutureAutoResumeForCurrentSession(): forcePersist=$forcePersist, positionMs=$positionMs, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, currentSong=${_currentSongFlow.value?.name}, stack=[${debugStackHint()}]"
+        "suppressFutureAutoResumeForCurrentSession(): forcePersist=$forcePersist, positionMs=$positionMs, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, currentSong=${currentSongFlow.value?.name}, stack=[${debugStackHint()}]"
     )
     scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = false, debounceMs = 0L)
 }
@@ -325,7 +325,7 @@ internal fun PlayerManager.replaceMetadataFromSearchImpl(
 
                 val latestOriginalSong = currentPlaylist.firstOrNull {
                     it.sameIdentityAs(originalSong)
-                } ?: _currentSongFlow.value?.takeIf {
+                } ?: currentSongFlow.value?.takeIf {
                     it.sameIdentityAs(originalSong)
                 } ?: originalSong
 
@@ -448,7 +448,7 @@ private suspend fun PlayerManager.parkCurrentPlaybackForLocalMetadataWrite(
     }
 
     val snapshot = LocalMetadataWritePlaybackSnapshot(
-        song = _currentSongFlow.value ?: targetSong,
+        song = currentSongFlow.value ?: targetSong,
         index = currentIndex,
         positionMs = player.currentPosition.coerceAtLeast(0L),
         commandSource = activePlaybackCommandSource,
@@ -611,7 +611,7 @@ internal suspend fun PlayerManager.updateSongCustomInfoImpl(
             )
 
             val latestSong = currentPlaylist.firstOrNull { it.sameIdentityAs(originalSong) }
-                ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) }
+                ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) }
                 ?: originalSong
             val currentSong = preserveLocalSongMetadataOriginals(latestSong, preserveLyrics = writeLyrics)
             val isLocalSong = LocalSongSupport.isLocalSong(currentSong, application)
@@ -883,7 +883,7 @@ private fun String?.normalizedManualMetadataValue(): String? {
 
 internal fun PlayerManager.hydrateSongMetadataImpl(originalSong: SongItem, updatedSong: SongItem) {
     val queuedSongAtRequest = currentPlaylist.firstOrNull { it.sameIdentityAs(originalSong) }
-    val currentSongAtRequest = _currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) }
+    val currentSongAtRequest = currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) }
     if (queuedSongAtRequest?.let { it != originalSong } == true ||
         currentSongAtRequest?.let { it != originalSong } == true
     ) return
@@ -891,7 +891,7 @@ internal fun PlayerManager.hydrateSongMetadataImpl(originalSong: SongItem, updat
         runSongMetadataMutation {
             // 输入可以是相等的副本，提交时仍校验实际快照是否已被后续保存替换
             if (currentPlaylist.firstOrNull { it.sameIdentityAs(originalSong) } !== queuedSongAtRequest ||
-                _currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) } !== currentSongAtRequest
+                currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) } !== currentSongAtRequest
             ) return@runSongMetadataMutation
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -916,7 +916,7 @@ internal suspend fun PlayerManager.updateSongLyricsImpl(
         "updateSongLyrics: song=${songToUpdate.name}, id=${songToUpdate.id}, lyricLength=${newLyrics?.length ?: 0}"
     )
     val latestQueueSong = currentQueueSnapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+        ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         ?: songToUpdate
     val currentSong = preserveLocalSongMetadataOriginals(latestQueueSong)
     val captureMatchedOriginals = !LocalSongSupport.isLocalSong(currentSong, application)
@@ -941,7 +941,7 @@ internal suspend fun PlayerManager.updateSongLyricsImpl(
 
         if (isCurrentSong(songToUpdate)) {
             setCurrentSongForPlayback(
-                _currentSongFlow.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
+                currentSongFlow.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
                     newLyrics = newLyrics,
                     revision = revision,
                     captureMatchedOriginals = captureMatchedOriginals
@@ -982,7 +982,7 @@ internal suspend fun PlayerManager.updateSongTranslatedLyricsImpl(
         "updateSongTranslatedLyrics: song=${songToUpdate.name}, id=${songToUpdate.id}, translatedLength=${newTranslatedLyrics?.length ?: 0}"
     )
     val latestQueueSong = currentQueueSnapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+        ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         ?: songToUpdate
     val currentSong = preserveLocalSongMetadataOriginals(latestQueueSong)
     val captureMatchedOriginals = !LocalSongSupport.isLocalSong(currentSong, application)
@@ -1007,7 +1007,7 @@ internal suspend fun PlayerManager.updateSongTranslatedLyricsImpl(
 
         if (isCurrentSong(songToUpdate)) {
             setCurrentSongForPlayback(
-                _currentSongFlow.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
+                currentSongFlow.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
                     newTranslatedLyric = newTranslatedLyrics,
                     revision = revision,
                     captureMatchedOriginals = captureMatchedOriginals
@@ -1050,7 +1050,7 @@ internal suspend fun PlayerManager.updateSongLyricsAndTranslationImpl(
 ) : Boolean = runSongMetadataMutation {
     val latestQueueSong = currentQueueSnapshot().playlist
         .firstOrNull { it.sameIdentityAs(songToUpdate) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+        ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         ?: songToUpdate
     val currentQueueSong = if (userEdited) {
         preserveLocalSongMetadataOriginals(latestQueueSong)
@@ -1167,7 +1167,7 @@ internal suspend fun PlayerManager.updateSongLyricsAndTranslationImpl(
     if (updatedQueueSong != null) {
         NPLogger.d("PlayerManager", "Queue song lyrics updated")
     }
-    val activeSong = _currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+    val activeSong = currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
     if (activeSong != null) {
         setCurrentSongForPlayback(
             activeSong.withOriginalLyricsFrom(updatedSong).withUpdatedLyricsPreservingOriginal(

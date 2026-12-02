@@ -36,7 +36,7 @@ else statePersistenceCoordinator.prepare {
             index = session.queue.currentIndex,
             mediaUrl = currentMedia.mediaUrl.value.takeUnless { isCurrentListenTogetherFallbackMediaUrl() },
             positionMs = if (keepLastPlaybackProgressEnabled) positionMs.coerceAtLeast(0L) else 0L,
-            shouldResumePlayback = shouldResumePlayback && !suppressAutoResumeForCurrentSession,
+            shouldResumePlayback = shouldResumePlayback && !playbackResume.autoResumeSuppressedForSession,
             repeatMode = if (keepPlaybackModeStateEnabled) repeatModeSetting else Player.REPEAT_MODE_OFF,
             // 心动模式是用户显式功能开关，不是循环/随机那种瞬态播放模式，
             // 因此不受 keepPlaybackModeStateEnabled 管，照样落盘；恢复侧见 applyRestoredStateSnapshot。
@@ -107,7 +107,7 @@ private suspend fun PlayerManager.writeStateSnapshot(snapshot: PlaybackStatePers
             }
         )
         if (target != PlaybackQueuePersistTarget.NONE) {
-            lastStatePersistAtMs = SystemClock.elapsedRealtime()
+            statePersistClock.markPersisted(SystemClock.elapsedRealtime())
         }
         NPLogger.d(
             "NERI-PlayerManager",

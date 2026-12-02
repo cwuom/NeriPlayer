@@ -46,7 +46,7 @@ internal object PlayerManagerUsbSinkRoutePort : UsbSinkRoutePort {
     ): Boolean = runCatching {
         PlayerManager.player.seekTo(mediaItemIndex, positionMs)
         PlayerManager.player.prepare()
-        PlayerManager.updateResumePlaybackRequested(resumePlayback)
+        PlayerManager.playbackResume.updateResumeRequested(resumePlayback)
         PlayerManager.player.playWhenReady = resumePlayback
         resumePreparedSinkIfRequested(resumePlayback)
     }.onFailure { error ->

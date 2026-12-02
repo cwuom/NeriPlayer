@@ -47,8 +47,7 @@ internal fun PlayerManager.observeLocalPlaylists() {
         val repository = localRepo
         if (!repository.awaitInitialized()) return@launch
         repository.playlists.collect { repoLists ->
-            _playlistsFlow.value = PlayerFavoritesController.deepCopyPlaylists(repoLists)
-            _localPlaylistsReadyFlow.value = true
+            localPlaylists.publishFromRepository(PlayerFavoritesController.deepCopyPlaylists(repoLists))
         }
     }
 }

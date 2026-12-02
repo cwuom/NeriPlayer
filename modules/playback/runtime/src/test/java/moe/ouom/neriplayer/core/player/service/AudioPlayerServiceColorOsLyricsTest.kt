@@ -130,7 +130,7 @@ class AudioPlayerServiceColorOsLyricsTest {
             val downloads = mock(PlayerDownloadAccess::class.java)
             `when`(downloads.downloadPresenceVersion).thenReturn(MutableStateFlow(0))
             PlayerTestEnvironment.install(repositories = repositories, downloads = downloads)
-            PlayerManager._currentSongFlow.value = song
+            PlayerManager.nowPlaying.publishCurrentSong(song)
             PlayerManager.publishCurrentQueue(listOf(song), 0)
             PlayerManager.colorOsLockscreenLyricsEnabled = true
             PlayerManager.colorOsLyricTimelineOwner.begin(null)
@@ -178,7 +178,7 @@ class AudioPlayerServiceColorOsLyricsTest {
             serviceScope.cancel()
             invoke("unregisterNoisyReceiverForDestroy")
             PlayerManager.colorOsLyricTimelineOwner.begin(null)
-            PlayerManager._currentSongFlow.value = previousSong
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             PlayerManager.colorOsLockscreenLyricsEnabled = previousEnabled
             environmentField.set(registry, previousEnvironment)

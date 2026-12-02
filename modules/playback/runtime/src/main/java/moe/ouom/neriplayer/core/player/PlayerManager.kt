@@ -44,12 +44,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
@@ -101,7 +98,6 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
-import moe.ouom.neriplayer.data.model.playback.RestoredPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
@@ -246,7 +242,6 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.heartbeat.heartbeatOnCurrentSongChanged
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import java.io.File
-import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
@@ -256,6 +251,11 @@ import moe.ouom.neriplayer.core.player.playback.advancePlaybackRequestToken
 import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
 import moe.ouom.neriplayer.core.player.ltw.PlayerManagerListenTogetherGatePort
+import moe.ouom.neriplayer.core.player.state.LocalPlaylistsMirror
+import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
+import moe.ouom.neriplayer.core.player.state.PlaybackStatePersistClock
+import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
 
 internal const val PLAYBACK_PROGRESS_UPDATE_INTERVAL_MS = 80L
 
@@ -486,11 +486,12 @@ object PlayerManager {
     internal val queueSessionBindings = PlayerQueueSessionBindings(queueStore)
     internal val currentPlaylist: List<SongItem>
         get() = queueStore.snapshot().playlist
-    internal var currentIndex: Int
+    internal val currentIndex: Int
         get() = queueStore.snapshot().currentIndex
-        set(value) {
-            queueStore.select(value)
-        }
+
+    internal fun selectQueueIndex(index: Int) {
+        queueStore.select(index)
+    }
     internal fun currentQueueSnapshot(): PlayerQueueSnapshot = queueStore.snapshot()
 
     internal fun publishCurrentQueue(
@@ -543,90 +544,50 @@ object PlayerManager {
     internal val expeditedYouTubeSeekRecoveryPending: Boolean
         get() = playbackProgressOwner.expeditedYouTubeSeekRecoveryPending
     internal var playbackPositionGeneration: Long = 0L
-    private val restoredPlayback = AtomicReference<RestoredPlaybackState>(RestoredPlaybackState.None)
-    internal val restoredResumePositionMs: Long
-        get() = restoredPlayback.get().positionMs
-    internal val restoredShouldResumePlayback: Boolean
-        get() = restoredPlayback.get() is RestoredPlaybackState.ResumePending
-
-    internal fun restoredPlaybackSnapshot(): RestoredPlaybackState = restoredPlayback.get()
-
-    internal fun setRestoredPlayback(positionMs: Long, shouldResume: Boolean) {
-        restoredPlayback.set(RestoredPlaybackState.from(positionMs, shouldResume))
-    }
-
-    internal fun clearRestoredPlayback() {
-        restoredPlayback.set(RestoredPlaybackState.None)
-    }
-
-    internal fun consumeRestoredPlayback(expected: RestoredPlaybackState): Boolean =
-        restoredPlayback.compareAndSet(expected, RestoredPlaybackState.None)
-
-    internal fun suppressRestoredAutoResume() {
-        restoredPlayback.updateAndGet { it.withoutAutoResume() }
-    }
-
-    @Volatile
-    internal var lastStatePersistAtMs: Long = 0L
+    internal val statePersistClock = PlaybackStatePersistClock()
     internal val statePersistenceCoordinator = PlaybackStatePersistenceCoordinator<PlaybackStatePersistenceSnapshot>()
     internal val statePersistenceWriter = PlaybackStateWriter()
-    @Volatile
-    internal var resumePlaybackRequested = false
-        private set(value) {
-            field = value
-            urlRefresh.cancelIfPlaybackIntentChanged(value)
-            syncPlaybackControlPlayingState()
-        }
-    @Volatile
-    internal var suppressAutoResumeForCurrentSession = false
+    internal val playbackResume = PlaybackResumeOwner { requested: Boolean ->
+        urlRefresh.cancelIfPlaybackIntentChanged(requested)
+        syncPlaybackControlPlayingState()
+    }
+    internal val resumePlaybackRequested: Boolean
+        get() = playbackResume.resumeRequested
     internal val listenTogetherSyncPlaybackRate: Float
         get() = playbackSoundOwner.listenTogetherSyncRate
 
-    internal val _currentSongFlow = MutableStateFlow<SongItem?>(null)
-    val currentSongFlow: StateFlow<SongItem?> = _currentSongFlow
+    internal val nowPlaying = NowPlayingStateOwner()
+    val currentSongFlow: StateFlow<SongItem?> = nowPlaying.currentSong
     internal val _lyricsPreferenceRevisionFlow = MutableStateFlow(0L)
     val lyricsPreferenceRevisionFlow: StateFlow<Long> = _lyricsPreferenceRevisionFlow
-    @Volatile
-    internal var localPlaylistPlaybackSource: LocalPlaylistPlaybackSource? = null
     internal val playbackDemand = PlaybackDemandTracker()
 
     val currentQueueFlow: StateFlow<List<SongItem>> = queueStore.playlistFlow
-    internal val _currentQueueDisplayRevisionFlow = MutableStateFlow(0L)
-    val currentQueueDisplayRevisionFlow: StateFlow<Long> = _currentQueueDisplayRevisionFlow
+    val currentQueueDisplayRevisionFlow: StateFlow<Long> = nowPlaying.queueDisplayRevision
 
     internal val playbackStatus = PlaybackStatusOwner()
     val isPlayingFlow: StateFlow<Boolean> = playbackStatus.isPlaying
 
-    /**
-     * 播放/暂停按钮使用的视觉状态
-     * 它跟随用户最近一次播放控制意图, 避免淡入/淡出时播放图标滞后
-     */
-    internal val _playbackControlPlayingFlow = MutableStateFlow(false)
-    val playbackControlPlayingFlow: StateFlow<Boolean> = _playbackControlPlayingFlow
+    val playbackControlPlayingFlow: StateFlow<Boolean> = nowPlaying.playbackControlPlaying
 
-    internal val _playWhenReadyFlow = MutableStateFlow(false)
-    val playWhenReadyFlow: StateFlow<Boolean> = _playWhenReadyFlow
+    val playWhenReadyFlow: StateFlow<Boolean> = nowPlaying.playWhenReady
 
-    internal val _playerPlaybackStateFlow = MutableStateFlow(Player.STATE_IDLE)
-    val playerPlaybackStateFlow: StateFlow<Int> = _playerPlaybackStateFlow
+    val playerPlaybackStateFlow: StateFlow<Int> = nowPlaying.playerPlaybackState
 
     val playbackPositionFlow: StateFlow<Long> = playbackStatus.positionMs
 
     val playbackDurationFlow: StateFlow<Long>
         get() = playbackProgressOwner.duration
 
-    internal val _usbExclusivePlaybackPreparingFlow = MutableStateFlow(false)
-    val usbExclusivePlaybackPreparingFlow: StateFlow<Boolean> =
-        _usbExclusivePlaybackPreparingFlow
+    val usbExclusivePlaybackPreparingFlow: StateFlow<Boolean> = nowPlaying.usbExclusivePlaybackPreparing
 
     val shuffleModeFlow: StateFlow<Boolean> = queueStore.shuffleModeFlow
 
-    internal val _repeatModeFlow = MutableStateFlow(Player.REPEAT_MODE_OFF)
-    val repeatModeFlow: StateFlow<Int> = _repeatModeFlow
-    internal var repeatModeSetting: Int = Player.REPEAT_MODE_OFF
+    val repeatModeFlow: StateFlow<Int> = nowPlaying.repeatMode
+    internal val repeatModeSetting: Int
+        get() = nowPlaying.repeatModeSetting
 
-    internal val _currentAudioDevice = MutableStateFlow<AudioDevice?>(null)
-    val currentAudioDeviceFlow: StateFlow<AudioDevice?> = _currentAudioDevice
+    val currentAudioDeviceFlow: StateFlow<AudioDevice?> = nowPlaying.currentAudioDevice
 
     @Volatile
     internal var externalBluetoothLyricsSongKey: String? = null
@@ -652,18 +613,15 @@ object PlayerManager {
     internal var externalLyricRequest: ColorOsLyricRequest? = null
     internal var externalTranslationRequestId = 0L
 
-    internal val _playerEventFlow = MutableSharedFlow<PlayerEvent>()
-    val playerEventFlow: SharedFlow<PlayerEvent> = _playerEventFlow.asSharedFlow()
+    internal val eventChannels = PlayerEventChannels()
+    val playerEventFlow: SharedFlow<PlayerEvent> = eventChannels.playerEvents
 
     private val usbExclusiveLoudPlaybackConfirmationOwner = UsbExclusiveLoudPlaybackConfirmationOwner()
     val usbExclusiveLoudPlaybackConfirmationFlow:
         StateFlow<UsbExclusiveLoudPlaybackConfirmation?> =
         usbExclusiveLoudPlaybackConfirmationOwner.confirmationFlow
 
-    internal val _playbackCommandFlow = MutableSharedFlow<PlaybackCommand>(
-        extraBufferCapacity = 32
-    )
-    val playbackCommandFlow: SharedFlow<PlaybackCommand> = _playbackCommandFlow.asSharedFlow()
+    val playbackCommandFlow: SharedFlow<PlaybackCommand> = eventChannels.playbackCommands
 
     /** 当前曲目的解析后媒体地址, 供恢复播放和错误恢复使用 */
     internal val currentMedia = CurrentPlaybackMediaOwner()
@@ -681,13 +639,11 @@ object PlayerManager {
     val audioEffectsStatsFlow: StateFlow<AudioEffectsRuntimeStats>
         get() = AudioEffectsRuntimeState.stats
 
-    /** 本地歌单快照, 供收藏状态和歌单选择弹窗使用 */
-    internal val _playlistsFlow = MutableStateFlow<List<LocalPlaylist>>(emptyList())
-    val playlistsFlow: StateFlow<List<LocalPlaylist>> = _playlistsFlow
-    internal val _localPlaylistsReadyFlow = MutableStateFlow(false)
-    val localPlaylistsReadyFlow: StateFlow<Boolean> = _localPlaylistsReadyFlow
+    internal val localPlaylists = LocalPlaylistsMirror()
+    val playlistsFlow: StateFlow<List<LocalPlaylist>> = localPlaylists.playlists
+    val localPlaylistsReadyFlow: StateFlow<Boolean> = localPlaylists.ready
     internal val localPlaylistsReady: Boolean
-        get() = _localPlaylistsReadyFlow.value
+        get() = localPlaylists.ready.value
 
     internal var playJob: Job? = null
     internal val mediaPrefetcher = PlayerCacheMediaPrefetcher(PlayerManagerPrefetchCachePort, playbackDemand)
@@ -775,7 +731,7 @@ object PlayerManager {
     }
 
     internal fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean = true) {
-        val previousSong = _currentSongFlow.value
+        val previousSong = nowPlaying.currentSong.value
         if (moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.guestPlayback == null) {
             playbackProgressOwner.persistPreviousSongProgress(previousSong, song)
         }
@@ -784,7 +740,7 @@ object PlayerManager {
     }
 
     private fun publishCurrentSong(song: SongItem?) {
-        synchronized(storageCachePlaybackLock) { _currentSongFlow.value = song }
+        synchronized(storageCachePlaybackLock) { nowPlaying.publishCurrentSong(song) }
         lyriconOutput.publishSong(song)
         playbackProgressOwner.onCurrentSongPublished(song)
         heartbeatOnCurrentSongChanged(song)
@@ -801,7 +757,7 @@ object PlayerManager {
     }
 
     private fun currentSongLocalPlaylistId(song: SongItem?): Long? {
-        return localPlaylistIdForSong(localPlaylistPlaybackSource, song)
+        return localPlaylistIdForSong(nowPlaying.localPlaylistSource, song)
     }
 
     internal fun resolveRememberedLongFormPlaybackStartPosition(
@@ -835,7 +791,7 @@ object PlayerManager {
         return lyriconOutput.hasPendingUpdate()
     }
 
-    internal fun updateLyriconLyricOffset(song: SongItem? = _currentSongFlow.value) {
+    internal fun updateLyriconLyricOffset(song: SongItem? = currentSongFlow.value) {
         lyriconOutput.updateOffset(song, lyriconPreferencesSnapshot(), playbackPositionFlow.value)
     }
 
@@ -869,14 +825,12 @@ object PlayerManager {
     internal fun isCacheInitialized(): Boolean = cache != null
 
     internal fun syncPlaybackControlPlayingState() {
-        _playbackControlPlayingFlow.value = shouldShowPauseButtonForPlaybackControls(
-            resumePlaybackRequested = resumePlaybackRequested,
-            pendingPauseJobActive = pendingPauseJob?.isActive == true
+        nowPlaying.publishPlaybackControlPlaying(
+            shouldShowPauseButtonForPlaybackControls(
+                resumePlaybackRequested = resumePlaybackRequested,
+                pendingPauseJobActive = pendingPauseJob?.isActive == true
+            )
         )
-    }
-
-    internal fun updateResumePlaybackRequested(requested: Boolean) {
-        resumePlaybackRequested = requested
     }
 
     fun isTransportActive(): Boolean = playbackTransportOwner.isTransportActive() || DlnaCastManager.isCastingActive()
@@ -966,7 +920,7 @@ object PlayerManager {
         if (!initialized) return
         NPLogger.d(
             "NERI-PlayerManager",
-            "resetForListenTogetherJoin(): currentSong=${_currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, stack=[${debugStackHint()}]"
+            "resetForListenTogetherJoin(): currentSong=${currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, stack=[${debugStackHint()}]"
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
         listenTogetherGate.clearSafetyPause()
@@ -978,8 +932,8 @@ object PlayerManager {
         playJob = null
         pendingMediaLoadActive = false
         youtubePrefetch.cancelQueueWindow()
-        updateResumePlaybackRequested(false)
-        clearRestoredPlayback()
+        playbackResume.updateResumeRequested(false)
+        playbackResume.clearRestored()
         stopProgressUpdates()
         cancelVolumeFade(resetToFull = true)
         persistCurrentLongFormPlaybackProgress()
@@ -1035,7 +989,7 @@ object PlayerManager {
     internal fun stopCurrentPlaybackForListenTogetherAwaitingStream() {
         NPLogger.d(
             "NERI-PlayerManager",
-            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${_currentSongFlow.value?.name}, mediaUrl=${currentMedia.mediaUrl.value}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
+            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${currentSongFlow.value?.name}, mediaUrl=${currentMedia.mediaUrl.value}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
         )
         cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackDemand.clear(reason = "listen_together_awaiting_stream")
@@ -1152,7 +1106,7 @@ object PlayerManager {
     fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState = currentQueueDisplaySnapshotImpl()
 
     internal fun bumpCurrentQueueDisplayRevision() {
-        _currentQueueDisplayRevisionFlow.update { it + 1 }
+        nowPlaying.bumpQueueDisplayRevision()
         DlnaCastManager.invalidateQueuedNext()
     }
 
@@ -1187,7 +1141,7 @@ object PlayerManager {
         LocalPlaybackMediaResolver.sanitizeRestoredPlaylist(playlist, application)
 
     internal fun isCurrentSong(song: SongItem): Boolean {
-        return _currentSongFlow.value?.sameIdentityAs(song) == true
+        return currentSongFlow.value?.sameIdentityAs(song) == true
     }
 
     internal fun maybeUpdateSongDuration(song: SongItem, durationMs: Long) {
@@ -1201,13 +1155,12 @@ object PlayerManager {
     internal fun shouldStartUsbExclusiveTransportFromSink(): Boolean {
         if (!usbExclusivePlaybackEnabled) return false
         return resumePlaybackRequested ||
-            _playWhenReadyFlow.value ||
-            _playbackControlPlayingFlow.value
+            nowPlaying.playWhenReady.value ||
+            nowPlaying.playbackControlPlaying.value
     }
 
     internal fun markUsbExclusivePlaybackPreparing(preparing: Boolean, reason: String) {
-        if (_usbExclusivePlaybackPreparingFlow.value == preparing) return
-        _usbExclusivePlaybackPreparingFlow.value = preparing
+        if (!nowPlaying.markUsbExclusivePlaybackPreparing(preparing)) return
         NPLogger.d(
             "NERI-UsbExclusive",
             "playback preparing=$preparing reason=$reason"
@@ -1290,7 +1243,7 @@ object PlayerManager {
     }
 
     internal fun postPlayerEvent(event: PlayerEvent) {
-        ioScope.launch { _playerEventFlow.emit(event) }
+        ioScope.launch { eventChannels.emitPlayerEvent(event) }
     }
 
     internal fun requestUsbExclusiveLoudPlaybackConfirmation(
@@ -1326,7 +1279,7 @@ object PlayerManager {
         force: Boolean = false
     ) {
         if (source != PlaybackCommandSource.LOCAL) return
-        _playbackCommandFlow.tryEmit(
+        eventChannels.tryEmitPlaybackCommand(
             PlaybackCommand(
                 type = type,
                 source = source,
@@ -1349,7 +1302,7 @@ object PlayerManager {
     internal fun markTrackEndHandledForStatsFallback() {
         lastHandledTrackEndKey = trackEndDeduplicationKey(
             mediaId = runCatching { player.currentMediaItem?.mediaId }.getOrNull(),
-            fallbackSongKey = _currentSongFlow.value?.stableKey()
+            fallbackSongKey = currentSongFlow.value?.stableKey()
         )
         lastTrackEndHandledAtMs = SystemClock.elapsedRealtime()
     }

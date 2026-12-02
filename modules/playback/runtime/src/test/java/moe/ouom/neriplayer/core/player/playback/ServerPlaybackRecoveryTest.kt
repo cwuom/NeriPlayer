@@ -25,12 +25,12 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 class ServerPlaybackRecoveryTest {
     private val manager = PlayerManager
     private val previousQueue = manager.currentQueueSnapshot()
-    private val previousSong = manager._currentSongFlow.value
+    private val previousSong = manager.currentSongFlow.value
     private val previousPosition = manager.playbackPositionFlow.value
     private val previousToken = manager.playbackRequestToken
     private val previousRecovery = manager.urlRefresh.serverRecoveryPosition
-    private val previousRestoredPosition = manager.restoredResumePositionMs
-    private val previousRestoredResume = manager.restoredShouldResumePlayback
+    private val previousRestoredPosition = manager.playbackResume.restoredResumePositionMs
+    private val previousRestoredResume = manager.playbackResume.restoredShouldResume
     private val previousRememberProgress = manager.keepLastPlaybackProgressEnabled
     private val previousPendingSeek = manager.pendingSeekPositionOrNull()
     private val previousPendingLoad = manager.pendingMediaLoadActive
@@ -47,7 +47,7 @@ class ServerPlaybackRecoveryTest {
     fun setUp() {
         PlayerTestEnvironment.install()
         manager.publishCurrentQueue(listOf(song), 0)
-        manager._currentSongFlow.value = song
+        manager.nowPlaying.publishCurrentSong(song)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 30_000L)
         manager.playbackRequestToken = 10L
         manager.urlRefresh.clearServerRecoveryPosition()
@@ -59,14 +59,14 @@ class ServerPlaybackRecoveryTest {
     @After
     fun tearDown() {
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-        manager._currentSongFlow.value = previousSong
+        manager.nowPlaying.publishCurrentSong(previousSong)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
         manager.playbackRequestToken = previousToken
         manager.urlRefresh.clearServerRecoveryPosition()
         previousRecovery?.let { (songKey, positionMs) ->
             manager.urlRefresh.rememberServerRecoveryPosition(songKey, positionMs)
         }
-        manager.setRestoredPlayback(previousRestoredPosition, previousRestoredResume)
+        manager.playbackResume.setRestored(previousRestoredPosition, previousRestoredResume)
         manager.keepLastPlaybackProgressEnabled = previousRememberProgress
         manager.clearPendingSeekPosition()
         previousPendingSeek?.let(manager::rememberPendingSeekPosition)
@@ -99,8 +99,8 @@ class ServerPlaybackRecoveryTest {
 
                 val expected = pendingSeek ?: 30_000L
                 assertEquals(expected, manager.playbackPositionFlow.value)
-                assertEquals(expected, manager.restoredResumePositionMs)
-                assertFalse(manager.restoredShouldResumePlayback)
+                assertEquals(expected, manager.playbackResume.restoredResumePositionMs)
+                assertFalse(manager.playbackResume.restoredShouldResume)
                 assertEquals(AppQueueSongIdentity.stableKey(song) to expected, manager.urlRefresh.serverRecoveryPosition)
                 assertEquals(expected, manager.resolveManualResumeWithServerRecovery(song, false).resumePositionMs)
                 assertEquals(song, manager.currentSongFlow.value)

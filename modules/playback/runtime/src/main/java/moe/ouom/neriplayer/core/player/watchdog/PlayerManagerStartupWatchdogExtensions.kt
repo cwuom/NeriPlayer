@@ -137,13 +137,13 @@ private fun PlayerManager.shouldWatchPlaybackStartup(): Boolean {
     if (!initialized || !resumePlaybackRequested || isPendingMediaLoadActive()) return false
     if (!isPlayerInitialized()) return false
     if (player.currentMediaItem == null || !player.playWhenReady) return false
-    if (_currentSongFlow.value == null) return false
+    if (currentSongFlow.value == null) return false
     return player.playbackState == Player.STATE_BUFFERING ||
         player.playbackState == Player.STATE_READY
 }
 
 private fun PlayerManager.startupWatchdogTimeoutMs(): Long {
-    val song = _currentSongFlow.value ?: return STARTUP_STALL_REMOTE_TIMEOUT_MS
+    val song = currentSongFlow.value ?: return STARTUP_STALL_REMOTE_TIMEOUT_MS
     if (isLocalSong(song)) return STARTUP_STALL_LOCAL_TIMEOUT_MS
     if (isYouTubeMusicTrack(song)) {
         return if (
@@ -231,7 +231,7 @@ private fun PlayerManager.recoverPlaybackStartupStall(requestToken: Long) {
             currentUrl = currentMedia.mediaUrl.value
         )
     ) {
-        val song = _currentSongFlow.value
+        val song = currentSongFlow.value
         if (song != null && !isLocalSong(song)) {
             val resumePositionMs = player.currentPosition.coerceAtLeast(0L)
             refreshCurrentSongUrl(
@@ -276,7 +276,7 @@ private fun PlayerManager.recoverPlaybackStartupStall(requestToken: Long) {
         return
     }
 
-    val song = _currentSongFlow.value
+    val song = currentSongFlow.value
     if (
         song != null &&
         !isLocalSong(song)
@@ -460,7 +460,7 @@ private suspend fun PlayerManager.applyPlaybackCandidate(
     invalidateCurrentCache: Boolean,
     recoveryReason: String
 ) {
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     if (requestToken != playbackRequestToken) return
     val cacheKey = candidate.cacheKeyOverride ?: computeCacheKey(song)
     if (

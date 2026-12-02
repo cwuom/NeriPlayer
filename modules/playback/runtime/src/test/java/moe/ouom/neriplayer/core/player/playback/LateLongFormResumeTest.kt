@@ -64,7 +64,7 @@ class LateLongFormResumeTest {
         val previousMainScope = manager.mainScope
         val previousIoScope = manager.ioScope
         val previousInitialized = manager.initialized
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousPositionMs = manager.playbackPositionFlow.value
         val previousPositionGeneration = manager.playbackPositionGeneration
         val previousRequestToken = manager.playbackRequestToken
@@ -77,7 +77,7 @@ class LateLongFormResumeTest {
             manager.mainScope = backgroundScope
             manager.ioScope = backgroundScope
             manager.initialized = true
-            manager._currentSongFlow.value = song
+            manager.nowPlaying.publishCurrentSong(song)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 800L)
             manager.playbackPositionGeneration = 10L
             manager.playbackRequestToken = 20L
@@ -91,7 +91,7 @@ class LateLongFormResumeTest {
             manager.mainScope = previousMainScope
             manager.ioScope = previousIoScope
             manager.initialized = previousInitialized
-            manager._currentSongFlow.value = previousSong
+            manager.nowPlaying.publishCurrentSong(previousSong)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPositionMs)
             manager.playbackPositionGeneration = previousPositionGeneration
             manager.playbackRequestToken = previousRequestToken

@@ -11,7 +11,7 @@ import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
 /** Preserve the current server track after transport retries so manual retry can resume it. */
 internal fun PlayerManager.handleServerPlaybackError(error: Throwable): Boolean {
     val serverError = SubsonicException.find(error) ?: return false
-    val failedSong = _currentSongFlow.value
+    val failedSong = currentSongFlow.value
     val failedPosition = player.currentPosition.coerceAtLeast(0L)
     pause()
     if (failedSong != null) {

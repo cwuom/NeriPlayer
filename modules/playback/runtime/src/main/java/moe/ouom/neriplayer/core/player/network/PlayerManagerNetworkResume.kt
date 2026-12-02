@@ -125,7 +125,7 @@ internal object PlaybackNetworkResumeOwner {
  * 断网时接管本该暂停或跳曲的失败分支；返回 true 表示已经停在原位并开始等网络
  */
 internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Boolean {
-    val song = _currentSongFlow.value ?: return false
+    val song = currentSongFlow.value ?: return false
     val requiresNetwork = !isLocalSong(song) && mediaUrlRequiresNetwork(currentMedia.mediaUrl.value)
     if (!shouldHoldPlaybackForNetwork(resumePlaybackRequested, isPlaybackNetworkUsable(application), requiresNetwork)) {
         return false
@@ -165,7 +165,7 @@ private fun PlayerManager.resumePlaybackAfterNetworkRestored() {
     val shouldResume = shouldResumePlaybackAfterNetworkRestored(
         request = pending,
         nowElapsedMs = SystemClock.elapsedRealtime(),
-        currentSongKey = _currentSongFlow.value?.stableKey(),
+        currentSongKey = currentSongFlow.value?.stableKey(),
         currentRequestToken = playbackRequestToken,
         currentPositionGeneration = playbackPositionGeneration,
         playbackRequested = resumePlaybackRequested

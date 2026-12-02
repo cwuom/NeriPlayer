@@ -24,7 +24,7 @@ internal fun PlayerManager.observeLyriconSetting() {
                 if (!LyriconManager.isInitialized()) {
                     LyriconManager.initialize(application)
                 }
-                syncLyriconSong(_currentSongFlow.value)
+                syncLyriconSong(currentSongFlow.value)
                 LyriconManager.setPlaybackState(isPlayingFlow.value)
                 if (isPlayingFlow.value) {
                     LyriconManager.setPosition(playbackPositionFlow.value)
@@ -65,8 +65,8 @@ internal fun PlayerManager.observeLyricSourcePreferenceSettings() {
                     "默认歌词源设置更新: ${source.storageValue}"
                 )
                 evictLyricCachesForSourcePreferenceChange()
-                syncLyriconSong(_currentSongFlow.value)
-                syncExternalBluetoothLyrics(_currentSongFlow.value)
+                syncLyriconSong(currentSongFlow.value)
+                syncExternalBluetoothLyrics(currentSongFlow.value)
             }
         }
     }
@@ -78,25 +78,25 @@ internal fun PlayerManager.observeExternalLyricSurfaceSettings() {
             // 设备不支持时状态栏歌词整体失效：用户可能从备份里恢复出 enabled=true，
             // 若不在这里收口，歌词链路仍会加载并空转。
             statusBarLyricsEnable = enabled && FlymeStatusBarLyricSupport.isSupported
-            syncExternalBluetoothLyrics(_currentSongFlow.value)
+            syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.externalBluetoothLyricsEnabledFlow.collect { enabled ->
             externalBluetoothLyricsEnabled = enabled
-            syncExternalBluetoothLyrics(_currentSongFlow.value)
+            syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.externalBluetoothTranslationEnabledFlow.collect { enabled ->
             externalBluetoothTranslationEnabled = enabled
-            syncExternalTranslatedLyrics(_currentSongFlow.value)
+            syncExternalTranslatedLyrics(currentSongFlow.value)
         }
     }
     ioScope.launch {
         settingsRepo.dynamicIslandLyricsEnabledFlow.collect { enabled ->
             dynamicIslandLyricsEnabled = enabled
-            syncExternalBluetoothLyrics(_currentSongFlow.value)
+            syncExternalBluetoothLyrics(currentSongFlow.value)
         }
     }
 }
@@ -116,8 +116,8 @@ internal fun PlayerManager.observeFloatingLyricsSettings() {
             floatingLyricsShowTranslation = normalized.showTranslation
             FloatingLyricsOverlayManager.updatePreferences(normalized)
             when {
-                floatingLyricsEnabledChanged -> syncExternalBluetoothLyrics(_currentSongFlow.value)
-                showTranslationChanged -> syncExternalTranslatedLyrics(_currentSongFlow.value)
+                floatingLyricsEnabledChanged -> syncExternalBluetoothLyrics(currentSongFlow.value)
+                showTranslationChanged -> syncExternalTranslatedLyrics(currentSongFlow.value)
             }
         }
     }

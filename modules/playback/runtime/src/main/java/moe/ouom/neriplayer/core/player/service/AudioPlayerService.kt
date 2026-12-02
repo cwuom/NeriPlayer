@@ -1574,7 +1574,7 @@ class AudioPlayerService : Service() {
         if (!PlayerManager.initialized || !PlayerManager.hasItems()) return
         flushPlaybackStatsSafely("task_removed", "task removed")
         // 等待恢复的队列已有断点，避免在恢复请求开始前把它写成暂停
-        if (PlayerManager.restoredShouldResumePlayback) return
+        if (PlayerManager.playbackResume.restoredShouldResume) return
         PlayerManager.scheduleStatePersist(debounceMs = 0L)
     }
 

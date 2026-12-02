@@ -48,7 +48,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
         PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release_start:$reason")
-        PlayerManager.updateResumePlaybackRequested(false)
+        PlayerManager.playbackResume.updateResumeRequested(false)
         PlayerManager.clearUsbExclusiveInterruptedPlaybackIntent("usb_exclusive_disabled")
     }
 
@@ -151,7 +151,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         val player = PlayerManager.player
         player.setPreferredAudioDevice(null)
         player.volume = 1f
-        PlayerManager.updateResumePlaybackRequested(resumePlayback)
+        PlayerManager.playbackResume.updateResumeRequested(resumePlayback)
         PlayerManager.applyAudioFocusPolicyOnMainThread()
         player.playWhenReady = false
         player.stop()
@@ -167,7 +167,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     private fun resumeSystemAudioPlayback(positionMs: Long) {
-        PlayerManager._playWhenReadyFlow.value = true
+        PlayerManager.nowPlaying.publishPlayWhenReady(true)
         PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = true)
         PlayerManager.player.play()
     }
@@ -175,7 +175,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     private fun leaveSystemAudioPlaybackIdle(positionMs: Long) {
         PlayerManager.player.playWhenReady = false
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
         PlayerManager.stopProgressUpdates()
         PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = false)

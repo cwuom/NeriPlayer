@@ -35,11 +35,11 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     }
 
     private fun hasCurrentTrackForSwitch(): Boolean =
-        hasCurrentTrack(PlayerManager.initialized, PlayerManager._currentSongFlow.value != null)
+        hasCurrentTrack(PlayerManager.initialized, PlayerManager.currentSongFlow.value != null)
 
     private fun transportActiveForSwitch(): Boolean =
         playbackSignalsActive(PlayerManager.isTransportActiveWithoutInitialization(),
-            PlayerManager._playerPlaybackStateFlow.value == Player.STATE_BUFFERING)
+            PlayerManager.playerPlaybackStateFlow.value == Player.STATE_BUFFERING)
 
     internal fun shouldKeepPlaybackActiveForSwitch(): Boolean = keepPlaybackActiveForSwitch(
         PlayerManager.isPlayerInitialized(), ::pendingSwitchIntent, ::currentTransportWantsPlayback
@@ -57,7 +57,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             playbackSignalsActive(PlayerManager.player.isPlaying, PlayerManager.player.playWhenReady)
         } else {
-            playbackSignalsActive(PlayerManager.isPlayingFlow.value, PlayerManager._playWhenReadyFlow.value)
+            playbackSignalsActive(PlayerManager.isPlayingFlow.value, PlayerManager.playWhenReadyFlow.value)
         }
 
     override fun snapshot(): UsbPlaybackRouteSnapshot {
@@ -197,7 +197,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
 
     private fun publishNativeFailure(positionMs: Long, keepIntent: Boolean) {
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
         PlayerManager.stopProgressUpdates()
         PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = keepIntent)
@@ -227,7 +227,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         player.playWhenReady = false
         player.pause()
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.scheduleStatePersist(player.currentPosition.coerceAtLeast(0L), true)
         PlayerManager.postPlayerEvent(
             PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_device))

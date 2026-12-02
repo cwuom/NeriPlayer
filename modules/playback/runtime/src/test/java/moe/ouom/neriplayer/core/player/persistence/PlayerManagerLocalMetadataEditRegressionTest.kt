@@ -116,7 +116,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
 
     private val manager = PlayerManager
     private val previousQueue = manager.currentQueueSnapshot()
-    private val previousCurrentSong = manager._currentSongFlow.value
+    private val previousCurrentSong = manager.currentSongFlow.value
     private val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
     private val previousApplication = applicationField.get(null)
     private val registry = PlayerDependencies::class.java.getDeclaredField("registry")
@@ -177,7 +177,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         `when`(repository.playlists).thenReturn(MutableStateFlow(emptyList<LocalPlaylist>()))
         repositoryField.set(null, repository)
         manager.application = application
-        manager._currentSongFlow.value = null
+        manager.nowPlaying.publishCurrentSong(null)
         persistenceGenerationField.set(manager.statePersistenceCoordinator, null)
         LocalMediaSupport.clearLyricsLookupCache()
     }
@@ -186,7 +186,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     fun tearDown() {
         LocalMediaSupport.clearLyricsLookupCache()
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-        manager._currentSongFlow.value = previousCurrentSong
+        manager.nowPlaying.publishCurrentSong(previousCurrentSong)
         applicationField.set(null, previousApplication)
         repositoryField.set(null, previousRepository)
         environmentField.set(registry, previousEnvironment)
@@ -318,7 +318,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             .put("matchedRomanizedLyric", song.matchedRomanizedLyric).put("sourceModifiedAtMs", 123L)
             .toString())
         manager.publishCurrentQueue(listOf(song), 0)
-        manager._currentSongFlow.value = song
+        manager.nowPlaying.publishCurrentSong(song)
         managedDownloadCached = true
         val main = HeldPlaybackMainDispatcher()
         val hydrationLifetime = SupervisorJob()
@@ -351,7 +351,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
                 "Original title", "Original artist", originalCover, originalLyric,
                 "original translation", "original romanization", "Original title", "Original artist"
             )
-            assertEquals(expected, playbackDisplayFields(requireNotNull(manager._currentSongFlow.value)))
+            assertEquals(expected, playbackDisplayFields(requireNotNull(manager.currentSongFlow.value)))
             assertEquals("Original title", LocalMediaSupport.readLocalMetadataSidecarFast(
                 application, manager.currentPlaylist.single()
             )?.name)
@@ -359,7 +359,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             main.release()
             hydration.join()
 
-            assertEquals(expected, playbackDisplayFields(requireNotNull(manager._currentSongFlow.value)))
+            assertEquals(expected, playbackDisplayFields(requireNotNull(manager.currentSongFlow.value)))
             assertEquals(expected, playbackDisplayFields(manager.currentPlaylist.single()))
         } finally {
             hydrationLifetime.cancel()
@@ -403,7 +403,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             main.release()
             hydration.join()
 
-            assertEquals("Hydrated title", manager._currentSongFlow.value?.displayName())
+            assertEquals("Hydrated title", manager.currentSongFlow.value?.displayName())
             assertEquals("Hydrated artist", manager.currentPlaylist.single().displayArtist())
             assertEquals(1, metadataRepositoryWrites())
         }
@@ -419,7 +419,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
                 main.release()
                 hydration.join()
 
-                assertEquals(song, manager._currentSongFlow.value)
+                assertEquals(song, manager.currentSongFlow.value)
                 assertEquals(song, manager.currentPlaylist.single())
                 assertEquals(0, metadataRepositoryWrites())
             }
@@ -440,7 +440,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             main.release()
             hydration.join()
 
-            assertEquals(song, manager._currentSongFlow.value)
+            assertEquals(song, manager.currentSongFlow.value)
             assertEquals(song, manager.currentPlaylist.single())
             assertEquals(1, metadataRepositoryWrites())
         }
@@ -464,7 +464,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             pending.release()
             hydration.join()
 
-            assertEquals(restored, manager._currentSongFlow.value)
+            assertEquals(restored, manager.currentSongFlow.value)
             assertEquals(restored, manager.currentPlaylist.single())
             assertEquals(1, metadataRepositoryWrites())
         }
@@ -478,7 +478,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             pending.release()
             hydration.join()
 
-            assertEquals(hydrated, manager._currentSongFlow.value)
+            assertEquals(hydrated, manager.currentSongFlow.value)
             assertEquals(hydrated, manager.currentPlaylist.single())
             assertEquals(1, metadataRepositoryWrites())
         }
@@ -493,7 +493,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             hydration.join()
 
             assertTrue(manager.currentPlaylist.isEmpty())
-            assertNull(manager._currentSongFlow.value)
+            assertNull(manager.currentSongFlow.value)
             val update = mockingDetails(repositoryField.get(null)).invocations
                 .single { it.method.name == "updateSongMetadata" }
             assertEquals(listOf(song, hydrated), update.arguments.take(2))
@@ -522,7 +522,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     ) {
         configurePlaybackStats()
         manager.publishCurrentQueue(listOf(song), 0)
-        manager._currentSongFlow.value = song
+        manager.nowPlaying.publishCurrentSong(song)
         managedDownloadCached = true
         val main = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()
@@ -556,7 +556,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     ) {
         configurePlaybackStats()
         manager.publishCurrentQueue(if (inPlayback) listOf(song) else emptyList(), if (inPlayback) 0 else -1)
-        manager._currentSongFlow.value = song.takeIf { inPlayback }
+        manager.nowPlaying.publishCurrentSong(song.takeIf { inPlayback })
         val dispatcher = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()
         val previousScope = manager.ioScope

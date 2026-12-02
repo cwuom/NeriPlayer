@@ -27,11 +27,11 @@ internal suspend fun PlayerManager.updateUserLyricOffsetImpl(
     updateQueuedSong(songToUpdate) { it.copy(userLyricOffsetMs = newOffset) }
 
     if (isCurrentSong(songToUpdate)) {
-        setCurrentSongForPlayback(_currentSongFlow.value?.copy(userLyricOffsetMs = newOffset))
+        setCurrentSongForPlayback(currentSongFlow.value?.copy(userLyricOffsetMs = newOffset))
     }
 
     val latestSong = currentPlaylist.firstOrNull { it.sameIdentityAs(songToUpdate) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+        ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
     if (latestSong != null) {
         runLocalPlaylistMutationSafely("updateUserLyricOffset") {
             withContext(Dispatchers.IO) {
@@ -89,7 +89,7 @@ internal suspend fun PlayerManager.rebaseUserLyricOffsetsForSourceImpl(
         rebasedPlaylist.takeIf { changed }
     } != null
 
-    val currentSong = _currentSongFlow.value
+    val currentSong = currentSongFlow.value
     val currentSongForRebase = currentSong
         ?.takeIf {
             shouldRebaseLyricOffsetForSource(

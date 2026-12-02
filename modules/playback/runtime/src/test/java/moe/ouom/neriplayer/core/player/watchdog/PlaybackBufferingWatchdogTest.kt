@@ -102,7 +102,7 @@ class PlaybackBufferingWatchdogTest {
         val previousScope = manager.mainScope
         val previousInitialized = manager.initialized
         val previousResume = manager.resumePlaybackRequested
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousReported = manager.playbackProgressAdvanceReported
         val previousBaseline = manager.playbackProgressBaselinePositionMs
         val previousStartupJob = manager.playbackStartupWatchdogJob
@@ -129,11 +129,11 @@ class PlaybackBufferingWatchdogTest {
                     manager.pendingMediaLoadActive = false
                     manager.mainScope = backgroundScope
                     manager.initialized = true
-                    manager.updateResumePlaybackRequested(true)
-                    manager._currentSongFlow.value = SongItem(
+                    manager.playbackResume.updateResumeRequested(true)
+                    manager.nowPlaying.publishCurrentSong(SongItem(
                         id = 425L, name = "FLAC", artist = "Artist", album = "Album",
                         albumId = 42L, durationMs = 180_000L, coverUrl = null
-                    )
+                    ))
                     manager.resetPlaybackProgressAdvanceBaseline(0L)
                     manager.startupStallRecoveryAttempts = 0
                     manager.lastRequiresPcmAudioProcessing = false
@@ -145,8 +145,8 @@ class PlaybackBufferingWatchdogTest {
                     manager.resetPlaybackRuntimeWatchdog("test_teardown")
                     manager.mainScope = previousScope
                     manager.initialized = previousInitialized
-                    manager.updateResumePlaybackRequested(previousResume)
-                    manager._currentSongFlow.value = previousSong
+                    manager.playbackResume.updateResumeRequested(previousResume)
+                    manager.nowPlaying.publishCurrentSong(previousSong)
                     manager.playbackProgressAdvanceReported = previousReported
                     manager.playbackProgressBaselinePositionMs = previousBaseline
                     manager.playbackStartupWatchdogJob = previousStartupJob

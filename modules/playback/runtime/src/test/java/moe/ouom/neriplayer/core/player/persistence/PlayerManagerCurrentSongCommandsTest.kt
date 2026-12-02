@@ -31,7 +31,7 @@ class PlayerManagerCurrentSongCommandsTest {
     private val previousQueue = manager.currentQueueSnapshot()
     private val previousIoScope = manager.ioScope
     private val previousPosition = manager.playbackPositionFlow.value
-    private val previousSuppressAutoResume = manager.suppressAutoResumeForCurrentSession
+    private val previousSuppressAutoResume = manager.playbackResume.autoResumeSuppressedForSession
 
     @Before
     fun setUp() {
@@ -43,10 +43,14 @@ class PlayerManagerCurrentSongCommandsTest {
     @After
     fun tearDown() {
         manager.initialized = false
-        manager._currentSongFlow.value = null
+        manager.nowPlaying.publishCurrentSong(null)
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-        manager.suppressAutoResumeForCurrentSession = previousSuppressAutoResume
+        if (previousSuppressAutoResume) {
+            manager.playbackResume.suppressAutoResumeForSession()
+        } else {
+            manager.playbackResume.allowAutoResumeForSession()
+        }
         manager.ioScope = previousIoScope
         pausedScope.cancel()
         PlayerTestEnvironment.reset()
@@ -65,7 +69,7 @@ class PlayerManagerCurrentSongCommandsTest {
     @Test
     fun `current song commands queue their repository work`() {
         manager.initialized = true
-        manager._currentSongFlow.value = song
+        manager.nowPlaying.publishCurrentSong(song)
 
         runCurrentSongCommands()
 
@@ -88,12 +92,12 @@ class PlayerManagerCurrentSongCommandsTest {
     fun `auto resume suppression needs an initialized non empty queue`() {
         manager.publishCurrentQueue(listOf(song), 0)
         manager.suppressFutureAutoResumeForCurrentSessionImpl()
-        assertFalse(manager.suppressAutoResumeForCurrentSession)
+        assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
 
         manager.initialized = true
         manager.publishCurrentQueue(emptyList(), -1)
         manager.suppressFutureAutoResumeForCurrentSessionImpl()
-        assertFalse(manager.suppressAutoResumeForCurrentSession)
+        assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
     }
 
     @Test
@@ -104,7 +108,7 @@ class PlayerManagerCurrentSongCommandsTest {
 
         manager.suppressFutureAutoResumeForCurrentSessionImpl()
 
-        assertTrue(manager.suppressAutoResumeForCurrentSession)
+        assertTrue(manager.playbackResume.autoResumeSuppressedForSession)
         assertEquals(0L, manager.playbackPositionFlow.value)
     }
 
@@ -117,7 +121,7 @@ class PlayerManagerCurrentSongCommandsTest {
 
             manager.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
 
-            assertTrue(manager.suppressAutoResumeForCurrentSession)
+            assertTrue(manager.playbackResume.autoResumeSuppressedForSession)
             assertEquals(42_000L, manager.playbackPositionFlow.value)
         }
     }

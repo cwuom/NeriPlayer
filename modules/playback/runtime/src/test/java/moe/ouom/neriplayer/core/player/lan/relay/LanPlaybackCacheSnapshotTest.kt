@@ -159,7 +159,7 @@ class LanPlaybackCacheSnapshotTest {
         val previousApp = appField.get(null)
         val previousCache = PlayerManager.cache
         val previousFactory = PlayerManager.conditionalHttpFactory
-        val previousSong = PlayerManager._currentSongFlow.value
+        val previousSong = PlayerManager.currentSongFlow.value
         val previousUrl = PlayerManager.currentMedia.mediaUrl.value
         val previousCandidates = PlayerManager.activePlaybackCandidates
         val previousIndex = PlayerManager.activePlaybackUrlIndex
@@ -174,7 +174,7 @@ class LanPlaybackCacheSnapshotTest {
             PlayerManager.cache = cache
             PlayerManager.conditionalHttpFactory = factory
             val originUrl = origin.url("/track.flac").newBuilder().host("music.126.net").build().toString()
-            PlayerManager._currentSongFlow.value = song
+            PlayerManager.nowPlaying.publishCurrentSong(song)
             PlayerManager.currentMedia.publishMediaUrl(originUrl)
             PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(originUrl, cacheKeyOverride = key))
             PlayerManager.activePlaybackUrlIndex = 0
@@ -202,7 +202,7 @@ class LanPlaybackCacheSnapshotTest {
             PlayerManager.activePlaybackUrlIndex = previousIndex
             PlayerManager.activePlaybackCandidates = previousCandidates
             PlayerManager.currentMedia.publishMediaUrl(previousUrl)
-            PlayerManager._currentSongFlow.value = previousSong
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.conditionalHttpFactory = previousFactory
             PlayerManager.cache = previousCache
             appField.set(null, previousApp)

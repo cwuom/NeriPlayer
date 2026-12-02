@@ -31,7 +31,7 @@ internal fun PlayerManager.seekToImpl(
             resolvedPositionMs, commandSource, ::syncSeekOutputs
         )
     ) {
-        val currentSong = _currentSongFlow.value
+        val currentSong = currentSongFlow.value
         if (currentSong != null) {
             val durationMs = maxOf(
                 knownSeekDuration(currentSong),
@@ -57,7 +57,7 @@ internal fun PlayerManager.seekToImpl(
 private fun PlayerManager.logSeekRequested(positionMs: Long, commandSource: PlaybackCommandSource) {
     NPLogger.d(
         "NERI-PlayerManager",
-        "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${_currentSongFlow.value?.name}, currentUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
+        "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${currentSongFlow.value?.name}, currentUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
     )
 }
 
@@ -78,7 +78,7 @@ private data class PreparedPlaybackSeek(
 )
 
 private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybackSeek {
-    val currentSong = _currentSongFlow.value
+    val currentSong = currentSongFlow.value
     val currentUrl = currentMedia.mediaUrl.value
     val currentPositionMs = player.currentPosition
     val knownDurationMs = knownSeekDuration(currentSong)

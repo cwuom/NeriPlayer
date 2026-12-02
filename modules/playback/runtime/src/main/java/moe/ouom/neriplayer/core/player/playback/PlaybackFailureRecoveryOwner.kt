@@ -77,7 +77,7 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
         override val resumePlaybackRequested: Boolean get() = PlayerManager.resumePlaybackRequested
 
         override fun reportResolutionFailure(failure: PlaybackResolutionFailure) {
-            val songDescription = PlayerManager._currentSongFlow.value?.let {
+            val songDescription = PlayerManager.currentSongFlow.value?.let {
                 playbackFailureSongDescription(it, PlayerManager.playbackRequestToken)
             } ?: "no current song"
             when (failure) {

@@ -19,7 +19,7 @@ import org.junit.Test
 class ListenTogetherFallbackStreamUrlGateTest {
 
     private val listenTogether = FakeListenTogetherAccess()
-    private val previousSong = PlayerManager._currentSongFlow.value
+    private val previousSong = PlayerManager.currentSongFlow.value
     private val previousMediaUrl = PlayerManager.currentMedia.mediaUrl.value
     private val previousCandidates = PlayerManager.activePlaybackCandidates
     private val previousCandidateIndex = PlayerManager.activePlaybackUrlIndex
@@ -31,7 +31,7 @@ class ListenTogetherFallbackStreamUrlGateTest {
 
     @After
     fun tearDown() {
-        PlayerManager._currentSongFlow.value = previousSong
+        PlayerManager.nowPlaying.publishCurrentSong(previousSong)
         PlayerManager.currentMedia.publishMediaUrl(previousMediaUrl)
         PlayerManager.activePlaybackCandidates = previousCandidates
         PlayerManager.activePlaybackUrlIndex = previousCandidateIndex
@@ -78,7 +78,7 @@ class ListenTogetherFallbackStreamUrlGateTest {
 
     @Test
     fun `listen together session streams are never republished as shareable links`() {
-        PlayerManager._currentSongFlow.value = null
+        PlayerManager.nowPlaying.publishCurrentSong(null)
         PlayerManager.currentMedia.publishMediaUrl(SESSION_URL)
         PlayerManager.activePlaybackCandidates = listOf(
             PlaybackUrlCandidate(url = SESSION_URL, cacheKeyOverride = "$LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX:42"),

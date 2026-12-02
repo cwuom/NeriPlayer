@@ -11,7 +11,7 @@ import org.junit.Test
 class PlayerListenTogetherDirectStreamTest {
     @Test
     fun `local direct stream bridge rejects missing mismatched and preview playback`() {
-        val previousSong = PlayerManager._currentSongFlow.value
+        val previousSong = PlayerManager.currentSongFlow.value
         val previousUrl = PlayerManager.currentMedia.mediaUrl.value
         val previousCandidates = PlayerManager.activePlaybackCandidates
         val previousIndex = PlayerManager.activePlaybackUrlIndex
@@ -22,22 +22,22 @@ class PlayerListenTogetherDirectStreamTest {
         )
         val track = ListenTogetherTrack("netease|42", "netease", "42", name = "song", artist = "artist")
         try {
-            PlayerManager._currentSongFlow.value = null
+            PlayerManager.nowPlaying.publishCurrentSong(null)
             PlayerManager.currentMedia.publishMediaUrl(null)
             PlayerManager.activePlaybackCandidates = emptyList()
             PlayerManager.activePlaybackUrlIndex = 0
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
-            PlayerManager._currentSongFlow.value = song
+            PlayerManager.nowPlaying.publishCurrentSong(song)
             assertTrue(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track.copy(audioId = "43")))
-            PlayerManager._currentSongFlow.value = song.copy(streamUrl = null)
+            PlayerManager.nowPlaying.publishCurrentSong(song.copy(streamUrl = null))
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
             PlayerManager.currentMedia.publishMediaUrl("https://example.com/audio.flac")
             assertTrue(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
             PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate("https://example.com/preview.flac", isPreviewClip = true))
             assertFalse(PlayerManagerListenTogetherHost.hasUsableLocalDirectStream(track))
         } finally {
-            PlayerManager._currentSongFlow.value = previousSong
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.currentMedia.publishMediaUrl(previousUrl)
             PlayerManager.activePlaybackCandidates = previousCandidates
             PlayerManager.activePlaybackUrlIndex = previousIndex

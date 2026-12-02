@@ -26,7 +26,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
 
 internal fun PlayerManager.syncExternalBluetoothLyrics(song: SongItem?): Unit = synchronized(this) {
-    val currentSong = _currentSongFlow.value
+    val currentSong = currentSongFlow.value
     if (currentSong != null && !currentSong.sameIdentityAs(song)) return@synchronized
     val request = colorOsLyricTimelineOwner.begin(song?.stableKey())
     externalLyricRequest = request
@@ -54,7 +54,7 @@ internal fun PlayerManager.syncExternalBluetoothLyrics(song: SongItem?): Unit = 
         currentCoroutineContext().ensureActive()
 
         synchronized(this@syncExternalBluetoothLyrics) {
-            val currentSong = _currentSongFlow.value
+            val currentSong = currentSongFlow.value
             if (!shouldProvideExternalLyricLine() || currentSong?.sameIdentityAs(song) != true ||
                 !colorOsLyricTimelineOwner.isCurrent(request)
             ) return@launch
@@ -72,7 +72,7 @@ internal fun PlayerManager.syncExternalBluetoothLyrics(song: SongItem?): Unit = 
 }
 
 internal fun PlayerManager.syncExternalTranslatedLyrics(song: SongItem?): Unit = synchronized(this) {
-    val currentSong = _currentSongFlow.value
+    val currentSong = currentSongFlow.value
     if (currentSong != null && !currentSong.sameIdentityAs(song)) return@synchronized
     externalTranslationRequestId++
     externalBluetoothTranslationLoadJob?.cancel()
@@ -114,7 +114,7 @@ private fun PlayerManager.startExternalBluetoothTranslationLoad(
         currentCoroutineContext().ensureActive()
 
         synchronized(this@startExternalBluetoothTranslationLoad) {
-            val currentSong = _currentSongFlow.value
+            val currentSong = currentSongFlow.value
             if (
                 !shouldProvideExternalTranslatedLyricLine() ||
                 currentSong?.sameIdentityAs(song) != true ||
@@ -189,7 +189,7 @@ private fun PlayerManager.externalLyricOffsetMs(song: SongItem): Long {
 
 /** 当前歌曲外部歌词的下一行距离；歌词不属于当前歌曲时返回 null */
 internal fun PlayerManager.msUntilNextExternalLyricLine(positionMs: Long): Long? {
-    val song = _currentSongFlow.value ?: return null
+    val song = currentSongFlow.value ?: return null
     if (externalBluetoothLyricsSongKey != song.stableKey()) return null
     return msUntilNextExternalLyricLine(externalBluetoothLyrics, positionMs, externalLyricOffsetMs(song))
 }
@@ -209,7 +209,7 @@ internal fun PlayerManager.updateExternalBluetoothLyricLine(positionMs: Long): U
         return@synchronized
     }
 
-    val song = _currentSongFlow.value
+    val song = currentSongFlow.value
     val songKey = externalBluetoothLyricsSongKey
     if (song == null || songKey == null || songKey != song.stableKey()) {
         clearExternalBluetoothLyricLine()
@@ -333,7 +333,7 @@ internal fun shouldProvideExternalTranslatedLyricLine(
 }
 
 internal fun PlayerManager.isExternalBluetoothLyricCadenceActive(): Boolean {
-    val deviceType = _currentAudioDevice.value?.type
+    val deviceType = currentAudioDeviceFlow.value?.type
     val hasBluetoothOutput = deviceType != null && isBluetoothOutputType(deviceType)
     return (dynamicIslandLyricsEnabled || xiaomiSuperIslandLyricEnabled || liveUpdateLyricEnabled || hasBluetoothOutput) &&
         (externalBluetoothLyricsEnabled || externalBluetoothTranslationEnabled ||

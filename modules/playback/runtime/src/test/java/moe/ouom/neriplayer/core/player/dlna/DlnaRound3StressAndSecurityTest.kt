@@ -330,9 +330,9 @@ class DlnaRound3StressAndSecurityTest {
             kotlinx.coroutines.flow.MutableStateFlow<moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState>
         val prevCastState = castFlow.value
         val prevInitialized = manager.initialized
-        val prevSong = manager._currentSongFlow.value
+        val prevSong = manager.currentSongFlow.value
         val prevIsPlaying = manager.isPlayingFlow.value
-        val prevPlaybackState = manager._playerPlaybackStateFlow.value
+        val prevPlaybackState = manager.playerPlaybackStateFlow.value
         val prevPosition = manager.playbackPositionFlow.value
         try {
             // Uninitialized seek guard (!acceptSeekCommand)
@@ -363,13 +363,13 @@ class DlnaRound3StressAndSecurityTest {
 
             // DLNA seek interception updates playback position when initialized
             manager.initialized = true
-            manager._currentSongFlow.value = null
+            manager.nowPlaying.publishCurrentSong(null)
             manager.seekToImpl(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             assertEquals(15_432L, manager.playbackPositionFlow.value)
 
             // Active via local playback owner while DLNA is idle
             castFlow.value = moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState()
-            manager._currentSongFlow.value = moe.ouom.neriplayer.data.model.SongItem(
+            manager.nowPlaying.publishCurrentSong(moe.ouom.neriplayer.data.model.SongItem(
                 id = 1L,
                 name = "Song",
                 artist = "Artist",
@@ -377,9 +377,9 @@ class DlnaRound3StressAndSecurityTest {
                 albumId = 1L,
                 durationMs = 180_000L,
                 coverUrl = null
-            )
+            ))
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
-            manager._playerPlaybackStateFlow.value = androidx.media3.common.Player.STATE_BUFFERING
+            manager.nowPlaying.publishPlayerPlaybackState(androidx.media3.common.Player.STATE_BUFFERING)
             assertTrue(manager.isTransportActive())
             assertTrue(manager.isTransportActiveWithoutInitialization())
             assertTrue(manager.shouldRunPlaybackServiceInForeground())
@@ -387,9 +387,9 @@ class DlnaRound3StressAndSecurityTest {
         } finally {
             castFlow.value = prevCastState
             manager.initialized = prevInitialized
-            manager._currentSongFlow.value = prevSong
+            manager.nowPlaying.publishCurrentSong(prevSong)
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, prevIsPlaying)
-            manager._playerPlaybackStateFlow.value = prevPlaybackState
+            manager.nowPlaying.publishPlayerPlaybackState(prevPlaybackState)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, prevPosition)
         }
     }

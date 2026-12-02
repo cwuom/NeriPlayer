@@ -187,7 +187,7 @@ private fun PlayerManager.prepareInitializationSession(app: Application, effecti
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.ensureInitialized(app)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.playerHost =
         moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-    _localPlaylistsReadyFlow.value = false
+    localPlaylists.markNotReady()
     FloatingLyricsOverlayManager.initialize(app)
     currentCacheSize = effectiveMaxCacheSize ?: 0L
 
@@ -204,7 +204,7 @@ private fun PlayerManager.prepareInitializationSession(app: Application, effecti
     playbackStateFile = File(app.filesDir, "last_playback_state.json")
     statePersistenceWriter.invalidate()
     queueSessionBindings.prepareForNewEngine()
-    lastStatePersistAtMs = 0L
+    statePersistClock.reset()
     playbackProgressOwner.resetPersistenceClock()
     AppPlaybackStatsPendingWrites.bind(app)
     AppPlaybackStatsPendingWrites.queue.activate(AppPlaybackStatsWritePort)
@@ -353,8 +353,8 @@ private fun PlayerManager.initializePlaybackEngine(app: Application, effectiveMa
     player = buildPlaybackPlayer(app, mediaSourceFactory)
     player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(this))
     attachPlaybackAudioOutput(app)
-    _playWhenReadyFlow.value = player.playWhenReady
-    _playerPlaybackStateFlow.value = player.playbackState
+    nowPlaying.publishPlayWhenReady(player.playWhenReady)
+    nowPlaying.publishPlayerPlaybackState(player.playbackState)
     observeAudioOffloadPreferences()
 
     player.repeatMode = Player.REPEAT_MODE_OFF
@@ -561,7 +561,7 @@ private fun PlayerManager.completeInitialization(
 }
 
 private fun PlayerManager.initialAudioDeviceDescription(): String {
-    val device = _currentAudioDevice.value
+    val device = currentAudioDeviceFlow.value
     if (device == null) return "null:null"
     return "${device.type}:${device.name}"
 }
@@ -839,7 +839,7 @@ internal fun PlayerManager.releaseImpl() {
     statePersistenceCoordinator.close()
     statePersistenceWriter.invalidate()
     urlRefresh.cancelInFlight()
-    clearRestoredPlayback()
+    playbackResume.clearRestored()
     try {
         preparePlaybackRelease()
         stopPlaybackForRelease()
@@ -857,7 +857,7 @@ internal fun PlayerManager.releaseImpl() {
 private fun PlayerManager.logPlaybackReleaseBegin() {
     NPLogger.d(
         "NERI-PlayerManager",
-        "release(): begin, currentSong=${_currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, mediaUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
+        "release(): begin, currentSong=${currentSongFlow.value?.name}, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, isPlaying=${isPlayingFlow.value}, mediaUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
     )
 }
 
@@ -866,7 +866,7 @@ private fun cancelJobForRelease(job: Job?) {
 }
 
 private fun PlayerManager.preparePlaybackRelease() {
-    updateResumePlaybackRequested(false)
+    playbackResume.updateResumeRequested(false)
     playbackTransportOwner.resetForRelease()
     cancelPlaybackStartupWatchdog(reason = "release")
     resetPlaybackRuntimeWatchdog(reason = "release")
@@ -930,8 +930,8 @@ private fun PlayerManager.releasePlayerEngine() {
     releasePlayerIfInitialized()
     playbackSoundOwner.releaseEngine()
     stopAudioOutputRouteMonitor()
-    _playWhenReadyFlow.value = false
-    _playerPlaybackStateFlow.value = Player.STATE_IDLE
+    nowPlaying.publishPlayWhenReady(false)
+    nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
     releaseMediaCache()
     closeConditionalHttpFactory()
     conditionalHttpFactory = null
@@ -966,7 +966,7 @@ private fun PlayerManager.clearPlaybackStateAfterRelease() {
 
 private fun PlayerManager.finishPlaybackRelease() {
     initialized = false
-    _localPlaylistsReadyFlow.value = false
+    localPlaylists.markNotReady()
     AudioReactive.setEnabledChangeListener(null)
     lastRequiresPcmAudioProcessing = null
     runCatching { closeConditionalHttpFactory() }

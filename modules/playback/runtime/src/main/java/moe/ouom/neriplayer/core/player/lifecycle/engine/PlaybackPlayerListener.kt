@@ -59,7 +59,7 @@ internal class PlaybackPlayerListener(private val manager: PlayerManager) : Play
 
     override fun onRepeatModeChanged(repeatMode: Int) {
         manager.syncExoRepeatMode()
-        manager._repeatModeFlow.value = manager.repeatModeSetting
+        manager.nowPlaying.publishRepeatMode(manager.repeatModeSetting)
     }
 }
 
@@ -95,7 +95,7 @@ private fun PlayerManager.handlePlaybackStateChanged(state: Int) {
         return
     }
     logPlaybackStateTransition("playback_state_changed:${playbackStateName(state)}")
-    _playerPlaybackStateFlow.value = state
+    nowPlaying.publishPlayerPlaybackState(state)
     if (state == Player.STATE_BUFFERING && player.playWhenReady) {
         schedulePlaybackStartupWatchdog(reason = "state_buffering")
         schedulePlaybackRuntimeWatchdog(reason = "state_buffering")
@@ -185,7 +185,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
         "play_when_ready_changed:$playWhenReady:" +
             playWhenReadyChangeReasonName(reason)
     )
-    _playWhenReadyFlow.value = playWhenReady
+    nowPlaying.publishPlayWhenReady(playWhenReady)
     if (playWhenReady) {
         startProgressUpdates()
         schedulePlaybackStartupWatchdog(reason = "play_when_ready_true")
@@ -230,7 +230,7 @@ private fun PlayerManager.handlePlayWhenReadyChanged(playWhenReady: Boolean, rea
                 playJobActive = playJob?.isActive == true
             )
         ) {
-            updateResumePlaybackRequested(false)
+            playbackResume.updateResumeRequested(false)
         }
     }
     if (!playWhenReady && !resumePlaybackRequested) {
@@ -266,7 +266,7 @@ private fun PlayerManager.handleTimelineChanged(timeline: Timeline) {
 private fun PlayerManager.handleMediaItemTransition(mediaItem: MediaItem?) {
     // 曲目与实际音源都在 setMediaItem 之前写好, 这里取到的就是新曲目
     PlaybackLoudnessMemory.startTrack(
-        song = mediaItem?.let { _currentSongFlow.value },
+        song = mediaItem?.let { currentSongFlow.value },
         source = mediaItem?.let { currentMedia.audioInfo.value?.source }
     )
     resetPlaybackRuntimeWatchdog(reason = "media_item_transition")

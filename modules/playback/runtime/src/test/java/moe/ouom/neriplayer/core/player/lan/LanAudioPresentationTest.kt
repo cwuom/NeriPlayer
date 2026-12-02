@@ -23,9 +23,9 @@ class LanAudioPresentationTest {
         val previousPosition = player.playbackPositionFlow.value
         val previousDuration = player.playbackDurationFlow.value
         val previousStats = player.playbackStatsOwner
-        val previousState = player._playerPlaybackStateFlow.value
-        val previousRequested = player._playWhenReadyFlow.value
-        val previousControl = player._playbackControlPlayingFlow.value
+        val previousState = player.playerPlaybackStateFlow.value
+        val previousRequested = player.playWhenReadyFlow.value
+        val previousControl = player.playbackControlPlayingFlow.value
         val playing = mutableListOf<Boolean>()
         val positions = mutableListOf<Long>()
         val presentation = LanAudioPresentation({ playing.add(it) }, { position, duration, speed ->
@@ -56,9 +56,9 @@ class LanAudioPresentationTest {
             player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             player.playbackProgressOwner.setDuration(previousDuration)
             player.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
-            player._playerPlaybackStateFlow.value = previousState
-            player._playWhenReadyFlow.value = previousRequested
-            player._playbackControlPlayingFlow.value = previousControl
+            player.nowPlaying.publishPlayerPlaybackState(previousState)
+            player.nowPlaying.publishPlayWhenReady(previousRequested)
+            player.nowPlaying.publishPlaybackControlPlaying(previousControl)
         }
     }
 }

@@ -58,8 +58,8 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             )
             if (willAutoPlay && DlnaCastManager.isCastingActive()) {
                 manager.pendingMediaLoadActive = false
-                manager.updateResumePlaybackRequested(true)
-                manager._playWhenReadyFlow.value = true
+                manager.playbackResume.updateResumeRequested(true)
+                manager.nowPlaying.publishPlayWhenReady(true)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
             }
             AudioPlayerService.startSyncService(
@@ -110,8 +110,8 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         val manager = PlayerManager
         if (!manager.initialized || !DlnaCastManager.isCastingActive()) return
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, isPlaying)
-        manager._playWhenReadyFlow.value = isPlaying
-        manager.updateResumePlaybackRequested(isPlaying)
+        manager.nowPlaying.publishPlayWhenReady(isPlaying)
+        manager.playbackResume.updateResumeRequested(isPlaying)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, positionMs.coerceAtLeast(0L))
         if (durationMs > 0L) {
             manager.playbackProgressOwner.setDuration(durationMs)
@@ -204,8 +204,8 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 manager.markAutoTrackAdvance()
                 manager.clearPendingSeekPosition()
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
-                manager.updateResumePlaybackRequested(true)
-                manager._playWhenReadyFlow.value = true
+                manager.playbackResume.updateResumeRequested(true)
+                manager.nowPlaying.publishPlayWhenReady(true)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
                 manager.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
             }
@@ -221,12 +221,12 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 if (step != null && !step.reshuffleAtWrap && targetSong?.sameIdentityAs(expectedSong) == true) {
                     manager.markAutoTrackAdvance()
                     manager.clearPendingSeekPosition()
-                    manager.currentIndex = step.index
+                    manager.selectQueueIndex(step.index)
                     manager.setCurrentSongForPlayback(targetSong, syncLyricon = true)
                     audioInfo?.let { manager.currentMedia.publishAudioInfo(it) }
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
-                    manager.updateResumePlaybackRequested(true)
-                    manager._playWhenReadyFlow.value = true
+                    manager.playbackResume.updateResumeRequested(true)
+                    manager.nowPlaying.publishPlayWhenReady(true)
                     manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
                     manager.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
                     manager.bumpCurrentQueueDisplayRevision()
@@ -389,7 +389,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         if (forPrequeue) return
         val resolvedInfo = result.audioInfo ?: return
         manager.runPlayerActionOnMainThread {
-            if (manager._currentSongFlow.value?.sameIdentityAs(song) == true) {
+            if (manager.currentSongFlow.value?.sameIdentityAs(song) == true) {
                 manager.currentMedia.publishAudioInfo(resolvedInfo)
             }
         }
@@ -421,8 +421,8 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             manager.player.clearMediaItems()
         }
         manager.pendingMediaLoadActive = false
-        manager.updateResumePlaybackRequested(!startPaused)
-        manager._playWhenReadyFlow.value = !startPaused
+        manager.playbackResume.updateResumeRequested(!startPaused)
+        manager.nowPlaying.publishPlayWhenReady(!startPaused)
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, !startPaused)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, resumePositionMs)
         DlnaCastManager.renewCastLocks(forceRenew = true)
@@ -441,8 +441,8 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     internal fun tryInterceptPlay(commandSource: PlaybackCommandSource): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
         val manager = PlayerManager
-        manager.updateResumePlaybackRequested(true)
-        manager._playWhenReadyFlow.value = true
+        manager.playbackResume.updateResumeRequested(true)
+        manager.nowPlaying.publishPlayWhenReady(true)
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
         DlnaCastManager.renewCastLocks(forceRenew = true)
         DlnaCastManager.playRemote()
@@ -466,11 +466,11 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         if (debugReason.startsWith("dlna_switch") || !DlnaCastManager.isCastingActive()) return false
         val manager = PlayerManager
         val posMs = manager.playbackPositionFlow.value.coerceAtLeast(0L)
-        manager.updateResumePlaybackRequested(false)
-        manager._playWhenReadyFlow.value = false
+        manager.playbackResume.updateResumeRequested(false)
+        manager.nowPlaying.publishPlayWhenReady(false)
         manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
         DlnaCastManager.pauseRemote()
-        val currentSong = manager._currentSongFlow.value
+        val currentSong = manager.currentSongFlow.value
         if (currentSong != null) {
             val durationMs = maxOf(
                 currentSong.durationMs.coerceAtLeast(0L),
