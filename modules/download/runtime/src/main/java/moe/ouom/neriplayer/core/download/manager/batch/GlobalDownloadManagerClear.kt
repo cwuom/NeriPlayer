@@ -502,11 +502,11 @@ internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(con
                 }
                 val intent = PersistentDownloadedSongDeleteIntentStore.read(appContext)
                 if (intent == null) {
-                    NPLogger.e(
-                        TAG,
-                        "全选删除恢复意图不可读，保留栅栏等待下次启动"
-                    )
-                    return@launch
+                    if (!releaseFinishedFullLibraryDeleteFence(appContext, attempt)) {
+                        NPLogger.e(TAG, "全选删除恢复意图不可读，保留栅栏等待下次启动")
+                        return@launch
+                    }
+                    return@repeat
                 }
                 val currentRootKey = ManagedDownloadStorage.currentSnapshotCacheKey(appContext)
                 if (intent.rootKey != currentRootKey) {
@@ -550,7 +550,8 @@ internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(con
                     return@repeat
                 }
                 if (!PersistentDownloadedSongDeleteIntentStore.hasPending(appContext)) {
-                    return@launch
+                    // 正常删除可能在本轮收敛期间完成并清掉 intent，回到循环开头确认栅栏已释放
+                    return@repeat
                 }
                 // 正常删除和无 catalog 恢复共用同一把锁。否则恢复线程可能
                 // 先删完引用，正常会话随后把空删除结果误判为失败并复活歌曲
@@ -627,6 +628,39 @@ internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(con
             }
         }
     }
+}
+
+/**
+ * 释放已完成全库删除遗留的 FULL 栅栏，返回 false 表示不属于这种状态、调用方应保留栅栏
+ *
+ * intent 只在删除确认落盘或归档后才会消失，此时栅栏已经没有要保护的事务，
+ * 例如 intent 清理后栅栏写盘失败。启动恢复用同样的强制收敛释放它，进程内若不处理，
+ * 下载会一直被挡到下次启动。intent 文件仍在但读不出时不能走这里
+ */
+private suspend fun GlobalDownloadManager.releaseFinishedFullLibraryDeleteFence(
+    context: Context,
+    attempt: Int
+): Boolean {
+    if (PersistentDownloadedSongDeleteIntentStore.hasPending(context) ||
+        !PersistentDownloadClearFenceStore.hasPersistedFence(context) ||
+        PersistentDownloadClearFenceStore.activePurpose(context) !=
+        DownloadClearPurpose.FULL_LIBRARY_DELETE
+    ) {
+        return false
+    }
+    // 不加超时地等待：收敛推迟时会回调本恢复入口，调度标记仍被本轮持有，
+    // 回调直接返回，不会和收敛互相重新调度；重试次数由外层循环限定
+    requestAllDownloadTaskCancellation(
+        purpose = DownloadClearPurpose.FULL_LIBRARY_DELETE,
+        forceConvergence = true
+    ).join()
+    if (PersistentDownloadClearFenceStore.hasPersistedFence(context)) {
+        NPLogger.w(TAG, "已完成全选删除的下载栅栏本轮未释放: attempt=${attempt + 1}/3")
+        if (attempt < 2) {
+            delay(DOWNLOAD_CANCEL_DURABLE_RETRY_DELAY_MS.milliseconds)
+        }
+    }
+    return true
 }
 
 internal suspend fun GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context: Context): Boolean {
