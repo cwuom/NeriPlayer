@@ -154,7 +154,6 @@ import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.NeteaseCollectionFeedbackHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
-import moe.ouom.neriplayer.ui.theme.LocalNeriMonochromePalette
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricSeekPosition
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -522,13 +521,7 @@ fun NowPlayingScreen(
     val lyricsPreferenceRevision by playbackSource.lyricsPreferenceRevisionFlow
         .collectAsStateWithLifecycle()
     val targetNowPlayingColorScheme = LocalNeriTargetColorScheme.current
-    val targetNowPlayingActiveIconColor = resolveNowPlayingActiveIconColor(
-        accentColor = targetNowPlayingColorScheme.primary,
-        seedColor = resolveNowPlayingThemeSeedColor(themeSeedColorHex),
-        inactiveContentColor = targetNowPlayingColorScheme.onSurface,
-        backgroundColor = targetNowPlayingColorScheme.background,
-        monochromePalette = LocalNeriMonochromePalette.current
-    )
+    val targetNowPlayingActiveIconColor = resolveNowPlayingTargetActiveIconColor(themeSeedColorHex)
     val nowPlayingActiveIconColor = rememberStableNowPlayingActiveContentColor(
         targetColor = targetNowPlayingActiveIconColor
     )

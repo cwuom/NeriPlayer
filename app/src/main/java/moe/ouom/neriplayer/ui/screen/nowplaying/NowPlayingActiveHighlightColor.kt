@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
+import moe.ouom.neriplayer.ui.theme.LocalNeriMonochromePalette
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -60,6 +62,18 @@ internal fun rememberStableNowPlayingActiveContentColor(targetColor: Color): Col
     }
 
     return animateNowPlayingActiveContentColor(settledTargetColor)
+}
+
+@Composable
+internal fun resolveNowPlayingTargetActiveIconColor(themeSeedColorHex: String): Color {
+    val scheme = LocalNeriTargetColorScheme.current
+    return resolveNowPlayingActiveIconColor(
+        accentColor = scheme.primary,
+        seedColor = resolveNowPlayingThemeSeedColor(themeSeedColorHex),
+        inactiveContentColor = scheme.onSurface,
+        backgroundColor = scheme.background,
+        monochromePalette = LocalNeriMonochromePalette.current
+    )
 }
 
 internal fun resolveNowPlayingActiveIconColor(
