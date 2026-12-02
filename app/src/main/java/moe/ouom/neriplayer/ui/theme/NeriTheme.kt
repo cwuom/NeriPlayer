@@ -72,6 +72,9 @@ internal val LocalNeriTargetColorScheme = staticCompositionLocalOf {
     lightColorScheme()
 }
 
+// 单色调色板的 primary 是纯黑白墨色, 依赖彩色强调色的界面需要知道这是有意为之而非取色失败
+internal val LocalNeriMonochromePalette = staticCompositionLocalOf { false }
+
 @Composable
 fun NeriTheme(
     followSystemDark: Boolean,
@@ -96,22 +99,22 @@ fun NeriTheme(
         else -> false
     }
 
-    val accentColorScheme: ColorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        else -> {
-            // 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃
-            val seed = Color(("#${ThemeDefaults.sanitizeSeedColorHex(seedColorHex)}").toColorInt())
-            rememberDynamicColorScheme(
-                seedColor = seed,
-                isDark = isDark,
-                // 黑白灰封面的色相不可信, 按调色风格硬补色度会染成紫色
-                style = resolveSeedPaletteStyle(seed, paletteStyle),
-                specVersion = colorSpec
-            )
-        }
+    val useSystemDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃
+    val seed = Color(("#${ThemeDefaults.sanitizeSeedColorHex(seedColorHex)}").toColorInt())
+    // 黑白灰封面的色相不可信, 按调色风格硬补色度会染成紫色
+    val effectivePaletteStyle = resolveSeedPaletteStyle(seed, paletteStyle)
+    val accentColorScheme: ColorScheme = if (useSystemDynamicColor) {
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        rememberDynamicColorScheme(
+            seedColor = seed,
+            isDark = isDark,
+            style = effectivePaletteStyle,
+            specVersion = colorSpec
+        )
     }
+    val monochromePalette = !useSystemDynamicColor && effectivePaletteStyle == PaletteStyle.Monochrome
     val targetColorScheme = remember(accentColorScheme, uiStyle, isDark, neutralSurfaces) {
         if (uiStyle == UiStyle.Clean && neutralSurfaces) {
             cleanColorScheme(accentColorScheme, isDark)
@@ -134,6 +137,7 @@ fun NeriTheme(
 
     CompositionLocalProvider(
         LocalNeriTargetColorScheme provides targetColorScheme,
+        LocalNeriMonochromePalette provides monochromePalette,
         LocalNeriDesign provides designTokens
     ) {
         MaterialTheme(

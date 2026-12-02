@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamicColorScheme
+import com.materialkolor.dynamiccolor.ColorSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -81,6 +84,43 @@ class NowPlayingActiveIconFallbackTest {
         )
 
         assertEquals(LightBackgroundFallback, resolved)
+    }
+
+    @Test
+    fun `monochrome palette keeps its neutral ink instead of the seed or blue fallback`() {
+        val seed = Color(0xFF3366CC)
+        // 正在播放页的主题固定为深色 (AppNowPlayingOverlay forceDark)
+        for (spec in listOf(ColorSpec.SpecVersion.SPEC_2021, ColorSpec.SpecVersion.SPEC_2025)) {
+            val scheme = dynamicColorScheme(
+                seedColor = seed,
+                isDark = true,
+                style = PaletteStyle.Monochrome,
+                specVersion = spec
+            )
+
+            val resolved = resolveNowPlayingActiveIconColor(
+                accentColor = scheme.primary,
+                seedColor = seed,
+                inactiveContentColor = scheme.onSurface,
+                backgroundColor = scheme.background,
+                monochromePalette = true
+            )
+
+            assertEquals("spec=$spec", scheme.primary, resolved)
+        }
+    }
+
+    @Test
+    fun `monochrome palette still falls back when its ink cannot be told apart from inactive icons`() {
+        val resolved = resolveNowPlayingActiveIconColor(
+            accentColor = Color.White,
+            seedColor = Color(0xFF777777),
+            inactiveContentColor = Color.White,
+            backgroundColor = Color(0xFF101010),
+            monochromePalette = true
+        )
+
+        assertEquals(DarkBackgroundFallback, resolved)
     }
 
     private companion object {

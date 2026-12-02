@@ -521,12 +521,7 @@ fun NowPlayingScreen(
     val lyricsPreferenceRevision by playbackSource.lyricsPreferenceRevisionFlow
         .collectAsStateWithLifecycle()
     val targetNowPlayingColorScheme = LocalNeriTargetColorScheme.current
-    val targetNowPlayingActiveIconColor = resolveNowPlayingActiveIconColor(
-        accentColor = targetNowPlayingColorScheme.primary,
-        seedColor = resolveNowPlayingThemeSeedColor(themeSeedColorHex),
-        inactiveContentColor = targetNowPlayingColorScheme.onSurface,
-        backgroundColor = targetNowPlayingColorScheme.background
-    )
+    val targetNowPlayingActiveIconColor = resolveNowPlayingTargetActiveIconColor(themeSeedColorHex)
     val nowPlayingActiveIconColor = rememberStableNowPlayingActiveContentColor(
         targetColor = targetNowPlayingActiveIconColor
     )

@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
+import moe.ouom.neriplayer.ui.theme.LocalNeriMonochromePalette
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -62,11 +64,24 @@ internal fun rememberStableNowPlayingActiveContentColor(targetColor: Color): Col
     return animateNowPlayingActiveContentColor(settledTargetColor)
 }
 
+@Composable
+internal fun resolveNowPlayingTargetActiveIconColor(themeSeedColorHex: String): Color {
+    val scheme = LocalNeriTargetColorScheme.current
+    return resolveNowPlayingActiveIconColor(
+        accentColor = scheme.primary,
+        seedColor = resolveNowPlayingThemeSeedColor(themeSeedColorHex),
+        inactiveContentColor = scheme.onSurface,
+        backgroundColor = scheme.background,
+        monochromePalette = LocalNeriMonochromePalette.current
+    )
+}
+
 internal fun resolveNowPlayingActiveIconColor(
     accentColor: Color,
     seedColor: Color,
     inactiveContentColor: Color,
-    backgroundColor: Color
+    backgroundColor: Color,
+    monochromePalette: Boolean = false
 ): Color {
     val safeBackground = backgroundColor.orNowPlayingFallback(Color.Black).copy(alpha = 1f)
     val fallbackContent = if (isNowPlayingDarkBackground(safeBackground)) Color.White else Color.Black
@@ -75,6 +90,18 @@ internal fun resolveNowPlayingActiveIconColor(
     val safeAccent = accentColor.orNowPlayingFallback(safeSeed).copy(alpha = 1f)
 
     if (isNowPlayingActiveIconReadable(safeAccent, safeInactive, safeBackground)) {
+        return safeAccent
+    }
+    // 单色调色板的黑白墨色是用户选的风格, 只要可读就沿用, 不再替换成种子色或兜底蓝 (#793)
+    if (
+        monochromePalette &&
+        isNowPlayingActiveIconReadable(
+            safeAccent,
+            safeInactive,
+            safeBackground,
+            requireSaturation = false
+        )
+    ) {
         return safeAccent
     }
 
@@ -100,7 +127,8 @@ internal fun resolveNowPlayingActiveIconColor(
 internal fun isNowPlayingActiveIconReadable(
     activeColor: Color,
     inactiveContentColor: Color,
-    backgroundColor: Color
+    backgroundColor: Color,
+    requireSaturation: Boolean = true
 ): Boolean {
     val safeBackground = backgroundColor.orNowPlayingFallback(Color.Black).copy(alpha = 1f)
     val safeActive = activeColor.orNowPlayingFallback(Color.Transparent).copy(alpha = 1f)
@@ -115,7 +143,7 @@ internal fun isNowPlayingActiveIconReadable(
             nowPlayingRelativeLuminance(safeInactive.toArgb())
     )
 
-    return saturation >= NowPlayingActiveIconMinSaturation &&
+    return (!requireSaturation || saturation >= NowPlayingActiveIconMinSaturation) &&
         backgroundContrast >= NowPlayingActiveIconMinBackgroundContrast &&
         (
             colorDistance >= NowPlayingActiveIconMinColorDistance ||
