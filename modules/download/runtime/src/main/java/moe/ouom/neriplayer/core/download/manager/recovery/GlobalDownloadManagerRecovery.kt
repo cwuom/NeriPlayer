@@ -19,7 +19,7 @@ import moe.ouom.neriplayer.core.download.manager.batch.findFastCompletedBatchSon
 import moe.ouom.neriplayer.core.download.manager.batch.loadBatchCompletionCatalogIndex
 import moe.ouom.neriplayer.core.download.manager.batch.purgeSettledRecoveryEntries
 import moe.ouom.neriplayer.core.download.manager.batch.recoverInFlightDownloadOperations
-import moe.ouom.neriplayer.core.download.manager.batch.settleOpenBatchMembersBeforeRestore
+import moe.ouom.neriplayer.core.download.manager.batch.BatchMemberStallSettlement
 import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
 import moe.ouom.neriplayer.core.download.manager.batch.settlePendingDownloadRecoveryDirectHits
 import moe.ouom.neriplayer.core.download.manager.batch.startBatchDownload
@@ -985,7 +985,7 @@ internal suspend fun GlobalDownloadManager.repairPersistedPostCoreBatchCompletio
 }
 
 internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresentations(context: Context) {
-    settleOpenBatchMembersBeforeRestore(context)
+    BatchMemberStallSettlement(this).settleBeforeRestore(context)
     val snapshots = try {
         DownloadExecutionRoomStore.readOpenBatchSnapshots(context)
     } catch (error: CancellationException) {
