@@ -525,6 +525,19 @@ class PlaylistOrderImportTest {
         assertEquals(3, match.matchedCount)
     }
 
+    @Test
+    fun `full artist credit rows are reserved before partial overlaps`() {
+        val songs = listOf(
+            song(id = 1, name = "Intro", artist = "Alice / Bob"),
+            song(id = 2, name = "Intro", artist = "Alice / Carol")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Intro,Alice\nIntro,Alice / Bob").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

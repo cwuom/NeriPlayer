@@ -351,18 +351,21 @@ private fun splitCsvLine(line: String): List<String> {
  * 点名的歌，所以证据强弱要体现在轮次上；同一轮里的分数只用来在候选歌曲之间挑最像的那首。
  *
  * - 歌名、歌手都对上的最可信：`Intro,` 不能先拿走 `Intro,Alice` 点名的那首；
+ *   其中署名完整对上的又先于只重叠一位歌手的：`Intro,Alice` 不能先拿走 `Intro,Alice / Bob` 点名的合唱版；
  * - 去版本后缀的歌名 + 歌手排在整行前面：`晴天,周杰伦` 应命中周杰伦的 `晴天 (Live)`，
  *   而不是标题恰好叫「晴天（周杰伦）」的上传版本；
  * - 整行排在「只对上歌名」前面：`2001: A Space Odyssey` 要命中整名那首，而不是剥掉序号后的 `A Space Odyssey`；
  * - 完整歌名排在去版本后缀前面：`Intro`、`Intro (Live)` 两行要分别落到原版以外的版本和 Live 版。
  */
-private enum class MatchPass(val rule: TitleRule, val requiresArtist: Boolean) {
-    TITLE_WITH_ARTIST(TitleRule.TITLE, requiresArtist = true),
-    BASE_TITLE_WITH_ARTIST(TitleRule.BASE_TITLE, requiresArtist = true),
-    WHOLE_LINE(TitleRule.WHOLE_LINE, requiresArtist = false),
-    TITLE(TitleRule.TITLE, requiresArtist = false),
-    BASE_TITLE(TitleRule.BASE_TITLE, requiresArtist = false),
-    FUZZY(TitleRule.FUZZY, requiresArtist = false)
+private enum class MatchPass(val rule: TitleRule, val minArtistScore: Int) {
+    TITLE_WITH_FULL_ARTIST(TitleRule.TITLE, minArtistScore = SCORE_ARTIST_EXACT),
+    BASE_TITLE_WITH_FULL_ARTIST(TitleRule.BASE_TITLE, minArtistScore = SCORE_ARTIST_EXACT),
+    TITLE_WITH_ARTIST(TitleRule.TITLE, minArtistScore = 1),
+    BASE_TITLE_WITH_ARTIST(TitleRule.BASE_TITLE, minArtistScore = 1),
+    WHOLE_LINE(TitleRule.WHOLE_LINE, minArtistScore = 0),
+    TITLE(TitleRule.TITLE, minArtistScore = 0),
+    BASE_TITLE(TitleRule.BASE_TITLE, minArtistScore = 0),
+    FUZZY(TitleRule.FUZZY, minArtistScore = 0)
 }
 
 private enum class TitleRule { TITLE, BASE_TITLE, WHOLE_LINE, FUZZY }
@@ -489,7 +492,7 @@ private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass)
         val artistScore = artistScore(orientation.artist, key)
         when {
             titleScore == 0 || artistScore == null -> 0
-            pass.requiresArtist && artistScore == 0 -> 0
+            artistScore < pass.minArtistScore -> 0
             else -> titleScore + artistScore
         }
     } ?: 0
