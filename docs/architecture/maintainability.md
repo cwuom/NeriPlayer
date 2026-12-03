@@ -52,8 +52,9 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升�
 | 四个播放单例的状态移入可替换的 controller，DLNA 投屏按职责拆分（#819） | 41.48 | 29.9 | 8.5 | 81.3 | 85.6 | 29.8 |
 | `LocalPlaylistRepository` 拆成状态、持久化和编辑协作者（#820） | 43.43 | 34.6 | 8.5 | 81.6 | 85.6 | 29.8 |
 | `PlayerManager` 第一批叶子扩展改为构造注入的类（#821） | 44.91 | 38.1 | 9.1 | 81.6 | 85.7 | 29.8 |
-| `ManagedDownloadStorage` 的 27 个嵌套类型原样移到顶层 | 47.36 | 38.8 | 19.8 | 81.7 | 85.7 | 29.8 |
-| `ManagedDownloadStorage` 拆成存储协作者 | 54.88 | 55.9 | 20.4 | 83.4 | 86.4 | 31.1 |
+| `ManagedDownloadStorage` 的 27 个嵌套类型原样移到顶层（#822） | 47.36 | 38.8 | 19.8 | 81.7 | 85.7 | 29.8 |
+| `ManagedDownloadStorage` 拆成存储协作者（#824） | 54.88 | 55.9 | 20.4 | 83.4 | 86.4 | 31.1 |
+| `DownloadExecutionRoomStore` 和 `DefaultDownloadExecutionHost` 拆成私有协作者 | 64.40 | 62.2 | 54.5 | 84.1 | 86.8 | 31.1 |
 
 ## 拆分约定
 
