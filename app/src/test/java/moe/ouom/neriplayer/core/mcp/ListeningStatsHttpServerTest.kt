@@ -5,10 +5,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.serialization.json.*
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
-import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 import org.junit.After
 import org.junit.Assert.*
@@ -21,9 +20,9 @@ class ListeningStatsHttpServerTest {
     private val client = OkHttpClient()
     private var calls = 0
 
-    private fun fixture(period: ListeningReportPeriod): ListeningReport {
+    private fun fixture(window: ListeningReportWindow): ListeningReport {
         calls++
-        return ListeningReport(period, period.dates(LocalDate.of(2025, 1, 6)), ZoneId.of("UTC"),
+        return ListeningReport(window,
             12_345, 1, 1, 1, true, listOf(ListeningReportRank("Song", 12_345, 1, "Artist")),
             listOf(ListeningReportRank("Artist", 12_345, 1)))
     }
@@ -48,6 +47,20 @@ class ListeningStatsHttpServerTest {
         assertEquals(2, calls)
     }
 
+    @Test fun acceptsDailyRollingCustomAndAllTimeReports() {
+        val today = LocalDate.now()
+        for ((input, start, end) in listOf(
+            Triple("2024-02-29", "2024-02-29", "2024-02-29"),
+            Triple("2024-02-26/2024-03-03", "2024-02-26", "2024-03-03"),
+            Triple("last:14", today.minusDays(13).toString(), today.toString()),
+            Triple("all", null, null)
+        )) {
+            val stats = call(input)["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+            assertEquals(start, stats["startDate"]!!.jsonPrimitive.contentOrNull)
+            assertEquals(end, stats["endDateInclusive"]!!.jsonPrimitive.contentOrNull)
+        }
+    }
+
     @Test fun validatesCredentialsOriginAndPeriodBeforeReadingStats() {
         assertEquals(401, post("{}", authorization = null).first)
         assertEquals(403, post("{}", origin = "http://untrusted.invalid").first)
@@ -55,7 +68,7 @@ class ListeningStatsHttpServerTest {
         assertEquals(401, post("{}", authorization = "Bearer test-token").first)
         assertEquals(200, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""").first)
         assertEquals(202, post("""{"jsonrpc":"2.0","method":"notifications/initialized"}""").first)
-        for (bad in listOf("2024-13", "2024-2", "9999", "yesterday")) {
+        for (bad in listOf("2024-13", "2024-2", "9999", "yesterday", "2025-02-29", "2024-03-01/2024-02-01", "last:0", "last:-3")) {
             assertEquals(-32602, call(bad)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         }
         assertEquals(0, calls)

@@ -1719,7 +1719,7 @@ object AutoSettingsSchema {
             defaultValue = 8765,
             titleRes = CoreCommonR.string.mcp_title,
             descriptionRes = CoreCommonR.string.mcp_desc,
-            icon = AutoSettingIcon.Router
+            icon = AutoSettingIcon.Share
         )
 
         @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)

@@ -120,7 +120,7 @@ class ListeningMcpService : Service() {
         val stop = PendingIntent.getService(this, 0, Intent(this, ListeningMcpService::class.java).setAction(STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         startForeground(NOTIFICATION_ID, NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_statusbar).setContentTitle(getString(R.string.mcp_running))
+            .setSmallIcon(R.drawable.ic_mcp_share).setContentTitle(getString(R.string.mcp_running))
             .setOngoing(true).addAction(0, getString(R.string.mcp_stop), stop).build())
     }
 

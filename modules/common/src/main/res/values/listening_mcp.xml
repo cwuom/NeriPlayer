@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">局域网 MCP</string>
-    <string name="mcp_desc">允许同一可信网络中的 AI 客户端读取听歌统计。HTTP 连接不加密。</string>
+    <string name="mcp_desc">开启后，同一可信网络中持有令牌的客户端可查询任意时段的听歌统计。HTTP 连接不加密。</string>
     <string name="mcp_port">端口</string>
     <string name="mcp_starting">正在启动…</string>
     <string name="mcp_running">局域网 MCP 已开启</string>
@@ -14,4 +14,5 @@
     <string name="mcp_unavailable">无法连接局域网，请检查 Wi-Fi 或热点</string>
     <string name="mcp_failed">服务启动失败，请检查端口或更换端口后重试</string>
     <string name="mcp_token_failed">无法读取或保存访问令牌，请重试</string>
+    <string name="mcp_share">MCP 分享</string>
 </resources>

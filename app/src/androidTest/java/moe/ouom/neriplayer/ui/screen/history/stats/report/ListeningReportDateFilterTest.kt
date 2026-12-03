@@ -35,5 +35,12 @@ class ListeningReportDateFilterTest {
         val expected = context.getString(R.string.report_period, today.minusDays(13), today)
         compose.waitUntil(15_000) { compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(context.getString(R.string.report_export)).assertExists()
+        val share = compose.onNodeWithText(context.getString(CommonR.string.mcp_share))
+        share.performClick()
+        compose.onNodeWithText(context.getString(CommonR.string.mcp_start)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.report_range)).assertExists()
+        share.performClick()
+        compose.onNodeWithText(context.getString(CommonR.string.mcp_start)).assertDoesNotExist()
+        compose.onNodeWithText(expected).assertExists()
     }
 }
