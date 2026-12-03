@@ -8,7 +8,8 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.batch.observeStalledBatchDownloadMembers
+import moe.ouom.neriplayer.core.download.manager.batch.BatchMemberSettlement
+import moe.ouom.neriplayer.core.download.manager.batch.scheduleCompletedBatchDownloadPresentationRemoval
 import moe.ouom.neriplayer.core.download.manager.batch.persistBatchMemberProgress
 import moe.ouom.neriplayer.core.download.manager.batch.updateBatchDownloadPresentationProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -283,7 +284,14 @@ internal fun GlobalDownloadManager.observeDownloadProgress() {
             }
         }
     }
-    observeStalledBatchDownloadMembers()
+    scope.launch {
+        val settlement = BatchMemberSettlement(
+            currentTasks = taskStore::currentTasks,
+            presentations = batchDownloadPresentationsMutable,
+            scheduleRemoval = ::scheduleCompletedBatchDownloadPresentationRemoval
+        )
+        settlement.observe(activeDownloadOperationsFlow, batchDownloadProgressFlow)
+    }
 }
 
 internal fun GlobalDownloadManager.overlayLatestProgress(
