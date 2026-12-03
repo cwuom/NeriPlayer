@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.VisibleForTesting
 import androidx.webkit.ScriptHandler
 import java.io.IOException
 import java.net.URI
@@ -240,6 +241,24 @@ class YouTubeAuthAutoRefreshManager(
 
     @Volatile
     private var webViewUserAgent: String = ""
+
+    @get:VisibleForTesting
+    @set:VisibleForTesting
+    internal var webViewForTest: WebView?
+        get() = webView
+        set(value) { webView = value }
+
+    @get:VisibleForTesting
+    @set:VisibleForTesting
+    internal var pendingPageLoadForTest: CompletableDeferred<Boolean>?
+        get() = pendingPageLoad
+        set(value) { pendingPageLoad = value }
+
+    @get:VisibleForTesting
+    @set:VisibleForTesting
+    internal var webViewUserAgentForTest: String
+        get() = webViewUserAgent
+        set(value) { webViewUserAgent = value }
 
     @Volatile
     private var lastAttemptAtMs: Long = 0L
@@ -537,6 +556,14 @@ class YouTubeAuthAutoRefreshManager(
         val reason: String
     )
 
+    @VisibleForTesting
+    internal fun shouldAttemptRefreshForTest(
+        auth: YouTubeAuthBundle,
+        health: YouTubeAuthHealth,
+        now: Long,
+        force: Boolean
+    ): Pair<Boolean, String> = shouldAttemptRefresh(auth, health, now, force).let { it.allowed to it.reason }
+
     private fun shouldAttemptRefresh(
         auth: YouTubeAuthBundle,
         health: YouTubeAuthHealth,
@@ -613,6 +640,11 @@ class YouTubeAuthAutoRefreshManager(
         }.onFailure { NPLogger.w(TAG, "Failed to detach refresh WebView clients", it) }
         runCatching { activeWebView.destroy() }
             .onFailure { NPLogger.w(TAG, "Failed to destroy refresh WebView", it) }
+    }
+
+    @VisibleForTesting
+    internal suspend fun releaseWebViewForTest() {
+        releaseWebView()
     }
 
     private suspend fun syncCookies(

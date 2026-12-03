@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import android.app.Application
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -287,6 +288,13 @@ class HomeViewModel @JvmOverloads constructor(
     private var radarPlaylistLoadGeneration: Long = 0L
     private var biliMusicRankJob: Job? = null
     private var biliMusicHotJob: Job? = null
+
+    @VisibleForTesting
+    internal fun biliMusicRankJobForTest(): Job? = biliMusicRankJob
+
+    @VisibleForTesting
+    internal fun biliMusicHotJobForTest(): Job? = biliMusicHotJob
+
     private var biliMusicRankGeneration: Long = 0L
     private var biliMusicHotGeneration: Long = 0L
     private var offlineMode = initialOfflineMode

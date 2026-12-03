@@ -301,7 +301,7 @@ class YouTubeAuthAutoRefreshManagerTest {
 
     @Test
     fun shouldAttemptRefresh_skipsFreshValidAuth() {
-        val decision = invokeShouldAttemptRefresh(
+        val (allowed, reason) = refreshDecision(
             auth = sampleAuth(savedAt = 24L * 60L * 60L * 1000L),
             health = YouTubeAuthHealth(
                 state = YouTubeAuthState.Valid,
@@ -312,13 +312,13 @@ class YouTubeAuthAutoRefreshManagerTest {
             force = false
         )
 
-        assertFalse(decision.allowed)
-        assertEquals("auth_valid", decision.reason)
+        assertFalse(allowed)
+        assertEquals("auth_valid", reason)
     }
 
     @Test
     fun shouldAttemptRefresh_skipsStaleValidAuthWithoutForce() {
-        val decision = invokeShouldAttemptRefresh(
+        val (allowed, reason) = refreshDecision(
             auth = sampleAuth(savedAt = 0L),
             health = YouTubeAuthHealth(
                 state = YouTubeAuthState.Valid,
@@ -329,21 +329,16 @@ class YouTubeAuthAutoRefreshManagerTest {
             force = false
         )
 
-        assertFalse(decision.allowed)
-        assertEquals("auth_valid", decision.reason)
+        assertFalse(allowed)
+        assertEquals("auth_valid", reason)
     }
 
-    private data class GateDecisionSnapshot(
-        val allowed: Boolean,
-        val reason: String
-    )
-
-    private fun invokeShouldAttemptRefresh(
+    private fun refreshDecision(
         auth: YouTubeAuthBundle,
         health: YouTubeAuthHealth,
         now: Long,
         force: Boolean
-    ): GateDecisionSnapshot {
+    ): Pair<Boolean, String> {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         val manager = YouTubeAuthAutoRefreshManager(
@@ -352,25 +347,7 @@ class YouTubeAuthAutoRefreshManagerTest {
             authStore = RefreshTestAuthStore(auth),
             awaitWebViewRoute = { true }
         )
-        val method = YouTubeAuthAutoRefreshManager::class.java.getDeclaredMethod(
-            "shouldAttemptRefresh",
-            YouTubeAuthBundle::class.java,
-            YouTubeAuthHealth::class.java,
-            Long::class.javaPrimitiveType,
-            Boolean::class.javaPrimitiveType
-        )
-        method.isAccessible = true
-        val decision = method.invoke(manager, auth, health, now, force)
-        val allowedField = decision.javaClass.getDeclaredField("allowed").apply {
-            isAccessible = true
-        }
-        val reasonField = decision.javaClass.getDeclaredField("reason").apply {
-            isAccessible = true
-        }
-        return GateDecisionSnapshot(
-            allowed = allowedField.getBoolean(decision),
-            reason = reasonField.get(decision) as String
-        )
+        return manager.shouldAttemptRefreshForTest(auth, health, now, force)
     }
 
     private fun sampleAuth(savedAt: Long): YouTubeAuthBundle {

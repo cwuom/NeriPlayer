@@ -173,8 +173,7 @@ class SettingsBackupTransferLifecycleTest {
                 youTubeAuthRepo = youtube,
                 ioDispatcher = dispatcher
             )
-            setField("configFileManager", manager)
-            setField("strings", ConfigTransferViewModel.ConfigTransferStrings.create())
+            viewModel.setConfigFileManagerForTest(manager)
             store.put(defaultKey(ConfigTransferViewModel::class.java), viewModel)
             store.put(defaultKey(BackupRestoreViewModel::class.java), BackupRestoreViewModel())
         }
@@ -197,13 +196,6 @@ class SettingsBackupTransferLifecycleTest {
         fun disposeHost() {
             composition?.dispose()
             composition = null
-        }
-
-        private fun setField(name: String, value: Any) {
-            ConfigTransferViewModel::class.java.getDeclaredField(name).apply {
-                isAccessible = true
-                set(viewModel, value)
-            }
         }
 
         override fun close() {

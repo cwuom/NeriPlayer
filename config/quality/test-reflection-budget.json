@@ -1,9 +1,6 @@
 {
-  "app": 55,
+  "app": 36,
   "modules/download/runtime": 3,
-  "modules/local": 37,
-  "modules/ltwlan": 7,
-  "modules/platform": 21,
-  "modules/playback/runtime": 36,
-  "modules/sync": 2
+  "modules/local": 8,
+  "modules/playback/runtime": 36
 }

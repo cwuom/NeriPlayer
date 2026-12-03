@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
  */
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -53,6 +54,10 @@ class GitHubSyncManager private constructor(context: Context) {
 
     companion object {
         private val instance = SyncServiceInstance<GitHubSyncManager>()
+
+        @VisibleForTesting
+        internal fun replaceForTest(replacement: GitHubSyncManager?): GitHubSyncManager? =
+            instance.replaceForTest(replacement)
 
         fun getInstance(context: Context): GitHubSyncManager =
             instance.get { GitHubSyncManager(context.applicationContext) }

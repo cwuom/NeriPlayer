@@ -39,8 +39,9 @@ class SubsonicCredentials(val profile: SubsonicProfile, val password: String) {
 }
 
 /** Separate encrypted store, following the existing platform account repositories. */
-class SubsonicAccounts(context: Context) {
-    private val preferences by lazy {
+class SubsonicAccounts(
+    context: Context,
+    openPreferences: () -> SharedPreferences = {
         val key = MasterKey.Builder(context.applicationContext)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         EncryptedSharedPreferences.create(
@@ -49,6 +50,8 @@ class SubsonicAccounts(context: Context) {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
     }
+) {
+    private val preferences by lazy(openPreferences)
     private val state = MutableStateFlow<List<SubsonicProfile>>(emptyList())
     val profiles = state.asStateFlow()
     @Volatile private var snapshot: List<SubsonicProfile>? = null

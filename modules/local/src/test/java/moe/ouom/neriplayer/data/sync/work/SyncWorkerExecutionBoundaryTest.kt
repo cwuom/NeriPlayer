@@ -25,7 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
 
 class SyncWorkerExecutionBoundaryTest {
     @Test
@@ -154,29 +153,20 @@ class SyncWorkerExecutionBoundaryTest {
         `when`(parameters.inputData).thenReturn(input)
         val startup = input.getBoolean("trigger_by_app_startup", false)
         val passedOrigins = mutableListOf<Boolean>()
-        // 静态替身与真实 doWork 使用同一 IO 上下文，保留生产调度并避免线程局部替身失效
-        mockStatic(Class.forName(provider.factoryClass)).use { factory ->
-            val binding = when (provider) {
-                Provider.GITHUB -> factory.`when`<SyncWorkerHost> { createGitHubWorkerHost(context, startup) }
-                Provider.WEBDAV -> factory.`when`<SyncWorkerHost> { createWebDavWorkerHost(context, startup) }
-            }
-            binding.thenAnswer { invocation ->
-                passedOrigins += invocation.getArgument<Boolean>(1)
-                host
-            }
-            val worker = when (provider) {
-                Provider.GITHUB -> GitHubSyncWorker(context, parameters)
-                Provider.WEBDAV -> WebDavSyncWorker(context, parameters)
-            }
-            action(worker)
-            assertEquals(listOf(startup), passedOrigins)
+        val hostFactory: (Context, Boolean) -> SyncWorkerHost = { actualContext, actualStartup ->
+            assertEquals(context, actualContext)
+            passedOrigins += actualStartup
+            host
         }
+        val worker = when (provider) {
+            Provider.GITHUB -> GitHubSyncWorker(context, parameters, hostFactory)
+            Provider.WEBDAV -> WebDavSyncWorker(context, parameters, hostFactory)
+        }
+        action(worker)
+        assertEquals(listOf(startup), passedOrigins)
     }
 
-    private enum class Provider(val factoryClass: String) {
-        GITHUB("moe.ouom.neriplayer.data.sync.work.GitHubSyncWorkerHostKt"),
-        WEBDAV("moe.ouom.neriplayer.data.sync.work.WebDavSyncWorkerHostKt")
-    }
+    private enum class Provider { GITHUB, WEBDAV }
 
     private class RecordingHost : SyncWorkerHost {
         val calls = mutableListOf<String>()

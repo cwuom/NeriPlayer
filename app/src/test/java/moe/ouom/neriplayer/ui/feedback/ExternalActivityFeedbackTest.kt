@@ -29,10 +29,7 @@ class ExternalActivityFeedbackTest {
     @Before
     fun resetFeedback() {
         // AppFeedback 按时间全局去重同一文案，而 Robolectric 每个用例都会重置时钟
-        AppFeedback::class.java.getDeclaredField("lastToastDedupState").apply {
-            isAccessible = true
-            set(AppFeedback, null)
-        }
+        AppFeedback.clearToastDedupForTest()
         ShadowToast.reset()
     }
 

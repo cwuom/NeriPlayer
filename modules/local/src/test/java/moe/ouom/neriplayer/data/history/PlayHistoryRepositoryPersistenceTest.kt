@@ -19,7 +19,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -63,8 +62,7 @@ class PlayHistoryRepositoryPersistenceTest {
             .`when`(room).writeIncremental(anyList(), anyList(), anyLong())
         Fixture(room, this).use { fixture ->
             val repository = fixture.repository
-            val lock = PlayHistoryRepository::class.java.getDeclaredField("historyMutex")
-                .also { it.isAccessible = true }.get(repository) as Mutex
+            val lock = repository.historyMutexForTest()
             lock.lock()
             val restoring = try {
                 repository.record(entry(3).toSongItem(), now = 3)
@@ -802,11 +800,8 @@ class PlayHistoryRepositoryPersistenceTest {
             `when`(context.filesDir).thenReturn(temporary.root)
             `when`(storage.getSyncMutationVersion()).thenReturn(7L)
             `when`(storage.getOrCreateDeviceId()).thenReturn("device")
-            val constructor = PlayHistoryRepository::class.java.getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
-            constructor.isAccessible = true
-            repository = constructor.newInstance(context, room)
+            repository = PlayHistoryRepository.createForTest(context, room, storageFactory = { storage })
             if (awaitInitialLoad) runBlocking { repository.awaitInitialLoad() }
-            PlayHistoryRepository::class.java.getDeclaredField("storage\$delegate").also { it.isAccessible = true }.set(repository, lazy { storage })
             ownedScope = CoroutineScope(
                 if (testScope == null) SupervisorJob() + Dispatchers.IO
                 else SupervisorJob(testScope.backgroundScope.coroutineContext[Job]) + StandardTestDispatcher(testScope.testScheduler) +

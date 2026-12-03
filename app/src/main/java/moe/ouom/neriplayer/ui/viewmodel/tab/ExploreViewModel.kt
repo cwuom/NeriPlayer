@@ -29,11 +29,13 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import moe.ouom.neriplayer.core.player.persistence.toSongItem
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -64,6 +66,8 @@ import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongDetail
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
@@ -355,11 +359,20 @@ internal data class ExploreSearchFetchResult(
     val songs: List<SongItem> = searchSongItems(items)
 }
 
-class ExploreViewModel(application: Application) : AndroidViewModel(application) {
+class ExploreViewModel @JvmOverloads constructor(
+    application: Application,
+    neteaseCookieRepository: () -> NeteaseCookieRepository = { AppContainer.neteaseCookieRepo },
+    youtubeEnabledFlow: () -> Flow<Boolean> = { AppContainer.settingsRepo.youtubeEnabledFlow },
+    private val highQualityClient: () -> NeteaseClient = { neteaseClient }
+) : AndroidViewModel(application) {
     private val baseApplication = application
     private val app: Context get() = LanguageManager.applyLanguage(baseApplication)
-    private val neteaseRepo = AppContainer.neteaseCookieRepo
+    private val neteaseRepo = neteaseCookieRepository()
     private var highQualityLoadJob: Job? = null
+
+    @VisibleForTesting
+    internal fun highQualityLoadJobForTest(): Job? = highQualityLoadJob
+
     private var browseDefault: SearchSource? = null
     private var lastBrowseCatalog: Pair<String, String>? = null
     private var highQualityLoadCookies: Map<String, String>? = null
@@ -401,7 +414,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         viewModelScope.launch {
-            AppContainer.settingsRepo.youtubeEnabledFlow.collect { enabled ->
+            youtubeEnabledFlow().collect { enabled ->
                 youtubeEnabled = enabled
                 if (!enabled) {
                     disableYouTubeSource()
@@ -735,7 +748,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 // Convert tag key to Chinese API category
                 val apiCategory = TAG_TO_API_CATEGORY[realCat] ?: realCat
                 val raw = withContext(Dispatchers.IO) {
-                    neteaseClient.getHighQualityPlaylists(apiCategory, 50, 0L)
+                    highQualityClient().getHighQualityPlaylists(apiCategory, 50, 0L)
                 }
                 val mapped = parseExploreHighQualityPlaylists(raw)
                 NPLogger.d(TAG, "loadHighQuality success: tag=$realCat, count=${mapped.size}")

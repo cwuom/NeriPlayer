@@ -44,15 +44,18 @@ class SyncStartupContinuationBindingTest {
         withSchedulingFixture { context, manager ->
             mockConstruction(SecureTokenStorage::class.java) { storage, _ -> configureGitHub(storage) }.use {
                 mockConstruction(SyncProtocolUpgradeRepository::class.java).use {
-                    mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                        clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "test-token") }
-                            .thenReturn(mock(GitHubApiClient::class.java))
-                        for (startup in listOf(true, false)) {
-                            val storage = SecureTokenStorage(context)
-                            val backend = if (startup) createGitHubSyncBackend(context, storage, triggerByAppStartup = true)
-                                else createGitHubSyncBackend(context, storage)
-                            backend.scheduleFollowUp()
-                        }
+                    val api = mock(GitHubApiClient::class.java)
+                    val clientFactory: (Context, String) -> GitHubApiClient = { clientContext, token ->
+                        assertEquals(context, clientContext)
+                        assertEquals("test-token", token)
+                        api
+                    }
+                    for (startup in listOf(true, false)) {
+                        val storage = SecureTokenStorage(context)
+                        val backend = if (startup) {
+                            createGitHubSyncBackend(context, storage, triggerByAppStartup = true, clientFactory = clientFactory)
+                        } else createGitHubSyncBackend(context, storage, clientFactory = clientFactory)
+                        backend.scheduleFollowUp()
                     }
                 }
             }
@@ -66,14 +69,18 @@ class SyncStartupContinuationBindingTest {
             mockConstruction(WebDavStorage::class.java) { storage, _ -> configureWebDav(storage) }.use {
                 mockConstruction(SecureTokenStorage::class.java).use {
                     mockConstruction(SyncProtocolUpgradeRepository::class.java).use {
-                        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                            clients.`when`<WebDavApiClient> { createWebDavSyncClient(context, "user", "test-password") }
-                                .thenReturn(mock(WebDavApiClient::class.java))
-                            for (startup in listOf(true, false)) {
-                                val backend = if (startup) createWebDavSyncBackend(context, triggerByAppStartup = true)
-                                    else createWebDavSyncBackend(context)
-                                backend.scheduleFollowUp()
-                            }
+                        val api = mock(WebDavApiClient::class.java)
+                        val clientFactory: (Context, String, String) -> WebDavApiClient = { clientContext, username, password ->
+                            assertEquals(context, clientContext)
+                            assertEquals("user", username)
+                            assertEquals("test-password", password)
+                            api
+                        }
+                        for (startup in listOf(true, false)) {
+                            val backend = if (startup) {
+                                createWebDavSyncBackend(context, triggerByAppStartup = true, clientFactory = clientFactory)
+                            } else createWebDavSyncBackend(context, clientFactory = clientFactory)
+                            backend.scheduleFollowUp()
                         }
                     }
                 }
@@ -86,7 +93,7 @@ class SyncStartupContinuationBindingTest {
     fun `GitHub worker host passes startup origin to the manager and preserves the ordinary entry`() = runTest {
         val context = context()
         val result = Result.success(SyncResult(true, "synced"))
-        withFreshManager(GitHubSyncManager::class.java) {
+        withFreshManager(GitHubSyncManager.Companion::replaceForTest) {
             mockConstruction(GitHubSyncManager::class.java) { manager, _ ->
                 runBlocking {
                     `when`(manager.performSync()).thenReturn(result)
@@ -106,7 +113,7 @@ class SyncStartupContinuationBindingTest {
     fun `WebDAV worker host passes startup origin to the manager and preserves the ordinary entry`() = runTest {
         val context = context()
         val result = Result.success(SyncResult(true, "synced"))
-        withFreshManager(WebDavSyncManager::class.java) {
+        withFreshManager(WebDavSyncManager.Companion::replaceForTest) {
             mockConstruction(WebDavSyncManager::class.java) { manager, _ ->
                 runBlocking {
                     `when`(manager.performSync()).thenReturn(result)
@@ -183,11 +190,12 @@ class SyncStartupContinuationBindingTest {
         }
     }
 
-    private suspend fun <T> withFreshManager(type: Class<*>, action: suspend () -> T): T {
-        val holder = type.getDeclaredField("instance").also { it.isAccessible = true }.get(null)
-        val field = holder.javaClass.getDeclaredField("instance").also { it.isAccessible = true }
-        val previous = field.get(holder)
-        field.set(holder, null)
-        return try { action() } finally { field.set(holder, previous) }
+    private suspend fun <T> withFreshManager(replace: (T?) -> T?, action: suspend () -> Unit) {
+        val previous = replace(null)
+        try {
+            action()
+        } finally {
+            replace(previous)
+        }
     }
 }

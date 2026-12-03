@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.subsonic.auth
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicCoverReference
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -29,10 +30,8 @@ class SubsonicCoverAccountsTest {
         }.toString()
         `when`(preferences.getString("profiles", "[]")).thenReturn(json)
         profiles.forEach { `when`(preferences.getString("password:${it.id}", null)).thenReturn("fixture-${it.id}") }
-        return SubsonicAccounts(mock(Context::class.java)).also { store ->
-            SubsonicAccounts::class.java.getDeclaredField("preferences\$delegate").apply { isAccessible = true }
-                .set(store, lazyOf(preferences))
-            if (loaded) SubsonicAccounts::class.java.getDeclaredField("snapshot").apply { isAccessible = true }.set(store, profiles)
+        return SubsonicAccounts(mock(Context::class.java)) { preferences }.also { store ->
+            if (loaded) runBlocking { store.load() }
         }
     }
 

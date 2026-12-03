@@ -73,6 +73,9 @@ class BackupManager internal constructor(
     private val heapHeadroomBytes: () -> Long = {
         Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
     },
+    private val playlistRepository: (Context) -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(it) },
+    private val historyRepository: (Context) -> PlayHistoryRepository = { PlayHistoryRepository.getInstance(it) },
+    private val playbackStatsRepository: (Context) -> PlaybackStatsRepository = { PlaybackStatsRepository.getInstance(it) },
     private val storageFactory: (Context) -> SecureTokenStorage
 ) {
     constructor(context: Context) : this(context, storageFactory = ::SecureTokenStorage)
@@ -116,13 +119,13 @@ class BackupManager internal constructor(
      */
     suspend fun exportPlaylists(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val playlistRepo = LocalPlaylistRepository.getInstance(context)
+            val playlistRepo = playlistRepository(context)
             requirePlaylistInitialized(playlistRepo)
-            val historyRepo = PlayHistoryRepository.getInstance(context)
+            val historyRepo = historyRepository(context)
             if (!historyRepo.awaitInitialized()) {
                 throw TransferIOException(TransferFailureKind.PLAY_HISTORY_NOT_READY, "Play history initialization failed")
             }
-            val playbackStatsRepo = PlaybackStatsRepository.getInstance(context)
+            val playbackStatsRepo = playbackStatsRepository(context)
             if (!playbackStatsRepo.awaitInitialized()) {
                 throw TransferIOException(TransferFailureKind.PLAYBACK_STATS_NOT_READY, "Playback stats initialization failed")
             }
@@ -189,13 +192,13 @@ class BackupManager internal constructor(
                 }
 
                 SyncCoordinator.withExclusive {
-                    val playlistRepo = LocalPlaylistRepository.getInstance(context)
+                    val playlistRepo = playlistRepository(context)
                     requirePlaylistInitialized(playlistRepo)
-                    val historyRepo = PlayHistoryRepository.getInstance(context)
+                    val historyRepo = historyRepository(context)
                     if (!historyRepo.awaitInitialized()) {
                         throw TransferIOException(TransferFailureKind.PLAY_HISTORY_NOT_READY, "Play history initialization failed")
                     }
-                    val playbackStatsRepo = PlaybackStatsRepository.getInstance(context)
+                    val playbackStatsRepo = playbackStatsRepository(context)
                     if (!playbackStatsRepo.awaitInitialized()) {
                         throw TransferIOException(TransferFailureKind.PLAYBACK_STATS_NOT_READY, "Playback stats initialization failed")
                     }
@@ -493,7 +496,7 @@ class BackupManager internal constructor(
             val backupData = readBackupMetadata(uri)
             val backupPlaylists = backupData.playlists.orEmpty()
 
-            val playlistRepo = LocalPlaylistRepository.getInstance(context)
+            val playlistRepo = playlistRepository(context)
             requirePlaylistInitialized(playlistRepo)
             val currentPlaylists = playlistRepo.playlists.value
             val playlistLookup = buildPlaylistLookup(currentPlaylists)

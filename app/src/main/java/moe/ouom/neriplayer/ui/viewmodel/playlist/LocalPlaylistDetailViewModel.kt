@@ -102,7 +102,10 @@ data class LocalMetadataProcessingState(
 )
 
 @Suppress("unused")
-class LocalPlaylistDetailViewModel(application: Application) : AndroidViewModel(application) {
+class LocalPlaylistDetailViewModel @JvmOverloads constructor(
+    application: Application,
+    playlistRepository: () -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(application) }
+) : AndroidViewModel(application) {
     private companion object {
         const val TAG = "LocalPlaylistScanVM"
         const val SCAN_PREVIEW_HYDRATION_BATCH_SIZE = 32
@@ -110,7 +113,7 @@ class LocalPlaylistDetailViewModel(application: Application) : AndroidViewModel(
     }
 
     private val app = application
-    private val repo = LocalPlaylistRepository.getInstance(application)
+    private val repo = playlistRepository()
 
     private val _uiState = MutableStateFlow(LocalPlaylistDetailUiState())
     val uiState: StateFlow<LocalPlaylistDetailUiState> = _uiState

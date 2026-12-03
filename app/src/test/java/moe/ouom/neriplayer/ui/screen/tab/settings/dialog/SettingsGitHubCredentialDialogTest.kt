@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.network.DataHttpClients
+import moe.ouom.neriplayer.api.sync.github.GitHubApiClient
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.ui.sync.upgrade.SyncProtocolUpgradeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.GitHubSyncViewModel
@@ -29,7 +29,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -47,14 +46,7 @@ class SettingsGitHubCredentialDialogTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val showConfig = mutableStateOf(true)
     @Volatile private var savedToken: String? = null
-    private val providerField = DataHttpClients::class.java.getDeclaredField("provider").apply { isAccessible = true }
-    private val originalProvider = providerField.get(DataHttpClients)
     private lateinit var github: GitHubSyncViewModel
-
-    @After
-    fun restoreClientProvider() {
-        providerField.set(DataHttpClients, originalProvider)
-    }
 
     @Test
     fun `editing a verified token requires validating the new text`() {
@@ -106,9 +98,6 @@ class SettingsGitHubCredentialDialogTest {
         `when`(storage.getRepoName()).thenReturn(if (configured) "backup" else "")
         `when`(storage.observeLastCompletedSyncTime()).thenReturn(MutableStateFlow(0L))
         doAnswer { savedToken = it.getArgument(0); null }.`when`(storage).saveToken(org.mockito.ArgumentMatchers.anyString())
-        github = GitHubSyncViewModel(storage).also {
-            it.ioDispatcher = Dispatchers.Main.immediate
-        }
         val upgrades = SyncProtocolUpgradeViewModel(
             pendingFlow = flowOf(emptyList()), saveConfirmation = { _, _ -> }
         )
@@ -116,7 +105,15 @@ class SettingsGitHubCredentialDialogTest {
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body("""{"login":"octocat"}""".toResponseBody()).build()
         }.build()
-        DataHttpClients.bind { client }
+        github = GitHubSyncViewModel(storage) { targetContext, token ->
+            GitHubApiClient(
+                token = token,
+                client = client,
+                tokenExpiredMessage = targetContext.getString(CoreCommonR.string.github_token_expired_message)
+            )
+        }.also {
+            it.ioDispatcher = Dispatchers.Main.immediate
+        }
         composeRule.setContent {
             val owner = checkNotNull(LocalActivity.current as? ViewModelStoreOwner)
             remember(owner) {

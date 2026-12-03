@@ -247,9 +247,7 @@ class LegacyJsonFallbackCleanupRaceTest {
     }
 
     private fun playHistoryRepository(store: PlayHistoryRoomStore): PlayHistoryRepository {
-        val constructor = PlayHistoryRepository::class.java.getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
-        constructor.isAccessible = true
-        return constructor.newInstance(context(), store).also { runBlocking { it.awaitInitialLoad() } }
+        return PlayHistoryRepository.createForTest(context(), store).also { runBlocking { it.awaitInitialLoad() } }
     }
 
     private fun playlistUsageRepository(store: PlaylistUsageRoomStore): PlaylistUsageRepository {
@@ -257,19 +255,13 @@ class LegacyJsonFallbackCleanupRaceTest {
             `when`(storage.getPlaylistUsageDeletions()).thenReturn(emptyMap())
             `when`(storage.getPlaylistUsageDeletionsConfirmed()).thenReturn(emptyMap())
         }
-        return PlaylistUsageRepository(context(), store).also { repository ->
+        return PlaylistUsageRepository(context(), store, storageFactory = { syncStorage }).also { repository ->
             runBlocking { repository.awaitInitialLoad() }
-            PlaylistUsageRepository::class.java.getDeclaredField("syncStorage\$delegate")
-                .also { it.isAccessible = true }
-                .set(repository, lazy { syncStorage })
         }
     }
 
     private fun localPlaylistPlaybackStatsRepository(store: LocalPlaylistPlaybackRoomStore): LocalPlaylistPlaybackStatsRepository {
-        val constructor = LocalPlaylistPlaybackStatsRepository::class.java
-            .getDeclaredConstructor(Context::class.java, LocalPlaylistPlaybackRoomStore::class.java)
-        constructor.isAccessible = true
-        return constructor.newInstance(context(), store).also { runBlocking { it.awaitInitialLoad() } }
+        return LocalPlaylistPlaybackStatsRepository.createForTest(context(), store).also { runBlocking { it.awaitInitialLoad() } }
     }
 
     private fun localPlaylistRepository(store: LocalPlaylistRoomStore): LocalPlaylistRepository =

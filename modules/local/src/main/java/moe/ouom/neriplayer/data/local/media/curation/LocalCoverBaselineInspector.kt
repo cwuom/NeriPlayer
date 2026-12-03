@@ -10,6 +10,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import com.kyant.taglib.TagLib
 import java.io.File
@@ -33,7 +34,21 @@ import moe.ouom.neriplayer.data.model.SongItem
 object LocalCoverBaselineInspector {
     /** 只有完整读取文件周边和原始图片列表后才能确认无封面，未知状态保持可重试 */
     @JvmStatic
-    fun hasConfirmedNoOriginalCover(context: Context, song: SongItem): Boolean = try {
+    fun hasConfirmedNoOriginalCover(context: Context, song: SongItem): Boolean =
+        inspectCoverBaseline(context, song, ::readRawLocalCoverPicturesEmpty)
+
+    @VisibleForTesting
+    internal fun hasConfirmedNoOriginalCoverForTest(
+        context: Context,
+        song: SongItem,
+        readRawPictures: (Context, SongItem) -> Boolean?
+    ): Boolean = inspectCoverBaseline(context, song, readRawPictures)
+
+    private fun inspectCoverBaseline(
+        context: Context,
+        song: SongItem,
+        readRawPictures: (Context, SongItem) -> Boolean?
+    ): Boolean = try {
         val source = song.localMediaUri()
         val hasRetainedCover = listOf(song.originalCoverUrl, song.customCoverUrl, song.coverUrl).any {
             !it.isNullOrBlank() && !isMediaStoreCoverReference(it.trim())
@@ -44,7 +59,7 @@ object LocalCoverBaselineInspector {
             source.scheme.equals("file", ignoreCase = true) -> noFileCover(context, source)
             else -> false
         }
-        noSidecarCover && readRawLocalCoverPicturesEmpty(context, song) == true
+        noSidecarCover && readRawPictures(context, song) == true
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
