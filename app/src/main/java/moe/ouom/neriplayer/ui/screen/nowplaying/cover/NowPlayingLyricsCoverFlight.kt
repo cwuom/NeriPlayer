@@ -359,11 +359,16 @@ internal fun Modifier.nowPlayingLyricsCoverFlightRow(
     return onGloballyPositioned { flight.reportRow(token, it) }
 }
 
+// 歌词页顶栏封面与文字、按钮共用标题栏中线，默认不再额外上移
+private object NoHeaderCoverOffset : State<Float> {
+    override val value: Float = 0f
+}
+
 @Composable
 internal fun Modifier.nowPlayingLyricsCoverFlightEndpoint(
     flight: NowPlayingLyricsCoverFlight,
     scale: State<Float>,
-    offsetY: State<Float>,
+    offsetY: State<Float> = NoHeaderCoverOffset,
     baseSize: Dp = 64.dp
 ): Modifier {
     val token = remember(flight) { Any() }
