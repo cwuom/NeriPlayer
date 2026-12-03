@@ -17,15 +17,15 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 class LanAudioPresentationTest {
     @Test fun lyriconFollowsActualPlaybackSeeksAndRoomExit() {
         val player = PlayerManager
-        val wasEnabled = player.lyriconEnabled
+        val wasEnabled = player.playerPreferences.lyricOutput.lyriconEnabled
         val externalAudio = LanPlaybackBinding.externalAudio
         val previousPlaying = player.isPlayingFlow.value
         val previousPosition = player.playbackPositionFlow.value
         val previousDuration = player.playbackDurationFlow.value
         val previousStats = player.playbackStatsOwner
-        val previousState = player._playerPlaybackStateFlow.value
-        val previousRequested = player._playWhenReadyFlow.value
-        val previousControl = player._playbackControlPlayingFlow.value
+        val previousState = player.playerPlaybackStateFlow.value
+        val previousRequested = player.playWhenReadyFlow.value
+        val previousControl = player.playbackControlPlayingFlow.value
         val playing = mutableListOf<Boolean>()
         val positions = mutableListOf<Long>()
         val presentation = LanAudioPresentation({ playing.add(it) }, { position, duration, speed ->
@@ -34,8 +34,8 @@ class LanAudioPresentationTest {
             positions.add(position)
         })
         try {
-            player.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-            player.lyriconEnabled = true
+            player.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
+            player.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = true) }
             LanPlaybackBinding.externalAudio = true
             val start = LanAudioState(playing = true, positionSeconds = 1.0, durationSeconds = 60.0)
             presentation.update(start)
@@ -50,15 +50,15 @@ class LanAudioPresentationTest {
             assertEquals(listOf(true, false, true, false, true), playing)
             assertEquals(listOf(1000L, 2000L, 2000L, 42000L, 42000L, 42000L, 42000L), positions)
         } finally {
-            player.lyriconEnabled = wasEnabled
+            player.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = wasEnabled) }
             LanPlaybackBinding.externalAudio = externalAudio
-            player.playbackStatsOwner = previousStats
+            player.runtimeSession.installForTest(playbackStatsOwner = previousStats)
             player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             player.playbackProgressOwner.setDuration(previousDuration)
             player.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
-            player._playerPlaybackStateFlow.value = previousState
-            player._playWhenReadyFlow.value = previousRequested
-            player._playbackControlPlayingFlow.value = previousControl
+            player.nowPlaying.publishPlayerPlaybackState(previousState)
+            player.nowPlaying.publishPlayWhenReady(previousRequested)
+            player.nowPlaying.publishPlaybackControlPlaying(previousControl)
         }
     }
 }

@@ -33,8 +33,8 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             initialized = manager.initialized,
             hasCurrentSong = hasCurrentSong(song),
             resumeRequested = manager.resumePlaybackRequested,
-            playJobActive = jobIsActive(manager.playJob),
-            pendingPauseJobActive = jobIsActive(manager.pendingPauseJob),
+            playJobActive = jobIsActive(manager.playbackAttempt.playJob),
+            pendingPauseJobActive = manager.playbackVolume.isPendingPauseActive(),
             playWhenReady = manager.playWhenReadyFlow.value,
             isPlaying = manager.isPlayingFlow.value,
             playerPlaybackState = manager.playerPlaybackStateFlow.value,
@@ -52,7 +52,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         restoreRequested(includeRestore) && isRestorableSong(song)
 
     private fun restoreRequested(includeRestore: Boolean): Boolean =
-        if (includeRestore) PlayerManager.restoredShouldResumePlayback else false
+        if (includeRestore) PlayerManager.playbackResume.restoredShouldResume else false
 
     private fun readPositionIfRequested(includePosition: Boolean): Long =
         if (includePosition) runCatching {
@@ -84,7 +84,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         val native = UsbExclusiveSessionController.state.value
         return UsbFocusSnapshot(
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
-            mixedPlayback = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlayback = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             effectiveNativePath = path.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB,
             requestedNativePath = path.requestedPath == UsbExclusiveAudioPathState.REQUESTED_NATIVE_USB,
             sinkPlaying = path.sinkPlaying,

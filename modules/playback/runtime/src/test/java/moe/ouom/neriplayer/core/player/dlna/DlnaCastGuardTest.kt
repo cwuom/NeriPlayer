@@ -27,11 +27,10 @@ class DlnaCastGuardTest {
 
     @Test
     fun castingIsBlockedWhileListenTogetherOwnsPlayback() {
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
+        val previousApplication = PlayerManager.engine.applicationForTest
         val previousExternalAudio = LanPlaybackBinding.externalAudio
         try {
-            applicationField.set(null, RuntimeEnvironment.getApplication())
+            PlayerManager.engine.installForTest(application = RuntimeEnvironment.getApplication())
 
             LanPlaybackBinding.externalAudio = false
             assertNull(PlayerManagerDlnaAdapter.castBlockedReason())
@@ -41,7 +40,7 @@ class DlnaCastGuardTest {
             assertNotNull(PlayerManagerDlnaAdapter.castBlockedReason())
         } finally {
             LanPlaybackBinding.externalAudio = previousExternalAudio
-            applicationField.set(null, previousApplication)
+            PlayerManager.engine.installForTest(application = previousApplication)
         }
     }
 

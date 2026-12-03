@@ -11,7 +11,7 @@ internal fun PlayerManager.observeBiliSkipSegmentPromptSetting() {
         settingsRepo
             .settingFlow(AutoSettingsSchema.general.biliSkipSegmentPromptEnabled)
             .collect { enabled ->
-                biliSkipSegmentPromptEnabled = enabled
+                playerPreferences.updateBehavior { it.copy(biliSkipSegmentPromptEnabled = enabled) }
             }
     }
 }
@@ -19,8 +19,8 @@ internal fun PlayerManager.observeBiliSkipSegmentPromptSetting() {
 internal fun PlayerManager.observePlaybackProgressSettings() {
     ioScope.launch {
         settingsRepo.keepLastPlaybackProgressFlow.collect { enabled ->
-            val changed = keepLastPlaybackProgressEnabled != enabled
-            keepLastPlaybackProgressEnabled = enabled
+            val previous = playerPreferences.updateBehavior { it.copy(keepLastPlaybackProgressEnabled = enabled) }
+            val changed = previous.keepLastPlaybackProgressEnabled != enabled
             if (changed && initialized && currentPlaylist.isNotEmpty()) {
                 persistState()
             }
@@ -28,13 +28,13 @@ internal fun PlayerManager.observePlaybackProgressSettings() {
     }
     ioScope.launch {
         settingsRepo.rememberLongFormPlaybackProgressFlow.collect { enabled ->
-            rememberLongFormPlaybackProgressEnabled = enabled
+            playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = enabled) }
         }
     }
     ioScope.launch {
         settingsRepo.keepPlaybackModeStateFlow.collect { enabled ->
-            val changed = keepPlaybackModeStateEnabled != enabled
-            keepPlaybackModeStateEnabled = enabled
+            val previous = playerPreferences.updateBehavior { it.copy(keepPlaybackModeStateEnabled = enabled) }
+            val changed = previous.keepPlaybackModeStateEnabled != enabled
             if (changed && initialized && currentPlaylist.isNotEmpty()) {
                 persistState()
             }
@@ -47,8 +47,7 @@ internal fun PlayerManager.observeLocalPlaylists() {
         val repository = localRepo
         if (!repository.awaitInitialized()) return@launch
         repository.playlists.collect { repoLists ->
-            _playlistsFlow.value = PlayerFavoritesController.deepCopyPlaylists(repoLists)
-            _localPlaylistsReadyFlow.value = true
+            localPlaylists.publishFromRepository(PlayerFavoritesController.deepCopyPlaylists(repoLists))
         }
     }
 }

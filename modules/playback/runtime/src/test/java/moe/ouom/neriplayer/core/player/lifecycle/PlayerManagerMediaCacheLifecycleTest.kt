@@ -13,7 +13,7 @@ class PlayerManagerMediaCacheLifecycleTest {
 
     @After
     fun clearCacheReference() {
-        PlayerManager.cache = null
+        PlayerManager.engine.installForTest(cache = null)
     }
 
     @Test
@@ -23,9 +23,9 @@ class PlayerManagerMediaCacheLifecycleTest {
             assertFalse(PlayerManager.isCacheInitialized())
             null
         }.`when`(mediaCache).release()
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        PlayerManager.releaseMediaCache()
+        PlayerManager.engine.releaseMediaCache()
 
         assertFalse(PlayerManager.isCacheInitialized())
         verify(mediaCache).release()

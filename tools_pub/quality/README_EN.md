@@ -38,7 +38,7 @@ Run from the repository root:
 `verifyModularization` includes:
 
 - Structural checks and module graph freshness
-- Function length and allowlist budget ratchets
+- Function length, allowlist budget and god object budget ratchets
 - Debug JVM tests of `app` and the owned JVM libraries
 - The combined CRAP report
 - Domain dependency checks
@@ -188,6 +188,7 @@ Entry point: `verifyDomainDependencies`.
 python3 -B tools_pub/quality/module_boundaries.py
 python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/god_objects.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
 
@@ -196,6 +197,7 @@ Tightening and regeneration:
 - `function_length.py --update-baseline`: lowers or drops baseline entries after functions shrink or disappear; never adds or raises one
 - `function_length.py --stats`: prints the function length distribution (P50/P90/P95/P99/max)
 - `domain_dependency_budget.py --tighten`: lowers budgets after allowlist entries are removed; never raises one
+- `god_objects.py --tighten`: lowers the budgets in `config/quality/god-objects.json` after a tracked god object (`PlayerManager`, the download managers) shrinks; never raises one. Metrics: `var` properties in the object body, non-private mutable holders (`MutableStateFlow`, `ConcurrentHashMap`, ...), files and members that extend the object, and file lines
 - `module_graph.py --write`: regenerates the module graph
 
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.

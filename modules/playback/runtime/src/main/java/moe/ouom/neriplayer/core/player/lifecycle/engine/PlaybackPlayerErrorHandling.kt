@@ -8,7 +8,6 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lifecycle.handleServerPlaybackError
 import moe.ouom.neriplayer.core.player.playback.playbackFailureRecoveryOwner
-import moe.ouom.neriplayer.core.player.policy.pending.shouldAcceptPlayerCallback
 import moe.ouom.neriplayer.core.player.resolver.youtube.YouTubeSeekRefreshPolicy
 import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
 import moe.ouom.neriplayer.core.player.url.shouldAdvanceAfterStuckTrackEnd
@@ -18,9 +17,6 @@ import moe.ouom.neriplayer.core.player.url.shouldRecoverMissingLocalPlayback
 import moe.ouom.neriplayer.core.player.url.shouldTreatPlaybackFailureAsTrackEnd
 import moe.ouom.neriplayer.core.player.url.tryBeginUrlRefreshAfterPlaybackError
 import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForError
-import moe.ouom.neriplayer.core.player.watchdog.cancelPlaybackStartupWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackRuntimeWatchdog
-import moe.ouom.neriplayer.core.player.watchdog.trySwitchToNextPlaybackCandidateForRecovery
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 
@@ -29,8 +25,8 @@ internal fun PlayerManager.handlePlayerError(error: PlaybackException) {
     NPLogger.e("NERI-Player", "onPlayerError: ${error.errorCodeName}", error)
     if (ignoreStalePlayerError(error)) return
 
-    cancelPlaybackStartupWatchdog(reason = "player_error")
-    resetPlaybackRuntimeWatchdog(reason = "player_error")
+    playbackStartupWatchdog.cancel(reason = "player_error")
+    playbackRuntimeWatchdog.reset(reason = "player_error")
 
     if (handlePlayerErrorAsTrackEnd(error)) return
     if (handleServerPlaybackError(error)) return
@@ -51,17 +47,12 @@ private class PlayerErrorContext(
 )
 
 private fun PlayerManager.ignoreStalePlayerError(error: PlaybackException): Boolean {
-    if (shouldAcceptPlayerCallback(
-            playbackRequestToken,
-            loadedMediaRequestToken,
-            isPendingMediaLoadActive()
-        )
-    ) {
+    if (playbackAttempt.acceptsPlayerCallback()) {
         return false
     }
     NPLogger.d(
         "NERI-PlayerManager",
-        "Ignoring stale player error during pending media load: requestToken=$playbackRequestToken, loadedToken=$loadedMediaRequestToken, error=${error.errorCodeName}"
+        "Ignoring stale player error during pending media load: requestToken=$playbackRequestToken, loadedToken=${playbackAttempt.loadedMediaRequestToken}, error=${error.errorCodeName}"
     )
     return true
 }
@@ -86,8 +77,8 @@ private fun PlayerManager.handlePlayerErrorAsTrackEnd(error: PlaybackException):
 }
 
 private fun PlayerManager.capturePlayerErrorContext(error: PlaybackException): PlayerErrorContext {
-    val currentSong = _currentSongFlow.value
-    val currentUrl = _currentMediaUrl.value
+    val currentSong = currentSongFlow.value
+    val currentUrl = currentMedia.mediaUrl.value
     val isOfflineCache = currentUrl?.startsWith("http://offline.cache/") == true
     val isLocalFileMissingRecovery = shouldRecoverMissingLocalPlayback(
         error = error,
@@ -117,7 +108,7 @@ private fun PlayerManager.trySwitchCandidateAfterPlayerError(
 ): Boolean {
     return !failure.isLocalFileMissingRecovery &&
         failure.shouldResumeAfterRecovery &&
-        trySwitchToNextPlaybackCandidateForRecovery(
+        playbackCandidates.trySwitchToNext(
             reason = "player_error_${error.errorCodeName}",
             invalidateCurrentCache = failure.shouldInvalidateCache,
             expectedRequestToken = playbackRequestToken
@@ -161,7 +152,7 @@ private fun PlayerManager.tryRefreshUrlAfterPlayerError(
         bypassCooldown = shouldBypassRefreshCooldown,
         fallbackSeekPositionMs = resumePositionMs,
         resumePlaybackAfterRefresh = failure.shouldResumeAfterRecovery,
-        resumedPlaybackCommandSource = activePlaybackCommandSource,
+        resumedPlaybackCommandSource = playbackAttempt.commandSource,
         youtubeRecoveryStrategy = youtubeRecoveryStrategy,
         cacheKeyToInvalidateBeforeResolve = cacheKeyToInvalidateBeforeResolve,
         allowLocalSongRecovery = failure.isLocalFileMissingRecovery
@@ -173,7 +164,7 @@ private fun PlayerManager.handleUnrecoveredPlayerError(
     error: PlaybackException,
     failure: PlayerErrorContext
 ) {
-    consecutivePlayFailures++
+    playbackAttempt.recordPlayFailure()
 
     postPlayerEvent(PlayerEvent.ShowError(playerErrorMessage(error, failure.isOfflineCache)))
 
@@ -185,7 +176,7 @@ private fun PlayerManager.handleUnrecoveredPlayerError(
         return
     }
 
-    if (consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES) {
+    if (playbackAttempt.consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES) {
         stopPlaybackPreservingQueue(clearMediaUrl = true)
         return
     }
@@ -228,7 +219,7 @@ private fun PlayerManager.scheduleRecoveryAfterPlayerFailure(
     failure: PlayerErrorContext
 ) {
     val failedRequestToken = playbackRequestToken
-    val failedCommandSource = activePlaybackCommandSource
+    val failedCommandSource = playbackAttempt.commandSource
     val cacheKey = if (shouldInvalidateCacheAfterPlaybackFailure(
             shouldInvalidateCache = failure.shouldInvalidateCache,
             isOfflineCache = failure.isOfflineCache

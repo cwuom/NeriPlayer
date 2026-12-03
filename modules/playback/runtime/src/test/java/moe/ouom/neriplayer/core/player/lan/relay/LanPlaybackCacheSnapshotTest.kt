@@ -155,14 +155,13 @@ class LanPlaybackCacheSnapshotTest {
             this.server = server
             onProgress = { received, _, _ -> snapshotProgress += received }
         }
-        val appField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApp = appField.get(null)
+        val previousApp = PlayerManager.engine.applicationForTest
         val previousCache = PlayerManager.cache
         val previousFactory = PlayerManager.conditionalHttpFactory
-        val previousSong = PlayerManager._currentSongFlow.value
-        val previousUrl = PlayerManager._currentMediaUrl.value
-        val previousCandidates = PlayerManager.activePlaybackCandidates
-        val previousIndex = PlayerManager.activePlaybackUrlIndex
+        val previousSong = PlayerManager.currentSongFlow.value
+        val previousUrl = PlayerManager.currentMedia.mediaUrl.value
+        val previousCandidates = PlayerManager.playbackAttempt.candidates
+        val previousIndex = PlayerManager.playbackAttempt.activeUrlIndex
         try {
             origin.start(loopback, 0)
             origin.enqueue(MockResponse.Builder().body(Buffer().write(originBytes))
@@ -170,14 +169,12 @@ class LanPlaybackCacheSnapshotTest {
             server.start(5_000, true)
             val token = server.grant("member")
             PlayerTestEnvironment.install(repositories = repositories)
-            appField.set(null, app)
-            PlayerManager.cache = cache
-            PlayerManager.conditionalHttpFactory = factory
+            PlayerManager.engine.installForTest(application = app, cache = cache, conditionalHttpFactory = factory)
             val originUrl = origin.url("/track.flac").newBuilder().host("music.126.net").build().toString()
-            PlayerManager._currentSongFlow.value = song
-            PlayerManager._currentMediaUrl.value = originUrl
-            PlayerManager.activePlaybackCandidates = listOf(PlaybackUrlCandidate(originUrl, cacheKeyOverride = key))
-            PlayerManager.activePlaybackUrlIndex = 0
+            PlayerManager.nowPlaying.publishCurrentSong(song)
+            PlayerManager.currentMedia.publishMediaUrl(originUrl)
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(originUrl, cacheKeyOverride = key))) }
+            PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
             publisher.captureCurrentSource()
 
             val resource = publisher.offer(checkNotNull(LanPlaybackBinding.track(song)), song, refresh = false).streamResource
@@ -199,13 +196,13 @@ class LanPlaybackCacheSnapshotTest {
             factory.close()
             client.connectionPool.evictAll()
             client.dispatcher.executorService.shutdown()
-            PlayerManager.activePlaybackUrlIndex = previousIndex
-            PlayerManager.activePlaybackCandidates = previousCandidates
-            PlayerManager._currentMediaUrl.value = previousUrl
-            PlayerManager._currentSongFlow.value = previousSong
-            PlayerManager.conditionalHttpFactory = previousFactory
-            PlayerManager.cache = previousCache
-            appField.set(null, previousApp)
+            PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = previousIndex) }
+            PlayerManager.playbackAttempt.overrideForTest { copy(candidates = previousCandidates) }
+            PlayerManager.currentMedia.publishMediaUrl(previousUrl)
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
+            PlayerManager.engine.installForTest(conditionalHttpFactory = previousFactory)
+            PlayerManager.engine.installForTest(cache = previousCache)
+            PlayerManager.engine.installForTest(application = previousApp)
             PlayerTestEnvironment.reset()
         }
     }

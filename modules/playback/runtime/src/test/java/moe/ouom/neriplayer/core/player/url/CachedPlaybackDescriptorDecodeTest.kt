@@ -24,7 +24,7 @@ class CachedPlaybackDescriptorDecodeTest {
 
     @After
     fun clearCacheReference() {
-        PlayerManager.cache = null
+        PlayerManager.engine.installForTest(cache = null)
         clearPlaybackCacheSafetyForTesting()
     }
 
@@ -83,7 +83,7 @@ class CachedPlaybackDescriptorDecodeTest {
         val mediaCache = mock(Cache::class.java)
 
         assertTrue(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, " "))
-        PlayerManager.cache = mock(Cache::class.java)
+        PlayerManager.engine.installForTest(cache = mock(Cache::class.java))
         assertFalse(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, "stale-cache"))
         verifyNoInteractions(mediaCache)
     }
@@ -97,7 +97,7 @@ class CachedPlaybackDescriptorDecodeTest {
                 ContentMetadataMutations().set(CACHED_PLAYBACK_CACHE_UNSAFE_METADATA_KEY, "1")
             )
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
         PlayerManager.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
 
         assertTrue(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
@@ -114,7 +114,7 @@ class CachedPlaybackDescriptorDecodeTest {
         val cacheKey = "stale-cache"
         val mediaCache = mock(Cache::class.java)
         `when`(mediaCache.getContentMetadata(cacheKey)).thenThrow(IllegalStateException("cache released"))
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         assertFalse(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
 
@@ -127,10 +127,10 @@ class CachedPlaybackDescriptorDecodeTest {
         val mediaCache = mock(Cache::class.java)
         val replacementCache = mock(Cache::class.java)
         `when`(mediaCache.getContentMetadata(cacheKey)).thenAnswer {
-            PlayerManager.cache = replacementCache
+            PlayerManager.engine.installForTest(cache = replacementCache)
             DefaultContentMetadata.EMPTY
         }
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         assertFalse(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
 

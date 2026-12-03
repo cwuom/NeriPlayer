@@ -21,9 +21,9 @@ import org.junit.Test
 
 class PlayerManagerListenTogetherGateTest {
     private val listenTogether = FakeListenTogetherAccess()
-    private val previousSong = PlayerManager._currentSongFlow.value
-    private val previousPlayJob = PlayerManager.playJob
-    private val previousPendingMediaLoad = PlayerManager.pendingMediaLoadActive
+    private val previousSong = PlayerManager.currentSongFlow.value
+    private val previousPlayJob = PlayerManager.playbackAttempt.playJob
+    private val previousPendingMediaLoad = PlayerManager.playbackAttempt.pendingMediaLoadActive
     private val activeJob = Job()
 
     @Before
@@ -36,9 +36,9 @@ class PlayerManagerListenTogetherGateTest {
     fun tearDown() {
         activeJob.cancel()
         PlayerManager.listenTogetherGate.clearSafetyPause()
-        PlayerManager._currentSongFlow.value = previousSong
-        PlayerManager.playJob = previousPlayJob
-        PlayerManager.pendingMediaLoadActive = previousPendingMediaLoad
+        PlayerManager.nowPlaying.publishCurrentSong(previousSong)
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = previousPlayJob) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = previousPendingMediaLoad) }
         PlayerTestEnvironment.reset()
     }
 
@@ -150,23 +150,23 @@ class PlayerManagerListenTogetherGateTest {
     @Test
     fun `local resolution is pending only while the current song is still loading`() {
         val song = neteaseSong(42)
-        PlayerManager._currentSongFlow.value = song
-        PlayerManager.pendingMediaLoadActive = false
-        PlayerManager.playJob = activeJob
+        PlayerManager.nowPlaying.publishCurrentSong(song)
+        PlayerManager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = false) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = activeJob) }
         assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
 
-        PlayerManager.pendingMediaLoadActive = true
-        PlayerManager.playJob = null
+        PlayerManager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = null) }
         assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
-        PlayerManager.playJob = Job().apply { complete() }
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = Job().apply { complete() }) }
         assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
 
-        PlayerManager.playJob = activeJob
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = activeJob) }
         assertTrue(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
         assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(neteaseSong(43)))
         assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(unresolvedYouTubeSong()))
 
-        PlayerManager._currentSongFlow.value = null
+        PlayerManager.nowPlaying.publishCurrentSong(null)
         assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
     }
 

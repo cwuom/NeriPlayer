@@ -20,11 +20,11 @@ private data class PlaybackLyricTargets(
 
 private fun PlayerManager.captureLyricTargets(): PlaybackLyricTargets {
     val session = queueStore.sessionSnapshot()
-    return PlaybackLyricTargets(_currentSongFlow.value, session.queue.playlist, session.shuffleRestore?.playlist)
+    return PlaybackLyricTargets(currentSongFlow.value, session.queue.playlist, session.shuffleRestore?.playlist)
 }
 
 private fun PlayerManager.projectCommittedLyrics(projection: PlaybackLyricOverrideProjection): PlaybackStatePersistRequest? {
-    val current = _currentSongFlow.value
+    val current = currentSongFlow.value
     val updatedCurrent = current?.let(projection::song)
     val queueChanged = queueStore.projectSongs(projection::playlist)
     val currentChanged = updatedCurrent !== current

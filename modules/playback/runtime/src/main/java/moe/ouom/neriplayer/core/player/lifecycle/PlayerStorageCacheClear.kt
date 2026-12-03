@@ -4,7 +4,6 @@ package moe.ouom.neriplayer.core.player.lifecycle
 
 import coil.Coil
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,10 +31,9 @@ internal suspend fun PlayerManager.clearStorageCachesImpl(options: StorageCacheC
                 retentionUnavailable = false
                 val plan = snapshotStorageCacheRetention(recent, options.retainRecentSongs)
                 // 预热未完成时按目录打开会和预热争缓存锁，且打开时会启动迁移，所以先等预热再停迁移
-                val active = if (options.audioCache) awaitPlaybackMediaCache() else null
+                val active = if (options.audioCache) engine.awaitPlaybackMediaCache() else null
                 if (options.audioCache) {
-                    mediaCacheMigrationJob?.cancelAndJoin()
-                    mediaCacheMigrationJob = null
+                    engine.stopMediaCacheMigration()
                 }
                 var audio = empty
                 if (options.audioCache) {

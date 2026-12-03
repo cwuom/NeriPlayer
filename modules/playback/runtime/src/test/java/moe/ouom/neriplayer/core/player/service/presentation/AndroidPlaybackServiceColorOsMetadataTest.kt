@@ -28,9 +28,9 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     private val song = SongItem(7_200_001L, "Song", "Artist", "netease", 0L, 60_000L, null)
     private val otherSong = song.copy(id = 7_200_002L, name = "Other")
     private val lines = listOf(LyricEntry("first", 2_000L, 4_000L))
-    private val timelineOwner = PlayerManager.colorOsLyricTimelineOwner
+    private val timelineOwner = PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner
     private val previousSong = PlayerManager.currentSongFlow.value
-    private val previousEnabled = PlayerManager.colorOsLockscreenLyricsEnabled
+    private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
     private val previousBluetoothPayload = PlayerManager.externalBluetoothLyricPayloadFlow.value
     private val context: Context = object : ContextWrapper(ApplicationProvider.getApplicationContext()) {
         override fun getPackageName(): String = "moe.ouom.neriplayer.adaptertest"
@@ -40,8 +40,8 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     @Before
     fun setUp() {
         PlayerTestEnvironment.install()
-        PlayerManager._currentSongFlow.value = null
-        PlayerManager.colorOsLockscreenLyricsEnabled = false
+        PlayerManager.nowPlaying.publishCurrentSong(null)
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(false)
         timelineOwner.begin(null)
         source = AndroidPlaybackServicePresentationSource(context)
     }
@@ -49,38 +49,38 @@ class AndroidPlaybackServiceColorOsMetadataTest {
     @After
     fun tearDown() {
         timelineOwner.begin(null)
-        PlayerManager._currentSongFlow.value = previousSong
-        PlayerManager.colorOsLockscreenLyricsEnabled = previousEnabled
-        PlayerManager._externalBluetoothLyricPayloadFlow.value = previousBluetoothPayload
+        PlayerManager.nowPlaying.publishCurrentSong(previousSong)
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(previousEnabled)
+        PlayerManager.externalLyricOutput.replacePublishedLinesForTest(payload = previousBluetoothPayload)
         PlayerTestEnvironment.reset()
     }
 
     @Test
     fun `disabled metadata omits a loaded timeline and toggling removes the cached payload`() {
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         publish(song)
         assertFalse(source.metadata().colorOsLyricsEnabled)
         assertNull(source.metadata().colorOsLyricInfo)
 
-        PlayerManager.colorOsLockscreenLyricsEnabled = true
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
         val enabled = source.metadata()
         assertTrue(enabled.colorOsLyricsEnabled)
         assertEquals("Song", JSONObject(requireNotNull(enabled.colorOsLyricInfo)).getString("songName"))
-        PlayerManager.colorOsLockscreenLyricsEnabled = false
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(false)
         assertNull(source.metadata().colorOsLyricInfo)
-        PlayerManager.colorOsLockscreenLyricsEnabled = true
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
         assertSame(enabled.colorOsLyricInfo, source.metadata().colorOsLyricInfo)
     }
 
     @Test
     fun `enabled metadata requires both a current song and its authoritative timeline`() {
-        PlayerManager.colorOsLockscreenLyricsEnabled = true
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
         assertNull(source.metadata().colorOsLyricInfo)
         assertNull(source.metadata().colorOsLyricInfo)
         publish(song)
         assertNull(source.metadata().colorOsLyricInfo)
 
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         val metadata = JSONObject(requireNotNull(source.metadata().colorOsLyricInfo))
         assertEquals(song.stableKey(), metadata.getString("songId"))
         assertEquals("moe.ouom.neriplayer.adaptertest", metadata.getString("provider"))
@@ -91,16 +91,16 @@ class AndroidPlaybackServiceColorOsMetadataTest {
 
     @Test
     fun `a timeline from another track never attaches to current metadata`() {
-        PlayerManager.colorOsLockscreenLyricsEnabled = true
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         publish(otherSong)
         assertNull(source.metadata().colorOsLyricInfo)
 
-        PlayerManager._currentSongFlow.value = otherSong
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
         val otherMetadata = JSONObject(requireNotNull(source.metadata().colorOsLyricInfo))
         assertEquals(otherSong.stableKey(), otherMetadata.getString("trackKey"))
         assertEquals("Other", otherMetadata.getString("songName"))
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         assertNull(source.metadata().colorOsLyricInfo)
         publish(song)
         assertEquals("Song", JSONObject(requireNotNull(source.metadata().colorOsLyricInfo)).getString("songName"))
@@ -108,12 +108,12 @@ class AndroidPlaybackServiceColorOsMetadataTest {
 
     @Test
     fun `adapter reuses full payload across line changes and updates translation offset identity and clear`() {
-        PlayerManager.colorOsLockscreenLyricsEnabled = true
-        PlayerManager._currentSongFlow.value = song
+        PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
+        PlayerManager.nowPlaying.publishCurrentSong(song)
         val request = publish(song)
         val original = requireNotNull(source.metadata().colorOsLyricInfo)
         assertEquals("[00:02.000]first\n", JSONObject(original).getString("lyric"))
-        PlayerManager._externalBluetoothLyricPayloadFlow.value = ExternalBluetoothLyricPayload("next line")
+        PlayerManager.externalLyricOutput.replacePublishedLinesForTest(payload = ExternalBluetoothLyricPayload("next line"))
         val nextLine = source.metadata()
         assertEquals("next line", nextLine.payload.lyric)
         assertSame(original, nextLine.colorOsLyricInfo)
@@ -128,7 +128,7 @@ class AndroidPlaybackServiceColorOsMetadataTest {
         assertEquals("[00:01.500]first\n", offset.getString("lyric"))
         assertEquals("[00:01.500]第一句\n", offset.getString("translationLyric"))
 
-        PlayerManager._currentSongFlow.value = song.copy(customName = "Display name", customArtist = "Display artist")
+        PlayerManager.nowPlaying.publishCurrentSong(song.copy(customName = "Display name", customArtist = "Display artist"))
         val renamed = requireNotNull(source.metadata().colorOsLyricInfo)
         assertEquals("Display name", JSONObject(renamed).getString("songName"))
         assertEquals("Display artist", JSONObject(renamed).getString("artist"))
