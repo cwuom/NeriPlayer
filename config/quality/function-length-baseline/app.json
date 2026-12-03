@@ -62,7 +62,7 @@
     "LibraryHostScreen((List<SongItem>,Int)->Unit,(List<SongItem>,Int,String?)->Unit,(List<BiliVideoItem>,Int,String?)->Unit,(VideoBasicInfo,Int,String,String?)->Unit,(PlaylistSummary)->String?,(AlbumSummary)->String?,(BiliPlaylist)->String?,(Long)->String?,()->Unit,()->Unit,MainTabReselectRequests?,Boolean,Boolean,HostSceneRenderer)": 638
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/lyrics/LyricsScreen.kt": {
-    "LyricsScreen(List<LyricEntry>,String?,String?,String?,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,(AlbumSummary)->Unit,()->Unit,()->Unit,(()->Unit)?,()->Unit,(Long)->Unit,Boolean,Boolean,List<LyricEntry>?,List<LyricEntry>,String?,Boolean,Long,Boolean,Boolean,SharedTransitionScope?,AnimatedContentScope?,Boolean,Boolean,((Modifier)->Unit)?,NowPlayingLyricsCoverFlight?)": 1043
+    "LyricsScreen(List<LyricEntry>,String?,String?,String?,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,(AlbumSummary)->Unit,()->Unit,()->Unit,(()->Unit)?,()->Unit,(Long)->Unit,Boolean,Boolean,List<LyricEntry>?,List<LyricEntry>,String?,Boolean,Long,Boolean,Boolean,SharedTransitionScope?,AnimatedContentScope?,Boolean,Boolean,((Modifier)->Unit)?,NowPlayingLyricsCoverFlight?)": 1036
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingQueueSheet.kt": {
     "NowPlayingQueueSheet(List<PlayerQueueDisplayItem>,Int,Boolean,Boolean,()->Unit,(()->Unit)?)": 464
