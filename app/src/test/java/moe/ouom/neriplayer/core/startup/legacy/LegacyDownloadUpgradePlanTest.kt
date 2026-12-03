@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.startup.legacy
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -141,7 +141,7 @@ class LegacyDownloadUpgradePlanTest {
 
     @Test
     fun `user-clear marker is checked before QUEUED upsert and suppression stays out of cleanup`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/startup/legacy/" +
                 "LegacyDownloadUpgradeCoordinator.kt"
         ).readText()
@@ -158,16 +158,5 @@ class LegacyDownloadUpgradePlanTest {
         assertTrue(cleanupInput.contains("LegacyDownloadUpgradeRowStatus.COMPLETED"))
         assertTrue(cleanupInput.contains("LegacyDownloadUpgradeRowStatus.QUARANTINED"))
         assertFalse(cleanupInput.contains("QUEUE_IMPORT_SUPPRESSED"))
-    }
-
-    private fun locateProjectFile(path: String): File {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        var attempts = 0
-        while (attempts++ < 5) {
-            val candidate = File(directory, path)
-            if (candidate.isFile) return candidate
-            directory = directory.parentFile ?: break
-        }
-        error("source file not found: $path")
     }
 }

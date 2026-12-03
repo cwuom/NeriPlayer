@@ -138,16 +138,6 @@ abstract class DownloadExecutionHostTestSupport {
         )
     }
 
-    internal fun locateProjectFile(path: String): File {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(directory, path)
-            if (candidate.isFile) return candidate
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $path")
-    }
-
     internal fun methodBody(source: String, methodName: String): String {
         val signatureStart = sequenceOf(
             "override suspend fun $methodName(",

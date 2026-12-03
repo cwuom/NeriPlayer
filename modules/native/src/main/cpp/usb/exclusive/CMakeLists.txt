@@ -14,3 +14,7 @@ add_library(
 )
 neri_configure_owned_native_target(neri_usb_android)
 target_link_libraries(neri_usb_android PRIVATE neri_usb_core neri_libusb)
+set_source_files_properties(
+    usb_exclusive_pcm_playback.cpp usb_exclusive_transfer_run.cpp
+    PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-O2>"
+)

@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.model.lan.LanAction
 import moe.ouom.neriplayer.lanltw.media.LanMediaServer
 import moe.ouom.neriplayer.lanltw.media.LanMediaStreamInput
@@ -121,7 +122,8 @@ class LanBurstPlaybackInstrumentedTest {
                         resumed.await()
                         while (!audio.playing || audio.positionSeconds < pausedAt + 1.0) delay(20)
                     }
-                    withTimeout(15_000L) { ended.await() }
+                    val finished = withTimeoutOrNull(15_000L) { ended.await(); true }
+                    assertTrue("audio did not finish after refill: ${audio.diagnostics()}", finished == true)
                     assertEquals("only the forced network outage may interrupt playback", 1, stalls)
                     if (!guest) assertEquals("playback must recover on its original stream", 1, openCount.get())
                     assertEquals(if (guest) 1 else 0, refillRequests)

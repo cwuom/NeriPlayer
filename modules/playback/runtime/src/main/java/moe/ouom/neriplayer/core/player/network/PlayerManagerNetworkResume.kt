@@ -125,17 +125,17 @@ internal object PlaybackNetworkResumeOwner {
  * 断网时接管本该暂停或跳曲的失败分支；返回 true 表示已经停在原位并开始等网络
  */
 internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Boolean {
-    val song = _currentSongFlow.value ?: return false
-    val requiresNetwork = !isLocalSong(song) && mediaUrlRequiresNetwork(_currentMediaUrl.value)
+    val song = currentSongFlow.value ?: return false
+    val requiresNetwork = !isLocalSong(song) && mediaUrlRequiresNetwork(currentMedia.mediaUrl.value)
     if (!shouldHoldPlaybackForNetwork(resumePlaybackRequested, isPlaybackNetworkUsable(application), requiresNetwork)) {
         return false
     }
     // 强制停止后播放器不再保留进度，恢复时显式从这里继续，不依赖"保留上次进度"设置
     // 切歌解析途中播放器里还是上一首，要用这次加载请求的位置
-    val positionMs = if (isPendingMediaLoadActive()) {
-        pendingMediaLoadPositionMs
+    val positionMs = if (playbackAttempt.isPendingMediaLoadActive()) {
+        playbackAttempt.pendingMediaLoadPositionMs
     } else {
-        player.currentPositionMsOr(_playbackPositionMs.value)
+        player.currentPositionMsOr(playbackPositionFlow.value)
     }.coerceAtLeast(0L)
     pauseImpl(
         forcePersist = true,
@@ -149,7 +149,7 @@ internal fun PlayerManager.holdPlaybackForNetworkIfOffline(reason: String): Bool
         pending = PlaybackNetworkResumeRequest(
             songKey = song.stableKey(),
             requestToken = playbackRequestToken,
-            positionGeneration = playbackPositionGeneration,
+            positionGeneration = playbackAttempt.positionGeneration,
             positionMs = positionMs,
             armedAtElapsedMs = SystemClock.elapsedRealtime(),
             reason = reason
@@ -165,9 +165,9 @@ private fun PlayerManager.resumePlaybackAfterNetworkRestored() {
     val shouldResume = shouldResumePlaybackAfterNetworkRestored(
         request = pending,
         nowElapsedMs = SystemClock.elapsedRealtime(),
-        currentSongKey = _currentSongFlow.value?.stableKey(),
+        currentSongKey = currentSongFlow.value?.stableKey(),
         currentRequestToken = playbackRequestToken,
-        currentPositionGeneration = playbackPositionGeneration,
+        currentPositionGeneration = playbackAttempt.positionGeneration,
         playbackRequested = resumePlaybackRequested
     )
     PlaybackNetworkResumeOwner.disarm(if (shouldResume) "network_restored" else "stale_request")

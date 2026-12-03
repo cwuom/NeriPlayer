@@ -1,5 +1,4 @@
 import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
 import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.tasks.Jar
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
@@ -84,11 +83,11 @@ val syncCoverageReport = tasks.register<JacocoReport>("syncCoverageReport") {
 val syncCrapScope = layout.buildDirectory.file("reports/crap/scope.json")
 val generateSyncCrapScope = tasks.register("generateSyncCrapScope") {
     dependsOn(syncCoverageSources)
-    inputs.file(rootProject.file("config/quality/crap-scope.json"))
+    inputs.dir(rootProject.file("config/quality/crap-scope"))
     inputs.files(syncCoverageSources)
     outputs.file(syncCrapScope)
     doLast {
-        val definition = JsonSlurper().parse(rootProject.file("config/quality/crap-scope.json")) as Map<*, *>
+        val definition = readCrapScopeConfig(rootProject.file("config/quality/crap-scope"))
         val sources = syncCoverageSources.get().destinationDir
         val patterns = (definition["source_patterns"] as List<*>).map { it as String }.filter { pattern ->
             fileTree(sources).matching { include(pattern) }.files.isNotEmpty()
@@ -119,12 +118,12 @@ val verifyCrap = tasks.register<Exec>("verifyCrap") {
 }
 val syncDomainScope = layout.buildDirectory.file("reports/domain-dependencies/scope.json")
 val generateSyncDomainScope = tasks.register("generateSyncDomainScope") {
-    inputs.file(rootProject.file("config/quality/domain-dependencies.json"))
+    inputs.dir(rootProject.file("config/quality/domain-dependencies"))
     outputs.file(syncDomainScope)
     doLast {
-        val domains = JsonSlurper().parse(rootProject.file("config/quality/domain-dependencies.json")) as List<*>
+        val domains = readDomainDependencyConfig(rootProject.file("config/quality/domain-dependencies"))
         val selected = domains.filter { domain ->
-            val prefix = (domain as Map<*, *>)["package"] as String
+            val prefix = domain["package"] as String
             prefix.startsWith("moe.ouom.neriplayer.data.sync.") ||
                 prefix.startsWith("moe.ouom.neriplayer.api.sync.")
         }

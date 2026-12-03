@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from module_boundaries import verify
+from quality_config import load_scope
 
 
 DOWNLOAD_RULE_FAMILIES = (
@@ -113,7 +114,7 @@ class DownloadModuleBoundariesTest(unittest.TestCase):
 
     def test_new_nested_download_file_automatically_fails_above_crap_threshold(self):
         repository = Path(__file__).resolve().parents[2]
-        config = json.loads((repository / "config/quality/crap-scope.json").read_text())
+        config = load_scope(repository / "config/quality/crap-scope")
         families = (*DOWNLOAD_RULE_FAMILIES, *DOWNLOAD_RUNTIME_RULE_FAMILIES, "data/model/download/execution")
         patterns = [f"moe/ouom/neriplayer/{family}/**/*.kt" for family in families]
         self.assertTrue(set(patterns).issubset(config["source_patterns"]))

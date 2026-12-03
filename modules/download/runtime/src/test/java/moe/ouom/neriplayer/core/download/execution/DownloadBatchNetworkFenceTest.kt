@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import java.io.File
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import org.junit.Assert.assertEquals
@@ -30,7 +30,7 @@ class DownloadBatchNetworkFenceTest {
 
     @Test
     fun `room start keeps the network generation fence inside its transaction`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
                 "DownloadExecutionRoomStore.kt"
         ).readText()
@@ -47,7 +47,7 @@ class DownloadBatchNetworkFenceTest {
 
     @Test
     fun `confirmed Wi-Fi bulk release clears wait without revoking batch consent`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/database/src/main/java/moe/ouom/neriplayer/data/local/database/dao/DownloadBatchDao.kt"
         ).readText()
         val releaseQuery = source.substringBefore(
@@ -106,11 +106,6 @@ class DownloadBatchNetworkFenceTest {
             createdAtMs = 0L
         )
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String =
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

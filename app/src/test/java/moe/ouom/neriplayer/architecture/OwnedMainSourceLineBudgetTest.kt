@@ -1,288 +1,40 @@
 package moe.ouom.neriplayer.architecture
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class OwnedMainSourceLineBudgetTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
-    fun `completed owned source sections stay below 2000 physical lines`() {
+    fun `owned main sources stay below 2000 physical lines`() {
         val projectRoot = LocalManagementLineBudget.findProjectRoot(
             File(System.getProperty("user.dir") ?: ".")
         )
-        listOf(
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanRoomPolicy.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanPeerTiming.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanClock.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanNtpEstimator.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanRoomEngine.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanSchedule.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/discovery/LanDiscovery.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/playback/LanPlaybackPort.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/playback/LanPlaybackScheduler.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/protocol/LanCodec.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/session/LanKeepAlive.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/session/LanSessionManager.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/transport/LanWebSocketClient.kt",
-            "modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/transport/LanWebSocketServer.kt",
-            "modules/local/src/main/java/moe/ouom/neriplayer/data/settings/AutoSettingsSchema.kt",
-            "modules/local/src/main/java/moe/ouom/neriplayer/data/settings/playback/PlaybackSettingsSection.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/api/client/BiliClient.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/api/comment/BiliCommentApi.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/api/auth/BiliCookieSession.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/api/http/BiliRequestSupport.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/home/HomeScreen.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/home/HomeContinueSection.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPreflight.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/navigation/SettingsNavigationSearch.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsThemeControls.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingQueueSheet.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricSettingsSheet.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/onboarding/StartupOnboardingScreen.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/onboarding/StartupOnboardingSharedComponents.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/onboarding/StartupBackupRestoreStep.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/explore/ExploreScreen.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/explore/ExploreSearchResultRows.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/explore/ExploreBrowseContent.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/explore/ExploreGlassPillSurface.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/navigation/MainTabNavigationMotion.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsPlaybackControlLayout.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsPersonalizationContent.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherController.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherDialogs.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherSection.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingPlaybackControls.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingSecondaryActions.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/nowplaying/NowPlayingNeteasePlaylistOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/component/playlist/NeteaseRemotePlaylistPickerDialog.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/artwork/PlaybackArtworkOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/artwork/PlaybackArtworkPolicies.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/artwork/PlaybackArtworkSources.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/artwork/PlaybackCoverSourceResolver.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/notification/PlaybackNotificationWidgetPresentation.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/presentation/PlaybackServiceMetadataPresentation.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/usb/UsbExclusiveServiceKeepAliveOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/usb/AndroidUsbExclusiveKeepAlivePort.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/challenge/YouTubeStreamingCipherResolution.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/protocol/YouTubePlayerRequestComposer.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/AudioPlayerService.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/presentation/PlaybackServicePresentationOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/presentation/PlaybackServicePresentationSource.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/presentation/AndroidPlaybackServicePresentationPort.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/protocol/YouTubePlayerResponseParsers.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveAudioSink.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/UsbExclusivePcmFormatPolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/UsbExclusivePcmWriter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveSinkVolumeOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/AndroidUsbExclusiveSinkVolumePort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveTransportStartPolicy.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCover.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverTopBar.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingTrackIdentity.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverActionToolbar.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverControlsPlacement.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/cover/NowPlayingCoverLyrics.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/client/YouTubeMusicClient.kt",
-            "modules/model/src/main/java/moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicContentModels.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/parser/YouTubeMusicResponseParser.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/repository/YouTubeMusicPlaybackRepository.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/playback/YouTubePlayableAudioSelection.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/cache/YouTubePlayableAudioCache.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/bootstrap/YouTubePlaybackBootstrapOwner.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/playback/YouTubePlaybackStreamAccessOwner.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/potoken/YouTubePlaybackManifestPoToken.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/repository/YouTubePlaybackDependencies.kt",
-            "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/transport/YouTubePlaybackHttpPolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/persistence/PlayerManagerPersistenceExtensions.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/persistence/PlayerManagerQueueCommandExtensions.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/queue/policy/PlayerQueueEditOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsEditor.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionController.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionOpenGate.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionResources.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionReusePolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionStateProjection.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSelectedDeviceKeyPort.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/AppPlaybackVisualOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/theme/reveal/AppThemeRevealCapture.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/dialog/AppGlobalDialogs.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/banner/AppStatusBanners.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/migration/SettingsDownloadDirectoryMigrationSnapshot.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/migration/SettingsDownloadDirectoryMigrationRecovery.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPresentation.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryController.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryApplyOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryPreparationOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectorySelectionOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryResetOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryGuardOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryPendingOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectorySwitchOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryLocalState.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryStateSync.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryActions.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/navigation/SettingsNavigationState.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsQualityPresentation.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/about/SettingsAboutInteractions.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/backup/SettingsBackupTransferController.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/auth/SettingsAccountAuthController.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/auth/SettingsAccountStatusContent.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsBackgroundAppearanceController.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/storage/SettingsStoragePageController.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/home/SettingsHomeStartPresentation.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/SettingsScreen.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSheet.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditPlaybackPort.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditPolicy.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditDialogs.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditLyricsSources.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditRestoreSources.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSave.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSearchSheet.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/media/LocalPlaybackMediaResolver.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/media/PlaybackMediaItemFactory.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackConfirmationOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackSnapshotSource.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsLoadPolicy.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsLoadOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsLoadSources.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsFastStage.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsBackgroundStage.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsResolution.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/link/ListenTogetherControllerLinkOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/ltw/PlayerManagerListenTogetherHost.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/runtime/stats/PlaybackStatsOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/playback/PlaybackStatsWritePort.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/state/ListenTogetherRoomStateOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/state/ListenTogetherSessionProjection.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherPendingEvents.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackExtensions.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/queue/policy/PlayerQueueNavigationOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/playback/PlayerManagerQueueNavigationExtensions.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/recovery/UsbExclusiveLivenessOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/recovery/PlayerManagerUsbExclusiveLivenessPort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/recovery/UsbInterruptedPlaybackOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/recovery/PlayerManagerUsbInterruptedPlaybackPort.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherLocalControlOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherHttpControlFallbackOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/compat/ListenTogetherControlAcknowledgement.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/playback/ListenTogetherRoomTrack.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/mapping/ListenTogetherTrackStreams.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherForwardedControlPolicy.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/NeriApp.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/route/AppSettingsRoute.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteOwners.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteActions.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/route/AppSettingsHostBindings.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppMainTabRouteSelection.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/debug/AppDebugCrashActionOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteState.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/owner/AppLyricOffsetSettingsOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/owner/AppSettingsCacheClearOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppNavigationGraph.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppNavigationScaffold.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/banner/AppManagedProcessingBannerOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/theme/reveal/AppThemeRevealOverlayHost.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/dialog/AppGlobalDialogHosts.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppNavigationSceneRenderer.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppStartupDestinationEffect.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/AppNowPlayingOverlay.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/AppNowPlayingBackdrop.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurPolicy.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurState.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurImageRequests.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/NowPlayingBackdropLayers.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/NowPlayingBlurEffectOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/connection/ListenTogetherSocketHealthOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/liveness/ListenTogetherHeartbeatOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/liveness/ListenTogetherListenerWatchdogOwner.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/settings/owner/AppUsbExclusiveSettingsActions.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/connection/ListenTogetherConnectionRecoveryOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/connection/ListenTogetherConnectionRecoveryPolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/PlayerManagerLifecycleExtensions.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbRouteTransitionOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbSinkRouteOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbSinkRoutePolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/PlayerManagerUsbSinkRoutePort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/PlayerManagerUsbRoutePlayerSnapshot.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbSystemAudioRouteOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbSystemAudioRoutePolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/PlayerManagerUsbSystemAudioRoutePort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbPlaybackRouteOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbPlaybackRoutePolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/UsbPlaybackNativeRoutePort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/route/PlayerManagerUsbPlaybackRoutePort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/route/AudioDeviceRouteOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/route/AudioDeviceRoutePolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/route/PlayerManagerAudioDeviceRoutePort.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/policy/command/LocalRoomControlRestriction.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/ListenTogetherSessionManager.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/socket/ListenTogetherRoomSocketEventOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/control/ListenTogetherSocketControlResultOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/membership/ListenTogetherRoomMembershipOwner.kt",
-            "modules/listentogether/src/main/java/moe/ouom/neriplayer/data/ltw/session/membership/ListenTogetherMembershipTransport.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/PlayerManager.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/output/PlaybackSoundOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/output/PlayerManagerPlaybackSoundPort.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/runtime/quality/PlaybackQualityOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/output/PlayerManagerPlaybackQualityPort.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/runtime/transport/PlaybackTransportOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/output/PlayerManagerPlaybackTransportPort.kt",
-            "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/runtime/progress/PlaybackProgressOwner.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackProgressPort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/playback/PlaybackAutoSkipPolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/confirmation/PlayerManagerUsbLoudPlaybackSnapshotPort.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/effects/AudioEffectsAudioSink.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/effects/AudioEffectsOwner.kt",
-            "modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/AudioEffectsPresets.kt",
-            "modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/NeriDspParams.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/audio/AudioEffectsSettingsPage.kt",
-            "modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/dlna/DlnaModels.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/DlnaTrackMetadataNormalizer.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/LosslessSourcePolicy.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/LosslessSourceResolver.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/LosslessWavDecoder.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/Mp4Defragmenter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/PcmSampleConverter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/DidlLiteBuilder.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/FlacHeaderInspector.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/FlacVorbisCommentWriter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/Mp3Id3TagWriter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/Mp4MetadataWriter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/SsdpDiscoveryClient.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/UpnpControlClient.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/UpnpXmlParser.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/protocol/WavId3TagBuilder.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/server/DlnaLanAddressResolver.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/server/DlnaMediaServer.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastManager.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastStateMachine.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaNetworkAndLockController.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaPreferencesStore.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaServiceKeepAliveController.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/PlayerManagerDlnaAdapter.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastSessionModels.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaPrequeueGate.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaRendererReachability.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastSessionSupport.kt",
-            "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaGenaRenewalScheduler.kt",
-            "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/dlna/DlnaOutputControlSheet.kt"
-        ).forEach { path ->
-            val file = File(projectRoot, path)
-            assertTrue("缺少受保护源码：$path", file.isFile)
-            val physicalLines = LocalManagementLineBudget.countPhysicalLines(file)
-            assertTrue(
-                "$path 有 $physicalLines 行，必须少于 ${LocalManagementLineBudget.MAX_EXCLUSIVE} 行",
-                LocalManagementLineBudget.isWithinBudget(physicalLines)
-            )
-        }
+        val report = LocalManagementLineBudget.verify(
+            projectRoot,
+            OwnedMainSourceScope.scope(projectRoot)
+        )
+        assertTrue(
+            "没有扫描到 app 主源码",
+            report.inspectedFiles.any { it.startsWith("app/src/main/") }
+        )
+        assertTrue(
+            "没有扫描到库模块主源码",
+            report.inspectedFiles.any { it.startsWith("modules/") }
+        )
+        assertTrue(
+            "owned 主源码必须少于 ${LocalManagementLineBudget.MAX_EXCLUSIVE} 个物理行\n" +
+                report.violations.joinToString("\n"),
+            report.violations.isEmpty()
+        )
 
-        listOf(
-            "modules/native/src/main/cpp/usb/exclusive",
-            "modules/native/src/main/cpp/dsp"
-        ).forEach { directory ->
+        OwnedMainSourceScope.NATIVE_DIRECTORIES.forEach { directory ->
             val nativeSources = File(projectRoot, directory)
             assertTrue("缺少 native 源码目录：$directory", nativeSources.isDirectory)
             val nativeFiles = nativeSources.listFiles().orEmpty()
@@ -296,5 +48,51 @@ class OwnedMainSourceLineBudgetTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `new files in registered modules are checked without listing them`() {
+        val root = temporaryFolder.newFolder("owned-project")
+        File(root, "gradle/owned-modules.txt").apply {
+            requireNotNull(parentFile).mkdirs()
+            writeText(":feature:core\n\n:native\n")
+        }
+        val newFile = "modules/feature/core/src/main/kotlin/moe/ouom/neriplayer/feature/NewOwner.kt"
+        val appFile = "app/src/main/java/moe/ouom/neriplayer/ui/NewScreen.kt"
+        File(root, newFile).apply {
+            requireNotNull(parentFile).mkdirs()
+            writeText(List(2_000) { "value" }.joinToString("\n"))
+        }
+        File(root, appFile).apply {
+            requireNotNull(parentFile).mkdirs()
+            writeText("value\n")
+        }
+
+        val report = LocalManagementLineBudget.verify(root, OwnedMainSourceScope.scope(root))
+
+        assertEquals(listOf(appFile, newFile), report.inspectedFiles)
+        assertTrue(report.violations.single().contains("$newFile: 2000 个物理行"))
+    }
+}
+
+internal object OwnedMainSourceScope {
+    // 第三方 libusb 不受此限，只检查自有 native 目录
+    val NATIVE_DIRECTORIES = listOf(
+        "modules/native/src/main/cpp/usb/exclusive",
+        "modules/native/src/main/cpp/dsp"
+    )
+
+    fun scope(projectRoot: File): LocalManagementFileScope {
+        val modules = File(projectRoot, "gradle/owned-modules.txt").readLines()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .map { "modules/" + it.removePrefix(":").replace(':', '/') }
+        return LocalManagementFileScope(
+            recursiveDirectories = (listOf("app") + modules).flatMap { module ->
+                listOf("java", "kotlin").map { language -> "$module/src/main/$language" }
+            },
+            requiredFiles = emptyList(),
+            uiFilePrefixes = emptyList()
+        )
     }
 }

@@ -1,0 +1,6 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/data/local/database/migration/**/*.kt",
+    "moe/ouom/neriplayer/data/local/database/maintenance/**/*.kt"
+  ]
+}

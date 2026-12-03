@@ -1013,6 +1013,7 @@ fun LyricsScreen(
                     PlaybackControlIndicator(
                         isPlaying = isPlaybackControlPlaying,
                         isPlaybackWaiting = isPlaybackWaiting,
+                        immediateWaiting = lanControls.preparing,
                         isAudioRouteMuted = isAudioRouteMuted,
                         playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
                         pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),
@@ -1409,7 +1410,7 @@ internal fun LyricsContentPane(
     }
     val effectiveRawTranslatedLyrics = if (usePhoneticTranslation) null else rawTranslatedLyrics
 
-    if (advancedLyricsEnabled || useTabletLayout) {
+    if (advancedLyricsEnabled) {
         AdvancedLyricsView(
             lyrics = lyrics,
             currentTimeMs = effectiveLyricTimeMs,

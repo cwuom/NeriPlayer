@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.util.crash.AnrWatchdog
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import java.io.File
 
@@ -25,6 +26,7 @@ internal class SafeModeCrashReports(
     }
 
     suspend fun readPendingReport(): CrashReportStore.PendingCrashReport? {
+        AnrWatchdog.awaitPreviousAnrCapture()
         return withContext(Dispatchers.IO) {
             CrashReportStore.readPendingCrashReport(appContext)
         }

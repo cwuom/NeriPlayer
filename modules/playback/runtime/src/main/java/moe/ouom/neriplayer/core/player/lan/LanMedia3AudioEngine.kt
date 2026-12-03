@@ -10,6 +10,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -18,6 +20,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -26,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
+import moe.ouom.neriplayer.core.player.lan.timing.LanPrerollMediaAnchor
 import moe.ouom.neriplayer.core.player.lan.timing.LanRoomOutputTiming
 import moe.ouom.neriplayer.core.player.lifecycle.buildLanAudioLoadControl
 import moe.ouom.neriplayer.data.model.lan.LanAction
@@ -34,6 +38,8 @@ import moe.ouom.neriplayer.lanltw.core.LanSchedule
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.net.Proxy
+import java.io.File
+import android.net.Uri
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -55,6 +61,7 @@ internal class LanMedia3AudioEngine(
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private val calls = LanProgressiveCalls(http)
+    private val localSources = DefaultDataSource.Factory(context)
     private val timing = LanRoomOutputTiming()
     private val player = ExoPlayer.Builder(context, LanHardwareRenderersFactory(context, timing.hardware)
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
@@ -63,6 +70,17 @@ internal class LanMedia3AudioEngine(
         .build()
     private var generation = 0L
     private var preparing = false
+    private var nudgeJob: Job? = null
+    private var currentNudgeMs = 0
+    private data class ArmedPlayback(
+        val generation: Long, val mediaId: String, val source: String, val positionMs: Long, val nudgeMs: Int,
+        val mediaAnchor: LanPrerollMediaAnchor,
+        var commitAuthorized: Boolean = false
+    )
+    private var armedPlayback: ArmedPlayback? = null
+    private var prerollOutputUsed = false
+    private var committedOutputGeneration: Long? = null
+    private var reportedErrorGeneration = Long.MIN_VALUE
     private var sleepMuted = false
     private val stalls = LanAudioStallDiagnostics()
     private var activeSource: String? = null
@@ -70,9 +88,13 @@ internal class LanMedia3AudioEngine(
     val mediaId: String? get() = player.currentMediaItem?.mediaId
     val audioFormat: Format? get() = player.audioFormat
     val bufferedUntilSeconds: Double get() = player.bufferedPosition / 1000.0
-    val positionSeconds: Double get() = (timing.upcomingPositionMs(now()) ?: player.currentPosition)
+    val positionSeconds: Double get() = (armedPlayback?.takeIf { it.generation == generation && !it.commitAuthorized }?.positionMs
+        ?: timing.upcomingPositionMs(now()) ?: player.currentPosition)
         .coerceIn(0, actualDurationMs() ?: Long.MAX_VALUE) / 1000.0
-    val playing: Boolean get() = player.isPlaying && timing.upcomingPositionMs(now()) == null
+    val playing: Boolean get() = player.isPlaying && timing.upcomingPositionMs(now()) == null &&
+        !timing.hardware.holdingMusic(generation, now())
+    val liveNudgeSupported: Boolean get() = committedOutputGeneration == generation && !preparing && playing &&
+        timing.hardware.liveNudgeSupported(generation, now().toDouble())
     val seekable: Boolean get() = player.isCurrentMediaItemSeekable
     val seekableDurationMs: Long? get() = actualDurationMs()
         ?.takeIf { seekable && !player.isCurrentMediaItemDynamic }
@@ -80,6 +102,7 @@ internal class LanMedia3AudioEngine(
     init {
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
+                val wasAwaitingRefill = stalls.awaitingRefill
                 if (activeSource != null && stalls.reportRebuffer(
                         playing = player.isPlaying,
                         playWhenReady = player.playWhenReady,
@@ -89,11 +112,15 @@ internal class LanMedia3AudioEngine(
                 if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) {
                     if (player.playbackState == Player.STATE_BUFFERING) {
                         timing.discardSamples()
-                        setCorrectionSpeed(1f)
                     } else if (player.playbackState == Player.STATE_ENDED) clearTiming()
                 }
-                if (!player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
-                    setCorrectionSpeed(1f)
+                if (!wasAwaitingRefill && stalls.awaitingRefill && !preparing &&
+                    committedOutputGeneration == generation && onRefilled != null) {
+                    // 断流时先暂停本机并通知全房间等待，不等缺失的数据到达后才重新对齐
+                    committedOutputGeneration = null
+                    applyOutputVolume()
+                    player.pause()
+                    activeSource?.let(onRefilled)
                 }
                 handleRefill()
                 if (player.isPlaying) timing.resumeOutput(generation, now())
@@ -105,7 +132,7 @@ internal class LanMedia3AudioEngine(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (!preparing && activeSource != null) onError()
+                if (!preparing && activeSource != null) reportError()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -137,9 +164,16 @@ internal class LanMedia3AudioEngine(
         })
         scope.launch {
             while (isActive) {
+                val committed = committedOutputGeneration
+                if (committed == generation && !timing.hardware.prerollValid(generation)) {
+                    val starved = timing.hardware.prerollStarved(generation)
+                    committedOutputGeneration = null
+                    player.pause()
+                    val id = activeSource
+                    if (starved && onRefilled != null && id != null) onRefilled(id) else reportError()
+                }
                 if (player.isPlaying) {
-                    val rate = timing.speed(generation, now(), player.playbackParameters.speed)
-                    setCorrectionSpeed(rate)
+                    if (nudgeJob?.isActive != true) timing.observe(generation, now())
                     publish()
                 }
                 delay(if (player.playWhenReady) 200 else 500)
@@ -149,18 +183,22 @@ internal class LanMedia3AudioEngine(
 
     fun updateRoomClock(offsetMs: Double, elapsedMs: Long) = timing.updateClock(offsetMs, elapsedMs)
 
-    fun resetRoomClock() {
-        timing.resetClock()
-        setCorrectionSpeed(1f)
+    private fun reportError() {
+        if (reportedErrorGeneration == generation) return
+        reportedErrorGeneration = generation
+        onError()
     }
 
-    private fun setCorrectionSpeed(speed: Float) {
-        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+    fun resetRoomClock() {
+        timing.resetClock()
     }
 
     private fun clearTiming() {
+        nudgeJob?.cancel()
+        nudgeJob = null
+        armedPlayback = null
+        committedOutputGeneration = null
         timing.cancel()
-        setCorrectionSpeed(1f)
     }
 
     fun ready(id: String): Boolean = mediaId == id && player.playbackState == Player.STATE_READY && player.playerError == null
@@ -190,7 +228,15 @@ internal class LanMedia3AudioEngine(
         if (player.volume != volume) player.volume = volume
     }
 
-    suspend fun prepare(id: String, url: HttpUrl, bearer: String, mime: String, positionMs: Long): Boolean {
+    suspend fun prepare(id: String, url: HttpUrl, bearer: String, mime: String, positionMs: Long): Boolean =
+        prepareSource(id, url.toString(), calls.sourceFactory(bearer), mime, positionMs)
+
+    suspend fun prepareFile(id: String, file: File, mime: String, positionMs: Long): Boolean {
+        if (!file.isFile || file.length() <= 0) return false
+        return prepareSource(id, Uri.fromFile(file).toString(), localSources, mime, positionMs)
+    }
+
+    private suspend fun prepareSource(id: String, uri: String, sourceFactory: DataSource.Factory, mime: String, positionMs: Long): Boolean {
         val ticket = ++generation
         clearTiming()
         stalls.resetPlaybackTransition()
@@ -198,26 +244,126 @@ internal class LanMedia3AudioEngine(
         try {
             player.pause()
             activeSource = id
-            if (mediaId == id && player.playerError == null && player.playbackState != Player.STATE_IDLE) {
-                seekToPosition(positionMs)
+            if (mediaId == id && player.currentMediaItem?.localConfiguration?.uri?.toString() == uri &&
+                player.playerError == null && player.playbackState != Player.STATE_IDLE) {
+                if (prerollOutputUsed) resetPrerollOutput(positionMs) else seekToPosition(positionMs, precise = true)
             } else {
+                prerollOutputUsed = false
                 reportedAudioFormat = null
-                val item = MediaItem.Builder().setMediaId(id).setUri(url.toString()).setMimeType(mime).build()
+                val item = MediaItem.Builder().setMediaId(id).setUri(uri).setMimeType(mime).build()
                 calls.replaceLoading {
                     val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
-                    val source = ProgressiveMediaSource.Factory(calls.sourceFactory(bearer), extractors).createMediaSource(item)
+                    val source = ProgressiveMediaSource.Factory(sourceFactory, extractors).createMediaSource(item)
                     player.setMediaSource(source, positionMs)
                     player.prepare()
                 }
             }
-            return withTimeoutOrNull(PREPARE_TIMEOUT_MS) { awaitReady(id, ticket, positionMs) } == true
+            val prepared = withTimeoutOrNull(PREPARE_TIMEOUT_MS) { awaitReady(id, ticket, positionMs) } == true
+            if (!prepared) NPLogger.w(LOG_TAG, "source prepare rejected expectedGeneration=$ticket " +
+                "playerErrorCode=${player.playerError?.errorCode} ${diagnostics()}")
+            return prepared
         } finally {
             if (generation == ticket) preparing = false
         }
     }
 
+    suspend fun arm(action: LanAction, nudgeMs: Int): Boolean {
+        if (action.type != "PLAY" || !action.trackTimeSeconds.isFinite()) return false
+        val id = mediaId ?: return false
+        val ticket = ++generation
+        clearTiming()
+        stalls.resetPlaybackTransition()
+        player.pause()
+        val positionMs = clampLanMediaPosition((action.trackTimeSeconds * 1000).roundToLong(), actualDurationMs())
+        try {
+            if (prerollOutputUsed) resetPrerollOutput(positionMs)
+            if (!seekToPosition(positionMs, precise = true, retainBuffer = true)) return armFailed(ticket, "seek")
+            if (withTimeoutOrNull(PREPARE_TIMEOUT_MS) { awaitReady(id, ticket, armOutput = true) } != true) {
+                return armFailed(ticket, if (ready(id)) "output-bind" else "media-ready")
+            }
+            prerollOutputUsed = true
+            player.play()
+            val ready = withTimeoutOrNull(OUTPUT_ARM_TIMEOUT_MS) {
+                while (generation == ticket && mediaId == id && player.playerError == null && player.playWhenReady &&
+                    player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && timing.hardware.prerollValid(ticket)) {
+                    if (player.isPlaying && timing.hardware.prerollReady(ticket, now().toDouble())) return@withTimeoutOrNull true
+                    delay(READY_POLL_MS)
+                }
+                false
+            } == true
+            if (!ready) return armFailed(ticket, "output-clock")
+            val anchor = timing.hardware.freezePrerollMediaAnchor(ticket, positionMs)
+                ?: return armFailed(ticket, "media-anchor")
+            if (actualDurationMs()?.let { anchor.firstPcmUs / 1000 >= it } == true) return armFailed(ticket, "media-anchor-range")
+            armedPlayback = ArmedPlayback(ticket, id, action.audioSource, positionMs, nudgeMs, anchor)
+            return true
+        } catch (cancelled: CancellationException) {
+            if (generation == ticket) cancelSchedule()
+            throw cancelled
+        }
+    }
+
+    private fun armFailed(ticket: Long, stage: String): Boolean {
+        NPLogger.w(LOG_TAG, "output arm rejected stage=$stage expectedGeneration=$ticket seekable=$seekable ${diagnostics()}")
+        if (generation == ticket) cancelSchedule()
+        return false
+    }
+
+    suspend fun commit(action: LanAction, deadlineMs: Double, offsetMs: Double, nudgeMs: Int): Boolean {
+        val armed = armedPlayback ?: return false
+        if (!action.trackTimeSeconds.isFinite()) { cancelSchedule(); return false }
+        val ticket = armed.generation
+        val positionMs = clampLanMediaPosition((action.trackTimeSeconds * 1000).roundToLong(), actualDurationMs())
+        val start = armed.mediaAnchor.schedule(deadlineMs, offsetMs, nudgeMs, now().toDouble())
+        val localDeadline = start?.originMs ?: Double.NaN
+        if (action.type != "PLAY" || generation != ticket || mediaId != armed.mediaId ||
+            action.audioSource != armed.source || positionMs != armed.positionMs || nudgeMs != armed.nudgeMs ||
+            !offsetMs.isFinite() || !localDeadline.isFinite() || !ready(armed.mediaId) || !player.playWhenReady ||
+            player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+            timing.hardware.notePrerollRejection("commit-engine-state generation=$generation armed=$ticket mediaMatches=${mediaId == armed.mediaId} " +
+                "position=$positionMs expected=${armed.positionMs} nudge=$nudgeMs expectedNudge=${armed.nudgeMs} " +
+                "ready=${ready(armed.mediaId)} playWhenReady=${player.playWhenReady} suppression=${player.playbackSuppressionReason}")
+            if (generation == ticket) cancelSchedule()
+            return false
+        }
+        try {
+            while (!timing.hardware.requestPrerollCommit(ticket, localDeadline, now().toDouble())) {
+                if (generation != ticket || mediaId != armed.mediaId || player.playerError != null ||
+                    !player.playWhenReady || !timing.hardware.prerollValid(ticket) || localDeadline - now() < 100) {
+                    if (generation == ticket) cancelSchedule()
+                    return false
+                }
+                delay(READY_POLL_MS)
+            }
+            armed.commitAuthorized = true
+            currentNudgeMs = nudgeMs
+            timing.arm(ticket, LanMedia3StartPlan(localDeadline.roundToLong(), positionMs), offsetMs, nudgeMs, preserveOutput = true)
+            val firstMusicDeadline = checkNotNull(start).firstMusicMs
+            while (now() < firstMusicDeadline) {
+                if (generation != ticket || mediaId != armed.mediaId || player.playerError != null ||
+                    !player.playWhenReady || !timing.hardware.prerollValid(ticket)) {
+                    if (generation == ticket) cancelSchedule()
+                    return false
+                }
+                delay(minOf(READY_POLL_MS, (firstMusicDeadline - now()).toLong().coerceAtLeast(1)))
+            }
+            val accepted = generation == ticket && ready(armed.mediaId) &&
+                timing.hardware.prerollAudible(ticket, now())
+            if (accepted) {
+                committedOutputGeneration = ticket
+                timing.hardware.enableLiveNudge(ticket, nudgeMs)
+            }
+            if (!accepted && generation == ticket) cancelSchedule()
+            return accepted
+        } catch (cancelled: CancellationException) {
+            if (generation == ticket) cancelSchedule()
+            throw cancelled
+        }
+    }
+
     suspend fun schedule(action: LanAction, deadlineMs: Double, offsetMs: Double, nudgeMs: Int): Boolean {
         val id = mediaId ?: return false
+        val wasPreroll = timing.hardware.plan?.preroll == true
         val ticket = ++generation
         clearTiming()
         stalls.resetPlaybackTransition()
@@ -231,6 +377,7 @@ internal class LanMedia3AudioEngine(
         }
         if (action.type != "PLAY") return false
         player.pause()
+        if (prerollOutputUsed) resetPrerollOutput((action.trackTimeSeconds * 1000).roundToLong())
         val loadDeadlineMs = now() + PREPARE_TIMEOUT_MS
         var missedDeadline = false
         while (generation == ticket && mediaId == id && player.playerError == null && now() < loadDeadlineMs) {
@@ -241,12 +388,12 @@ internal class LanMedia3AudioEngine(
                 delay(READY_POLL_MS)
                 continue
             }
-            if (!seekToPosition(plan.positionMs)) {
+            if (!seekToPosition(plan.positionMs, precise = wasPreroll)) {
                 onSeekUnavailable()
                 return false
             }
             if (withTimeoutOrNull(loadDeadlineMs - now()) { awaitReady(id, ticket) } != true) return false
-            if (now() <= plan.deadlineMs) return playAtDeadline(id, ticket, plan, offsetMs)
+            if (now() <= plan.deadlineMs) return playAtDeadline(id, ticket, plan, offsetMs, nudgeMs)
             missedDeadline = true
         }
         return false
@@ -257,8 +404,9 @@ internal class LanMedia3AudioEngine(
         return player.bufferedPosition >= endMs || abs(positionMs - player.currentPosition) <= SEEK_TOLERANCE_MS
     }
 
-    private suspend fun playAtDeadline(id: String, ticket: Long, plan: LanMedia3StartPlan, offsetMs: Double): Boolean {
-        timing.arm(ticket, plan, offsetMs)
+    private suspend fun playAtDeadline(id: String, ticket: Long, plan: LanMedia3StartPlan, offsetMs: Double, nudgeMs: Int): Boolean {
+        currentNudgeMs = nudgeMs
+        timing.arm(ticket, plan, offsetMs, nudgeMs)
         player.play()
         // 输出线程已接收计划，房间在约定时刻才收到播放完成回报
         try {
@@ -280,44 +428,112 @@ internal class LanMedia3AudioEngine(
         return true
     }
 
-    private suspend fun awaitReady(id: String, ticket: Long, requestedMs: Long? = null): Boolean {
+    private suspend fun awaitReady(id: String, ticket: Long, requestedMs: Long? = null, armOutput: Boolean = false): Boolean {
         var adjustedEndSeek = false
         while (generation == ticket && player.playerError == null && mediaId == id) {
             if (!adjustedEndSeek && requestedMs != null && requestedMs > clampLanMediaPosition(requestedMs, actualDurationMs())) {
                 adjustedEndSeek = true
                 seekToPosition(requestedMs)
             }
-            if (ready(id)) return true
+            if (ready(id) && (!armOutput || timing.hardware.armPreroll(ticket))) return true
             delay(READY_POLL_MS)
         }
         return false
     }
 
-    fun seek(positionMs: Long): Boolean {
-        clearTiming()
-        generation++
-        if (player.playWhenReady) timing.hardware.arm(generation, now())
-        return seekToPosition(positionMs)
+    private fun resetPrerollOutput(positionMs: Long) {
+        prerollOutputUsed = false
+        // Media3 会忽略同一毫秒的 seek，重新准备才能清掉上轮静音前缀
+        calls.replaceLoading {
+            player.stop()
+            player.seekTo(positionMs)
+            player.prepare()
+        }
     }
 
-    private fun seekToPosition(positionMs: Long): Boolean {
+    fun seek(positionMs: Long): Boolean {
         val target = clampLanMediaPosition(positionMs, actualDurationMs())
-        if (target > 0 && player.playbackState == Player.STATE_READY && !seekable) return false
+        if (seekUnavailable(target)) return false
+        val wasPreroll = timing.hardware.plan?.preroll == true
+        clearTiming()
+        generation++
+        if (prerollOutputUsed) {
+            val resume = player.playWhenReady
+            player.pause()
+            resetPrerollOutput(target)
+            if (resume) {
+                timing.hardware.arm(generation, now())
+                player.play()
+            }
+            return true
+        }
+        if (player.playWhenReady) timing.hardware.arm(generation, now())
+        return seekToPosition(target, precise = wasPreroll)
+    }
+
+    private fun seekUnavailable(target: Long): Boolean =
+        target > 0 && player.playbackState == Player.STATE_READY && !seekable
+
+    private fun seekToPosition(positionMs: Long, precise: Boolean = false, retainBuffer: Boolean = false): Boolean {
+        val target = clampLanMediaPosition(positionMs, actualDurationMs())
+        if (seekUnavailable(target)) return false
         val current = player.currentPosition
-        if (abs(current - target) <= SEEK_TOLERANCE_MS && player.playbackState != Player.STATE_ENDED) return true
+        if (!precise && abs(current - target) <= SEEK_TOLERANCE_MS && player.playbackState != Player.STATE_ENDED) return true
         stalls.resetPlaybackTransition()
-        if (target > player.bufferedPosition || target < current - SEEK_TOLERANCE_MS) {
+        val retained = retainBuffer && target >= current - LAN_NUDGE_BACK_BUFFER_MS && target <= player.bufferedPosition
+        if (!retained && (target > player.bufferedPosition || target < current - SEEK_TOLERANCE_MS)) {
             calls.replaceLoading { player.seekTo(target) }
         } else player.seekTo(target)
         return true
     }
 
-    fun changeNudge(deltaMs: Int) {
-        if (!playing || !seekable || deltaMs == 0) return
-        if (seekToPosition((positionSeconds * 1000).roundToLong() + deltaMs)) {
-            timing.movedByNudge(deltaMs)
-            setCorrectionSpeed(1f)
-            timing.resumeOutput(++generation, now())
+    fun changeNudge(value: Int) {
+        if (timing.hardware.plan?.preroll == true && liveNudgeSupported) {
+            nudgeJob?.cancel()
+            val ticket = generation
+            val id = mediaId ?: return
+            nudgeJob = scope.launch {
+                delay(NUDGE_SETTLE_MS)
+                val accepted = withTimeoutOrNull(PREPARE_TIMEOUT_MS) {
+                    while (generation == ticket && mediaId == id && player.playWhenReady && player.playerError == null &&
+                        player.playbackState != Player.STATE_ENDED && timing.hardware.prerollValid(ticket)) {
+                        if (liveNudgeSupported && timing.hardware.requestLiveNudge(ticket, value, now().toDouble())) {
+                            currentNudgeMs = value
+                            timing.liveNudgeRequested(value)
+                            return@withTimeoutOrNull true
+                        }
+                        delay(READY_POLL_MS)
+                    }
+                    false
+                } == true
+                if (!accepted && generation == ticket && mediaId == id && player.playWhenReady &&
+                    player.playbackState != Player.STATE_ENDED && player.playerError == null) {
+                    reportError()
+                }
+            }
+            return
+        }
+        if (timing.hardware.plan?.preroll == true) return
+        nudgeJob?.cancel()
+        if (!player.playWhenReady || value == currentNudgeMs) return
+        val id = mediaId ?: return
+        val ticket = generation
+        nudgeJob = scope.launch {
+            // 连点只定位最终补偿值，缓冲期间也保留最后一次输入
+            delay(NUDGE_SETTLE_MS)
+            withTimeoutOrNull(PREPARE_TIMEOUT_MS) {
+                while (generation == ticket && mediaId == id && player.playWhenReady && player.playerError == null) {
+                    if (player.playbackState == Player.STATE_ENDED) return@withTimeoutOrNull
+                    if (!ready(id)) { delay(READY_POLL_MS); continue }
+                    val target = timing.positionForNudge(now(), value) ?: return@withTimeoutOrNull
+                    if (seekToPosition(target, precise = true, retainBuffer = true)) {
+                        currentNudgeMs = value
+                        timing.movedByNudge(value)
+                        timing.resumeOutput(++generation, now())
+                    } else onSeekUnavailable()
+                    return@withTimeoutOrNull
+                }
+            }
         }
     }
 
@@ -333,6 +549,7 @@ internal class LanMedia3AudioEngine(
         cancelSchedule()
         activeSource = null
         reportedAudioFormat = null
+        prerollOutputUsed = false
         calls.replaceLoading {
             player.stop()
             player.clearMediaItems()
@@ -341,6 +558,7 @@ internal class LanMedia3AudioEngine(
 
     fun play() {
         clearTiming()
+        if (prerollOutputUsed) resetPrerollOutput(player.currentPosition)
         timing.hardware.arm(++generation, now())
         player.play()
     }
@@ -357,8 +575,11 @@ internal class LanMedia3AudioEngine(
     }
 
     fun diagnostics(): String = "[media3 state=${player.playbackState} playWhenReady=${player.playWhenReady} " +
+        "generation=$generation preparing=$preparing prerollUsed=$prerollOutputUsed " +
+        "armedGeneration=${armedPlayback?.generation} armedRequestMs=${armedPlayback?.positionMs} " +
         "playing=${player.isPlaying} positionMs=${player.currentPosition} bufferedMs=${player.totalBufferedDuration} " +
         "outputTiming=${timing.hardware.status} phaseErrorMs=${timing.errorMs} speed=${player.playbackParameters.speed} " +
+        "${timing.hardware.prerollDiagnostics()} " +
         "rebuffers=${stalls.rebuffers} underruns=${stalls.underruns}]"
 
     private fun publish() {
@@ -379,7 +600,9 @@ internal class LanMedia3AudioEngine(
     companion object {
         private const val LOG_TAG = "NERI-LanAudio"
         private const val PREPARE_TIMEOUT_MS = 20_000L
+        private const val OUTPUT_ARM_TIMEOUT_MS = 5_000L
         private const val READY_POLL_MS = 20L
+        private const val NUDGE_SETTLE_MS = 150L
         private const val SEEK_TOLERANCE_MS = 20L
     }
 }

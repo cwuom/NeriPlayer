@@ -3,6 +3,14 @@
 package moe.ouom.neriplayer.core.player.lan
 
 import moe.ouom.neriplayer.core.player.lan.track.lanStreamSessionSong
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.lan.queue.LanQueueProjection
+import moe.ouom.neriplayer.core.player.lan.media.LanCompleteAudioCache
+import moe.ouom.neriplayer.core.player.lan.media.LanTransferProgress
+import moe.ouom.neriplayer.core.player.lan.artwork.LanQueueArtworkClient
+import moe.ouom.neriplayer.core.player.lan.artwork.LanQueueArtworkHost
+import moe.ouom.neriplayer.core.player.lan.artwork.LanQueueArtworkStore
+import moe.ouom.neriplayer.core.player.lan.artwork.loadLanQueueArtwork
 import android.os.Looper
 import androidx.media3.common.Format
 import androidx.media3.common.Player
@@ -16,13 +24,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lyrics.syncExternalBluetoothLyrics
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lan.LanMessage
+import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
+import moe.ouom.neriplayer.data.model.lan.LanQueueEditResult
+import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
+import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.lan.LanSharedPresentation
 import moe.ouom.neriplayer.data.model.lan.LanStreamResource
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
@@ -39,19 +51,21 @@ import moe.ouom.neriplayer.lanltw.playback.LanScheduledAudioPort
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, LanScheduledAudioPort {
-    private data class Incoming(val track: ListenTogetherTrack, val resource: LanStreamResource)
-    private data class Endpoint(val control: HttpUrl, val port: Int, val token: String) {
-        fun mediaUrl(id: String): HttpUrl = control.newBuilder().scheme("http").port(port)
-            .username("").password("").encodedPath("/media").addPathSegment(id).query(null).fragment(null).build()
-    }
+    private data class Incoming(val track: ListenTogetherTrack, val resource: LanStreamResource,
+        val occurrenceId: String?)
+    private data class Endpoint(val control: HttpUrl, val port: Int, val token: String)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mediaVolume by lazy { LanMediaVolume(PlayerManager.application) }
     private val coverDownloader by lazy { LanMediaDownload(OkHttpClient()) }
     private val guestCover = LanGuestCoverReceiver(scope)
     private val publisher = LanHostStreamPublisher()
+    private val completeAudio = LanCompleteAudioCache()
+    private var queueArtworkClient: LanQueueArtworkClient? = null
+    private var queueArtworkHost: LanQueueArtworkHost? = null
     private val presentation = LanAudioPresentation()
     private var savedSpeed = 1f
     private var originalPlayback: LanGuestPlaybackSnapshot? = null
@@ -63,11 +77,19 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
     private var endpoint: Endpoint? = null
     private var audioFailure: (String) -> Unit = {}
     private var playbackRefilled: (String) -> Unit = {}
+    private data class ArmedIdentity(val revision: Long, val generation: Long, val mediaId: String)
+    private var armedIdentity: ArmedIdentity? = null
     override var preparationError: String = "SOURCE"
         private set
+    override val completeSourcePreparation: Boolean get() = false
+    override fun watchTransferProgress(handler: (Long, Long, () -> Boolean) -> Unit) {
+        val progress = LanTransferProgress(android.os.SystemClock::elapsedRealtime, handler)
+        publisher.onProgress = { received, total, current -> progress.report(received, total ?: 0, current) }
+    }
     override val preparedMediaId: String? get() = engine?.let { audio -> audio.mediaId?.takeIf(audio::ready) }
     override val bufferedUntilSeconds: Double? get() = engine?.bufferedUntilSeconds
     override val outputLatencyMs: Double get() = 0.0
+    override val liveNudgeSupported: Boolean get() = engine?.liveNudgeSupported == true
 
     override fun audioDiagnostics(): String = engine?.diagnostics() ?: "[]"
     override suspend fun initializeAudio() { checkNotNull(engine) }
@@ -79,6 +101,7 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         checkNotNull(ntp).response(message, receivedAt)
 
     override suspend fun scheduleAudio(message: LanMessage, offsetMs: Double, nudgeMs: Int): Boolean {
+        armedIdentity = null
         preparationError = "SOURCE"
         val action = message.scheduledAction ?: return false
         val source = incoming ?: return false
@@ -88,13 +111,38 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         return audio.schedule(action, deadline, offsetMs, nudgeMs)
     }
 
+    override suspend fun armAudio(message: LanMessage, offsetMs: Double, nudgeMs: Int): Boolean {
+        armedIdentity = null
+        val action = message.scheduledAction ?: return false
+        val source = incoming ?: return false
+        val audio = engine ?: return false
+        val revision = message.revision ?: return false
+        val generation = message.loadGeneration ?: return false
+        if (!offsetMs.isFinite() || generation != revision || action.audioSource != source.track.stableKey ||
+            audio.mediaId != source.resource.mediaId || !audio.arm(action, nudgeMs)) return false
+        armedIdentity = ArmedIdentity(revision, generation, source.resource.mediaId)
+        return true
+    }
+
+    override suspend fun commitAudio(message: LanMessage, offsetMs: Double, nudgeMs: Int): Boolean {
+        val armed = armedIdentity ?: return false
+        val action = message.scheduledAction ?: return false
+        val source = incoming ?: return false
+        val audio = engine ?: return false
+        val deadline = message.serverTimeToExecute ?: return false
+        if (message.revision != armed.revision || message.loadGeneration != armed.generation ||
+            source.resource.mediaId != armed.mediaId || action.audioSource != source.track.stableKey) return false
+        armedIdentity = null
+        return audio.commit(action, deadline, offsetMs, nudgeMs)
+    }
+
     override fun updateAudioClock(offsetMs: Double, receivedAt: Double) {
         engine?.updateRoomClock(offsetMs, receivedAt.toLong())
     }
 
-    override fun cancelAudioSchedule() { engine?.cancelSchedule() }
+    override fun cancelAudioSchedule() { armedIdentity = null; engine?.cancelSchedule() }
     override fun changeAudioNudge(value: Int, delta: Int) {
-        engine?.changeNudge(delta)
+        engine?.changeNudge(value)
     }
 
     override fun watchAudioFailure(handler: (String) -> Unit) { audioFailure = handler }
@@ -105,36 +153,135 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
     override fun watchPlaybackRefill(handler: (String) -> Unit) { playbackRefilled = handler }
 
     private fun main() { check(Looper.myLooper() == Looper.getMainLooper()) }
-    override fun currentTrack(): ListenTogetherTrack? = LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)
-    override fun positionSeconds(): Double = engine?.positionSeconds ?: PlayerManager.playbackPositionFlow.value / 1000.0
-    override fun isPlaying(): Boolean = engine?.playing ?:
-        (PlayerManager.isPlayerInitialized() && PlayerManager.player.isPlaying)
+    override fun currentTrack(): ListenTogetherTrack? {
+        val selected = PlayerManager.currentQueueFlow.value.getOrNull(PlayerManager.currentIndex)
+            ?: return LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)
+        val selectedTrack = LanPlaybackBinding.track(selected) ?: return null
+        return LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)
+            ?.takeIf { it.stableKey == selectedTrack.stableKey } ?: selectedTrack
+    }
+    override fun positionSeconds(): Double {
+        val selected = currentTrack() ?: return 0.0
+        if (LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)?.stableKey != selected.stableKey) return 0.0
+        val source = incoming
+        return if (source?.track?.stableKey == selected.stableKey && source.resource.mediaId == displayedMediaId) {
+            engine?.positionSeconds ?: PlayerManager.playbackPositionFlow.value / 1000.0
+        } else PlayerManager.playbackPositionFlow.value / 1000.0
+    }
+    override fun isPlaying(): Boolean {
+        val selected = currentTrack() ?: return false
+        if (LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)?.stableKey != selected.stableKey) return false
+        val audio = engine ?: return PlayerManager.isPlayerInitialized() && PlayerManager.player.isPlaying
+        val source = incoming
+        return source?.track?.stableKey == selected.stableKey && source.resource.mediaId == displayedMediaId && audio.playing
+    }
     override fun supported(): Boolean {
         main()
         PlayerManager.ensureInitialized()
         return PlayerManager.initialized && PlayerManager.isPlayerInitialized() && !PlayerManager.usbExclusivePlaybackEnabled
     }
 
-    override fun hostMediaServer(server: LanMediaServer) { publisher.server = server }
+    override fun currentQueue(): LanQueueState? {
+        main()
+        val songs = PlayerManager.currentQueueFlow.value
+        val projection = LanQueueProjection.project(songs, PlayerManager.currentIndex) ?: return null
+        val entries = projection.tracks.mapIndexed { index, track ->
+            LanQueueEntry(index.toString(36), track)
+        }
+        if (projection.excludedCount > 0) NPLogger.i("LAN-Queue", "stage=projection excluded=${projection.excludedCount} tracks=${songs.size}")
+        LanPlayerQueueBinding.remember(songs)
+        return LanQueueState(entries = entries, currentId = entries.getOrNull(projection.selectedIndex)?.id,
+            repeatMode = PlayerManager.repeatModeFlow.value, shuffleEnabled = PlayerManager.shuffleModeFlow.value)
+    }
+
+    override fun watchQueueCommands(handler: (LanQueueEdit) -> Unit) {
+        LanPlayerQueueBinding.onCommand = handler
+    }
+
+    override fun queueEditResult(result: LanQueueEditResult) {
+        main()
+        LanPlayerQueueBinding.refreshVisibleSongs(PlayerManager.currentQueueFlow.value)
+        LanPlayerQueueBinding.queueEditResult(result)
+    }
+
+    override fun queueConnectionLost() {
+        main()
+        LanPlayerQueueBinding.refreshVisibleSongs(PlayerManager.currentQueueFlow.value)
+        LanPlayerQueueBinding.clearPendingMoves()
+    }
+
+    override fun sharedQueue(queue: LanQueueState) {
+        main()
+        val current = LanPlayerQueueBinding.state
+        if (current != null && queue.revision <= current.revision) return
+        LanPlayerQueueBinding.refreshVisibleSongs(PlayerManager.currentQueueFlow.value)
+        val songs = LanPlayerQueueBinding.accept(queue, hosting(), ::sanitizedSong)
+        if (hosting()) queueArtworkHost?.update(queue) else queueArtworkClient?.update(queue)
+        PlayerManager.applyListenTogetherPlaybackMode(queue.repeatMode, queue.shuffleEnabled)
+        updateSelectedSong(queue, current, songs)
+        PlayerManager.applyRemoteQueueUpdate(songs, LanPlayerQueueBinding.currentIndex())
+        if (songs.isNotEmpty()) return
+        engine?.invalidate()
+        completeAudio.clear()
+        incoming = null
+        displayedMediaId = null
+        armedIdentity = null
+        PlayerManager.setCurrentSongForPlayback(null)
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
+        PlayerManager.playbackProgressOwner.setDuration(0)
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+        clearCover()
+        LanSharedPresentationStore.clear()
+        presentation.end()
+    }
+
+    private fun updateSelectedSong(queue: LanQueueState, previous: LanQueueState?, songs: List<SongItem>) {
+        val selected = songs.getOrNull(LanPlayerQueueBinding.currentIndex()) ?: return
+        val track = LanPlaybackBinding.track(selected) ?: return
+        val occurrenceChanged = previous != null && previous.currentId != queue.currentId
+        if (!occurrenceChanged && LanPlaybackBinding.track(PlayerManager.currentSongFlow.value)?.stableKey == track.stableKey) return
+        // 队列确认先于音源准备，旧歌曲的地址和进度不能随新选择落盘
+        displayedMediaId = null
+        PlayerManager.currentMedia.clearMediaUrl()
+        PlayerManager.currentMedia.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track.channelId)))
+        PlayerManager.setCurrentSongForPlayback(selected)
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, 0)
+        PlayerManager.playbackProgressOwner.setDuration(track.durationMs)
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+    }
+
+    override fun hostMediaServer(server: LanMediaServer) {
+        publisher.server = server
+        queueArtworkHost?.close()
+        queueArtworkHost = LanQueueArtworkHost(server, ::loadLanQueueArtwork)
+    }
 
     override fun mediaEndpoint(controlUrl: String, port: Int, token: String) {
         val next = Endpoint(controlUrl.toHttpUrl(), port, token)
         if (endpoint != next) {
             guestCover.cancelDownload()
             engine?.invalidate()
+            completeAudio.clear()
         }
         endpoint = next
+        queueArtworkClient?.setEndpoint(next.control, port, token)
     }
 
     override fun sharedStreamResource(track: ListenTogetherTrack, resource: LanStreamResource?) {
         main()
         val previous = incoming
-        if (previous?.track?.stableKey != track.stableKey || previous.resource.mediaId != resource?.mediaId) {
+        if (previous?.track?.stableKey != track.stableKey ||
+            previous.resource.copy(presentation = null) != resource?.copy(presentation = null)) {
             LanSharedPresentationStore.clear()
             clearCover()
             engine?.invalidate()
+            completeAudio.clear()
         }
-        incoming = resource?.let { Incoming(track, it) }
+        incoming = resource?.let { Incoming(track, it, LanPlayerQueueBinding.state?.currentId) }
     }
 
     override suspend fun prepareSharedSource(track: ListenTogetherTrack, refresh: Boolean): LanPreparedSource {
@@ -157,7 +304,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         publisher.presentationUpdates(track, mediaId, lastHostSource?.takeIf { it.first == track.stableKey }?.second ?: hostSong(track))
 
     private fun hostSong(track: ListenTogetherTrack): SongItem =
-        matchingSong(PlayerManager.currentQueueFlow.value, track)
+        LanPlayerQueueBinding.source(track)
+            ?: matchingSong(PlayerManager.currentQueueFlow.value, track)
             ?: lastHostSource?.takeIf { it.first == track.stableKey }?.second
             ?: sanitizedSong(track)
 
@@ -181,11 +329,33 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         val audio = engine ?: return false
         val source = incoming?.takeIf { it.track.stableKey == track.stableKey } ?: return false
         val mediaEndpoint = endpoint ?: return false
+        if (!matchesPreparedOccurrence(track, source.occurrenceId)) {
+            preparationError = "SOURCE_CHANGED"
+            return false
+        }
         if (PlayerManager.usbExclusivePlaybackEnabled) { preparationError = "OUTPUT"; return false }
         val positionMs = (positionSeconds * 1000).roundToLong().coerceAtLeast(0)
         val mediaId = source.resource.mediaId
-        if (!audio.prepare(source.resource.mediaId, mediaEndpoint.mediaUrl(source.resource.mediaId),
-                mediaEndpoint.token, source.resource.mimeType, positionMs)) {
+        val prepared = try {
+            val file = if (hosting() && source.resource.completeFile() != null) {
+                completeAudio.borrow(source.resource) { publisher.server?.borrowCompleteAudio(mediaId) }
+            } else null
+            if (file != null) {
+                incoming == source && endpoint == mediaEndpoint &&
+                    audio.prepareFile(mediaId, file, source.resource.mimeType, positionMs)
+            } else {
+                val url = mediaEndpoint.control.newBuilder().scheme("http").port(mediaEndpoint.port)
+                    .username("").password("").encodedPath("/media/$mediaId").query(null).fragment(null).build()
+                audio.prepare(mediaId, url, mediaEndpoint.token, source.resource.mimeType, positionMs)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            preparationError = error.message?.takeIf { it in setOf("AUDIO_CONTENT", "LOCAL_STORAGE", "LOCAL_TRANSFER", "MEMORY_LIMIT") } ?: "LOCAL_TRANSFER"
+            return false
+        }
+        val selectionCurrent = matchesPreparedOccurrence(track, source.occurrenceId)
+        if (incoming != source || endpoint != mediaEndpoint || !selectionCurrent || !prepared) {
+            if (!selectionCurrent) preparationError = "SOURCE_CHANGED"
             LanPlaybackBinding.queueOffers.consume(mediaId)
             return false
         }
@@ -197,33 +367,53 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
             offered != null && selected == null -> "SOURCE_CHANGED"
             else -> {
                 if (displayedMediaId != mediaId || selected != null) {
-                    publishRoomSong(track, positionMs, selected)
+                    if (!publishRoomSong(track, positionMs, selected)) {
+                        preparationError = "SOURCE_CHANGED"
+                        return false
+                    }
                     displayedMediaId = mediaId
                 }
                 return true
             }
         }
         audio.invalidate()
-        PlayerManager._playerPlaybackStateFlow.value = Player.STATE_IDLE
+        PlayerManager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
         PlayerManager.playbackProgressOwner.setDuration(track.durationMs)
         return false
     }
 
-    private fun publishRoomSong(track: ListenTogetherTrack, positionMs: Long, selected: LanQueueSelection?) {
+    private fun matchesPreparedOccurrence(track: ListenTogetherTrack, occurrenceId: String?): Boolean {
+        val queue = LanPlayerQueueBinding.state ?: return occurrenceId == null
+        return queue.currentId == occurrenceId && queue.entries.any {
+            it.id == occurrenceId && it.track.stableKey == track.stableKey
+        }
+    }
+
+    private fun publishRoomSong(track: ListenTogetherTrack, positionMs: Long, selected: LanQueueSelection?): Boolean {
         val existing = PlayerManager.currentQueueFlow.value
-        val selection = if (hosting()) selected ?: currentLanQueueSelection(track, existing, PlayerManager.currentIndex) { hostSong(track) }
+        val queue = LanPlayerQueueBinding.state
+        val source = incoming
+        val occurrenceId = if (source == null) queue?.currentId else source.occurrenceId
+        if (!matchesPreparedOccurrence(track, occurrenceId)) return false
+        val sharedIndex = LanPlayerQueueBinding.currentIndex()
+        val shared = queue?.let { room -> room.entries.firstOrNull { it.id == room.currentId } }
+            ?.takeIf { it.track.stableKey == track.stableKey &&
+                LanPlaybackBinding.track(existing.getOrNull(sharedIndex))?.stableKey == track.stableKey }
+        if (queue != null && shared == null) return false
+        val selection = if (shared != null) LanQueueSelection(existing, sharedIndex, track.stableKey)
+            else if (hosting()) selected ?: currentLanQueueSelection(track, existing, PlayerManager.currentIndex) { hostSong(track) }
             else LanQueueSelection(listOf(sanitizedSong(track)), 0, track.stableKey)
         val song = selection.song
         PlayerManager.player.stop()
         PlayerManager.player.clearMediaItems()
-        PlayerManager._currentMediaUrl.value = null
-        PlayerManager.currentMediaUrlResolvedAtMs = 0
-        PlayerManager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(lanAudioSource(track.channelId))
+        PlayerManager.currentMedia.clearMediaUrl()
+        PlayerManager.currentMedia.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track.channelId)))
         engine?.audioFormat?.let(::updateAudioFormat)
         PlayerManager.setCurrentSongForPlayback(song)
-        PlayerManager._playbackPositionMs.value = positionMs
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
         PlayerManager.applyRemoteQueueUpdate(selection.songs, selection.index)
         LanSharedPresentationStore.forSong(song)?.let { applyPresentation(song, it) }
+        return true
     }
 
     private fun sanitizedSong(track: ListenTogetherTrack): SongItem {
@@ -240,8 +430,8 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         } else null
         if (updated != null) PlayerManager.setCurrentSongForPlayback(updated)
         else {
-            PlayerManager.syncExternalBluetoothLyrics(song)
-            PlayerManager.syncLyriconSong(song)
+            PlayerManager.externalLyricOutput.syncLyrics(song)
+            PlayerManager.externalLyricOutput.syncLyriconSong(song)
         }
         applyGuestCover(updated ?: song, shared)
     }
@@ -278,15 +468,15 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
 
     private fun updateSongCover(song: SongItem, path: String?) {
         val updated = PlayerManager.updateQueuedSong(song) { item ->
-            item.copy(coverUrl = path, customCoverUrl = path).takeUnless { it == item }
+            LanPlayerQueueBinding.withSharedCover(item, path).takeUnless { it == item }
         }
         if (updated != null) PlayerManager.setCurrentSongForPlayback(updated, syncLyricon = false)
     }
 
     private fun updateAudioFormat(format: Format) {
         val source = incoming ?: return
-        PlayerManager._currentPlaybackAudioInfo.value = lanStreamingAudioMetadata(source.track.channelId,
-            source.resource.qualityKey, format) { PlayerManager.application.getString(it) }
+        PlayerManager.currentMedia.publishAudioInfo(lanStreamingAudioMetadata(source.track.channelId,
+            source.resource.qualityKey, format) { PlayerManager.application.getString(it) })
     }
 
     override fun ready(track: ListenTogetherTrack): Boolean = incoming?.takeIf { it.track.stableKey == track.stableKey }
@@ -310,6 +500,15 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         }
         val snapshot = LanGuestPlaybackSnapshot.capture()
         originalPlayback = snapshot
+        LanPlayerQueueBinding.onProjectionChanged = { songs, index ->
+            main()
+            PlayerManager.applyRemoteQueueUpdate(songs, index)
+        }
+        if (!hosting()) {
+            val artwork = LanQueueArtworkClient(OkHttpClient())
+            queueArtworkClient = artwork
+            LanQueueArtworkStore.install(artwork)
+        }
         if (hosting()) publisher.captureCurrentSource()
         savedSpeed = PlayerManager.player.playbackParameters.speed
         PlayerManager.setPlaybackSpeed(1f, persist = false)
@@ -318,11 +517,12 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         if (!hosting()) {
             PlayerManager.scheduleStatePersist(positionMs = snapshot.positionMs, shouldResumePlayback = false, debounceMs = 0)
             LanPlaybackBinding.guestPlayback = snapshot
-            PlayerManager.localPlaylistPlaybackSource = null
+            PlayerManager.nowPlaying.bindLocalPlaylistSource(null)
         }
         LanPlaybackBinding.externalAudio = true
         LanPlaybackBinding.interruptAudio = { reason -> audioFailure(reason) }
-        engine = LanMedia3AudioEngine(PlayerManager.application, !PlayerManager.allowMixedPlaybackEnabled,
+        engine = LanMedia3AudioEngine(PlayerManager.application,
+            !PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             presentation::update, ::updateAudioFormat, { LanPlaybackBinding.ended() }, { audioFailure("SOURCE") },
             { audioFailure("AUDIO_SUSPENDED") }, { preparationError = "AUDIO_NOT_SEEKABLE" },
             onRefilled = playbackRefilled, resumeUnseekableLocally = hosting())
@@ -339,6 +539,13 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         main()
         val beforeSession = originalPlayback ?: return
         originalPlayback = null
+        LanPlayerQueueBinding.refreshVisibleSongs(PlayerManager.currentQueueFlow.value)
+        LanPlayerQueueBinding.clearPendingMoves()
+        LanPlayerQueueBinding.onProjectionChanged = null
+        queueArtworkClient?.let { artwork -> LanQueueArtworkStore.clear(artwork); artwork.close() }
+        queueArtworkClient = null
+        queueArtworkHost?.close()
+        queueArtworkHost = null
         PlayerManager.syncPlaybackStatsPlayingState(playing = false, reason = "lan_session_end")
         engine?.release(); engine = null
         ntp?.let { obsolete -> scope.launch { obsolete.close() } }; ntp = null
@@ -346,6 +553,7 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         displayedMediaId = null
         lastHostSource = null
         publisher.clear()
+        completeAudio.clear()
         clearCover()
         mediaVolume.stop()
         val song = PlayerManager.currentSongFlow.value
@@ -356,16 +564,16 @@ class LanPlayerAdapter(private val hosting: () -> Boolean) : LanPlaybackPort, La
         restore?.restore()
         LanPlaybackBinding.clear()
         LanPlaybackArtwork.update(null, null)
-        PlayerManager._isPlayingFlow.value = false
-        PlayerManager._playbackControlPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.LAN, false)
+        PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
         presentation.end()
         if (PlayerManager.initialized) {
-            PlayerManager._playerPlaybackStateFlow.value = PlayerManager.player.playbackState
+            PlayerManager.nowPlaying.publishPlayerPlaybackState(PlayerManager.player.playbackState)
             PlayerManager.setPlaybackSpeed(savedSpeed, persist = false)
             if (shared && song === PlayerManager.currentSongFlow.value) {
-                PlayerManager.syncExternalBluetoothLyrics(song)
-                PlayerManager.syncLyriconSong(song)
+                PlayerManager.externalLyricOutput.syncLyrics(song)
+                PlayerManager.externalLyricOutput.syncLyriconSong(song)
             }
             PlayerManager.scheduleStatePersist(shouldResumePlayback = false, debounceMs = 0)
         }

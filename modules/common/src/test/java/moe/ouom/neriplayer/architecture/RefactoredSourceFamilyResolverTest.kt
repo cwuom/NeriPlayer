@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.architecture
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,6 +33,25 @@ class RefactoredSourceFamilyResolverTest {
         assertTrue(storageSource.contains("storage_facade_marker"))
         assertTrue(storageSource.contains("storage_operation_marker"))
         assertFalse(storageSource.contains("storage_unrelated_marker"))
+    }
+
+    @Test
+    fun `project lookups search upward from the working directory`() {
+        write("project/sub/GlobalDownloadManager.kt", "root_marker")
+        write("project/sub/GlobalDownloadManagerRuntime.kt", "family_marker")
+        val plain = write("project/sub/Plain.kt", "plain_marker")
+        val workingDirectory = File(temporaryFolder.root, "project/module").apply { mkdirs() }
+        val previous = System.getProperty("user.dir")
+        try {
+            System.setProperty("user.dir", workingDirectory.path)
+            assertEquals(plain.canonicalFile, RefactoredSourceFamilyResolver.projectFile("sub/Plain.kt").canonicalFile)
+            assertEquals("plain_marker", RefactoredSourceFamilyResolver.sourceFamilyFile("sub/Plain.kt").readText())
+            val family = RefactoredSourceFamilyResolver.sourceFamilyFile("sub/GlobalDownloadManager.kt").readText()
+            assertTrue(family.contains("root_marker"))
+            assertTrue(family.contains("family_marker"))
+        } finally {
+            System.setProperty("user.dir", previous)
+        }
     }
 
     private fun write(relativePath: String, content: String): File {

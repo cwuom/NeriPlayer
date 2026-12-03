@@ -21,9 +21,15 @@ internal suspend fun PlayerManager.estimateStorageCacheClearImpl(
         val recent = loadRetainedStorageCacheSongs(retainRecentSongs)
             ?: return@withContext PlayerCacheClearEstimate(null, null)
         val plan = snapshotStorageCacheRetention(recent, retainRecentSongs)
-        val audioCache = cache
-        audioBytes = if (audioCache == null) null else {
-            estimateAudioStorageCache(audioCache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
+        val audioCache = engine.awaitPlaybackMediaCache()
+        if (audioCache != null || playbackMediaCacheOwner != null) {
+            var measured = 0L
+            var known = true
+            val available = withStoredAudioCaches(application, audioCache, playbackMediaCacheOwner?.activeDirectory) { stored ->
+                val bytes = estimateAudioStorageCache(stored, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
+                if (bytes == null) known = false else measured += bytes
+            }
+            audioBytes = measured.takeIf { available && known }
         }
         val imageBytes = estimateRetainingImageCache(
             Coil.imageLoader(application), plan.retainedCoverUrls, plan.preserveUnmapped

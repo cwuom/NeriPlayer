@@ -1,0 +1,5 @@
+# 门禁规则、白名单和基线一旦放宽就不会自动收回，改动需要维护者审批
+# 只有在分支保护里开启 "Require review from Code Owners" 后才会强制生效
+/config/quality/ @cwuom
+/tools_pub/quality/ @cwuom
+/.github/CODEOWNERS @cwuom

@@ -12,7 +12,7 @@ internal fun interface UsbExclusiveSelectedDeviceKeyPort {
 internal object AndroidUsbExclusiveSelectedDeviceKeyPort : UsbExclusiveSelectedDeviceKeyPort {
     override fun readSelectedDeviceKey(context: Context): String {
         if (PlayerManager.isPlayerInitialized()) {
-            return PlayerManager.usbExclusivePreferences.selectedDeviceKey
+            return PlayerManager.playerPreferences.output.usbExclusivePreferences.selectedDeviceKey
         }
         return readPlaybackPreferenceSnapshotSync(context)
             .toUsbExclusivePreferences()

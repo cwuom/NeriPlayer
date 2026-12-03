@@ -30,18 +30,29 @@ internal suspend fun PlayerManager.clearStorageCachesImpl(options: StorageCacheC
                     ?: return@withContext PlayerCacheClearOutcome(empty.copy(success = false), retentionUnavailable = true)
                 retentionUnavailable = false
                 val plan = snapshotStorageCacheRetention(recent, options.retainRecentSongs)
-                val audio = if (options.audioCache) cache?.let {
-                    clearAudioStorageCache(it, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped) { remove ->
-                        synchronized(storageCachePlaybackLock) {
-                            if (playbackRequestToken != plan.requestToken || currentSongFlow.value?.stableKey() != plan.currentSongKey) {
-                                false
-                            } else {
-                                remove()
-                                true
+                // 预热未完成时按目录打开会和预热争缓存锁，且打开时会启动迁移，所以先等预热再停迁移
+                val active = if (options.audioCache) engine.awaitPlaybackMediaCache() else null
+                if (options.audioCache) {
+                    engine.stopMediaCacheMigration()
+                }
+                var audio = empty
+                if (options.audioCache) {
+                    val available = withStoredAudioCaches(application, active, playbackMediaCacheOwner?.activeDirectory) { stored ->
+                        val result = clearAudioStorageCache(stored, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped) { remove ->
+                            synchronized(storageCachePlaybackLock) {
+                                if (playbackRequestToken != plan.requestToken || currentSongFlow.value?.stableKey() != plan.currentSongKey) {
+                                    false
+                                } else {
+                                    remove()
+                                    true
+                                }
                             }
                         }
+                        audio = ExtraCacheClearResult(audio.success && result.success,
+                            audio.freedBytes + result.freedBytes, 0, audio.deletedFiles + result.deletedFiles)
                     }
-                } ?: empty else empty
+                    if (!available) audio = audio.copy(success = false)
+                }
                 completed = audio
                 val image = if (options.imageCache) {
                     clearRetainingImageCache(Coil.imageLoader(application), plan.retainedCoverUrls, plan.preserveUnmapped)

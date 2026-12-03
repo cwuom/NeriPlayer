@@ -50,7 +50,10 @@ class LanWebSocketServer(
             socket.send(LanCodec.encode(LanMessage("LAN_ERROR", code = "VERSION")))
             socket.close(1008, "Version mismatch"); return
         }
-        if (m.type != "HELLO" || (m.roomId != null && m.roomId != roomId) || name.isNullOrBlank() || name.length > 24) {
+        if (m.type == "HELLO" && m.roomId != null && m.roomId != roomId) {
+            socket.close(LAN_ROOM_DESTROYED_CLOSE_CODE, "Room no longer available"); return
+        }
+        if (m.type != "HELLO" || name.isNullOrBlank() || name.length > 24) {
             socket.close(1008, "Handshake rejected"); return
         }
         synchronized(socket) {
@@ -72,6 +75,10 @@ class LanWebSocketServer(
         runCatching { socket.send(LanCodec.encode(message)) }.onFailure { socket.close(1011, "Send failed") }
     }
     fun disconnect(id: String) { peers.entries.firstOrNull { it.value.id == id }?.key?.closeConnection(1008, "Session closed") }
+    fun destroyRoom() {
+        // 主控主动结束房间时，成员无需等待重连次数耗尽
+        peers.keys.forEach { it.close(LAN_ROOM_DESTROYED_CLOSE_CODE, "Room destroyed") }
+    }
     fun expireHandshakes() {
         val now = clock.nowMs()
         peers.forEach { (socket, peer) ->

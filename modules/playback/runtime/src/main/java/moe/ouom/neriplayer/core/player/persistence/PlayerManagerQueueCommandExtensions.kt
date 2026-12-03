@@ -4,13 +4,28 @@ package moe.ouom.neriplayer.core.player.persistence
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.heartbeat.releaseHeartbeatOwnership
 import moe.ouom.neriplayer.core.player.playback.playAtIndex
+import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.RemovedQueuePlaybackAction
 import moe.ouom.neriplayer.data.model.SongItem
+
+internal fun PlayerManager.currentQueueDisplaySnapshotImpl(): PlayerQueueDisplayState {
+    val snapshot = currentQueueSnapshot()
+    val display = buildPlayerQueueDisplayState(
+        playlist = snapshot.playlist,
+        currentIndex = snapshot.currentIndex
+    )
+    return display.copy(items = display.items.map { item ->
+        item.copy(occurrenceId = LanPlayerQueueBinding.occurrenceId(item.queueIndex, item.song))
+    })
+}
 
 internal fun PlayerManager.replaceCurrentInQueueAndPlayImpl(
     song: SongItem,
@@ -43,6 +58,7 @@ private fun PlayerManager.replaceCurrentIfRoomAllowed(
     source: PlaybackCommandSource,
     bypassWarning: Boolean,
 ) {
+    if (LanPlayerQueueBinding.replaceCurrent(song, source)) return
     if (shouldBlockLocalRoomControl(source)) return
     replaceCurrentIfSongAllowed(song, source, bypassWarning)
 }
@@ -87,8 +103,8 @@ private fun PlayerManager.applyCurrentReplacement(song: SongItem, source: Playba
     } ?: return
     // 从搜索、百科等入口点播的歌是用户自己选的，关心动时不能当心动歌删掉
     releaseHeartbeatOwnership(song)
-    suppressAutoResumeForCurrentSession = false
-    consecutivePlayFailures = 0
+    playbackResume.allowAutoResumeForSession()
+    playbackAttempt.resetPlayFailures()
 
     NPLogger.d(
         "NERI-PlayerManager",
@@ -100,7 +116,7 @@ private fun PlayerManager.applyCurrentReplacement(song: SongItem, source: Playba
         source = source,
         queue = updatedQueue.playlist,
         currentIndex = updatedQueue.currentIndex,
-        positionMs = _playbackPositionMs.value
+        positionMs = playbackPositionFlow.value
     )
 }
 
@@ -110,7 +126,15 @@ internal fun PlayerManager.moveQueueItemImpl(fromIndex: Int, toIndex: Int) {
     moveQueueIfRoomAllowed(fromIndex, toIndex)
 }
 
+internal fun PlayerManager.moveRoomQueueEntryImpl(targetId: String, anchorId: String?, placement: String): Boolean {
+    if (!initialized) return false
+    LanPlayerQueueBinding.refreshVisibleSongs(currentQueueFlow.value)
+    return LanPlayerQueueBinding.moveEntry(targetId, anchorId, placement)
+}
+
 private fun PlayerManager.moveQueueIfRoomAllowed(fromIndex: Int, toIndex: Int) {
+    LanPlayerQueueBinding.refreshVisibleSongs(currentQueueFlow.value)
+    if (LanPlayerQueueBinding.move(fromIndex, toIndex)) return
     if (shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
     applyQueueMove(fromIndex, toIndex)
 }
@@ -140,6 +164,7 @@ internal fun PlayerManager.removeQueueItemsImpl(indices: Set<Int>) {
 }
 
 private fun PlayerManager.removeQueueIfRoomAllowed(indices: Set<Int>) {
+    if (LanPlayerQueueBinding.remove(indices)) return
     if (shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
     applyQueueRemoval(indices)
 }
@@ -215,6 +240,10 @@ private fun PlayerManager.reorderQueueIfRoomAllowed(
     currentIndexInQueue: Int,
     source: PlaybackCommandSource,
 ): Boolean {
+    if (source == PlaybackCommandSource.LOCAL && LanPlaybackBinding.active) {
+        LanPlayerQueueBinding.refreshVisibleSongs(currentQueueFlow.value)
+        return LanPlayerQueueBinding.reorder(queue, currentIndexInQueue, source)
+    }
     if (shouldBlockLocalRoomControl(source)) return false
     return reorderNonemptyQueue(queue, currentIndexInQueue, source)
 }
@@ -242,7 +271,7 @@ private fun PlayerManager.applyQueueReorder(
             current = snapshot,
             requestedQueue = queue,
             requestedIndex = currentIndexInQueue,
-            currentSong = _currentSongFlow.value,
+            currentSong = currentSongFlow.value,
         )
     }
     if (updatedQueue == null) {
@@ -263,7 +292,7 @@ private fun PlayerManager.applyQueueReorder(
         source = source,
         queue = updatedQueue.playlist,
         currentIndex = updatedQueue.currentIndex,
-        positionMs = _playbackPositionMs.value
+        positionMs = playbackPositionFlow.value
     )
 
     scheduleStatePersist(debounceMs = 0L)
@@ -285,6 +314,7 @@ private fun PlayerManager.addToQueueImpl(song: SongItem, placement: QueueInsertP
 }
 
 private fun PlayerManager.addToQueueIfRoomAllowed(song: SongItem, placement: QueueInsertPlacement) {
+    if (LanPlayerQueueBinding.insert(song, if (placement == QueueInsertPlacement.NEXT) "next" else "end")) return
     if (shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
     addToQueueIfSongAllowed(song, placement)
 }
@@ -310,7 +340,7 @@ private fun PlayerManager.applyQueueInsertion(song: SongItem, placement: QueueIn
     var existingIndex = -1
     var insertedIndex = -1
     val updatedQueue = updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
-        val planned = queueEdits.insert(snapshot, song, _currentSongFlow.value, placement)
+        val planned = queueEdits.insert(snapshot, song, currentSongFlow.value, placement)
             ?: return@updateCurrentQueue null
         existingIndex = planned.existingIndex
         insertedIndex = planned.insertedIndex
@@ -331,7 +361,7 @@ private fun PlayerManager.emitQueueUpdateCommand(shouldPlay: Boolean? = null) {
         source = PlaybackCommandSource.LOCAL,
         queue = currentPlaylist.toList(),
         currentIndex = currentIndex,
-        positionMs = _playbackPositionMs.value,
+        positionMs = playbackPositionFlow.value,
         shouldPlay = shouldPlay
     )
 }

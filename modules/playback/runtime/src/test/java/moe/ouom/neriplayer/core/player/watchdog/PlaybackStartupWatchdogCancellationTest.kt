@@ -11,46 +11,42 @@ import org.junit.Test
 
 class PlaybackStartupWatchdogCancellationTest {
 
-    private val manager = PlayerManager
-    private val previousJob = manager.playbackStartupWatchdogJob
-    private val previousToken = manager.playbackStartupWatchdogToken
+    private val watchdog = PlayerManager.playbackStartupWatchdog
+    private val previous = watchdog.snapshotForTest()
 
     @After
     fun tearDown() {
-        manager.playbackStartupWatchdogJob = previousJob
-        manager.playbackStartupWatchdogToken = previousToken
+        watchdog.overrideForTest { copy(job = previous.job, token = previous.token) }
     }
 
     @Test
     fun `cancel stops the running startup watchdog and invalidates its token`() {
-        val watchdog = Job()
-        manager.playbackStartupWatchdogJob = watchdog
-        manager.playbackStartupWatchdogToken = 11L
+        val running = Job()
+        watchdog.overrideForTest { copy(job = running, token = 11L) }
 
-        manager.cancelPlaybackStartupWatchdog("user_pause")
+        watchdog.cancel("user_pause")
 
-        assertTrue(watchdog.isCancelled)
-        assertNull(manager.playbackStartupWatchdogJob)
-        assertEquals(12L, manager.playbackStartupWatchdogToken)
+        assertTrue(running.isCancelled)
+        assertNull(watchdog.snapshotForTest().job)
+        assertEquals(12L, watchdog.snapshotForTest().token)
     }
 
     @Test
     fun `cancel without a running startup watchdog still invalidates the token`() {
-        manager.playbackStartupWatchdogJob = null
-        manager.playbackStartupWatchdogToken = 3L
+        watchdog.overrideForTest { copy(job = null, token = 3L) }
 
-        manager.cancelPlaybackStartupWatchdog("stop")
+        watchdog.cancel("stop")
 
-        assertNull(manager.playbackStartupWatchdogJob)
-        assertEquals(4L, manager.playbackStartupWatchdogToken)
+        assertNull(watchdog.snapshotForTest().job)
+        assertEquals(4L, watchdog.snapshotForTest().token)
 
         val finished = Job().apply { complete() }
-        manager.playbackStartupWatchdogJob = finished
+        watchdog.overrideForTest { copy(job = finished) }
 
-        manager.cancelPlaybackStartupWatchdog("stop")
+        watchdog.cancel("stop")
 
         assertFalse(finished.isCancelled)
-        assertNull(manager.playbackStartupWatchdogJob)
-        assertEquals(5L, manager.playbackStartupWatchdogToken)
+        assertNull(watchdog.snapshotForTest().job)
+        assertEquals(5L, watchdog.snapshotForTest().token)
     }
 }

@@ -59,6 +59,21 @@ internal object PlaybackWidgetUpdater {
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
 
+    private data class WidgetProvider(
+        val provider: Class<out NeriPlayerBaseWidgetProvider>,
+        @param:LayoutRes val layoutRes: Int,
+        val transparent: Boolean = false,
+    )
+
+    private val widgetProviders = listOf(
+        WidgetProvider(NeriPlayerPlaybackWidgetProvider::class.java, R.layout.widget_playback_4x2),
+        WidgetProvider(NeriPlayerCompactWidgetProvider::class.java, R.layout.widget_playback_2x2),
+        WidgetProvider(NeriPlayerStripWidgetProvider::class.java, R.layout.widget_playback_4x1),
+        WidgetProvider(NeriPlayerTransparentPlaybackWidgetProvider::class.java, R.layout.widget_playback_4x2, true),
+        WidgetProvider(NeriPlayerTransparentCompactWidgetProvider::class.java, R.layout.widget_playback_2x2, true),
+        WidgetProvider(NeriPlayerTransparentStripWidgetProvider::class.java, R.layout.widget_playback_4x1, true),
+    )
+
     fun updateFromPlaybackService(
         context: Context,
         state: PlaybackWidgetState,
@@ -86,28 +101,28 @@ internal object PlaybackWidgetUpdater {
             return
         }
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        val appWidgetIds = appWidgetManager.getAppWidgetIds(
-            ComponentName(context, NeriPlayerPlaybackWidgetProvider::class.java),
-        )
-        if (appWidgetIds.isEmpty()) {
-            return
-        }
         try {
-            appWidgetIds.forEach { id ->
-                val sizes = playbackWidgetSizeVariantsFromOptions(
-                    appWidgetManager.getAppWidgetOptions(id), hasProgress = true,
-                )
-                if (sizes.size > 1 || lastDarkTheme != isDarkTheme(context)) {
-                    // the host merges only root actions for partial RemoteViews updates
-                    updateWidgetGroup(
-                        context, appWidgetManager, intArrayOf(id), R.layout.widget_playback_4x2,
-                        state, prepareVisuals(context, state, null), sizes,
+            widgetProviders.filter { isPlaybackWidgetWithProgress(it.layoutRes) }.forEach { widget ->
+                appWidgetManager.getAppWidgetIds(ComponentName(context, widget.provider)).forEach { id ->
+                    val sizes = playbackWidgetSizeVariantsFromOptions(
+                        appWidgetManager.getAppWidgetOptions(id), hasProgress = true,
                     )
-                } else {
-                    val views = buildPlaybackWidgetProgressRemoteViews(
-                        context, resolvePlaybackWidgetLayoutRes(R.layout.widget_playback_4x2, sizes.first()), state,
-                    )
-                    appWidgetManager.partiallyUpdateAppWidget(id, views)
+                    if (sizes.size > 1 || lastDarkTheme != isDarkTheme(context)) {
+                        // the host merges only root actions for partial RemoteViews updates
+                        updateWidgetGroup(
+                            context, appWidgetManager, intArrayOf(id), widget.layoutRes,
+                            state, prepareVisuals(context, state, null), sizes,
+                            transparent = widget.transparent,
+                        )
+                    } else {
+                        val size = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            playbackWidgetContentSize(sizes.first(), hasProgress = true)
+                        } else sizes.first()
+                        val views = buildPlaybackWidgetProgressRemoteViews(
+                            context, resolvePlaybackWidgetLayoutRes(widget.layoutRes, size), state,
+                        )
+                        appWidgetManager.partiallyUpdateAppWidget(id, views)
+                    }
                 }
             }
         } catch (error: RuntimeException) {
@@ -121,6 +136,7 @@ internal object PlaybackWidgetUpdater {
         appWidgetIds: IntArray,
         @LayoutRes layoutRes: Int,
         widgetOptions: Bundle? = null,
+        transparent: Boolean = false,
     ) {
         val state = readState(context)
         updateWidgets(
@@ -131,18 +147,15 @@ internal object PlaybackWidgetUpdater {
             state = state,
             visuals = buildPlaybackWidgetVisuals(readCachedArtwork(context, state), isDarkTheme(context)),
             widgetOptions = widgetOptions,
+            transparent = transparent,
         )
     }
 
     internal fun hasInstalledWidgets(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        return appWidgetManager.getAppWidgetIds(
-            ComponentName(context, NeriPlayerPlaybackWidgetProvider::class.java),
-        ).isNotEmpty() || appWidgetManager.getAppWidgetIds(
-            ComponentName(context, NeriPlayerCompactWidgetProvider::class.java),
-        ).isNotEmpty() || appWidgetManager.getAppWidgetIds(
-            ComponentName(context, NeriPlayerStripWidgetProvider::class.java),
-        ).isNotEmpty()
+        return widgetProviders.any { widget ->
+            appWidgetManager.getAppWidgetIds(ComponentName(context, widget.provider)).isNotEmpty()
+        }
     }
 
     private fun updateAllInstalledWidgets(
@@ -151,30 +164,10 @@ internal object PlaybackWidgetUpdater {
         visuals: PlaybackWidgetVisuals,
     ) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        updateProvider(
-            context = context,
-            appWidgetManager = appWidgetManager,
-            provider = NeriPlayerPlaybackWidgetProvider::class.java,
-            layoutRes = R.layout.widget_playback_4x2,
-            state = state,
-            visuals = visuals,
-        )
-        updateProvider(
-            context = context,
-            appWidgetManager = appWidgetManager,
-            provider = NeriPlayerStripWidgetProvider::class.java,
-            layoutRes = R.layout.widget_playback_4x1,
-            state = state,
-            visuals = visuals,
-        )
-        updateProvider(
-            context = context,
-            appWidgetManager = appWidgetManager,
-            provider = NeriPlayerCompactWidgetProvider::class.java,
-            layoutRes = R.layout.widget_playback_2x2,
-            state = state,
-            visuals = visuals,
-        )
+        widgetProviders.forEach { widget ->
+            updateProvider(context, appWidgetManager, widget.provider, widget.layoutRes,
+                state, visuals, widget.transparent)
+        }
     }
 
     private fun updateProvider(
@@ -184,6 +177,7 @@ internal object PlaybackWidgetUpdater {
         @LayoutRes layoutRes: Int,
         state: PlaybackWidgetState,
         visuals: PlaybackWidgetVisuals,
+        transparent: Boolean,
     ) {
         val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
         updateWidgets(
@@ -193,6 +187,7 @@ internal object PlaybackWidgetUpdater {
             layoutRes = layoutRes,
             state = state,
             visuals = visuals,
+            transparent = transparent,
         )
     }
 
@@ -204,6 +199,7 @@ internal object PlaybackWidgetUpdater {
         state: PlaybackWidgetState,
         visuals: PlaybackWidgetVisuals,
         widgetOptions: Bundle? = null,
+        transparent: Boolean = false,
     ) {
         if (appWidgetIds.isEmpty()) {
             return
@@ -225,6 +221,7 @@ internal object PlaybackWidgetUpdater {
                 state = state,
                 visuals = visuals,
                 sizes = sizes,
+                transparent = transparent,
             )
         }
     }
@@ -237,8 +234,9 @@ internal object PlaybackWidgetUpdater {
         state: PlaybackWidgetState,
         visuals: PlaybackWidgetVisuals,
         sizes: List<PlaybackWidgetSize>,
+        transparent: Boolean = false,
     ) {
-        val views = buildRemoteViewsForSizes(context, layoutRes, state, visuals, sizes)
+        val views = buildRemoteViewsForSizes(context, layoutRes, state, visuals, sizes, transparent = transparent)
         try {
             appWidgetManager.updateAppWidget(appWidgetIds, views)
         } catch (error: RuntimeException) {
@@ -254,6 +252,7 @@ internal object PlaybackWidgetUpdater {
                 visuals = buildPlaybackWidgetVisuals(null, isDarkTheme(context)),
                 sizes = sizes,
                 includeBitmapPayload = false,
+                transparent = transparent,
             )
             try {
                 appWidgetManager.updateAppWidget(appWidgetIds, fallbackViews)
@@ -274,8 +273,13 @@ internal object PlaybackWidgetUpdater {
         visuals: PlaybackWidgetVisuals,
         size: PlaybackWidgetSize,
         includeBitmapPayload: Boolean = true,
+        transparent: Boolean = false,
     ): RemoteViews {
-        val resolvedLayoutRes = resolvePlaybackWidgetLayoutRes(layoutRes, size)
+        val contentSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            playbackWidgetContentSize(size, isPlaybackWidgetWithProgress(layoutRes),
+                isStrip = layoutRes == R.layout.widget_playback_4x1)
+        } else size
+        val resolvedLayoutRes = resolvePlaybackWidgetLayoutRes(layoutRes, contentSize)
         val views = RemoteViews(context.packageName, resolvedLayoutRes)
         val hasProgress = isPlaybackWidgetWithProgress(resolvedLayoutRes)
         val compact = resolvedLayoutRes == R.layout.widget_playback_2x2
@@ -283,14 +287,15 @@ internal object PlaybackWidgetUpdater {
             context = context,
             views = views,
             layoutRes = resolvedLayoutRes,
-            size = size,
+            size = contentSize,
             hasProgress = hasProgress,
         )
-        val controlReceiver = when (layoutRes) {
-            R.layout.widget_playback_4x1 -> NeriPlayerStripWidgetProvider::class.java
-            R.layout.widget_playback_2x2 -> NeriPlayerCompactWidgetProvider::class.java
-            else -> NeriPlayerPlaybackWidgetProvider::class.java
-        }
+        val providerLayoutRes = if (layoutRes == R.layout.widget_playback_4x2_expanded) {
+            R.layout.widget_playback_4x2
+        } else layoutRes
+        val controlReceiver = widgetProviders.first {
+            it.layoutRes == providerLayoutRes && it.transparent == transparent
+        }.provider
         views.setTextViewText(R.id.widget_title, state.title)
         views.setTextViewText(R.id.widget_subtitle, state.subtitle)
         views.setTextViewText(R.id.widget_status, state.status)
@@ -312,7 +317,9 @@ internal object PlaybackWidgetUpdater {
                 },
             )
         }
-        if (includeBitmapPayload && visuals.primaryControl != null) {
+        if (compact) {
+            views.setImageViewResource(R.id.widget_play_pause_background, R.drawable.widget_compact_primary_control_background)
+        } else if (includeBitmapPayload && visuals.primaryControl != null) {
             views.setImageViewBitmap(R.id.widget_play_pause_background, visuals.primaryControl)
         } else {
             views.setImageViewResource(
@@ -323,9 +330,13 @@ internal object PlaybackWidgetUpdater {
         val cornerRadiusDp = context.resources.getDimension(R.dimen.widget_background_radius) /
             context.resources.displayMetrics.density
         views.setInt(R.id.widget_root, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
-        if (includeBitmapPayload && !compact) {
+        if (!compact) {
+            listOf(R.id.widget_theme_background, R.id.widget_fallback_background, R.id.widget_main_content)
+                .forEach { applyViewSize(views, it, null, contentSize.heightDp) }
+        }
+        if (includeBitmapPayload && !compact && !transparent) {
             views.setImageViewBitmap(R.id.widget_theme_background,
-                playbackWidgetSurface(size, cornerRadiusDp, visuals.backgroundColor,
+                playbackWidgetSurface(contentSize, cornerRadiusDp, visuals.backgroundColor,
                     renderScale = context.resources.displayMetrics.density))
             views.setInt(R.id.widget_theme_background, "setColorFilter", android.graphics.Color.TRANSPARENT)
         } else {
@@ -335,12 +346,22 @@ internal object PlaybackWidgetUpdater {
         views.setViewVisibility(R.id.widget_theme_background,
             if (includeBitmapPayload && compact) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_fallback_background, android.view.View.GONE)
-        views.setTextColor(R.id.widget_title, if (compact) android.graphics.Color.WHITE else visuals.textPrimary)
-        views.setTextColor(R.id.widget_subtitle, if (compact) 0xFFE9EFEB.toInt() else visuals.textSecondary)
-        views.setTextColor(R.id.widget_status, if (compact) 0xFFE9EFEB.toInt() else visuals.textSecondary)
-        views.setInt(R.id.widget_play_pause, "setColorFilter", visuals.primaryControlTint)
+        val compactBackdrop = if (compact && includeBitmapPayload && !transparent) {
+            val cover = visuals.compactArtwork ?: requireNotNull(
+                AppCompatResources.getDrawable(context, R.drawable.ic_neriplayer_round),
+            ).toBitmap(512, 512)
+            playbackWidgetCompactBackdrop(cover, size, cornerRadiusDp,
+                renderScale = context.resources.displayMetrics.density,
+                scrimContentStart = playbackWidgetCompactScrimContentStart(size, context.resources.configuration.fontScale))
+        } else null
+        val compactInk = compactBackdrop?.textColor ?: visuals.textPrimary
+        views.setTextColor(R.id.widget_title, if (compact) compactInk else visuals.textPrimary)
+        views.setTextColor(R.id.widget_subtitle, compactBackdrop?.textColor ?: visuals.textSecondary)
+        views.setTextColor(R.id.widget_status, compactBackdrop?.textColor ?: visuals.textSecondary)
+        views.setInt(R.id.widget_play_pause, "setColorFilter",
+            if (compact) 0xFF142019.toInt() else visuals.primaryControlTint)
         listOf(R.id.widget_previous, R.id.widget_next).forEach { id ->
-            views.setInt(id, "setColorFilter", if (compact) android.graphics.Color.WHITE else visuals.controlTint)
+            views.setInt(id, "setColorFilter", if (compact) compactInk else visuals.controlTint)
         }
         if (hasProgress) {
             views.setTextColor(R.id.widget_elapsed, visuals.textSecondary)
@@ -348,13 +369,7 @@ internal object PlaybackWidgetUpdater {
             views.setInt(R.id.widget_favorite, "setColorFilter", visuals.controlTint)
             views.setInt(R.id.widget_floating_lyrics, "setColorFilter", visuals.controlTint)
         }
-        val albumArtwork = if (!includeBitmapPayload) null else if (compact) {
-            val cover = visuals.compactArtwork ?: requireNotNull(
-                AppCompatResources.getDrawable(context, R.drawable.ic_neriplayer_round),
-            ).toBitmap(192, 192)
-            playbackWidgetBackdrop(cover, size, cornerRadiusDp, applyScrim = true,
-                renderScale = context.resources.displayMetrics.density)
-        } else visuals.artwork
+        val albumArtwork = if (compact) compactBackdrop?.bitmap else if (includeBitmapPayload) visuals.artwork else null
         if (albumArtwork != null) {
             views.setImageViewBitmap(R.id.widget_album_art, albumArtwork)
             views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
@@ -365,8 +380,10 @@ internal object PlaybackWidgetUpdater {
             }
         }
         if (compact) {
-            views.setViewVisibility(R.id.widget_album_scrim,
-                if (albumArtwork == null) android.view.View.VISIBLE else android.view.View.GONE)
+            // when bitmap payloads are unavailable, use the existing paired surface and text palette
+            views.setViewVisibility(R.id.widget_album_shell,
+                if (compactBackdrop == null) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.widget_album_scrim, android.view.View.GONE)
         }
 
         val openAppIntent = openAppPendingIntent(context)
@@ -480,6 +497,7 @@ internal object PlaybackWidgetUpdater {
                 },
             )
         }
+        if (transparent) applyTransparentPlaybackWidgetStyle(context, views, state, compact, hasProgress)
         return views
     }
 
@@ -520,6 +538,7 @@ internal object PlaybackWidgetUpdater {
         visuals: PlaybackWidgetVisuals,
         sizes: List<PlaybackWidgetSize>,
         includeBitmapPayload: Boolean = true,
+        transparent: Boolean = false,
     ): RemoteViews {
         val normalizedSizes = sizes.ifEmpty {
             listOf(
@@ -538,7 +557,7 @@ internal object PlaybackWidgetUpdater {
             )
         }
         return combinePlaybackWidgetSizes(normalizedSizes) { size ->
-            buildRemoteViews(context, layoutRes, state, visuals, size, includeBitmapPayload)
+            buildRemoteViews(context, layoutRes, state, visuals, size, includeBitmapPayload, transparent)
         }
     }
 

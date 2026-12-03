@@ -577,6 +577,7 @@ private fun AppMiniPlayerOverlay(
                     usbPlaybackPreparing = controls.usbPreparing,
                     lanPreparing = lanControls.preparing
                 ),
+                immediatePlaybackWaiting = lanControls.preparing,
                 isAudioRouteMuted = controls.routeMuted,
                 tabletControls = tabletControls
             )

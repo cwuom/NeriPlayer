@@ -22,7 +22,7 @@ internal const val NETEASE_LOCAL_FALLBACK_DURATION_TOLERANCE_MS = 8_000L
 private val localFallbackNonTextRegex = Regex("[^\\p{L}\\p{N}]+")
 
 internal suspend fun PlayerManager.tryResolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult? {
-    if (!neteaseLocalSourceFallbackEnabled) return null
+    if (!playerPreferences.quality.neteaseLocalSourceFallbackEnabled) return null
 
     val localSongs = localRepo.playlists.value.flatMap { it.songs }
     val candidates = selectNeteaseLocalFallbackCandidates(song, localSongs)

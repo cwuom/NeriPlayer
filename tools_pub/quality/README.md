@@ -14,6 +14,8 @@
 | `verifyCrap` | 结合方法复杂度与 JVM 测试覆盖率，检查指定范围的风险分数 |
 | `verifyModuleBoundaries` | 检查模块登记、源码归属、依赖方向、包目录和容量 |
 | `verifyDomainDependencies` | 检查受管包的直接 JVM 类依赖与宿主桥接成员调用 |
+| `verifyFunctionLength` | 新增 Kotlin 函数不得超过行数上限，基线中的超长函数只能变短 |
+| `verifyDomainDependencyBudget` | 字节码依赖白名单中没有理由的条目只减不增 |
 
 ## 运行
 
@@ -35,7 +37,8 @@
 
 `verifyModularization` 包含：
 
-- 结构检查
+- 结构检查与模块依赖图一致性
+- 函数长度、白名单预算与上帝对象预算 ratchet
 - `app` 与自有 JVM 库的 Debug JVM 测试
 - 合并 CRAP 报告
 - 域依赖检查
@@ -95,7 +98,7 @@
 
 ### 范围
 
-[config/quality/crap-scope.json](../../config/quality/crap-scope.json)：
+[config/quality/crap-scope/](../../config/quality/crap-scope/)（按模块拆分，读取时按文件名合并）：
 
 - `source_patterns` 选择完整文件
 - `method_scopes` 选择类与 JVM 方法名，包括构造方法和 Kotlin 默认参数方法
@@ -146,7 +149,7 @@
 
 ## 依赖
 
-依赖门禁分为源码结构检查与字节码直接依赖检查。规则定义在 [module_boundaries.py](./module_boundaries.py) 与 [domain-dependencies.json](../../config/quality/domain-dependencies.json)，不按目录名称推导依赖层级。
+依赖门禁分为源码结构检查与字节码直接依赖检查。规则定义在 [module_boundaries.py](./module_boundaries.py) 与 [domain-dependencies/](../../config/quality/domain-dependencies/)（按模块拆分），不按目录名称推导依赖层级。`module_boundaries.py` 同时检查 [模块依赖图](../../docs/architecture/module-graph.md) 是否与构建脚本一致。
 
 ### 源码与模块边界
 
@@ -183,7 +186,18 @@
 
 ```bash
 python3 -B tools_pub/quality/module_boundaries.py
+python3 -B tools_pub/quality/function_length.py
+python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/god_objects.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
+
+收紧与更新：
+
+- `function_length.py --update-baseline`：函数变短或删除后降低、移除基线条目，不会新增或放宽
+- `function_length.py --stats`：输出函数长度分布（P50/P90/P95/P99/最大值）
+- `domain_dependency_budget.py --tighten`：删除白名单条目后降低预算，不会放宽
+- `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器等）变小后降低预算，不会放宽。指标：对象体内的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
+- `module_graph.py --write`：重新生成模块依赖图
 
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。

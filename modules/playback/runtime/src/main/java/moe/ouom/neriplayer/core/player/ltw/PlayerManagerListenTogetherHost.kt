@@ -7,7 +7,6 @@ import moe.ouom.neriplayer.core.player.url.currentListenTogetherShareableStreamU
 import moe.ouom.neriplayer.core.player.url.currentPlaybackRequiresListenTogetherAuthoritativeStream
 import moe.ouom.neriplayer.core.player.url.hasUsableListenTogetherLocalDirectStream
 import moe.ouom.neriplayer.core.player.url.resolveShareableListenTogetherStreamUrls
-import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.DefaultListenTogetherSongMapper
 import moe.ouom.neriplayer.data.ltw.mapping.ListenTogetherSongMapper
@@ -51,16 +50,17 @@ object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
     override fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) { PlayerManager.applyListenTogetherPlaybackMode(repeatMode, shuffleEnabled) }
     override fun resetListenTogetherSyncPlaybackRate() = PlayerManager.resetListenTogetherSyncPlaybackRate()
     override fun setListenTogetherSyncPlaybackRate(rate: Float) = PlayerManager.setListenTogetherSyncPlaybackRate(rate)
-    override fun retryListenTogetherSafetyPauseResume() = PlayerManager.retryListenTogetherSafetyPauseResume()
-    override fun completeListenTogetherSafetyPauseResume() = PlayerManager.completeListenTogetherSafetyPauseResume()
-    override fun clearListenTogetherSafetyPause() = PlayerManager.clearListenTogetherSafetyPause()
-    override fun shouldHoldListenTogetherPlaybackForSafetyPause(causeType: String?) = PlayerManager.shouldHoldListenTogetherPlaybackForSafetyPause(causeType)
-    override fun shouldWaitForListenTogetherAuthoritativeStream(song: SongItem) = PlayerManager.shouldWaitForListenTogetherAuthoritativeStream(song)
-    override fun isListenTogetherLocalResolutionPendingFor(song: SongItem) = PlayerManager.isListenTogetherLocalResolutionPendingFor(song)
-    override fun isListenTogetherAuthoritativeStreamConfirmedUnavailable(song: SongItem) = PlayerManager.isListenTogetherAuthoritativeStreamConfirmedUnavailable(song)
+    override fun retryListenTogetherSafetyPauseResume() = PlayerManager.listenTogetherGate.retrySafetyPauseResume()
+    override fun completeListenTogetherSafetyPauseResume() = PlayerManager.listenTogetherGate.completeSafetyPauseResume()
+    override fun isListenTogetherSafetyPauseResumeInFlight() = PlayerManager.listenTogetherGate.isSafetyPauseResumeInFlight()
+    override fun clearListenTogetherSafetyPause() = PlayerManager.listenTogetherGate.clearSafetyPause()
+    override fun shouldHoldListenTogetherPlaybackForSafetyPause(causeType: String?) = PlayerManager.listenTogetherGate.shouldHoldPlaybackForSafetyPause(causeType)
+    override fun shouldWaitForListenTogetherAuthoritativeStream(song: SongItem) = PlayerManager.listenTogetherGate.shouldWaitForAuthoritativeStream(song)
+    override fun isListenTogetherLocalResolutionPendingFor(song: SongItem) = PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song)
+    override fun isListenTogetherAuthoritativeStreamConfirmedUnavailable(song: SongItem) = PlayerManager.listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song)
     override fun currentPlaybackRequiresListenTogetherAuthoritativeStream() = PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream()
     override fun currentListenTogetherShareableStreamUrls() = PlayerManager.currentListenTogetherShareableStreamUrls()
-    override fun isPendingMediaLoadActive() = PlayerManager.isPendingMediaLoadActive()
+    override fun isPendingMediaLoadActive() = PlayerManager.playbackAttempt.isPendingMediaLoadActive()
     override fun isTransportActive() = PlayerManager.isTransportActive()
     override fun isUsbExclusiveOutputEnabled() = PlayerManager.usbExclusivePlaybackEnabled
     override fun currentSong(): SongItem? = currentSongFlow.value
@@ -77,7 +77,7 @@ object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
             currentSongMatchesTarget = with(PlayerListenTogetherSongMapper) { song.sameTrackAs(track.toSongItem()) },
             currentSongHasDirectStream = normalizedDirectStreamUrl(song.streamUrl) != null,
             currentMediaHasDirectStream = normalizedDirectStreamUrl(currentMediaUrlFlow.value) != null,
-            currentPlaybackCandidateIsPreview = PlayerManager.currentPlaybackCandidate()?.isPreviewClip ?: false
+            currentPlaybackCandidateIsPreview = PlayerManager.playbackAttempt.currentCandidate()?.isPreviewClip ?: false
         )
     }
 }

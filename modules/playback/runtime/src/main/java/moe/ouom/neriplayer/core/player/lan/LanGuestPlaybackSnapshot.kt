@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal data class LanGuestPlaybackSnapshot(
     val queueSession: PlayerQueueSessionSnapshot,
@@ -14,16 +15,21 @@ internal data class LanGuestPlaybackSnapshot(
     val mediaUrlResolvedAtMs: Long,
     val audioInfo: PlaybackAudioInfo?,
     val localPlaylistSource: LocalPlaylistPlaybackSource?,
+    val repeatMode: Int,
 ) {
     fun restore() = with(PlayerManager) {
         queueStore.restoreSession(queueSession.queue, queueSession.shuffleEnabled, queueSession.shuffleRestore)
+        nowPlaying.updateRepeatModeSetting(repeatMode)
+        nowPlaying.publishRepeatMode(repeatMode)
+        if (isPlayerInitialized()) {
+            syncExoRepeatMode()
+            player.shuffleModeEnabled = queueSession.shuffleEnabled
+        }
         bumpCurrentQueueDisplayRevision()
-        localPlaylistPlaybackSource = localPlaylistSource
-        _currentMediaUrl.value = mediaUrl
-        currentMediaUrlResolvedAtMs = mediaUrlResolvedAtMs
-        _currentPlaybackAudioInfo.value = audioInfo
+        nowPlaying.bindLocalPlaylistSource(localPlaylistSource)
+        currentMedia.restore(mediaUrl, mediaUrlResolvedAtMs, audioInfo)
         setCurrentSongForPlayback(song)
-        _playbackPositionMs.value = positionMs
+        playbackStatus.publishPosition(PlaybackStatusWriter.LAN, positionMs)
     }
 
     companion object {
@@ -33,9 +39,10 @@ internal data class LanGuestPlaybackSnapshot(
                 song = currentSongFlow.value,
                 positionMs = playbackPositionFlow.value,
                 mediaUrl = currentMediaUrlFlow.value,
-                mediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs,
+                mediaUrlResolvedAtMs = currentMedia.resolvedAtMs,
                 audioInfo = currentPlaybackAudioInfoFlow.value,
-                localPlaylistSource = localPlaylistPlaybackSource,
+                localPlaylistSource = nowPlaying.localPlaylistSource,
+                repeatMode = repeatModeSetting,
             )
         }
     }

@@ -7,6 +7,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+from quality_config import load_scope
+
 
 REPORT_THRESHOLD = 8
 FAIL_THRESHOLD = 9
@@ -26,7 +28,7 @@ def source_index(root):
 
 
 def scope_definition(root, config):
-    definition = json.loads(config.read_text(encoding="utf-8"))
+    definition = load_scope(config)
     patterns = definition["source_patterns"]
     if not isinstance(patterns, list) or not patterns:
         raise ValueError("CRAP scope must contain source_patterns")

@@ -408,7 +408,7 @@ private fun PlayerManager.loadPersistedPlaybackCacheKeySafety(
 
 internal suspend fun PlayerManager.loadPlaybackCacheKeySafety(cacheKey: String): Boolean {
     return withContext(Dispatchers.IO) {
-        val mediaCache = cache ?: return@withContext false
+        val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext false
         PlaybackCacheSafetyTracker.isUnsafe(mediaCache, cacheKey) ||
             loadPersistedPlaybackCacheKeySafety(mediaCache, cacheKey)
     }
@@ -432,7 +432,7 @@ internal suspend fun PlayerManager.synchronizeCachedPlaybackDescriptor(
     if (cacheKey.isBlank()) {
         return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
     }
-    val mediaCache = cache
+    val mediaCache = engine.awaitPlaybackMediaCache()
         ?: return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
     if (cache !== mediaCache) {
         return@withContext CachedPlaybackDescriptorSynchronizationResult.SKIPPED

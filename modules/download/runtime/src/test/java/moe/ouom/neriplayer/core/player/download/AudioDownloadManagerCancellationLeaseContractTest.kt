@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +10,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `cancelled download routes pending cleanup through one guarded helper`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
                 "AudioDownloadManager.kt"
         ).readText()
@@ -38,7 +38,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `durable clear fence owns cancelled artifact convergence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
                 "AudioDownloadManager.kt"
         ).readText()
@@ -62,7 +62,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `pending cleanup holds a non cancellable delete lease`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
                 "AudioDownloadManager.kt"
         ).readText()
@@ -92,7 +92,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `provider and cancellation failures keep recovery evidence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
                 "AudioDownloadManager.kt"
         ).readText()
@@ -114,7 +114,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `expected lease contention is sampled while provider failures stay visible`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
                 "AudioDownloadManager.kt"
         ).readText()
@@ -144,10 +144,5 @@ class AudioDownloadManagerCancellationLeaseContractTest {
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
             methodName = methodName
-        )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
         )
 }

@@ -23,6 +23,17 @@
 - USB 原生输出遵守 USB 音效开关和 bit-perfect 旁路规则
 - C/C++ DSP 与参数布局由 `:native` 维护
 
+### 音频缓存
+
+- 音频保存在 `filesDir/media_cache`，旧的 `cacheDir/media_cache` 整体迁移并保留 UID，继续使用应用数据库中的缓存索引
+- 旧版按 URL 保存且可验证版本的 YouTube 资源保留原 key 回读，签名更新后继续复用，不复制音频文件
+- 与用户数据一样由应用管理，系统清理临时缓存不会回收这里的音频
+- 容量修改即时应用；设置为 0 停止后续缓存使用，保留已有音频以便重新启用
+- 可用磁盘空间低于 256 MiB 时停止新增缓存写入，保留已有音频并继续播放
+- 初始化失败时保留原存储，使用持久恢复目录继续缓存；目录锁和临时错误会在后续请求重试
+- 多个旧存储按完整资源导入，不覆盖正在使用的资源；显式清理和容量统计覆盖这些存储
+- 缓存读取按实际字节增量统计；仅对可验证版本的媒体链接复用动态签名
+
 ### 播放统计
 
 队列与线程：
@@ -129,6 +140,17 @@
 - `AudioEffectsAudioSink` processes PCM before the system-output or USB-exclusive sink
 - Native USB output follows the USB effects switch and bit-perfect bypass rules
 - `:native` owns the C/C++ DSP and parameter layout
+
+### Audio cache
+
+- Audio lives in `filesDir/media_cache`; the old directory moves as a whole with its UID and continues using the cache index in the app database
+- Verifiable YouTube resources stored under legacy URL keys remain readable after signature refreshes without copying audio files
+- App storage keeps audio outside system temporary-cache cleanup
+- Capacity changes apply immediately; zero disables subsequent cache use while preserving existing audio
+- New cache writes stop when available disk space drops below 256 MiB; existing audio remains available and playback continues
+- Initialization failures preserve the original store and use a durable recovery store; locks and transient errors are retried on later requests
+- Retained stores import complete resources without overwriting active resources; explicit cleanup and storage totals include them
+- Cache reads are accounted incrementally; signed media URLs share bytes only with a verifiable resource version
 
 ### Playback statistics
 

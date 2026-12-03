@@ -3,11 +3,14 @@ package moe.ouom.neriplayer.core.player.lan
 import androidx.media3.common.Player
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.persistence.prepareStatePersist
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
+import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
@@ -19,10 +22,33 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class LanQueueSelectionTest {
+    @Test fun leavingAGuestRoomRestoresItsOriginalRepeatMode() {
+        val previousMode = PlayerManager.repeatModeSetting
+        val previousFlow = PlayerManager.repeatModeFlow.value
+        val original = LanGuestPlaybackSnapshot.capture()
+        try {
+            PlayerManager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_ONE)
+            PlayerManager.nowPlaying.publishRepeatMode(Player.REPEAT_MODE_ONE)
+            val guest = LanGuestPlaybackSnapshot.capture()
+            PlayerManager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_ALL)
+            PlayerManager.nowPlaying.publishRepeatMode(Player.REPEAT_MODE_ALL)
+
+            guest.restore()
+
+            assertEquals(Player.REPEAT_MODE_ONE, PlayerManager.repeatModeSetting)
+            assertEquals(Player.REPEAT_MODE_ONE, PlayerManager.repeatModeFlow.value)
+        } finally {
+            original.restore()
+            PlayerManager.nowPlaying.updateRepeatModeSetting(previousMode)
+            PlayerManager.nowPlaying.publishRepeatMode(previousFlow)
+        }
+    }
+
     @Test fun guestQueueStaysTemporaryAcrossLocalAndOnlineTracks() {
         val repositories = mock(PlayerRepositoryDependencies::class.java)
         val stats = mock(PlaybackStatsRepository::class.java)
@@ -33,8 +59,8 @@ class LanQueueSelectionTest {
         val previous = listOf(song(1L), song(2L))
         try {
             PlayerManager.publishCurrentQueue(previous, 1)
-            PlayerManager._currentSongFlow.value = previous[1]
-            PlayerManager._playbackPositionMs.value = 23_000L
+            PlayerManager.nowPlaying.publishCurrentSong(previous[1])
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 23_000L)
             val original = LanGuestPlaybackSnapshot.capture()
             LanPlaybackBinding.guestPlayback = original
 
@@ -43,8 +69,8 @@ class LanQueueSelectionTest {
             PlayerManager.publishCurrentQueue(listOf(roomLocal), 0)
             assertNull(PlayerManager.prepareStatePersist())
             PlayerManager.publishCurrentQueue(listOf(roomOnline), 0)
-            PlayerManager._currentSongFlow.value = roomOnline
-            PlayerManager._playbackPositionMs.value = 55_000L
+            PlayerManager.nowPlaying.publishCurrentSong(roomOnline)
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 55_000L)
             assertNull(PlayerManager.prepareStatePersist())
 
             original.restore()
@@ -65,19 +91,22 @@ class LanQueueSelectionTest {
         val oldPosition = PlayerManager.playbackPositionFlow.value
         val oldDuration = PlayerManager.playbackDurationFlow.value
         val oldState = PlayerManager.playerPlaybackStateFlow.value
-        val oldLyrics = PlayerManager.externalBluetoothLyrics
-        val oldKey = PlayerManager.externalBluetoothLyricsSongKey
-        val oldEnabled = PlayerManager.externalBluetoothLyricsEnabled
+        val output = PlayerManager.externalLyricOutput
+        val oldLyrics = output.lyrics
+        val oldKey = output.lyricsSongKey
+        val oldEnabled = PlayerManager.playerPreferences.lyricOutput.externalBluetoothLyricsEnabled
         val oldLine = PlayerManager.externalBluetoothLyricLineFlow.value
         val oldPayload = PlayerManager.externalBluetoothLyricPayloadFlow.value
         try {
             LanPlaybackBinding.externalAudio = true
-            PlayerManager._currentSongFlow.value = current
-            PlayerManager.externalBluetoothLyricsSongKey = current.stableKey()
-            PlayerManager.externalBluetoothLyricsEnabled = true
-            PlayerManager.externalBluetoothLyrics = listOf(
-                LyricEntry("first", 1_000L, 20_000L),
-                LyricEntry("second", 30_000L, 59_000L),
+            PlayerManager.nowPlaying.publishCurrentSong(current)
+            PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = true) }
+            output.replaceLoadedLyricsForTest(
+                current.stableKey(),
+                listOf(
+                    LyricEntry("first", 1_000L, 20_000L),
+                    LyricEntry("second", 30_000L, 59_000L),
+                )
             )
             val presentation = LanAudioPresentation()
             presentation.update(LanAudioState(positionSeconds = 10.0, durationSeconds = 60.0))
@@ -86,15 +115,13 @@ class LanQueueSelectionTest {
             assertEquals("second", PlayerManager.externalBluetoothLyricLineFlow.value)
         } finally {
             LanPlaybackBinding.clear()
-            PlayerManager._currentSongFlow.value = oldSong
-            PlayerManager._playbackPositionMs.value = oldPosition
+            PlayerManager.nowPlaying.publishCurrentSong(oldSong)
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, oldPosition)
             PlayerManager.playbackProgressOwner.setDuration(oldDuration)
-            PlayerManager._playerPlaybackStateFlow.value = oldState
-            PlayerManager.externalBluetoothLyrics = oldLyrics
-            PlayerManager.externalBluetoothLyricsSongKey = oldKey
-            PlayerManager.externalBluetoothLyricsEnabled = oldEnabled
-            PlayerManager._externalBluetoothLyricLineFlow.value = oldLine
-            PlayerManager._externalBluetoothLyricPayloadFlow.value = oldPayload
+            PlayerManager.nowPlaying.publishPlayerPlaybackState(oldState)
+            output.replaceLoadedLyricsForTest(oldKey, oldLyrics)
+            PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = oldEnabled) }
+            output.replacePublishedLinesForTest(line = oldLine, payload = oldPayload)
         }
     }
 
@@ -102,7 +129,7 @@ class LanQueueSelectionTest {
         val oldQueue = PlayerManager.currentQueueSnapshot()
         val oldRepeat = PlayerManager.repeatModeSetting
         try {
-            PlayerManager.repeatModeSetting = Player.REPEAT_MODE_OFF
+            PlayerManager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
             val requests = mutableListOf<Pair<String?, Boolean>>()
             LanPlaybackBinding.isHost = { true }
             LanPlaybackBinding.command = { intent, _, _ -> fail("unexpected interactive command $intent") }
@@ -117,7 +144,7 @@ class LanQueueSelectionTest {
         } finally {
             LanPlaybackBinding.clear()
             PlayerManager.publishCurrentQueue(oldQueue.playlist, oldQueue.currentIndex)
-            PlayerManager.repeatModeSetting = oldRepeat
+            PlayerManager.nowPlaying.updateRepeatModeSetting(oldRepeat)
         }
     }
 
@@ -128,31 +155,33 @@ class LanQueueSelectionTest {
             60000, null, mediaUri = "file:///music/$id.mp3", localFilePath = "/music/$id.mp3", channelId = "local", audioId = "$id") }
         PlayerTestEnvironment.install()
         try {
-            PlayerManager.initialized = true
+            PlayerManager.engine.installForTest(initialized = true)
             PlayerManager.publishCurrentQueue(songs, 0)
             var requests = 0
             LanPlaybackBinding.isHost = { true }
-            LanPlaybackBinding.command = { intent, track, position ->
+            LanPlaybackBinding.command = { _, _, _ -> fail("selection must use the shared queue") }
+            val queue = LanQueueState(1, songs.mapIndexed { index, song ->
+                LanQueueEntry("$index", requireNotNull(LanPlaybackBinding.track(song)))
+            }, "0")
+            var row = 0
+            LanPlayerQueueBinding.accept(queue, false) { songs[row++] }
+            LanPlayerQueueBinding.onCommand = { edit ->
                 requests++
-                assertEquals("NEXT", intent)
-                assertEquals("local", track?.channelId)
-                assertEquals("Local 2", track?.name)
-                assertNull(track?.mediaUri)
-                assertEquals(0.0, position, 0.0)
+                assertEquals("SELECT", edit.type)
+                assertEquals("1", edit.targetId)
+                assertTrue(edit.tracks.isEmpty())
             }
             assertFalse(PlayerManager.shouldBlockLocalSongSwitch(songs[1], PlaybackCommandSource.LOCAL))
             PlayerManager.playFromQueue(1)
             assertEquals(1, requests)
-            val offer = requireNotNull(LanPlaybackBinding.queueOffers.forTrack(requireNotNull(LanPlaybackBinding.track(songs[1]))))
-            assertEquals(songs, offer.songs)
-            assertEquals(1, offer.index)
+            assertNull(LanPlaybackBinding.queueOffers.forTrack(requireNotNull(LanPlaybackBinding.track(songs[1]))))
             assertEquals(0, PlayerManager.currentIndex)
             PlayerManager.playFromQueue(-1)
             assertEquals(1, requests)
         } finally {
             LanPlaybackBinding.clear()
             PlayerManager.publishCurrentQueue(oldQueue.playlist, oldQueue.currentIndex)
-            PlayerManager.initialized = oldInitialized
+            PlayerManager.engine.installForTest(initialized = oldInitialized)
             PlayerTestEnvironment.reset()
         }
     }
@@ -212,13 +241,17 @@ class LanQueueSelectionTest {
         assertNull(step.resolve(listOf(b)))
     }
 
-    @Test fun guestSelectionsNeverStageAQueueEvenWhenTheirRequestIsDenied() {
+    @Test fun guestsSubmitPlaylistChangesWithoutChangingTheConfirmedQueue() {
         try {
             val requests = mutableListOf<String>()
-            LanPlaybackBinding.command = { intent, _, _ -> requests += intent }
+            LanPlaybackBinding.command = { _, _, _ -> fail("playlist must use the shared queue") }
             val a = song(1L)
+            val current = LanQueueState(1, listOf(LanQueueEntry("a", requireNotNull(LanPlaybackBinding.track(a)))), "a")
+            LanPlayerQueueBinding.accept(current, false) { a }
+            LanPlayerQueueBinding.onCommand = { requests += it.type }
             assertTrue(LanPlaybackBinding.playlist(listOf(a), 0, PlaybackCommandSource.LOCAL))
-            assertEquals(listOf("NEXT"), requests)
+            assertEquals(listOf("REPLACE"), requests)
+            assertSame(current, LanPlayerQueueBinding.state)
             assertNull(LanPlaybackBinding.queueOffers.forTrack(requireNotNull(LanPlaybackBinding.track(a))))
         } finally {
             LanPlaybackBinding.clear()

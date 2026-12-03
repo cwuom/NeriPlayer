@@ -6,8 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -18,8 +16,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
-import androidx.core.graphics.get
-import androidx.core.graphics.scale
 import coil.Coil
 import coil.request.ImageRequest
 import com.xzakota.hyper.notification.focus.FocusNotification
@@ -84,8 +80,8 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
     private val imageLoader by lazy { Coil.imageLoader(appContext) }
     private val appIcon by lazy { Icon.createWithResource(appContext, appContext.applicationInfo.icon) }
     private val networkMutex = Mutex()
-    private val artworkCache = object : LruCache<String, Bitmap>(ARTWORK_CACHE_BYTES) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    private val artworkCache = object : LruCache<String, XiaomiSuperIslandArtwork>(ARTWORK_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: XiaomiSuperIslandArtwork): Int = value.byteCount
     }
 
     @Volatile
@@ -114,20 +110,10 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
         val fullLyric: String,
         val progressPercent: Int,
         val accentColor: Int,
-        val artwork: Bitmap?,
+        val artwork: XiaomiSuperIslandArtwork?,
         val settings: XiaomiSuperIslandSettings,
         val trackKey: String
     )
-
-    private data class ArtworkResources(
-        val source: Bitmap,
-        val avatar: Icon,
-        val island: Icon,
-        val smallIsland: Icon,
-        val share: Icon
-    )
-
-    private var artworkResources: ArtworkResources? = null
 
     init {
         // A process death while XMSF was isolated would otherwise leave Xiaomi push offline
@@ -141,24 +127,6 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
                 }
             }
         }
-    }
-
-    @Synchronized
-    private fun cachedArtworkResources(artwork: Bitmap?): ArtworkResources? {
-        if (artwork == null || artwork.isRecycled) return null
-        artworkResources?.takeIf { it.source === artwork }?.let { return it }
-        return ArtworkResources(
-            source = artwork,
-            avatar = Icon.createWithBitmap(scaleArtwork(artwork, 480)),
-            island = Icon.createWithBitmap(scaleArtwork(artwork, 120)),
-            smallIsland = Icon.createWithBitmap(scaleArtwork(artwork, 88)),
-            share = Icon.createWithBitmap(scaleArtwork(artwork, 224))
-        ).also { artworkResources = it }
-    }
-
-    private fun scaleArtwork(source: Bitmap, targetSize: Int): Bitmap {
-        if (source.width == targetSize && source.height == targetSize) return source
-        return source.scale(targetSize, targetSize)
     }
 
     fun setEnabled(enabled: Boolean) = onMain {
@@ -306,7 +274,6 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
         artworkRequest = null
         lastRenderElapsedMs = 0L
         lastPayloadKey = null
-        artworkResources = null
         XiaomiSuperIslandLyricService.stop(appContext)
         notificationManager.cancel(NOTIFICATION_ID)
         networkJob?.cancel()
@@ -339,7 +306,7 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
                         .allowHardware(false)
                         .build()
                 )
-                result.drawable?.toBitmap()
+                result.drawable?.toBitmap()?.let { buildXiaomiSuperIslandArtwork(it, DEFAULT_ACCENT) }
             }.getOrNull()
             val paletteColor = if (settings.colorSource == XiaomiSuperIslandSettings.COLOR_SOURCE_ALBUM) {
                 runCatching { PlayerDependencies.presentation.loadCoverAccentColor(appContext, source) }
@@ -549,13 +516,12 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
         fullLyric: String,
         progressPercent: Int,
         accentColor: Int,
-        artwork: Bitmap?,
+        artwork: XiaomiSuperIslandArtwork?,
         activeSettings: XiaomiSuperIslandSettings
     ): Notification {
         ensureChannel()
         val localizedContext = LanguageManager.applyLanguage(appContext)
         val actionBundle = Bundle()
-        val cachedArtwork = cachedArtworkResources(artwork)
         val songTitle = song.displayName().ifBlank { "♪" }
         val artist = song.displayArtist().trim()
         val subText = if (artist.isNotBlank()) "$songTitle - $artist" else songTitle
@@ -571,12 +537,12 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
             islandFirstFloat = false
             aodTitle = displayLyric.take(20).ifBlank { "♪" }
 
-            val avatarKey = cachedArtwork?.avatar?.let { createPicture("miui.focus.pic_avatar", it) }
-            val islandKey = cachedArtwork?.island?.let { createPicture("miui.focus.pic_island", it) }
-            val smallIslandKey = cachedArtwork?.smallIsland?.let {
+            val avatarKey = artwork?.avatar?.let { createPicture("miui.focus.pic_avatar", it) }
+            val islandKey = artwork?.island?.let { createPicture("miui.focus.pic_island", it) }
+            val smallIslandKey = artwork?.smallIsland?.let {
                 createPicture("miui.land.pic_island", it)
             }
-            val shareKey = cachedArtwork?.share?.let { createPicture("miui.focus.pic_share", it) }
+            val shareKey = artwork?.share?.let { createPicture("miui.focus.pic_share", it) }
             val appKey = createPicture("miui.focus.pic_app", appIcon)
 
             ticker = displayLyric.ifBlank { fullLyric }
@@ -831,7 +797,7 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
 
     private fun resolveAccentColor(
         settings: XiaomiSuperIslandSettings,
-        artwork: Bitmap?,
+        artwork: XiaomiSuperIslandArtwork?,
         coverSource: String,
         paletteColor: Int? = null
     ): Int {
@@ -840,31 +806,8 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
         }
         return paletteColor
             ?: PlayerDependencies.presentation.peekCoverAccentColor(coverSource)
-            ?: artwork?.let(::averageColor)
+            ?: artwork?.averageColor
             ?: DEFAULT_ACCENT
-    }
-
-    private fun averageColor(bitmap: Bitmap): Int {
-        val sample = scaleArtwork(bitmap, 24)
-        var red = 0L
-        var green = 0L
-        var blue = 0L
-        var count = 0L
-        for (y in 0 until sample.height) {
-            for (x in 0 until sample.width) {
-                val color = sample[x, y]
-                red += Color.red(color)
-                green += Color.green(color)
-                blue += Color.blue(color)
-                count++
-            }
-        }
-        if (count == 0L) return DEFAULT_ACCENT
-        return Color.rgb(
-            (red / count).toInt(),
-            (green / count).toInt(),
-            (blue / count).toInt()
-        ) or (0xFF shl 24)
     }
 
     private fun ensureChannel() {

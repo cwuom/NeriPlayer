@@ -24,7 +24,6 @@ package moe.ouom.neriplayer.activity
  */
 
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
-import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -44,6 +43,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -55,20 +56,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -77,10 +69,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,9 +86,7 @@ import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -107,6 +97,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -114,6 +105,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.NeriPlayerApplication
@@ -121,10 +113,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
-import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveLoudPlaybackRisk
-import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveLoudnessPeakSource
-import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveOutputDeviceClass
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.service.canUseDirectPlaybackServiceStart
 import moe.ouom.neriplayer.core.startup.AppStartupWorkGate
@@ -142,6 +132,10 @@ import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.bootstrap.readBootstrapSettingsSnapshotSync
+import moe.ouom.neriplayer.data.model.settings.bootstrap.BootstrapSettingsSnapshot
+import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
 import moe.ouom.neriplayer.core.startup.sync.StartupSyncScheduler
 import moe.ouom.neriplayer.core.startup.sync.StartupSyncWarningCoordinator
 import moe.ouom.neriplayer.core.startup.sync.StartupSyncWarningRepository
@@ -151,7 +145,9 @@ import moe.ouom.neriplayer.core.startup.theme.StartupThemeResolver
 import moe.ouom.neriplayer.core.startup.navigation.StartDestinationSnapshotProvider
 import moe.ouom.neriplayer.core.startup.theme.StartupThemeSnapshotProvider
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherInvite
-import moe.ouom.neriplayer.api.ltw.reconnect.LISTEN_TOGETHER_RECONNECT_EXHAUSTED_REASON
+import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherConnectionState
+import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.ltw.validation.normalizeListenTogetherRoomId
 import moe.ouom.neriplayer.data.ltw.invite.parseListenTogetherInvite
 import moe.ouom.neriplayer.data.ltw.invite.resolveListenTogetherInviteJoinBaseUrl
@@ -179,7 +175,6 @@ import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
-import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -208,45 +203,6 @@ internal fun shouldUseLightSystemBarIcons(
     isDarkTheme: Boolean,
     isNowPlayingVisible: Boolean
 ): Boolean = isDarkTheme || isNowPlayingVisible
-
-@Composable
-private fun GitHubSyncWarningDialog(
-    onConfirm: () -> Unit,
-    onDismissReminder: () -> Unit
-) {
-    var countdown by remember { mutableIntStateOf(3) }
-    LaunchedEffect(Unit) {
-        while (countdown > 0) {
-            delay(1000.milliseconds)
-            countdown--
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onConfirm,
-        title = { Text(stringResource(CoreCommonR.string.github_sync_warning_title)) },
-        text = { Text(stringResource(CoreCommonR.string.github_sync_warning_message)) },
-        confirmButton = {
-            HapticTextButton(onClick = onConfirm) {
-                Text(stringResource(CoreCommonR.string.action_confirm))
-            }
-        },
-        dismissButton = {
-            HapticTextButton(
-                onClick = onDismissReminder,
-                enabled = countdown == 0
-            ) {
-                Text(
-                    if (countdown > 0) {
-                        stringResource(CoreCommonR.string.github_sync_no_remind_countdown, countdown)
-                    } else {
-                        stringResource(CoreCommonR.string.github_sync_no_remind)
-                    }
-                )
-            }
-        }
-    )
-}
 
 @Composable
 internal fun AppUiDensityRoot(
@@ -377,6 +333,12 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(applyOnePlusHighDensityDisplayCorrection(localizedContext))
     }
 
+    private data class StartupSnapshots(
+        val settings: BootstrapSettingsSnapshot,
+        val theme: ThemePreferenceSnapshot,
+        val startDestination: StartDestinationSnapshot?
+    )
+
     /**
      * 在创建界面前选择本次启动的主题和启动页快照，并区分安全模式入口
      * 快照只提供首帧初值，已保存的 Activity 和 Compose 状态继续走原有恢复路径
@@ -384,20 +346,42 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         safeModeActive = SafeModeManager.shouldEnterSafeMode(this)
         val startupLoadingStartedAtMs = SystemClock.elapsedRealtime()
-        val startupSettingsSnapshot = readBootstrapSettingsSnapshotSync(this)
-        val startupThemeSnapshot = StartupThemeSnapshotProvider.read(
+        val startup = readStartupSnapshots()
+        applyStartupNightMode(startup.theme)
+        val startupContentReady = installStartupSplash(startupLoadingStartedAtMs)
+        super.onCreate(savedInstanceState)
+        restoreNowPlayingOrientation(savedInstanceState)
+        configureMainWindow(startup)
+        if (safeModeActive) {
+            setSafeModeContent(startup.theme)
+            return
+        }
+        setMainContent(startup, startupLoadingStartedAtMs, startupContentReady)
+        scheduleStartupSyncIfNeeded()
+    }
+
+    private fun readStartupSnapshots(): StartupSnapshots {
+        val settings = readBootstrapSettingsSnapshotSync(this)
+        val theme = StartupThemeSnapshotProvider.read(
             context = this,
             safeModeActive = safeModeActive
         )
-        val startupStartDestinationSnapshot = StartDestinationSnapshotProvider.read(
+        val startDestination = StartDestinationSnapshotProvider.read(
             context = this,
             safeModeActive = safeModeActive
         )
+        return StartupSnapshots(settings, theme, startDestination)
+    }
+
+    private fun applyStartupNightMode(startupThemeSnapshot: ThemePreferenceSnapshot) {
         NightModeHelper.applyNightMode(
             followSystemDark = startupThemeSnapshot.followSystemDark,
             forceDark = startupThemeSnapshot.forceDark
         )
-        // 设置读取完成前继续使用系统启动页，避免再显示一个会阻塞首帧的中间页面
+    }
+
+    /** 设置读取完成前继续使用系统启动页，避免再显示一个会阻塞首帧的中间页面 */
+    private fun installStartupSplash(startupLoadingStartedAtMs: Long): AtomicBoolean {
         val startupContentReady = AtomicBoolean(safeModeActive)
         installSplashScreen().setKeepOnScreenCondition {
             shouldKeepSystemSplash(
@@ -405,14 +389,20 @@ class MainActivity : ComponentActivity() {
                 elapsedMillis = SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
             )
         }
-        super.onCreate(savedInstanceState)
+        return startupContentReady
+    }
+
+    private fun restoreNowPlayingOrientation(savedInstanceState: Bundle?) {
         nowPlayingOrientationState = NowPlayingOrientationState(
             playerOpen = !safeModeActive && savedInstanceState?.getBoolean(STATE_NOW_PLAYING_OPEN) == true,
             portraitRequested = !safeModeActive &&
                 savedInstanceState?.getBoolean(STATE_PLAYER_PORTRAIT_REQUESTED) == true
         )
         applyNowPlayingOrientation()
-        preferHighRefreshRate = startupSettingsSnapshot.preferHighRefreshRate
+    }
+
+    private fun configureMainWindow(startup: StartupSnapshots) {
+        preferHighRefreshRate = startup.settings.preferHighRefreshRate
         updateWindowRefreshRate()
         observePreferredHighRefreshRate()
         enableNeriEdgeToEdge()
@@ -420,950 +410,899 @@ class MainActivity : ComponentActivity() {
         observeImeDismissal()
         window.applyMainWindowBackground(
             StartupThemeResolver.resolveSnapshotUseDark(
-                snapshot = startupThemeSnapshot,
+                snapshot = startup.theme,
                 systemDark = StartupResourceNightMode.isDark(resources.configuration.uiMode)
             )
         )
+    }
 
-        if (safeModeActive) {
-            setNeriContent(safeModeActive = safeModeActive) {
-                val uiDensityScale by settingsRepository.uiDensityScaleFlow
-                    .collectAsStateWithLifecycle(initialValue = 1.0f)
-                AppUiDensityRoot(uiDensityScale) {
-                    val systemDark = rememberActualSystemDarkTheme()
-                    val useDark = remember(systemDark) {
-                        StartupThemeResolver.resolveSnapshotUseDark(
-                            snapshot = startupThemeSnapshot,
-                            systemDark = systemDark
-                        )
-                    }
-                    NeriTheme(useDark = useDark, useDynamic = false) {
-                        SideEffect {
-                            val controller = WindowInsetsControllerCompat(window, window.decorView)
-                            controller.isAppearanceLightStatusBars = !useDark
-                            controller.isAppearanceLightNavigationBars = !useDark
-                            window.applyMainWindowCaptionAppearance(useLightSystemBarIcons = useDark)
-                            window.applyNeriSystemBarTransparency()
-                        }
-                        SafeModeScreen(
-                            onRestoreNormal = ::restoreFromSafeMode
-                        )
-                    }
-                }
-            }
-            return
-        }
-
+    private fun setSafeModeContent(startupThemeSnapshot: ThemePreferenceSnapshot) {
         setNeriContent(safeModeActive = safeModeActive) {
-            var selectedAppLanguage by remember {
-                mutableStateOf(LanguageManager.getCurrentLanguage(this@MainActivity))
-            }
             val uiDensityScale by settingsRepository.uiDensityScaleFlow
                 .collectAsStateWithLifecycle(initialValue = 1.0f)
             AppUiDensityRoot(uiDensityScale) {
-                LocalizedAppContent(language = selectedAppLanguage) {
-                    val devModeEnabled by settingsRepository.devModeEnabledFlow.collectAsStateWithLifecycle(
-                        initialValue = false
+                val systemDark = rememberActualSystemDarkTheme()
+                val useDark = remember(systemDark) {
+                    StartupThemeResolver.resolveSnapshotUseDark(
+                        snapshot = startupThemeSnapshot,
+                        systemDark = systemDark
                     )
-                    val alwaysRecordLogsEnabled by settingsRepository.alwaysRecordLogsEnabledFlow.collectAsStateWithLifecycle(
-                        initialValue = false
+                }
+                NeriTheme(useDark = useDark, useDynamic = false) {
+                    SideEffect {
+                        val controller = WindowInsetsControllerCompat(window, window.decorView)
+                        controller.isAppearanceLightStatusBars = !useDark
+                        controller.isAppearanceLightNavigationBars = !useDark
+                        window.applyMainWindowCaptionAppearance(useLightSystemBarIcons = useDark)
+                        window.applyNeriSystemBarTransparency()
+                    }
+                    SafeModeScreen(
+                        onRestoreNormal = ::restoreFromSafeMode
                     )
-                    LaunchedEffect(devModeEnabled, alwaysRecordLogsEnabled) {
-                        StartupLogInitializer.sync(
-                            context = this@MainActivity,
-                            devModeEnabled = devModeEnabled,
-                            alwaysRecordLogsEnabled = alwaysRecordLogsEnabled
+                }
+            }
+        }
+    }
+
+    private fun setMainContent(
+        startup: StartupSnapshots,
+        startupLoadingStartedAtMs: Long,
+        startupContentReady: AtomicBoolean
+    ) {
+        setNeriContent(safeModeActive = safeModeActive) {
+            MainAppContent(startup, startupLoadingStartedAtMs, startupContentReady)
+        }
+    }
+
+    /** 语言、密度和主题根节点；启动设置读完后交给 [StartupStageHost] 决定显示哪个阶段 */
+    @Composable
+    private fun MainAppContent(
+        startup: StartupSnapshots,
+        startupLoadingStartedAtMs: Long,
+        startupContentReady: AtomicBoolean
+    ) {
+        val startupThemeSnapshot = startup.theme
+        var selectedAppLanguage by remember {
+            mutableStateOf(LanguageManager.getCurrentLanguage(this@MainActivity))
+        }
+        val uiDensityScale by settingsRepository.uiDensityScaleFlow
+            .collectAsStateWithLifecycle(initialValue = 1.0f)
+        AppUiDensityRoot(uiDensityScale) {
+            LocalizedAppContent(language = selectedAppLanguage) {
+                StartupLogSyncEffect()
+
+                val dynamicColor by settingsRepository.dynamicColorFlow.collectAsStateWithLifecycle(
+                    initialValue = startupThemeSnapshot.dynamicColor
+                )
+                val forceDark by settingsRepository.forceDarkFlow.collectAsStateWithLifecycle(
+                    initialValue = startupThemeSnapshot.forceDark
+                )
+                val followSystemDark by settingsRepository.followSystemDarkFlow.collectAsStateWithLifecycle(
+                    initialValue = startupThemeSnapshot.followSystemDark
+                )
+                val startupDisclaimerFlow = remember(settingsRepository) {
+                    settingsRepository.disclaimerAcceptedFlow.catch { error ->
+                        NPLogger.w(
+                            "MainActivity",
+                            "启动免责声明状态读取失败，回退到未同意: ${error.message}"
+                        )
+                        emit(false)
+                    }
+                }
+                val startupOnboardingFlow = remember(settingsRepository) {
+                    settingsRepository.startupOnboardingCompletedFlow.catch { error ->
+                        NPLogger.w(
+                            "MainActivity",
+                            "启动引导状态读取失败，回退到未完成: ${error.message}"
+                        )
+                        emit(false)
+                    }
+                }
+                val disclaimerAccepted by startupDisclaimerFlow
+                    .collectAsStateWithLifecycle(initialValue = null)
+                val startupOnboardingCompleted by startupOnboardingFlow
+                    .collectAsStateWithLifecycle(initialValue = null)
+                // not saveable: a recreated activity (e.g. locale change) must wait for a fresh read
+                var startupSettingsReadTimedOut by remember { mutableStateOf(false) }
+                LaunchedEffect(disclaimerAccepted, startupOnboardingCompleted) {
+                    if (disclaimerAccepted != null && startupOnboardingCompleted != null) {
+                        return@LaunchedEffect
+                    }
+                    delay(STARTUP_SETTINGS_READ_TIMEOUT_MS.milliseconds)
+                    startupSettingsReadTimedOut = true
+                }
+                var pendingDisclaimerAccepted by rememberSaveable {
+                    mutableStateOf(false)
+                }
+                LaunchedEffect(disclaimerAccepted) {
+                    if (disclaimerAccepted == true) {
+                        pendingDisclaimerAccepted = false
+                    }
+                }
+
+                val systemDark = rememberActualSystemDarkTheme()
+                val currentResourceDark =
+                    StartupResourceNightMode.isDark(resources.configuration.uiMode)
+                val nightModeSyncPlan =
+                    remember(forceDark, followSystemDark, systemDark, currentResourceDark) {
+                        StartupNightModeSyncPlanner.plan(
+                            forceDark = forceDark,
+                            followSystemDark = followSystemDark,
+                            systemDark = systemDark,
+                            currentResourceDark = currentResourceDark
                         )
                     }
+                val useDark = nightModeSyncPlan.useDark
+                val nowPlayingVisibleState = remember { mutableStateOf(false) }
+                val useLightSystemBarIcons = shouldUseLightSystemBarIcons(
+                    isDarkTheme = useDark,
+                    isNowPlayingVisible = nowPlayingVisibleState.value
+                )
+                LaunchedEffect(followSystemDark, forceDark, nightModeSyncPlan) {
+                    if (nightModeSyncPlan.shouldApplyNightMode) {
+                        NightModeHelper.applyNightMode(
+                            followSystemDark = followSystemDark,
+                            forceDark = forceDark
+                        )
+                    }
+                }
 
-                    val dynamicColor by settingsRepository.dynamicColorFlow.collectAsStateWithLifecycle(
-                        initialValue = startupThemeSnapshot.dynamicColor
+                NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
+                    StartupStageHost(
+                        startup = startup,
+                        startupLoadingStartedAtMs = startupLoadingStartedAtMs,
+                        startupContentReady = startupContentReady,
+                        disclaimerAccepted = disclaimerAccepted,
+                        startupOnboardingCompleted = startupOnboardingCompleted,
+                        startupSettingsReadTimedOut = startupSettingsReadTimedOut,
+                        pendingDisclaimerAccepted = pendingDisclaimerAccepted,
+                        onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
+                        useDark = useDark,
+                        useLightSystemBarIcons = useLightSystemBarIcons,
+                        nowPlayingVisibleState = nowPlayingVisibleState,
+                        onLanguageChanged = { selectedAppLanguage = it }
                     )
-                    val forceDark by settingsRepository.forceDarkFlow.collectAsStateWithLifecycle(
-                        initialValue = startupThemeSnapshot.forceDark
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StartupLogSyncEffect() {
+        val devModeEnabled by settingsRepository.devModeEnabledFlow.collectAsStateWithLifecycle(
+            initialValue = false
+        )
+        val alwaysRecordLogsEnabled by settingsRepository.alwaysRecordLogsEnabledFlow.collectAsStateWithLifecycle(
+            initialValue = false
+        )
+        LaunchedEffect(devModeEnabled, alwaysRecordLogsEnabled) {
+            StartupLogInitializer.sync(
+                context = this@MainActivity,
+                devModeEnabled = devModeEnabled,
+                alwaysRecordLogsEnabled = alwaysRecordLogsEnabled
+            )
+        }
+    }
+
+    /**
+     * 启动阶段宿主：处理崩溃报告、外部唤起、系统栏和启动阶段切换，
+     * 并在阶段之上挂载启动期弹窗
+     */
+    @Composable
+    private fun StartupStageHost(
+        startup: StartupSnapshots,
+        startupLoadingStartedAtMs: Long,
+        startupContentReady: AtomicBoolean,
+        disclaimerAccepted: Boolean?,
+        startupOnboardingCompleted: Boolean?,
+        startupSettingsReadTimedOut: Boolean,
+        pendingDisclaimerAccepted: Boolean,
+        onPendingDisclaimerAcceptedChange: (Boolean) -> Unit,
+        useDark: Boolean,
+        useLightSystemBarIcons: Boolean,
+        nowPlayingVisibleState: MutableState<Boolean>,
+        onLanguageChanged: (LanguageManager.Language) -> Unit
+    ) {
+        val startupScope = rememberCoroutineScope()
+        val clipboardManager = remember {
+            getSystemService(ClipboardManager::class.java)
+        }
+        var pendingStartupCrashReport by remember {
+            mutableStateOf<CrashReportStore.PendingCrashReport?>(null)
+        }
+        val exportCrashReportLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("text/plain")
+        ) { uri: Uri? ->
+            val report = pendingStartupCrashReport
+                ?: return@rememberLauncherForActivityResult
+            uri ?: return@rememberLauncherForActivityResult
+            exportStartupCrashReport(startupScope, report, uri)
+        }
+        var startupCrashReportReadCompleted by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            pendingStartupCrashReport =
+                startupCrashReportManager.readPendingReport()
+            startupCrashReportReadCompleted = true
+        }
+        LaunchedEffect(Unit) {
+            handleIncomingIntent(intent)
+        }
+        SideEffect {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !useLightSystemBarIcons
+            controller.isAppearanceLightNavigationBars = !useLightSystemBarIcons
+            window.applyMainWindowCaptionAppearance(useLightSystemBarIcons)
+            window.applyNeriSystemBarTransparency()
+        }
+
+        var playedEntrance by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) { playedEntrance = true }
+
+        val stage = remember(
+            disclaimerAccepted,
+            startupOnboardingCompleted,
+            pendingDisclaimerAccepted,
+            startupSettingsReadTimedOut
+        ) {
+            StartupStageResolver.resolve(
+                disclaimerAccepted = resolveStartupSetting(
+                    disclaimerAccepted,
+                    startupSettingsReadTimedOut
+                ),
+                startupOnboardingCompleted = resolveStartupSetting(
+                    startupOnboardingCompleted,
+                    startupSettingsReadTimedOut
+                ),
+                pendingDisclaimerAccepted = pendingDisclaimerAccepted
+            )
+        }
+        var hasDisplayedDisclaimer by rememberSaveable { mutableStateOf(false) }
+        var previousStartupStage by remember { mutableStateOf<StartupStage?>(null) }
+        var showStartupLoadingIndicator by rememberSaveable {
+            mutableStateOf(false)
+        }
+        LaunchedEffect(stage) {
+            if (stage == StartupStage.Loading) {
+                val elapsedMs =
+                    SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
+                val remainingMs = (
+                        STARTUP_LOADING_INDICATOR_DELAY_MILLIS - elapsedMs
+                        ).coerceAtLeast(0L)
+                if (remainingMs > 0L) {
+                    delay(remainingMs.milliseconds)
+                }
+                if (stage == StartupStage.Loading) {
+                    showStartupLoadingIndicator = shouldShowStartupLoadingIndicator(
+                        SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
                     )
-                    val followSystemDark by settingsRepository.followSystemDarkFlow.collectAsStateWithLifecycle(
-                        initialValue = startupThemeSnapshot.followSystemDark
+                    if (showStartupLoadingIndicator) {
+                        startupContentReady.set(true)
+                    }
+                }
+                return@LaunchedEffect
+            }
+            showStartupLoadingIndicator = false
+            if (stage == StartupStage.Disclaimer) {
+                hasDisplayedDisclaimer = true
+            }
+            previousStartupStage = stage
+            if (!shouldKeepSystemSplash(stage)) {
+                withFrameNanos { }
+                startupContentReady.set(true)
+                AppStartupWorkGate.markInteractiveContentReady()
+            }
+        }
+        val pendingMobileDataDownloadInterruptionRequest by
+        GlobalDownloadManager.mobileDataDownloadInterruptionRequest.collectAsStateWithLifecycle()
+        val rootLifecycleOwner = LocalLifecycleOwner.current
+        var hasShownTokenWarning by rememberSaveable { mutableStateOf(false) }
+        var showTokenWarningDialog by rememberSaveable { mutableStateOf(false) }
+        var startupTokenWarningCheckCompleted by remember { mutableStateOf(false) }
+        LaunchedEffect(stage, rootLifecycleOwner.lifecycle) {
+            if (stage != StartupStage.Main) {
+                return@LaunchedEffect
+            }
+            StartupDownloadRecoveryCoordinator(
+                context = this@MainActivity,
+                awaitResumed = {
+                    while (!rootLifecycleOwner.lifecycle.currentState.isAtLeast(
+                            Lifecycle.State.RESUMED
+                        )
+                    ) {
+                        delay(100L.milliseconds)
+                    }
+                }
+            ).requestWhenMainReady()
+        }
+        LaunchedEffect(stage, rootLifecycleOwner.lifecycle) {
+            if (stage != StartupStage.Main) {
+                return@LaunchedEffect
+            }
+            delay(STARTUP_STAGE_CONTENT_DELAY_MILLIS.milliseconds)
+            rootLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                val warningResult =
+                    startupSyncWarningCoordinator.check(hasShownTokenWarning)
+                hasShownTokenWarning = warningResult.hasShownWarning
+
+                if (warningResult.showWarning) {
+                    NPLogger.d("MainActivity", "显示 GitHub 配置警告")
+                    showTokenWarningDialog = true
+                }
+                startupTokenWarningCheckCompleted = true
+            }
+        }
+
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = { startupStageTransform(playedEntrance = { playedEntrance }) },
+            contentKey = ::startupStageContentKey,
+            label = "AppStageTransition"
+        ) { current ->
+            StartupStageContentGate(
+                stage = current,
+                previousStage = previousStartupStage,
+                disclaimerWasShown = hasDisplayedDisclaimer || pendingDisclaimerAccepted
+            ) {
+                when (current) {
+                    StartupStage.Loading -> StartupLoadingPlaceholder(
+                        showIndicator = showStartupLoadingIndicator
                     )
-                    val startupDisclaimerFlow = remember(settingsRepository) {
-                        settingsRepository.disclaimerAcceptedFlow.catch { error ->
-                            NPLogger.w(
-                                "MainActivity",
-                                "启动免责声明状态读取失败，回退到未同意: ${error.message}"
-                            )
-                            emit(false)
-                        }
-                    }
-                    val startupOnboardingFlow = remember(settingsRepository) {
-                        settingsRepository.startupOnboardingCompletedFlow.catch { error ->
-                            NPLogger.w(
-                                "MainActivity",
-                                "启动引导状态读取失败，回退到未完成: ${error.message}"
-                            )
-                            emit(false)
-                        }
-                    }
-                    val disclaimerAccepted by startupDisclaimerFlow
-                        .collectAsStateWithLifecycle(initialValue = null)
-                    val startupOnboardingCompleted by startupOnboardingFlow
-                        .collectAsStateWithLifecycle(initialValue = null)
-                    // not saveable: a recreated activity (e.g. locale change) must wait for a fresh read
-                    var startupSettingsReadTimedOut by remember { mutableStateOf(false) }
-                    LaunchedEffect(disclaimerAccepted, startupOnboardingCompleted) {
-                        if (disclaimerAccepted != null && startupOnboardingCompleted != null) {
-                            return@LaunchedEffect
-                        }
-                        delay(STARTUP_SETTINGS_READ_TIMEOUT_MS.milliseconds)
-                        startupSettingsReadTimedOut = true
-                    }
-                    var pendingDisclaimerAccepted by rememberSaveable {
-                        mutableStateOf(false)
-                    }
-                    LaunchedEffect(disclaimerAccepted) {
-                        if (disclaimerAccepted == true) {
-                            pendingDisclaimerAccepted = false
-                        }
-                    }
 
-                    val systemDark = rememberActualSystemDarkTheme()
-                    val currentResourceDark =
-                        StartupResourceNightMode.isDark(resources.configuration.uiMode)
-                    val nightModeSyncPlan =
-                        remember(forceDark, followSystemDark, systemDark, currentResourceDark) {
-                            StartupNightModeSyncPlanner.plan(
-                                forceDark = forceDark,
-                                followSystemDark = followSystemDark,
-                                systemDark = systemDark,
-                                currentResourceDark = currentResourceDark
-                            )
-                        }
-                    val useDark = nightModeSyncPlan.useDark
-                    var isNowPlayingVisible by remember { mutableStateOf(false) }
-                    val useLightSystemBarIcons = shouldUseLightSystemBarIcons(
-                        isDarkTheme = useDark,
-                        isNowPlayingVisible = isNowPlayingVisible
+                    // 同意使用说明是引导中的一步, 两个阶段共用同一屏, 共享元素和背景不中断
+                    StartupStage.Disclaimer, StartupStage.Onboarding -> StartupOnboardingStage(
+                        disclaimerAccepted = current == StartupStage.Onboarding,
+                        initialUiStyle = startup.theme.uiStyle,
+                        onPendingDisclaimerAcceptedChange = onPendingDisclaimerAcceptedChange,
+                        onLanguageChanged = onLanguageChanged
                     )
-                    LaunchedEffect(followSystemDark, forceDark, nightModeSyncPlan) {
-                        if (nightModeSyncPlan.shouldApplyNightMode) {
-                            NightModeHelper.applyNightMode(
-                                followSystemDark = followSystemDark,
-                                forceDark = forceDark
-                            )
-                        }
+
+                    StartupStage.Main -> MainStageContent(
+                        startup = startup,
+                        useDark = useDark,
+                        nowPlayingVisibleState = nowPlayingVisibleState,
+                        startupDialogsSettled = {
+                            startupCrashReportReadCompleted &&
+                                startupTokenWarningCheckCompleted &&
+                                pendingStartupCrashReport == null &&
+                                !showTokenWarningDialog &&
+                                pendingMobileDataDownloadInterruptionRequest == null
+                        },
+                        onLanguageChanged = onLanguageChanged
+                    )
+                }
+            }
+        }
+
+        StartupRootDialogs(
+            mobileDataRequest = pendingMobileDataDownloadInterruptionRequest,
+            showTokenWarningDialog = showTokenWarningDialog,
+            onTokenWarningDialogClosed = { showTokenWarningDialog = false },
+            pendingStartupCrashReport = pendingStartupCrashReport,
+            onCrashReportClosed = { pendingStartupCrashReport = null },
+            startupScope = startupScope,
+            clipboardManager = clipboardManager,
+            exportCrashReport = { report ->
+                exportCrashReportLauncher.launchOrShowUnavailable(this@MainActivity, report.file.name)
+            }
+        )
+    }
+
+    /** 启动期挂在阶段之上的弹窗：移动数据下载中断、GitHub 同步配置警告和上次的崩溃报告 */
+    @Composable
+    private fun StartupRootDialogs(
+        mobileDataRequest: GlobalDownloadManager.MobileDataDownloadInterruptionRequest?,
+        showTokenWarningDialog: Boolean,
+        onTokenWarningDialogClosed: () -> Unit,
+        pendingStartupCrashReport: CrashReportStore.PendingCrashReport?,
+        onCrashReportClosed: () -> Unit,
+        startupScope: CoroutineScope,
+        clipboardManager: ClipboardManager?,
+        exportCrashReport: (CrashReportStore.PendingCrashReport) -> Unit
+    ) {
+        mobileDataRequest?.let { request ->
+            MobileDataDownloadInterruptionDialog(
+                request = request,
+                onContinue = {
+                    GlobalDownloadManager.continueDownloadsOnMobileData(
+                        this@MainActivity,
+                        request
+                    )
+                },
+                onWaitWifi = {
+                    GlobalDownloadManager.waitDownloadsForWifi(request)
+                },
+                onCancelAll = {
+                    GlobalDownloadManager.cancelAllDownloadsForMobileData(request)
+                }
+            )
+        }
+
+        if (showTokenWarningDialog) {
+            GitHubSyncWarningDialog(
+                onConfirm = onTokenWarningDialogClosed,
+                onDismissReminder = {
+                    onTokenWarningDialogClosed()
+                    startupScope.launch {
+                        startupSyncWarningCoordinator.dismissReminder()
                     }
+                }
+            )
+        }
 
-                    NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
-                        val startupScope = rememberCoroutineScope()
-                        val clipboardManager = remember {
-                            getSystemService(ClipboardManager::class.java)
-                        }
-                        var pendingStartupCrashReport by remember {
-                            mutableStateOf<CrashReportStore.PendingCrashReport?>(null)
-                        }
-                        val exportCrashReportLauncher = rememberLauncherForActivityResult(
-                            contract = ActivityResultContracts.CreateDocument("text/plain")
-                        ) { uri: Uri? ->
-                            val report = pendingStartupCrashReport
-                                ?: return@rememberLauncherForActivityResult
-                            uri ?: return@rememberLauncherForActivityResult
-                            startupScope.launch(Dispatchers.IO) {
-                                runCatching {
-                                    startupCrashReportManager.exportReport(
-                                        reportFile = report.file,
-                                        destination = uri
-                                    )
-                                }.onSuccess {
-                                    withContext(Dispatchers.Main) {
-                                        AppFeedback.show(
-                                            context = this@MainActivity,
-                                            message = getString(AppR.string.log_exported)
-                                        )
-                                    }
-                                }.onFailure { error ->
-                                    withContext(Dispatchers.Main) {
-                                        AppFeedback.show(
-                                            context = this@MainActivity,
-                                            message = getString(
-                                                AppR.string.log_export_failed,
-                                                error.message
-                                            ),
-                                            duration = SnackbarDuration.Long
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        var startupCrashReportReadCompleted by remember { mutableStateOf(false) }
-                        LaunchedEffect(Unit) {
-                            pendingStartupCrashReport =
-                                startupCrashReportManager.readPendingReport()
-                            startupCrashReportReadCompleted = true
-                        }
-                        LaunchedEffect(Unit) {
-                            handleIncomingIntent(intent)
-                        }
-                        SideEffect {
-                            val controller = WindowInsetsControllerCompat(window, window.decorView)
-                            controller.isAppearanceLightStatusBars = !useLightSystemBarIcons
-                            controller.isAppearanceLightNavigationBars = !useLightSystemBarIcons
-                            window.applyMainWindowCaptionAppearance(useLightSystemBarIcons)
-                            window.applyNeriSystemBarTransparency()
-                        }
+        pendingStartupCrashReport?.let { report ->
+            StartupCrashReportDialog(
+                report = report,
+                onCopy = {
+                    copyStartupCrashReport(startupScope, clipboardManager, report)
+                },
+                onExport = {
+                    exportCrashReport(report)
+                },
+                onClose = {
+                    startupCrashReportManager.clearPendingReport()
+                    onCrashReportClosed()
+                }
+            )
+        }
+    }
 
-                        var playedEntrance by rememberSaveable { mutableStateOf(false) }
-                        LaunchedEffect(Unit) { playedEntrance = true }
+    private fun exportStartupCrashReport(
+        scope: CoroutineScope,
+        report: CrashReportStore.PendingCrashReport,
+        destination: Uri
+    ) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                startupCrashReportManager.exportReport(
+                    reportFile = report.file,
+                    destination = destination
+                )
+            }.onSuccess {
+                withContext(Dispatchers.Main) {
+                    AppFeedback.show(
+                        context = this@MainActivity,
+                        message = getString(AppR.string.log_exported)
+                    )
+                }
+            }.onFailure { error ->
+                withContext(Dispatchers.Main) {
+                    AppFeedback.show(
+                        context = this@MainActivity,
+                        message = getString(
+                            AppR.string.log_export_failed,
+                            error.message
+                        ),
+                        duration = SnackbarDuration.Long
+                    )
+                }
+            }
+        }
+    }
 
-                        val stage = remember(
-                            disclaimerAccepted,
-                            startupOnboardingCompleted,
-                            pendingDisclaimerAccepted,
-                            startupSettingsReadTimedOut
-                        ) {
-                            StartupStageResolver.resolve(
-                                disclaimerAccepted = resolveStartupSetting(
-                                    disclaimerAccepted,
-                                    startupSettingsReadTimedOut
-                                ),
-                                startupOnboardingCompleted = resolveStartupSetting(
-                                    startupOnboardingCompleted,
-                                    startupSettingsReadTimedOut
-                                ),
-                                pendingDisclaimerAccepted = pendingDisclaimerAccepted
+    private fun copyStartupCrashReport(
+        scope: CoroutineScope,
+        clipboardManager: ClipboardManager?,
+        report: CrashReportStore.PendingCrashReport
+    ) {
+        scope.launch(Dispatchers.IO) {
+            val fullContent =
+                startupCrashReportManager.readFullReport(report.file)
+                    ?: report.previewContent
+            withContext(Dispatchers.Main) {
+                if (fullContent.isNotBlank()) {
+                    val messageRes = when (
+                        val result =
+                            clipboardManager?.copyPlainTextSafely(
+                                label = "crash_report",
+                                text = fullContent
                             )
-                        }
-                        var hasDisplayedDisclaimer by rememberSaveable { mutableStateOf(false) }
-                        var previousStartupStage by remember { mutableStateOf<StartupStage?>(null) }
-                        var showStartupLoadingIndicator by rememberSaveable {
-                            mutableStateOf(false)
-                        }
-                        LaunchedEffect(stage) {
-                            if (stage == StartupStage.Loading) {
-                                val elapsedMs =
-                                    SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
-                                val remainingMs = (
-                                        STARTUP_LOADING_INDICATOR_DELAY_MILLIS - elapsedMs
-                                        ).coerceAtLeast(0L)
-                                if (remainingMs > 0L) {
-                                    delay(remainingMs.milliseconds)
-                                }
-                                if (stage == StartupStage.Loading) {
-                                    showStartupLoadingIndicator = shouldShowStartupLoadingIndicator(
-                                        SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
-                                    )
-                                    if (showStartupLoadingIndicator) {
-                                        startupContentReady.set(true)
-                                    }
-                                }
-                                return@LaunchedEffect
-                            }
-                            showStartupLoadingIndicator = false
-                            if (stage == StartupStage.Disclaimer) {
-                                hasDisplayedDisclaimer = true
-                            }
-                            previousStartupStage = stage
-                            if (!shouldKeepSystemSplash(stage)) {
-                                withFrameNanos { }
-                                startupContentReady.set(true)
-                                AppStartupWorkGate.markInteractiveContentReady()
-                            }
-                        }
-                        val pendingMobileDataDownloadInterruptionRequest by
-                        GlobalDownloadManager.mobileDataDownloadInterruptionRequest.collectAsStateWithLifecycle()
-                        val rootLifecycleOwner = LocalLifecycleOwner.current
-                        var hasShownTokenWarning by rememberSaveable { mutableStateOf(false) }
-                        var showTokenWarningDialog by rememberSaveable { mutableStateOf(false) }
-                        var startupTokenWarningCheckCompleted by remember { mutableStateOf(false) }
-                        LaunchedEffect(stage, rootLifecycleOwner.lifecycle) {
-                            if (stage != StartupStage.Main) {
-                                return@LaunchedEffect
-                            }
-                            StartupDownloadRecoveryCoordinator(
-                                context = this@MainActivity,
-                                awaitResumed = {
-                                    while (!rootLifecycleOwner.lifecycle.currentState.isAtLeast(
-                                            Lifecycle.State.RESUMED
-                                        )
-                                    ) {
-                                        delay(100L.milliseconds)
-                                    }
-                                }
-                            ).requestWhenMainReady()
-                        }
-                        LaunchedEffect(stage, rootLifecycleOwner.lifecycle) {
-                            if (stage != StartupStage.Main) {
-                                return@LaunchedEffect
-                            }
-                            delay(STARTUP_STAGE_CONTENT_DELAY_MILLIS.milliseconds)
-                            rootLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                                val warningResult =
-                                    startupSyncWarningCoordinator.check(hasShownTokenWarning)
-                                hasShownTokenWarning = warningResult.hasShownWarning
-
-                                if (warningResult.showWarning) {
-                                    NPLogger.d("MainActivity", "显示 GitHub 配置警告")
-                                    showTokenWarningDialog = true
-                                }
-                                startupTokenWarningCheckCompleted = true
-                            }
+                    ) {
+                        is ClipboardCopyResult.Copied -> if (result.wasTruncated) {
+                            CoreCommonR.string.toast_copy_truncated
+                        } else {
+                            AppR.string.log_copied
                         }
 
-                        AnimatedContent(
-                            targetState = stage,
-                            transitionSpec = {
-                                val enter = fadeIn(
-                                    animationSpec = tween(420, easing = FastOutSlowInEasing)
-                                ) + scaleIn(
-                                    initialScale = 0.97f,
-                                    animationSpec = tween(560, easing = FastOutSlowInEasing)
-                                ) + slideInVertically(
-                                    animationSpec = tween(
-                                        durationMillis = STARTUP_STAGE_ENTER_DURATION_MILLIS,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    initialOffsetY = { fullHeight ->
-                                        if (playedEntrance) fullHeight / 7 else fullHeight / 16
-                                    }
-                                )
+                        ClipboardCopyResult.TransactionTooLarge,
+                        null -> CoreCommonR.string.toast_copy_failed
+                    }
+                    AppFeedback.show(
+                        context = this@MainActivity,
+                        message = getString(messageRes)
+                    )
+                } else {
+                    AppFeedback.show(
+                        context = this@MainActivity,
+                        message = getString(AppR.string.log_cannot_read)
+                    )
+                }
+            }
+        }
+    }
 
-                                val exit = fadeOut(
-                                    animationSpec = tween(300, easing = FastOutSlowInEasing)
-                                ) + scaleOut(
-                                    targetScale = 1.015f,
-                                    animationSpec = tween(420, easing = FastOutSlowInEasing)
-                                ) + slideOutVertically(
-                                    animationSpec = tween(
-                                        durationMillis = 420,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    targetOffsetY = { -it / 14 }
-                                )
+    @Composable
+    private fun StartupOnboardingStage(
+        disclaimerAccepted: Boolean,
+        initialUiStyle: UiStyle,
+        onPendingDisclaimerAcceptedChange: (Boolean) -> Unit,
+        onLanguageChanged: (LanguageManager.Language) -> Unit
+    ) {
+        val scope = rememberCoroutineScope()
+        StartupOnboardingScreen(
+            disclaimerAccepted = disclaimerAccepted,
+            onAcceptDisclaimer = {
+                onPendingDisclaimerAcceptedChange(true)
+                scope.launch {
+                    runCatching {
+                        settingsRepository.setDisclaimerAccepted(
+                            true
+                        )
+                    }.onFailure { error ->
+                        onPendingDisclaimerAcceptedChange(false)
+                        NPLogger.e(
+                            "MainActivity",
+                            "accept disclaimer failed",
+                            error
+                        )
+                    }
+                }
+            },
+            initialUiStyle = initialUiStyle,
+            onLanguageChanged = onLanguageChanged
+        )
+    }
 
-                                enter togetherWith exit using SizeTransform(clip = false)
-                            },
-                            contentKey = ::startupStageContentKey,
-                            label = "AppStageTransition"
-                        ) { current ->
-                            StartupStageContentGate(
-                                stage = current,
-                                previousStage = previousStartupStage,
-                                disclaimerWasShown = hasDisplayedDisclaimer || pendingDisclaimerAccepted
-                            ) {
-                                when (current) {
-                                    StartupStage.Loading -> {
-                                        if (showStartupLoadingIndicator) {
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                CircularProgressIndicator()
-                                            }
-                                        } else {
-                                            Box(modifier = Modifier.fillMaxSize())
-                                        }
-                                    }
+    /**
+     * 主界面阶段：播放器与一起听的弹窗和事件监听、[NeriApp] 本体，以及排在全局弹窗之后的启动提示
+     *
+     * @param startupDialogsSettled 在本阶段的组合中读取，崩溃报告、同步警告等启动弹窗都处理完才返回 true
+     */
+    @Composable
+    private fun MainStageContent(
+        startup: StartupSnapshots,
+        useDark: Boolean,
+        nowPlayingVisibleState: MutableState<Boolean>,
+        startupDialogsSettled: () -> Boolean,
+        onLanguageChanged: (LanguageManager.Language) -> Unit
+    ) {
+        // 弹窗状态管理和事件监听
+        var showDialog by remember { mutableStateOf(false) }
+        var dialogMessage by remember { mutableStateOf("") }
+        val storagePermissionPromptState = remember { StoragePermissionPromptState() }
+        var showErrorDialog by remember { mutableStateOf(false) }
+        var errorTitle by remember { mutableStateOf("") }
+        var errorMessage by remember { mutableStateOf("") }
+        val lifecycleOwner = LocalLifecycleOwner.current
+        val scope = rememberCoroutineScope()
+        val loudPlaybackConfirmation by PlayerManager
+            .usbExclusiveLoudPlaybackConfirmationFlow
+            .collectAsStateWithLifecycle()
+        var joiningInvite by remember { mutableStateOf(false) }
+        val pendingInvite by listenTogetherInviteFlow.collectAsStateWithLifecycle()
+        val listenTogetherStatus by listenTogetherStatusFlow.collectAsStateWithLifecycle()
+        val listenTogetherSessionState by AppContainer.listenTogetherSessionManager.sessionState
+            .collectAsStateWithLifecycle()
+        val listenTogetherRoomState by AppContainer.listenTogetherSessionManager.roomState
+            .collectAsStateWithLifecycle()
+        val isListenTogetherRoomActive =
+            !listenTogetherSessionState.roomId.isNullOrBlank()
+        val effectiveListenTogetherStatus = when {
+            joiningInvite -> getString(CoreCommonR.string.listen_together_status_joining)
+            !listenTogetherStatus.isNullOrBlank() -> listenTogetherStatus
+            isListenTogetherRoomActive &&
+                    listenTogetherSessionState.connectionState == ListenTogetherConnectionState.CONNECTING ->
+                getString(CoreCommonR.string.listen_together_status_syncing)
 
-                                    // 同意使用说明是引导中的一步, 两个阶段共用同一屏, 共享元素和背景不中断
-                                    StartupStage.Disclaimer, StartupStage.Onboarding -> {
-                                        val scope = rememberCoroutineScope()
-                                        StartupOnboardingScreen(
-                                            disclaimerAccepted = current == StartupStage.Onboarding,
-                                            onAcceptDisclaimer = {
-                                                pendingDisclaimerAccepted = true
-                                                scope.launch {
-                                                    runCatching {
-                                                        settingsRepository.setDisclaimerAccepted(
-                                                            true
-                                                        )
-                                                    }.onFailure { error ->
-                                                        pendingDisclaimerAccepted = false
-                                                        NPLogger.e(
-                                                            "MainActivity",
-                                                            "accept disclaimer failed",
-                                                            error
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            initialUiStyle = startupThemeSnapshot.uiStyle,
-                                            onLanguageChanged = { selectedAppLanguage = it }
-                                        )
-                                    }
+            isListenTogetherRoomActive -> getString(CoreCommonR.string.listen_together_status_active)
+            else -> null
+        }
+        val showLeaveListenTogetherAction =
+            isListenTogetherRoomActive &&
+                    shouldOfferListenTogetherLeaveAction(
+                        dialogMessage
+                    )
+        val dlnaCastState by DlnaCastManager.castStateFlow
+            .collectAsStateWithLifecycle()
+        val blockedReport = dlnaCastState.qualityReport
+        val blockedDeviceUdn = dlnaCastState.activeDevice?.udn
+        val showAllowDlnaLossyAction =
+            dlnaCastState.isCastingActive &&
+                    blockedReport?.strictLosslessBlocked == true &&
+                    blockedDeviceUdn != null &&
+                    dialogMessage == blockedReport.blockReason
 
-                                    StartupStage.Main -> {
-                                        // 弹窗状态管理和事件监听
-                                        var showDialog by remember { mutableStateOf(false) }
-                                        var dialogMessage by remember { mutableStateOf("") }
-                                        val storagePermissionPromptState = remember { StoragePermissionPromptState() }
-                                        var showErrorDialog by remember { mutableStateOf(false) }
-                                        var errorTitle by remember { mutableStateOf("") }
-                                        var errorMessage by remember { mutableStateOf("") }
-                                        val lifecycleOwner = LocalLifecycleOwner.current
-                                        val scope = rememberCoroutineScope()
-                                        val loudPlaybackConfirmation by PlayerManager
-                                            .usbExclusiveLoudPlaybackConfirmationFlow
-                                            .collectAsStateWithLifecycle()
-                                        var joiningInvite by remember { mutableStateOf(false) }
-                                        val pendingInvite by listenTogetherInviteFlow.collectAsStateWithLifecycle()
-                                        val listenTogetherStatus by listenTogetherStatusFlow.collectAsStateWithLifecycle()
-                                        val listenTogetherSessionState by AppContainer.listenTogetherSessionManager.sessionState
-                                            .collectAsStateWithLifecycle()
-                                        val listenTogetherRoomState by AppContainer.listenTogetherSessionManager.roomState
-                                            .collectAsStateWithLifecycle()
-                                        val isListenTogetherRoomActive =
-                                            !listenTogetherSessionState.roomId.isNullOrBlank()
-                                        var hadActiveListenTogetherRoom by rememberSaveable {
-                                            mutableStateOf(
-                                                false
-                                            )
-                                        }
-                                        var lastShownListenTogetherNotice by rememberSaveable {
-                                            mutableStateOf<String?>(
-                                                null
-                                            )
-                                        }
-                                        val effectiveListenTogetherStatus = when {
-                                            joiningInvite -> getString(CoreCommonR.string.listen_together_status_joining)
-                                            !listenTogetherStatus.isNullOrBlank() -> listenTogetherStatus
-                                            isListenTogetherRoomActive &&
-                                                    listenTogetherSessionState.connectionState == moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherConnectionState.CONNECTING ->
-                                                getString(CoreCommonR.string.listen_together_status_syncing)
+        // 初始化异常处理器事件监听
+        LaunchedEffect(Unit) {
+            ExceptionHandler.errorEvents.collect { event ->
+                errorTitle = event.title
+                errorMessage = event.message
+                showErrorDialog = true
+            }
+        }
 
-                                            isListenTogetherRoomActive -> getString(CoreCommonR.string.listen_together_status_active)
-                                            else -> null
-                                        }
-                                        val showLeaveListenTogetherAction =
-                                            isListenTogetherRoomActive &&
-                                                    shouldOfferListenTogetherLeaveAction(
-                                                        dialogMessage
-                                                    )
-                                        val dlnaCastState by moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.castStateFlow
-                                            .collectAsStateWithLifecycle()
-                                        val blockedReport = dlnaCastState.qualityReport
-                                        val blockedDeviceUdn = dlnaCastState.activeDevice?.udn
-                                        val showAllowDlnaLossyAction =
-                                            dlnaCastState.isCastingActive &&
-                                                    blockedReport?.strictLosslessBlocked == true &&
-                                                    blockedDeviceUdn != null &&
-                                                    dialogMessage == blockedReport.blockReason
-
-                                        // 初始化异常处理器事件监听
-                                        LaunchedEffect(Unit) {
-                                            ExceptionHandler.errorEvents.collect { event ->
-                                                errorTitle = event.title
-                                                errorMessage = event.message
-                                                showErrorDialog = true
-                                            }
-                                        }
-
-                                        LaunchedEffect(lifecycleOwner.lifecycle) {
-                                            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                                PlayerManager.playerEventFlow.collect { event ->
-                                                    when (val presentation = playerEventPresentation(event)) {
-                                                        is PlayerEventPresentation.Dialog -> {
-                                                            dialogMessage = presentation.message
-                                                            showDialog = true
-                                                        }
-
-                                                        is PlayerEventPresentation.Notice ->
-                                                            AppFeedback.show(this@MainActivity, presentation.message)
-
-                                                        is PlayerEventPresentation.StoragePermission ->
-                                                            storagePermissionPromptState.offerFromEvent(
-                                                                this@MainActivity,
-                                                                presentation.event
-                                                            )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        LaunchedEffect(
-                                            listenTogetherSessionState.roomId,
-                                            listenTogetherSessionState.connectionState
-                                        ) {
-                                            updateListenTogetherStatus(
-                                                when {
-                                                    listenTogetherSessionState.roomId.isNullOrBlank() -> null
-                                                    listenTogetherSessionState.connectionState == moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherConnectionState.CONNECTING ->
-                                                        getString(CoreCommonR.string.listen_together_status_syncing)
-
-                                                    else -> getString(CoreCommonR.string.listen_together_status_active)
-                                                }
-                                            )
-                                        }
-
-                                        LaunchedEffect(isListenTogetherRoomActive) {
-                                            when {
-                                                isListenTogetherRoomActive -> hadActiveListenTogetherRoom =
-                                                    true
-
-                                                hadActiveListenTogetherRoom -> {
-                                                    clearListenTogetherInviteCache()
-                                                    hadActiveListenTogetherRoom = false
-                                                }
-                                            }
-                                        }
-
-                                        LaunchedEffect(effectiveListenTogetherStatus) {
-                                            effectiveListenTogetherStatus?.let(::showListenTogetherStatusFeedback)
-                                        }
-
-                                        LaunchedEffect(
-                                            listenTogetherSessionState.roomNotice,
-                                            listenTogetherRoomState?.version
-                                        ) {
-                                            val notice = listenTogetherSessionState.roomNotice
-                                                ?: return@LaunchedEffect
-                                            val displayNotice =
-                                                notice.toListenTogetherDisplayMessage()
-                                            if (displayNotice.isBlank()) {
-                                                return@LaunchedEffect
-                                            }
-                                            val noticeKey =
-                                                "${listenTogetherRoomState?.version ?: -1L}:$notice"
-                                            if (lastShownListenTogetherNotice == noticeKey) {
-                                                return@LaunchedEffect
-                                            }
-                                            lastShownListenTogetherNotice = noticeKey
-                                            showListenTogetherStatusFeedback(displayNotice)
-                                        }
-
-                                        loudPlaybackConfirmation?.let { confirmation ->
-                                            val rawDeviceName = confirmation.deviceName
-                                                .takeIf(String::isNotBlank)
-                                                ?: stringResource(CoreCommonR.string.player_loud_volume_device_unknown)
-                                            val deviceLabel = when (confirmation.deviceClass) {
-                                                UsbExclusiveOutputDeviceClass.Uac1 -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_device_uac1,
-                                                    rawDeviceName
-                                                )
-
-                                                UsbExclusiveOutputDeviceClass.Uac2 -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_device_uac2,
-                                                    rawDeviceName
-                                                )
-
-                                                UsbExclusiveOutputDeviceClass.Unknown -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_device_unknown_usb,
-                                                    rawDeviceName
-                                                )
-                                            }
-                                            val riskLabel = when (confirmation.risk) {
-                                                UsbExclusiveLoudPlaybackRisk.Elevated -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_risk_elevated
-                                                )
-
-                                                UsbExclusiveLoudPlaybackRisk.High -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_risk_high
-                                                )
-
-                                                UsbExclusiveLoudPlaybackRisk.Critical -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_risk_critical
-                                                )
-
-                                                UsbExclusiveLoudPlaybackRisk.None -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_risk_elevated
-                                                )
-                                            }
-                                            val warningMessage = when (confirmation.peakSource) {
-                                                UsbExclusiveLoudnessPeakSource.RecentSample -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_warning_message_observed,
-                                                    deviceLabel,
-                                                    confirmation.systemVolumePercent,
-                                                    confirmation.estimatedPeakDbfs,
-                                                    confirmation.riskThresholdDbfs,
-                                                    riskLabel
-                                                )
-
-                                                UsbExclusiveLoudnessPeakSource.VolumeCeiling -> stringResource(
-                                                    CoreCommonR.string.player_loud_volume_warning_message_ceiling,
-                                                    deviceLabel,
-                                                    confirmation.systemVolumePercent,
-                                                    confirmation.estimatedPeakDbfs,
-                                                    confirmation.riskThresholdDbfs,
-                                                    riskLabel
-                                                )
-                                            }
-                                            AlertDialog(
-                                                onDismissRequest = {
-                                                    PlayerManager.cancelUsbExclusiveLoudPlayback(
-                                                        confirmation.id
-                                                    )
-                                                },
-                                                title = {
-                                                    Text(
-                                                        stringResource(
-                                                            CoreCommonR.string.player_loud_volume_warning_title
-                                                        )
-                                                    )
-                                                },
-                                                text = {
-                                                    ScrollableDialogColumn(
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        Text(warningMessage)
-                                                        Text(
-                                                            stringResource(
-                                                                CoreCommonR.string.player_loud_volume_warning_calibration
-                                                            ),
-                                                            style = MaterialTheme.typography.bodySmall
-                                                        )
-                                                    }
-                                                },
-                                                confirmButton = {
-                                                    HapticTextButton(
-                                                        onClick = {
-                                                            PlayerManager.confirmUsbExclusiveLoudPlayback(
-                                                                confirmation.id
-                                                            )
-                                                        }
-                                                    ) {
-                                                        Text(stringResource(CoreCommonR.string.player_continue))
-                                                    }
-                                                },
-                                                dismissButton = {
-                                                    HapticTextButton(
-                                                        onClick = {
-                                                            PlayerManager.cancelUsbExclusiveLoudPlayback(
-                                                                confirmation.id
-                                                            )
-                                                        }
-                                                    ) {
-                                                        Text(stringResource(CoreCommonR.string.action_cancel))
-                                                    }
-                                                }
-                                            )
-                                        }
-
-                                        StoragePermissionStartupAudit(storagePermissionPromptState)
-                                        StoragePermissionLostDialogHost(storagePermissionPromptState)
-
-                                        if (showDialog) {
-                                            AlertDialog(
-                                                onDismissRequest = { showDialog = false },
-                                                title = { Text(stringResource(AppR.string.dialog_hint)) },
-                                                text = { ScrollableDialogColumn { Text(dialogMessage) } },
-                                                confirmButton = {
-                                                    HapticTextButton(onClick = {
-                                                        showDialog = false
-                                                    }) {
-                                                        Text(stringResource(CoreCommonR.string.action_confirm))
-                                                    }
-                                                },
-                                                dismissButton = when {
-                                                    showLeaveListenTogetherAction -> {
-                                                        {
-                                                            HapticTextButton(
-                                                                onClick = {
-                                                                    AppContainer.listenTogetherSessionManager.leaveRoom()
-                                                                    showDialog = false
-                                                                }
-                                                            ) {
-                                                                Text(stringResource(CoreCommonR.string.listen_together_leave_room))
-                                                            }
-                                                        }
-                                                    }
-                                                    showAllowDlnaLossyAction -> {
-                                                        val targetDeviceUdn = blockedDeviceUdn
-                                                        val targetSongKey = blockedReport.songKey
-                                                        {
-                                                            HapticTextButton(
-                                                                onClick = {
-                                                                    moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
-                                                                        .disableStrictLosslessAndRetryCurrent(
-                                                                            expectedDeviceUdn = targetDeviceUdn,
-                                                                            expectedSongKey = targetSongKey
-                                                                        )
-                                                                    showDialog = false
-                                                                }
-                                                            ) {
-                                                                Text(stringResource(CoreCommonR.string.dlna_allow_lossy_and_retry))
-                                                            }
-                                                        }
-                                                    }
-                                                    else -> null
-                                                }
-                                            )
-                                        }
-
-                                        // 异常错误弹窗
-                                        pendingInvite?.let { invite ->
-                                            val inviterNickname = invite.inviterNickname
-                                            AlertDialog(
-                                                onDismissRequest = {
-                                                    if (!joiningInvite) {
-                                                        clearPendingListenTogetherInvite()
-                                                    }
-                                                },
-                                                title = { Text(stringResource(CoreCommonR.string.listen_together_join_invite_title)) },
-                                                text = {
-                                                    Text(
-                                                        if (!inviterNickname.isNullOrBlank()) {
-                                                            stringResource(
-                                                                CoreCommonR.string.listen_together_join_invite_message_with_inviter,
-                                                                inviterNickname,
-                                                                invite.roomId
-                                                            )
-                                                        } else {
-                                                            stringResource(
-                                                                CoreCommonR.string.listen_together_join_invite_message,
-                                                                invite.roomId
-                                                            )
-                                                        }
-                                                    )
-                                                },
-                                                confirmButton = {
-                                                    HapticTextButton(
-                                                        onClick = {
-                                                            scope.launch {
-                                                                joiningInvite = true
-                                                                try {
-                                                                    val preferences =
-                                                                        AppContainer.listenTogetherPreferences
-                                                                    val sessionManager =
-                                                                        AppContainer.listenTogetherSessionManager
-                                                                    updateListenTogetherStatus(
-                                                                        getString(CoreCommonR.string.listen_together_status_joining)
-                                                                    )
-                                                                    val savedBaseUrlInput =
-                                                                        preferences.workerBaseUrlInputFlow.first()
-                                                                    val savedBaseUrl =
-                                                                        preferences.workerBaseUrlFlow.first()
-                                                                    val baseUrl =
-                                                                        resolveListenTogetherInviteJoinBaseUrl(
-                                                                            invite = invite,
-                                                                            savedBaseUrlInput = savedBaseUrlInput,
-                                                                            savedBaseUrl = savedBaseUrl
-                                                                        )
-                                                                    val userUuid =
-                                                                        preferences.getOrCreateUserUuid()
-                                                                    val nickname =
-                                                                        preferences.getOrCreateNickname()
-                                                                    // 邀请地址只服务于这次入房, 不在用户未察觉时改写默认服务器
-                                                                    updateListenTogetherStatus(
-                                                                        getString(CoreCommonR.string.listen_together_status_syncing)
-                                                                    )
-                                                                    sessionManager.joinRoom(
-                                                                        baseUrl = baseUrl,
-                                                                        roomId = invite.roomId,
-                                                                        userUuid = userUuid,
-                                                                        nickname = nickname,
-                                                                        joinSecret = invite.joinSecret
-                                                                    )
-                                                                    sessionManager.connectWebSocket()
-                                                                    clearPendingListenTogetherInvite()
-                                                                } catch (error: Throwable) {
-                                                                    updateListenTogetherStatus(null)
-                                                                    dialogMessage = (
-                                                                            error.message
-                                                                                ?: error.javaClass.simpleName
-                                                                            ).toListenTogetherDisplayMessage()
-                                                                    showDialog = true
-                                                                } finally {
-                                                                    joiningInvite = false
-                                                                }
-                                                            }
-                                                        },
-                                                        enabled = !joiningInvite
-                                                    ) {
-                                                        Text(
-                                                            if (joiningInvite) {
-                                                                stringResource(CoreCommonR.string.listen_together_joining_room)
-                                                            } else {
-                                                                stringResource(CoreCommonR.string.listen_together_join_room)
-                                                            }
-                                                        )
-                                                    }
-                                                },
-                                                dismissButton = {
-                                                    HapticTextButton(
-                                                        onClick = { clearPendingListenTogetherInvite() },
-                                                        enabled = !joiningInvite
-                                                    ) {
-                                                        Text(stringResource(CoreCommonR.string.action_cancel))
-                                                    }
-                                                }
-                                            )
-                                        }
-
-                                        if (showErrorDialog) {
-                                            AlertDialog(
-                                                onDismissRequest = { showErrorDialog = false },
-                                                title = { Text(errorTitle) },
-                                                text = { ScrollableDialogColumn { Text(errorMessage) } },
-                                                confirmButton = {
-                                                    HapticTextButton(onClick = {
-                                                        showErrorDialog = false
-                                                    }) {
-                                                        Text(stringResource(CoreCommonR.string.action_confirm))
-                                                    }
-                                                }
-                                            )
-                                        }
-
-                                        val externalStartupDialogsAvailable = startupCrashReportReadCompleted &&
-                                            startupTokenWarningCheckCompleted &&
-                                            pendingStartupCrashReport == null &&
-                                            !showTokenWarningDialog &&
-                                            pendingMobileDataDownloadInterruptionRequest == null &&
-                                            !showDialog && !showErrorDialog &&
-                                            pendingInvite == null && loudPlaybackConfirmation == null
-                                        var appGlobalDialogVisible by remember { mutableStateOf(true) }
-                                        val reduceRefreshUnderPressure =
-                                            rememberSystemPowerPressure().reduceOptionalEffects
-                                        LaunchedEffect(reduceRefreshUnderPressure) {
-                                            if (powerPressureForRefreshRate != reduceRefreshUnderPressure) {
-                                                powerPressureForRefreshRate = reduceRefreshUnderPressure
-                                                lastTouchAtMs = SystemClock.uptimeMillis()
-                                                updateWindowRefreshRate()
-                                            }
-                                        }
-                                        NeriApp(
-                                            initialThemeSnapshot = startupThemeSnapshot,
-                                            initialStartDestinationSnapshot =
-                                                startupStartDestinationSnapshot,
-                                            launcherShortcutRequestFlow = launcherShortcutRequestFlow,
-                                            onLauncherShortcutRequestConsumed =
-                                                ::clearLauncherShortcutRequest,
-                                            onIsDarkChanged = { isDark ->
-                                                // 主题切换时保留窗口底色与内容主题一致
-                                                window.applyMainWindowBackground(isDark || isNowPlayingVisible)
-                                            },
-                                            onNowPlayingVisibilityChanged = { visible ->
-                                                isNowPlayingVisible = visible
-                                                window.applyMainWindowBackground(useDark || visible)
-                                                if (nowPlayingShownForRefreshRate != visible) {
-                                                    nowPlayingShownForRefreshRate = visible
-                                                    lastTouchAtMs = SystemClock.uptimeMillis()
-                                                    updateWindowRefreshRate()
-                                                }
-                                            },
-                                            onNowPlayingOpenChanged = { open ->
-                                                nowPlayingOrientationState =
-                                                    nowPlayingOrientationState.onPlayerOpenChanged(open)
-                                                applyNowPlayingOrientation()
-                                            },
-                                            onPhoneLandscapeBack = {
-                                                nowPlayingOrientationState =
-                                                    nowPlayingOrientationState.returnToPortrait()
-                                                applyNowPlayingOrientation()
-                                            },
-                                            onGlobalDialogVisibilityChanged = {
-                                                appGlobalDialogVisible = it
-                                            },
-                                            canShowGlobalDialogs = externalStartupDialogsAvailable &&
-                                                appGlobalDialogVisible,
-                                            onLanguageChanged = { language ->
-                                                selectedAppLanguage = language
-                                            }
-                                        )
-                                        val startupDialogsAvailable = externalStartupDialogsAvailable &&
-                                            !appGlobalDialogVisible
-                                        val debugBuildWarningPending = startupDebugBuildWarningPrompt(
-                                            canShowDialog = startupDialogsAvailable
-                                        )
-                                        val previewThemePromptPending = startupPreviewThemePrompt(
-                                            canShowDialog = startupDialogsAvailable && !debugBuildWarningPending
-                                        )
-                                        StartupSyncUpgradePrompt(
-                                            canShowDialog = startupDialogsAvailable &&
-                                                !debugBuildWarningPending && !previewThemePromptPending
-                                        )
-                                        StartupAppUpdatePrompt(
-                                            canShowDialog = startupDialogsAvailable &&
-                                                !debugBuildWarningPending && !previewThemePromptPending
-                                        )
-                                    }
-                                }
-                            }
+        LaunchedEffect(lifecycleOwner.lifecycle) {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PlayerManager.playerEventFlow.collect { event ->
+                    when (val presentation = playerEventPresentation(event)) {
+                        is PlayerEventPresentation.Dialog -> {
+                            dialogMessage = presentation.message
+                            showDialog = true
                         }
 
-                        pendingMobileDataDownloadInterruptionRequest?.let { request ->
-                            MobileDataDownloadInterruptionDialog(
-                                request = request,
-                                onContinue = {
-                                    GlobalDownloadManager.continueDownloadsOnMobileData(
-                                        this@MainActivity,
-                                        request
-                                    )
-                                },
-                                onWaitWifi = {
-                                    GlobalDownloadManager.waitDownloadsForWifi(request)
-                                },
-                                onCancelAll = {
-                                    GlobalDownloadManager.cancelAllDownloadsForMobileData(request)
-                                }
+                        is PlayerEventPresentation.Notice ->
+                            AppFeedback.show(this@MainActivity, presentation.message)
+
+                        is PlayerEventPresentation.StoragePermission ->
+                            storagePermissionPromptState.offerFromEvent(
+                                this@MainActivity,
+                                presentation.event
                             )
-                        }
-
-                        if (showTokenWarningDialog) {
-                            GitHubSyncWarningDialog(
-                                onConfirm = {
-                                    showTokenWarningDialog = false
-                                },
-                                onDismissReminder = {
-                                    showTokenWarningDialog = false
-                                    startupScope.launch {
-                                        startupSyncWarningCoordinator.dismissReminder()
-                                    }
-                                }
-                            )
-                        }
-
-                        pendingStartupCrashReport?.let { report ->
-                            StartupCrashReportDialog(
-                                report = report,
-                                onCopy = {
-                                    startupScope.launch(Dispatchers.IO) {
-                                        val fullContent =
-                                            startupCrashReportManager.readFullReport(report.file)
-                                                ?: report.previewContent
-                                        withContext(Dispatchers.Main) {
-                                            if (fullContent.isNotBlank()) {
-                                                val messageRes = when (
-                                                    val result =
-                                                        clipboardManager?.copyPlainTextSafely(
-                                                            label = "crash_report",
-                                                            text = fullContent
-                                                        )
-                                                ) {
-                                                    is ClipboardCopyResult.Copied -> if (result.wasTruncated) {
-                                                        CoreCommonR.string.toast_copy_truncated
-                                                    } else {
-                                                        AppR.string.log_copied
-                                                    }
-
-                                                    ClipboardCopyResult.TransactionTooLarge,
-                                                    null -> CoreCommonR.string.toast_copy_failed
-                                                }
-                                                AppFeedback.show(
-                                                    context = this@MainActivity,
-                                                    message = getString(messageRes)
-                                                )
-                                            } else {
-                                                AppFeedback.show(
-                                                    context = this@MainActivity,
-                                                    message = getString(AppR.string.log_cannot_read)
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                                onExport = {
-                                    exportCrashReportLauncher.launchOrShowUnavailable(this@MainActivity, report.file.name)
-                                },
-                                onClose = {
-                                    startupCrashReportManager.clearPendingReport()
-                                    pendingStartupCrashReport = null
-                                }
-                            )
-                        }
                     }
                 }
             }
         }
 
-        scheduleStartupSyncIfNeeded()
+        ListenTogetherSessionEffects(
+            sessionState = listenTogetherSessionState,
+            roomState = listenTogetherRoomState,
+            isRoomActive = isListenTogetherRoomActive,
+            effectiveStatus = effectiveListenTogetherStatus
+        )
+
+        loudPlaybackConfirmation?.let { confirmation ->
+            UsbExclusiveLoudPlaybackDialog(confirmation)
+        }
+
+        StoragePermissionStartupAudit(storagePermissionPromptState)
+        StoragePermissionLostDialogHost(storagePermissionPromptState)
+
+        if (showDialog) {
+            PlaybackHintDialog(
+                message = dialogMessage,
+                dismissAction = when {
+                    showLeaveListenTogetherAction ->
+                        PlaybackHintDismissAction.LeaveListenTogetherRoom
+
+                    showAllowDlnaLossyAction -> PlaybackHintDismissAction.AllowDlnaLossy(
+                        deviceUdn = blockedDeviceUdn,
+                        songKey = blockedReport.songKey
+                    )
+
+                    else -> null
+                },
+                onDismiss = { showDialog = false }
+            )
+        }
+
+        // 异常错误弹窗
+        pendingInvite?.let { invite ->
+            ListenTogetherInviteDialog(
+                invite = invite,
+                joining = joiningInvite,
+                onJoin = {
+                    scope.launch {
+                        joiningInvite = true
+                        try {
+                            joinListenTogetherInvite(invite)
+                        } catch (error: Throwable) {
+                            updateListenTogetherStatus(null)
+                            dialogMessage = listenTogetherDisplayMessage(
+                                error.message ?: error.javaClass.simpleName
+                            )
+                            showDialog = true
+                        } finally {
+                            joiningInvite = false
+                        }
+                    }
+                },
+                onCancel = { clearPendingListenTogetherInvite() }
+            )
+        }
+
+        if (showErrorDialog) {
+            AppErrorDialog(
+                title = errorTitle,
+                message = errorMessage,
+                onDismiss = { showErrorDialog = false }
+            )
+        }
+
+        val externalStartupDialogsAvailable = startupDialogsSettled() &&
+            !showDialog && !showErrorDialog &&
+            pendingInvite == null && loudPlaybackConfirmation == null
+        MainStageApp(
+            startup = startup,
+            useDark = useDark,
+            nowPlayingVisibleState = nowPlayingVisibleState,
+            externalStartupDialogsAvailable = externalStartupDialogsAvailable,
+            onLanguageChanged = onLanguageChanged
+        )
+    }
+
+    /**
+     * [NeriApp] 本体，以及排在应用内全局弹窗之后的启动提示
+     * 播放页可见性同步到窗口底色、屏幕方向和刷新率策略
+     */
+    @Composable
+    private fun MainStageApp(
+        startup: StartupSnapshots,
+        useDark: Boolean,
+        nowPlayingVisibleState: MutableState<Boolean>,
+        externalStartupDialogsAvailable: Boolean,
+        onLanguageChanged: (LanguageManager.Language) -> Unit
+    ) {
+        var appGlobalDialogVisible by remember { mutableStateOf(true) }
+        val reduceRefreshUnderPressure =
+            rememberSystemPowerPressure().reduceOptionalEffects
+        LaunchedEffect(reduceRefreshUnderPressure) {
+            if (powerPressureForRefreshRate != reduceRefreshUnderPressure) {
+                powerPressureForRefreshRate = reduceRefreshUnderPressure
+                lastTouchAtMs = SystemClock.uptimeMillis()
+                updateWindowRefreshRate()
+            }
+        }
+        NeriApp(
+            initialThemeSnapshot = startup.theme,
+            initialStartDestinationSnapshot =
+                startup.startDestination,
+            launcherShortcutRequestFlow = launcherShortcutRequestFlow,
+            onLauncherShortcutRequestConsumed =
+                ::clearLauncherShortcutRequest,
+            onIsDarkChanged = { isDark ->
+                // 主题切换时保留窗口底色与内容主题一致
+                window.applyMainWindowBackground(isDark || nowPlayingVisibleState.value)
+            },
+            onNowPlayingVisibilityChanged = { visible ->
+                nowPlayingVisibleState.value = visible
+                window.applyMainWindowBackground(useDark || visible)
+                if (nowPlayingShownForRefreshRate != visible) {
+                    nowPlayingShownForRefreshRate = visible
+                    lastTouchAtMs = SystemClock.uptimeMillis()
+                    updateWindowRefreshRate()
+                }
+            },
+            onNowPlayingOpenChanged = { open ->
+                nowPlayingOrientationState =
+                    nowPlayingOrientationState.onPlayerOpenChanged(open)
+                applyNowPlayingOrientation()
+            },
+            onPhoneLandscapeBack = {
+                nowPlayingOrientationState =
+                    nowPlayingOrientationState.returnToPortrait()
+                applyNowPlayingOrientation()
+            },
+            onGlobalDialogVisibilityChanged = {
+                appGlobalDialogVisible = it
+            },
+            canShowGlobalDialogs = externalStartupDialogsAvailable &&
+                appGlobalDialogVisible,
+            onLanguageChanged = onLanguageChanged
+        )
+        val startupDialogsAvailable = externalStartupDialogsAvailable &&
+            !appGlobalDialogVisible
+        val debugBuildWarningPending = startupDebugBuildWarningPrompt(
+            canShowDialog = startupDialogsAvailable
+        )
+        val previewThemePromptPending = startupPreviewThemePrompt(
+            canShowDialog = startupDialogsAvailable && !debugBuildWarningPending
+        )
+        StartupSyncUpgradePrompt(
+            canShowDialog = startupDialogsAvailable &&
+                !debugBuildWarningPending && !previewThemePromptPending
+        )
+        StartupAppUpdatePrompt(
+            canShowDialog = startupDialogsAvailable &&
+                !debugBuildWarningPending && !previewThemePromptPending
+        )
+    }
+
+    /** 一起听会话变化时同步状态提示，房间结束后清理邀请缓存，房间通知按版本去重后提示 */
+    @Composable
+    private fun ListenTogetherSessionEffects(
+        sessionState: ListenTogetherSessionState,
+        roomState: ListenTogetherRoomState?,
+        isRoomActive: Boolean,
+        effectiveStatus: String?
+    ) {
+        var hadActiveListenTogetherRoom by rememberSaveable {
+            mutableStateOf(
+                false
+            )
+        }
+        var lastShownListenTogetherNotice by rememberSaveable {
+            mutableStateOf<String?>(
+                null
+            )
+        }
+
+        LaunchedEffect(
+            sessionState.roomId,
+            sessionState.connectionState
+        ) {
+            updateListenTogetherStatus(
+                when {
+                    sessionState.roomId.isNullOrBlank() -> null
+                    sessionState.connectionState == ListenTogetherConnectionState.CONNECTING ->
+                        getString(CoreCommonR.string.listen_together_status_syncing)
+
+                    else -> getString(CoreCommonR.string.listen_together_status_active)
+                }
+            )
+        }
+
+        LaunchedEffect(isRoomActive) {
+            when {
+                isRoomActive -> hadActiveListenTogetherRoom =
+                    true
+
+                hadActiveListenTogetherRoom -> {
+                    clearListenTogetherInviteCache()
+                    hadActiveListenTogetherRoom = false
+                }
+            }
+        }
+
+        LaunchedEffect(effectiveStatus) {
+            effectiveStatus?.let(::showListenTogetherStatusFeedback)
+        }
+
+        LaunchedEffect(
+            sessionState.roomNotice,
+            roomState?.version
+        ) {
+            val notice = sessionState.roomNotice
+                ?: return@LaunchedEffect
+            val displayNotice = listenTogetherDisplayMessage(notice)
+            if (displayNotice.isBlank()) {
+                return@LaunchedEffect
+            }
+            val noticeKey =
+                "${roomState?.version ?: -1L}:$notice"
+            if (lastShownListenTogetherNotice == noticeKey) {
+                return@LaunchedEffect
+            }
+            lastShownListenTogetherNotice = noticeKey
+            // 已本地化的文案含昵称，再解析会把昵称里的 unauthorized 等词当成错误码
+            AppFeedback.showToast(context = this@MainActivity, message = displayNotice)
+        }
+    }
+
+    /** 邀请地址只服务于这次入房；失败时抛出原始异常，由调用方转成提示 */
+    private suspend fun joinListenTogetherInvite(invite: ListenTogetherInvite) {
+        val preferences =
+            AppContainer.listenTogetherPreferences
+        val sessionManager =
+            AppContainer.listenTogetherSessionManager
+        updateListenTogetherStatus(
+            getString(CoreCommonR.string.listen_together_status_joining)
+        )
+        val savedBaseUrlInput =
+            preferences.workerBaseUrlInputFlow.first()
+        val savedBaseUrl =
+            preferences.workerBaseUrlFlow.first()
+        val baseUrl =
+            resolveListenTogetherInviteJoinBaseUrl(
+                invite = invite,
+                savedBaseUrlInput = savedBaseUrlInput,
+                savedBaseUrl = savedBaseUrl
+            )
+        val userUuid =
+            preferences.getOrCreateUserUuid()
+        val nickname =
+            preferences.getOrCreateNickname()
+        // 邀请地址只服务于这次入房, 不在用户未察觉时改写默认服务器
+        updateListenTogetherStatus(
+            getString(CoreCommonR.string.listen_together_status_syncing)
+        )
+        sessionManager.joinRoom(
+            baseUrl = baseUrl,
+            roomId = invite.roomId,
+            userUuid = userUuid,
+            nickname = nickname,
+            joinSecret = invite.joinSecret
+        )
+        sessionManager.connectWebSocket()
+        clearHandledListenTogetherInvite(invite)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1525,14 +1464,16 @@ class MainActivity : ComponentActivity() {
         pendingListenTogetherInvite.value = null
     }
 
+    private fun clearHandledListenTogetherInvite(invite: ListenTogetherInvite) {
+        pendingListenTogetherInvite.update { pending -> pendingInviteAfterJoin(pending, invite) }
+    }
+
     private fun clearListenTogetherInviteCache() {
         clearPendingListenTogetherInvite()
     }
 
-    @SuppressLint("ObsoleteSdkInt")
     private fun startPendingExternalAudioServiceIfNeeded() {
         val pendingStart = pendingExternalAudioServiceStart ?: return
-        val isDestroyed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed
         if (
             !canUseDirectPlaybackServiceStart(
                 isFinishing = isFinishing,
@@ -1601,7 +1542,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showListenTogetherStatusFeedback(message: String) {
-        val displayMessage = message.toListenTogetherDisplayMessage()
+        val displayMessage = listenTogetherDisplayMessage(message)
         if (displayMessage.isBlank()) return
         AppFeedback.showToast(
             context = this,
@@ -1616,80 +1557,6 @@ class MainActivity : ComponentActivity() {
                 context = appContext,
                 ioDispatcher = Dispatchers.IO
             ).scheduleIfNeeded()
-        }
-    }
-
-    private fun shouldOfferListenTogetherLeaveAction(message: String): Boolean {
-        return message == getString(CoreCommonR.string.listen_together_error_controller_offline) ||
-                message == getString(CoreCommonR.string.listen_together_error_unauthorized) ||
-                message == getString(CoreCommonR.string.listen_together_error_room_not_found) ||
-                message == getString(CoreCommonR.string.listen_together_notice_room_closed) ||
-                message == getString(CoreCommonR.string.listen_together_error_reconnecting) ||
-                message == getString(CoreCommonR.string.listen_together_error_rejoining)
-    }
-
-    private fun String.toListenTogetherDisplayMessage(): String {
-        val normalized = trim()
-        val lowered = normalized.lowercase()
-        return when {
-            startsWith("controller_offline:") -> {
-                val minutes = substringAfter(':')
-                    .toLongOrNull()
-                    ?.coerceAtLeast(0L)
-                    ?.coerceAtMost(Int.MAX_VALUE.toLong())
-                    ?.toInt()
-                    ?: 10
-                resources.getQuantityString(
-                    AppR.plurals.listen_together_notice_controller_offline,
-                    minutes,
-                    minutes
-                )
-            }
-
-            startsWith("member_joined:") ->
-                getString(CoreCommonR.string.listen_together_notice_member_joined, substringAfter(':'))
-
-            startsWith("member_left:") ->
-                getString(CoreCommonR.string.listen_together_notice_member_left, substringAfter(':'))
-
-            normalized == "controller_reconnected" ->
-                getString(CoreCommonR.string.listen_together_notice_controller_reconnected)
-
-            normalized == LISTEN_TOGETHER_RECONNECT_EXHAUSTED_REASON ->
-                getString(CoreCommonR.string.listen_together_error_reconnect_exhausted)
-
-            normalized.equals("controller_left", ignoreCase = true) ->
-                getString(CoreCommonR.string.listen_together_notice_controller_left)
-
-            normalized == "controller_timeout" ||
-                    normalized == "room_closed" ||
-                    "room closed" in lowered ->
-                getString(CoreCommonR.string.listen_together_notice_room_closed)
-
-            "unauthorized" in lowered ||
-                    "http=401" in lowered ||
-                    "(401)" in lowered ->
-                getString(CoreCommonR.string.listen_together_error_unauthorized)
-
-            "room not initialized" in lowered ||
-                    "not found in do" in lowered ->
-                getString(CoreCommonR.string.listen_together_error_room_not_found)
-
-            "controller offline" in lowered ->
-                getString(CoreCommonR.string.listen_together_error_controller_offline)
-
-            "member control disabled" in lowered ->
-                getString(CoreCommonR.string.listen_together_error_member_control_disabled)
-
-            normalized == getString(CoreCommonR.string.listen_together_error_reconnecting) ||
-                    ("listen together" in lowered && "reconnect" in lowered) ->
-                getString(CoreCommonR.string.listen_together_error_reconnecting)
-
-            normalized == getString(CoreCommonR.string.listen_together_error_rejoining) ||
-                    ("rejoin" in lowered && "room" in lowered) ->
-                getString(CoreCommonR.string.listen_together_error_rejoining)
-
-            else -> normalized
         }
     }
 
@@ -1868,75 +1735,56 @@ internal fun resolveStartupSetting(value: Boolean?, readTimedOut: Boolean): Bool
     return value ?: false.takeIf { readTimedOut }
 }
 
-@Composable
-private fun StartupCrashReportDialog(
-    report: CrashReportStore.PendingCrashReport,
-    onCopy: () -> Unit,
-    onExport: () -> Unit,
-    onClose: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = { },
-        title = {
-            Text(
-                text = when (report.origin) {
-                    CrashReportStore.CrashOrigin.Jvm ->
-                        stringResource(AppR.string.startup_crash_report_title_jvm)
-
-                    CrashReportStore.CrashOrigin.Native ->
-                        stringResource(AppR.string.startup_crash_report_title_native)
-
-                    CrashReportStore.CrashOrigin.Anr ->
-                        stringResource(AppR.string.startup_crash_report_title_anr)
-
-                    CrashReportStore.CrashOrigin.Unknown ->
-                        stringResource(AppR.string.startup_crash_report_title)
-                }
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = stringResource(
-                        AppR.string.startup_crash_report_desc,
-                        report.file.name
-                    )
-                )
-                if (report.previewTruncated) {
-                    Text(
-                        text = stringResource(AppR.string.startup_crash_report_truncated),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Text(
-                    text = report.previewContent.ifBlank {
-                        stringResource(AppR.string.log_cannot_read)
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        },
-        dismissButton = {
-            HapticTextButton(onClick = onCopy) {
-                Text(stringResource(AppR.string.debug_copy_all))
-            }
-        },
-        neutralButton = {
-            HapticTextButton(onClick = onExport) {
-                Text(stringResource(AppR.string.log_export))
-            }
-        },
-        confirmButton = {
-            HapticTextButton(onClick = onClose) {
-                Text(stringResource(CoreCommonR.string.action_close))
-            }
+private fun AnimatedContentTransitionScope<StartupStage>.startupStageTransform(
+    playedEntrance: () -> Boolean
+): ContentTransform {
+    val enter = fadeIn(
+        animationSpec = tween(420, easing = FastOutSlowInEasing)
+    ) + scaleIn(
+        initialScale = 0.97f,
+        animationSpec = tween(560, easing = FastOutSlowInEasing)
+    ) + slideInVertically(
+        animationSpec = tween(
+            durationMillis = STARTUP_STAGE_ENTER_DURATION_MILLIS,
+            easing = FastOutSlowInEasing
+        ),
+        initialOffsetY = { fullHeight ->
+            if (playedEntrance()) fullHeight / 7 else fullHeight / 16
         }
     )
+
+    val exit = fadeOut(
+        animationSpec = tween(300, easing = FastOutSlowInEasing)
+    ) + scaleOut(
+        targetScale = 1.015f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing)
+    ) + slideOutVertically(
+        animationSpec = tween(
+            durationMillis = 420,
+            easing = FastOutSlowInEasing
+        ),
+        targetOffsetY = { -it / 14 }
+    )
+
+    return enter togetherWith exit using SizeTransform(clip = false)
 }
+
+@Composable
+private fun StartupLoadingPlaceholder(showIndicator: Boolean) {
+    if (showIndicator) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+    } else {
+        Box(modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** 入房期间用户可能又打开了另一个邀请，只清掉本次处理的那份，后到的留给用户确认 */
+internal fun pendingInviteAfterJoin(
+    pending: ListenTogetherInvite?,
+    joined: ListenTogetherInvite
+): ListenTogetherInvite? = pending?.takeUnless { it.signature == joined.signature }

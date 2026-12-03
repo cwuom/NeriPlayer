@@ -22,7 +22,7 @@ internal class LanRelayWindow(
     private val cursors = linkedMapOf(0L to initial)
     @Volatile private var length = initialLength
     private var minimumLength = 0L
-    private val blocks = LinkedHashMap<Long, ByteArray>(64, .75f, true)
+    private val blocks = LinkedHashMap<Long, ByteArray>(MAX_BLOCKS, .75f, true)
     private val pending = mutableMapOf<Long, CompletableFuture<ByteArray>>()
     private val workers = ThreadPoolExecutor(
         WORKERS, WORKERS, 20, TimeUnit.SECONDS, ArrayBlockingQueue(MAX_QUEUED_BLOCKS)
@@ -175,8 +175,9 @@ internal class LanRelayWindow(
     }
 
     private companion object {
-        const val BLOCK_BYTES = 64 * 1024
-        const val MAX_BLOCKS = 64
+        // 较小的块减少首段等待，缓存仍只保留 4 MiB 音频
+        const val BLOCK_BYTES = 16 * 1024
+        const val MAX_BLOCKS = 4 * 1024 * 1024 / BLOCK_BYTES
         const val WORKERS = 4
         const val MAX_QUEUED_BLOCKS = 16
     }

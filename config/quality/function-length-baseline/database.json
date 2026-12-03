@@ -1,0 +1,5 @@
+{
+  "modules/database/src/main/java/moe/ouom/neriplayer/data/local/database/migration/library/PlaybackStatsMigration.kt": {
+    "PlaybackStatsMigration.migrate(SupportSQLiteDatabase)": 146
+  }
+}

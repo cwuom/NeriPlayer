@@ -1,10 +1,29 @@
 #include "usb/exclusive/usb_runtime_report_v2.h"
+#include "usb/exclusive/usb_exclusive_session_state.h"
 
 #include <cassert>
 #include <cstdint>
 #include <string>
+#include <thread>
 
 namespace {
+
+void readsPublishedStreamGenerationAndFrameSize() {
+    UsbDeviceState device;
+    UsbRecoveryState recovery;
+    constexpr int frameBytes = 8;
+    constexpr int64_t generation = 12;
+    std::thread writer([&] {
+        device.frameBytes.store(frameBytes, std::memory_order_release);
+        recovery.nativeStreamGeneration.store(generation, std::memory_order_release);
+    });
+    while (recovery.nativeStreamGeneration.load(std::memory_order_acquire) == 0) {
+        std::this_thread::yield();
+    }
+    assert(recovery.nativeStreamGeneration.load(std::memory_order_acquire) == generation);
+    assert(device.frameBytes.load(std::memory_order_acquire) == frameBytes);
+    writer.join();
+}
 
 neri::usb::UsbRuntimeReportV2Snapshot validDisabledSnapshot() {
     neri::usb::UsbRuntimeReportV2Snapshot snapshot;
@@ -161,6 +180,7 @@ void rejectsOutOfRangeFeedbackEndpointAddress() {
 } // namespace
 
 int main() {
+    readsPublishedStreamGenerationAndFrameSize();
     verifiesDisabledReport();
     rejectsReadinessMismatch();
     verifiesLatchedTerminalAction();

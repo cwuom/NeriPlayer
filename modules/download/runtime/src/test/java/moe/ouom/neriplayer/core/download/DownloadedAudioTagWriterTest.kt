@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import com.kyant.taglib.Picture
 import com.kyant.taglib.PropertyMap
-import java.io.File
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter as MetadataDownloadedAudioTagWriter
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.storage.metadata.MAX_COVER_PIXELS
@@ -45,7 +45,7 @@ class DownloadedAudioTagWriterTest {
 
     @Test
     fun `download tag write does not repeat companion sidecar persistence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/metadata/" +
                 "DownloadedAudioTagWriter.kt"
         ).readText()
@@ -683,9 +683,4 @@ class DownloadedAudioTagWriterTest {
         durationMs = 180_000L,
         coverUrl = null
     )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

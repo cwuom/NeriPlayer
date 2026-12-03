@@ -36,7 +36,7 @@ class AudioLoadControlFactoryTest {
         assertFalse(loadControl.shouldContinueLoading(parameters(50_000, item = lan)))
         assertFalse(loadControl.shouldContinueLoading(parameters(30_000, item = lan)))
         assertTrue(loadControl.shouldContinueLoading(parameters(29_999, item = lan)))
-        assertEquals(0L, loadControl.getBackBufferDurationUs(playerId))
+        assertEquals(5_000_000L, loadControl.getBackBufferDurationUs(playerId))
 
         loadControl.onReleased(playerId)
     }
@@ -52,8 +52,10 @@ class AudioLoadControlFactoryTest {
         try {
             assertTrue(loadControl.shouldContinueLoading(parameters(10_000, item = lan)))
             assertFalse(loadControl.shouldContinueLoading(parameters(30_000, item = lan)))
-            assertFalse(loadControl.shouldStart(599, item = lan))
-            assertTrue(loadControl.shouldStart(600, item = lan))
+            assertFalse(loadControl.shouldStart(1_999, item = lan))
+            assertTrue(loadControl.shouldStart(2_000, item = lan))
+            assertFalse(loadControl.shouldStart(599, item = local))
+            assertTrue(loadControl.shouldStart(600, item = local))
             assertFalse(loadControl.shouldStart(4_999, rebuffering = true, item = lan))
             assertTrue(loadControl.shouldStart(5_000, rebuffering = true, item = lan))
         } finally {
@@ -63,12 +65,12 @@ class AudioLoadControlFactoryTest {
     }
 
     @Test
-    fun `audio playback starts after one second`() {
+    fun `audio playback and user seeks start after six hundred milliseconds`() {
         val loadControl = buildAudioLoadControl()
 
         for (item in listOf(stream, local)) {
-            assertFalse(loadControl.shouldStart(999, item = item))
-            assertTrue(loadControl.shouldStart(1_000, item = item))
+            assertFalse(loadControl.shouldStart(599, item = item))
+            assertTrue(loadControl.shouldStart(600, item = item))
         }
     }
 
@@ -119,8 +121,8 @@ class AudioLoadControlFactoryTest {
 
         assertEquals(0L, loadControl.getBackBufferDurationUs(playerId))
         // 回退缓冲越界不该连带把调好的启播时延也打回默认值
-        assertFalse(loadControl.shouldStart(999))
-        assertTrue(loadControl.shouldStart(1_000))
+        assertFalse(loadControl.shouldStart(599))
+        assertTrue(loadControl.shouldStart(600))
     }
 
     @Test

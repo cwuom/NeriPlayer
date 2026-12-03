@@ -1,0 +1,83 @@
+{
+  "download-logic.json": {
+    "download-admission": 5,
+    "download-execution-retry": 4,
+    "download-execution-scheduling-queue": 4,
+    "download-execution-state": 4,
+    "download-network": 3,
+    "download-ownership": 4,
+    "download-policy-clear": 3,
+    "download-policy-commit": 6,
+    "download-policy-size": 2,
+    "download-publication": 5,
+    "download-resource-permit": 4,
+    "download-resource-watchdog": 5,
+    "download-restorable-json": 5,
+    "downloaded-metadata-codec": 16
+  },
+  "download-runtime.json": {
+    "downloaded-song-assembly": 16,
+    "downloaded-song-projection": 19
+  },
+  "listentogether.json": {
+    "listen-together-protocol": 7,
+    "listen-together-runtime": 43
+  },
+  "ltwlan.json": {
+    "lan-beatsync-core": 13
+  },
+  "lyrics.json": {
+    "lyrics-lyricon": 91,
+    "lyrics-output": 42,
+    "lyrics-parser": 75
+  },
+  "platform.json": {
+    "platform-bilibili-auth": 205,
+    "platform-bilibili-client": 167,
+    "platform-bilibili-repository": 210,
+    "platform-comments": 80,
+    "platform-lyrics-client": 141,
+    "platform-lyrics-provider": 126,
+    "platform-netease-auth": 139,
+    "platform-netease-client": 165,
+    "platform-netease-repository": 150,
+    "platform-search-client": 141,
+    "platform-youtube-auth": 261,
+    "platform-youtube-client": 283,
+    "platform-youtube-repository": 244
+  },
+  "playback-logic.json": {
+    "playback-queue": 21,
+    "player-audio-processing": 6,
+    "player-audio-reactive": 7,
+    "player-policy-audio": 4,
+    "player-policy-command": 5,
+    "player-policy-offload": 4,
+    "player-policy-pending": 4,
+    "player-policy-progress": 4,
+    "player-policy-service": 3,
+    "player-policy-skip": 4,
+    "player-policy-storage": 3,
+    "player-policy-wake": 4,
+    "player-runtime": 16
+  },
+  "sync.json": {
+    "sync-archive": 30,
+    "sync-change-detection": 11,
+    "sync-codec": 12,
+    "sync-conflict-retry": 5,
+    "sync-dataset-contracts": 7,
+    "sync-dataset-disk": 11,
+    "sync-dataset-merge": 16,
+    "sync-dataset-ordering": 7,
+    "sync-github-transport": 26,
+    "sync-http-safety": 8,
+    "sync-merge": 19,
+    "sync-remote-safety": 6,
+    "sync-sanitization": 10,
+    "sync-session": 13,
+    "sync-stat-mapping": 9,
+    "sync-webdav-transport": 26,
+    "sync-worker-policy": 6
+  }
+}

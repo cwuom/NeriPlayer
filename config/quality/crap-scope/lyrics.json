@@ -1,0 +1,10 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/lyrics/parser/PlainLyrics.kt",
+    "moe/ouom/neriplayer/lyrics/parser/LyricWordTiming.kt",
+    "moe/ouom/neriplayer/lyrics/parser/LyricCreditFilter.kt",
+    "moe/ouom/neriplayer/lyrics/output/**/*.kt",
+    "moe/ouom/neriplayer/lyrics/offset/**/*.kt",
+    "moe/ouom/neriplayer/lyrics/embedded/**/*.kt"
+  ]
+}

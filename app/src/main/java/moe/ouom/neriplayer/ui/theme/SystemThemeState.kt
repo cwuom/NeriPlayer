@@ -28,15 +28,16 @@ fun isActualSystemDarkTheme(context: Context): Boolean {
         }
     }
 
-    val appNightMode = applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-    if (appNightMode == Configuration.UI_MODE_NIGHT_YES) {
+    // AppCompatDelegate can override the app configuration, so ask the system first
+    val systemNightMode = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    if (systemNightMode == Configuration.UI_MODE_NIGHT_YES) {
         return true
     }
-    if (appNightMode == Configuration.UI_MODE_NIGHT_NO) {
+    if (systemNightMode == Configuration.UI_MODE_NIGHT_NO) {
         return false
     }
 
-    return (Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+    return (applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
 }
 

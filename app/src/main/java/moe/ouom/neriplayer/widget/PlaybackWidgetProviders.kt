@@ -15,6 +15,7 @@ internal const val EXTRA_PLAYBACK_WIDGET_SERVICE_ACTION = "playback_widget_servi
 
 abstract class NeriPlayerBaseWidgetProvider(
     @LayoutRes private val layoutRes: Int,
+    private val transparent: Boolean = false,
 ) : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_PLAYBACK_WIDGET_CONTROL) {
@@ -82,6 +83,7 @@ abstract class NeriPlayerBaseWidgetProvider(
             appWidgetIds = appWidgetIds,
             layoutRes = layoutRes,
             widgetOptions = widgetOptions,
+            transparent = transparent,
         )
     }
 }
@@ -96,4 +98,19 @@ class NeriPlayerCompactWidgetProvider : NeriPlayerBaseWidgetProvider(
 
 class NeriPlayerStripWidgetProvider : NeriPlayerBaseWidgetProvider(
     R.layout.widget_playback_4x1,
+)
+
+class NeriPlayerTransparentPlaybackWidgetProvider : NeriPlayerBaseWidgetProvider(
+    R.layout.widget_playback_4x2,
+    transparent = true,
+)
+
+class NeriPlayerTransparentCompactWidgetProvider : NeriPlayerBaseWidgetProvider(
+    R.layout.widget_playback_2x2,
+    transparent = true,
+)
+
+class NeriPlayerTransparentStripWidgetProvider : NeriPlayerBaseWidgetProvider(
+    R.layout.widget_playback_4x1,
+    transparent = true,
 )

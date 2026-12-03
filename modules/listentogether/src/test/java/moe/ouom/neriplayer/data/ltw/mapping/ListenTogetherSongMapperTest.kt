@@ -12,6 +12,31 @@ import org.mockito.Mockito.*
 
 class ListenTogetherSongMapperTest {
     @Test
+    fun `persisted youtube aliases resolve the canonical channel and video address`() = with(TestSongMapper) {
+        for (alias in listOf("youtube_music", "youtubemusic", "youtube", "ytmusic", " YouTubeMusic ")) {
+            val source = testSong(channel = alias).copy(audioId = null, mediaUri = "ytmusic://video/video42",
+                playlistContextId = "context")
+            val track = requireNotNull(source.toListenTogetherTrackOrNull())
+            assertEquals(alias, "youtubeMusic", track.channelId)
+            assertEquals(alias, "video42", track.audioId)
+            assertEquals(alias, "youtubeMusic:video42:context", track.stableKey)
+            assertEquals(alias, source.channelId)
+        }
+    }
+
+    @Test
+    fun `known source channels ignore casing and surrounding spaces without guessing unknown sources`() = with(TestSongMapper) {
+        for ((alias, canonical) in listOf(" NETEASE " to "netease", " BiliBili " to "bilibili", " LOCAL " to "local")) {
+            val track = requireNotNull(testSong(channel = alias).toListenTogetherTrackOrNull(includeLocal = true))
+            assertEquals(canonical, track.channelId)
+            assertEquals("$canonical:1", track.stableKey)
+        }
+        val unknown = testSong(channel = "future-provider").copy(mediaUri = "ytmusic://video/video42")
+        assertEquals("future-provider", unknown.resolvedChannelId())
+        assertEquals("future-provider", unknown.toListenTogetherTrackOrNull()?.channelId)
+    }
+
+    @Test
     fun `server songs cannot enter shared tracks even when a stream url is supplied`() = with(TestSongMapper) {
         val server = testSong(channel = "subsonic").copy(mediaUri = "neri-server://server/song/id", streamUrl = "https://example.test/stream")
         assertNull(server.toListenTogetherTrackOrNull(includeLocal = true))

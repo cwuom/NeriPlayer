@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.reference
 
-import java.io.File
 import java.io.FileNotFoundException
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,7 +80,7 @@ class ManagedDownloadReferenceLookupTest {
 
     @Test
     fun `reference lookup delegates provider inspection to the canonical io boundary`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/reference/ManagedDownloadReferenceLookup.kt"
         ).readText()
 
@@ -88,9 +88,4 @@ class ManagedDownloadReferenceLookupTest {
         assertFalse(source.contains("openFileDescriptor"))
         assertTrue(source.contains("ManagedDownloadReferenceIo.inspect"))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }
