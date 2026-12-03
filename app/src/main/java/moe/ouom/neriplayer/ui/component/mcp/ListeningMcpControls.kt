@@ -2,15 +2,27 @@ package moe.ouom.neriplayer.ui.component.mcp
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.Resources
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,17 +35,58 @@ import moe.ouom.neriplayer.core.mcp.ListeningMcpService
 import moe.ouom.neriplayer.core.mcp.McpAccessToken
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 
 @Composable
 internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () -> Unit) {
+    val setting = AutoSettingsSchema.network.listeningMcpPort
+    val stored by remember(repository) { repository.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = null)
+    val status by ListeningMcpService.status.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val address = status.address
+    var port by rememberSaveable(stored) { mutableStateOf(stored?.toString().orEmpty()) }
+    val validPort = port.toIntOrNull()?.takeIf { it in 1..65535 }
+
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.mcp_share)) },
-        text = { ListeningMcpControls(repository) },
+        text = {
+            ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.mcp_desc), style = MaterialTheme.typography.bodySmall)
+                if (address == null) {
+                    val portLabel = stringResource(R.string.mcp_port)
+                    Text(portLabel, style = MaterialTheme.typography.labelMedium)
+                    MiuixSettingsTextField(value = port, onValueChange = { port = it }, singleLine = true,
+                        modifier = Modifier.semantics { contentDescription = portLabel },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                } else {
+                    key(address) { ListeningMcpConnection(address) }
+                }
+                status.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        dismissButton = {
+            MiuixSettingsTextButton(
+                enabled = !status.starting && (address != null || (stored != null && validPort != null)),
+                onClick = {
+                    if (address != null) ListeningMcpService.stop(context) else validPort?.let { value ->
+                        scope.launch {
+                            repository.setSetting(setting, value)
+                            ListeningMcpService.start(context, value)
+                        }
+                    }
+                },
+                text = { Text(stringResource(if (address == null) R.string.mcp_start else R.string.mcp_stop)) }
+            )
+        },
         confirmButton = {
             MiuixSettingsTextButton(onClick = onDismiss, text = { Text(stringResource(R.string.action_close)) })
         }
@@ -41,60 +94,59 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
 }
 
 @Composable
-private fun ListeningMcpControls(repository: SettingsRepository) {
-    val setting = AutoSettingsSchema.network.listeningMcpPort
-    val stored by remember(repository) { repository.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = null)
-    val status by ListeningMcpService.status.collectAsStateWithLifecycle()
+private fun ListeningMcpConnection(address: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val address = status.address
-    val error = status.error
-    var port by rememberSaveable(stored) { mutableStateOf(stored?.toString().orEmpty()) }
-    val validPort = port.toIntOrNull()?.takeIf { it in 1..65535 }
+    var menuOpen by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }
-    fun token(reset: Boolean) {
+    fun useToken(reset: Boolean) {
+        if (busy) return
+        busy = true
         scope.launch {
             try {
-                val value = withContext(Dispatchers.IO) { McpAccessToken.get(context.applicationContext, reset) }
-                if (reset) message = R.string.mcp_reset_done else {
-                    val clip = ClipData.newPlainText("Authorization", value)
-                    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                val token = withContext(Dispatchers.IO) { McpAccessToken.get(context.applicationContext, reset) }
+                if (reset) {
+                    message = R.string.mcp_reset_done
+                } else {
+                    context.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(listeningMcpPromptClip(context.resources, address, token))
                     message = R.string.toast_copied
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 message = R.string.mcp_token_failed
+            } finally {
+                busy = false
             }
         }
     }
 
-    ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.mcp_desc), style = MaterialTheme.typography.bodySmall)
-        if (address == null) {
-            MiuixSettingsTextField(value = port, onValueChange = { port = it }, singleLine = true,
-                label = { Text(stringResource(R.string.mcp_port)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        } else {
-            Text(address)
-            MiuixSettingsTextButton(onClick = {
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("MCP", address))
-                message = R.string.toast_copied
-            }, text = { Text(stringResource(R.string.mcp_copy_url)) })
-            MiuixSettingsTextButton(onClick = { token(false) }, text = { Text(stringResource(R.string.mcp_copy_token)) })
-            MiuixSettingsTextButton(onClick = { token(true) }, text = { Text(stringResource(R.string.mcp_reset)) })
+    Text(address, modifier = Modifier.fillMaxWidth())
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HapticTextButton(onClick = { useToken(false) }, enabled = !busy, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(vertical = 8.dp)) {
+            Text(stringResource(R.string.mcp_copy_prompt), modifier = Modifier.fillMaxWidth())
         }
-        if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-        if (message != 0) Text(stringResource(message))
-        MiuixSettingsTextButton(enabled = stored != null && !status.starting && (address != null || validPort != null), onClick = {
-            message = 0
-            if (address != null) ListeningMcpService.stop(context) else validPort?.let { value ->
-                scope.launch {
-                    repository.setSetting(setting, value)
-                    ListeningMcpService.start(context, value)
-                }
+        Box {
+            HapticIconButton(onClick = { menuOpen = true }, enabled = !busy) {
+                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.common_more_options))
             }
-        }, text = { Text(stringResource(if (address == null) R.string.mcp_start else R.string.mcp_stop)) })
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.mcp_reset)) }, onClick = {
+                    menuOpen = false
+                    useToken(true)
+                })
+            }
+        }
+    }
+    if (message != 0) Text(stringResource(message))
+}
+
+internal fun listeningMcpPromptClip(resources: Resources, address: String, token: String): ClipData {
+    val prompt = resources.getString(R.string.mcp_prompt, address, token)
+    return ClipData.newPlainText(resources.getString(R.string.mcp_share), prompt).apply {
+        description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     }
 }

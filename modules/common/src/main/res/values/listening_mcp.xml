@@ -7,8 +7,8 @@
     <string name="mcp_running">局域网 MCP 已开启</string>
     <string name="mcp_start">开启服务</string>
     <string name="mcp_stop">停止服务</string>
-    <string name="mcp_copy_url">复制地址</string>
-    <string name="mcp_copy_token">复制访问令牌</string>
+    <string name="mcp_copy_prompt">复制提示词</string>
+    <string name="mcp_prompt">请使用 Streamable HTTP 连接 NeriPlayer 的 MCP 服务。\n服务地址：%1$s\n请求头：Authorization: Bearer %2$s\n请调用 get_listening_stats，按我指定的时段总结听歌情况。例如，近 14 天的 period 为 last:14。回复时请勿显示访问令牌。</string>
     <string name="mcp_reset">重置令牌</string>
     <string name="mcp_reset_done">访问令牌已重置</string>
     <string name="mcp_unavailable">无法连接局域网，请检查 Wi-Fi 或热点</string>
