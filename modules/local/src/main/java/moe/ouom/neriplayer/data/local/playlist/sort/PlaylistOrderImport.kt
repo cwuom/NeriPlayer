@@ -533,22 +533,29 @@ private fun artistScore(needle: ArtistNeedle?, key: SongMatchKey): Int? = when {
 /**
  * 匹配用的归一化：全角转半角、忽略大小写、去掉空格与标点，
  * 让 `晴天 (Live)` 和 `晴天（live）` 视为同一首。按码点处理，`𠮷` 这类扩展区汉字不会被丢掉；
- * 全是符号的歌名（如 `!`）退回去掉空白的原文，仍可精确匹配。
+ * 没有任何字母或数字的歌名（如 `!`、`❤️`）退回去掉空白和变体选择符的原文，仍可精确匹配：
+ * 只剩组合记号时不能算归一化成功，否则 `❤️`、`♾️` 都只剩 U+FE0F，会被当成同一首。
  */
 internal fun normalizeMatchKey(value: String): String {
     val builder = StringBuilder(value.length)
+    var hasLetterOrDigit = false
     var offset = 0
     while (offset < value.length) {
         val raw = value.codePointAt(offset)
         offset += Character.charCount(raw)
         val codePoint = if (raw in 0xFF01..0xFF5E) raw - 0xFEE0 else raw
-        if (Character.isLetterOrDigit(codePoint) || isCombiningMark(codePoint)) {
+        val letterOrDigit = Character.isLetterOrDigit(codePoint)
+        hasLetterOrDigit = hasLetterOrDigit || letterOrDigit
+        if (letterOrDigit || isCombiningMark(codePoint)) {
             builder.appendCodePoint(Character.toLowerCase(codePoint))
         }
     }
-    if (builder.isNotEmpty()) return builder.toString()
-    return value.filterNot(Char::isWhitespace).lowercase()
+    if (hasLetterOrDigit) return builder.toString()
+    return value.filterNot { it.isWhitespace() || it in VARIATION_SELECTORS }.lowercase()
 }
+
+/** U+FE00..U+FE0F 只决定字形（文字 / 彩色 emoji），`❤` 和 `❤️` 是同一个歌名。 */
+private val VARIATION_SELECTORS = '\uFE00'..'\uFE0F'
 
 /** 天城文元音符号这类组合记号是字的一部分，去掉会让不同的歌名归一成同一个键。 */
 private fun isCombiningMark(codePoint: Int): Boolean = when (Character.getType(codePoint)) {

@@ -590,6 +590,18 @@ class PlaylistOrderImportTest {
         assertTrue(match.unmatchedEntries.isEmpty())
     }
 
+    @Test
+    fun `emoji titles keep their symbol instead of only the variation selector`() {
+        val songs = listOf(song(id = 1, name = "❤️"), song(id = 2, name = "♾️"))
+
+        val infinity = matchPlaylistOrder(songs, parsePlaylistOrderText("♾️").entries)
+        val heartWithoutSelector = matchPlaylistOrder(songs, parsePlaylistOrderText("❤").entries)
+
+        assertEquals(listOf(2L, 1L), infinity.orderedSongs.map { it.id })
+        assertEquals(listOf(1L, 2L), heartWithoutSelector.orderedSongs.map { it.id })
+        assertEquals(1, heartWithoutSelector.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(
