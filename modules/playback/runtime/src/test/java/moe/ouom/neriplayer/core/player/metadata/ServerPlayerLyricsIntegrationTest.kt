@@ -50,6 +50,10 @@ class ServerPlayerLyricsIntegrationTest {
     private var accountsLoaded = false
     private var matchedSource = EditableLyricMatchSource.CLOUD_MUSIC
     private var preferredReads = 0
+    private var downloadedOriginal: String? = null
+    private val downloads = Mockito.mock(PlayerDownloadAccess::class.java, Answer { call ->
+        if (call.method.name == "getLyricContent") downloadedOriginal else Answers.RETURNS_DEFAULTS.answer(call)
+    })
     private val neteaseIds = mutableListOf<Long>()
     private val netease = Mockito.mock(NeteaseClient::class.java, Answer { call ->
         if (call.method.name == "getLyricNew") {
@@ -102,7 +106,7 @@ class ServerPlayerLyricsIntegrationTest {
         })
         val repositories = mock<PlayerRepositoryDependencies>()
         Mockito.`when`(repositories.subsonicRepository).thenReturn(server)
-        PlayerDependencies.install(PlayerEnvironment(application, repositories, mock<PlayerDownloadAccess>(),
+        PlayerDependencies.install(PlayerEnvironment(application, repositories, downloads,
             mock<PlayerListenTogetherAccess>(), mock<PlayerPresentationHost>(), { false }, { Job().apply { complete() } }))
         PlayerLyricsProvider.clearLyricsCaches()
     }
@@ -153,6 +157,16 @@ class ServerPlayerLyricsIntegrationTest {
             assertEquals(emptyList<LyricEntry>(), translated(edited))
             assertEquals(emptyList<LyricEntry>(), romanized(edited))
         }
+        assertEquals(0, serverReads)
+        assertEquals(0, matchReads)
+        assertEquals(emptyList<Long>(), neteaseIds)
+    }
+
+    @Test fun `downloaded original never gets an automatic online translation or romanization`() = runTest {
+        downloadedOriginal = "[00:01.00]downloaded"
+        assertEquals(listOf("downloaded"), original().map { it.text })
+        assertEquals(emptyList<LyricEntry>(), translated())
+        assertEquals(emptyList<LyricEntry>(), romanized())
         assertEquals(0, serverReads)
         assertEquals(0, matchReads)
         assertEquals(emptyList<Long>(), neteaseIds)

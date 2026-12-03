@@ -84,19 +84,21 @@ class ServerLyricsResolverTest {
         } catch (actual: java.io.IOException) { assertSame(error, actual) }
     }
 
-    @Test fun `online failure is not cached and a definite miss is retried only after ttl`() = runTest {
-        var now = 0L
+    @Test fun `primary lookups never reuse a miss while companion lookups do`() = runTest {
         var matches = 0
-        val resolver = ServerLyricsResolver { now }
+        val resolver = ServerLyricsResolver()
         assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { throw java.io.IOException() }).lyrics.isEmpty())
+        // 生产匹配器把来源异常吞成空列表，这里的未命中可能只是暂时失败
         assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; emptyList() }).lyrics.isEmpty())
-        // 原文、翻译、音译依次读取时，确定未命中不能每次都重新多源搜索
-        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; listOf(match()) }).lyrics.isEmpty())
+        val companion = resolver.resolve(song, true, 0, 0, { error("companion must reuse") },
+            { error("companion must reuse") }, reuseExpiredEntry = true)
+        assertTrue(companion.lyrics.isEmpty())
         assertNull(resolver.peekMatchedSource(song, true, 0, 0))
-        assertEquals(1, matches)
-        now = 60_000_000_001L
-        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; listOf(match()) }).matchedOnline)
+        val recovered = resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; listOf(match()) })
+        assertTrue(recovered.matchedOnline)
         assertEquals(2, matches)
+        assertEquals(recovered, resolver.resolve(song, true, 0, 0, { error("cached") }, { error("cached") },
+            reuseExpiredEntry = true))
     }
 
     @Test fun `successful result is reused but metadata settings revision generation and ttl invalidate it`() = runTest {

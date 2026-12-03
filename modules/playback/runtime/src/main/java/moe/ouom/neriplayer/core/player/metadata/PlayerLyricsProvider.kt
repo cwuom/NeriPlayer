@@ -966,7 +966,7 @@ object PlayerLyricsProvider {
                 NPLogger.w("NERI-PlayerManager", "已忽略下载的 YouTube 全零翻译时间轴: ${song.name}")
             }
 
-            if (song.isServerSong()) return@withContext resolveServerTranslatedLyrics(song, preferWordTimedLyrics, editableLyricsMatcher)
+            if (song.isServerSong()) return@withContext resolveServerTranslatedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher)
             if (!shouldLoadRemoteLyrics(song)) return@withContext emptyList()
             if (isYouTubeMusicTrack) {
                 val storedLyric = resolveStoredLyricText(
@@ -1101,7 +1101,7 @@ object PlayerLyricsProvider {
                 durationMs = song.durationMs,
                 logPrefix = "已存音译歌词读取失败"
             )?.let { return@withContext it }
-            if (song.isServerSong()) return@withContext resolveServerRomanizedLyrics(song, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
+            if (song.isServerSong()) return@withContext resolveServerRomanizedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
             if (!shouldLoadRemoteLyrics(song)) {
                 return@withContext emptyList()
             }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.metadata
 
+import android.app.Application
 import android.util.LruCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -65,7 +66,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             preferWordTimed, cacheGeneration, profileRevision)
         synchronized(cache) {
             cache[key]?.takeIf {
-                reuseExpiredEntry || clockNanos() - it.savedAt in 0 until 60_000_000_000L
+                reuseExpiredEntry || it.result.isHit && isFresh(it, clockNanos())
             }?.let { return it.result }
         }
         var serverFailure: Exception? = null
@@ -82,18 +83,22 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         } else {
             val online = match(song, preferWordTimed, matchLyrics)
             if (online?.matchedOnline != true) serverFailure?.let { throw it }
-            // 在线请求出错不缓存；确定未命中按 TTL 缓存，避免原文、翻译、音译各自重跑一轮多源搜索
+            // 匹配器会把来源异常吞成空结果，未命中可能只是暂时失败：原文查询不复用它，只供翻译、音译避免重复搜索
             online ?: return ServerLyricsResult(emptyList())
         }
         currentCoroutineContext().ensureActive()
         synchronized(cache) {
             val now = clockNanos()
-            cache[key]?.takeIf { now - it.savedAt in 0 until 60_000_000_000L }?.let { return it.result }
+            cache[key]?.takeIf { it.result.isHit && isFresh(it, now) }?.let { return it.result }
             cache[key] = Entry(result, now)
             while (cache.size > 40) cache.remove(cache.keys.first())
         }
         return result
     }
+
+    private fun isFresh(entry: Entry, now: Long) = now - entry.savedAt in 0 until 60_000_000_000L
+
+    private val ServerLyricsResult.isHit get() = lyrics.isNotEmpty()
 
     private suspend fun match(
         song: SongItem,
@@ -182,12 +187,18 @@ internal suspend fun resolveServerLyrics(
 private fun SongItem.hasStoredOriginalLyric(): Boolean =
     resolveStoredLyricText(matchedLyric, originalLyric) != null
 
+/** 与 getLyrics 的取用顺序一致：已存原文优先，其次是下载的原文文件 */
+private fun SongItem.overridingOriginalLyric(application: Application): String? =
+    resolveStoredLyricText(matchedLyric, originalLyric)
+        ?: PlayerDependencies.downloads.getLyricContent(application, this)
+
 internal suspend fun resolveServerTranslatedLyrics(
     song: SongItem,
+    application: Application,
     preferWordTimed: Boolean,
     matcher: EditableLyricsMatcher
 ): List<LyricEntry> {
-    if (song.hasStoredOriginalLyric()) return emptyList()
+    if (song.overridingOriginalLyric(application) != null) return emptyList()
     return try {
         resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true).translatedLyrics
     } catch (cancelled: CancellationException) {
@@ -199,15 +210,14 @@ internal suspend fun resolveServerTranslatedLyrics(
 
 internal suspend fun resolveServerRomanizedLyrics(
     song: SongItem,
+    application: Application,
     preferWordTimed: Boolean,
     matcher: EditableLyricsMatcher,
     neteaseClient: NeteaseClient,
     neteaseLyricsCache: LruCache<Long, NeteaseLyricsCacheEntry>
 ): List<LyricEntry> {
-    val embedded = parseEmbeddedPhoneticLyrics(
-        resolveStoredLyricText(song.matchedLyric, song.originalLyric).orEmpty()
-    )
-    if (embedded.isNotEmpty() || song.hasStoredOriginalLyric()) return embedded
+    val overridingOriginal = song.overridingOriginalLyric(application)
+    if (overridingOriginal != null) return parseEmbeddedPhoneticLyrics(overridingOriginal)
     val resolved = try {
         resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true)
     } catch (cancelled: CancellationException) {
