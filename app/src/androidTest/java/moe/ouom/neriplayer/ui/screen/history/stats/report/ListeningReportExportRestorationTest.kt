@@ -61,7 +61,7 @@ class ListeningReportExportRestorationTest {
             withContext(Dispatchers.Main) {
                 val state = SavedStateHandle()
                 val vm = ListeningReportViewModel(state)
-                vm.open(ListeningReportPeriod(2026, 11))
+                vm.open(ListeningReportPeriod(2026, 11).window(java.time.LocalDate.of(2026, 12, 1), java.time.ZoneOffset.UTC))
                 vm.launchExport(context, document) {}
                 val name = checkNotNull(state.get<String>(state.keys().single()))
                 assertTrue(File(context.cacheDir, name).delete())

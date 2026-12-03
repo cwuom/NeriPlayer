@@ -17,4 +17,10 @@
         <item quantity="one">%d active day</item>
         <item quantity="other">%d active days</item>
     </plurals>
+    <string name="report_day">Daily listening report</string>
+    <string name="report_week">Weekly listening report</string>
+    <string name="report_range">Listening report</string>
+    <string name="report_all">All-time listening report</string>
+    <string name="stats_custom_days">Custom number of days</string>
+    <string name="stats_days_count">Number of days (1–%1$d)</string>
 </resources>

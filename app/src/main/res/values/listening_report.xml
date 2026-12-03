@@ -16,4 +16,10 @@
     <plurals name="report_active_days">
         <item quantity="other">%d 天</item>
     </plurals>
+    <string name="report_day">听歌日报</string>
+    <string name="report_week">听歌周报</string>
+    <string name="report_range">听歌报告</string>
+    <string name="report_all">全部时间听歌报告</string>
+    <string name="stats_custom_days">自选天数</string>
+    <string name="stats_days_count">天数（1 至 %1$d）</string>
 </resources>

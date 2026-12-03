@@ -24,7 +24,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 import java.io.IOException
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,9 +34,8 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
-import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -46,7 +44,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 private const val PendingExportFile = "pendingReportFile"
 
 internal class ListeningReportViewModel(private val savedState: SavedStateHandle) : ViewModel() {
-    var selected by mutableStateOf<ListeningReportPeriod?>(null)
+    var selected by mutableStateOf<ListeningReportWindow?>(null)
         private set
     var report by mutableStateOf<ListeningReport?>(null)
         private set
@@ -66,7 +64,7 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
         exportMessage = 0
     }
 
-    fun open(period: ListeningReportPeriod) {
+    fun open(period: ListeningReportWindow) {
         close()
         selected = period
         load = viewModelScope.launch {
@@ -135,20 +133,14 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
 }
 
 @Composable
-internal fun ListeningReportAction(period: PlaybackStatsPeriod, anchor: LocalDate?) {
+internal fun ListeningReportAction(range: ListeningReportWindow) {
     val vm = viewModel<ListeningReportViewModel>()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) {
         vm.save(context.applicationContext, it)
     }
-    val range = when (period) {
-        PlaybackStatsPeriod.MONTH -> anchor?.let { ListeningReportPeriod(it.year, it.monthValue) }
-        PlaybackStatsPeriod.YEAR -> anchor?.let { ListeningReportPeriod(it.year) }
-        else -> null
-    }
     LaunchedEffect(range) { if (vm.selected != range) vm.close() }
-    if (range == null) return
     HapticIconButton(onClick = { vm.open(range) }) {
         Icon(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.report_generate))
     }
@@ -157,7 +149,7 @@ internal fun ListeningReportAction(period: PlaybackStatsPeriod, anchor: LocalDat
     val document = remember(vm.report, LocalConfiguration.current) { vm.report?.document(resources) }
     DensityScaledAlertDialog(
         onDismissRequest = vm::close,
-        title = { Text(stringResource(if (range.month == null) R.string.report_year else R.string.report_month)) },
+        title = { Text(stringResource(range.titleRes)) },
         text = {
             ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {

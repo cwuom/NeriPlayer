@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
@@ -149,20 +151,25 @@ class PlaybackStatsInsightsRoomTest {
         val november = ListeningReportPeriod(2026, 11)
         assertEquals(java.time.LocalDate.of(2024, 2, 29), ListeningReportPeriod(2024, 2).dates(today).endInclusive)
         withRoom { db, store ->
-            assertEquals(0L, store.readListeningReport(november, today, zone).trackCount)
+            assertEquals(0L, store.readListeningReport(november.window(today, zone)).trackCount)
             val song = track(1, "Artist", "Album", 100, monday)
             val legacy = track(2, "Other", "Album", 500, monday).copy(firstPlayedAt = monday - 32 * day)
             db.playbackStatsDao().upsertStats(listOf(song, legacy).map { it.toEntity() })
             db.playbackStatsDao().upsertBuckets(listOf(bucket(song).toEntity()))
-            val month = store.readListeningReport(november, today, zone)
+            val month = store.readListeningReport(november.window(today, zone))
             assertEquals(true, month.missingBreakdown)
             assertEquals(100L, month.listenMs)
             assertEquals("Song 1", month.tracks.single().name)
             assertEquals("Artist", month.artists.single().name)
-            val year = store.readListeningReport(ListeningReportPeriod(2026), today, zone)
-            assertEquals(today, year.dates.endInclusive)
+            val year = store.readListeningReport(ListeningReportPeriod(2026).window(today, zone))
+            assertEquals(today, year.window.dates?.endInclusive)
             assertEquals(600L, year.listenMs)
             assertEquals("Song 2", year.tracks.first().name)
+            val listened = java.time.Instant.ofEpochMilli(monday).atZone(zone).toLocalDate()
+            fun window(dates: ClosedRange<java.time.LocalDate>?) = ListeningReportWindow(PlaybackStatsPeriod.ALL, dates, zone)
+            assertEquals(100L, store.readListeningReport(window(listened..listened)).listenMs)
+            assertEquals(0L, store.readListeningReport(window(listened.plusDays(1)..today)).listenMs)
+            assertEquals(600L, store.readListeningReport(window(null)).listenMs)
         }
     }
 

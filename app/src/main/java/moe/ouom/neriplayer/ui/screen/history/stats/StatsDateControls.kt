@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.history.stats
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,9 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneOffset
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.R as CommonR
+import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
@@ -56,6 +61,7 @@ internal fun StatsDateControls(
         }
     }
     var menu by remember { mutableStateOf(false) }
+    var chooseDays by rememberSaveable { mutableStateOf(false) }
     var customPicker by rememberSaveable { mutableStateOf(false) }
     var jumpPicker by rememberSaveable { mutableStateOf(false) }
     Row(
@@ -85,6 +91,10 @@ internal fun StatsDateControls(
                         onChange(StatsDateFilter(trailingDays = days))
                     })
                 }
+                DropdownMenuItem(text = { Text(stringResource(R.string.stats_custom_days)) }, onClick = {
+                    menu = false
+                    chooseDays = true
+                })
                 DropdownMenuItem(text = { Text(stringResource(R.string.stats_custom_dates)) }, onClick = {
                     menu = false
                     customPicker = true
@@ -107,6 +117,12 @@ internal fun StatsDateControls(
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.stats_next_period))
             }
+        }
+    }
+    if (chooseDays) {
+        StatsDayCountDialog(selection.trailingDays, today, onDismiss = { chooseDays = false }) { days ->
+            chooseDays = false
+            onChange(StatsDateFilter(trailingDays = days))
         }
     }
     if (customPicker || jumpPicker) {
@@ -134,6 +150,28 @@ internal fun StatsDateControls(
             }
         )
     }
+}
+
+@Composable
+private fun StatsDayCountDialog(initial: Int, today: LocalDate, onDismiss: () -> Unit, onApply: (Int) -> Unit) {
+    var input by rememberSaveable { mutableStateOf(initial.takeIf { it > 0 }?.toString().orEmpty()) }
+    val maximum = today.toEpochDay() - FirstStatsDate.toEpochDay() + 1
+    val days = input.toIntOrNull()?.takeIf { it.toLong() in 1..maximum }
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.stats_custom_days)) },
+        text = {
+            MiuixSettingsTextField(value = input, onValueChange = { input = it }, singleLine = true,
+                label = { Text(stringResource(R.string.stats_days_count, maximum)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        },
+        confirmButton = {
+            HapticTextButton(enabled = days != null, onClick = { days?.let(onApply) }) {
+                Text(stringResource(CommonR.string.action_confirm))
+            }
+        },
+        dismissButton = { HapticTextButton(onClick = onDismiss) { Text(stringResource(CommonR.string.action_cancel)) } }
+    )
 }
 
 private fun LocalDate.pickerMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.history.stats
 
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
 
 import androidx.annotation.StringRes
@@ -129,7 +130,7 @@ fun PlaybackStatsScreen(
                     onSortModeChange = { sortMode = it },
                     onBack = onBack,
                     onClearRequest = { showClearDialog = true },
-                    reportAction = { ListeningReportAction(selection.period, dates?.start) },
+                    reportAction = { ListeningReportAction(ListeningReportWindow(selection.period, dates, zone)) },
                     showSort = showRankings,
                     modifier = Modifier.scrollToTopOnTitleBarTap { rankingListState.scrollToTopForReselect() }
                 )
