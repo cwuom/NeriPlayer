@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.player
 
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaPlaybackBridge
-import moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaPlaybackBridgePort
+import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
+import moe.ouom.neriplayer.core.player.dlna.playback.PlayerManagerDlnaPlaybackBridgePort
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
 import moe.ouom.neriplayer.core.player.heartbeat.PlayerManagerPlaybackHeartbeatPort
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies

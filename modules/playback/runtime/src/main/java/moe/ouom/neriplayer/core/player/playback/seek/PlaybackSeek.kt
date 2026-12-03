@@ -4,7 +4,7 @@ package moe.ouom.neriplayer.core.player.playback.seek
 
 import moe.ouom.neriplayer.core.player.playback.canSeekWithinBufferedMedia
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaPlaybackBridge
+import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession

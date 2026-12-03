@@ -1,6 +1,6 @@
 @file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 
-package moe.ouom.neriplayer.core.player.dlna.session
+package moe.ouom.neriplayer.core.player.dlna.playback
 
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.playback.handleTrackEnded

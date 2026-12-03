@@ -492,9 +492,9 @@ class DlnaRound3StressAndSecurityTest {
         )
 
         // 3. Versioned SimpleCache export file name distinguishes same cacheKey across refreshed cache versions
-        val baseExport = moe.ouom.neriplayer.core.player.dlna.session.cacheKeyToExportFileName("netease|song-123")
-        val v1Export = moe.ouom.neriplayer.core.player.dlna.session.cacheKeyToExportFileName("netease|song-123", "a1b2c3d4")
-        val v2Export = moe.ouom.neriplayer.core.player.dlna.session.cacheKeyToExportFileName("netease|song-123", "e5f60718")
+        val baseExport = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123")
+        val v1Export = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123", "a1b2c3d4")
+        val v2Export = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123", "e5f60718")
         org.junit.Assert.assertNotEquals(baseExport, v1Export)
         org.junit.Assert.assertNotEquals(v1Export, v2Export)
         assertTrue(v1Export.startsWith(baseExport.removeSuffix(".audio") + "_"))
