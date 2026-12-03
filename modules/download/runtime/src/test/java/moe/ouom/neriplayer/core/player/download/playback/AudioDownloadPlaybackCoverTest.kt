@@ -43,9 +43,7 @@ class AudioDownloadPlaybackCoverTest {
     @get:Rule
     val directory = TemporaryFolder()
 
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access")
-        .apply { isAccessible = true }
-    private var previousMediaAccess: Any? = null
+    private var previousMediaAccess: LocalMediaHostAccess.Binding? = null
     private var previousDirectoryUri: String? = null
     private lateinit var context: Context
     private lateinit var audio: File
@@ -70,7 +68,7 @@ class AudioDownloadPlaybackCoverTest {
 
     @Before
     fun setUp() {
-        previousMediaAccess = mediaAccessField.get(null)
+        previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
         val files = directory.newFolder("files")
         val cache = directory.newFolder("cache")
@@ -102,7 +100,7 @@ class AudioDownloadPlaybackCoverTest {
         }
         ManagedDownloadStorage.snapshotCacheStore.invalidate()
         ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-        mediaAccessField.set(null, previousMediaAccess)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
     }
 
     @Test

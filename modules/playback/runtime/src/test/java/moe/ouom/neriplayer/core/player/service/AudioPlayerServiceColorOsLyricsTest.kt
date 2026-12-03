@@ -109,9 +109,7 @@ class AudioPlayerServiceColorOsLyricsTest {
         private val previousSong = PlayerManager.currentSongFlow.value
         private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
         private val previousQueue = PlayerManager.currentQueueSnapshot()
-        private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
-        private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-        private val previousEnvironment = environmentField.get(registry)
+        private val previousEnvironment = PlayerDependencies.replaceForTest(null)
         private val song = SongItem(7_300_001L, "Song", "Artist", "Album", 0L, 60_000L, null)
         private val service: AudioPlayerService
         private val serviceScope: CoroutineScope
@@ -181,7 +179,7 @@ class AudioPlayerServiceColorOsLyricsTest {
             PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(previousEnabled)
-            environmentField.set(registry, previousEnvironment)
+            PlayerDependencies.replaceForTest(previousEnvironment)
         }
     }
 

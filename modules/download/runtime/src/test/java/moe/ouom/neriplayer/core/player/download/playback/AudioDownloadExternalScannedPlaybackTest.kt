@@ -68,9 +68,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     private val explicitReferences = mutableSetOf<String>()
     private val unknownExplicitReferences = mutableSetOf<String>()
     private var explicitReferencesKnown = true
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access")
-        .apply { isAccessible = true }
-    private var previousMediaAccess: Any? = null
+    private var previousMediaAccess: LocalMediaHostAccess.Binding? = null
     private var previousDirectoryUri: String? = null
     private var externalReadGranted = true
     private var externalAudioMissing = false
@@ -91,7 +89,7 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @Before
     fun setUp() = runBlocking {
-        previousMediaAccess = mediaAccessField.get(null)
+        previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
         val resolver = mock(ContentResolver::class.java)
         val files = directory.newFolder("files")
@@ -177,7 +175,7 @@ class AudioDownloadExternalScannedPlaybackTest {
         GlobalDownloadManager.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
         ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
         ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        mediaAccessField.set(null, previousMediaAccess)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
 

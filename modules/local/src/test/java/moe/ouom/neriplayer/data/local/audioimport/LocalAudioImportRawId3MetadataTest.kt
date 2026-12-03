@@ -51,8 +51,7 @@ import org.robolectric.annotation.Config
 class LocalAudioImportRawId3MetadataTest {
     @get:Rule val directory = TemporaryFolder()
     private val context = mock(Context::class.java)
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
 
     @Before
     fun bindMediaHost() {
@@ -63,7 +62,7 @@ class LocalAudioImportRawId3MetadataTest {
 
     @After
     fun restoreMediaHost() {
-        mediaAccessField.set(null, previousMediaAccess)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
 

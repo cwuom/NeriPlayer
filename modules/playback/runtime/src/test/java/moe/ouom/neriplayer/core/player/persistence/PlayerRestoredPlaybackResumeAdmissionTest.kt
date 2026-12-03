@@ -752,9 +752,6 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             val previousPosition = manager.playbackPositionFlow.value
             val previousToken = manager.playbackRequestToken
             val previousPersistTime = manager.statePersistClock.lastPersistAtMs
-            val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
-            val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-            val previousEnvironment = environmentField.get(registry)
             val fixture = ResumeFixture(this)
             val playbackClass = Class.forName("moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt")
             val persistenceClass = Class.forName("moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistenceExtensionsKt")
@@ -772,8 +769,8 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                         fixture.persistedResumeIntent += false
                         null
                     }
+                    val previousEnvironment = PlayerDependencies.replaceForTest(null)
                     try {
-                        environmentField.set(registry, null)
                         PlayerDependencies.install(fixture.environment())
                         manager.engine.installForTest(application = fixture.application, initialized = true)
                         manager.publishCurrentQueue(listOf(fixture.song), 0)
@@ -789,7 +786,7 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
                         manager.statePersistClock.markPersisted(previousPersistTime)
                         manager.engine.installForTest(initialized = previousInitialized)
                         manager.engine.installForTest(application = previousApplication)
-                        environmentField.set(registry, previousEnvironment)
+                        PlayerDependencies.replaceForTest(previousEnvironment)
                         when (previousRestore) {
                             RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
                             is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)

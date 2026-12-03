@@ -30,8 +30,7 @@ class LocalMediaLyricsBaselineProvenanceTest {
     @get:Rule val directory = TemporaryFolder()
     private val context = mock(Context::class.java)
     private val resolver = mock(ContentResolver::class.java)
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
 
     @Before
     fun bindMediaHost() {
@@ -43,7 +42,7 @@ class LocalMediaLyricsBaselineProvenanceTest {
 
     @After
     fun restoreMediaHost() {
-        mediaAccessField.set(null, previousMediaAccess)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
         LocalMediaSupport.invalidateSafReadCaches()
     }

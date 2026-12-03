@@ -235,13 +235,7 @@ class AudioPlayerServiceRestoreFailureTest {
         private val previousPlayJob = manager.playbackAttempt.playJob
         private val previousPauseJob = manager.playbackVolume.pendingPauseJobForTest
         private val previousSleepTimer = manager.sleepTimerManager
-        private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply {
-            isAccessible = true
-        }.get(null)
-        private val environmentField = registry.javaClass.getDeclaredField("environment").apply {
-            isAccessible = true
-        }
-        private val previousEnvironment = environmentField.get(registry)
+        private val previousEnvironment: PlayerEnvironment?
         private val foregroundField = serviceField("isServiceForegroundActive")
         private val previousForegroundActive = foregroundField.getBoolean(null)
         private val application: Application = RuntimeEnvironment.getApplication()
@@ -266,7 +260,7 @@ class AudioPlayerServiceRestoreFailureTest {
             val listenTogether = mock(PlayerListenTogetherAccess::class.java)
             doReturn(session).`when`(listenTogether).sessionState
             doReturn(MutableStateFlow<ListenTogetherRoomState?>(null)).`when`(listenTogether).roomState
-            environmentField.set(registry, null)
+            previousEnvironment = PlayerDependencies.replaceForTest(null)
             PlayerDependencies.install(PlayerEnvironment(
                 application, mock(PlayerRepositoryDependencies::class.java), mock(PlayerDownloadAccess::class.java),
                 listenTogether, mock(PlayerPresentationHost::class.java), { true }, { Job().apply { complete() } }
@@ -359,7 +353,7 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.nowPlaying.publishCurrentSong(previousSong)
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
-            environmentField.set(registry, previousEnvironment)
+            PlayerDependencies.replaceForTest(previousEnvironment)
             nativeState.value = previousNativeState
             foregroundField.setBoolean(null, previousForegroundActive)
             when (previousRestore) {

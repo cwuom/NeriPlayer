@@ -227,10 +227,13 @@ class DownloadedCoverOfflineRenderingTest {
         val ownedDirectory = File(baseContext.cacheDir, "downloaded-cover-offline-${UUID.randomUUID()}")
         check(ownedDirectory.mkdir())
         val context = IsolatedCoverContext(baseContext, ownedDirectory)
-        val accessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply {
-            isAccessible = true
-        }
-        val previousAccess = accessField.get(null)
+        val previousAccess = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(
+                downloads = AndroidLocalMediaDownloads,
+                covers = AndroidLocalMediaCovers,
+                crashLogs = CrashLogCleanup { false }
+            )
+        )
         val previousSongs = GlobalDownloadManager.downloadedSongs.value
         val previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
         val mounted = mutableStateOf(true)
@@ -289,11 +292,6 @@ class DownloadedCoverOfflineRenderingTest {
                 persistCatalog = false
             )
             assertTrue(GlobalDownloadManager.hasDownloadedSongCached(song))
-            LocalMediaHostAccess.bind(
-                downloads = AndroidLocalMediaDownloads,
-                covers = AndroidLocalMediaCovers,
-                crashLogs = CrashLogCleanup { false }
-            )
             assertExternalImportArtwork(context, ownedDirectory, audio, song, expectedColor)
             publishFinalizedAudioSnapshot(context, audio, song)
             assertEquals(audio.absolutePath, ManagedDownloadStorage.peekDownloadedAudio(song)?.reference)
@@ -375,7 +373,7 @@ class DownloadedCoverOfflineRenderingTest {
                 ManagedDownloadStorage.snapshotCacheStore.invalidate()
                 ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
                 ManagedDownloadStorage.treeChildRegistry.clear()
-                accessField.set(null, previousAccess)
+                LocalMediaHostAccess.replaceForTest(previousAccess)
                 GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                 check(ownedDirectory.deleteRecursively())
             }

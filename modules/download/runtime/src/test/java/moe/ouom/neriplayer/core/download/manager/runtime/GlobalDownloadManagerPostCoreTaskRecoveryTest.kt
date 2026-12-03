@@ -17,7 +17,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
@@ -48,26 +47,19 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
     private val manager = GlobalDownloadManager
     private val song = testSong(637L)
     private val operationId = "post-core-task-recovery"
-    private val databaseField = NeriUserDataDatabase::class.java.getDeclaredField("instance")
-        .apply { isAccessible = true }
-    private val registry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installed = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousJobs = emptySet<Job>()
 
     @Before
     fun installFixture() {
-        previousDatabase = databaseField.get(null) as NeriUserDataDatabase?
-        previousHosts = installed.get(registry) as DownloadHostBindings?
         previousJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        databaseField.set(null, fixture.database)
+        previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val environment = mock(DownloadEnvironment::class.java)
         `when`(environment.applicationContext).thenReturn(fixture.context)
         `when`(environment.instrumentationTestActive).thenReturn(true)
-        DownloadHosts.install(DownloadHostBindings(environment, mock(DownloadSourceServices::class.java),
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
+            environment, mock(DownloadSourceServices::class.java),
             mock(DownloadLyricServices::class.java), mock(DownloadCredentials::class.java),
             mock(DownloadedPlaybackHost::class.java)))
     }
@@ -82,8 +74,8 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
             manager.clearSongCancelled(song.stableKey())
             AudioDownloadManager.clearNetworkPolicyPause(setOf(song.stableKey()))
         } finally {
-            installed.set(registry, previousHosts)
-            databaseField.set(null, previousDatabase)
+            DownloadHosts.replaceForTest(previousHosts)
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
     }

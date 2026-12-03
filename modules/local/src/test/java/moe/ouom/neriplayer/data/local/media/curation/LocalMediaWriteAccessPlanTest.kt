@@ -248,14 +248,14 @@ class LocalMediaWriteAccessPlanTest {
         doAnswer {
             MatrixCursor(arrayOf("relative_path")).apply { addRow(arrayOf("Music/Album/")) }
         }.`when`(resolver).query(eq(item), any(), isNull(), isNull(), isNull())
-        val access = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-        val previous = access.get(null)
-        try {
-            LocalMediaHostAccess.bind(
+        val previous = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(
                 mock(LocalMediaDownloadAccess::class.java),
                 mock(LocalMediaCoverAccess::class.java),
                 CrashLogCleanup { false }
             )
+        )
+        try {
             mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportLyricsKt"),
                 Answer<Any?> { call ->
                     if (call.method.name == "writeEditableMetadataThroughStagedContentCopy") {
@@ -272,7 +272,7 @@ class LocalMediaWriteAccessPlanTest {
                 )
             }
         } finally {
-            access.set(null, previous)
+            LocalMediaHostAccess.replaceForTest(previous)
         }
         assertEquals("[00:00.00]New line", lyrics.readText())
     }

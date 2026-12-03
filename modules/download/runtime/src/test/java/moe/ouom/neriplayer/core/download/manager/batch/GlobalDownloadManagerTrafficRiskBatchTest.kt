@@ -22,7 +22,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
@@ -61,12 +60,6 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
     private val fixture = DownloadExecutionRoomFixture()
     private val manager = GlobalDownloadManager
-    private val databaseInstance = NeriUserDataDatabase::class.java.getDeclaredField("instance")
-        .apply { isAccessible = true }
-    private val hostRegistry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installedHosts = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousManagerJobs = emptySet<Job>()
@@ -80,13 +73,11 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
     @Before
     fun prepareFixture() {
-        previousDatabase = databaseInstance.get(null) as NeriUserDataDatabase?
-        previousHosts = installedHosts.get(hostRegistry) as DownloadHostBindings?
         previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
         previousSnapshotJobs = checkNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job])
             .children.toSet()
         previousTaskAttempts = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
-        databaseInstance.set(null, fixture.database)
+        previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         `when`(connectivity.activeNetwork).thenReturn(network)
         `when`(connectivity.getNetworkCapabilities(network)).thenReturn(capabilities)
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(true)
@@ -101,7 +92,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             override fun getSystemService(name: String): Any? =
                 if (name == CONNECTIVITY_SERVICE) connectivity else super.getSystemService(name)
         }
-        DownloadHosts.install(DownloadHostBindings(
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             environment = object : DownloadEnvironment {
                 override val applicationContext: Context get() = context
                 override val sharedOkHttpClient = OkHttpClient()
@@ -135,8 +126,8 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             AudioDownloadManager.clearNetworkPolicyPause(createdTasks.keys)
             manager.clearBatchDownloadPresentation()
         } finally {
-            installedHosts.set(hostRegistry, previousHosts)
-            databaseInstance.set(null, previousDatabase)
+            DownloadHosts.replaceForTest(previousHosts)
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
     }

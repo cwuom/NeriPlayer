@@ -251,13 +251,7 @@ class AudioPlayerServiceStartupTest {
 
     private class StartupFixture : AutoCloseable {
         private val application: Application = RuntimeEnvironment.getApplication()
-        private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply {
-            isAccessible = true
-        }.get(null)
-        private val environmentField = registry.javaClass.getDeclaredField("environment").apply {
-            isAccessible = true
-        }
-        private val previousEnvironment = environmentField.get(registry)
+        private val previousEnvironment: PlayerEnvironment?
         private val previousApplication = PlayerManager.engine.applicationForTest
         private val previousInitialized = PlayerManager.initialized
         private val previousInitializationInProgress = PlayerManager.initializationInProgress
@@ -277,7 +271,7 @@ class AudioPlayerServiceStartupTest {
             `when`(settings.bluetoothMetadataModeFlow).thenReturn(MutableStateFlow(BluetoothMetadataMode.SongAndLyrics))
             val repositories = mock(PlayerRepositoryDependencies::class.java)
             `when`(repositories.settingsRepo).thenReturn(settings)
-            environmentField.set(registry, null)
+            previousEnvironment = PlayerDependencies.replaceForTest(null)
             PlayerDependencies.install(PlayerEnvironment(
                 application, repositories, mock(PlayerDownloadAccess::class.java), FakeListenTogetherAccess(),
                 presentation, { true }, { Job().apply { complete() } },
@@ -366,7 +360,7 @@ class AudioPlayerServiceStartupTest {
                 initializationInProgress = previousInitializationInProgress,
                 application = previousApplication
             )
-            environmentField.set(registry, previousEnvironment)
+            PlayerDependencies.replaceForTest(previousEnvironment)
             failPreferencesWith(null)
         }
     }
