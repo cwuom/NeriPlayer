@@ -194,7 +194,7 @@ internal fun GlobalDownloadManager.deleteDownloadedSongsImpl(context: Context, s
                 return@launch
             }
             withContext(Dispatchers.IO) {
-                downloadedSongDeleteMutex.withLock {
+                downloadedSongDeletes.mutex.withLock {
                     deleteDownloadedSongsOnIo(appContext, session)
                 }
             }
@@ -227,12 +227,14 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
             deleteEntireLibrary = deleteEntireLibrary
         )
     } catch (error: Exception) {
-        downloadedSongDeleteProgressMutable.value = DownloadedSongDeleteProgress(
-            deleteId = downloadedSongDeleteIdGenerator.incrementAndGet(),
-            phase = DownloadedSongDeletePhase.FAILED,
-            requestedSongCount = targetSongs.size,
-            failedReferenceCount = targetSongs.size,
-            fullLibraryDelete = deleteEntireLibrary
+        downloadedSongDeletes.publishProgress(
+            DownloadedSongDeleteProgress(
+                deleteId = downloadedSongDeletes.nextDeleteId(),
+                phase = DownloadedSongDeletePhase.FAILED,
+                requestedSongCount = targetSongs.size,
+                failedReferenceCount = targetSongs.size,
+                fullLibraryDelete = deleteEntireLibrary
+            )
         )
         NPLogger.e(TAG, "建立下载删除会话失败: ${error.message}", error)
         scheduleCatalogReconcile(appContext, forceRefresh = true)
@@ -257,7 +259,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
                     )
                 }
                 try {
-                    downloadedSongDeleteMutex.withLock {
+                    downloadedSongDeletes.mutex.withLock {
                         deleteDownloadedSongsOnIo(appContext, session)
                     }
                 } finally {

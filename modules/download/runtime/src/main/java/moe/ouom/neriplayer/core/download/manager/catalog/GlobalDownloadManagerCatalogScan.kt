@@ -418,7 +418,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
         ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS
     )
     // 后台删除回放没有界面删除会话，必须与它共用物理删除锁
-    if (!downloadedSongDeleteMutex.tryLock()) return preserved
+    if (!downloadedSongDeletes.mutex.tryLock()) return preserved
     catalogRefresh.updateRefreshing(true)
     try {
         if (isDownloadedSongDeletionActive()) return preserved
@@ -508,7 +508,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
         return ManagedLibraryRefreshOutcome.Failed(error.message ?: error::class.java.simpleName)
     } finally {
         catalogRefresh.updateRefreshing(false)
-        downloadedSongDeleteMutex.unlock()
+        downloadedSongDeletes.mutex.unlock()
     }
 }
 

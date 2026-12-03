@@ -581,7 +581,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
                         )
                     }
                     clearSongCancelled(songKey)
-                    if (!downloadedSongDeletionCounts.containsKey(songKey)) {
+                    if (!downloadedSongDeletes.isDeleting(songKey)) {
                         wakeDownloadExecutionPump(context, "single_cancel_converged")
                     }
                     NPLogger.d(TAG, "取消收敛完成: songKey=$songKey")

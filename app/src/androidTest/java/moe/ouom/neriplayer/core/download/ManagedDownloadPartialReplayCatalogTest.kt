@@ -85,7 +85,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                 GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                 val previousRoot = ManagedDownloadStorage.configuredDirectoryUri()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
-                val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
+                val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
                 val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalog.rootKey
                 context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 ManagedDownloadStorage.updateCustomDirectoryUri(treeUri.toString())
@@ -111,7 +111,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                 try {
                     block(fixture)
                 } finally {
-                    GlobalDownloadManager.downloadedSongDeleteMutex.withLock {
+                    GlobalDownloadManager.downloadedSongDeletes.mutex.withLock {
                         PersistentDownloadedSongDeleteIntentStore.read(context)?.let { currentIntent ->
                             check(currentIntent.rootKey == fixtureIntent.rootKey &&
                                 currentIntent.requestedAtMs == fixtureIntent.requestedAtMs &&
@@ -130,7 +130,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                     GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                     ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
                     context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 }

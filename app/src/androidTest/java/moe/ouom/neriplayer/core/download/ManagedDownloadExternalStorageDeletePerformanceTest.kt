@@ -183,7 +183,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                 ManagedDownloadStorage.snapshotCacheStore.invalidate()
                 ManagedDownloadStorage.treeChildRegistry.clear()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
-                val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
+                val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
                 val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
                     GlobalDownloadManager.publishDownloadedSongs(context, songs, persistCatalog = false)
@@ -217,7 +217,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                         GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                     if (!PersistentDownloadedSongDeleteIntentStore.hasPending(context)) {
                         ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
                     }

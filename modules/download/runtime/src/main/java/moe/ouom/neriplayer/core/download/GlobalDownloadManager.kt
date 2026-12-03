@@ -111,7 +111,6 @@ import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -544,40 +543,35 @@ object GlobalDownloadManager {
         ConcurrentHashMap.newKeySet<String>()
     /** 快照超时也不能丢掉用户新请求，首次替代入队时强制换用新 operation */
     internal val cancellationForceNewSongKeys = ConcurrentHashMap.newKeySet<String>()
-    internal val downloadedSongDeleteMutex = Mutex()
     internal val terminalTemporaryWriteCleanup = TerminalTemporaryWriteCleanupState()
-    internal val downloadedSongDeletionCounts = ConcurrentHashMap<String, AtomicInteger>()
-    internal val downloadedSongDeleteVisibility = DownloadedSongDeleteVisibility()
-    internal val downloadedSongDeleteIdGenerator = AtomicLong(0L)
-    internal val downloadedSongDeleteProgressMutable =
-        MutableStateFlow<DownloadedSongDeleteProgress?>(null)
+    internal val downloadedSongDeletes = DownloadedSongDeleteState()
     val downloadedSongDeleteProgress: StateFlow<DownloadedSongDeleteProgress?> =
-        downloadedSongDeleteProgressMutable.asStateFlow()
-    private val downloadedSongDeleteFailureDismissedMutable = MutableStateFlow(false)
+        downloadedSongDeletes.progress
     val downloadedSongDeleteFailureDismissed: StateFlow<Boolean> =
-        downloadedSongDeleteFailureDismissedMutable.asStateFlow()
+        downloadedSongDeletes.failureDismissed
 
     fun dismissDownloadedSongDeleteFailure(context: Context, deleteId: Long) {
         synchronized(downloadedSongCatalog.mutationLock) {
-            val progress = downloadedSongDeleteProgressMutable.value
+            val progress = downloadedSongDeletes.progress.value
             if (progress == null || progress.deleteId != deleteId ||
                 progress.phase != DownloadedSongDeletePhase.FAILED
             ) {
                 return
             }
-            downloadedSongDeleteFailureDismissedMutable.value = true
+            downloadedSongDeletes.updateFailureDismissed(true)
             DownloadedSongDeleteFailureDismissalStore.write(context, true)
         }
     }
 
     internal fun restoreDownloadedSongDeleteFailureDismissal(context: Context) {
-        downloadedSongDeleteFailureDismissedMutable.value =
+        downloadedSongDeletes.updateFailureDismissed(
             DownloadedSongDeleteFailureDismissalStore.read(context)
+        )
     }
 
     internal fun resetDownloadedSongDeleteFailureDismissal(context: Context) {
         synchronized(downloadedSongCatalog.mutationLock) {
-            downloadedSongDeleteFailureDismissedMutable.value = false
+            downloadedSongDeletes.updateFailureDismissed(false)
             DownloadedSongDeleteFailureDismissalStore.write(context, false)
         }
     }

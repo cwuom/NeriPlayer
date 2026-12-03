@@ -84,7 +84,7 @@ internal fun GlobalDownloadManager.publishDownloadedSongs(
     catalogPublishMode: CatalogPublishMode = CatalogPublishMode.FULL
 ) {
     synchronized(downloadedSongCatalog.mutationLock) {
-        val visibleSongs = downloadedSongDeleteVisibility.filterVisible(songs)
+        val visibleSongs = downloadedSongDeletes.visibility.filterVisible(songs)
         val previousSongs = downloadedSongCatalog.songs.value
         val changedSongKeys = changedDownloadedSongKeys(
             previousSongs = previousSongs,

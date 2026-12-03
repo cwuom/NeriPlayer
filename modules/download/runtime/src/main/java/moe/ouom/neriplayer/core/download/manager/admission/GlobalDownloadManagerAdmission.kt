@@ -832,7 +832,7 @@ internal suspend fun GlobalDownloadManager.promoteWaitingStorageMutationsForReco
     var promotedCount = 0
     val admitted = admitDownloadMutation(appContext, capturedAdmissionTicket) {
         waitingEntries.forEach { entry ->
-            if (downloadedSongDeletionCounts.containsKey(entry.request.song.stableKey())) {
+            if (downloadedSongDeletes.isDeleting(entry.request.song.stableKey())) {
                 return@forEach
             }
             if (

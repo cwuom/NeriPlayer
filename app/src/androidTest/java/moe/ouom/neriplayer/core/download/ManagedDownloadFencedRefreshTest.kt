@@ -131,7 +131,7 @@ class ManagedDownloadFencedRefreshTest {
             val songs = listOf(song(0, file))
             beginIntent(songs)
             assertTrue(file.delete())
-            GlobalDownloadManager.downloadedSongDeleteMutex.withLock {
+            GlobalDownloadManager.downloadedSongDeletes.mutex.withLock {
                 val result = GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
                 assertFalse(result.toString(), result is ManagedLibraryRefreshOutcome.Published)
                 assertEquals(songs, GlobalDownloadManager.downloadedSongCatalog.songs.value)

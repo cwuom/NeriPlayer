@@ -290,11 +290,11 @@ class ManagedDownloadScanDeleteSafetyTest {
     }
 
     @Test fun durableExactSidecarsReplayWithoutAudioMetadataOrCatalog() = runBlocking {
-        val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
+        val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
         try {
             GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 // 后台回放使用删除锁，持久意图必须在同一把锁内建立和消费
-                GlobalDownloadManager.downloadedSongDeleteMutex.withLock deleteReplay@{
+                GlobalDownloadManager.downloadedSongDeletes.mutex.withLock deleteReplay@{
                     if (deletePhase != "recover") {
                         val fixture = deletionFixture()
                         val rootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
@@ -324,14 +324,14 @@ class ManagedDownloadScanDeleteSafetyTest {
                     val before = counts()
                     val startedAt = System.nanoTime()
                     val waitingProgress = DownloadedSongDeleteProgress(
-                        deleteId = GlobalDownloadManager.downloadedSongDeleteIdGenerator.incrementAndGet(),
+                        deleteId = GlobalDownloadManager.downloadedSongDeletes.nextDeleteId(),
                         phase = DownloadedSongDeletePhase.WAITING_FOR_DOWNLOADS,
                         requestedSongCount = 1,
                         fullLibraryDelete = true
                     )
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = waitingProgress
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(waitingProgress)
                     assertTrue(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
-                    val finishedProgress = requireNotNull(GlobalDownloadManager.downloadedSongDeleteProgressMutable.value)
+                    val finishedProgress = requireNotNull(GlobalDownloadManager.downloadedSongDeletes.progress.value)
                     assertEquals(waitingProgress.deleteId, finishedProgress.deleteId)
                     assertEquals(DownloadedSongDeletePhase.COMPLETED, finishedProgress.phase)
                     assertEquals(0, finishedProgress.failedReferenceCount)
@@ -350,7 +350,7 @@ class ManagedDownloadScanDeleteSafetyTest {
                 }
             }
         } finally {
-            GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+            GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
         }
     }
 
@@ -576,7 +576,7 @@ class ManagedDownloadScanDeleteSafetyTest {
             ))
             write(unknownPending, "unconfirmed test core")
             val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
-            val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
+            val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
             val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
             try {
                 GlobalDownloadManager.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
@@ -593,7 +593,7 @@ class ManagedDownloadScanDeleteSafetyTest {
                 assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                 assertFalse(GlobalDownloadManager.isDownloadClearFenceActive(context))
                 assertEquals(DownloadedSongDeletePhase.FAILED,
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value?.phase)
+                    GlobalDownloadManager.downloadedSongDeletes.progress.value?.phase)
                 assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                 withTimeout(20_000.milliseconds) { GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true) }
                 assertTrue("refresh cannot resurrect the physically deleted song", GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
@@ -611,7 +611,7 @@ class ManagedDownloadScanDeleteSafetyTest {
                     GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                 }
                 GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
             }
         }
     }
@@ -649,7 +649,7 @@ class ManagedDownloadScanDeleteSafetyTest {
         } else {
             GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 // 后台恢复会接管持久意图，fixture 也要在同一把锁内完成删除
-                GlobalDownloadManager.downloadedSongDeleteMutex.withLock {
+                GlobalDownloadManager.downloadedSongDeletes.mutex.withLock {
                     val rootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
                     val catalogDirectory = File(context.cacheDir, "catalog-cover-${java.util.UUID.randomUUID()}").apply { mkdirs() }
                     val catalogContext = object : android.content.ContextWrapper(context) {
