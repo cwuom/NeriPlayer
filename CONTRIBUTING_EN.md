@@ -435,7 +435,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 **Playback startup, fallback, and compatibility**
 
-- `watchdog/PlayerManagerStartupWatchdogExtensions.kt` and `lifecycle/PlayerManagerLifecycleExtensions.kt`: startup watchdog, foreground / background health audit, failure recovery, and USB exclusive fallback.
+- `watchdog/PlaybackStartupWatchdog.kt`, `watchdog/PlaybackRuntimeWatchdog.kt` and `lifecycle/PlayerManagerLifecycleExtensions.kt`: startup watchdog, foreground / background health audit, failure recovery, and USB exclusive fallback.
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`: switches to Bilibili playback fallback when a NetEase track is restricted, has no playable result, or returns only a preview.
 - YouTube Music playback compatibility:
   - `YouTubeGoogleVideoRangeSupport.kt` lives in `platform/youtube/api/transport/range/` of `:platform`.
@@ -712,7 +712,7 @@ Use this for cover, lyrics, and track info completion.
 
 #### 4. Modify NetEase playback fallback
 
-1. The entry point is the NetEase URL resolution flow in `core/player/url/PlayerManagerUrlExtensions.kt`.
+1. The entry point is the NetEase URL resolution flow in `core/player/url/resolve/NeteasePlaybackUrls.kt`; the order in which sources are tried is in `SongUrlResolver.kt` next to it.
 2. Matching and scoring live in `core/player/resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`.
 3. The fallback handles only NetEase tracks that are restricted, have no playable result, or return a preview. Do not extend it into cross-platform aggregate search.
 4. When changing the matching strategy, consider title, artist, video part, duration tolerance, and cache key stability together.
@@ -747,7 +747,7 @@ Use this for cover, lyrics, and track info completion.
    - `core/player/usb/transport/`
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
-   - `core/player/watchdog/PlayerManagerStartupWatchdogExtensions.kt`
+   - `core/player/watchdog/PlaybackStartupWatchdog.kt`
    - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
    - related tests
 2. The current implementation covers **UAC1.0** and compatible **UAC2.0 Type I PCM** devices. When extending to more complex UAC2.0 topologies or non-Type-I PCM devices, update the docs, boundaries, diagnostics, and compatibility assumptions together.
