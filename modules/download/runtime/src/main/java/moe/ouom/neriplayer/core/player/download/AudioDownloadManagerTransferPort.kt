@@ -4,8 +4,9 @@ import java.io.File
 import java.security.MessageDigest
 import moe.ouom.neriplayer.core.player.download.network.newDownloadTrafficAccumulator
 import moe.ouom.neriplayer.core.player.download.playback.resolveVisibleDownloadFileName
-import moe.ouom.neriplayer.core.player.download.runtime.resolveWorkingFileBytes
-import moe.ouom.neriplayer.core.player.download.runtime.storageSpaceOwnerKey
+// 端口方法与顶层实现同名，别名让 override 调用到顶层实现而不是递归调用自己
+import moe.ouom.neriplayer.core.player.download.runtime.resolveWorkingFileBytes as workingFileBytes
+import moe.ouom.neriplayer.core.player.download.runtime.storageSpaceOwnerKey as spaceOwnerKey
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadFileTransfer
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadHlsTransfer
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
@@ -124,7 +125,7 @@ internal object AudioDownloadManagerTransferPort :
     }
 
     override fun resolveWorkingFileBytes(file: File?): Long =
-        resolveWorkingFileBytes(file)
+        workingFileBytes(file)
 
     override fun truncateWorkingFile(file: File, byteCount: Long) {
         AudioDownloadManager.hlsResumeStore.truncate(file, byteCount)
@@ -139,7 +140,7 @@ internal object AudioDownloadManagerTransferPort :
         attemptId: Long?,
         songKey: String,
         file: File
-    ): String = storageSpaceOwnerKey(
+    ): String = spaceOwnerKey(
         operationId = operationId,
         attemptId = attemptId,
         songKey = songKey,
