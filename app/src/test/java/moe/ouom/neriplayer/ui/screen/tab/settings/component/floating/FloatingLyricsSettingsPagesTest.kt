@@ -146,5 +146,36 @@ class FloatingLyricsSettingsPagesTest {
         }
     }
 
+    @Test
+    fun `an earlier save echoed back mid drag keeps the newer slider draft`() {
+        val preferences = mutableStateOf(FloatingLyricsPreferences())
+        val saved = mutableListOf<FloatingLyricsPreferences>()
+        lateinit var editor: FloatingLyricsEditor
+        composeRule.setContent {
+            editor = rememberFloatingLyricsEditor(
+                preferences = preferences.value,
+                onPreferencesChange = { saved += it },
+                onOverlayPreview = {}
+            )
+        }
+        composeRule.runOnIdle {
+            editor.drag { it.copy(fontSizeSp = 30f) }
+            editor.commitDrag()
+            editor.drag { it.copy(lyricAlpha = 0.5f) }
+            // 字号的保存结果此时才回推，透明度还在拖
+            preferences.value = saved.single()
+        }
+        composeRule.runOnIdle {
+            assertEquals(0.5f, editor.preview.lyricAlpha)
+            editor.commitDrag()
+        }
+        composeRule.runOnIdle {
+            assertEquals(0.5f, saved.last().lyricAlpha)
+            assertEquals(30f, saved.last().fontSizeSp)
+            preferences.value = saved.last()
+        }
+        composeRule.runOnIdle { assertEquals(saved.last(), editor.preview) }
+    }
+
     private fun text(resource: Int): String = context.getString(resource)
 }

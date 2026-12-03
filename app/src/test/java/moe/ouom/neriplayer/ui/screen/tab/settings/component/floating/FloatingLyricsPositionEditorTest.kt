@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -107,6 +111,37 @@ class FloatingLyricsPositionEditorTest {
     }
 
     @Test
+    fun `handles move back on screen when the block touches an edge`() {
+        assertEquals(EditorHandleShift(0f, 0f), resolveEditorHandleShift(300f, 400f, 28f, 1000f))
+        assertEquals(EditorHandleShift(28f, -28f), resolveEditorHandleShift(0f, 1000f, 28f, 1000f))
+        assertEquals(EditorHandleShift(0f, -28f), resolveEditorHandleShift(600f, 400f, 28f, 1000f))
+        assertEquals(EditorHandleShift(18f, 0f), resolveEditorHandleShift(10f, 400f, 28f, 1000f))
+    }
+
+    @Test
+    fun `both resize handles stay on screen when the block fills the width`() {
+        composeRule.setContent {
+            MaterialTheme {
+                FloatingLyricsPositionEditor(
+                    preferences = FloatingLyricsPreferences(maxWidthDp = 420f),
+                    landscape = false,
+                    onChange = {},
+                    onCancel = {},
+                    onDone = {},
+                    onOverlayHiddenChange = {}
+                )
+            }
+        }
+        val root = composeRule.onAllNodes(isRoot()).fetchSemanticsNodes().maxBy { it.size.width }
+        val handles = composeRule.onAllNodesWithContentDescription(
+            context.getString(CoreCommonR.string.settings_floating_lyrics_editor_resize_handle)
+        ).fetchSemanticsNodes().sortedBy { it.boundsInRoot.left }
+        assertEquals(2, handles.size)
+        assertTrue(handles.first().boundsInRoot.left >= 0f)
+        assertTrue(handles.last().boundsInRoot.right <= root.size.width.toFloat())
+    }
+
+    @Test
     fun `editor draws the saved width in overlay pixels regardless of the in-app ui scale`() {
         val appDensity = context.resources.displayMetrics.density
         composeRule.setContent {
@@ -114,7 +149,8 @@ class FloatingLyricsPositionEditorTest {
             CompositionLocalProvider(LocalDensity provides Density(base.density * 1.2f, base.fontScale)) {
                 MaterialTheme {
                     FloatingLyricsPositionEditor(
-                        preferences = FloatingLyricsPreferences(maxWidthDp = 300f),
+                        // 居中放置，避免手柄贴边内移影响间距测量
+                        preferences = FloatingLyricsPreferences(maxWidthDp = 300f, positionX = 0.5f),
                         landscape = false,
                         onChange = {},
                         onCancel = {},
@@ -156,6 +192,34 @@ class FloatingLyricsPositionEditorTest {
         // 模拟平板转屏后单栏切到分栏，页面在另一棵组合树里重建
         composeRule.runOnIdle { split.value = true }
         composeRule.onNodeWithText(done).assertExists()
+    }
+
+    @Test
+    fun `live editor keeps its unsaved draft when the settings layout swaps branches`() {
+        val split = androidx.compose.runtime.mutableStateOf(false)
+        val saved = mutableListOf<FloatingLyricsPreferences>()
+        val initial = FloatingLyricsPreferences(positionX = 0.1f)
+        composeRule.setContent {
+            MaterialTheme {
+                if (split.value) {
+                    Row { FloatingLyricsPositionPage(initial, { saved += it }) }
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        FloatingLyricsPositionPage(initial, { saved += it })
+                    }
+                }
+            }
+        }
+        // 英文里方向分段按钮也叫 Portrait、对齐也有 Center，按位置和所在弹窗区分
+        composeRule.onAllNodesWithText(context.getString(CoreCommonR.string.settings_floating_lyrics_live_adjust_portrait))
+            .onFirst()
+            .performClick()
+        composeRule.onNode(
+            hasText(context.getString(CoreCommonR.string.settings_floating_lyrics_editor_center)) and hasAnyAncestor(isDialog())
+        ).performClick()
+        composeRule.runOnIdle { split.value = true }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_done)).performClick()
+        composeRule.runOnIdle { assertEquals(0.5f, saved.last().positionX) }
     }
 
     @Test

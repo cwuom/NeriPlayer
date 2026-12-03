@@ -262,13 +262,13 @@ internal fun FloatingLyricsPositionPage(
     onPreferencesChange: (FloatingLyricsPreferences) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val editor = rememberFloatingLyricsEditor(preferences, onPreferencesChange)
+    val liveEditSession = viewModel { FloatingLyricsLiveEditSession() }
+    val editor = rememberFloatingLyricsEditor(preferences, onPreferencesChange, draft = liveEditSession.draft)
     val preview = editor.preview
     val deviceLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var editingLandscape by rememberSaveable(deviceLandscape) { mutableStateOf(deviceLandscape) }
     val positionX = if (editingLandscape) preview.landscapePositionX else preview.positionX
     val positionY = if (editingLandscape) preview.landscapePositionY else preview.positionY
-    val liveEditSession = viewModel { FloatingLyricsLiveEditSession() }
     var liveEditorLandscape by liveEditSession.landscape
     FloatingLyricsDetailColumn(preview = preview, isLandscape = editingLandscape, modifier = modifier) {
         MiuixSettingsSectionCard {
@@ -380,7 +380,7 @@ internal fun FloatingLyricsPositionPage(
     }
     liveEditorLandscape?.let { landscape ->
         FloatingLyricsPositionEditor(
-            preferences = editor.committed,
+            preferences = editor.preview,
             landscape = landscape,
             onChange = { next -> editor.drag { next } },
             onCancel = {
@@ -430,9 +430,10 @@ internal fun FloatingLyricsPreferences.isOpacityCappedByClickThrough(
 ): Boolean = !longPressDragEnabled && clickThroughEnabled && sdkInt >= Build.VERSION_CODES.S
 
 /**
- * 实景调整的打开状态放在 ViewModel 里：平板转屏会在单栏和分栏两套组合树之间切换，
- * 页面内的状态会随旧分支一起销毁，编辑器刚转完屏就被关掉
+ * 实景调整的打开状态和草稿放在 ViewModel 里：平板转屏会在单栏和分栏两套组合树之间切换，
+ * 页面内的状态会随旧分支一起销毁，编辑器会被关掉或丢掉刚拖好的位置
  */
 internal class FloatingLyricsLiveEditSession : ViewModel() {
     val landscape = mutableStateOf<Boolean?>(null)
+    val draft = FloatingLyricsDraft()
 }

@@ -294,11 +294,16 @@ private fun PositionCanvas(
         ) {
             FloatingLyricsLines(preferences = preferences, modifier = Modifier.fillMaxWidth())
         }
+        val handleShift = resolveEditorHandleShift(left, geometry.blockWidthPx, handlePx, geometry.screenWidthPx)
         for (fromStart in listOf(true, false)) {
             ResizeHandle(
                 accent = accent,
                 modifier = Modifier
                     .align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd)
+                    .offset {
+                        val shift = if (fromStart) handleShift.startPx else handleShift.endPx
+                        IntOffset(shift.roundToInt(), 0)
+                    }
                     .pointerInput(landscape, fromStart) {
                         var startLeft = 0f
                         var startWidth = 0f
@@ -446,6 +451,23 @@ internal data class EditorGeometry(
 internal data class EditorMove(val fractionX: Float, val fractionY: Float, val snappedToCenter: Boolean)
 
 internal data class EditorResize(val widthPx: Float, val fractionX: Float, val appliedDeltaPx: Float)
+
+internal data class EditorHandleShift(val startPx: Float, val endPx: Float)
+
+/** 歌词贴边或占满屏幕时手柄会落到屏幕外，把它们挪回屏幕内压在歌词边缘上，保证还能抓住缩窄 */
+internal fun resolveEditorHandleShift(
+    leftPx: Float,
+    blockWidthPx: Float,
+    handlePx: Float,
+    screenWidthPx: Float
+): EditorHandleShift {
+    val startX = leftPx - handlePx
+    val endX = leftPx + blockWidthPx
+    return EditorHandleShift(
+        startPx = (-startX).coerceAtLeast(0f),
+        endPx = (screenWidthPx - endX - handlePx).coerceAtMost(0f)
+    )
+}
 
 /** 累计位移在边界处截断，否则拖出界后要先把多拖的量拖回来，歌词才会动 */
 internal fun accumulateEditorDrag(rawPx: Float, deltaPx: Float, rangePx: Float): Float =
