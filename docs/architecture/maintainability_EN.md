@@ -57,7 +57,8 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | `DownloadExecutionRoomStore` and `DefaultDownloadExecutionHost` split into private collaborators (#825) | 64.40 | 62.2 | 54.5 | 84.1 | 86.8 | 31.1 |
 | Second `PlayerManager` slice: persistence, queue, seek, network resume, heartbeat mode, DLNA hand-off, Listen Together streams and song metadata turned into classes with constructor dependencies (#826) | 67.51 | 69.0 | 55.9 | 84.4 | 87.0 | 31.5 |
 | First `GlobalDownloadManager` slice: the admission and batch presentation hubs and eight small files turned into classes with constructor dependencies (#827) | 71.39 | 74.9 | 63.0 | 84.8 | 87.1 | 31.5 |
-| Third `PlayerManager` slice: URL resolution (per-source resolvers, cache, refresh and recovery policy) and the Media3 engine callbacks turned into classes with constructor dependencies | 72.44 | 77.3 | 63.0 | 85.1 | 87.2 | 31.5 |
+| Third `PlayerManager` slice: URL resolution (per-source resolvers, cache, refresh and recovery policy) and the Media3 engine callbacks turned into classes with constructor dependencies (#828) | 72.44 | 77.3 | 63.0 | 85.1 | 87.2 | 31.5 |
+| Unit tests in app, local, platform, ltwlan and sync use compile-checked test seams instead of reflecting into private members by name | 75.76 | 77.3 | 63.0 | 85.1 | 87.2 | 64.7 |
 
 ## Split conventions
 
