@@ -1,6 +1,6 @@
 {
   "target": 90,
-  "floor": 29.29,
+  "floor": 32.25,
   "tolerance": 0.2,
   "fileLineLimit": 1000,
   "weights": {
