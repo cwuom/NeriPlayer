@@ -106,11 +106,11 @@ internal fun GlobalDownloadManager.updateTaskStatusImpl(
 
 internal fun GlobalDownloadManager.clearBatchDownloadPresentationImpl(batchId: Long? = null) {
     if (batchId == null) {
-        durableBatchIdentityByPresentationId.clear()
+        batchPresentations.forgetAllDurableIdentities()
     } else {
-        durableBatchIdentityByPresentationId.remove(batchId)
+        batchPresentations.forgetDurableIdentity(batchId)
     }
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         if (batchId == null) {
             emptyMap()
         } else {

@@ -961,11 +961,9 @@ internal fun GlobalDownloadManager.recoverInFlightDownloadOperations(
 }
 
 internal fun GlobalDownloadManager.registerActiveBatchDownloadJob(job: Job) {
-    activeBatchDownloadJobs += job
-    taskStore.setActiveBatchDownloadJobCount(activeBatchDownloadJobs.size)
+    taskStore.setActiveBatchDownloadJobCount(batchPresentations.registerActiveJob(job))
     job.invokeOnCompletion {
-        activeBatchDownloadJobs.remove(job)
-        taskStore.setActiveBatchDownloadJobCount(activeBatchDownloadJobs.size)
+        taskStore.setActiveBatchDownloadJobCount(batchPresentations.unregisterActiveJob(job))
     }
 }
 

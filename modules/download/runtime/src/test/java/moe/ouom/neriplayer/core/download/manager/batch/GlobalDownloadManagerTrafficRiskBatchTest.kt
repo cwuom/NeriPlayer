@@ -175,7 +175,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
             manager.clearBatchDownloadPresentation()
             manager.restorePersistedBatchDownloadPresentations(context)
-            val restored = manager.batchDownloadPresentationsMutable.value.values.single()
+            val restored = manager.batchPresentations.presentations.value.values.single()
             assertEquals(batch.batchId, restored.batchId)
             assertEquals(songs.size, restored.memberAttemptIds.size)
         }
@@ -240,7 +240,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertEquals(membersBefore, fixture.batchDao.listMembers(identity.batchId))
         assertEquals(operationsBefore, fixture.operationDao.findAll())
         assertTrue(manager.taskStore.currentTasks().isEmpty())
-        assertTrue(manager.batchDownloadPresentationsMutable.value.isEmpty())
+        assertTrue(manager.batchPresentations.presentations.value.isEmpty())
         verifyNoInteractions(sources)
     }
 
@@ -307,6 +307,6 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertTrue("unconfirmed batch must not create operations", persistedOperations.isEmpty())
         assertTrue("unconfirmed batch must not create tasks", manager.taskStore.currentTasks().isEmpty())
         assertTrue("restart must not restore an unconfirmed batch card",
-            manager.batchDownloadPresentationsMutable.value.isEmpty())
+            manager.batchPresentations.presentations.value.isEmpty())
     }
 }

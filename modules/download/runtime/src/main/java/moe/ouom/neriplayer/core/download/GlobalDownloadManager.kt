@@ -102,7 +102,6 @@ import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAs
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.progress.DownloadProgressProjectionStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
@@ -221,10 +220,6 @@ object GlobalDownloadManager {
     internal val downloadPresentationScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default.limitedParallelism(1)
     )
-    internal val pendingWorkingProgressSnapshotLock = Any()
-    internal val pendingWorkingProgressSnapshotLoaded = AtomicBoolean(false)
-    @Volatile
-    internal var pendingWorkingProgressSnapshot = PendingWorkingProgressSnapshot.Empty
     internal val downloadedSongBuildDispatcher =
         Dispatchers.IO.limitedParallelism(DOWNLOADED_SONG_BUILD_PARALLELISM)
 
@@ -421,13 +416,10 @@ object GlobalDownloadManager {
         StateFlow<MobileDataDownloadInterruptionRequest?> =
         networkPolicy.mobileDataDownloadInterruptionRequest
 
-    internal val latestProgressProjectionStore =
-        DownloadProgressProjectionStore()
+    internal val progressCheckpoints = DownloadProgressCheckpointState()
     internal val latestProgressByOperation: StateFlow<
         Map<String, DownloadProgress>
-        > = latestProgressProjectionStore.snapshot
-    internal val activeProgressCheckpointBindings =
-        ConcurrentHashMap<String, ActiveProgressCheckpointBinding>()
+        > = progressCheckpoints.latestProgressStore.snapshot
 
     internal val taskStore = DownloadTaskStore(
         scope = scope,
@@ -458,15 +450,10 @@ object GlobalDownloadManager {
     internal val managedLibraryReconciler = ManagedLibraryReconciler()
     internal val corePublicationCoordinator = DownloadCorePublicationCoordinator()
     internal val requestGenerationTracker = DownloadRequestGenerationTracker()
-    internal val batchDownloadPresentationIdGenerator = AtomicLong(0L)
     /** 进程重启后用固定 id 回填持久 operation，避免重复创建恢复横幅 */
     internal const val RECOVERED_BATCH_DOWNLOAD_PRESENTATION_ID = Long.MIN_VALUE
     internal const val RECOVERED_DURABLE_BATCH_PRESENTATION_ID_START = Long.MIN_VALUE + 1L
-    /** UI 临时 id 只用于渲染；用户批次身份始终以 Room 的 id 和 generation 为准 */
-    internal val durableBatchIdentityByPresentationId =
-        ConcurrentHashMap<Long, DownloadExecutionRoomStore.DownloadBatchIdentity>()
-    internal val batchDownloadPresentationsMutable =
-        MutableStateFlow<Map<Long, BatchDownloadPresentationState>>(emptyMap())
+    internal val batchPresentations = DownloadBatchPresentationRegistry()
     val downloadTasks: StateFlow<List<DownloadTask>> = combine(
         taskStore.downloadTasks,
         latestProgressByOperation
@@ -489,7 +476,7 @@ object GlobalDownloadManager {
         initialValue = false
     )
     val batchDownloadProgressFlow: StateFlow<BatchDownloadOverallProgress?> = combine(
-        batchDownloadPresentationsMutable,
+        batchPresentations.presentations,
         downloadTasks
     ) { presentations: Map<Long, BatchDownloadPresentationState>, tasks: List<DownloadTask> ->
         aggregateBatchDownloadProgress(presentations.values, tasks)
@@ -643,7 +630,6 @@ object GlobalDownloadManager {
         metadataPostProcessingParallelism = METADATA_POST_PROCESSING_PARALLELISM,
         manualRetryBoostTtlNs = MANUAL_RETRY_TRANSFER_BOOST_TTL_NS
     )
-    internal val activeBatchDownloadJobs = Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())
 
     internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) {
         executionState.requestManualRetryTransferBoost(
@@ -661,9 +647,6 @@ object GlobalDownloadManager {
     )
     internal val cancellationConvergenceJobs =
         ConcurrentHashMap<String, CancellationConvergenceEntry>()
-    internal val progressCheckpointLock = Any()
-    internal val pendingProgressCheckpoints = linkedMapOf<String, PendingProgressCheckpoint>()
-    internal var progressCheckpointWriterJob: Job? = null
     internal val downloadAdmissionGate = DownloadAdmissionGate()
 
     internal fun onWifiBoundDownloadNetworkRestored(

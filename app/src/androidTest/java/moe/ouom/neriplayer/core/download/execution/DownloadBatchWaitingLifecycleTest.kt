@@ -236,10 +236,10 @@ class DownloadBatchWaitingLifecycleTest {
         val ids = mutableListOf<Long>()
         try {
             block(database) {
-                GlobalDownloadManager.batchDownloadPresentationIdGenerator.incrementAndGet().also(ids::add)
+                GlobalDownloadManager.batchPresentations.nextPresentationId().also(ids::add)
             }
         } finally {
-            ids.forEach(GlobalDownloadManager.durableBatchIdentityByPresentationId::remove)
+            ids.forEach(GlobalDownloadManager.batchPresentations::forgetDurableIdentity)
             database.close()
             context.deleteDatabase(name)
         }
@@ -252,8 +252,8 @@ class DownloadBatchWaitingLifecycleTest {
         ).build()
         var database = openDatabase()
         val presentationIds = mutableListOf<Long>()
-        fun nextPresentationId() = GlobalDownloadManager.batchDownloadPresentationIdGenerator
-            .incrementAndGet().also(presentationIds::add)
+        fun nextPresentationId() = GlobalDownloadManager.batchPresentations
+            .nextPresentationId().also(presentationIds::add)
         try {
             val song = SongItem(id = 991L, name = "batch-lifecycle", artist = "fixture", album = "fixture",
                 albumId = 0L, durationMs = 1_000L, coverUrl = null)
@@ -299,7 +299,7 @@ class DownloadBatchWaitingLifecycleTest {
                 database.downloadBatchDao().findOpenBatches().isEmpty())
             assertNull(secondIdentity)
         } finally {
-            presentationIds.forEach(GlobalDownloadManager.durableBatchIdentityByPresentationId::remove)
+            presentationIds.forEach(GlobalDownloadManager.batchPresentations::forgetDurableIdentity)
             database.close()
             context.deleteDatabase(databaseName)
         }

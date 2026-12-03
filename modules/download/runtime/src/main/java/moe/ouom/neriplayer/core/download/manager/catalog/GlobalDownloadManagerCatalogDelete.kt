@@ -474,7 +474,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             )
             if (batchPresentationId != null) {
                 batchIdentity?.let { identity ->
-                    durableBatchIdentityByPresentationId[batchPresentationId] = identity
+                    batchPresentations.bindDurableIdentity(batchPresentationId, identity)
                     beginBatchDownloadPresentation(
                         songs = snapshots.values.map { it.request.song },
                         batchId = batchPresentationId

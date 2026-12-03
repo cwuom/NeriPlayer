@@ -214,7 +214,7 @@ internal fun GlobalDownloadManager.stopDownloadExecutionImmediately(
     }
     if (ownedKeys == null && ownedOperationIds == null) {
         cancelBatchDownloadJobsForClear(
-            batchJobs = activeBatchDownloadJobs.toList(),
+            batchJobs = batchPresentations.activeJobsSnapshot(),
             reason = reason
         )
     }

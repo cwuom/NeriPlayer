@@ -1150,7 +1150,7 @@ internal fun GlobalDownloadManager.requestPendingDownloadRecoveryDecisionIfNeede
                 TAG,
                 "复查移动网络下载恢复: reason=$reason, networkType=$networkType, " +
                     "waiting=$waitingTaskCount, active=$activeTaskCount, " +
-                    "batchJobs=${activeBatchDownloadJobs.size}, " +
+                    "batchJobs=${batchPresentations.activeJobCount}, " +
                     "single=${taskStore.isSingleDownloading}, " +
                     "pendingDialog=${networkPolicy.currentInterruptionRequest != null}"
             )

@@ -884,15 +884,8 @@ internal suspend fun GlobalDownloadManager.recoverPendingDownloadsForStartup(
 internal fun GlobalDownloadManager.loadPendingWorkingProgressSnapshotOnce(
     context: Context
 ): PendingWorkingProgressSnapshot {
-    if (pendingWorkingProgressSnapshotLoaded.get()) {
-        return pendingWorkingProgressSnapshot
-    }
-    return synchronized(pendingWorkingProgressSnapshotLock) {
-        if (pendingWorkingProgressSnapshotLoaded.get()) {
-            return@synchronized pendingWorkingProgressSnapshot
-        }
-        var loadedSuccessfully = true
-        val loaded = try {
+    return progressCheckpoints.loadPendingWorkingProgressSnapshotOnce {
+        try {
             ManagedDownloadStorage.listPendingResumableDownloads(context)
                 .map { pending ->
                     val bytesWritten = runCatching {
@@ -912,23 +905,16 @@ internal fun GlobalDownloadManager.loadPendingWorkingProgressSnapshotOnce(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            loadedSuccessfully = false
             NPLogger.w(
                 TAG,
                 "读取工作文件进度快照失败，回退到 Room 检查点: ${error.message}",
                 error
             )
-            PendingWorkingProgressSnapshot.Empty
-        }
-        if (loadedSuccessfully) {
-            pendingWorkingProgressSnapshot = loaded
-            pendingWorkingProgressSnapshotLoaded.set(true)
-        } else {
             // SAF 或 staging 短暂不可见时不能把空快照永久标记为已加载
             // 后续宿主恢复会再次尝试，避免重启后进度卡在 Room 的 0
             NPLogger.d(TAG, "工作文件快照未完成，保留未加载状态等待重试")
+            null
         }
-        loaded
     }
 }
 
@@ -1057,11 +1043,13 @@ internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresenta
         val initiallyCompletedSongKeys = snapshot.members
             .filter { member -> member.initiallyCompleted }
             .mapTo(linkedSetOf()) { member -> member.stableKey }
-        durableBatchIdentityByPresentationId[presentationId] =
+        batchPresentations.bindDurableIdentity(
+            presentationId,
             DownloadExecutionRoomStore.DownloadBatchIdentity(
                 batchId = snapshot.batch.batchId,
                 generation = snapshot.batch.generation
             )
+        )
         recovered[presentationId] = BatchDownloadPresentationState(
             id = presentationId,
             memberAttemptIds = memberAttemptIds,
@@ -1074,7 +1062,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresenta
         )
     }
     if (recovered.isNotEmpty()) {
-        batchDownloadPresentationsMutable.update { presentations ->
+        batchPresentations.update { presentations ->
             presentations + recovered
         }
         NPLogger.d(
@@ -1236,7 +1224,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadProgress(
                     progress.songKey to downloadProgressFraction(progress)
                 }
                 .filterValues { fraction -> fraction > 0f }
-            batchDownloadPresentationsMutable.update { presentations ->
+            batchPresentations.update { presentations ->
                 if (recoveredMemberAttemptIds.isEmpty()) {
                     presentations - RECOVERED_BATCH_DOWNLOAD_PRESENTATION_ID
                 } else {

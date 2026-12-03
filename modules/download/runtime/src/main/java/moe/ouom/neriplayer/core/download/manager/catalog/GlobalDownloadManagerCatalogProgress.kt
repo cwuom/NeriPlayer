@@ -40,7 +40,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 internal suspend fun GlobalDownloadManager.waitForActiveDownloadJobsToSettle() {
     repeat(20) {
-        if (activeBatchDownloadJobs.isEmpty()) {
+        if (!batchPresentations.hasActiveJobs) {
             return
         }
         delay(100L.milliseconds)
@@ -53,7 +53,7 @@ internal suspend fun GlobalDownloadManager.waitForQueuedTasksToAttachToBatch() {
             DOWNLOAD_RECOVERY_QUEUE_ATTACH_POLL_MS
         ).coerceAtLeast(1)
     repeat(pollCount.toInt()) {
-        if (activeBatchDownloadJobs.isNotEmpty()) {
+        if (batchPresentations.hasActiveJobs) {
             return
         }
         val currentTasks = taskStore.currentTasks()
@@ -74,7 +74,7 @@ internal fun GlobalDownloadManager.hasBlockingActiveDownloadOperationsForRecover
     return hasRecoveryBlockingDownloadOperations(
         tasks = taskStore.currentTasks(),
         isSingleDownloading = taskStore.isSingleDownloading,
-        hasActiveBatchJobs = activeBatchDownloadJobs.isNotEmpty()
+        hasActiveBatchJobs = batchPresentations.hasActiveJobs
     )
 }
 
@@ -323,7 +323,7 @@ internal fun GlobalDownloadManager.latestProgressForTask(
         .toList()
     if (candidates.isEmpty()) return null
 
-    val binding = activeProgressCheckpointBindings[songKey]
+    val binding = progressCheckpoints.binding(songKey)
     binding?.let { owner ->
         candidates.firstOrNull { progress ->
             progress.operationId == owner.operationId &&
@@ -351,15 +351,15 @@ internal fun GlobalDownloadManager.latestProgressForTask(
 internal fun GlobalDownloadManager.recordLatestDownloadProgress(
     progress: DownloadProgress
 ): DownloadProgress {
-    return latestProgressProjectionStore.record(progress)
+    return progressCheckpoints.latestProgressStore.record(progress)
 }
 
 internal fun GlobalDownloadManager.clearLatestProgressForOperation(operationId: String?) {
-    latestProgressProjectionStore.remove(operationId)
+    progressCheckpoints.latestProgressStore.remove(operationId)
 }
 
 internal fun GlobalDownloadManager.clearAllLatestProgress() {
-    latestProgressProjectionStore.clear()
+    progressCheckpoints.latestProgressStore.clear()
 }
 
 internal fun GlobalDownloadManager.enqueueProgressCheckpoint(
@@ -368,36 +368,28 @@ internal fun GlobalDownloadManager.enqueueProgressCheckpoint(
     binding: ActiveProgressCheckpointBinding
 ) {
     val key = "${binding.operationId}:${binding.attemptId}:${progress.songKey}"
-    synchronized(progressCheckpointLock) {
-        pendingProgressCheckpoints[key] = PendingProgressCheckpoint(
+    progressCheckpoints.enqueueCheckpoint(
+        key = key,
+        checkpoint = PendingProgressCheckpoint(
             context = context.applicationContext,
             progress = progress,
             binding = binding
         )
-        if (progressCheckpointWriterJob?.isActive != true) {
-            progressCheckpointWriterJob = scope.launch {
-                delay(DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS.milliseconds)
-                flushProgressCheckpoints()
-            }
+    ) {
+        scope.launch {
+            delay(DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS.milliseconds)
+            flushProgressCheckpoints()
         }
     }
 }
 
 internal suspend fun GlobalDownloadManager.flushProgressCheckpoints() {
     while (true) {
-        val pending = synchronized(progressCheckpointLock) {
-            if (pendingProgressCheckpoints.isEmpty()) {
-                progressCheckpointWriterJob = null
-                return
-            }
-            pendingProgressCheckpoints.values.toList().also {
-                pendingProgressCheckpoints.clear()
-            }
-        }
+        val pending = progressCheckpoints.drainCheckpointsOrRetireWriter() ?: return
         pending.forEach { checkpoint ->
-            val currentBinding = activeProgressCheckpointBindings[
+            val currentBinding = progressCheckpoints.binding(
                 checkpoint.progress.songKey
-            ]
+            )
             if (currentBinding != checkpoint.binding) {
                 return@forEach
             }
@@ -439,13 +431,9 @@ internal suspend fun GlobalDownloadManager.flushProgressCheckpoints() {
                 )
             }
         }
-        val hasMore = synchronized(progressCheckpointLock) {
-            pendingProgressCheckpoints.isNotEmpty()
-        }
+        val hasMore = progressCheckpoints.hasPendingCheckpoints()
         if (!hasMore) {
-            synchronized(progressCheckpointLock) {
-                progressCheckpointWriterJob = null
-            }
+            progressCheckpoints.retireCheckpointWriter()
             return
         }
         delay(DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS.milliseconds)
@@ -457,13 +445,13 @@ internal suspend fun GlobalDownloadManager.persistLatestProgressCheckpointNow(
     songKey: String,
     binding: ActiveProgressCheckpointBinding
 ) {
-    val currentBinding = activeProgressCheckpointBindings[songKey]
+    val currentBinding = progressCheckpoints.binding(songKey)
     if (currentBinding != binding) return
     val progress = AudioDownloadManager.latestProgressForSong(
         songKey = songKey,
         attemptId = binding.attemptId,
         operationId = binding.operationId
-    ) ?: latestProgressProjectionStore.latest(binding.operationId) ?: return
+    ) ?: progressCheckpoints.latestProgressStore.latest(binding.operationId) ?: return
     val bytesToPersist = when {
         progress.stage != DownloadStage.TRANSFERRING ->
             progress.bytesRead.coerceAtLeast(0L)
@@ -489,7 +477,7 @@ internal suspend fun GlobalDownloadManager.persistLatestProgressCheckpointNow(
 
 internal fun GlobalDownloadManager.updateDownloadProgress(progress: DownloadProgress) {
     val appContext = DownloadHosts.environment.applicationContext
-    val binding = activeProgressCheckpointBindings[progress.songKey]
+    val binding = progressCheckpoints.binding(progress.songKey)
     if (binding != null) {
         if (
             progress.attemptId != binding.attemptId ||
@@ -517,7 +505,7 @@ internal fun GlobalDownloadManager.updateDownloadProgress(progress: DownloadProg
         updateBatchDownloadPresentationProgress(effectiveProgress)
         persistBatchMemberProgress(appContext, effectiveProgress)
     }
-    val currentBinding = activeProgressCheckpointBindings[progress.songKey]
+    val currentBinding = progressCheckpoints.binding(progress.songKey)
         ?: return
     if (
         currentBinding != binding ||
@@ -550,7 +538,7 @@ internal suspend fun GlobalDownloadManager.restoreTaskProgressCheckpoint(
     ) ?: return
     // 启动阶段已经一次性建立工作文件快照，按 operation 优先回填，避免
     // 每首歌重复枚举 staging 目录并让大量任务退回到 0
-    val durableBytes = pendingWorkingProgressSnapshot
+    val durableBytes = progressCheckpoints.pendingWorkingProgressSnapshot
         .workingFileBytes(
             operationId = binding.operationId,
             stableKey = songKey

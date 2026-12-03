@@ -667,7 +667,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
             awaitDownloadClearFenceRelease(appContext)
         }
     }
-    val activeBatchJobsAtClearStart = activeBatchDownloadJobs.toSet()
+    val activeBatchJobsAtClearStart = batchPresentations.activeJobsSnapshot().toSet()
     val persistedClearOwnership = if (hadPersistedClearFence) {
         PersistentDownloadClearFenceStore.ownership(appContext)
     } else {

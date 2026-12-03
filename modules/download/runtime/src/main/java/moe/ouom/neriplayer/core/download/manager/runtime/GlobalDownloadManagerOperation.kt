@@ -859,7 +859,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     )
                 }
                 progressCheckpointBinding?.let { binding ->
-                    activeProgressCheckpointBindings[songKey] = binding
+                    progressCheckpoints.bind(songKey, binding)
                     AudioDownloadManager.latestProgressForSong(
                         songKey = songKey,
                         attemptId = binding.attemptId,
@@ -941,7 +941,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                                 binding = binding
                             )
                         }
-                        activeProgressCheckpointBindings.remove(songKey, binding)
+                        progressCheckpoints.unbind(songKey, binding)
                         clearLatestProgressForOperation(binding.operationId)
                     }
                 }

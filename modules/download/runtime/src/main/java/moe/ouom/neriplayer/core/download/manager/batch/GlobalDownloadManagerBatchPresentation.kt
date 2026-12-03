@@ -205,7 +205,7 @@ internal suspend fun GlobalDownloadManager.ensureDurableBatchSnapshot(
     excludedOperationIds: Set<String> = emptySet()
 ): DownloadBatchSnapshotSelection? {
     if (presentationId <= 0L || songs.isEmpty()) return null
-    durableBatchIdentityByPresentationId[presentationId]?.let { identity ->
+    batchPresentations.durableIdentity(presentationId)?.let { identity ->
         return DownloadBatchSnapshotSelection(identity, songs.distinctBy(SongItem::stableKey))
     }
     val appContext = context.applicationContext
@@ -260,11 +260,11 @@ internal suspend fun GlobalDownloadManager.ensureDurableBatchSnapshot(
         return null
     }
     val identity = prepared.identity ?: return prepared
-    val storedIdentity = durableBatchIdentityByPresentationId.putIfAbsent(
+    val storedIdentity = batchPresentations.bindDurableIdentityIfAbsent(
         presentationId,
         identity
     ) ?: identity
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         val presentation = presentations[presentationId] ?: return@update presentations
         presentations + (
             presentationId to presentation.copy(
@@ -281,7 +281,7 @@ internal fun GlobalDownloadManager.persistInitialBatchMemberCompletion(
     presentationId: Long,
     stableKeys: Collection<String>
 ) {
-    val identity = durableBatchIdentityByPresentationId[presentationId] ?: return
+    val identity = batchPresentations.durableIdentity(presentationId) ?: return
     val keys = stableKeys.map(String::trim).filter(String::isNotBlank).distinct()
     if (keys.isEmpty()) return
     scope.launch {
@@ -412,7 +412,7 @@ internal fun GlobalDownloadManager.persistBatchMemberTerminal(
 
 internal fun GlobalDownloadManager.beginBatchDownloadPresentation(
     songs: Collection<SongItem>,
-    batchId: Long = batchDownloadPresentationIdGenerator.incrementAndGet()
+    batchId: Long = batchPresentations.nextPresentationId()
 ): Long {
     val activeAttemptIdsBySongKey = taskStore.currentTasks()
         .associate { task -> task.song.stableKey() to task.attemptId }
@@ -425,8 +425,8 @@ internal fun GlobalDownloadManager.beginBatchDownloadPresentation(
             activeAttemptIdsBySongKey[songKey]
                 ?.takeIf { attemptId -> attemptId > 0L }
         }
-    val durableIdentity = durableBatchIdentityByPresentationId[batchId]
-    batchDownloadPresentationsMutable.update { presentations ->
+    val durableIdentity = batchPresentations.durableIdentity(batchId)
+    batchPresentations.update { presentations ->
         presentations + (
             batchId to BatchDownloadPresentationState(
                 id = batchId,
@@ -475,7 +475,7 @@ internal fun GlobalDownloadManager.seedInitialBatchDownloadPresentation(
     if (allCompletedSongKeys.isEmpty()) {
         return
     }
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         val presentation = presentations[batchId] ?: return@update presentations
         val newlyCompletedKeys = allCompletedSongKeys.filter { songKey ->
             songKey in presentation.memberAttemptIds &&
@@ -623,7 +623,7 @@ internal suspend fun GlobalDownloadManager.bindBatchDownloadPresentationAttempts
     if (attemptIdsBySongKey.isEmpty()) {
         return
     }
-    val presentation = batchDownloadPresentationsMutable.value[batchId] ?: return
+    val presentation = batchPresentations.presentations.value[batchId] ?: return
     val newlyBoundKeys = attemptIdsBySongKey
         .filter { (songKey, attemptId) ->
             attemptId > 0L && presentation.memberAttemptIds[songKey] != attemptId
@@ -702,7 +702,7 @@ internal suspend fun GlobalDownloadManager.bindBatchDownloadPresentationAttempts
             }
         }
     }
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         if (presentations[batchId] != presentation) {
             presentations
         } else {
@@ -716,7 +716,7 @@ internal fun GlobalDownloadManager.updateBatchDownloadPresentationProgress(
 ) {
     val songKey = progress.songKey
     val fraction = downloadProgressFraction(progress)
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         var changed = false
         val updatedPresentations = presentations.mapValues { (_, presentation) ->
             val expectedAttemptId = presentation.memberAttemptIds[songKey]
@@ -767,7 +767,7 @@ internal fun GlobalDownloadManager.markBatchDownloadPresentationTerminal(
         String
     >()
     var observedFractionMilli = 0
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         var changed = false
         val updatedPresentations = presentations.mapValues { (presentationId, presentation) ->
             val memberAttemptId = presentation.memberAttemptIds[songKey]
@@ -851,7 +851,7 @@ internal fun GlobalDownloadManager.resumeBatchDownloadPresentationOnRetry(
     songKey: String,
     attemptId: Long
 ) {
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         var changed = false
         val updatedPresentations = presentations.mapValues { (_, presentation) ->
             val updatedPresentation = resumeBatchDownloadPresentationForRetry(
@@ -873,7 +873,7 @@ internal fun GlobalDownloadManager.clearInitialBatchDownloadPresentationOnTransf
     attemptId: Long,
     operationId: String?
 ) {
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         var changed = false
         val updatedPresentations = presentations.mapValues { (_, presentation) ->
             val expectedAttemptId = presentation.memberAttemptIds[songKey]
@@ -906,7 +906,7 @@ internal fun GlobalDownloadManager.scheduleCompletedBatchDownloadPresentationRem
     scope.launch {
         delay(DOWNLOAD_TASK_COMPLETED_RETENTION_MS.milliseconds)
         var removed = false
-        batchDownloadPresentationsMutable.update { presentations ->
+        batchPresentations.update { presentations ->
             val presentation = presentations[batchId] ?: return@update presentations
             if (presentation.terminalStates.size == presentation.memberAttemptIds.size) {
                 removed = true
@@ -916,7 +916,7 @@ internal fun GlobalDownloadManager.scheduleCompletedBatchDownloadPresentationRem
             }
         }
         if (removed) {
-            durableBatchIdentityByPresentationId.remove(batchId)
+            batchPresentations.forgetDurableIdentity(batchId)
         }
     }
 }
@@ -947,7 +947,7 @@ internal suspend fun GlobalDownloadManager.cancelBatchDownloadPresentationMember
         stableKeys = keys
     )
     var becameComplete = false
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         val presentation = presentations[batchId] ?: return@update presentations
         val terminalStates = presentation.terminalStates + keys.associateWith {
             BatchDownloadTerminalState.CANCELLED
