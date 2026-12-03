@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.stats.PlaybackStatsSort
@@ -204,7 +206,12 @@ internal fun PlaybackStatsTopBar(
         actions = {
             reportAction()
             HapticIconButton(onClick = onMcpShare) {
-                Icon(Icons.Outlined.Share, contentDescription = stringResource(CoreCommonR.string.mcp_share))
+                // 只把分享图标向报告靠近，保留两个按钮各自的触控区域。
+                Icon(
+                    Icons.Outlined.Share,
+                    contentDescription = stringResource(CoreCommonR.string.mcp_share),
+                    modifier = Modifier.offset(x = (-4).dp)
+                )
             }
             if (showSort) Box {
                 HapticIconButton(onClick = { showSortMenu = true }) {
