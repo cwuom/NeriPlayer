@@ -761,14 +761,14 @@ class LegacyDownloadUpgradeRecoveryTest {
         var startupLocked = false
         var recoveryLocked = false
         try {
-            GlobalDownloadManager.startupRecoveryMutex.lock()
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.lock()
             startupLocked = true
-            GlobalDownloadManager.pendingDownloadRecoverySlot.lock()
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.lock()
             recoveryLocked = true
             return createLockedStorageFixture(schedulerReservation)
         } catch (error: Throwable) {
-            if (recoveryLocked) GlobalDownloadManager.pendingDownloadRecoverySlot.unlock()
-            if (startupLocked) GlobalDownloadManager.startupRecoveryMutex.unlock()
+            if (recoveryLocked) GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.unlock()
+            if (startupLocked) GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.unlock()
             schedulerReservation.close()
             throw error
         }
@@ -879,8 +879,8 @@ class LegacyDownloadUpgradeRecoveryTest {
                 context.deletePreferences()
                 sandbox.deleteRecursively()
             } finally {
-                GlobalDownloadManager.pendingDownloadRecoverySlot.unlock()
-                GlobalDownloadManager.startupRecoveryMutex.unlock()
+                GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.unlock()
+                GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.unlock()
                 schedulerReservation.close()
             }
         }

@@ -38,9 +38,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 
 internal fun GlobalDownloadManager.completeStartupProgressRestoreReady() {
-    if (!startupProgressRestoreReady.isCompleted) {
-        startupProgressRestoreReady.complete(Unit)
-    }
+    startupRecoveryState.markStartupProgressRestoreReady()
 }
 
 internal fun GlobalDownloadManager.isDownloadClearFenceActive(
@@ -159,14 +157,14 @@ internal suspend fun GlobalDownloadManager.admitDownloadMutationForStableKeys(
 
 internal fun GlobalDownloadManager.scheduleStartupArtifactRecovery(context: Context) {
     val appContext = context.applicationContext
-    if (!startupArtifactRecoveryActive.compareAndSet(false, true)) {
+    if (!startupRecoveryState.startupArtifactRecovery.tryBegin()) {
         NPLogger.d(TAG, "跳过重复的启动 artifact 收尾调度")
         return
     }
     scope.launch {
         try {
             delay(STARTUP_ARTIFACT_RECOVERY_HANDOFF_DELAY_MS.milliseconds)
-            startupRecoveryMutex.withLock {
+            startupRecoveryState.startupRecoveryMutex.withLock {
                 val admissionTicket = downloadAdmissionGate.openTicketOrNull()
                 if (
                     admissionTicket == null ||
@@ -222,7 +220,7 @@ internal fun GlobalDownloadManager.scheduleStartupArtifactRecovery(context: Cont
                 error
             )
         } finally {
-            startupArtifactRecoveryActive.set(false)
+            startupRecoveryState.startupArtifactRecovery.finish()
         }
     }
 }

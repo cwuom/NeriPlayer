@@ -218,8 +218,7 @@ object GlobalDownloadManager {
         ).distinct()
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val startupWatchdogLock = Any()
-    internal var startupWatchdogJob: Job? = null
+    internal val startupRecoveryState = DownloadStartupRecoveryState()
     internal val downloadPresentationScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default.limitedParallelism(1)
     )
@@ -646,24 +645,10 @@ object GlobalDownloadManager {
     @Volatile
     internal var pendingForceRefresh = false
 
-    /** Application 可能从多个入口同时初始化，初始化流程只能注册一次观察者和泵 */
-    internal val initializationStarted = AtomicBoolean(false)
-    internal val startupProgressRestoreReady = CompletableDeferred<Unit>()
     internal val songExecutionLocks = Array(SONG_EXECUTION_LOCK_STRIPES) { Mutex() }
-    internal val pendingDownloadRecoveryMutex = Mutex()
-    internal val startupRecoveryMutex = Mutex()
-    internal val finalizationRecoverySnapshotMutex = Mutex()
-    @Volatile
-    internal var finalizationRecoverySnapshotCache: FinalizationRecoverySnapshotCache? = null
-    internal val startupArtifactRecoveryActive = AtomicBoolean(false)
-    internal val finalizedCoverRepairActive = AtomicBoolean(false)
-    internal val legacyPreviewClipCheckActive = AtomicBoolean(false)
     internal val activeBatchDownloadJobs = Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())
-    /** 磁盘确实耗尽时只启动一轮全局取消，避免多个并发 operation 重复建清空栅栏 */
-    internal val storageExhaustionCancellationScheduled = AtomicBoolean(false)
     internal val managedDownloadArtifactLeases = ConcurrentHashMap<String, String>()
     internal val manualRetryTransferBoosts = ConcurrentHashMap<String, Long>()
-    internal val immediatePumpRunning = AtomicBoolean(false)
 
     internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) {
         val operationId = request.operationId.trim().takeIf(String::isNotBlank) ?: return
@@ -691,8 +676,6 @@ object GlobalDownloadManager {
     internal val pendingProgressCheckpoints = linkedMapOf<String, PendingProgressCheckpoint>()
     internal var progressCheckpointWriterJob: Job? = null
     internal val downloadAdmissionGate = DownloadAdmissionGate()
-    /** 启动和网络回调可能同时触发恢复，挂起槽位会排队后续请求而不是丢弃 */
-    internal val pendingDownloadRecoverySlot = Mutex()
 
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
@@ -742,7 +725,7 @@ object GlobalDownloadManager {
         reason: String,
         crossinline block: suspend () -> T
     ): T {
-        return pendingDownloadRecoverySlot.withLock {
+        return startupRecoveryState.pendingDownloadRecoverySlot.withLock {
             NPLogger.d(TAG, "下载恢复进入串行槽位: reason=$reason")
             block()
         }

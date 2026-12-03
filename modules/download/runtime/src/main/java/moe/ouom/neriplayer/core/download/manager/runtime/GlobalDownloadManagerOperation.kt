@@ -1534,14 +1534,14 @@ internal suspend fun GlobalDownloadManager.requestStorageExhaustionCancellation(
             error
         )
     }
-    if (!storageExhaustionCancellationScheduled.compareAndSet(false, true)) {
+    if (!startupRecoveryState.storageExhaustionCancellation.tryBegin()) {
         return@withContext
     }
     val cancellationJob = try {
         requestAllDownloadTaskCancellation()
     } catch (error: Throwable) {
         // 清空入口同步失败时允许下一次空间错误重新触发全局取消
-        storageExhaustionCancellationScheduled.set(false)
+        startupRecoveryState.storageExhaustionCancellation.finish()
         NPLogger.e(
             TAG,
             "空间耗尽全局取消入口启动失败: " +
@@ -1551,7 +1551,7 @@ internal suspend fun GlobalDownloadManager.requestStorageExhaustionCancellation(
         return@withContext
     }
     cancellationJob.invokeOnCompletion {
-        storageExhaustionCancellationScheduled.set(false)
+        startupRecoveryState.storageExhaustionCancellation.finish()
     }
 }
 

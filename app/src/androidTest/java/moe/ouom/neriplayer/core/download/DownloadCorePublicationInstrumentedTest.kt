@@ -530,9 +530,9 @@ class DownloadCorePublicationInstrumentedTest {
         return withTimeout(30_000L) {
             var check: LegacyPreviewClipCheck? = null
             while (check == null) {
-                while (GlobalDownloadManager.legacyPreviewClipCheckActive.get()) delay(20L)
+                while (GlobalDownloadManager.startupRecoveryState.legacyPreviewClipCheck.isActive) delay(20L)
                 GlobalDownloadManager.markLegacyPreviewClipsFromRoot(context)
-                while (GlobalDownloadManager.legacyPreviewClipCheckActive.get()) delay(20L)
+                while (GlobalDownloadManager.startupRecoveryState.legacyPreviewClipCheck.isActive) delay(20L)
                 check = LegacyPreviewClipCheckCodec.decode(
                     dao.getMigrationMetadata(LegacyPreviewClipCheckCodec.METADATA_KEY)?.value
                 )[reference]
@@ -763,8 +763,8 @@ class DownloadCorePublicationInstrumentedTest {
             "pr396-finalization-performance.log"
         )
         performanceEvidence.delete()
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 awaitConcurrentCatalogReadersIdle()
                 for (size in listOf(0, 64, 512, 850, 4096, 8192)) withStorage(
                     saf = true,
@@ -852,7 +852,7 @@ class DownloadCorePublicationInstrumentedTest {
     private suspend fun awaitConcurrentCatalogReadersIdle() {
         withTimeout(15_000.milliseconds) {
             while (
-                GlobalDownloadManager.finalizedCoverRepairActive.get() ||
+                GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive ||
                     GlobalDownloadManager.catalogReconcileJob?.isActive == true ||
                     GlobalDownloadManager.refreshJob?.isActive == true
             ) {
@@ -863,8 +863,8 @@ class DownloadCorePublicationInstrumentedTest {
 
     @Test
     fun safPreparedFinalizationRecoveryScansEachRootOnlyOnce() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 awaitConcurrentCatalogReadersIdle()
                 withStorage(saf = true, startupRecoveryLockHeld = true) {
                     withTerminalTemporaryWriteCleanupPaused {
@@ -1752,7 +1752,7 @@ class DownloadCorePublicationInstrumentedTest {
         if (startupRecoveryLockHeld) {
             runFixture()
         } else {
-            GlobalDownloadManager.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 runFixture()
             }
         }

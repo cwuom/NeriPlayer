@@ -353,7 +353,7 @@ internal fun GlobalDownloadManager.wakeDownloadExecutionPumpAfterParallelismChan
 }
 
 internal fun GlobalDownloadManager.initializeImpl(context: Context) {
-    if (!initializationStarted.compareAndSet(false, true)) return
+    if (!startupRecoveryState.tryStartInitialization()) return
     val appContext = context.applicationContext
     restoreDownloadedSongDeleteFailureDismissal(appContext)
     val previousStartup = DownloadStartupRecoveryJournal.read(appContext)
@@ -386,7 +386,7 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
                 it.reason == ManagedLibraryProcessingReason.DIRECTORY_CHANGE
             }
             ?.operationId
-        startupRecoveryMutex.withLock recovery@{
+        startupRecoveryState.startupRecoveryMutex.withLock recovery@{
             // 物理删除已经完成但 catalog 或 intent 尚未同时落盘时
             // 上一进程可能先释放了下载栅栏，重新启动时以 intent 为准
             // 先重建 FULL 栅栏，再进入统一回放路径
@@ -728,7 +728,7 @@ internal suspend fun GlobalDownloadManager.reconcileMaterializedLegacyDownloadsI
     val appContext = context.applicationContext
     val admissionTicket = downloadAdmissionGate.openTicketOrNull()
         ?: return ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS)
-    return startupRecoveryMutex.withLock {
+    return startupRecoveryState.startupRecoveryMutex.withLock {
         if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
             return@withLock ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS)
         }
@@ -785,7 +785,7 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadsBeforeMigrat
     directoryMutationLeaseOwned: Boolean = false
 ): PendingDownloadRecoverySummary {
     val appContext = context.applicationContext
-    return startupRecoveryMutex.withLock {
+    return startupRecoveryState.startupRecoveryMutex.withLock {
         fun emptySummary(): PendingDownloadRecoverySummary {
             return PendingDownloadRecoverySummary(
                 leaseAcquired = directoryMutationLeaseOwned
@@ -933,7 +933,7 @@ internal fun GlobalDownloadManager.recoverPendingDownloadsForNetworkRestoredImpl
     }
     scope.launch {
         // 网络回调会早于启动恢复，先恢复持久任务，避免目录查询抢在 Room 进度前执行
-        startupProgressRestoreReady.await()
+        startupRecoveryState.awaitStartupProgressRestore()
         withPendingDownloadRecoverySlot("network:$reason") {
             if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
                 return@withPendingDownloadRecoverySlot

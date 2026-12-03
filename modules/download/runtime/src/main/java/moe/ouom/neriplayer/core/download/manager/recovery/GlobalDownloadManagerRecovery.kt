@@ -671,7 +671,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
     admissionTicket: Long? = downloadAdmissionGate.openTicketOrNull()
 ) {
     val appContext = context.applicationContext
-    if (!finalizedCoverRepairActive.compareAndSet(false, true)) {
+    if (!startupRecoveryState.finalizedCoverRepair.tryBegin()) {
         return
     }
     scope.launch {
@@ -798,7 +798,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
             scheduleCatalogReconcile(appContext, forceRefresh = true)
         } finally {
             directoryMutationLease?.close()
-            finalizedCoverRepairActive.set(false)
+            startupRecoveryState.finalizedCoverRepair.finish()
         }
     }
 }
@@ -1384,7 +1384,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloads(
         NPLogger.d(TAG, "跳过未完成下载恢复: 目录迁移栅栏仍在生效, reason=$reason")
         return false
     }
-    return pendingDownloadRecoveryMutex.withLock {
+    return startupRecoveryState.pendingDownloadRecoveryMutex.withLock {
         recoverPendingResumableDownloadsLocked(
             context = context,
             reason = reason,

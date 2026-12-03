@@ -113,13 +113,13 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         ).readText()
         val schedulerBody = methodBody(source, "scheduleStartupArtifactRecovery")
 
-        assertTrue(schedulerBody.contains("startupArtifactRecoveryActive.compareAndSet(false, true)"))
+        assertTrue(schedulerBody.contains("startupRecoveryState.startupArtifactRecovery.tryBegin()"))
         assertTrue(schedulerBody.contains("scope.launch"))
-        assertTrue(schedulerBody.contains("startupRecoveryMutex.withLock"))
+        assertTrue(schedulerBody.contains("startupRecoveryState.startupRecoveryMutex.withLock"))
         assertTrue(schedulerBody.contains("isDownloadAdmissionTicketCurrent(appContext, admissionTicket)"))
         assertTrue(schedulerBody.contains("catch (error: CancellationException)"))
         assertTrue(schedulerBody.contains("catch (error: Throwable)"))
-        assertTrue(schedulerBody.contains("startupArtifactRecoveryActive.set(false)"))
+        assertTrue(schedulerBody.contains("startupRecoveryState.startupArtifactRecovery.finish()"))
     }
 
     @Test

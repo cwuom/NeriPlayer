@@ -109,7 +109,7 @@ class NavidromeDownloadIntegrationTest {
             !AudioPlayerService.isInstanceActiveForDiagnostics())
         grantRuntimePermissions(*playbackRuntimePermissions())
         GlobalDownloadManager.initialize(context)
-        withTimeout(30_000L) { GlobalDownloadManager.startupProgressRestoreReady.await() }
+        withTimeout(30_000L) { GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore() }
         GlobalDownloadManager.scanLocalFilesAwait(context, forceRefresh = true)
         assumeTrue("fixture requires an application without existing downloads",
             GlobalDownloadManager.downloadedSongs.value.isEmpty() &&

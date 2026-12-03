@@ -65,7 +65,7 @@ class ManagedDownloadScanDeleteSafetyTest {
             if (recoverInterrupted) {
                 ManagedDownloadStorage.updateCustomDirectoryUri(treeUri.toString())
                 runBlocking {
-                    GlobalDownloadManager.startupRecoveryMutex.withLock {
+                    GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                         val intent = requireNotNull(PersistentDownloadedSongDeleteIntentStore.read(context))
                         assertEquals(ManagedDownloadStorage.currentSnapshotCacheKey(context), intent.rootKey)
                         assertTrue(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
@@ -110,10 +110,10 @@ class ManagedDownloadScanDeleteSafetyTest {
     }
 
     @Test fun largeLibraryForcedScansAndFullDeletePreserveIdentityAndForeignFiles() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 withTimeout(15_000.milliseconds) {
-                    while (GlobalDownloadManager.finalizedCoverRepairActive.get() ||
+                    while (GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive ||
                         GlobalDownloadManager.catalogReconcileJob?.isActive == true ||
                         GlobalDownloadManager.refreshJob?.isActive == true
                     ) delay(25.milliseconds)
@@ -292,7 +292,7 @@ class ManagedDownloadScanDeleteSafetyTest {
     @Test fun durableExactSidecarsReplayWithoutAudioMetadataOrCatalog() = runBlocking {
         val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
         try {
-            GlobalDownloadManager.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 // 后台回放使用删除锁，持久意图必须在同一把锁内建立和消费
                 GlobalDownloadManager.downloadedSongDeleteMutex.withLock deleteReplay@{
                     if (deletePhase != "recover") {
@@ -568,7 +568,7 @@ class ManagedDownloadScanDeleteSafetyTest {
     }
 
     @Test fun fullDeleteWithUnknownPendingDoesNotRepublishPhysicallyDeletedSong() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val fixture = deletionFixture()
             val temporary = requireNotNull(root.findFile(".tmp"))
             val unknownPending = requireNotNull(temporary.createFile(
@@ -647,7 +647,7 @@ class ManagedDownloadScanDeleteSafetyTest {
             assertTrue(otherReceipt.exists())
             assertTrue(otherAudio.exists())
         } else {
-            GlobalDownloadManager.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 // 后台恢复会接管持久意图，fixture 也要在同一把锁内完成删除
                 GlobalDownloadManager.downloadedSongDeleteMutex.withLock {
                     val rootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)

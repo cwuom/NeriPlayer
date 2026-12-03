@@ -83,8 +83,8 @@ class ManagedDownloadFullDeletePerformanceTest {
 
     @Test
     fun publicFullDeleteFinishesThousandSongsAndDurableCleanupWithinBudget() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 val fixture = seedLibrary()
                 val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value

@@ -101,7 +101,7 @@ class DownloadedCoverOfflineRenderingTest {
 
     @Test
     fun playlistCoverRefreshesInPlaceAndSurvivesUnrelatedChanges() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
             val ownedDirectory = File(baseContext.cacheDir, "playlist-cover-${UUID.randomUUID()}")
             check(ownedDirectory.mkdir())
@@ -221,7 +221,7 @@ class DownloadedCoverOfflineRenderingTest {
         assetName: String,
         extension: String,
         expectedColor: Int
-    ) = GlobalDownloadManager.startupRecoveryMutex.withLock {
+    ) = GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val baseContext = instrumentation.targetContext
         val ownedDirectory = File(baseContext.cacheDir, "downloaded-cover-offline-${UUID.randomUUID()}")

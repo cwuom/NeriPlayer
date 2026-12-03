@@ -218,7 +218,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
     }
 
     private suspend fun withStorage(saf: Boolean, block: suspend Fixture.() -> Unit) =
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val base = InstrumentationRegistry.getInstrumentation().targetContext
             val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()
             val directory = File(base.cacheDir, "stored-reference-${UUID.randomUUID()}").apply { check(mkdirs()) }

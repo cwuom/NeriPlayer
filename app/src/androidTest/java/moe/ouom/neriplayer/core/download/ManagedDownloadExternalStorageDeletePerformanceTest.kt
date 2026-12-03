@@ -153,8 +153,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
 
     @Test
     fun publicFullDeleteHidesThousandSongsWithinFiveSecondsAndPhysicallyRemovesAll() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 configureFixtureRoot()
                 val tree = requireNotNull(fixtureTree)
                 val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
@@ -228,8 +228,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
 
     @Test
     fun publicForcedRefreshConfirmsExternallyDeletedAudioAndSidecarDirectory() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 configureFixtureRoot()
                 val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
                 val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalogRootKey
@@ -303,9 +303,9 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
 
     private suspend fun awaitInitialDownloadWork() = withTimeout(60_000.milliseconds) {
         GlobalDownloadManager.initialize(context)
-        GlobalDownloadManager.startupProgressRestoreReady.await()
+        GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore()
         // ready 只代表任务进度已恢复，初始目录扫描仍在这个锁内继续执行
-        GlobalDownloadManager.startupRecoveryMutex.withLock { }
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock { }
         val snapshotParent = requireNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job])
         fun pendingJobs(): List<Job> = (snapshotParent.children.toList() + listOfNotNull(
             GlobalDownloadManager.refreshJob,
@@ -322,8 +322,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
             yield()
             val currentJobs = pendingJobs()
             if (currentJobs.all { it.isCompleted && it in observedJobs } &&
-                !GlobalDownloadManager.startupArtifactRecoveryActive.get() &&
-                !GlobalDownloadManager.finalizedCoverRepairActive.get() &&
+                !GlobalDownloadManager.startupRecoveryState.startupArtifactRecovery.isActive &&
+                !GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive &&
                 !GlobalDownloadManager.pendingRefresh &&
                 !GlobalDownloadManager.pendingForceRefresh
             ) {

@@ -79,8 +79,8 @@ class ManagedDownloadPartialReplayCatalogTest {
     )
 
     private suspend fun withFixture(block: suspend (Fixture) -> Unit) {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 check(!PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                 GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
                 val previousRoot = ManagedDownloadStorage.configuredDirectoryUri()

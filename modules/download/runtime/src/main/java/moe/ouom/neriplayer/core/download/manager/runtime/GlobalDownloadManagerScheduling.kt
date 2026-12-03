@@ -44,7 +44,7 @@ internal fun GlobalDownloadManager.wakeDownloadExecutionPump(
 
     // 进程内泵和 Worker 必须共享同一个代次。先占用进程内槽位，
     // 再预留代次，避免入队成功后 direct pump 结束却遗留 active generation
-    val immediateSlotAcquired = immediatePumpRunning.compareAndSet(false, true)
+    val immediateSlotAcquired = startupRecoveryState.immediatePump.tryBegin()
     val reservedGeneration = if (immediateSlotAcquired) {
         ForegroundDownloadWorker.reservePumpGeneration(
             requestSuccessorWhenBusy = requestSuccessorWhenBusy
@@ -54,7 +54,7 @@ internal fun GlobalDownloadManager.wakeDownloadExecutionPump(
     }
     if (immediateSlotAcquired && reservedGeneration == null) {
         // 已有 Worker 或进程内泵持有代次，request 已经记录 successor 意图
-        immediatePumpRunning.set(false)
+        startupRecoveryState.immediatePump.finish()
     }
     val scheduled = when {
         reservedGeneration != null -> runCatching {
@@ -105,7 +105,7 @@ internal fun GlobalDownloadManager.wakeDownloadExecutionPump(
                     error
                 )
             } finally {
-                immediatePumpRunning.set(false)
+                startupRecoveryState.immediatePump.finish()
                 ForegroundDownloadWorker.completeImmediatePump(
                     context = appContext,
                     generation = reservedGeneration,
@@ -132,9 +132,8 @@ internal fun GlobalDownloadManager.scheduleStartupDispatchWatchdog(
     generation: Long
 ) {
     val appContext = context.applicationContext
-    synchronized(startupWatchdogLock) {
-        startupWatchdogJob?.cancel()
-        startupWatchdogJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+    startupRecoveryState.replaceStartupWatchdog {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             delay(STARTUP_FIRST_TRANSFER_DEADLINE_MS.milliseconds)
             val firstSnapshot = DownloadStartupTrace.snapshot()
             if (
@@ -250,12 +249,12 @@ internal suspend fun GlobalDownloadManager.loadFinalizationRecoverySnapshot(
     }
 
     val nowMs = SystemClock.elapsedRealtime()
-    finalizationRecoverySnapshotCache
+    startupRecoveryState.finalizationRecoverySnapshotCache
         ?.takeIf { cache -> canReuse(cache, nowMs) }
         ?.let { cache -> return cache.snapshot }
-    return finalizationRecoverySnapshotMutex.withLock {
+    return startupRecoveryState.finalizationRecoverySnapshotMutex.withLock {
         val lockedNowMs = SystemClock.elapsedRealtime()
-        finalizationRecoverySnapshotCache
+        startupRecoveryState.finalizationRecoverySnapshotCache
             ?.takeIf { cache -> canReuse(cache, lockedNowMs) }
             ?.let { cache -> return@withLock cache.snapshot }
         val snapshot = try {
@@ -275,11 +274,13 @@ internal suspend fun GlobalDownloadManager.loadFinalizationRecoverySnapshot(
             )
             null
         }
-        finalizationRecoverySnapshotCache = FinalizationRecoverySnapshotCache(
-            cacheKey = cacheKey,
-            snapshot = snapshot,
-            loadedAtElapsedMs = SystemClock.elapsedRealtime(),
-            forceRefreshed = forceRefresh
+        startupRecoveryState.storeFinalizationRecoverySnapshot(
+            FinalizationRecoverySnapshotCache(
+                cacheKey = cacheKey,
+                snapshot = snapshot,
+                loadedAtElapsedMs = SystemClock.elapsedRealtime(),
+                forceRefreshed = forceRefresh
+            )
         )
         snapshot
     }

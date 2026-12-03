@@ -588,7 +588,7 @@ class TagLibM4aWriteProbeTest {
     @Test
     fun inaccessibleMatchingMediaStoreTreeCannotBecomeAStandaloneWrite() = runBlocking {
         assumeTrue("MediaStore test needs Android 10+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val resolver = context.contentResolver
             val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()

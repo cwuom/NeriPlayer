@@ -60,7 +60,7 @@ class DownloadPostCoreNetworkRecoveryTest {
         val coordinator = PostCoreDownloadRecoveryWorker.scheduleCoordinator
         workManager.cancelUniqueWork("download_post_core_recovery").result.get()
         coordinator.invalidate()
-        GlobalDownloadManager.startupProgressRestoreReady.complete(Unit)
+        GlobalDownloadManager.startupRecoveryState.markStartupProgressRestoreReady()
         try {
             withRequest { request ->
                 assertTrue(PostCoreDownloadRecoveryWorker.schedule(context, initialDelayMs = 86_400_000L))

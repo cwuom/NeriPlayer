@@ -49,7 +49,7 @@ class PostCoreDownloadRecoveryWorker(
             }
             GlobalDownloadManager.initialize(appContext)
             val startupReady = withTimeoutOrNull(STARTUP_RESTORE_WAIT_MS.milliseconds) {
-                GlobalDownloadManager.startupProgressRestoreReady.await()
+                GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore()
                 true
             } == true
             if (!startupReady || ForegroundDownloadWorker.isPumpBlocked(appContext)) {
@@ -139,7 +139,7 @@ class PostCoreDownloadRecoveryWorker(
                 try {
                     GlobalDownloadManager.initialize(appContext)
                     val ready = withTimeoutOrNull(STARTUP_RESTORE_WAIT_MS.milliseconds) {
-                        GlobalDownloadManager.startupProgressRestoreReady.await()
+                        GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore()
                         true
                     } == true
                     if (ready && !ForegroundDownloadWorker.isPumpBlocked(appContext)) {
