@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.stableKey
 
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 internal fun hasPendingUidtJob(context: Context, operationId: String): Boolean {
     return UidtDownloadJobService.hasPendingJob(context, operationId)
 }
