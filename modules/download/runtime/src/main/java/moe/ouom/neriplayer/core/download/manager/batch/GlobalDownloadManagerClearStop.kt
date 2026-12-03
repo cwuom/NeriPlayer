@@ -85,7 +85,7 @@ internal suspend fun GlobalDownloadManager.runFastTaskClearPhase(
             )
         if (shouldPublish) {
             lastPublishedCancellationCount = completedCount
-            downloadClearVisibility.update(
+            downloadClear.visibility.update(
                 token = token,
                 phase = DownloadClearVisibility.ClearPhase.CLEANING,
                 completedSteps = 2,
@@ -114,7 +114,7 @@ internal suspend fun GlobalDownloadManager.runFastTaskClearPhase(
             "下载清空快速取消尚未得到数据库确认，先完成交互清空并等待后台重试"
         )
     }
-    downloadClearVisibility.update(
+    downloadClear.visibility.update(
         token = token,
         phase = DownloadClearVisibility.ClearPhase.CLEANING,
         completedSteps = 2,

@@ -482,22 +482,13 @@ object GlobalDownloadManager {
         started = SharingStarted.Eagerly,
         initialValue = null
     )
-    internal val downloadClearVisibility = DownloadClearVisibility()
-    internal val deferredTaskClearRecoveryScheduled = AtomicBoolean(false)
-    internal val taskClearHardDeadlineScheduled = AtomicBoolean(false)
-    internal val lastEscalatedTaskClearEpoch = AtomicLong(-1L)
-    internal val deferredFullDeleteRecoveryScheduled = AtomicBoolean(false)
-    internal val deferredFullDeleteProviderCleanupRecoveryLock = Any()
-    internal var deferredFullDeleteProviderCleanup: Deferred<DownloadClearSettlement>? = null
-    internal val deferredFullDeleteProviderCleanupRecoveryPending = AtomicBoolean(false)
-    internal val downloadClearProviderCleanupCoordinator =
-        DownloadClearProviderCleanupCoordinator<Long, DownloadClearSettlement>(scope)
+    internal val downloadClear = DownloadClearState<DownloadClearSettlement>(scope)
     val isClearingDownloadTasks: StateFlow<Boolean> =
-        downloadClearVisibility.isTaskProgressClearing
+        downloadClear.visibility.isTaskProgressClearing
     val isDownloadTaskClearPresentationActive: StateFlow<Boolean> =
         combine(
             taskStore.isClearPresentationActive,
-            downloadClearVisibility.isTaskProgressClearing
+            downloadClear.visibility.isTaskProgressClearing
         ) { presentationActive, taskProgressClearing ->
             presentationActive && taskProgressClearing
         }.stateIn(
@@ -507,8 +498,8 @@ object GlobalDownloadManager {
         )
     val isDownloadTaskClearPresentationCleared: StateFlow<Boolean> =
         combine(
-            downloadClearVisibility.isTaskPresentationCleared,
-            downloadClearVisibility.isTaskProgressClearing
+            downloadClear.visibility.isTaskPresentationCleared,
+            downloadClear.visibility.isTaskProgressClearing
         ) { presentationCleared, taskProgressClearing ->
             presentationCleared && taskProgressClearing
         }.stateIn(
@@ -517,7 +508,7 @@ object GlobalDownloadManager {
             initialValue = false
         )
     val downloadClearProgress: StateFlow<DownloadClearVisibility.ClearProgress?> =
-        downloadClearVisibility.progress
+        downloadClear.visibility.progress
 
     internal val downloadedSongCatalog = DownloadedSongCatalogState()
     val downloadedSongs: StateFlow<List<DownloadedSong>> = downloadedSongCatalog.songs
@@ -528,21 +519,7 @@ object GlobalDownloadManager {
     internal val catalogRefresh = DownloadCatalogRefreshState()
     val isRefreshing: StateFlow<Boolean> = catalogRefresh.isRefreshing
 
-    internal val cancelledSongKeys = Collections.synchronizedSet(mutableSetOf<String>())
-    /** 取消收敛只允许触碰取消请求创建时已经存在的 operation */
-    internal val cancellationOperationIdsBySongKey = ConcurrentHashMap<String, Set<String>>()
-    /** 取消请求与新请求可以交错，但旧 operation 的清理不能被新代次抹掉 */
-    internal val cancellationCleanupActiveSongKeys = ConcurrentHashMap.newKeySet<String>()
-    /** 取消入口先固定 operation 身份，后续新请求只能使用新的 operation */
-    internal val cancellationOperationSnapshotJobs =
-        ConcurrentHashMap<String, Deferred<Set<String>>>()
-    /** 记录取消入口的时间边界，延迟查询也不能把替代 operation 纳入旧清理 */
-    internal val cancellationOperationSnapshotCutoffs = ConcurrentHashMap<String, Long>()
-    /** 只有查询成功返回后才允许把空快照当作没有旧 operation */
-    internal val cancellationOperationSnapshotResolvedKeys =
-        ConcurrentHashMap.newKeySet<String>()
-    /** 快照超时也不能丢掉用户新请求，首次替代入队时强制换用新 operation */
-    internal val cancellationForceNewSongKeys = ConcurrentHashMap.newKeySet<String>()
+    internal val downloadCancellation = DownloadCancellationState()
     internal val terminalTemporaryWriteCleanup = TerminalTemporaryWriteCleanupState()
     internal val downloadedSongDeletes = DownloadedSongDeleteState()
     val downloadedSongDeleteProgress: StateFlow<DownloadedSongDeleteProgress?> =
@@ -593,13 +570,6 @@ object GlobalDownloadManager {
 
     internal fun consumeManualRetryTransferBoost(operationId: String): Boolean =
         executionState.consumeManualRetryTransferBoost(operationId)
-    internal data class CancellationConvergenceEntry(
-        val generation: Long?,
-        val operationIds: Set<String>,
-        val job: Job
-    )
-    internal val cancellationConvergenceJobs =
-        ConcurrentHashMap<String, CancellationConvergenceEntry>()
     internal val downloadAdmissionGate = DownloadAdmissionGate()
 
     internal fun onWifiBoundDownloadNetworkRestored(
@@ -1264,7 +1234,7 @@ object GlobalDownloadManager {
         }
 
     fun clearSongCancelled(songKey: String) {
-        cancelledSongKeys.remove(songKey)
+        downloadCancellation.unmarkCancelled(songKey)
     }
 
     fun cancelDownloadTask(songKey: String) {
@@ -1351,7 +1321,7 @@ object GlobalDownloadManager {
     }
 
     fun isSongCancelled(songKey: String): Boolean {
-        return cancelledSongKeys.contains(songKey)
+        return downloadCancellation.isCancelled(songKey)
     }
 
     internal fun isDownloadAttemptCurrent(songKey: String, attemptId: Long?): Boolean {

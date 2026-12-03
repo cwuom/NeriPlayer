@@ -383,7 +383,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
     val operationCreatedAtMs = nextDownloadOperationCreatedAtMs(
         requestedAtMs = System.currentTimeMillis(),
         cancellationCutoffs = songKeys.mapNotNull { songKey ->
-            cancellationOperationSnapshotCutoffs[songKey]
+            downloadCancellation.snapshotCutoff(songKey)
         }
     )
     var batchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null
@@ -393,7 +393,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             .toSet()
         val forceNewOperationForStableKeys = distinctSongs
             .map(SongItem::stableKey)
-            .filter(cancellationForceNewSongKeys::contains)
+            .filter(downloadCancellation::requiresForceNew)
             .toSet()
         val quality = resolveDownloadAudioQualitySelection(appContext)
         val database = NeriUserDataDatabase.getInstance(appContext)

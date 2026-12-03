@@ -382,7 +382,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
     val operationCreatedAtMs = nextDownloadOperationCreatedAtMs(
         requestedAtMs = System.currentTimeMillis(),
         cancellationCutoffs = distinctSongs.mapNotNull { song ->
-            cancellationOperationSnapshotCutoffs[song.stableKey()]
+            downloadCancellation.snapshotCutoff(song.stableKey())
         }
     )
     val appContext = context.applicationContext
@@ -392,7 +392,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
         .toSet()
     val forceNewOperationForStableKeys = distinctSongs
         .map(SongItem::stableKey)
-        .filter(cancellationForceNewSongKeys::contains)
+        .filter(downloadCancellation::requiresForceNew)
         .toSet()
     val currentNetworkType = appContext.currentDownloadNetworkTypeOrNull()
     val requiresWifiNetwork = requiresWifiNetworkOverride ?: (
@@ -460,7 +460,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
     // 已落库的替代任务不再需要强制新建，尾部准备中断后也应复用这一代
     forceNewOperationForStableKeys
         .filter(waitingRequestsBySongKey::containsKey)
-        .forEach(cancellationForceNewSongKeys::remove)
+        .forEach(downloadCancellation::clearForceNew)
     val operationIds = linkedSetOf<String>()
     val skippedSongKeys = linkedSetOf<String>()
     val operationIdsBySongKey = linkedMapOf<String, String>()
@@ -720,7 +720,7 @@ internal suspend fun GlobalDownloadManager.settleSupersededCancellationOperation
     excludedOperationIds: Collection<String>
 ) {
     val boundaries = songKeys.mapNotNull { songKey ->
-        cancellationOperationSnapshotCutoffs[songKey]
+        downloadCancellation.snapshotCutoff(songKey)
             ?.let { cutoff ->
                 DownloadExecutionRoomStore.CancellationBoundary(
                     stableKey = songKey,

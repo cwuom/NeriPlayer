@@ -45,7 +45,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
     private val manager get() = harness.manager
     private val context: Context get() = harness.context
     private val gate get() = manager.downloadAdmissionGate
-    private val visibility get() = manager.downloadClearVisibility
+    private val visibility get() = manager.downloadClear.visibility
     private val progressStore = PersistentDownloadClearProgressStore
     private val usedSongKeys = linkedSetOf<String>()
 
@@ -141,7 +141,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         val ownedOperationId = "op-deadline-owned"
         val otherOperationId = "op-deadline-other"
         val coordinator = manager.assetEnrichmentCoordinator
-        val previousEscalatedEpoch = manager.lastEscalatedTaskClearEpoch.get()
+        val previousEscalatedEpoch = manager.downloadClear.lastEscalatedTaskClearEpoch()
         try {
             assertFalse("没有任务清空时不能升级", manager.escalateExpiredTaskClear(context))
             val ownership = DownloadClearOwnership(setOf(ownedOperationId), setOf(key))
@@ -161,7 +161,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
             withTimeout(2_000L) { owned.join() }
             assertTrue("只停止已捕获 owner 的执行", owned.isCancelled)
             assertTrue(other.isActive)
-            assertEquals(epoch, manager.lastEscalatedTaskClearEpoch.get())
+            assertEquals(epoch, manager.downloadClear.lastEscalatedTaskClearEpoch())
 
             awaitEnrichmentReleased(ownedOperationId)
             val replacement = startEnrichment(ownedOperationId)
@@ -169,7 +169,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
             assertTrue("同一 epoch 只升级一次", replacement.isActive)
         } finally {
             coordinator.cancelAndJoin(setOf(ownedOperationId, otherOperationId))
-            manager.lastEscalatedTaskClearEpoch.set(previousEscalatedEpoch)
+            manager.downloadClear.restoreLastEscalatedTaskClearEpochForTest(previousEscalatedEpoch)
         }
     }
 

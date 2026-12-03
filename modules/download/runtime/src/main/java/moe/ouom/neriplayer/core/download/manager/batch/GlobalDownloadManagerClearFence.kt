@@ -43,7 +43,7 @@ internal fun GlobalDownloadManager.finishReleasedTaskClearState(context: Context
         return false
     }
     val openGeneration = downloadAdmissionGate.openTicketOrNull() ?: return false
-    downloadClearVisibility.finishGeneration(openGeneration)
+    downloadClear.visibility.finishGeneration(openGeneration)
     taskStore.currentClearPresentationToken()?.let { token ->
         taskStore.finishClearPresentation(token) {
             !PersistentDownloadClearFenceStore.isTaskProgressActive(context) &&

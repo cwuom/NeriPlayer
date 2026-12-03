@@ -34,7 +34,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
 
     private val harness = DownloadClearTestHarness(directory)
     private val manager get() = harness.manager
-    private val coordinator get() = manager.downloadClearProviderCleanupCoordinator
+    private val coordinator get() = manager.downloadClear.providerCleanupCoordinator
     private val usedSongKeys = linkedSetOf<String>()
 
     @Before

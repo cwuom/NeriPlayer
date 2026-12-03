@@ -216,7 +216,7 @@ internal suspend fun GlobalDownloadManager.ensureDurableBatchSnapshot(
             val libraryId = DownloadExecutionRoomStore.currentLibraryId(appContext)
             // 先查归属小字段，首次大批下载没有旧 owner 时不读取任何歌曲载荷
             val ownedIds = selectedSongs.map(SongItem::stableKey)
-                .filterNot(cancellationForceNewSongKeys::contains)
+                .filterNot(downloadCancellation::requiresForceNew)
                 .chunked(DownloadExecutionRoomStore.SQLITE_IN_QUERY_CHUNK_SIZE)
                 .flatMap { keys ->
                     database.downloadBatchDao().findOpenOwnedOperationIds(libraryId, keys, states)
@@ -975,11 +975,11 @@ internal fun GlobalDownloadManager.isCancellationCleanupStillCurrent(
     // 新请求可以在旧传输退出前登记，但旧 operation 的 lease 仍必须
     // 收敛。operation 身份已经固定时，代次变化不能中断这条清理路径
     if (
-        (cancellationOperationIdsBySongKey[songKey]?.isNotEmpty() == true ||
+        (downloadCancellation.operationIds(songKey)?.isNotEmpty() == true ||
             hasCancellationSnapshotBoundary(songKey)) &&
-            (cancellationCleanupActiveSongKeys.contains(songKey) ||
+            (downloadCancellation.isCleanupActive(songKey) ||
                 isSongCancelled(songKey) ||
-                cancellationConvergenceJobs.containsKey(songKey))
+                downloadCancellation.hasConvergence(songKey))
     ) {
         return true
     }
@@ -1140,11 +1140,11 @@ internal fun GlobalDownloadManager.requestCancellationOperationSnapshot(
 ) {
     val normalizedKey = songKey.trim().takeIf(String::isNotBlank) ?: return
     val normalizedSnapshotAtMs = snapshotAtMs.coerceAtLeast(0L)
-    val snapshotCutoff = cancellationOperationSnapshotCutoffs.putIfAbsent(
+    val snapshotCutoff = downloadCancellation.putSnapshotCutoffIfAbsent(
         normalizedKey,
         normalizedSnapshotAtMs
     ) ?: normalizedSnapshotAtMs
-    cancellationOperationSnapshotJobs[normalizedKey]?.let { existing ->
+    downloadCancellation.snapshotJob(normalizedKey)?.let { existing ->
         existing.start()
         return
     }
@@ -1166,9 +1166,9 @@ internal fun GlobalDownloadManager.requestCancellationOperationSnapshot(
             throw error
         }
         // 空结果只有在查询真正成功时才可作为已解析快照
-        cancellationOperationSnapshotResolvedKeys.add(normalizedKey)
+        downloadCancellation.markSnapshotResolved(normalizedKey)
         val ids = buildSet {
-            addAll(cancellationOperationIdsBySongKey[normalizedKey].orEmpty())
+            addAll(downloadCancellation.operationIds(normalizedKey).orEmpty())
             persistedIds.mapTo(this, String::trim)
             knownOperationId
                 ?.trim()
@@ -1176,17 +1176,17 @@ internal fun GlobalDownloadManager.requestCancellationOperationSnapshot(
                 ?.let(::add)
         }
         if (ids.isNotEmpty()) {
-            cancellationOperationIdsBySongKey[normalizedKey] = ids
+            downloadCancellation.putOperationIds(normalizedKey, ids)
         }
         ids
     }
-    val selected = cancellationOperationSnapshotJobs.putIfAbsent(normalizedKey, created)
+    val selected = downloadCancellation.putSnapshotJobIfAbsent(normalizedKey, created)
         ?: created
     if (selected === created) {
         created.invokeOnCompletion { failure ->
-            cancellationOperationSnapshotJobs.remove(normalizedKey, created)
+            downloadCancellation.removeSnapshotJob(normalizedKey, created)
             if (failure != null) {
-                cancellationOperationSnapshotResolvedKeys.remove(normalizedKey)
+                downloadCancellation.clearSnapshotResolved(normalizedKey)
             }
         }
     } else {
@@ -1204,14 +1204,14 @@ internal suspend fun GlobalDownloadManager.captureCancellationOperationIds(
     if (
         hasCancellationSnapshotBoundary(normalizedKey) &&
             !isCancellationSnapshotResolved(normalizedKey) &&
-            cancellationOperationSnapshotJobs[normalizedKey] == null
+            downloadCancellation.snapshotJob(normalizedKey) == null
     ) {
         requestCancellationOperationSnapshot(
             context = context,
             songKey = normalizedKey
         )
     }
-    val snapshotJob = cancellationOperationSnapshotJobs[normalizedKey]
+    val snapshotJob = downloadCancellation.snapshotJob(normalizedKey)
     val snapshotResult = snapshotJob?.let { job ->
         withTimeoutOrNull(DOWNLOAD_CANCEL_OPERATION_SNAPSHOT_TIMEOUT_MS.milliseconds) {
             try {
@@ -1225,9 +1225,9 @@ internal suspend fun GlobalDownloadManager.captureCancellationOperationIds(
     }
     val snapshotIds = snapshotResult?.getOrNull().orEmpty()
     if (snapshotResult?.isSuccess == true) {
-        cancellationOperationSnapshotResolvedKeys.add(normalizedKey)
+        downloadCancellation.markSnapshotResolved(normalizedKey)
     } else if (snapshotResult != null) {
-        cancellationOperationSnapshotResolvedKeys.remove(normalizedKey)
+        downloadCancellation.clearSnapshotResolved(normalizedKey)
         NPLogger.w(
             TAG,
             "取消 operation 快照未完成，继续保留旧凭据: " +
@@ -1235,11 +1235,11 @@ internal suspend fun GlobalDownloadManager.captureCancellationOperationIds(
         )
     }
     val existingIds = if (
-        cancellationCleanupActiveSongKeys.contains(normalizedKey) ||
+        downloadCancellation.isCleanupActive(normalizedKey) ||
             isSongCancelled(normalizedKey) ||
-            cancellationConvergenceJobs.containsKey(normalizedKey)
+            downloadCancellation.hasConvergence(normalizedKey)
     ) {
-        cancellationOperationIdsBySongKey[normalizedKey].orEmpty() + snapshotIds
+        downloadCancellation.operationIds(normalizedKey).orEmpty() + snapshotIds
     } else {
         snapshotIds
     }
@@ -1251,7 +1251,7 @@ internal suspend fun GlobalDownloadManager.captureCancellationOperationIds(
                 DownloadExecutionRoomStore.findOperationIdsForSong(
                     context = context.applicationContext,
                     songKey = normalizedKey,
-                    createdAtMsAtMost = cancellationOperationSnapshotCutoffs[normalizedKey]
+                    createdAtMsAtMost = downloadCancellation.snapshotCutoff(normalizedKey)
                 )
             )
         } catch (cancellation: CancellationException) {
@@ -1263,24 +1263,24 @@ internal suspend fun GlobalDownloadManager.captureCancellationOperationIds(
     val persistedIds = persistedResult?.getOrNull().orEmpty()
     if (persistedResult?.isSuccess == true) {
         if (hasCancellationSnapshotBoundary(normalizedKey)) {
-            cancellationOperationSnapshotResolvedKeys.add(normalizedKey)
+            downloadCancellation.markSnapshotResolved(normalizedKey)
         }
     } else if (persistedResult != null) {
-        cancellationOperationSnapshotResolvedKeys.remove(normalizedKey)
+        downloadCancellation.clearSnapshotResolved(normalizedKey)
         NPLogger.w(
             TAG,
             "读取取消 operation 身份失败，保留宿主凭据等待重试: " +
                 "songKey=$normalizedKey, error=${persistedResult.exceptionOrNull()?.message}"
         )
     } else if (hasCancellationSnapshotBoundary(normalizedKey)) {
-        cancellationOperationSnapshotResolvedKeys.remove(normalizedKey)
+        downloadCancellation.clearSnapshotResolved(normalizedKey)
         NPLogger.w(
             TAG,
             "读取取消 operation 身份超时，保留宿主凭据等待重试: " +
                 "songKey=$normalizedKey"
         )
     }
-    val previousIds = cancellationOperationIdsBySongKey[normalizedKey].orEmpty()
+    val previousIds = downloadCancellation.operationIds(normalizedKey).orEmpty()
     val ids = buildSet {
         addAll(previousIds)
         addAll(existingIds)
@@ -1291,36 +1291,36 @@ internal suspend fun GlobalDownloadManager.captureCancellationOperationIds(
             ?.let(::add)
     }
     if (ids.isNotEmpty() || previousIds.isEmpty()) {
-        cancellationOperationIdsBySongKey[normalizedKey] = ids
+        downloadCancellation.putOperationIds(normalizedKey, ids)
     }
-    return cancellationOperationIdsBySongKey[normalizedKey].orEmpty()
+    return downloadCancellation.operationIds(normalizedKey).orEmpty()
 }
 
 internal fun GlobalDownloadManager.cancellationOperationIdsForSong(songKey: String): Set<String> {
-    return cancellationOperationIdsBySongKey[songKey].orEmpty()
+    return downloadCancellation.operationIds(songKey).orEmpty()
 }
 
 internal fun GlobalDownloadManager.isCancellationSnapshotResolved(songKey: String): Boolean {
-    return cancellationOperationSnapshotResolvedKeys.contains(songKey)
+    return downloadCancellation.isSnapshotResolved(songKey)
 }
 
 internal fun GlobalDownloadManager.clearCancellationTracking(
     songKey: String,
     operationIds: Set<String>? = null
 ) {
-    val currentIds = cancellationOperationIdsBySongKey[songKey]
+    val currentIds = downloadCancellation.operationIds(songKey)
     val matches = when {
         operationIds == null -> true
         operationIds.isEmpty() -> currentIds.isNullOrEmpty()
         else -> currentIds == operationIds
     }
     if (matches) {
-        cancellationCleanupActiveSongKeys.remove(songKey)
-        cancellationOperationIdsBySongKey.remove(songKey)
-        cancellationOperationSnapshotCutoffs.remove(songKey)
-        cancellationOperationSnapshotResolvedKeys.remove(songKey)
-        cancellationForceNewSongKeys.remove(songKey)
-        cancellationOperationSnapshotJobs.remove(songKey)?.cancel()
+        downloadCancellation.clearCleanupActive(songKey)
+        downloadCancellation.removeOperationIds(songKey)
+        downloadCancellation.removeSnapshotCutoff(songKey)
+        downloadCancellation.clearSnapshotResolved(songKey)
+        downloadCancellation.clearForceNew(songKey)
+        downloadCancellation.removeSnapshotJob(songKey)?.cancel()
     }
 }
 
@@ -1333,10 +1333,10 @@ internal suspend fun GlobalDownloadManager.clearSongCancellationForFreshStart(
         return true
     }
     val cancellationContextKeys = keys.filterTo(linkedSetOf()) { songKey ->
-        cancellationCleanupActiveSongKeys.contains(songKey) ||
+        downloadCancellation.isCleanupActive(songKey) ||
             isSongCancelled(songKey) ||
-            cancellationConvergenceJobs.containsKey(songKey) ||
-            cancellationOperationIdsBySongKey[songKey]?.isNotEmpty() == true ||
+            downloadCancellation.hasConvergence(songKey) ||
+            downloadCancellation.operationIds(songKey)?.isNotEmpty() == true ||
             hasCancellationSnapshotBoundary(songKey)
     }
     keys.forEach { songKey ->
@@ -1358,12 +1358,12 @@ internal suspend fun GlobalDownloadManager.clearSongCancellationForFreshStart(
             .filter { songKey -> snapshotReadiness[songKey] != true }
             .forEach { songKey ->
             val operationIds = cancellationOperationIdsForSong(songKey)
-            cancellationCleanupActiveSongKeys.add(songKey)
+            downloadCancellation.markCleanupActive(songKey)
             if (snapshotReadiness[songKey] != true ||
                 operationIds.isEmpty() ||
                 !hasCancellationSnapshotBoundary(songKey)
             ) {
-                cancellationForceNewSongKeys.add(songKey)
+                downloadCancellation.markForceNew(songKey)
             }
             scheduleCancellationConvergence(
                 context = context,
@@ -1399,7 +1399,7 @@ internal suspend fun GlobalDownloadManager.clearSongCancellationForFreshStart(
     // 已捕获的旧 operation 必须留在取消收敛的栅栏内，新的用户意图使用新身份
     // 如果释放旧 core 行，它会与替代 operation 争抢同一首歌并再次留下孤儿任务
     trackedCancellationKeys.forEach { songKey ->
-        cancellationForceNewSongKeys.add(songKey)
+        downloadCancellation.markForceNew(songKey)
     }
     // 先把旧行推进到取消态，避免新请求在取消收敛开始前被旧 RUNNING
     // operation 拒绝。身份集合已经按取消时间截断，不会触碰替代请求
@@ -1436,7 +1436,7 @@ internal suspend fun GlobalDownloadManager.clearSongCancellationForFreshStart(
                 snapshotBoundary = hasCancellationSnapshotBoundary(songKey)
             )
         ) {
-            cancellationCleanupActiveSongKeys.add(songKey)
+            downloadCancellation.markCleanupActive(songKey)
             scheduleCancellationConvergence(
                 context = context,
                 songKey = songKey,
@@ -1459,7 +1459,7 @@ internal suspend fun GlobalDownloadManager.clearSongCancellationForFreshStart(
     }.getOrDefault(false)
     val canUseForcedReplacement = keys.all { songKey ->
         cancellationOperationIdsByKey[songKey].orEmpty().isNotEmpty() ||
-            cancellationForceNewSongKeys.contains(songKey)
+            downloadCancellation.requiresForceNew(songKey)
     }
     if (!prepared && !canUseForcedReplacement) return false
     val cleared = runCatching {
@@ -1476,7 +1476,7 @@ internal suspend fun GlobalDownloadManager.clearSongCancellationForFreshStart(
     }
     // 取消 operation 的删除必须由收敛路径在文件清理确认后完成，
     // 这里不能提前删除仍可能被旧宿主使用的凭据
-    cancelledSongKeys.removeAll(keys)
+    downloadCancellation.unmarkCancelled(keys)
     return true
 }
 
@@ -1485,7 +1485,7 @@ internal suspend fun GlobalDownloadManager.awaitCancellationOperationSnapshot(
 ): Boolean {
     val normalizedKey = songKey.trim().takeIf(String::isNotBlank) ?: return true
     if (!hasCancellationSnapshotBoundary(normalizedKey)) return true
-    val snapshotJob = cancellationOperationSnapshotJobs[normalizedKey]
+    val snapshotJob = downloadCancellation.snapshotJob(normalizedKey)
         ?: return isCancellationSnapshotResolved(normalizedKey)
     snapshotJob.start()
     val completed = withTimeoutOrNull(DOWNLOAD_CANCEL_OPERATION_SNAPSHOT_TIMEOUT_MS.milliseconds) {
@@ -1510,7 +1510,7 @@ internal suspend fun GlobalDownloadManager.awaitCancellationOperationSnapshot(
 }
 
 internal fun GlobalDownloadManager.markSongCancelled(songKey: String) {
-    cancelledSongKeys.add(songKey)
+    downloadCancellation.markCancelled(songKey)
 }
 
 internal fun GlobalDownloadManager.requestOperationCancellation(songKeys: Collection<String>) {
@@ -1528,7 +1528,7 @@ internal fun GlobalDownloadManager.requestOperationCancellation(songKeys: Collec
             } else if (!hasCancellationSnapshotBoundary(songKey)) {
                 operationStore.findOperationIdsForSong(context, songKey).also { ids ->
                     if (ids.isNotEmpty()) {
-                        cancellationOperationIdsBySongKey[songKey] = ids.toSet()
+                        downloadCancellation.putOperationIds(songKey, ids.toSet())
                     }
                 }
             } else {
@@ -1547,6 +1547,6 @@ internal fun GlobalDownloadManager.requestOperationCancellation(songKeys: Collec
 }
 
 internal fun GlobalDownloadManager.hasCancellationSnapshotBoundary(songKey: String): Boolean {
-    return cancellationOperationSnapshotCutoffs.containsKey(songKey) ||
-        cancellationOperationSnapshotJobs.containsKey(songKey)
+    return downloadCancellation.hasSnapshotCutoff(songKey) ||
+        downloadCancellation.hasSnapshotJob(songKey)
 }

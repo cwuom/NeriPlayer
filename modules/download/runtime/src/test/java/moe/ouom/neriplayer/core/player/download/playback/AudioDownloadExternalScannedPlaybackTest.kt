@@ -265,13 +265,13 @@ class AudioDownloadExternalScannedPlaybackTest {
         val song = scannedSong()
         configureSelectedRootWithBridge(song)
         val key = song.stableKey()
-        val added = GlobalDownloadManager.cancelledSongKeys.add(key)
+        val added = GlobalDownloadManager.downloadCancellation.markCancelled(key)
         val previousQueries = audioQueries.get()
         try {
             assertUnknown(coordinator.resolvePermittedLocalPlayback(context, song, song.mediaUri))
             assertEquals(previousQueries, audioQueries.get())
         } finally {
-            if (added) GlobalDownloadManager.cancelledSongKeys.remove(key)
+            if (added) GlobalDownloadManager.downloadCancellation.unmarkCancelled(key)
         }
     }
 
@@ -700,7 +700,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     fun `cancelled explicit source stays blocked without probing the provider`() = runBlocking {
         val scanned = scannedSong()
         val key = scanned.stableKey()
-        val added = GlobalDownloadManager.cancelledSongKeys.add(key)
+        val added = GlobalDownloadManager.downloadCancellation.markCancelled(key)
         val previousAudioQueries = audioQueries.get()
         try {
             val result = coordinator.resolvePermittedLocalPlayback(context, scanned, scanned.mediaUri)
@@ -708,7 +708,7 @@ class AudioDownloadExternalScannedPlaybackTest {
             assertTrue(result !is LocalPlaybackReferenceResolution.Playable)
             assertEquals(previousAudioQueries, audioQueries.get())
         } finally {
-            if (added) GlobalDownloadManager.cancelledSongKeys.remove(key)
+            if (added) GlobalDownloadManager.downloadCancellation.unmarkCancelled(key)
         }
     }
 

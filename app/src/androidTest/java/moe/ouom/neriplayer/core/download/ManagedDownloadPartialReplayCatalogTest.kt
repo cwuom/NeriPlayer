@@ -121,7 +121,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                         }
                     }
                     withTimeout(20_000.milliseconds) {
-                        while (GlobalDownloadManager.deferredFullDeleteRecoveryScheduled.get()) delay(25.milliseconds)
+                        while (GlobalDownloadManager.downloadClear.isDeferredFullDeleteRecoveryScheduled()) delay(25.milliseconds)
                     }
                     GlobalDownloadManager.clearPersistedDownloadClearProgress(context)
                     GlobalDownloadManager.finishReleasedTaskClearState(context)

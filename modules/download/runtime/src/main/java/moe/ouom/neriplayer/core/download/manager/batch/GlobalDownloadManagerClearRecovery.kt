@@ -26,7 +26,7 @@ internal fun GlobalDownloadManager.scheduleDeferredTaskClearRecovery(
     if (purpose == DownloadClearPurpose.TASK_PROGRESS) {
         scheduleTaskClearHardDeadline(context)
     }
-    if (!deferredTaskClearRecoveryScheduled.compareAndSet(false, true)) {
+    if (!downloadClear.tryScheduleDeferredTaskClearRecovery()) {
         return
     }
     val appContext = context.applicationContext
@@ -83,13 +83,13 @@ internal fun GlobalDownloadManager.scheduleDeferredTaskClearRecovery(
                 error
             )
         } finally {
-            deferredTaskClearRecoveryScheduled.set(false)
+            downloadClear.finishDeferredTaskClearRecovery()
         }
     }
 }
 
 internal fun GlobalDownloadManager.scheduleTaskClearHardDeadline(context: Context) {
-    if (!taskClearHardDeadlineScheduled.compareAndSet(false, true)) {
+    if (!downloadClear.tryScheduleTaskClearHardDeadline()) {
         return
     }
     val appContext = context.applicationContext
@@ -130,7 +130,7 @@ internal fun GlobalDownloadManager.scheduleTaskClearHardDeadline(context: Contex
                 error
             )
         } finally {
-            taskClearHardDeadlineScheduled.set(false)
+            downloadClear.finishTaskClearHardDeadline()
         }
     }
 }
@@ -158,7 +158,7 @@ internal fun GlobalDownloadManager.escalateExpiredTaskClear(context: Context): B
         PersistentDownloadClearFenceStore.isOwnershipCaptureComplete(appContext)
     val ownership = PersistentDownloadClearFenceStore.ownership(appContext)
     val epoch = PersistentDownloadClearFenceStore.currentEpoch(appContext)
-    val previousEpoch = lastEscalatedTaskClearEpoch.getAndSet(epoch)
+    val previousEpoch = downloadClear.swapLastEscalatedTaskClearEpoch(epoch)
     if (previousEpoch == epoch) return true
     try {
         stopDownloadExecutionImmediately(
@@ -168,7 +168,7 @@ internal fun GlobalDownloadManager.escalateExpiredTaskClear(context: Context): B
             operationIds = if (ownershipCaptureComplete) ownership?.operationIds else null
         )
     } catch (error: Throwable) {
-        lastEscalatedTaskClearEpoch.compareAndSet(epoch, previousEpoch)
+        downloadClear.rollbackLastEscalatedTaskClearEpoch(epoch, previousEpoch)
         throw error
     }
     NPLogger.w(

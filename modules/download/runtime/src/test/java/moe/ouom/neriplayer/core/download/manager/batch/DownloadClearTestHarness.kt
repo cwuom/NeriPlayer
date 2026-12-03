@@ -75,8 +75,8 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
                 checkNotNull(manager.scope.coroutineContext[Job]).children
                     .filterNot { it in previousManagerJobs }.toList().forEach { it.cancelAndJoin() }
             }
-            manager.downloadClearProviderCleanupCoordinator.activeOrNull()
-                ?.let(manager.downloadClearProviderCleanupCoordinator::acknowledge)
+            manager.downloadClear.providerCleanupCoordinator.activeOrNull()
+                ?.let(manager.downloadClear.providerCleanupCoordinator::acknowledge)
             resetClearState()
         } finally {
             DownloadHosts.replaceForTest(previousHosts)

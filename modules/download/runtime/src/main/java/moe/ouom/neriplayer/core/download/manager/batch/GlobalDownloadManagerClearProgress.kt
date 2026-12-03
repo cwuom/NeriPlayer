@@ -14,7 +14,7 @@ internal fun GlobalDownloadManager.persistDownloadClearProgress(
     token: DownloadAdmissionGate.ClearToken
 ) {
     if (!token.ownsClear) return
-    downloadClearVisibility.progress.value?.let { progress ->
+    downloadClear.visibility.progress.value?.let { progress ->
         PersistentDownloadClearProgressStore.save(context, progress)
     }
 }
@@ -25,7 +25,7 @@ internal fun GlobalDownloadManager.restoreDownloadClearProgress(
 ) {
     if (!token.ownsClear) return
     PersistentDownloadClearProgressStore.read(context)?.let { progress ->
-        downloadClearVisibility.restore(token, progress)
+        downloadClear.visibility.restore(token, progress)
     }
 }
 
@@ -65,7 +65,7 @@ internal fun GlobalDownloadManager.createDownloadClearProgressReporter(
             }
             lastReportedItems = normalizedCompleted
             lastReportedAtMs = nowMs
-            downloadClearVisibility.update(
+            downloadClear.visibility.update(
                 token = token,
                 phase = DownloadClearVisibility.ClearPhase.CLEANING,
                 completedSteps = 2,
@@ -100,7 +100,7 @@ internal fun GlobalDownloadManager.updateDownloadClearSettlementProgress(
     affectedItemCount: Int,
     settlement: DownloadClearSettlement
 ) {
-    val previousProgress = downloadClearVisibility.progress.value
+    val previousProgress = downloadClear.visibility.progress.value
     val totalItems = maxOf(
         previousProgress?.totalItemCount ?: 0,
         affectedItemCount,
@@ -116,7 +116,7 @@ internal fun GlobalDownloadManager.updateDownloadClearSettlementProgress(
         residualSongKeys.size + settlement.activeOperationIds.size +
             if (settlement.batchJobsSettled) 0 else 1
     ).coerceAtMost(totalItems)
-    downloadClearVisibility.update(
+    downloadClear.visibility.update(
         token = token,
         phase = DownloadClearVisibility.ClearPhase.CLEANING,
         completedSteps = 2,

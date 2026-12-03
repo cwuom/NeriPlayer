@@ -13,8 +13,7 @@
     "moe/ouom/neriplayer/core/download/execution/host/isolation/**/*.kt",
     "moe/ouom/neriplayer/core/download/integration/legacy/**/*.kt",
     "moe/ouom/neriplayer/core/download/presentation/progress/**/*.kt",
-    "moe/ouom/neriplayer/core/download/storage/migration/access/**/*.kt",
-    "moe/ouom/neriplayer/core/download/manager/state/**/*.kt"
+    "moe/ouom/neriplayer/core/download/storage/migration/access/**/*.kt"
   ],
   "method_scopes": [
     {

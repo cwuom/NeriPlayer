@@ -208,7 +208,7 @@ class DownloadBatchWaitingLifecycleTest {
             val operationId = DownloadRecoveryRoomStore(context, database)
                 .upsertWaitingStorageMutationWithRequests(listOf(song), batchIdentity = first)
                 .operationIds.single()
-            val added = GlobalDownloadManager.cancellationForceNewSongKeys.add(song.stableKey())
+            val added = GlobalDownloadManager.downloadCancellation.markForceNew(song.stableKey())
             try {
                 val second = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
                     context, nextId(), listOf(song), database = database
@@ -220,7 +220,7 @@ class DownloadBatchWaitingLifecycleTest {
                 assertEquals(DownloadBatchMemberTerminal.NONE, database.downloadBatchDao()
                     .findMember(checkNotNull(second.identity).batchId, song.stableKey())?.terminalBits)
             } finally {
-                if (added) GlobalDownloadManager.cancellationForceNewSongKeys.remove(song.stableKey())
+                if (added) GlobalDownloadManager.downloadCancellation.clearForceNew(song.stableKey())
             }
         }
     }
