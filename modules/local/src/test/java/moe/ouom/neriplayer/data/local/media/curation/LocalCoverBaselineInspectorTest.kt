@@ -31,6 +31,7 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -69,6 +70,14 @@ class LocalCoverBaselineInspectorTest {
     fun `raw picture read failure is unknown rather than no artwork`() {
         val song = song(audio())
         assertFalse(inspectWithRawPictures(context, song, null))
+    }
+
+    @Test
+    fun `public cover inspection leaves artwork unknown when a SAF descriptor cannot open`() = withSaf(mockRaw = false) { fixture ->
+        fixture.descriptorFailure = SecurityException("descriptor permission revoked")
+
+        assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(fixture.context, fixture.song))
+        fixture.verifyAudioDescriptorOpenAttempted()
     }
 
     @Test
@@ -370,6 +379,10 @@ class LocalCoverBaselineInspectorTest {
 
         fun inspect() = if (mockRaw) inspectWithRawPictures(context, song, true)
             else LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song)
+
+        fun verifyAudioDescriptorOpenAttempted() {
+            verify(resolver).openFileDescriptor(Uri.parse(audioChild.uri), "r")
+        }
 
         fun documentUri(id: String): Uri = Uri.parse("$tree/document/${Uri.encode(id)}")
 
