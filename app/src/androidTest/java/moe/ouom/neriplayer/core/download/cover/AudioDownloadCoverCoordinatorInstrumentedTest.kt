@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.download.cover
 import moe.ouom.neriplayer.core.player.download.cover.AudioCachedCoverReference
 import moe.ouom.neriplayer.core.player.download.cover.AudioDownloadCoverCoordinator
 import moe.ouom.neriplayer.core.player.download.cover.MAX_COVER_DECODE_PIXELS
-import moe.ouom.neriplayer.core.player.download.runtime.executeTrackedCall
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color

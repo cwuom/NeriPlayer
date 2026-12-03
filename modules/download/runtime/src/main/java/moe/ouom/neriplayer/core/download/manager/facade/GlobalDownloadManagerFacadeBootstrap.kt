@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.shouldRunInitialDownloadScan
@@ -73,7 +73,6 @@ import moe.ouom.neriplayer.core.download.observability.DownloadStartupRecoveryJo
 import moe.ouom.neriplayer.core.download.observability.DownloadStartupTrace
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
@@ -82,7 +81,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal fun GlobalDownloadManager.onWifiBoundDownloadNetworkRestoredImpl(
     context: Context,
     reason: String,
-    networkGeneration: Long = AudioDownloadManager.currentDownloadNetworkGeneration()
+    networkGeneration: Long = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
 ): Boolean {
     val appContext = context.applicationContext
     val capturedNetworkGeneration = networkGeneration.coerceAtLeast(0L)
@@ -122,7 +121,7 @@ internal fun GlobalDownloadManager.onWifiBoundDownloadNetworkRestoredImpl(
         }.getOrDefault(emptySet())
         val networkStillCurrent =
             appContext.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI &&
-                AudioDownloadManager.currentDownloadNetworkGeneration() ==
+                AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration() ==
                 capturedNetworkGeneration
         if (!networkStillCurrent || isDownloadClearFenceActive(appContext)) {
             NPLogger.d(
@@ -509,7 +508,7 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
             restorePersistedBatchDownloadPresentations(appContext)
             if (appContext.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI) {
                 val startupNetworkGeneration =
-                    AudioDownloadManager.currentDownloadNetworkGeneration()
+                    AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
                 runCatching {
                     DownloadExecutionRoomStore.clearAllOpenBatchNetworkPolicyFences(
                         context = appContext,

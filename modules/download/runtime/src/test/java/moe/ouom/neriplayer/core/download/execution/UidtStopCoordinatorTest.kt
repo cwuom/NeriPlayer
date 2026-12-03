@@ -53,9 +53,9 @@ class UidtStopCoordinatorTest {
         assertFalse(prepareStop.contains("operationStore"))
         assertFalse(prepareStop.contains("GlobalDownloadManager"))
         assertTrue(
-            prepareStop.contains("AudioDownloadManager.pauseOperationDownloadForExecutionHost")
+            prepareStop.contains("AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost")
         )
-        assertTrue(prepareStop.contains("isCoreCommittedOperation"))
+        assertTrue(prepareStop.contains("AudioDownloadManager.operationRegistry.isCoreCommitted("))
         assertTrue(prepareStop.contains("clearOperationPauseForExecutionHost"))
 
         val workerSource = sourceFamilyFile(

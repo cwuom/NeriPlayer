@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.player.download.source
 
+import moe.ouom.neriplayer.core.player.download.DownloadExecutionAttemptState
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R
@@ -11,9 +14,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.lyrics.AudioDownloadLyricsCoordinator
-import moe.ouom.neriplayer.core.player.download.runtime.resolveDownloadSourceForAttempt
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -59,9 +60,9 @@ class AudioDownloadServerIntegrationTest {
         `when`(repository.download(song)).thenReturn(SubsonicDownloadSource(
             ref.resourceUrl("download"), "audio/aac", "aac", 4096L, 60_000L))
 
-        val result = AudioDownloadManager.resolveDownloadSourceForAttempt(song,
+        val result = AudioDownloadManager.preparation.resolveDownloadSourceForAttempt(song,
             DownloadAudioQualitySelection("lossless", "high", "hires"), false, false,
-            AudioDownloadManager.DownloadExecutionAttemptState())
+            DownloadExecutionAttemptState())
 
         assertEquals(ref.resourceUrl("download"), result?.url)
         assertEquals("audio/aac", result?.mimeType)
@@ -78,9 +79,9 @@ class AudioDownloadServerIntegrationTest {
         val error = SubsonicException.http(401, null)
         doAnswer { throw error }.`when`(repository).download(song)
         val received = runCatching {
-            AudioDownloadManager.resolveDownloadSourceForAttempt(song,
+            AudioDownloadManager.preparation.resolveDownloadSourceForAttempt(song,
                 DownloadAudioQualitySelection("lossless", "high", "hires"), false, false,
-                AudioDownloadManager.DownloadExecutionAttemptState())
+                DownloadExecutionAttemptState())
         }.exceptionOrNull()
 
         assertEquals(error, received)
@@ -140,7 +141,7 @@ class AudioDownloadServerIntegrationTest {
             ManagedDownloadStorageJsonCodec.workingResumeFingerprintFromJson(raw)?.sourceUrl)
     }
 
-    private suspend fun downloadLyrics(input: SongItem): AudioDownloadManager.DownloadedSidecarReferences {
+    private suspend fun downloadLyrics(input: SongItem): DownloadedSidecarReferences {
         val context = mock(Context::class.java)
         `when`(context.getString(R.string.download_lyrics_matched, input.name)).thenReturn("matched")
         return AudioDownloadLyricsCoordinator.download(context, input, input.stableKey(), "server",

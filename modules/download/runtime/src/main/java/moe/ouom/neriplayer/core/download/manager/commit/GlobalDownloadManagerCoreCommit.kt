@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
@@ -37,7 +38,6 @@ import moe.ouom.neriplayer.core.download.execution.state.isPostCoreDownloadOpera
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import java.util.Locale
@@ -502,7 +502,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
 
     // core 已通过传输校验，先保留内存播放桥；它不是可展示的已下载成品。
     // 目录、Room 预览和已完成任务只能在最终完整性校验通过后发布
-    AudioDownloadManager.rememberCompletedAudioReference(
+    AudioDownloadManager.references.rememberCompletedAudioReference(
         song = song,
         storedAudio = publishedAudio
     )
@@ -564,10 +564,10 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
     }
 
     fun releaseEnrichmentMemoryOwnership() {
-        AudioDownloadManager.clearCoreCommittedOperation(enrichmentOperationId)
+        AudioDownloadManager.operationRegistry.clearCoreCommitted(enrichmentOperationId)
         normalizedOperationId
             ?.takeUnless { it == enrichmentOperationId }
-            ?.let(AudioDownloadManager::clearCoreCommittedOperation)
+            ?.let(AudioDownloadManager.operationRegistry::clearCoreCommitted)
     }
 
     fun abandonStaleEnrichmentRegistration(stage: String) {
@@ -615,10 +615,10 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
 
     // core 已提交后把引用所有权交给后台收尾。先确认持久状态和清空代次，
     // 避免清空已经回收 registry 后由旧回调重新登记僵尸 operation
-    AudioDownloadManager.markCoreCommittedOperation(enrichmentOperationId)
+    AudioDownloadManager.cancellation.markCoreCommittedOperation(enrichmentOperationId)
     normalizedOperationId
         ?.takeUnless { it == enrichmentOperationId }
-        ?.let(AudioDownloadManager::markCoreCommittedOperation)
+        ?.let(AudioDownloadManager.cancellation::markCoreCommittedOperation)
     if (!isEnrichmentAdmissionCurrent()) {
         releaseEnrichmentMemoryOwnership()
         abandonStaleEnrichmentRegistration(stage = "memory_owner_registered")
@@ -707,7 +707,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
                                         song = song,
                                         existingMetadataHint = existingMetadata,
                                         sidecarReferences =
-                                            AudioDownloadManager.DownloadedSidecarReferences(),
+                                            DownloadedSidecarReferences(),
                                         downloadFinalized = false,
                                         resolveExistingSidecars = false,
                                         operationId = enrichmentOperationId
@@ -837,7 +837,7 @@ internal suspend fun GlobalDownloadManager.recoverCorePublicationAfterExecutionC
         val normalizedOperationState = operationState
             ?.trim()
             ?.uppercase(Locale.ROOT)
-        val knownCoreCommitted = AudioDownloadManager.isCoreCommittedOperation(
+        val knownCoreCommitted = AudioDownloadManager.operationRegistry.isCoreCommitted(
             normalizedOperationId
         ) || isPostCoreDownloadOperationState(normalizedOperationState)
         if (!isDownloadRequestGenerationCurrent(song.stableKey(), requestGeneration)) {
@@ -900,7 +900,7 @@ internal suspend fun GlobalDownloadManager.recoverCorePublicationAfterExecutionC
                 )
             }
         }
-        AudioDownloadManager.markCoreCommittedOperation(normalizedOperationId)
+        AudioDownloadManager.cancellation.markCoreCommittedOperation(normalizedOperationId)
         val storedAudio = recoveryCandidate?.audio
         var recoveryMetadata = recoveryCandidate?.metadata
         if (storedAudio?.isPendingAudioWrite == true && recoveryMetadata == null) {
@@ -1181,7 +1181,7 @@ internal suspend fun GlobalDownloadManager.deferPendingCorePublication(
                     error
                 )
             }
-            AudioDownloadManager.markCoreCommittedOperation(recoveryOperationId)
+            AudioDownloadManager.cancellation.markCoreCommittedOperation(recoveryOperationId)
             updateTaskStatus(
                 songKey = song.stableKey(),
                 status = DownloadStatus.WAITING_NETWORK,

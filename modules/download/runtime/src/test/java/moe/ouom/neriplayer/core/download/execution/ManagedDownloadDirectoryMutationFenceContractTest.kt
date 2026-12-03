@@ -11,15 +11,17 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
     fun `download commit lease is acquired before managed root writes`() {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
+                "runtime/AudioDownloadCoreCommit.kt"
         )
         val finalizeBody = methodBody(source, "finalizeDownloadedAudio")
 
         val leaseIndex = finalizeBody.indexOf("acquireCommitLeaseOrNull(")
-        val audioCommitIndex = finalizeBody.indexOf("saveAudioFromTemp(")
+        val audioCommitIndex = finalizeBody.indexOf("return commitVerifiedAudio(")
 
         assertTrue(leaseIndex >= 0)
         assertTrue(audioCommitIndex > leaseIndex)
+        assertTrue(finalizeBody.indexOf("directoryCommitLease.close()") > audioCommitIndex)
+        assertTrue(methodBody(source, "commitVerifiedAudio").contains("saveAudioFromTemp("))
     }
 
     @Test

@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.source
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.ResolvedDownloadSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +20,7 @@ class AudioDownloadSourceResolverQualityTest {
     @Test
     fun `netease download tries lower quality before declaring source unavailable`() = runBlocking {
         val requested = mutableListOf<String>()
-        val source = AudioDownloadManager.ResolvedDownloadSource(url = "https://example.com/song.mp3")
+        val source = ResolvedDownloadSource(url = "https://example.com/song.mp3")
 
         val resolved = AudioDownloadSourceResolver.resolveNeteaseWithLookups(
             songId = 42L,
@@ -49,7 +49,7 @@ class AudioDownloadSourceResolverQualityTest {
 
     @Test
     fun `netease download uses the weapi source when eapi misses`() = runBlocking {
-        val source = AudioDownloadManager.ResolvedDownloadSource(url = "https://example.com/weapi.mp3")
+        val source = ResolvedDownloadSource(url = "https://example.com/weapi.mp3")
 
         val resolved = AudioDownloadSourceResolver.resolveNeteaseWithLookups(
             songId = 42L,

@@ -1,25 +1,24 @@
 package moe.ouom.neriplayer.core.player.download.cover
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.runtime.executeTrackedCall
-import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import android.content.Context
-import kotlinx.coroutines.delay
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
-import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
-import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.server.isServerSong
-import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
-import moe.ouom.neriplayer.common.io.readBytesLimited
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody
 import java.io.IOException
 import java.io.InputStream
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.common.io.readBytesLimited
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.storage.metadata.MAX_SOURCE_COVER_BYTES
+import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
+import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
+import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
 
 internal data class AudioCachedCoverReference(
     val reference: String,
@@ -71,7 +70,7 @@ internal class AudioDownloadCoverCoordinator(
     private val rememberPartial: (
         songKey: String,
         operationId: String?,
-        references: AudioDownloadManager.DownloadedSidecarReferences
+        references: DownloadedSidecarReferences
     ) -> Unit
 ) {
     private val tag = "NERI-Downloader"
@@ -118,7 +117,7 @@ internal class AudioDownloadCoverCoordinator(
             rememberPartial(
                 songKey,
                 operationId,
-                AudioDownloadManager.DownloadedSidecarReferences(
+                DownloadedSidecarReferences(
                     coverReference = cachedCover.reference,
                     createdCover = cachedCover.created
                 )
@@ -346,3 +345,18 @@ internal class AudioDownloadCoverCoordinator(
         }
     }
 }
+
+internal const val MAX_COVER_RESPONSE_BYTES = MAX_SOURCE_COVER_BYTES
+
+internal const val COVER_DOWNLOAD_MAX_ATTEMPTS = 3
+
+internal const val COVER_DOWNLOAD_RETRY_DELAY_MS = 250L
+
+internal fun readCoverResponseBytes(
+    input: InputStream,
+    declaredLength: Long
+): ByteArray = AudioDownloadCoverCoordinator.readCoverResponseBytes(
+    input = input,
+    declaredLength = declaredLength,
+    maxResponseBytes = MAX_COVER_RESPONSE_BYTES
+)

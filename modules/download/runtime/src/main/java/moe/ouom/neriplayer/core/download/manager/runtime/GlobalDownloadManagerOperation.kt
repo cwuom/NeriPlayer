@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.PreExistingDownloadedAudioAction
@@ -58,7 +58,6 @@ import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeW
 import moe.ouom.neriplayer.core.download.resource.DOWNLOAD_STORAGE_SPACE_ERROR_CODE
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceDeferredException
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadIntegrityException
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
@@ -453,7 +452,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     "前一下载取消未在预算内收敛，保留网络暂停标记: " +
                         "song=${song.name}, songKey=$songKey"
                 )
-                if (AudioDownloadManager.isDownloadPausedForNetworkPolicy(songKey)) {
+                if (AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(songKey)) {
                     updateTaskStatus(
                         songKey = songKey,
                         status = DownloadStatus.WAITING_NETWORK,
@@ -482,7 +481,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 }
                 return@withSongExecutionLock
             }
-            AudioDownloadManager.clearNetworkPolicyPause(setOf(songKey))
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(songKey))
             if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
                 NPLogger.d(TAG, "单曲下载等待取消收敛后已过期: song=${song.name}, generation=$requestGeneration")
                 removeDownloadTask(songKey, expectedAttemptId = attemptId)
@@ -796,7 +795,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             if (isSongCancelled(songKey)) {
                 throw CancellationException("Download cancelled before start")
             }
-            if (AudioDownloadManager.isDownloadPausedForNetworkPolicy(songKey)) {
+            if (AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(songKey)) {
                 updateTaskStatus(
                     songKey,
                     DownloadStatus.WAITING_NETWORK,
@@ -860,7 +859,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 }
                 progressCheckpointBinding?.let { binding ->
                     progressCheckpoints.bind(songKey, binding)
-                    AudioDownloadManager.latestProgressForSong(
+                    AudioDownloadManager.progressStore.latestProgressForSong(
                         songKey = songKey,
                         attemptId = binding.attemptId,
                         operationId = binding.operationId
@@ -923,7 +922,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         return@withSongExecutionLock
                     }
                     withoutSongExecutionLock {
-                        AudioDownloadManager.downloadSongWithResult(
+                        AudioDownloadManager.songExecution.downloadSongOnIo(
                             context = appContext,
                             song = song,
                             attemptId = attemptId,
@@ -1077,9 +1076,9 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             return
         }
         val pausedForNetworkPolicy =
-            AudioDownloadManager.isDownloadPausedForNetworkPolicy(songKey) ||
+            AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(songKey) ||
                 operationId?.let(
-                    AudioDownloadManager::isOperationPausedForExecutionHost
+                    AudioDownloadManager.cancellation::isOperationPausedForExecutionHost
                 ) == true
         if (!pausedForNetworkPolicy) {
             acquiredLeaseId?.let { leaseId ->
@@ -1218,7 +1217,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     error
                 )
             }
-            operationId?.let(AudioDownloadManager::clearOperationPauseForExecutionHost)
+            operationId?.let(AudioDownloadManager.cancellation::clearOperationPauseForExecutionHost)
         }
     }
 }
@@ -1319,7 +1318,7 @@ internal suspend fun GlobalDownloadManager.deferRetryableDownloadFailure(
         durableBytesRead = previousProgress?.durableBytesRead
     )
     taskStore.restoreProgress(retryProgress)
-    AudioDownloadManager.publishStageProgress(
+    AudioDownloadManager.progressPublisher.publishStageProgress(
         songId = retryProgress.songId,
         songKey = retryProgress.songKey,
         fileName = retryProgress.fileName,

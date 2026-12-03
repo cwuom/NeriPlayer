@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
@@ -28,7 +28,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.state.isPostCoreDownloadOperationState
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 
@@ -327,11 +326,11 @@ internal fun GlobalDownloadManager.stopDownloadOperationImpl(
     normalizedOperationId?.let { oldOperationId ->
         if (
             !isPostCoreDownloadOperationState(knownOperationState) &&
-                !AudioDownloadManager.isCoreCommittedOperation(oldOperationId)
+                !AudioDownloadManager.operationRegistry.isCoreCommitted(oldOperationId)
         ) {
-            AudioDownloadManager.pauseOperationDownloadForExecutionHost(oldOperationId)
+            AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost(oldOperationId)
         } else {
-            AudioDownloadManager.clearOperationPauseForExecutionHost(oldOperationId)
+            AudioDownloadManager.cancellation.clearOperationPauseForExecutionHost(oldOperationId)
             NPLogger.d(
                 TAG,
                 "停止请求跳过已提交 core operation: operationId=$oldOperationId, " +
@@ -354,7 +353,7 @@ internal fun GlobalDownloadManager.stopDownloadOperationImpl(
         return
     }
     if (normalizedOperationId == null) {
-        AudioDownloadManager.pauseSongDownloadForExecutionHost(songKey)
+        AudioDownloadManager.cancellation.pauseSongDownloadForExecutionHost(songKey)
     }
     if (
         isDownloadClearFenceActive(appContext, stableKey = songKey) ||
@@ -384,9 +383,9 @@ internal fun GlobalDownloadManager.cancelDownloadOperationFromHostImpl(
         ?.trim()
         ?.takeIf(String::isNotBlank)
     if (normalizedOperationId == null) {
-        AudioDownloadManager.cancelSongDownload(songKey)
+        AudioDownloadManager.cancellation.cancelSongDownload(songKey)
     } else {
-        AudioDownloadManager.cancelOperationDownload(
+        AudioDownloadManager.cancellation.cancelOperationDownload(
             songKey = songKey,
             operationIds = setOf(normalizedOperationId)
         )

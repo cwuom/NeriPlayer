@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoveryCandidate
@@ -76,7 +77,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_M
 import moe.ouom.neriplayer.core.download.policy.recoveryOperationIdsForKeys
 import moe.ouom.neriplayer.core.download.policy.shouldRecoverDownloadCandidateWithBatch
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -722,7 +722,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
                 }
                 val song = buildSongFromDurableMetadata(audio, metadata)
                     ?: return@mapNotNull null
-                if (AudioDownloadManager.buildCoverDownloadCandidateUrls(song).isEmpty()) {
+                if (AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song).isEmpty()) {
                     return@mapNotNull null
                 }
                 song to audio
@@ -988,7 +988,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresenta
         TrafficNetworkType.WIFI
     if (networkIsWifi) {
         runCatching {
-            val networkGeneration = AudioDownloadManager.currentDownloadNetworkGeneration()
+            val networkGeneration = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
             DownloadExecutionRoomStore.clearAllOpenBatchNetworkPolicyFences(
                 context = context.applicationContext,
                 networkGeneration = networkGeneration
@@ -1022,7 +1022,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresenta
         }.toMap()
         if (memberAttemptIds.isEmpty()) return@forEachIndexed
         if (!networkIsWifi && snapshot.batch.stateBits and DownloadBatchState.NETWORK_WAIT != 0) {
-            AudioDownloadManager.pauseDownloadsForNetworkPolicy(
+            AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(
                 snapshot.members.map { member -> member.stableKey }
             )
         }

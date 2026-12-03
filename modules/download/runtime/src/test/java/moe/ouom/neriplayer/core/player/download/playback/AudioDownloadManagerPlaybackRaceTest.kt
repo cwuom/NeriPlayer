@@ -1,9 +1,8 @@
 package moe.ouom.neriplayer.core.player.download.playback
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import java.io.File
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
@@ -57,14 +56,14 @@ class AudioDownloadManagerPlaybackRaceTest {
         val newSong = localSong(newPath)
         val songKey = "alias-replacement-$suffix"
 
-        AudioDownloadManager.releaseCompletedAudioReference(songKey)
-        AudioDownloadManager.rememberCompletedAudioReference(songKey, oldAudio)
-        AudioDownloadManager.rememberCompletedAudioReference(songKey, newAudio)
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey)
+        AudioDownloadManager.references.rememberCompletedAudioReference(songKey, oldAudio)
+        AudioDownloadManager.references.rememberCompletedAudioReference(songKey, newAudio)
 
-        assertNull(AudioDownloadManager.peekCompletedAudioReference(oldSong))
-        assertEquals(newAudio, AudioDownloadManager.peekCompletedAudioReference(newSong))
+        assertNull(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(oldSong))
+        assertEquals(newAudio, AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(newSong))
 
-        AudioDownloadManager.releaseCompletedAudioReference(songKey)
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey)
     }
 
     @Test
@@ -88,17 +87,17 @@ class AudioDownloadManagerPlaybackRaceTest {
             sourceStableKey = sourceSong.stableKey()
         )
 
-        AudioDownloadManager.rememberCompletedAudioReference(sourceSong, audio)
-        assertEquals(audio, AudioDownloadManager.peekCompletedAudioReference(queuedSong))
+        AudioDownloadManager.references.rememberCompletedAudioReference(sourceSong, audio)
+        assertEquals(audio, AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(queuedSong))
         assertEquals(
             audio,
-            AudioDownloadManager.peekCompletedAudioReferenceByRawReference(audio.reference)
+            AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReferenceByRawReference(audio.reference)
         )
         assertEquals(
             audio,
-            AudioDownloadManager.peekCompletedAudioReferenceByRawReference(audio.mediaUri)
+            AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReferenceByRawReference(audio.mediaUri)
         )
-        AudioDownloadManager.releaseCompletedAudioReference(sourceSong.stableKey())
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(sourceSong.stableKey())
     }
 
     @Test
@@ -121,11 +120,11 @@ class AudioDownloadManagerPlaybackRaceTest {
             sourceStableKey = null
         )
 
-        AudioDownloadManager.rememberCompletedAudioReference(sourceSong, audio)
+        AudioDownloadManager.references.rememberCompletedAudioReference(sourceSong, audio)
 
-        assertEquals(audio, AudioDownloadManager.peekCompletedAudioReference(localShapedSong))
+        assertEquals(audio, AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(localShapedSong))
 
-        AudioDownloadManager.releaseCompletedAudioReference(sourceSong.stableKey())
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(sourceSong.stableKey())
     }
 
     @Test
@@ -380,11 +379,11 @@ class AudioDownloadManagerPlaybackRaceTest {
             sourceStableKey = sourceSong.stableKey()
         )
 
-        AudioDownloadManager.rememberCompletedAudioReference(sourceSong, audio)
-        AudioDownloadManager.invalidateCompletedAudioReference(queueSong)
+        AudioDownloadManager.references.rememberCompletedAudioReference(sourceSong, audio)
+        AudioDownloadManager.completedAudioReferenceRegistry.invalidateCompletedAudioReference(queueSong)
 
-        assertNull(AudioDownloadManager.peekCompletedAudioReference(sourceSong))
-        assertNull(AudioDownloadManager.peekCompletedAudioReferenceByRawReference(path))
+        assertNull(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(sourceSong))
+        assertNull(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReferenceByRawReference(path))
     }
 
     private fun storedEntry(path: String): ManagedDownloadStorage.StoredEntry {

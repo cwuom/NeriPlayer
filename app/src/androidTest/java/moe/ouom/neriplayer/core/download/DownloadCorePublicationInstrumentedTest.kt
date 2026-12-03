@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
@@ -62,7 +63,6 @@ import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeMutationLocks
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -314,7 +314,7 @@ class DownloadCorePublicationInstrumentedTest {
         withStorage(false, fileName = "Memories of Kindness.wav") {
             val original = silentWav()
             val pending = commit(original, mimeType = "audio/wav")
-            val references = AudioDownloadManager.DownloadedSidecarReferences(
+            val references = DownloadedSidecarReferences(
                 coverReference = File(context.cacheDir, "missing-cover.png").toURI().toString(), expectedCover = true
             )
             assertEquals(DownloadedAudioTagWriteOutcome.FAILED,
@@ -342,7 +342,7 @@ class DownloadCorePublicationInstrumentedTest {
             val references = lyrics.mapIndexed { index, text ->
                 requireNotNull(ManagedDownloadStorage.overwriteLyric(context, "wav-$index.lrc", text))
             }
-            val sidecars = AudioDownloadManager.DownloadedSidecarReferences(
+            val sidecars = DownloadedSidecarReferences(
                 coverReference = cover.reference, lyricReference = references[0],
                 translatedLyricReference = references[1], romanizedLyricReference = references[2],
                 expectedCover = true, expectedLyric = true, expectedTranslatedLyric = true, expectedRomanizedLyric = true,
@@ -575,7 +575,7 @@ class DownloadCorePublicationInstrumentedTest {
             .getValue(song.stableKey())
         try {
             repeat(2) {
-                val resumed = AudioDownloadManager.downloadSongWithResult(
+                val resumed = AudioDownloadManager.songExecution.downloadSongOnIo(
                     context = context,
                     song = song,
                     attemptId = attemptId,

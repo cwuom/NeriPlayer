@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.buildExpectedDownloadArtists
@@ -33,7 +33,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.core.player.download.progress.forPublication
 import moe.ouom.neriplayer.core.player.download.playback.isReadableManagedAudioPlaybackAllowed
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -49,10 +49,10 @@ internal suspend fun GlobalDownloadManager.findExistingDownloadedAudio(
     allowStorageLookup: Boolean = true
 ): ManagedDownloadStorage.StoredEntry? {
     val songKey = song.stableKey()
-    if (isSongCancelled(songKey) || AudioDownloadManager.isSongDownloadActive(songKey)) {
+    if (isSongCancelled(songKey) || AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)) {
         NPLogger.d(
             TAG,
-            "跳过已下载检查: song=${song.name}, cancelled=${isSongCancelled(songKey)}, active=${AudioDownloadManager.isSongDownloadActive(songKey)}"
+            "跳过已下载检查: song=${song.name}, cancelled=${isSongCancelled(songKey)}, active=${AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)}"
         )
         return null
     }
@@ -252,7 +252,7 @@ internal suspend fun GlobalDownloadManager.repairDownloadedCoverIfMissing(
     }
     val existingCoverAccessible =
         coverEvidence is ManagedDownloadReferenceLookup.Result.Present
-    val hasNetworkCoverCandidate = AudioDownloadManager
+    val hasNetworkCoverCandidate = AudioDownloadTransferPolicy
         .buildCoverDownloadCandidateUrls(song)
         .isNotEmpty()
     if (!shouldRepairDownloadedCover(existingCoverAccessible, hasNetworkCoverCandidate)) {
@@ -267,7 +267,7 @@ internal suspend fun GlobalDownloadManager.repairDownloadedCoverIfMissing(
     }
 
     val sidecarReferences = try {
-        AudioDownloadManager.repairCoverForCompletedAudio(
+        AudioDownloadManager.sidecars.repairCoverForCompletedAudio(
             context = context,
             song = song,
             storedAudio = storedAudio

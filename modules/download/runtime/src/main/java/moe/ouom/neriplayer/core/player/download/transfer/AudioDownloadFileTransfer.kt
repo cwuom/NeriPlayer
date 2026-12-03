@@ -1,14 +1,7 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
+import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.runtime.deleteWorkingFile
-import moe.ouom.neriplayer.core.player.download.runtime.executeTrackedCall
-import moe.ouom.neriplayer.core.player.download.runtime.markTransferNetworkActivity
-import moe.ouom.neriplayer.core.player.download.runtime.publishProgress
-import moe.ouom.neriplayer.core.player.download.runtime.storageSpaceOwnerKey
-import moe.ouom.neriplayer.core.player.download.sidecar.ensureDownloadNotCancelled
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -104,7 +97,7 @@ internal class AudioDownloadFileTransfer(
         attemptId: Long? = null,
         operationId: String? = null,
         transferGeneration: Long? = null
-    ): AudioDownloadManager.DownloadedPayloadSummary = withContext(Dispatchers.IO) {
+    ): DownloadedPayloadSummary = withContext(Dispatchers.IO) {
         hooks.ensureDownloadNotCancelled(
             songId,
             songKey,
@@ -208,7 +201,7 @@ internal class AudioDownloadFileTransfer(
         resumeFingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
         startNs: Long,
         requireCompleteResponse: Boolean = false
-    ): AudioDownloadManager.DownloadedPayloadSummary {
+    ): DownloadedPayloadSummary {
         val responseHeaders = response.headers.toMultimap()
         if (resumedBytes > 0L && response.code == 416) {
             val expectedBytes = AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
@@ -224,7 +217,7 @@ internal class AudioDownloadFileTransfer(
                 expectedBytes != null &&
                 durableBytes == expectedBytes
             ) {
-                return AudioDownloadManager.DownloadedPayloadSummary(
+                return DownloadedPayloadSummary(
                     actualBytes = resumedBytes,
                     expectedBytes = expectedBytes
                 )
@@ -431,7 +424,7 @@ internal class AudioDownloadFileTransfer(
         if (!AudioDownloadTransferPolicy.isTransferSizeComplete(total.takeIf { it > 0L }, readSoFar)) {
             throw IOException("下载文件不完整: ${destFile.name}, $readSoFar/$total")
         }
-        return AudioDownloadManager.DownloadedPayloadSummary(
+        return DownloadedPayloadSummary(
             actualBytes = readSoFar,
             expectedBytes = total.takeIf { it > 0L },
             resumeMetadataAvailable = resumeMetadataWritten
@@ -449,7 +442,7 @@ internal class AudioDownloadFileTransfer(
         attemptId: Long?,
         operationId: String?,
         transferGeneration: Long?
-    ): AudioDownloadManager.DownloadedPayloadSummary = withContext(Dispatchers.IO) {
+    ): DownloadedPayloadSummary = withContext(Dispatchers.IO) {
         val startNs = System.nanoTime()
         AudioDownloadLog.d("开始分块下载文件: ${destFile.name}, songId=$songId")
         hooks.ensureDownloadNotCancelled(
@@ -684,7 +677,7 @@ internal class AudioDownloadFileTransfer(
         ) {
             throw IOException("分块下载不完整: ${destFile.name}, $downloadedBytes/$expectedBytes")
         }
-        AudioDownloadManager.DownloadedPayloadSummary(
+        DownloadedPayloadSummary(
             actualBytes = downloadedBytes,
             expectedBytes = expectedBytes,
             resumeMetadataAvailable = resumeMetadataAvailable

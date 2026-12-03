@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.batch.isUsableFinalizationAudioEntry
@@ -11,7 +12,6 @@ import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
 import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.CoreRecoveryAudioCandidate
 import android.content.Context
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -47,7 +47,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
         candidates.putIfAbsent(audio.reference, audio)
     }
 
-    addCandidate(AudioDownloadManager.peekCompletedAudioReference(song))
+    addCandidate(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(song))
     runCatching { resolveStoredAudio(context, song) }
         .getOrNull()
         ?.let(::addCandidate)

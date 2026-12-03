@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
@@ -51,7 +51,6 @@ import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWork
 import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecoveryWorker
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
@@ -518,7 +517,7 @@ internal suspend fun GlobalDownloadManager.cancelPreparedBatchDownloadSessionAdm
         if (songKey in session.handedOffSongKeys) {
             return@forEach
         }
-        if (AudioDownloadManager.isDownloadPausedForNetworkPolicy(songKey)) {
+        if (AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(songKey)) {
             session.preparedAttemptIds[songKey]?.let { attemptId ->
                 updateTaskStatus(
                     songKey,

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import java.io.File
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
@@ -298,7 +299,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             startIndex = ensureOperationIndex
         )
         val memoryOwnerIndex = coreBody.indexOf(
-            "AudioDownloadManager.markCoreCommittedOperation(enrichmentOperationId)",
+            "AudioDownloadManager.cancellation.markCoreCommittedOperation(enrichmentOperationId)",
             startIndex = statePersistIndex
         )
         val enqueueIndex = coreBody.indexOf(

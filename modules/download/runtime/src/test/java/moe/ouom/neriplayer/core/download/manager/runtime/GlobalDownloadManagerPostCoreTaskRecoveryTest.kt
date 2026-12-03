@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.ConnectivityManager
@@ -23,7 +24,6 @@ import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.download.manager.batch.markSongCancelled
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -72,7 +72,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
                 .toList().forEach { it.cancelAndJoin() }
             manager.taskStore.removeDownloadTask(song.stableKey())
             manager.clearSongCancelled(song.stableKey())
-            AudioDownloadManager.clearNetworkPolicyPause(setOf(song.stableKey()))
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(song.stableKey()))
         } finally {
             DownloadHosts.replaceForTest(previousHosts)
             NeriUserDataDatabase.replaceForTest(previousDatabase)

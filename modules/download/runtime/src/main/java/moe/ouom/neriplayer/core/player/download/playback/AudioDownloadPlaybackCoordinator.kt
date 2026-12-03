@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.player.download.playback
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferenceRegistry
-import moe.ouom.neriplayer.core.player.download.runtime.safeToPlayableUri
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -66,10 +68,9 @@ import moe.ouom.neriplayer.core.download.policy.TagPostProcessingAction
 import moe.ouom.neriplayer.core.download.policy.tagPostProcessingAction
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.createdSidecarReferencesForDelete
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager.DownloadedSidecarStage
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarStage
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
@@ -178,7 +179,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         )
         return
     }
-    var sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences()
+    var sidecarReferences = DownloadedSidecarReferences()
     try {
         managedDownloadArtifactCoordinator.markAssetsEnriching(
             context = context,
@@ -201,7 +202,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         ) {
             return
         }
-        sidecarReferences = AudioDownloadManager.downloadSidecarsForCompletedAudio(
+        sidecarReferences = AudioDownloadManager.sidecars.downloadSidecarsForCompletedAudio(
             context = context,
             song = song,
             storedAudio = enrichmentAudio,
@@ -577,16 +578,16 @@ internal suspend fun GlobalDownloadManager.verifyFinalizedDownloadedArtifactForP
     context: Context,
     song: SongItem,
     audio: ManagedDownloadStorage.StoredEntry,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?
+    sidecarReferences: DownloadedSidecarReferences?
 ): DownloadedArtifactIntegrityResult {
     val metadata = readDownloadedMetadata(context, audio)
-    val effectiveSidecars = sidecarReferences ?: AudioDownloadManager.DownloadedSidecarReferences(
+    val effectiveSidecars = sidecarReferences ?: DownloadedSidecarReferences(
         coverReference = metadata?.coverPath,
         lyricReference = metadata?.lyricPath,
         translatedLyricReference = metadata?.translatedLyricPath,
         romanizedLyricReference = metadata?.romanizedLyricPath,
         expectedCover = !metadata?.coverPath.isNullOrBlank() ||
-            AudioDownloadManager.buildCoverDownloadCandidateUrls(song).isNotEmpty(),
+            AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song).isNotEmpty(),
         expectedLyric = !metadata?.lyricPath.isNullOrBlank() ||
             !song.matchedLyric.isNullOrBlank() ||
             !song.originalLyric.isNullOrBlank(),
@@ -754,17 +755,17 @@ internal suspend fun GlobalDownloadManager.demoteFinalizedMetadataForIntegrityRe
     context: Context,
     song: SongItem,
     audio: ManagedDownloadStorage.StoredEntry,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     operationId: String?
 ) {
     val metadata = readDownloadedMetadata(context, audio)
-    val recoverySidecars = sidecarReferences ?: AudioDownloadManager.DownloadedSidecarReferences(
+    val recoverySidecars = sidecarReferences ?: DownloadedSidecarReferences(
         coverReference = metadata?.coverPath,
         lyricReference = metadata?.lyricPath,
         translatedLyricReference = metadata?.translatedLyricPath,
         romanizedLyricReference = metadata?.romanizedLyricPath,
         expectedCover = !metadata?.coverPath.isNullOrBlank() ||
-            AudioDownloadManager.buildCoverDownloadCandidateUrls(song).isNotEmpty(),
+            AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song).isNotEmpty(),
         expectedLyric = !metadata?.lyricPath.isNullOrBlank() ||
             !song.matchedLyric.isNullOrBlank() || !song.originalLyric.isNullOrBlank(),
         expectedTranslatedLyric = !metadata?.translatedLyricPath.isNullOrBlank() ||
@@ -799,7 +800,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     context: Context,
     song: SongItem,
     storedAudio: ManagedDownloadStorage.StoredEntry,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     expectedAttemptId: Long?,
     operationId: String?,
     expectedArtifactLeaseId: String?,
@@ -892,7 +893,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     ) return FinalizedDownloadPublicationResult.STALE
     // promotion 会让旧 pending 引用立即失效。先把内存桥接切到正式引用，
     // 再发布 artifact 和 catalog，避免首播线程在这个窗口内拿到失效 URI
-    AudioDownloadManager.rememberCompletedAudioReference(
+    AudioDownloadManager.references.rememberCompletedAudioReference(
         song = song,
         storedAudio = finalizedAudio
     )
@@ -916,7 +917,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     if (!artifactFinalized) {
         // promotion 已经把音频移出 pending，不能再让 catalog、task 或 operation
         // 先进入完成态。保留有界播放桥并安排恢复，下一轮会用同一正式引用重试
-        AudioDownloadManager.releaseCompletedAudioReference(
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(
             songKey = songKey,
             expectedAudio = finalizedAudio,
             retainForPlayback = true
@@ -938,7 +939,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     )
     // catalog 已经在内存中可见后再清理桥接引用。清理失败时保留短期引用，
     // 由过期回收机制处理，不能为了释放内存重新暴露 pending URI
-    AudioDownloadManager.releaseCompletedAudioReference(
+    AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(
         songKey = songKey,
         expectedAudio = finalizedAudio,
         // provider 在 promotion 后可能短暂返回 Missing, 保留有界内存桥
@@ -968,7 +969,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
             operationId = id,
             state = "FINALIZED"
         )
-        AudioDownloadManager.clearCoreCommittedOperation(id)
+        AudioDownloadManager.operationRegistry.clearCoreCommitted(id)
     }
     cleanupFinalizedPendingArtifacts(
         context = context,
@@ -1218,12 +1219,12 @@ internal fun GlobalDownloadManager.recordCreatedSidecarsForFullDelete(
     context: Context,
     song: SongItem,
     operationId: String,
-    completed: AudioDownloadManager.DownloadedSidecarReferences?
+    completed: DownloadedSidecarReferences?
 ) {
     if (!PersistentDownloadedSongDeleteIntentStore.hasPending(context)) return
     val references = createdSidecarReferencesForDelete(
         completed,
-        AudioDownloadManager.peekPartialSidecarReferences(song.stableKey(), operationId)
+        AudioDownloadManager.references.peekPartialSidecarReferences(song.stableKey(), operationId)
     )
     if (references.isEmpty()) return
     val recorded = runCatching {
@@ -1241,7 +1242,7 @@ internal fun GlobalDownloadManager.recordCreatedSidecarsForFullDelete(
 internal suspend fun GlobalDownloadManager.cleanupOrphanedCompletedSidecars(
     context: Context,
     song: SongItem,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?
+    sidecarReferences: DownloadedSidecarReferences?
 ) {
     runNonCancellableDownloadRollback {
         val references = listOfNotNull(
@@ -1265,7 +1266,7 @@ internal suspend fun GlobalDownloadManager.runDownloadedAudioMetadataPostProcess
     context: Context,
     audio: ManagedDownloadStorage.StoredEntry,
     song: SongItem,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     traceToken: DownloadOperationTraceToken? = null
 ): MetadataPostProcessingResult {
     val songKey = song.stableKey()
@@ -1365,7 +1366,7 @@ internal suspend fun GlobalDownloadManager.handleCancelledCompletedDownload(
     song: SongItem,
     songKey: String,
     storedAudio: ManagedDownloadStorage.StoredEntry?,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     expectedAttemptId: Long? = null,
     operationId: String? = null,
     expectedArtifactLeaseId: String? = null
@@ -1464,7 +1465,7 @@ internal suspend fun GlobalDownloadManager.rollbackStaleCompletedDownload(
     context: Context,
     song: SongItem,
     storedAudio: ManagedDownloadStorage.StoredEntry?,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     operationId: String? = null
 ) {
     if (storedAudio == null && (sidecarReferences?.isEmpty != false)) {

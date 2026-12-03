@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
@@ -80,7 +79,7 @@ internal fun GlobalDownloadManager.resumeDownloadTaskImpl(context: Context, song
 internal fun GlobalDownloadManager.buildOptimisticDownloadedSongImpl(
     song: SongItem,
     storedAudio: ManagedDownloadStorage.StoredEntry,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null
+    sidecarReferences: DownloadedSidecarReferences? = null
 ): DownloadedSong {
     val remoteSource = song.remoteDownloadIdentityOrNull()
         ?: song.remoteSourceIdentityOrNull()

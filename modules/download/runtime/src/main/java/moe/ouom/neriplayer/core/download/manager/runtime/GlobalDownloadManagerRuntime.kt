@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.upsertDownloadedSongCatalog
@@ -25,7 +26,6 @@ import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationRe
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.isReadableManagedAudioPlaybackAllowed
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
@@ -67,10 +67,10 @@ internal suspend fun GlobalDownloadManager.awaitSongCancellationSettled(
         .ifEmpty { cancellationOperationIdsForSong(songKey) }
     fun isTargetActive(): Boolean {
         return if (normalizedOperationIds.isEmpty()) {
-            AudioDownloadManager.isSongDownloadActive(songKey)
+            AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)
         } else {
             normalizedOperationIds.any { operationId ->
-                AudioDownloadManager.isOperationDownloadActive(operationId) ||
+                AudioDownloadManager.operationRegistry.isOperationDownloadActive(operationId) ||
                     assetEnrichmentCoordinator.isActive(operationId)
             }
         }
@@ -264,7 +264,7 @@ internal fun GlobalDownloadManager.publishCompletedDownloadOptimistically(
     context: Context,
     song: SongItem,
     storedAudio: ManagedDownloadStorage.StoredEntry,
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null,
+    sidecarReferences: DownloadedSidecarReferences? = null,
     state: String = "FINALIZED"
 ) {
     LocalMediaSupport.invalidateSongAssetCaches(song)
