@@ -44,7 +44,8 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升�
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `master@cc5accdff` | 23.09 | 0.0 | 0.0 | 73.2 | 84.5 | 0.0 |
 | #810 + #811 | 25.98 | 0.0 | 0.0 | 73.2 | 84.5 | 28.9 |
-| `GlobalDownloadManager` 状态移入 owner | 27.47 | 3.7 | 0.0 | 73.3 | 84.5 | 28.9 |
+| `GlobalDownloadManager` 状态移入 owner（#813） | 27.47 | 3.7 | 0.0 | 73.3 | 84.5 | 28.9 |
+| `LocalAudioImportManager` 拆成按职责分组的无状态函数 | 29.29 | 7.7 | 0.3 | 74.0 | 84.8 | 28.9 |
 
 ## 拆分约定
 
