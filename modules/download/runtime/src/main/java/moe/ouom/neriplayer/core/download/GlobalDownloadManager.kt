@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.core.download.manager.batch.*
 import moe.ouom.neriplayer.core.download.manager.catalog.*
 import moe.ouom.neriplayer.core.download.manager.facade.*
 import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.state.*
 import moe.ouom.neriplayer.core.download.policy.*
 import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
@@ -74,8 +75,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -388,13 +387,9 @@ object GlobalDownloadManager {
             get() = songs.size
     }
 
-    internal val trafficRiskDownloadRequestsMutable =
-        MutableSharedFlow<TrafficRiskDownloadRequest>(
-            extraBufferCapacity = 1,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
+    internal val networkPolicy = DownloadNetworkPolicyState()
     val trafficRiskDownloadRequests: SharedFlow<TrafficRiskDownloadRequest> =
-        trafficRiskDownloadRequestsMutable
+        networkPolicy.trafficRiskDownloadRequests
 
     data class MobileDataDownloadBatchIdentity(
         val batchId: String,
@@ -424,11 +419,9 @@ object GlobalDownloadManager {
         val networkGeneration: Long = 0L
     )
 
-    internal val mobileDataDownloadInterruptionRequestMutable =
-        MutableStateFlow<MobileDataDownloadInterruptionRequest?>(null)
     val mobileDataDownloadInterruptionRequest:
         StateFlow<MobileDataDownloadInterruptionRequest?> =
-        mobileDataDownloadInterruptionRequestMutable.asStateFlow()
+        networkPolicy.mobileDataDownloadInterruptionRequest
 
     internal val latestProgressProjectionStore =
         DownloadProgressProjectionStore()
@@ -656,16 +649,8 @@ object GlobalDownloadManager {
     /** Application 可能从多个入口同时初始化，初始化流程只能注册一次观察者和泵 */
     internal val initializationStarted = AtomicBoolean(false)
     internal val startupProgressRestoreReady = CompletableDeferred<Unit>()
-    internal val trafficRiskRequestIdGenerator = AtomicLong(0L)
-    internal val mobileDataInterruptionRequestIdGenerator = AtomicLong(0L)
-    internal val mobileDataDownloadInterruptionEpoch = AtomicLong(0L)
-    internal val wifiBoundNetworkPolicyEpoch = AtomicLong(0L)
-    internal val wifiBoundNetworkPolicyMutationLock = Any()
-    internal val mobileDataDownloadInterruptionRequestMutex = Mutex()
     internal val songExecutionLocks = Array(SONG_EXECUTION_LOCK_STRIPES) { Mutex() }
     internal val pendingDownloadRecoveryMutex = Mutex()
-    internal val wifiRecoveryProbeLock = Any()
-    internal var wifiRecoveryProbeJob: Job? = null
     internal val startupRecoveryMutex = Mutex()
     internal val finalizationRecoverySnapshotMutex = Mutex()
     @Volatile
@@ -708,9 +693,6 @@ object GlobalDownloadManager {
     internal val downloadAdmissionGate = DownloadAdmissionGate()
     /** 启动和网络回调可能同时触发恢复，挂起槽位会排队后续请求而不是丢弃 */
     internal val pendingDownloadRecoverySlot = Mutex()
-
-    @Volatile
-    internal var mobileDataDownloadOverrideAllowed = false
 
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
@@ -1447,7 +1429,7 @@ object GlobalDownloadManager {
     }
 
     fun cancelAllDownloadsForMobileData(request: MobileDataDownloadInterruptionRequest) {
-        if (mobileDataDownloadInterruptionRequestMutable.value?.id != request.id) {
+        if (networkPolicy.currentInterruptionRequest?.id != request.id) {
             return
         }
         dismissMobileDataDownloadInterruptionRequest()

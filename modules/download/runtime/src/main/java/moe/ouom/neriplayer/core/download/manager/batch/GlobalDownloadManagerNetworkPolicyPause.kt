@@ -24,7 +24,7 @@ internal fun GlobalDownloadManager.recoverPendingDownloadsOnCurrentNetwork(conte
 internal suspend fun GlobalDownloadManager.pauseDownloadTasksForNetworkPolicy(
     context: Context,
     policySnapshot: WifiBoundNetworkPolicySnapshot,
-    networkPolicyEpoch: Long = wifiBoundNetworkPolicyEpoch.get(),
+    networkPolicyEpoch: Long = networkPolicy.wifiBoundPolicyEpoch(),
     networkGeneration: Long = AudioDownloadManager.currentDownloadNetworkGeneration()
 ): Boolean {
     if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
@@ -51,7 +51,7 @@ internal suspend fun GlobalDownloadManager.pauseDownloadTasksForNetworkPolicy(
                 preventReschedule = false
             )
         }
-        mobileDataDownloadOverrideAllowed = false
+        networkPolicy.revokeMobileDataOverride()
     }
     if (!paused) {
         return false

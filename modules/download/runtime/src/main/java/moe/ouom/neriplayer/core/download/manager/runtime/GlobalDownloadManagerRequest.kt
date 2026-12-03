@@ -377,7 +377,7 @@ internal suspend fun GlobalDownloadManager.restorePostCoreDownloadTask(
     val networkEligible = isPostCoreRecoveryNetworkEligible(
         persistedRequest.requiresWifiNetwork,
         context.currentDownloadNetworkTypeOrNull(),
-        mobileDataDownloadOverrideAllowed
+        networkPolicy.mobileDataOverrideAllowed
     )
     val status = if (assetEnrichmentCoordinator.isActive(operationId) || networkEligible) {
         DownloadStatus.QUEUED
@@ -564,7 +564,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
             return@withSongExecutionLock
         }
         // 收尾不再经过传输入口，必须独立解除旧网络暂停，且不能覆盖新的断网或取消
-        val networkReady = synchronized(wifiBoundNetworkPolicyMutationLock) {
+        val networkReady = synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
             if (!isDownloadAdmissionTicketCurrent(
                     context, admissionTicket,
                     stableKey = song.stableKey(), operationId = operationId
@@ -573,7 +573,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 !isPostCoreRecoveryNetworkEligible(
                     pendingRequest.requiresWifiNetwork,
                     context.currentDownloadNetworkTypeOrNull(),
-                    mobileDataDownloadOverrideAllowed
+                    networkPolicy.mobileDataOverrideAllowed
                 )
             ) {
                 false
@@ -822,12 +822,12 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
     if (!shouldDeferDownloadExecutionForNetwork(
             requiresWifiNetwork = request.requiresWifiNetwork,
             networkType = networkType,
-            mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed
+            mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed
         )
     ) {
         return false
     }
-    val networkPolicyEpoch = wifiBoundNetworkPolicyEpoch.get()
+    val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
 
     val songKey = request.song.stableKey()
     val durableAttemptIds = (preparedAttemptId ?: request.attemptId)
@@ -858,7 +858,7 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
                 expectedAttemptId = attemptId
             )
         }
-        mobileDataDownloadOverrideAllowed = false
+        networkPolicy.revokeMobileDataOverride()
     }
     if (!waitingStateCommitted) {
         NPLogger.d(

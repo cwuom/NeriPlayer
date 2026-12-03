@@ -228,8 +228,7 @@ internal fun GlobalDownloadManager.scheduleStartupArtifactRecovery(context: Cont
 }
 
 internal fun GlobalDownloadManager.dismissMobileDataDownloadInterruptionRequest() {
-    mobileDataDownloadInterruptionEpoch.incrementAndGet()
-    mobileDataDownloadInterruptionRequestMutable.value = null
+    networkPolicy.dismissInterruptionRequest()
 }
 
 internal fun GlobalDownloadManager.isWifiBoundNetworkPolicyStillRequired(
@@ -239,7 +238,7 @@ internal fun GlobalDownloadManager.isWifiBoundNetworkPolicyStillRequired(
     return !isDownloadClearFenceActive(context) &&
         isWifiBoundNetworkPolicyObservationCurrent(
             snapshotEpoch = snapshotEpoch,
-            currentEpoch = wifiBoundNetworkPolicyEpoch.get(),
+            currentEpoch = networkPolicy.wifiBoundPolicyEpoch(),
             currentNetworkType = context.applicationContext.currentDownloadNetworkTypeOrNull()
         )
 }
@@ -249,7 +248,7 @@ internal inline fun GlobalDownloadManager.mutateWifiBoundNetworkPolicyIfStillReq
     snapshotEpoch: Long,
     mutation: () -> Unit
 ): Boolean {
-    return synchronized(wifiBoundNetworkPolicyMutationLock) {
+    return synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
         if (!isWifiBoundNetworkPolicyStillRequired(context, snapshotEpoch)) {
             false
         } else {

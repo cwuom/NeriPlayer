@@ -31,7 +31,6 @@ import moe.ouom.neriplayer.core.download.presentation.selectBatchArtifactLeaseFo
 import moe.ouom.neriplayer.core.download.presentation.shouldPreserveBatchPreparationForHandedOffOperation
 import moe.ouom.neriplayer.core.download.presentation.shouldRehandoffRecoveredDownloadOperation
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.BatchDownloadSession
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PreparedBatchArtifact
 import android.content.Context
@@ -1069,13 +1068,10 @@ internal suspend fun GlobalDownloadManager.maybeRequestTrafficRiskDownloadConfir
         return false
     }
 
-    trafficRiskDownloadRequestsMutable.emit(
-        TrafficRiskDownloadRequest(
-            id = trafficRiskRequestIdGenerator.incrementAndGet(),
-            songs = distinctSongs,
-            networkType = networkType,
-            isBatch = isBatch
-        )
+    networkPolicy.emitTrafficRiskRequest(
+        songs = distinctSongs,
+        networkType = networkType,
+        isBatch = isBatch
     )
     return true
 }

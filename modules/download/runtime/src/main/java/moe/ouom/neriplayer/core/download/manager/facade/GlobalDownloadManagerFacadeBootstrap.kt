@@ -86,12 +86,12 @@ internal fun GlobalDownloadManager.onWifiBoundDownloadNetworkRestoredImpl(
 ): Boolean {
     val appContext = context.applicationContext
     val capturedNetworkGeneration = networkGeneration.coerceAtLeast(0L)
-    synchronized(wifiBoundNetworkPolicyMutationLock) {
+    synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
         if (appContext.currentDownloadNetworkTypeOrNull() != TrafficNetworkType.WIFI) {
             return false
         }
-        wifiBoundNetworkPolicyEpoch.incrementAndGet()
-        mobileDataDownloadOverrideAllowed = false
+        networkPolicy.advanceWifiBoundPolicyEpoch()
+        networkPolicy.revokeMobileDataOverride()
         dismissMobileDataDownloadInterruptionRequest()
     }
     scope.launch {
@@ -1039,11 +1039,8 @@ internal fun GlobalDownloadManager.scheduleWifiRecoveryProbeImpl(context: Contex
         NPLogger.d(TAG, "清空期间跳过 WIFI 恢复探测: reason=$reason")
         return
     }
-    synchronized(wifiRecoveryProbeLock) {
-        if (wifiRecoveryProbeJob?.isActive == true) {
-            return
-        }
-        wifiRecoveryProbeJob = scope.launch {
+    networkPolicy.startWifiRecoveryProbeIfIdle {
+        scope.launch {
             try {
                 repeat(WIFI_RECOVERY_PROBE_ATTEMPTS) { attempt ->
                     if (attempt > 0) {
@@ -1084,9 +1081,7 @@ internal fun GlobalDownloadManager.scheduleWifiRecoveryProbeImpl(context: Contex
                     }
                 }
             } finally {
-                synchronized(wifiRecoveryProbeLock) {
-                    wifiRecoveryProbeJob = null
-                }
+                networkPolicy.clearWifiRecoveryProbe()
             }
         }
     }
@@ -1157,7 +1152,7 @@ internal fun GlobalDownloadManager.requestPendingDownloadRecoveryDecisionIfNeede
                     "waiting=$waitingTaskCount, active=$activeTaskCount, " +
                     "batchJobs=${activeBatchDownloadJobs.size}, " +
                     "single=${taskStore.isSingleDownloading}, " +
-                    "pendingDialog=${mobileDataDownloadInterruptionRequestMutable.value != null}"
+                    "pendingDialog=${networkPolicy.currentInterruptionRequest != null}"
             )
             if (networkType == null) {
                 pauseActiveDownloadsForUnknownNetwork(

@@ -575,7 +575,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             val canStartFirstDurablePageImmediately = cleanupBeforeStart &&
                 !shouldDeferQueuedDownloadStartForNetwork(
                     networkType = appContext.currentDownloadNetworkTypeOrNull(),
-                    mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed,
+                    mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed,
                     deferForNetworkPolicy = deferForNetworkPolicy
                 )
             var firstDurablePagePumpScheduled = false
@@ -835,7 +835,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
     }
     val deferEarlyHandoffForNetwork = shouldDeferQueuedDownloadStartForNetwork(
         networkType = session.context.currentDownloadNetworkTypeOrNull(),
-        mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed,
+        mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed,
         deferForNetworkPolicy = session.deferForNetworkPolicy
     )
     val downloadLibrarySnapshot = session.initialDownloadLibrarySnapshot
