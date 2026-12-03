@@ -195,9 +195,7 @@ class PlayHistoryRepositoryCapacityTest {
             constructor.isAccessible = true
             repository = constructor.newInstance(context, null)
             runBlocking { repository.awaitInitialLoad() }
-            val originalScope = PlayHistoryRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (originalScope.get(repository) as CoroutineScope).cancel()
-            originalScope.set(repository, scope)
+            repository.replaceScopeForTest(scope).cancel()
             setField("storage\$delegate", lazy { storage })
             setField("syncPreferences\$delegate", lazy { preferences })
             setField("lastBatchSyncTime", System.currentTimeMillis())

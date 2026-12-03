@@ -1242,9 +1242,7 @@ class PlaylistUsagePersistenceTest {
             }
             repository = PlaylistUsageRepository(context, room)
             runBlocking { repository.awaitInitialLoad() }
-            val scope = PlaylistUsageRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (scope.get(repository) as CoroutineScope).cancel()
-            scope.set(repository, ownedScope)
+            repository.replaceScopeForTest(ownedScope).cancel()
             PlaylistUsageRepository::class.java.getDeclaredField("syncStorage\$delegate").also { it.isAccessible = true }.set(repository, lazy { storage })
         }
         fun persistedEntries(): Any = checkNotNull(PlaylistUsageRepository::class.java.getDeclaredField("persistedEntries")

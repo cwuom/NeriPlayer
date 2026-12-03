@@ -223,18 +223,17 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     private class HistoryOwner(context: Context, room: PlayHistoryRoomStore) : Closeable {
+        private val ownedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val repository: PlayHistoryRepository = PlayHistoryRepository::class.java
             .getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
             .also { it.isAccessible = true }.newInstance(context, room)
 
         init {
             runBlocking { repository.awaitInitialLoad() }
+            repository.replaceScopeForTest(ownedScope).cancel()
         }
 
-        override fun close() {
-            val field = PlayHistoryRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (field.get(repository) as CoroutineScope).cancel()
-        }
+        override fun close() = ownedScope.cancel()
     }
 
     private fun entry(id: Long) = PlayedEntry(id = id, name = "song $id", artist = "artist", album = "netease",

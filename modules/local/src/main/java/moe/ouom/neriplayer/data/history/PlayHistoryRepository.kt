@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import android.annotation.SuppressLint
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -160,7 +161,7 @@ class PlayHistoryRepository private constructor(
     private val app: Context,
     private val roomStore: PlayHistoryRoomStore? = null
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
     private val file: File by lazy { File(app.filesDir, "play_history.json") }
     @Volatile
@@ -186,6 +187,14 @@ class PlayHistoryRepository private constructor(
     }
 
     internal suspend fun awaitInitialLoad() = initialLoad.join()
+
+    /** 测试用：换掉后台作用域并返回旧值，旧作用域是否取消由调用方决定 */
+    @VisibleForTesting
+    internal fun replaceScopeForTest(replacement: CoroutineScope): CoroutineScope {
+        val previous = scope
+        scope = replacement
+        return previous
+    }
 
     /** 冷启动时历史在后台加载，加载完成前 [rememberedPlaybackPosition] 只能返回 0 */
     val isHistoryLoaded: Boolean
