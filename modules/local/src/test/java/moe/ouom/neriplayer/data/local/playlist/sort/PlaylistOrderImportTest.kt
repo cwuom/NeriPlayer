@@ -464,6 +464,40 @@ class PlaylistOrderImportTest {
         assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
     }
 
+    @Test
+    fun `rows naming an artist are reserved before title only rows`() {
+        val songs = listOf(song(id = 1, name = "Intro", artist = "Alice"), song(id = 2, name = "Intro", artist = "Bob"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("title,artist\nIntro,\nIntro,Alice").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
+    @Test
+    fun `title containing a separator keeps the trailing artist`() {
+        val songs = listOf(
+            song(id = 1, name = "Wonderwall", artist = "Other"),
+            song(id = 2, name = "Wonderwall - Remastered", artist = "Oasis")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Wonderwall - Remastered - Oasis").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+    }
+
+    @Test
+    fun `hash prefixed titles are data and hash space lines are comments`() {
+        val songs = listOf(song(id = 1, name = "Other"), song(id = 2, name = "#SELFIE", artist = "The Chainsmokers"))
+
+        val csv = parsePlaylistOrderText("title,artist\n# 备注\n#SELFIE,The Chainsmokers")
+        val match = matchPlaylistOrder(songs, csv.entries)
+
+        assertEquals(listOf("#SELFIE" to "The Chainsmokers"), csv.entries.map { it.fields() })
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

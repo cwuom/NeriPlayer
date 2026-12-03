@@ -38,12 +38,16 @@ import moe.ouom.neriplayer.data.model.SongItem
  *
  * [wholeLine] 是 txt 里未剥序号、未拆分的整行：`2001: A Space Odyssey`、`AC | DC`
  * 这类会被序号或分隔符规则切坏的歌名，靠它精确命中。
+ *
+ * [alternativeSplits] 是一行里有三段及以上时的其它切法：`Wonderwall - Remastered - Oasis`
+ * 的歌名本身带分隔符，只按第一个分隔符切会把歌手丢进歌名里。
  */
 data class PlaylistOrderEntry(
     val primary: String,
     val secondary: String? = null,
     val fixedOrientation: Boolean = false,
-    val wholeLine: String? = null
+    val wholeLine: String? = null,
+    val alternativeSplits: List<Pair<String, String>> = emptyList()
 )
 
 data class PlaylistOrderParseResult(
@@ -52,6 +56,12 @@ data class PlaylistOrderParseResult(
     /** 有效行数超过 [MAX_PLAYLIST_ORDER_ENTRIES]，整份文件不解析 */
     val tooManyEntries: Boolean = false
 )
+
+/** 注释行：一个或多个 `#` 后面是空白或行尾。`#SELFIE`、`#1 Crush` 是歌名，不能当注释丢掉。 */
+private val COMMENT_LINE = Regex("""^#+(?:\s|$)""")
+
+/** 一行最多按这么多段去穷举切法，防止病态长行让候选数爆炸。 */
+private const val MAX_SPLIT_FIELDS = 6
 
 /** 有效行数上限：匹配开销是「行数 × 歌曲数」，误选的日志这类大文件不能把计算线程长时间占住。 */
 const val MAX_PLAYLIST_ORDER_ENTRIES = 20_000
@@ -66,13 +76,14 @@ const val MAX_PLAYLIST_ORDER_ENTRIES = 20_000
  * - txt 行首序号前缀，如 `1. `、`2、`、`03) `；`12 - 歌名 - 歌手` 这种「序号 + 完整两字段」
  *   也会剥掉序号，但 `1984 - David Bowie` 这类以数字开头的歌名会原样保留。
  *
- * 空行、`#` 注释行和表头行不计入 [PlaylistOrderParseResult.skippedLineCount]。
+ * 空行、注释行（`#` 后跟空白，如 `# 备注`；`#SELFIE` 这类歌名不算）和表头行
+ * 不计入 [PlaylistOrderParseResult.skippedLineCount]。
  */
 fun parsePlaylistOrderText(raw: String): PlaylistOrderParseResult {
     val lines = raw.removePrefix("\uFEFF")
         .lineSequence()
         .map(::collapseWhitespace)
-        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .filter { it.isNotEmpty() && !COMMENT_LINE.containsMatchIn(it) }
         .take(MAX_PLAYLIST_ORDER_ENTRIES + 1)
         .toList()
     return when {
@@ -268,11 +279,26 @@ private fun parseTextLine(line: String): PlaylistOrderEntry? {
         stripped.split(DASH_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
     }
     val primary = fields.firstOrNull() ?: return null
+    // tab 列多出来的通常是专辑之类的附加列，只取前两列；分隔符切出来的多段要保留，不能丢掉歌手
+    val dashSegments = if (explicitColumns) emptyList() else fields
     return PlaylistOrderEntry(
         primary = primary,
-        secondary = fields.getOrNull(1),
-        wholeLine = whole.takeIf { !explicitColumns && it.isNotEmpty() && it != primary }
+        secondary = if (dashSegments.size > 2) {
+            dashSegments.drop(1).joinToString(" - ")
+        } else {
+            fields.getOrNull(1)
+        },
+        wholeLine = whole.takeIf { !explicitColumns && it.isNotEmpty() && it != primary },
+        alternativeSplits = alternativeSplits(dashSegments)
     )
+}
+
+/** 除第一个分隔符外的每个切点各给一种 (前半, 后半) 切法；段数过多时不穷举。 */
+private fun alternativeSplits(segments: List<String>): List<Pair<String, String>> {
+    if (segments.size < 3 || segments.size > MAX_SPLIT_FIELDS) return emptyList()
+    return (2 until segments.size).map { cut ->
+        segments.take(cut).joinToString(" - ") to segments.drop(cut).joinToString(" - ")
+    }
 }
 
 private fun trimQuotes(value: String): String = value.trim().trim('"', '\'', '“', '”').trim()
@@ -313,7 +339,11 @@ private fun splitCsvLine(line: String): List<String> {
     return fields
 }
 
-private enum class MatchPass { EXACT, FUZZY }
+/**
+ * 匹配分三轮：先让写了歌手且歌手对得上的精确行占位，再给其余精确行，最后模糊。
+ * 否则 `Intro,` 这种不带歌手的行会先拿走 `Intro,Alice` 点名的那首。
+ */
+private enum class MatchPass { EXACT_WITH_ARTIST, EXACT, FUZZY }
 
 /*
  * 精确轮的分数梯度，从高到低：
@@ -398,13 +428,17 @@ private class EntryNeedles(entry: PlaylistOrderEntry) {
     private val primary = normalizeMatchKey(entry.primary)
     private val secondary = entry.secondary?.takeIf { normalizeMatchKey(it).isNotEmpty() }
 
-    /** (歌名, 歌手) 的候选摆法 */
+    /** (歌名, 歌手) 的候选摆法：每种切法都试「歌名 - 歌手」，txt 再试「歌手 - 歌名」 */
     val orientations: List<Orientation> = buildList {
         if (primary.isNotEmpty()) add(Orientation(primary, secondary?.let(::ArtistNeedle)))
         if (secondary != null && !entry.fixedOrientation) {
             add(Orientation(normalizeMatchKey(secondary), ArtistNeedle(entry.primary).takeIf { primary.isNotEmpty() }))
         }
-    }
+        entry.alternativeSplits.forEach { (head, tail) ->
+            add(Orientation(normalizeMatchKey(head), ArtistNeedle(tail)))
+            if (!entry.fixedOrientation) add(Orientation(normalizeMatchKey(tail), ArtistNeedle(head)))
+        }
+    }.filter { it.title.isNotEmpty() }
 
     val wholeLine: String? = entry.wholeLine?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() }
 }
@@ -432,11 +466,15 @@ private fun bestMatchIndex(
 private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass): Int {
     val orientationScore = needles.orientations.maxOfOrNull { orientation ->
         val titleScore = when (pass) {
-            MatchPass.EXACT -> exactTitleScore(orientation.title, key)
+            MatchPass.EXACT_WITH_ARTIST, MatchPass.EXACT -> exactTitleScore(orientation.title, key)
             MatchPass.FUZZY -> fuzzyTitleScore(orientation.title, key.title)
         }
         val artistScore = artistScore(orientation.artist, key)
-        if (titleScore == 0 || artistScore == null) 0 else titleScore + artistScore
+        when {
+            titleScore == 0 || artistScore == null -> 0
+            pass == MatchPass.EXACT_WITH_ARTIST && artistScore == 0 -> 0
+            else -> titleScore + artistScore
+        }
     } ?: 0
     // 整行只用于精确命中：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
     val wholeLineScore =
