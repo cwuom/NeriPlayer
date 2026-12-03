@@ -1081,6 +1081,7 @@ adb logcat | grep NeriPlayer
 - 按职责拆分函数，不要为过线机械切分。
 - `config/quality/domain-dependencies/` 按模块拆分字节码依赖白名单。没有理由的条目数受 `config/quality/domain-dependency-budget.json` 约束且只减不增；新增条目要在所在领域的 `reasons` 里写明原因，例如 `"reasons": {"java.net.*": "原因"}`。删除条目后运行 `python3 -B tools_pub/quality/domain_dependency_budget.py --tighten` 收紧预算。
 - [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
+- 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
 - `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
 
 #### 拆分约定

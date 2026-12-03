@@ -35,10 +35,18 @@ val verifyGodObjectBudget = tasks.register<Exec>("verifyGodObjectBudget") {
     commandLine("python3", "-B", "tools_pub/quality/god_objects.py")
 }
 
+val verifyTestReflectionBudget = tasks.register<Exec>("verifyTestReflectionBudget") {
+    group = "verification"
+    description = "Fail when tests gain reflective lookups of non-public members."
+    workingDir(rootDir)
+    commandLine("python3", "-B", "tools_pub/quality/reflection_budget.py")
+}
+
 tasks.register("verifyModularization") {
     group = "verification"
     description = "Run app and library tests, combined CRAP coverage, lint and module boundary checks."
     dependsOn(verifyModuleBoundaries, verifyFunctionLength, verifyDomainDependencyBudget, verifyGodObjectBudget)
+    dependsOn(verifyTestReflectionBudget)
     dependsOn(":app:verifyDomainDependencies", ":app:verifyCrap", ":app:lintDebug")
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
     rootProject.file("gradle/owned-modules.txt").readLines().filter { it.isNotBlank() }

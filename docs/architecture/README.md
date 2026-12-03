@@ -37,6 +37,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B tools_pub/quality/god_objects.py
+python3 -B tools_pub/quality/reflection_budget.py
 python3 -B tools_pub/quality/module_graph.py
 
 # 分钟级：受影响模块
@@ -56,6 +57,7 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 | CRAP | ≤ 9 | 补测试或降低复杂度 |
 | 上帝对象（`config/quality/god-objects.json`） | `var`、非私有可变容器、扩展文件/成员、行数只减不增 | 新状态放进 owner 类，新行为写成 owner 的方法；变小后 `god_objects.py --tighten` |
 | 字节码依赖白名单 | 新增条目必须在 domain 的 `reasons` 写理由 | 优先去掉依赖 |
+| 测试反射（`config/quality/test-reflection-budget.json`） | 每个模块测试里 `getDeclared*`、`declared*` 查找次数只减不增 | 给被测类加 `@VisibleForTesting` 钩子；减少后 `reflection_budget.py --tighten` |
 | 包名 | 与目录一致 | 移动文件时同步包名与引用 |
 
 ## 3. 减少合并冲突
@@ -71,6 +73,7 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 - 测试放在实现所在模块的 `src/test` / `src/androidTest`，宿主集成测试放 app。
 - 测试里找项目文件用 `:common` testFixtures 的 `RefactoredSourceFamilyResolver.projectFile` / `sourceFamilyFile`，不要再复制 `locateProjectFile`。
 - 新测试断言行为，不要读生产源码文本做断言；结构约束交给门禁脚本。
+- 全局宿主 `PlayerDependencies`、`DownloadHosts`、`LocalMediaHostAccess`、`NeriUserDataDatabase` 在测试里用 `replaceForTest(新值)` 替换，保存返回的旧值，结束时再传回去还原；`null` 表示清空。不要反射它们的私有字段，字段改名后反射要到运行时才失败。
 - JVM 单测里 `NPLogger` 输出被吞，调试信息放进断言消息。
 - `verifyCrap` 不要带 `--tests` 过滤，否则未运行的代码覆盖为 0，会误报。
 

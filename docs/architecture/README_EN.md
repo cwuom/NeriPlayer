@@ -37,6 +37,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B tools_pub/quality/god_objects.py
+python3 -B tools_pub/quality/reflection_budget.py
 python3 -B tools_pub/quality/module_graph.py
 
 # minutes: affected modules
@@ -56,6 +57,7 @@ Native, DSP and Worker commands are listed under "Pre-submit checks" in the cont
 | CRAP | ≤ 9 | Add tests or reduce complexity |
 | God objects (`config/quality/god-objects.json`) | `var` properties, non-private mutable holders, extension files/members and lines may only shrink | Put new state in an owner class and new behavior in its methods; after shrinking run `god_objects.py --tighten` |
 | Bytecode dependency allowlist | New entries need a `reasons` entry in their domain | Prefer removing the dependency |
+| Test reflection (`config/quality/test-reflection-budget.json`) | Each module's `getDeclared*` and `declared*` lookups in tests may only shrink | Give the class under test a `@VisibleForTesting` hook; after shrinking run `reflection_budget.py --tighten` |
 | Package | Matches the directory | Update package and references when moving files |
 
 ## 3. Fewer merge conflicts
@@ -71,6 +73,7 @@ Native, DSP and Worker commands are listed under "Pre-submit checks" in the cont
 - Tests live in the implementing module's `src/test` / `src/androidTest`; host integration tests live in app.
 - Locate project files in tests with `RefactoredSourceFamilyResolver.projectFile` / `sourceFamilyFile` from the `:common` test fixtures instead of copying `locateProjectFile`.
 - New tests assert behavior rather than reading production source text; structural rules belong to the gate scripts.
+- Tests swap the global hosts `PlayerDependencies`, `DownloadHosts`, `LocalMediaHostAccess` and `NeriUserDataDatabase` with `replaceForTest(newValue)`, keep the returned previous value and pass it back when they finish; `null` clears the host. Do not reflect on their private fields: a renamed field only fails at run time.
 - `NPLogger` output is swallowed in JVM tests; put debugging details in assertion messages.
 - Do not run `verifyCrap` with a `--tests` filter; unrun code gets zero coverage and fails the gate falsely.
 

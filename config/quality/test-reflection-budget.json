@@ -1,0 +1,10 @@
+{
+  "app": 67,
+  "modules/download/runtime": 3,
+  "modules/local": 45,
+  "modules/ltwlan": 7,
+  "modules/lyrics": 1,
+  "modules/platform": 21,
+  "modules/playback/runtime": 38,
+  "modules/sync": 2
+}
