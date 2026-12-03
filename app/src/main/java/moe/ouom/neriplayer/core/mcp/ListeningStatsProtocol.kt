@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -17,7 +18,10 @@ private const val TOOL = "get_listening_stats"
 private val periodPattern = Regex("""([0-9]{4})(?:-(0[1-9]|1[0-2]))?""")
 private val tool = Json.parseToJsonElement("""
     {"name":"get_listening_stats","description":"Listening statistics for the requested period in the phone's time zone. Rankings are by listening time (milliseconds). missingBreakdown means older data could not be fully attributed.",
-     "inputSchema":{"type":"object","properties":{"period":{"type":"string","description":"YYYY, YYYY-MM, YYYY-MM-DD, an inclusive YYYY-MM-DD/YYYY-MM-DD range, last:N for the last N days including today, or all"}},"required":["period"],"additionalProperties":false},
+     "inputSchema":{"type":"object","properties":{
+       "days":{"type":"integer","minimum":1,"description":"Last N calendar days including today. For example, 37 means today and the previous 36 days. The earliest report date is 0001-01-01."},
+       "period":{"type":"string","description":"YYYY, YYYY-MM, YYYY-MM-DD, an inclusive YYYY-MM-DD/YYYY-MM-DD range, last:N for the last N days including today, or all"}
+     },"minProperties":1,"maxProperties":1,"additionalProperties":false},
      "annotations":{"readOnlyHint":true,"openWorldHint":false}}
 """)
 
@@ -47,8 +51,8 @@ internal class ListeningStatsProtocol(private val read: suspend (ListeningReport
             "tools/call" -> {
                 if (params?.text("name") != TOOL) return error(id, -32602, "Unknown tool")
                 val args = params["arguments"] as? JsonObject
-                val period = args?.text("period")?.let(::parsePeriod)
-                if (period == null || args.size != 1) return error(id, -32602, "Invalid period. See get_listening_stats input schema.")
+                val period = args?.let(::parseWindow)
+                    ?: return error(id, -32602, "Provide either a positive integer days or a valid period.")
                 try {
                     val stats = read(period).toMcpJson()
                     toolResult(stats.toString(), stats)
@@ -63,9 +67,25 @@ internal class ListeningStatsProtocol(private val read: suspend (ListeningReport
         return envelope(id, "result", result)
     }
 
-    private fun parsePeriod(raw: String): ListeningReportWindow? {
+    private fun parseWindow(args: JsonObject): ListeningReportWindow? {
+        if (args.size != 1) return null
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
+        args.text("period")?.let { return parsePeriod(it, today, zone) }
+        val number = args["days"] as? JsonPrimitive ?: return null
+        if (number.isString) return null
+        val days = number.content.toBigDecimalOrNull() ?: return null
+        if (days.signum() <= 0 || (days.scale() > 0 && days.stripTrailingZeros().scale() > 0)) return null
+        return recentDays(days, today, zone)
+    }
+
+    private fun recentDays(days: BigDecimal, today: LocalDate, zone: ZoneId): ListeningReportWindow {
+        val availableDays = today.toEpochDay() - LocalDate.of(1, 1, 1).toEpochDay() + 1
+        val count = days.min(availableDays.toBigDecimal()).toLong()
+        return ListeningReportWindow(PlaybackStatsPeriod.ALL, today.minusDays(count - 1)..today, zone)
+    }
+
+    private fun parsePeriod(raw: String, today: LocalDate, zone: ZoneId): ListeningReportWindow? {
         if (raw == "all") return ListeningReportWindow(PlaybackStatsPeriod.ALL, null, zone)
         periodPattern.matchEntire(raw)?.let { match ->
             val year = match.groupValues[1].toInt()
@@ -76,8 +96,7 @@ internal class ListeningStatsProtocol(private val read: suspend (ListeningReport
         if (raw.startsWith("last:")) {
             val days = raw.removePrefix("last:").toIntOrNull() ?: return null
             if (days < 1) return null
-            val start = today.minusDays(days - 1L)
-            return if (start.year < 1) null else ListeningReportWindow(PlaybackStatsPeriod.ALL, start..today, zone)
+            return recentDays(days.toBigDecimal(), today, zone)
         }
         val start = parseDate(raw.substringBefore('/')) ?: return null
         val end = if ('/' in raw) parseDate(raw.substringAfter('/')) ?: return null else start

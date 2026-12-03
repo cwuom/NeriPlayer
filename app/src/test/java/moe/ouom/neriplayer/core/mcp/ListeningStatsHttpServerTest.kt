@@ -61,6 +61,31 @@ class ListeningStatsHttpServerTest {
         }
     }
 
+    @Test fun discoversDaysAndReadsArbitraryInclusiveWindows() {
+        val tool = rpc("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray.single().jsonObject
+        val schema = tool["inputSchema"]!!.jsonObject
+        val days = schema["properties"]!!.jsonObject["days"]!!.jsonObject
+        assertEquals("integer", days["type"]!!.jsonPrimitive.content)
+        assertEquals(1, days["minimum"]!!.jsonPrimitive.int)
+        val today = LocalDate.now()
+        for (count in listOf(1, 37, 366, 1001)) {
+            val result = callArgs("""{"days":$count}""")["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+            assertEquals(today.minusDays(count - 1L).toString(), result["startDate"]!!.jsonPrimitive.content)
+            assertEquals(today.toString(), result["endDateInclusive"]!!.jsonPrimitive.content)
+            assertEquals(call("last:$count")["result"]!!.jsonObject["structuredContent"], result)
+        }
+        val huge = callArgs("""{"days":100000000000000000000}""")["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals("0001-01-01", huge["startDate"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun rejectsInvalidOrAmbiguousDayCountsBeforeReading() {
+        val bad = listOf("0", "-2", "1.5", "\"7\"", "null", "true", "[]", "{}").map { """{"days":$it}""" }
+        for (args in bad + listOf("{}", """{"unexpected":4}""", """{"days":7,"period":"all"}""")) {
+            assertEquals(-32602, callArgs(args)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        }
+        assertEquals(0, calls)
+    }
+
     @Test fun validatesCredentialsOriginAndPeriodBeforeReadingStats() {
         assertEquals(401, post("{}", authorization = null).first)
         assertEquals(403, post("{}", origin = "http://untrusted.invalid").first)
@@ -74,8 +99,10 @@ class ListeningStatsHttpServerTest {
         assertEquals(0, calls)
     }
 
-    private fun call(period: String) = rpc("tools/call",
-        """{"name":"get_listening_stats","arguments":{"period":"$period"}}""")
+    private fun call(period: String) = callArgs("""{"period":"$period"}""")
+
+    private fun callArgs(arguments: String) = rpc("tools/call",
+        """{"name":"get_listening_stats","arguments":$arguments}""")
 
     private fun rpc(method: String, params: String = "{}"): JsonObject {
         val (status, text) = post("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""")

@@ -21,7 +21,7 @@ class ListeningMcpPromptTest {
             assertTrue(lines.any { it.contains("Streamable HTTP") })
             assertTrue(lines.any { it.endsWith(address) })
             assertTrue(lines.any { it.endsWith("Authorization: Bearer $token") })
-            assertTrue(lines.any { it.contains("get_listening_stats") })
+            assertTrue(lines.any { it.contains("get_listening_stats") && it.contains("days=14") })
             assertTrue(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
         }
     }
