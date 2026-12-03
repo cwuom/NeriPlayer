@@ -200,4 +200,6 @@ Tightening and regeneration:
 - `god_objects.py --tighten`: lowers the budgets in `config/quality/god-objects.json` after a tracked god object (`PlayerManager`, the download managers) shrinks; never raises one. Metrics: `var` properties in the object body, non-private mutable holders (`MutableStateFlow`, `ConcurrentHashMap`, ...), files and members that extend the object, and file lines
 - `module_graph.py --write`: regenerates the module graph
 
+CI runs these four ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix.
+
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.

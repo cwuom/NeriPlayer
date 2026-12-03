@@ -200,4 +200,6 @@ python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 - `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器等）变小后降低预算，不会放宽。指标：对象体内的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
 - `module_graph.py --write`：重新生成模块依赖图
 
+CI 通过 `.github/scripts/quality_ratchets.py` 运行这四个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。
+
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。
