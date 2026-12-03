@@ -437,6 +437,16 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         assertTrue(leaseReleaseIndex > settleIndex)
         assertTrue(recoveryScheduleIndex > leaseReleaseIndex)
         assertTrue(returnIndex > recoveryScheduleIndex)
+        // 失败分支拆进 publishCoreArtifact 后靠返回 null 结束入口，入口必须在 null 时立即退出
+        assertTrue(failureBody.substring(returnIndex).startsWith("return null"))
+        val entryBody = methodBody(
+            sourceFamilyFile(
+                "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/commit/" +
+                    "GlobalDownloadManagerCoreCommit.kt"
+            ).readText(),
+            "completeCoreDownloadAndEnqueueEnrichment"
+        )
+        assertTrue(Regex("""publishCoreArtifact\([^)]*\)\s*\?:\s*return\b""").containsMatchIn(entryBody))
     }
 
     @Test
