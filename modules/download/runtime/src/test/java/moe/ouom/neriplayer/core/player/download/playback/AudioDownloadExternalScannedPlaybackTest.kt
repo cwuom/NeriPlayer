@@ -76,7 +76,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     private lateinit var context: Context
     private lateinit var audio: File
     private lateinit var metadata: File
-    private val previousRefreshJob = GlobalDownloadManager.refreshJob
+    private val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
     private val completedReferences = AudioDownloadReferenceRegistry(30_000L, 16)
     private val coordinator = AudioDownloadPlaybackCoordinator(
         completedReferences,
@@ -172,7 +172,7 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @After
     fun tearDown() = runBlocking {
-        GlobalDownloadManager.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
+        GlobalDownloadManager.catalogRefresh.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
         ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
         ManagedDownloadStorage.snapshotCacheStore.invalidate()
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)

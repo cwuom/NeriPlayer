@@ -228,9 +228,7 @@ object GlobalDownloadManager {
         val rebuildToken: ManagedLibraryFastIndexRebuildToken
     )
 
-    internal val fastIndexPersistenceLock = Any()
-    internal var pendingFastIndexPersistence: FastIndexPersistenceRequest? = null
-    internal var fastIndexPersistenceJob: Job? = null
+    internal val catalogPersistence = DownloadCatalogPersistenceState<FastIndexPersistenceRequest>()
 
     internal data class DownloadClearSettlement(
         val activeSongKeys: Set<String>,
@@ -528,8 +526,8 @@ object GlobalDownloadManager {
     val legacyPreviewClips: StateFlow<Map<String, Long>> = downloadedSongCatalog.legacyPreviewClips
     val downloadPresenceVersion: StateFlow<Int> = downloadedSongCatalog.presenceVersion
 
-    internal val isRefreshingMutable = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = isRefreshingMutable.asStateFlow()
+    internal val catalogRefresh = DownloadCatalogRefreshState()
+    val isRefreshing: StateFlow<Boolean> = catalogRefresh.isRefreshing
 
     internal val cancelledSongKeys = Collections.synchronizedSet(mutableSetOf<String>())
     /** 取消收敛只允许触碰取消请求创建时已经存在的 operation */
@@ -546,8 +544,6 @@ object GlobalDownloadManager {
         ConcurrentHashMap.newKeySet<String>()
     /** 快照超时也不能丢掉用户新请求，首次替代入队时强制换用新 operation */
     internal val cancellationForceNewSongKeys = ConcurrentHashMap.newKeySet<String>()
-    internal val catalogPersistenceLock = Any()
-    internal val catalogPersistenceMutex = Mutex()
     internal val downloadedSongDeleteMutex = Mutex()
     internal val terminalTemporaryWriteCleanup = TerminalTemporaryWriteCleanupState()
     internal val downloadedSongDeletionCounts = ConcurrentHashMap<String, AtomicInteger>()
@@ -586,26 +582,7 @@ object GlobalDownloadManager {
         }
     }
 
-    internal val emptyScanSequence = AtomicLong(0L)
-    internal var refreshJob: Job? = null
-    internal val refreshWaiters =
-        mutableSetOf<CompletableDeferred<ManagedLibraryRefreshOutcome>>()
-    internal val directoryRefreshOperations = mutableSetOf<String>()
-    internal var activeRefreshForceRefresh = false
-    internal var catalogPersistJob: Job? = null
-    internal val catalogPersistGeneration = AtomicLong(0L)
-    internal val pendingCatalogDeltaByKey = linkedMapOf<String, DownloadedSong>()
-    internal val pendingCatalogDeltaRemovedStableKeys = linkedSetOf<String>()
-    internal var pendingCatalogPersistRequiresFull = false
-    internal var catalogReconcileJob: Job? = null
-    internal var pendingCatalogReconcileForceRefresh = false
     internal val downloadedPlayback = DownloadedPlaybackRequestState()
-
-    @Volatile
-    internal var pendingRefresh = false
-
-    @Volatile
-    internal var pendingForceRefresh = false
 
     internal val executionState = DownloadExecutionState(
         songExecutionLockStripes = SONG_EXECUTION_LOCK_STRIPES,
@@ -871,15 +848,14 @@ object GlobalDownloadManager {
     }
 
     internal fun consumePendingRefreshRequest(): Boolean? = synchronized(this) {
-        val shouldRefreshAgain = pendingRefresh
-        val shouldForceRefresh = pendingForceRefresh
-        pendingRefresh = false
-        pendingForceRefresh = false
+        val shouldRefreshAgain = catalogRefresh.pendingRefresh
+        val shouldForceRefresh = catalogRefresh.pendingForceRefresh
+        catalogRefresh.clearPendingRefresh()
         if (!shouldRefreshAgain) {
-            activeRefreshForceRefresh = false
+            catalogRefresh.updateActiveForceRefresh(false)
             return null
         }
-        activeRefreshForceRefresh = shouldForceRefresh
+        catalogRefresh.updateActiveForceRefresh(shouldForceRefresh)
         shouldForceRefresh
     }
 

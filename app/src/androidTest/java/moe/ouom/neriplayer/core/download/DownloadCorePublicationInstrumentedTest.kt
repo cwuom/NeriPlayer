@@ -853,8 +853,8 @@ class DownloadCorePublicationInstrumentedTest {
         withTimeout(15_000.milliseconds) {
             while (
                 GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive ||
-                    GlobalDownloadManager.catalogReconcileJob?.isActive == true ||
-                    GlobalDownloadManager.refreshJob?.isActive == true
+                    GlobalDownloadManager.catalogPersistence.reconcileJob?.isActive == true ||
+                    GlobalDownloadManager.catalogRefresh.refreshJob?.isActive == true
             ) {
                 delay(25.milliseconds)
             }

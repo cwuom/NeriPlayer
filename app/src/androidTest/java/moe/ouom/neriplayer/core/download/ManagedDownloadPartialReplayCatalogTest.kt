@@ -82,7 +82,7 @@ class ManagedDownloadPartialReplayCatalogTest {
         GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 check(!PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                 val previousRoot = ManagedDownloadStorage.configuredDirectoryUri()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
@@ -126,7 +126,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                     GlobalDownloadManager.clearPersistedDownloadClearProgress(context)
                     GlobalDownloadManager.finishReleasedTaskClearState(context)
                     assertNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
-                    GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)

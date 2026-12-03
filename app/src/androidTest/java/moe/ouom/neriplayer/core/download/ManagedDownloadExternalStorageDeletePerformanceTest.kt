@@ -184,7 +184,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                 ManagedDownloadStorage.treeChildRegistry.clear()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-                val previousReconcile = GlobalDownloadManager.catalogReconcileJob
+                val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
                     GlobalDownloadManager.publishDownloadedSongs(context, songs, persistCatalog = false)
                     assertEquals(1_000, GlobalDownloadManager.downloadedSongCatalog.songs.value.size)
@@ -213,8 +213,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     assertEquals(1_000, findConfirmedMissingDownloadedSongs(context, songs).size)
                     assertTrue("download list remained visible for $hiddenMs ms", hiddenMs <= 5_000)
                 } finally {
-                    if (GlobalDownloadManager.catalogReconcileJob !== previousReconcile) {
-                        GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
+                        GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
@@ -233,9 +233,9 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                 configureFixtureRoot()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalog.rootKey
-                val previousReconcile = GlobalDownloadManager.catalogReconcileJob
-                val previousPersist = GlobalDownloadManager.catalogPersistJob
-                val previousFastIndex = GlobalDownloadManager.fastIndexPersistenceJob
+                val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
+                val previousPersist = GlobalDownloadManager.catalogPersistence.persistJob
+                val previousFastIndex = GlobalDownloadManager.catalogPersistence.fastIndexJob
                 try {
                     val tree = requireNotNull(fixtureTree)
                     val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
@@ -267,7 +267,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     assertTrue(DocumentsContract.deleteDocument(context.contentResolver, covers))
                     val childrenBeforeRefresh = childNames(root)
                     assertTrue("unexpected files before refresh: $childrenBeforeRefresh", childrenBeforeRefresh.isEmpty())
-                    val initialScanId = GlobalDownloadManager.emptyScanSequence.get()
+                    val initialScanId = GlobalDownloadManager.catalogRefresh.scanSequence()
 
                     val result = GlobalDownloadManager.scanLocalFilesAwait(context, forceRefresh = true)
 
@@ -275,19 +275,19 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     assertEquals(0, (result as ManagedLibraryRefreshOutcome.Published).songCount)
                     assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                    val scanCount = GlobalDownloadManager.emptyScanSequence.get() - initialScanId
+                    val scanCount = GlobalDownloadManager.catalogRefresh.scanSequence() - initialScanId
                     assertTrue("confirmation must use bounded independent scans: $scanCount", scanCount in 2L..3L)
                     assertTrue(childNames(root).none { it.endsWith(".mp3") || it.endsWith(".npmeta.json") || it == "Covers" })
                 } finally {
-                    GlobalDownloadManager.refreshJob?.join()
-                    if (GlobalDownloadManager.catalogReconcileJob !== previousReconcile) {
-                        GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    GlobalDownloadManager.catalogRefresh.refreshJob?.join()
+                    if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
+                        GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
-                    if (GlobalDownloadManager.fastIndexPersistenceJob !== previousFastIndex) {
-                        GlobalDownloadManager.fastIndexPersistenceJob?.cancelAndJoin()
+                    if (GlobalDownloadManager.catalogPersistence.fastIndexJob !== previousFastIndex) {
+                        GlobalDownloadManager.catalogPersistence.fastIndexJob?.cancelAndJoin()
                     }
-                    if (GlobalDownloadManager.catalogPersistJob !== previousPersist) {
-                        val fixturePersist = GlobalDownloadManager.catalogPersistJob
+                    if (GlobalDownloadManager.catalogPersistence.persistJob !== previousPersist) {
+                        val fixturePersist = GlobalDownloadManager.catalogPersistence.persistJob
                         GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
                         fixturePersist?.join()
                     }
@@ -308,10 +308,10 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
         GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock { }
         val snapshotParent = requireNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job])
         fun pendingJobs(): List<Job> = (snapshotParent.children.toList() + listOfNotNull(
-            GlobalDownloadManager.refreshJob,
-            GlobalDownloadManager.catalogReconcileJob,
-            GlobalDownloadManager.fastIndexPersistenceJob,
-            GlobalDownloadManager.catalogPersistJob,
+            GlobalDownloadManager.catalogRefresh.refreshJob,
+            GlobalDownloadManager.catalogPersistence.reconcileJob,
+            GlobalDownloadManager.catalogPersistence.fastIndexJob,
+            GlobalDownloadManager.catalogPersistence.persistJob,
             GlobalDownloadManager.terminalTemporaryWriteCleanup.currentJob
         )).distinct()
         while (true) {
@@ -324,8 +324,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
             if (currentJobs.all { it.isCompleted && it in observedJobs } &&
                 !GlobalDownloadManager.startupRecoveryState.startupArtifactRecovery.isActive &&
                 !GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive &&
-                !GlobalDownloadManager.pendingRefresh &&
-                !GlobalDownloadManager.pendingForceRefresh
+                !GlobalDownloadManager.catalogRefresh.pendingRefresh &&
+                !GlobalDownloadManager.catalogRefresh.pendingForceRefresh
             ) {
                 break
             }

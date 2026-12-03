@@ -92,42 +92,41 @@ internal fun GlobalDownloadManager.scheduleCompletedTaskRemoval(
 
 internal fun GlobalDownloadManager.scheduleCatalogReconcile(context: Context, forceRefresh: Boolean) {
     val appContext = context.applicationContext
-    synchronized(catalogPersistenceLock) {
-        pendingCatalogReconcileForceRefresh = pendingCatalogReconcileForceRefresh || forceRefresh
+    synchronized(catalogPersistence.lock) {
+        catalogPersistence.requestReconcile(forceRefresh)
         // 清空期间只保留对账意图，避免延迟扫描把已清空的目录重新发布
         if (isDownloadClearFenceActive(appContext)) {
             return
         }
-        if (catalogReconcileJob?.isActive == true) {
+        if (catalogPersistence.reconcileJob?.isActive == true) {
             return
         }
-        catalogReconcileJob = scope.launch {
+        catalogPersistence.attachReconcileJob(scope.launch {
             delay(DOWNLOAD_CATALOG_RECONCILE_DELAY_MS.milliseconds)
             if (!awaitAllDownloadedSongDeletions()) {
                 // 删除仍未收敛时保留对账意图，等待删除完成后的明确触发，
                 // 不能把超时当作目录已经稳定，也不能在后台无限轮询
-                synchronized(catalogPersistenceLock) {
-                    catalogReconcileJob = null
+                synchronized(catalogPersistence.lock) {
+                    catalogPersistence.clearReconcileJob()
                 }
                 return@launch
             }
             if (isDownloadClearFenceActive(appContext)) {
-                synchronized(catalogPersistenceLock) {
-                    catalogReconcileJob = null
+                synchronized(catalogPersistence.lock) {
+                    catalogPersistence.clearReconcileJob()
                 }
                 return@launch
             }
-            val shouldForceRefresh = synchronized(catalogPersistenceLock) {
-                val requestedForceRefresh = pendingCatalogReconcileForceRefresh
-                pendingCatalogReconcileForceRefresh = false
-                catalogReconcileJob = null
+            val shouldForceRefresh = synchronized(catalogPersistence.lock) {
+                val requestedForceRefresh = catalogPersistence.takeReconcileForceRefresh()
+                catalogPersistence.clearReconcileJob()
                 requestedForceRefresh
             }
             if (isDownloadClearFenceActive(appContext)) {
                 return@launch
             }
             scanLocalFiles(appContext, forceRefresh = shouldForceRefresh)
-        }
+        })
     }
 }
 

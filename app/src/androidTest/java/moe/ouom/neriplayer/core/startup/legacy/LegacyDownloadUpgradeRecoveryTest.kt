@@ -497,17 +497,20 @@ class LegacyDownloadUpgradeRecoveryTest {
         val previousPresenceVersion = GlobalDownloadManager.downloadedSongCatalog.presenceVersion.value
         val previousCatalogRevision = GlobalDownloadManager.downloadedSongCatalog.persistenceRevision()
         val previousMetadataRevision = GlobalDownloadManager.downloadedSongCatalog.metadataRevision()
-        val previousEmptySequence = GlobalDownloadManager.emptyScanSequence.get()
-        val previousCatalogGeneration = GlobalDownloadManager.catalogPersistGeneration.get()
+        val previousEmptySequence = GlobalDownloadManager.catalogRefresh.scanSequence()
+        val previousCatalogGeneration = GlobalDownloadManager.catalogPersistence.persistGeneration()
         val previousCatalog = capturePrivateState(
             GlobalDownloadManager.downloadedSongCatalog,
             "index", "ready", "rootKey"
         )
-        val previousManager = capturePrivateState(
-            GlobalDownloadManager,
-            "refreshJob", "catalogPersistJob", "catalogReconcileJob", "fastIndexPersistenceJob",
-            "pendingRefresh", "pendingForceRefresh", "activeRefreshForceRefresh",
-            "pendingCatalogReconcileForceRefresh", "pendingFastIndexPersistence"
+        val previousRefresh = capturePrivateState(
+            GlobalDownloadManager.catalogRefresh,
+            "refreshJob", "pendingRefresh", "pendingForceRefresh", "activeForceRefresh"
+        )
+        val previousPersistence = capturePrivateState(
+            GlobalDownloadManager.catalogPersistence,
+            "persistJob", "reconcileJob", "fastIndexJob",
+            "pendingReconcileForceRefresh", "pendingFastIndexRequest"
         )
         val previousReconciler = capturePrivateState(
             GlobalDownloadManager.managedLibraryReconciler,
@@ -545,34 +548,35 @@ class LegacyDownloadUpgradeRecoveryTest {
             block()
         } finally {
             withContext(NonCancellable) {
-                GlobalDownloadManager.refreshJob?.join()
-                GlobalDownloadManager.fastIndexPersistenceJob?.join()
-                GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-                val fixturePersistJob = GlobalDownloadManager.catalogPersistJob
+                GlobalDownloadManager.catalogRefresh.refreshJob?.join()
+                GlobalDownloadManager.catalogPersistence.fastIndexJob?.join()
+                GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+                val fixturePersistJob = GlobalDownloadManager.catalogPersistence.persistJob
                 GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
                 fixturePersistJob?.join()
                 awaitSnapshotPersistence()
                 GlobalDownloadManager.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
                 previousCatalog.restore()
-                previousManager.restore()
+                previousRefresh.restore()
+                previousPersistence.restore()
                 previousReconciler.restore()
                 GlobalDownloadManager.downloadedSongCatalog.restoreCountersForTest(
                     persistenceRevision = previousCatalogRevision,
                     metadataRevision = previousMetadataRevision,
                     presenceVersion = previousPresenceVersion
                 )
-                GlobalDownloadManager.emptyScanSequence.set(previousEmptySequence)
-                GlobalDownloadManager.catalogPersistGeneration.set(previousCatalogGeneration)
+                GlobalDownloadManager.catalogRefresh.restoreScanSequenceForTest(previousEmptySequence)
+                GlobalDownloadManager.catalogPersistence.restorePersistGenerationForTest(previousCatalogGeneration)
                 DownloadHosts.install(previousHosts)
             }
         }
     }
 
     private suspend fun awaitGlobalCatalogWork() {
-        GlobalDownloadManager.catalogReconcileJob?.join()
-        GlobalDownloadManager.refreshJob?.join()
-        GlobalDownloadManager.fastIndexPersistenceJob?.join()
-        GlobalDownloadManager.catalogPersistJob?.join()
+        GlobalDownloadManager.catalogPersistence.reconcileJob?.join()
+        GlobalDownloadManager.catalogRefresh.refreshJob?.join()
+        GlobalDownloadManager.catalogPersistence.fastIndexJob?.join()
+        GlobalDownloadManager.catalogPersistence.persistJob?.join()
         awaitSnapshotPersistence()
     }
 

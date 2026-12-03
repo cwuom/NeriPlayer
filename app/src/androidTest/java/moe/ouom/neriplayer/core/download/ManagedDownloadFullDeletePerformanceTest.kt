@@ -88,7 +88,7 @@ class ManagedDownloadFullDeletePerformanceTest {
                 val fixture = seedLibrary()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-                val previousReconcile = GlobalDownloadManager.catalogReconcileJob
+                val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
                     GlobalDownloadManager.publishDownloadedSongs(context, fixture.songs, persistCatalog = false)
                     val startedAt = SystemClock.elapsedRealtime()
@@ -111,8 +111,8 @@ class ManagedDownloadFullDeletePerformanceTest {
                         elapsedMs <= publicFullDeleteBudgetMs()
                     )
                 } finally {
-                    if (GlobalDownloadManager.catalogReconcileJob !== previousReconcile) {
-                        GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
+                        GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress

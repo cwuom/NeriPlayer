@@ -61,18 +61,17 @@ internal fun GlobalDownloadManager.requestLocalScanLocked(
     context: Context,
     forceRefresh: Boolean
 ) {
-    if (refreshJob?.isActive == true) {
+    if (catalogRefresh.refreshJob?.isActive == true) {
         // 同一目录同一时刻只枚举一次。普通刷新直接共享当前结果；只有
         // 当前轮用了缓存而新请求明确要求强刷时，才保留一轮后续枚举
-        if (forceRefresh && !activeRefreshForceRefresh) {
-            pendingRefresh = true
-            pendingForceRefresh = true
+        if (forceRefresh && !catalogRefresh.activeForceRefresh) {
+            catalogRefresh.markPendingForceRefresh()
         }
         return
     }
 
-    activeRefreshForceRefresh = forceRefresh
-    refreshJob = scope.launch {
+    catalogRefresh.updateActiveForceRefresh(forceRefresh)
+    catalogRefresh.attachRefreshJob(scope.launch {
         val processingStateAtStart = ManagedLibraryProcessingCoordinator.state.value
         var latestOutcome: ManagedLibraryRefreshOutcome =
             ManagedLibraryRefreshOutcome.Failed("download directory scan did not run")
@@ -130,15 +129,14 @@ internal fun GlobalDownloadManager.requestLocalScanLocked(
             }
         } finally {
             val (restartForceRefresh, waiters) = synchronized(this) {
-                refreshJob = null
-                activeRefreshForceRefresh = false
-                if (pendingRefresh) {
-                    val queuedForceRefresh = pendingForceRefresh
-                    pendingRefresh = false
-                    pendingForceRefresh = false
+                catalogRefresh.clearRefreshJob()
+                catalogRefresh.updateActiveForceRefresh(false)
+                if (catalogRefresh.pendingRefresh) {
+                    val queuedForceRefresh = catalogRefresh.pendingForceRefresh
+                    catalogRefresh.clearPendingRefresh()
                     queuedForceRefresh to emptyList()
                 } else {
-                    null to refreshWaiters.toList()
+                    null to catalogRefresh.waitersSnapshot()
                 }
             }
             if (restartForceRefresh != null) {
@@ -149,14 +147,14 @@ internal fun GlobalDownloadManager.requestLocalScanLocked(
                 waiters.forEach { waiter -> waiter.complete(latestOutcome) }
             }
         }
-    }
+    })
 }
 
 internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
     context: Context,
     forceRefresh: Boolean = false
 ): ManagedLibraryRefreshOutcome {
-    val scanId = emptyScanSequence.incrementAndGet()
+    val scanId = catalogRefresh.nextScanId()
     if (isDownloadClearFenceActive(context)) {
         if (forceRefresh && PersistentDownloadClearFenceStore.activePurpose(context) == DownloadClearPurpose.FULL_LIBRARY_DELETE) {
             return refreshCatalogDuringFullLibraryDelete(context)
@@ -176,7 +174,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
         }
         return reloadDownloadedSongs(context, forceRefresh = true)
     }
-    isRefreshingMutable.value = true
+    catalogRefresh.updateRefreshing(true)
     try {
         val scanStartedAtNs = System.nanoTime()
         val metadataRevisionAtScanStart = downloadedSongCatalog.metadataRevision()
@@ -409,7 +407,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                 ?: error::class.java.simpleName
         )
     } finally {
-        isRefreshingMutable.value = false
+        catalogRefresh.updateRefreshing(false)
     }
 }
 
@@ -421,7 +419,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
     )
     // 后台删除回放没有界面删除会话，必须与它共用物理删除锁
     if (!downloadedSongDeleteMutex.tryLock()) return preserved
-    isRefreshingMutable.value = true
+    catalogRefresh.updateRefreshing(true)
     try {
         if (isDownloadedSongDeletionActive()) return preserved
         val lease = ManagedDownloadDirectoryMutationFence.acquireDeleteLeaseOrNull(context)
@@ -509,7 +507,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
         NPLogger.w(TAG, "删除待收敛时刷新未能确认物理目录，保留现有 catalog: ${error.message}")
         return ManagedLibraryRefreshOutcome.Failed(error.message ?: error::class.java.simpleName)
     } finally {
-        isRefreshingMutable.value = false
+        catalogRefresh.updateRefreshing(false)
         downloadedSongDeleteMutex.unlock()
     }
 }
@@ -602,20 +600,15 @@ internal fun GlobalDownloadManager.scheduleFastIndexPersistence(
         snapshot = snapshot,
         rebuildToken = rebuildToken
     )
-    synchronized(fastIndexPersistenceLock) {
-        pendingFastIndexPersistence = request
-        if (fastIndexPersistenceJob?.isActive == true) {
+    synchronized(catalogPersistence.fastIndexLock) {
+        catalogPersistence.offerFastIndexRequest(request)
+        if (catalogPersistence.fastIndexJob?.isActive == true) {
             return
         }
         val job = scope.launch {
             while (true) {
-                val nextRequest = synchronized(fastIndexPersistenceLock) {
-                    pendingFastIndexPersistence.also {
-                        pendingFastIndexPersistence = null
-                        if (it == null) {
-                            fastIndexPersistenceJob = null
-                        }
-                    }
+                val nextRequest = synchronized(catalogPersistence.fastIndexLock) {
+                    catalogPersistence.takeFastIndexRequest()
                 } ?: break
                 try {
                     val appContext = DownloadHosts.environment.applicationContext
@@ -640,12 +633,10 @@ internal fun GlobalDownloadManager.scheduleFastIndexPersistence(
                 }
             }
         }
-        fastIndexPersistenceJob = job
+        catalogPersistence.attachFastIndexJob(job)
         job.invokeOnCompletion {
-            synchronized(fastIndexPersistenceLock) {
-                if (fastIndexPersistenceJob === job) {
-                    fastIndexPersistenceJob = null
-                }
+            synchronized(catalogPersistence.fastIndexLock) {
+                catalogPersistence.releaseFastIndexJob(job)
             }
         }
     }

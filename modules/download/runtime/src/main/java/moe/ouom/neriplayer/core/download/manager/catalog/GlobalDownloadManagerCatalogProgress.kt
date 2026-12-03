@@ -28,7 +28,6 @@ import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogDelta
 import moe.ouom.neriplayer.core.download.catalog.applyDownloadedSongCatalogDelta
 import moe.ouom.neriplayer.core.download.catalog.buildDownloadedSongCatalogDelta
-import moe.ouom.neriplayer.core.download.catalog.downloadedSongCatalogEntryKey
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -177,59 +176,26 @@ internal fun GlobalDownloadManager.scheduleDownloadedSongsCatalogPersist(
 ) {
     val appContext = context.applicationContext
     val expectedRevision = downloadedSongCatalog.persistenceRevision()
-    synchronized(catalogPersistenceLock) {
-        if (delta == null || delta.requiresFullPersistence) {
-            pendingCatalogPersistRequiresFull = true
-            pendingCatalogDeltaByKey.clear()
-            pendingCatalogDeltaRemovedStableKeys.clear()
-        } else if (!pendingCatalogPersistRequiresFull) {
-            delta.upserts.forEach { song ->
-                val key = downloadedSongCatalogEntryKey(song)
-                pendingCatalogDeltaByKey[key] = song
-                song.stableKey
-                    ?.trim()
-                    ?.takeIf(String::isNotBlank)
-                    ?.let(pendingCatalogDeltaRemovedStableKeys::remove)
-            }
-            delta.removedStableKeys.forEach { stableKey ->
-                pendingCatalogDeltaByKey.remove("stable:$stableKey")
-                pendingCatalogDeltaRemovedStableKeys += stableKey
-            }
-            if (
-                pendingCatalogDeltaByKey.size +
-                    pendingCatalogDeltaRemovedStableKeys.size >
-                DOWNLOAD_CATALOG_DELTA_MAX_ENTRIES
-            ) {
-                pendingCatalogPersistRequiresFull = true
-                pendingCatalogDeltaByKey.clear()
-                pendingCatalogDeltaRemovedStableKeys.clear()
-            }
-        }
-        val generation = catalogPersistGeneration.incrementAndGet()
-        catalogPersistJob?.cancel()
-        catalogPersistJob = scope.launch {
+    synchronized(catalogPersistence.lock) {
+        catalogPersistence.accumulateDelta(delta, DOWNLOAD_CATALOG_DELTA_MAX_ENTRIES)
+        val generation = catalogPersistence.nextPersistGeneration()
+        catalogPersistence.cancelPersistJob()
+        catalogPersistence.attachPersistJob(scope.launch {
             delay(DOWNLOAD_CATALOG_PERSIST_DEBOUNCE_MS.milliseconds)
-            if (catalogPersistGeneration.get() != generation) return@launch
-            val request = synchronized(catalogPersistenceLock) {
-                if (catalogPersistGeneration.get() != generation) {
+            if (catalogPersistence.persistGeneration() != generation) return@launch
+            val request = synchronized(catalogPersistence.lock) {
+                if (catalogPersistence.persistGeneration() != generation) {
                     null
                 } else {
-                    val requestDelta = DownloadedSongCatalogDelta(
-                        upserts = pendingCatalogDeltaByKey.values.toList(),
-                        removedStableKeys = pendingCatalogDeltaRemovedStableKeys.toSet()
-                    )
-                    val request = PendingCatalogPersistRequest(
+                    val drained = catalogPersistence.drainPendingDelta()
+                    PendingCatalogPersistRequest(
                         expectedRevision = expectedRevision,
-                        full = pendingCatalogPersistRequiresFull,
-                        delta = requestDelta.takeUnless { it.isEmpty }
+                        full = drained.full,
+                        delta = drained.delta.takeUnless { it.isEmpty }
                     )
-                    pendingCatalogPersistRequiresFull = false
-                    pendingCatalogDeltaByKey.clear()
-                    pendingCatalogDeltaRemovedStableKeys.clear()
-                    request
                 }
             } ?: return@launch
-            catalogPersistenceMutex.withLock {
+            catalogPersistence.mutex.withLock {
                 val songs = synchronized(downloadedSongCatalog.mutationLock) {
                     downloadedSongCatalog.songs.value.takeIf {
                         downloadedSongCatalog.persistenceRevision() ==
@@ -249,18 +215,16 @@ internal fun GlobalDownloadManager.scheduleDownloadedSongsCatalogPersist(
                     }
                 }
             }
-        }
+        })
     }
 }
 
 internal fun GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist() {
-    synchronized(catalogPersistenceLock) {
-        catalogPersistGeneration.incrementAndGet()
-        catalogPersistJob?.cancel()
-        catalogPersistJob = null
-        pendingCatalogPersistRequiresFull = false
-        pendingCatalogDeltaByKey.clear()
-        pendingCatalogDeltaRemovedStableKeys.clear()
+    synchronized(catalogPersistence.lock) {
+        catalogPersistence.nextPersistGeneration()
+        catalogPersistence.cancelPersistJob()
+        catalogPersistence.clearPersistJob()
+        catalogPersistence.discardPendingDelta()
     }
 }
 

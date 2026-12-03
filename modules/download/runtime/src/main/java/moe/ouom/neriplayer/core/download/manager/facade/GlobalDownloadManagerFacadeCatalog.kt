@@ -72,14 +72,14 @@ internal suspend fun GlobalDownloadManager.scanLocalFilesAwaitImpl(
     val waiter = CompletableDeferred<ManagedLibraryRefreshOutcome>()
     val appContext = context.applicationContext
     synchronized(this) {
-        refreshWaiters += waiter
+        catalogRefresh.addWaiter(waiter)
         requestLocalScanLocked(appContext, forceRefresh)
     }
     try {
         return waiter.await()
     } finally {
         synchronized(this) {
-            refreshWaiters.remove(waiter)
+            catalogRefresh.removeWaiter(waiter)
         }
     }
 }
@@ -90,7 +90,7 @@ internal fun GlobalDownloadManager.refreshDownloadDirectoryImpl(
     onResult: suspend (ManagedLibraryRefreshOutcome) -> Unit
 ): Deferred<Unit> {
     val appContext = context.applicationContext
-    synchronized(this) { directoryRefreshOperations += operationId }
+    synchronized(this) { catalogRefresh.addDirectoryRefreshOperation(operationId) }
     return scope.async {
         try {
             onResult(scanLocalFilesAwait(appContext, forceRefresh = true))
@@ -104,7 +104,7 @@ internal fun GlobalDownloadManager.refreshDownloadDirectoryImpl(
     }.also { task ->
         task.invokeOnCompletion {
             synchronized(this@refreshDownloadDirectoryImpl) {
-                directoryRefreshOperations.remove(operationId)
+                catalogRefresh.removeDirectoryRefreshOperation(operationId)
             }
         }
     }
@@ -115,7 +115,7 @@ internal fun GlobalDownloadManager.shouldCompleteProcessingAfterCatalogPublishIm
     migrationRequestActive: Boolean
 ): Boolean {
     val operationId = state.operationId
-    if (operationId != null && synchronized(this) { operationId in directoryRefreshOperations }) return false
+    if (operationId != null && synchronized(this) { catalogRefresh.isDirectoryRefreshOperation(operationId) }) return false
     // 迁移由 Worker 校验目标后结束，直接切换目录的等待态可由后续扫描收敛
     return when (state) {
         is ManagedLibraryProcessingState.Running ->

@@ -397,7 +397,7 @@ private suspend fun GlobalDownloadManager.finalizeFullLibraryDeleteReplay(appCon
         publishDownloadedSongs(appContext, emptyList(), persistCatalog = false)
     }
     cancelScheduledDownloadedSongsCatalogPersist()
-    val catalogPersisted = catalogPersistenceMutex.withLock {
+    val catalogPersisted = catalogPersistence.mutex.withLock {
         persistConfirmedEmptyDownloadedSongsCatalog(appContext)
     }
     if (!catalogPersisted) {
@@ -425,7 +425,7 @@ internal suspend fun GlobalDownloadManager.finishUnconfirmedFullLibraryDelete(co
     if (!isFullLibraryDeleteCancellationSettled(appContext)) return false
     val clearEpoch = PersistentDownloadClearFenceStore.currentEpoch(appContext)
     cancelScheduledDownloadedSongsCatalogPersist()
-    val catalogPersisted = catalogPersistenceMutex.withLock {
+    val catalogPersisted = catalogPersistence.mutex.withLock {
         persistDownloadedSongsCatalog(appContext, downloadedSongCatalog.songs.value)
     }
     if (!catalogPersisted ||

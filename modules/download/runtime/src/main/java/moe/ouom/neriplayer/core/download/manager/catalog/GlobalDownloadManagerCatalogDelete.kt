@@ -1171,7 +1171,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
             // settle 阶段只合并 catalog 写入，先确认新 catalog 已落盘
             // 再清理删除意图，避免进程在两者之间死亡后恢复出白色歌曲
             cancelScheduledDownloadedSongsCatalogPersist()
-            val catalogPersisted = catalogPersistenceMutex.withLock {
+            val catalogPersisted = catalogPersistence.mutex.withLock {
                 persistConfirmedEmptyDownloadedSongsCatalog(appContext)
             }
             val deleteIntentCleared = catalogPersisted &&
