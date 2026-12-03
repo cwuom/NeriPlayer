@@ -1,16 +1,4 @@
 {
-  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManager.kt": {
-    "LocalAudioImportManager.scanDeviceSongs(Context,(LocalAudioScanProgress)->Unit)": 289
-  },
-  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManagerSaf.kt": {
-    "LocalAudioImportManager.collectFolderCandidatesWithDocumentFile(Context,DocumentFile,LocalAudioScanProgressEmitter,ManagedDownloadCandidatePublicationGate)": 148,
-    "LocalAudioImportManager.collectFolderCandidatesWithDocumentsContract(Context,Uri,String?,LocalAudioScanProgressEmitter,ManagedDownloadCandidatePublicationGate)": 133
-  },
-  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManagerSetup.kt": {
-    "LocalAudioImportManager.completeScannedSongs(Context,List<SongItem>,LocalAudioScanProgressEmitter,Int,Map<String,LocalKnownSidecarReferences?>)": 173,
-    "LocalAudioImportManager.scanExternalStorageFolderWithMediaStore(Context,Uri,LocalAudioScanProgressEmitter)": 327,
-    "LocalAudioImportManager.scanFolderSongsInternal(Context,Uri,(LocalAudioScanProgress)->Unit,suspend(LocalAudioScanProgressEmitter)->LocalAudioImportResult?)": 164
-  },
   "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportModels.kt": {
     "MediaStoreSidecarResolver.children(Uri)": 144
   },

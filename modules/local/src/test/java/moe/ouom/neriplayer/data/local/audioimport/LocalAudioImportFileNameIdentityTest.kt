@@ -93,7 +93,7 @@ class LocalAudioImportFileNameIdentityTest {
             localFileName = "Song - Artist - Album - netease.flac"
         )
 
-        val repaired = LocalAudioImportManager.repairQuickIdentityFromFileName(song)
+        val repaired = repairQuickIdentityFromFileName(song)
 
         assertEquals("Song", repaired.name)
         assertEquals("Artist", repaired.artist)
@@ -110,7 +110,7 @@ class LocalAudioImportFileNameIdentityTest {
             localFilePath = "/music/Song - Artist - youtube.mp3"
         )
 
-        val repaired = LocalAudioImportManager.repairQuickIdentityFromFileName(song)
+        val repaired = repairQuickIdentityFromFileName(song)
 
         assertEquals("Real Title", repaired.name)
         assertEquals("Known", repaired.artist)
@@ -126,10 +126,10 @@ class LocalAudioImportFileNameIdentityTest {
             .`when`(downloads).parseBaseName("templated name", TEMPLATE)
         val unnamed = song(name = "", artist = "unknown", album = "", mediaUri = "content://media/")
 
-        assertSame(unnamed, LocalAudioImportManager.repairQuickIdentityFromFileName(unnamed))
-        assertNull(LocalAudioImportManager.parseFileNameMetadata(" .flac"))
-        assertNull(LocalAudioImportManager.parseFileNameMetadata("ignored.mp3"))
-        val repaired = LocalAudioImportManager.repairQuickIdentityFromFileName(
+        assertSame(unnamed, repairQuickIdentityFromFileName(unnamed))
+        assertNull(parseFileNameMetadata(" .flac"))
+        assertNull(parseFileNameMetadata("ignored.mp3"))
+        val repaired = repairQuickIdentityFromFileName(
             song(name = "", artist = "unknown", album = "Album", mediaUri = "content://media/templated name.ogg")
         )
         assertEquals("Templated", repaired.name)
@@ -141,24 +141,24 @@ class LocalAudioImportFileNameIdentityTest {
     fun `identity probes are needed for placeholders blanks and file named titles`() {
         val complete = song(name = "Title", artist = "Artist", album = "Album", localFileName = "track.mp3")
 
-        assertFalse(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(artist = " ")))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(artist = "Unknown Artist")))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(name = "")))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(name = "<unknown>")))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(name = " TRACK ")))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(album = "")))
-        assertTrue(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(album = "unknown album")))
+        assertFalse(needsLocalIdentityMetadataProbe(complete))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(artist = " ")))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(artist = "Unknown Artist")))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(name = "")))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(name = "<unknown>")))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(name = " TRACK ")))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(album = "")))
+        assertTrue(needsLocalIdentityMetadataProbe(complete.copy(album = "unknown album")))
         assertTrue(
-            LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(album = LocalSongSupport.LOCAL_ALBUM_IDENTITY))
+            needsLocalIdentityMetadataProbe(complete.copy(album = LocalSongSupport.LOCAL_ALBUM_IDENTITY))
         )
-        assertFalse(LocalAudioImportManager.needsLocalIdentityMetadataProbe(complete.copy(localFileName = ".mp3")))
+        assertFalse(needsLocalIdentityMetadataProbe(complete.copy(localFileName = ".mp3")))
     }
 
-    private fun parseCommon(baseName: String) = LocalAudioImportManager.parseCommonManagedDownloadFileName(baseName)
+    private fun parseCommon(baseName: String) = parseCommonManagedDownloadFileName(baseName)
 
     private fun titleFallback(current: String?, parsed: ParsedManagedDownloadFileName?) =
-        LocalAudioImportManager.resolveParsedTitleFallback(
+        resolveParsedTitleFallback(
             currentTitle = current,
             fallbackTitle = "Fallback",
             fileTitle = "My File",
@@ -166,7 +166,7 @@ class LocalAudioImportFileNameIdentityTest {
         )
 
     private fun albumFallback(current: String?, parsed: ParsedManagedDownloadFileName?) =
-        LocalAudioImportManager.resolveParsedAlbumFallback(
+        resolveParsedAlbumFallback(
             currentAlbum = current,
             fallbackAlbum = "Local Files",
             parsed = parsed

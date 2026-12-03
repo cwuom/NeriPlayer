@@ -6,12 +6,12 @@ import org.junit.Test
 class LocalAudioImportTitleReadabilityTest {
     @Test
     fun `scanned titles must be real text rather than uris or placeholders`() {
-        assertEquals(EXPECTED, TITLES.map { LocalAudioImportManager.isReadableScannedTitle(it) })
+        assertEquals(EXPECTED, TITLES.map { isReadableScannedTitle(it) })
     }
 
     @Test
     fun `quick imported titles follow the same readability rules`() {
-        assertEquals(EXPECTED, TITLES.map { LocalAudioImportManager.isReadableQuickImportedTitle(it) })
+        assertEquals(EXPECTED, TITLES.map { isReadableQuickImportedTitle(it) })
     }
 
     private companion object {

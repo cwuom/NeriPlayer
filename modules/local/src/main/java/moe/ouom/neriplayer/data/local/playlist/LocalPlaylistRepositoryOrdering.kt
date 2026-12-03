@@ -11,7 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateScannedSongRawIdentity
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
@@ -141,7 +141,7 @@ internal suspend fun LocalPlaylistRepository.hydrateLocalSongsForPersistence(
         songs.chunked(LocalPlaylistRepository.LOCAL_METADATA_HYDRATE_BATCH_SIZE).forEach { batch ->
             hydrated += batch.map { song ->
                 async(hydrateDispatcher) {
-                    LocalAudioImportManager.hydrateLocalSongMetadata(context, song)
+                    hydrateLocalSongMetadata(context, song)
                 }
             }.awaitAll()
         }
@@ -161,7 +161,7 @@ internal suspend fun LocalPlaylistRepository.hydrateScannedSongIdentitiesForPers
             hydrated += batch.map { song ->
                 async(identityDispatcher) {
                     if (LocalSongSupport.isLocalSong(song, context)) {
-                        val hydratedSong = LocalAudioImportManager.hydrateScannedSongRawIdentity(context, song)
+                        val hydratedSong = hydrateScannedSongRawIdentity(context, song)
                         val selectedReference = preferredLocalMediaReference(
                             hydratedSong.localFilePath, hydratedSong.mediaUri
                         )?.takeIf(LocalSongSupport::isLocalMediaUri)

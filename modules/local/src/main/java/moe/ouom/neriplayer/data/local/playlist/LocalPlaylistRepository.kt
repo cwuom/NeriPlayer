@@ -61,7 +61,10 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongCoverMetadataResult
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongDurationMetadata
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongMetadata
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongTextMetadata
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistPreviewAuthority
@@ -915,20 +918,17 @@ class LocalPlaylistRepository private constructor(
                             when {
                                 includeEmbeddedAssets -> SongMetadataUpdate(
                                     originalSong = originalSong,
-                                    newSongInfo = LocalAudioImportManager.hydrateLocalSongMetadata(
-                                        context,
-                                        originalSong
-                                    )
+                                    newSongInfo =
+                                        hydrateLocalSongMetadata(context, originalSong)
                                 )
                                 includeLyricContents -> SongMetadataUpdate(
                                     originalSong = originalSong,
-                                    newSongInfo = LocalAudioImportManager.hydrateLocalSongTextMetadata(
+                                    newSongInfo = hydrateLocalSongTextMetadata(
                                         context,
                                         originalSong
                                     )
                                 )
-                                else -> LocalAudioImportManager
-                                    .hydrateLocalSongCoverMetadataResult(context, originalSong)
+                                else -> hydrateLocalSongCoverMetadataResult(context, originalSong)
                                     .let { result ->
                                         SongMetadataUpdate(
                                             originalSong = originalSong,
@@ -1002,7 +1002,7 @@ class LocalPlaylistRepository private constructor(
                                 ?.let(mediaStoreDurations::get)
                             val hydratedSong = bulkDuration?.let { durationMs ->
                                 originalSong.copy(durationMs = durationMs)
-                            } ?: LocalAudioImportManager.hydrateLocalSongDurationMetadata(
+                            } ?: hydrateLocalSongDurationMetadata(
                                 context,
                                 originalSong
                             )

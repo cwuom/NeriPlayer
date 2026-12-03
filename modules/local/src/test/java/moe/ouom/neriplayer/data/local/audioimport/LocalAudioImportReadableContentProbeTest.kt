@@ -28,7 +28,7 @@ class LocalAudioImportReadableContentProbeTest {
         val descriptor = descriptor(length = 4_096L)
         doReturn(descriptor).`when`(resolver).openAssetFileDescriptor(audio, "r")
 
-        assertTrue(LocalAudioImportManager.probeReadableContentReference(context, audio))
+        assertTrue(probeReadableContentReference(context, audio))
         verify(descriptor).close()
     }
 
@@ -36,20 +36,20 @@ class LocalAudioImportReadableContentProbeTest {
     fun `empty or missing descriptors are not readable`() {
         val empty = descriptor(length = 0L)
         doReturn(empty).`when`(resolver).openAssetFileDescriptor(audio, "r")
-        assertFalse(LocalAudioImportManager.probeReadableContentReference(context, audio))
+        assertFalse(probeReadableContentReference(context, audio))
         verify(empty).close()
 
         doReturn(null).`when`(resolver).openAssetFileDescriptor(audio, "r")
-        assertFalse(LocalAudioImportManager.probeReadableContentReference(context, audio))
+        assertFalse(probeReadableContentReference(context, audio))
     }
 
     @Test
     fun `missing documents and revoked grants read as unreadable`() {
         doThrow(FileNotFoundException("deleted")).`when`(resolver).openAssetFileDescriptor(audio, "r")
-        assertFalse(LocalAudioImportManager.probeReadableContentReference(context, audio))
+        assertFalse(probeReadableContentReference(context, audio))
 
         doThrow(SecurityException("grant revoked")).`when`(resolver).openAssetFileDescriptor(audio, "r")
-        assertFalse(LocalAudioImportManager.probeReadableContentReference(context, audio))
+        assertFalse(probeReadableContentReference(context, audio))
     }
 
     @Test
@@ -58,7 +58,7 @@ class LocalAudioImportReadableContentProbeTest {
         doThrow(cancelled).`when`(resolver).openAssetFileDescriptor(audio, "r")
 
         val thrown = assertThrows(CancellationException::class.java) {
-            LocalAudioImportManager.probeReadableContentReference(context, audio)
+            probeReadableContentReference(context, audio)
         }
         assertSame(cancelled, thrown)
     }

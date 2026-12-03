@@ -63,10 +63,10 @@
     "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManager.kt",
     "budget": {
       "mutableProperties": 0,
-      "exposedMutableState": 1,
-      "extensionFiles": 4,
-      "extensionMembers": 75,
-      "lines": 1309
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 115
     }
   },
   "DownloadExecutionRoomStore": {

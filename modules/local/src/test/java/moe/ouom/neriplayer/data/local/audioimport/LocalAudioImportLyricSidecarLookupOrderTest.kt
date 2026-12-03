@@ -8,7 +8,7 @@ import org.junit.Test
 class LocalAudioImportLyricSidecarLookupOrderTest {
     @Test
     fun `root lyric folders win over nested and direct sidecars with the same name`() {
-        val references = LocalAudioImportManager.resolveKnownSidecarReferences(
+        val references = resolveKnownSidecarReferences(
             directIndex = mapOf("night drive.lrc" to "direct-lrc", "night drive_trans.lrc" to "direct-trans"),
             nestedIndex = mapOf("night drive.lrc" to "nested-lrc", "night drive_trans.lrc" to "nested-trans"),
             rootLyricsIndex = mapOf("night drive.lrc" to "root-lrc"),
@@ -26,7 +26,7 @@ class LocalAudioImportLyricSidecarLookupOrderTest {
 
     @Test
     fun `earlier sidecar names win before closer folders`() {
-        val references = LocalAudioImportManager.resolveKnownSidecarReferences(
+        val references = resolveKnownSidecarReferences(
             directIndex = mapOf(
                 "night drive.lrc" to "direct-lrc",
                 "night drive_romanized.lrc.txt" to "direct-romanized"

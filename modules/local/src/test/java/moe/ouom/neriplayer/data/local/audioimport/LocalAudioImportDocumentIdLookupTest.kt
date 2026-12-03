@@ -16,7 +16,7 @@ class LocalAudioImportDocumentIdLookupTest {
         mockStatic(DocumentsContract::class.java).use { documents ->
             documents.`when`<String> { DocumentsContract.getDocumentId(uri) }.thenReturn("primary:Music/song.flac")
 
-            assertEquals("primary:Music/song.flac", LocalAudioImportManager.resolveDocumentId(uri))
+            assertEquals("primary:Music/song.flac", resolveDocumentId(uri))
             documents.verify { DocumentsContract.getDocumentId(uri) }
             documents.verifyNoMoreInteractions()
         }
@@ -29,7 +29,7 @@ class LocalAudioImportDocumentIdLookupTest {
                 .thenThrow(IllegalArgumentException("not a document"))
             documents.`when`<String> { DocumentsContract.getTreeDocumentId(uri) }.thenReturn("primary:Music")
 
-            assertEquals("primary:Music", LocalAudioImportManager.resolveDocumentId(uri))
+            assertEquals("primary:Music", resolveDocumentId(uri))
         }
     }
 
@@ -41,7 +41,7 @@ class LocalAudioImportDocumentIdLookupTest {
             documents.`when`<String> { DocumentsContract.getTreeDocumentId(uri) }
                 .thenThrow(IllegalArgumentException("not a tree"))
 
-            assertNull(LocalAudioImportManager.resolveDocumentId(uri))
+            assertNull(resolveDocumentId(uri))
             documents.verify { DocumentsContract.getTreeDocumentId(uri) }
         }
     }

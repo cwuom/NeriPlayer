@@ -9,8 +9,11 @@ import android.provider.MediaStore
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
-import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.audioimport.QuickImportedSongSeed
+import moe.ouom.neriplayer.data.local.audioimport.mergeImportedSongMetadata
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongTextMetadata
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongIdentityMetadata
+import moe.ouom.neriplayer.data.local.audioimport.buildQuickImportedSong
 import moe.ouom.neriplayer.data.local.audioimport.selectHydratedLocalCoverReference
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -47,7 +50,7 @@ class LocalMediaCoverIsolationTest {
     @Test
     fun `songs without their own cover do not inherit a shared album thumbnail`() {
         listOf("B", "C", "D").forEachIndexed { index, name ->
-            val song = LocalAudioImportManager.buildQuickImportedSong(
+            val song = buildQuickImportedSong(
                 seed = QuickImportedSongSeed(
                     sourceRef = "content://media/external/audio/media/${index + 2}",
                     displayName = "$name.mp3",
@@ -67,7 +70,7 @@ class LocalMediaCoverIsolationTest {
 
     @Test
     fun `a precise sidecar remains available when the album thumbnail belongs to another song`() {
-        val song = LocalAudioImportManager.buildQuickImportedSong(
+        val song = buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = "content://media/external/audio/media/2",
                 displayName = "B.mp3",
@@ -87,7 +90,7 @@ class LocalMediaCoverIsolationTest {
 
     @Test
     fun `detailed embedded artwork replaces legacy album artwork without changing song identity`() {
-        val quick = LocalAudioImportManager.buildQuickImportedSong(
+        val quick = buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = "content://media/external/audio/media/1",
                 displayName = "A.mp3",
@@ -106,7 +109,7 @@ class LocalMediaCoverIsolationTest {
             originalCoverUrl = "file:///data/local_audio_covers/A.jpg"
         )
 
-        val merged = LocalAudioImportManager.mergeImportedSongMetadata(quick, detailed)
+        val merged = mergeImportedSongMetadata(quick, detailed)
 
         assertEquals("file:///data/local_audio_covers/A.jpg", merged.coverUrl)
         assertEquals("file:///data/local_audio_covers/A.jpg", merged.originalCoverUrl)
@@ -117,7 +120,7 @@ class LocalMediaCoverIsolationTest {
 
     @Test
     fun `detailed scan clears a legacy shared thumbnail when the song has no cover`() {
-        val quick = LocalAudioImportManager.buildQuickImportedSong(
+        val quick = buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = "content://media/external_primary/audio/media/2",
                 displayName = "B.mp3",
@@ -132,7 +135,7 @@ class LocalMediaCoverIsolationTest {
             originalCoverUrl = "content://media/external_primary/audio/albumart/17"
         )
 
-        val merged = LocalAudioImportManager.mergeImportedSongMetadata(
+        val merged = mergeImportedSongMetadata(
             quick,
             quick.copy(coverUrl = null, originalCoverUrl = null)
         )
@@ -163,7 +166,7 @@ class LocalMediaCoverIsolationTest {
                  "originalCoverUrl":"content://media/external/audio/albumart/17"}
             """.trimIndent()
         )
-        val song = LocalAudioImportManager.buildQuickImportedSong(
+        val song = buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = audio.absolutePath,
                 displayName = audio.name,
@@ -179,7 +182,7 @@ class LocalMediaCoverIsolationTest {
             originalCoverUrl = "content://media/external/audio/albumart/17"
         )
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongIdentityMetadata(
+        val hydrated = hydrateLocalSongIdentityMetadata(
             mock(Context::class.java),
             song
         )
@@ -191,7 +194,7 @@ class LocalMediaCoverIsolationTest {
     @Test
     fun `text hydration clears legacy album artwork even when cover probing is deferred`() {
         val audio = tempFolder.newFile("C.mp3")
-        val song = LocalAudioImportManager.buildQuickImportedSong(
+        val song = buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = audio.absolutePath,
                 displayName = audio.name,
@@ -207,7 +210,7 @@ class LocalMediaCoverIsolationTest {
             originalCoverUrl = "content://media/external/audio/albumart/17"
         )
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongTextMetadata(
+        val hydrated = hydrateLocalSongTextMetadata(
             context = mock(Context::class.java),
             song = song,
             resolveCoverFallback = false,
@@ -230,7 +233,7 @@ class LocalMediaCoverIsolationTest {
                 onMainThread = true
             )
         )
-        val song = LocalAudioImportManager.buildQuickImportedSong(
+        val song = buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = "content://media/external/audio/media/2",
                 displayName = "B.mp3",
