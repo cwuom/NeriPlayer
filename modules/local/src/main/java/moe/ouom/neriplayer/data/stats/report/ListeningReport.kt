@@ -63,4 +63,16 @@ data class ListeningReport(
     val tracks: List<ListeningReportRank>,
     val artists: List<ListeningReportRank>,
     val rhythm: ListeningReportRhythm
-)
+) {
+    val hasCompleteHourlyBreakdown: Boolean
+        get() {
+            // A saturated total cannot establish that every listen has hourly detail.
+            if (listenMs == Long.MAX_VALUE) return false
+            var remaining = listenMs
+            for (hourMs in rhythm.hourlyListenMs) {
+                if (hourMs !in 0L..remaining) return false
+                remaining -= hourMs
+            }
+            return remaining == 0L
+        }
+}

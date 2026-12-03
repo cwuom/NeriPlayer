@@ -29,5 +29,6 @@
     <string name="report_play_average">每次播放平均 %1$s</string>
     <string name="report_peak_weekdays">听得最多的是%1$s</string>
     <string name="report_peak_hours">收听高峰时段：%1$s</string>
+    <string name="report_peak_hours_partial">收听高峰时段（仅统计有小时明细的记录）：%1$s</string>
     <string name="report_first_track_listen">入选歌曲的最早收听记录：%1$s</string>
 </resources>

@@ -39,6 +39,30 @@ class ListeningReportDocumentTest {
     }
 
     @Test
+    fun hourlyPeaksDescribeOnlyTheCoveredListeningInPreviewAndMarkdown() {
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val report = ListeningReport(
+            ListeningReportWindow(PlaybackStatsPeriod.ALL, null, ZoneOffset.UTC),
+            listenMs = 30_000, playCount = 2, trackCount = 1, activeDays = 1, missingBreakdown = false,
+            tracks = emptyList(), artists = emptyList(),
+            rhythm = ListeningReportRhythm(30_000, 15_000, listOf(30_000L) + List(6) { 0L },
+                List(24) { 0L }, null)
+        )
+        val hourLabels = listOf("08:00–09:00", "23:00–00:00")
+        for (timedMs in listOf(0L, 15_000L, 30_000L)) {
+            val hours = List(24) { if (it == 8 || it == 23) timedMs / 2 else 0L }
+            val document = report.copy(rhythm = report.rhythm.copy(hourlyListenMs = hours)).document(resources)
+            val preview = document.sections.flatMap { it.lines }.joinToString("\n")
+            for (text in listOf(preview, document.markdown())) {
+                assertEquals(timedMs == 30_000L, text.contains("Peak listening hours:"))
+                assertEquals(timedMs == 15_000L, text.contains("Peak hours among timed listens:"))
+                for (label in hourLabels) assertEquals(timedMs > 0L, text.contains(label))
+                assertTrue(text.contains("Peak listening days: Monday"))
+            }
+        }
+    }
+
+    @Test
     fun markdownEscapesTitlesAndPreventsMetadataFromCreatingExtraRows() {
         val document = ListeningReportDocument("听歌月报", "report.md", listOf("共 2 首歌"),
             listOf(ReportSection("Rhythm", listOf("Average per play"), ranked = false),

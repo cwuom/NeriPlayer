@@ -119,7 +119,8 @@ private fun ListeningReport.rhythmLines(res: Resources): List<String> = buildLis
         DayOfWeek.of(it + 1).getDisplayName(TextStyle.FULL, locale)
     }
     val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
-    peak(rhythm.hourlyListenMs, R.string.report_peak_hours) {
+    val hourLabel = if (hasCompleteHourlyBreakdown) R.string.report_peak_hours else R.string.report_peak_hours_partial
+    peak(rhythm.hourlyListenMs, hourLabel) {
         val start = LocalTime.of(it, 0)
         "${start.format(clock)}–${start.plusHours(1).format(clock)}"
     }
