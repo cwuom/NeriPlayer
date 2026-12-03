@@ -84,11 +84,19 @@ class ServerLyricsResolverTest {
         } catch (actual: java.io.IOException) { assertSame(error, actual) }
     }
 
-    @Test fun `online failure and empty results are not cached as successful lyrics`() = runTest {
-        val resolver = ServerLyricsResolver()
+    @Test fun `online failure is not cached and a definite miss is retried only after ttl`() = runTest {
+        var now = 0L
+        var matches = 0
+        val resolver = ServerLyricsResolver { now }
         assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { throw java.io.IOException() }).lyrics.isEmpty())
-        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { emptyList() }).lyrics.isEmpty())
-        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { listOf(match()) }).matchedOnline)
+        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; emptyList() }).lyrics.isEmpty())
+        // 原文、翻译、音译依次读取时，确定未命中不能每次都重新多源搜索
+        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; listOf(match()) }).lyrics.isEmpty())
+        assertNull(resolver.peekMatchedSource(song, true, 0, 0))
+        assertEquals(1, matches)
+        now = 60_000_000_001L
+        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; listOf(match()) }).matchedOnline)
+        assertEquals(2, matches)
     }
 
     @Test fun `successful result is reused but metadata settings revision generation and ttl invalidate it`() = runTest {

@@ -80,10 +80,10 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         val result = if (original.any { it.text.isNotBlank() }) {
             ServerLyricsResult(original)
         } else {
-            match(song, preferWordTimed, matchLyrics) ?: run {
-                serverFailure?.let { throw it }
-                return ServerLyricsResult(emptyList())
-            }
+            val online = match(song, preferWordTimed, matchLyrics)
+            if (online?.matchedOnline != true) serverFailure?.let { throw it }
+            // 在线请求出错不缓存；确定未命中按 TTL 缓存，避免原文、翻译、音译各自重跑一轮多源搜索
+            online ?: return ServerLyricsResult(emptyList())
         }
         currentCoroutineContext().ensureActive()
         synchronized(cache) {
@@ -100,8 +100,9 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         preferWordTimed: Boolean,
         loader: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch>
     ): ServerLyricsResult? {
+        val miss = ServerLyricsResult(emptyList())
         // Automatic attachment requires enough identity information; the editor still permits manual search.
-        if (song.durationMs <= 0 || song.name.isBlank() || song.artist.isBlank()) return null
+        if (song.durationMs <= 0 || song.name.isBlank() || song.artist.isBlank()) return miss
         val request = EditableLyricMatchRequest(
             keyword = listOf(song.name, song.artist).joinToString(" "),
             trackName = song.name, artistName = song.artist, albumName = song.album,
@@ -122,7 +123,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             expectedArtist = song.artist,
             matches = candidates.filter { it.confidence == EditableLyricMatchConfidence.HIGH &&
                 it.timelineFit != EditableLyricTimelineFit.OVERFLOWS }
-        ) ?: return null
+        ) ?: return miss
         return ServerLyricsResult(accepted.lyrics, accepted.translatedLyrics, accepted.romanizedLyrics,
             matchedOnline = true, neteaseSongId = accepted.neteaseSongId, matchedSource = accepted.source)
     }
@@ -136,10 +137,7 @@ fun peekResolvedServerLyricSource(
     song: SongItem,
     preferWordTimed: Boolean
 ): LyricSourcePreference? {
-    if (!song.isServerSong()) return null
-    if (resolveStoredLyricText(song.matchedLyric, song.originalLyric) != null) {
-        return null
-    }
+    if (!song.isServerSong() || song.hasStoredOriginalLyric()) return null
     val repository = runCatching { PlayerDependencies.repositories.subsonicRepository }.getOrNull() ?: return null
     val ref = ServerSongRef.from(song) ?: return null
     val revision = repository.accounts.profile(ref.profileId)?.revision
@@ -180,11 +178,16 @@ internal suspend fun resolveServerLyrics(
     )
 }
 
+/** 原文已手动保存或清空时，在线候选的翻译/音译与它对不上，不再自动补配 */
+private fun SongItem.hasStoredOriginalLyric(): Boolean =
+    resolveStoredLyricText(matchedLyric, originalLyric) != null
+
 internal suspend fun resolveServerTranslatedLyrics(
     song: SongItem,
     preferWordTimed: Boolean,
     matcher: EditableLyricsMatcher
 ): List<LyricEntry> {
+    if (song.hasStoredOriginalLyric()) return emptyList()
     return try {
         resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true).translatedLyrics
     } catch (cancelled: CancellationException) {
@@ -204,7 +207,7 @@ internal suspend fun resolveServerRomanizedLyrics(
     val embedded = parseEmbeddedPhoneticLyrics(
         resolveStoredLyricText(song.matchedLyric, song.originalLyric).orEmpty()
     )
-    if (embedded.isNotEmpty()) return embedded
+    if (embedded.isNotEmpty() || song.hasStoredOriginalLyric()) return embedded
     val resolved = try {
         resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true)
     } catch (cancelled: CancellationException) {

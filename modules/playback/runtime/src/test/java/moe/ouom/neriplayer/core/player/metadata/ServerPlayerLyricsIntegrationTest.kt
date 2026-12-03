@@ -145,6 +145,28 @@ class ServerPlayerLyricsIntegrationTest {
         assertEquals(0, preferredReads)
     }
 
+    @Test fun `stored original never gets an automatic online translation or romanization`() = runTest {
+        for (stored in listOf("[00:01.00]user", "")) {
+            val edited = song.copy(lyricSyncEdited = true, matchedLyric = stored)
+            val expected = if (stored.isEmpty()) emptyList() else listOf("user")
+            assertEquals(expected, original(edited).map { it.text })
+            assertEquals(emptyList<LyricEntry>(), translated(edited))
+            assertEquals(emptyList<LyricEntry>(), romanized(edited))
+        }
+        assertEquals(0, serverReads)
+        assertEquals(0, matchReads)
+        assertEquals(emptyList<Long>(), neteaseIds)
+    }
+
+    @Test fun `a definite miss is shared by original translation and romanization`() = runTest {
+        matchEmpty = true
+        assertEquals(emptyList<LyricEntry>(), original())
+        assertEquals(emptyList<LyricEntry>(), translated())
+        assertEquals(emptyList<LyricEntry>(), romanized())
+        assertEquals(1, serverReads)
+        assertEquals(1, matchReads)
+    }
+
     @Test fun `explicit source preference wins over available server lyrics`() = runTest {
         serverResult = listOf(LyricEntry("server", 1000, 2000))
         assertEquals(listOf("original"), original(preference = LyricSourcePreference.CloudMusic).map { it.text })
