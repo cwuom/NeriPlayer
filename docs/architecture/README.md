@@ -74,6 +74,7 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 - 测试里找项目文件用 `:common` testFixtures 的 `RefactoredSourceFamilyResolver.projectFile` / `sourceFamilyFile`，不要再复制 `locateProjectFile`。
 - 新测试断言行为，不要读生产源码文本做断言；结构约束交给门禁脚本。
 - 全局宿主 `PlayerDependencies`、`DownloadHosts`、`LocalMediaHostAccess`、`NeriUserDataDatabase` 在测试里用 `replaceForTest(新值)` 替换，保存返回的旧值，结束时再传回去还原；`null` 表示清空。不要反射它们的私有字段，字段改名后反射要到运行时才失败。
+- `PlayHistoryRepository`、`PlaylistUsageRepository` 的后台作用域用 `replaceScopeForTest` 换；`GitHubSyncViewModel`、`WebDavSyncViewModel` 的存储从测试构造函数传入。
 - JVM 单测里 `NPLogger` 输出被吞，调试信息放进断言消息。
 - `verifyCrap` 不要带 `--tests` 过滤，否则未运行的代码覆盖为 0，会误报。
 

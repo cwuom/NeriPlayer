@@ -74,6 +74,7 @@ Native, DSP and Worker commands are listed under "Pre-submit checks" in the cont
 - Locate project files in tests with `RefactoredSourceFamilyResolver.projectFile` / `sourceFamilyFile` from the `:common` test fixtures instead of copying `locateProjectFile`.
 - New tests assert behavior rather than reading production source text; structural rules belong to the gate scripts.
 - Tests swap the global hosts `PlayerDependencies`, `DownloadHosts`, `LocalMediaHostAccess` and `NeriUserDataDatabase` with `replaceForTest(newValue)`, keep the returned previous value and pass it back when they finish; `null` clears the host. Do not reflect on their private fields: a renamed field only fails at run time.
+- `PlayHistoryRepository` and `PlaylistUsageRepository` swap their background scope through `replaceScopeForTest`; `GitHubSyncViewModel` and `WebDavSyncViewModel` take their storage through a test constructor.
 - `NPLogger` output is swallowed in JVM tests; put debugging details in assertion messages.
 - Do not run `verifyCrap` with a `--tests` filter; unrun code gets zero coverage and fails the gate falsely.
 

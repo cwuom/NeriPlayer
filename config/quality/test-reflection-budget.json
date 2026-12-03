@@ -1,7 +1,7 @@
 {
-  "app": 67,
+  "app": 58,
   "modules/download/runtime": 3,
-  "modules/local": 45,
+  "modules/local": 37,
   "modules/ltwlan": 7,
   "modules/lyrics": 1,
   "modules/platform": 21,
