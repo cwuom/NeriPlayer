@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
 import android.content.ContentResolver
 import android.content.Context
 import android.database.MatrixCursor
@@ -14,8 +16,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.cacheDocumentChildren
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -189,8 +189,8 @@ class LocalCoverBaselineInspectorTest {
 
     @Test
     fun `a new SAF cover cannot be hidden by a previous complete empty cache`() = withSaf { fixture ->
-        LocalMediaSupport.cacheDocumentChildren(fixture.tree, ROOT_ID, listOf(fixture.audioChild, fixture.coversChild))
-        LocalMediaSupport.cacheDocumentChildren(fixture.tree, COVERS_ID, emptyList())
+        LocalMediaSupport.cacheDocumentChildrenForTest(fixture.tree, ROOT_ID, listOf(fixture.audioChild, fixture.coversChild))
+        LocalMediaSupport.cacheDocumentChildrenForTest(fixture.tree, COVERS_ID, emptyList())
         fixture.coverName = "Song.jpg"
 
         assertFalse(fixture.inspect())
@@ -361,7 +361,7 @@ class LocalCoverBaselineInspectorTest {
         var descriptorFailure: RuntimeException? = null
         var parentQueries = 0
         var coverQueries = 0
-        val children: List<LocalMediaSupport.DocumentChild>
+        val children: List<DocumentChild>
             get() = listOf(audioChild, coversChild) + listOfNotNull(
                 coverName?.let { child("opaque-image", it) },
                 metadata?.let { child("opaque-metadata", "Song.flac.npmeta.json") }
@@ -403,9 +403,9 @@ class LocalCoverBaselineInspectorTest {
         fun childrenUri(id: String): Uri = Uri.parse("${documentUri(id)}/children")
 
         private fun child(id: String, name: String, directory: Boolean = false) =
-            LocalMediaSupport.DocumentChild(id, name, directory, documentUri(id).toString())
+            DocumentChild(id, name, directory, documentUri(id).toString())
 
-        private fun cursor(rows: List<LocalMediaSupport.DocumentChild>, loading: Boolean = false, malformedColumn: String? = null) =
+        private fun cursor(rows: List<DocumentChild>, loading: Boolean = false, malformedColumn: String? = null) =
             MatrixCursor(arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)).apply {
                 rows.forEach { row -> addRow(arrayOf(row.documentId, row.displayName,

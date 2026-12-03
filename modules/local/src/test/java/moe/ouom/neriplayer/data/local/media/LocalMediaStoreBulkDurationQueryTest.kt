@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.resolveMediaStoreDurationsFastImpl
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -41,7 +42,7 @@ class LocalMediaStoreBulkDurationQueryTest {
         `when`(cursor.getLong(0)).thenReturn(42L, 99L)
         doReturn(cursor).`when`(resolver).query(any(), any(), any(), any(), any())
 
-        val durations = LocalMediaSupport.resolveMediaStoreDurationsFast(context, listOf(first, second))
+        val durations = resolveMediaStoreDurationsFastImpl(context, listOf(first, second))
 
         assertEquals(mapOf("content://media/external/audio/media/42" to 180_000L), durations)
         verify(resolver).query(
@@ -68,7 +69,7 @@ class LocalMediaStoreBulkDurationQueryTest {
             }
         )
 
-        assertEquals(emptyMap<String, Long>(), LocalMediaSupport.resolveMediaStoreDurationsFast(context, sources))
+        assertEquals(emptyMap<String, Long>(), resolveMediaStoreDurationsFastImpl(context, sources))
         verifyNoInteractions(resolver)
     }
 
@@ -77,7 +78,7 @@ class LocalMediaStoreBulkDurationQueryTest {
         doThrow(SecurityException("grant revoked")).`when`(resolver)
             .query(any(), any(), any(), any(), any())
 
-        val durations = LocalMediaSupport.resolveMediaStoreDurationsFast(
+        val durations = resolveMediaStoreDurationsFastImpl(
             context,
             listOf(mediaItem("42", "/external/audio/media/42"))
         )

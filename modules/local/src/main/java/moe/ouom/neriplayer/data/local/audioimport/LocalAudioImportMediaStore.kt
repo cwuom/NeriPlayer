@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.cover.mediaStoreAlbumArtUri
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
@@ -19,7 +20,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.local.LocalAudioScanPhase
@@ -346,7 +346,7 @@ internal class DeviceMediaStoreScan(
             .takeIf { it >= 0 && !cursor.isNull(it) }
             ?.let(cursor::getLong)
             ?.takeIf { it > 0L }
-            ?.let(LocalMediaSupport::mediaStoreAlbumArtUri)
+            ?.let(::mediaStoreAlbumArtUri)
             ?.also { mediaStoreCoverHitCount++ }
         val managedSidecarReferences = managedSidecarIndex.resolve(
             relativePath = relativePath,
@@ -716,7 +716,7 @@ private class FolderMediaStoreRows(
             .takeIf { it >= 0 && !cursor.isNull(it) }
             ?.let(cursor::getLong)
             ?.takeIf { it > 0L }
-            ?.let(LocalMediaSupport::mediaStoreAlbumArtUri)
+            ?.let(::mediaStoreAlbumArtUri)
         val sidecarReferences = sidecarResolver.resolve(
             relativePath = rowRelativePath,
             displayName = displayName

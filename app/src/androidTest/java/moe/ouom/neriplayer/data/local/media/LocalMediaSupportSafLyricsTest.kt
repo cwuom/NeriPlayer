@@ -617,10 +617,7 @@ class LocalMediaSupportSafLyricsTest {
                 navigation.treeUri ?: navigation.baseUri,
                 parentId
             )
-            synchronized(LocalMediaSupport.documentChildrenCache) {
-                val cached = LocalMediaSupport.documentChildrenCache[cacheKey]!!
-                LocalMediaSupport.documentChildrenCache[cacheKey] = cached.copy(cachedAtMs = 0L)
-            }
+            LocalMediaSupport.expireDocumentChildrenCacheEntry(cacheKey)
             val before = musicChildQueryCount()
 
             val outcome = LocalMediaSupport.writeEditableMetadata(

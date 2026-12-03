@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.resolveDurationFastImpl
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -36,7 +37,7 @@ class LocalMediaFastDurationResolutionTest {
         stubProviderDuration(240_000L)
 
         mockConstruction(MediaExtractor::class.java).use { construction ->
-            assertEquals(240_000L, LocalMediaSupport.resolveDurationFast(context, uri))
+            assertEquals(240_000L, resolveDurationFastImpl(context, uri))
             assertTrue(construction.constructed().isEmpty())
         }
     }
@@ -59,7 +60,7 @@ class LocalMediaFastDurationResolutionTest {
             doThrow(UnsatisfiedLinkError("media_jni")).`when`(extractor)
                 .setDataSource(any(Context::class.java), any(Uri::class.java), anyMap())
         }.use { construction ->
-            assertEquals(0L, LocalMediaSupport.resolveDurationFast(context, uri))
+            assertEquals(0L, resolveDurationFastImpl(context, uri))
             assertEquals(1, construction.constructed().size)
         }
     }
@@ -71,7 +72,7 @@ class LocalMediaFastDurationResolutionTest {
                 `when`(extractor.getTrackFormat(0)).thenReturn(track)
             }
         }.use {
-            LocalMediaSupport.resolveDurationFast(context, uri)
+            resolveDurationFastImpl(context, uri)
         }
     }
 

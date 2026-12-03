@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.loadTagLibPropertyMap
 import android.os.ParcelFileDescriptor
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,7 +18,7 @@ class LocalMediaTagLibPropertyMapLoadingTest {
         doReturn(duplicate).`when`(descriptor).dup()
         doReturn(41).`when`(duplicate).detachFd()
 
-        val propertyMap = LocalMediaSupport.loadTagLibPropertyMap(descriptor)
+        val propertyMap = loadTagLibPropertyMap(descriptor)
 
         assertNull(propertyMap)
         verify(descriptor).dup()

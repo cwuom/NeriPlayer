@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverCacheLookupKeysImpl
+import moe.ouom.neriplayer.data.local.media.cover.resolveCoverReferenceByPriorityImpl
 import android.net.Uri
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -14,10 +16,10 @@ import java.io.File
 class LocalMediaCoverReferenceKeysTest {
     @Test
     fun `cover references prefer the first non-blank candidate in priority order`() {
-        assertEquals("sidecar.jpg", LocalMediaSupport.resolveCoverReferenceByPriorityImpl(" sidecar.jpg ", "embedded", "fallback"))
-        assertEquals("embedded", LocalMediaSupport.resolveCoverReferenceByPriorityImpl(null, "embedded", "fallback"))
-        assertEquals("fallback", LocalMediaSupport.resolveCoverReferenceByPriorityImpl("  ", "", "fallback"))
-        assertNull(LocalMediaSupport.resolveCoverReferenceByPriorityImpl(null, " "))
+        assertEquals("sidecar.jpg", resolveCoverReferenceByPriorityImpl(" sidecar.jpg ", "embedded", "fallback"))
+        assertEquals("embedded", resolveCoverReferenceByPriorityImpl(null, "embedded", "fallback"))
+        assertEquals("fallback", resolveCoverReferenceByPriorityImpl("  ", "", "fallback"))
+        assertNull(resolveCoverReferenceByPriorityImpl(null, " "))
     }
 
     @Test
@@ -26,7 +28,7 @@ class LocalMediaCoverReferenceKeysTest {
 
         assertEquals(
             listOf("/music/a.flac", "content://media/external/audio/media/3"),
-            LocalMediaSupport.embeddedCoverCacheLookupKeysImpl(song)
+            embeddedCoverCacheLookupKeysImpl(song)
         )
     }
 
@@ -39,7 +41,7 @@ class LocalMediaCoverReferenceKeysTest {
 
             assertEquals(
                 listOf("/music/a.flac", "file:///music/a.flac"),
-                LocalMediaSupport.embeddedCoverCacheLookupKeysImpl(song(localFilePath = "/music/a.flac", mediaUri = null))
+                embeddedCoverCacheLookupKeysImpl(song(localFilePath = "/music/a.flac", mediaUri = null))
             )
         }
     }
@@ -53,7 +55,7 @@ class LocalMediaCoverReferenceKeysTest {
 
             assertEquals(
                 listOf("content://media/external/audio/media/4"),
-                LocalMediaSupport.embeddedCoverCacheLookupKeysImpl(
+                embeddedCoverCacheLookupKeysImpl(
                     song(localFilePath = "  ", mediaUri = "content://media/external/audio/media/4")
                 )
             )

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.isReadableLocalTitleCandidate
 import android.net.Uri
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,5 +28,5 @@ class LocalMediaReadableTitleCandidateTest {
     }
 
     private fun readable(candidate: String, fallbackTitle: String = "Track 01") =
-        LocalMediaSupport.isReadableLocalTitleCandidate(candidate, source, fallbackTitle)
+        isReadableLocalTitleCandidate(candidate, source, fallbackTitle)
 }

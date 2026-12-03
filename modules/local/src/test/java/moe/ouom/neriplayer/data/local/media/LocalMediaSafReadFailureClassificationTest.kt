@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.classifySafReadFailure
 import android.net.Uri
 import android.provider.DocumentsContract
 import org.junit.Assert.assertEquals
@@ -21,7 +22,7 @@ class LocalMediaSafReadFailureClassificationTest {
 
             assertEquals(
                 SafAccessResult.OutOfScope(tree, "primary:Music/a.flac", error),
-                LocalMediaSupport.classifySafReadFailure(tree, "primary:Music/a.flac", error)
+                classifySafReadFailure(tree, "primary:Music/a.flac", error)
             )
             documents.verify { DocumentsContract.isTreeUri(tree) }
             documents.verifyNoMoreInteractions()
@@ -40,7 +41,7 @@ class LocalMediaSafReadFailureClassificationTest {
 
             assertEquals(
                 SafAccessResult.PermissionLost(rebuilt, permissionDenial),
-                LocalMediaSupport.classifySafReadFailure(document, "primary:Music", permissionDenial)
+                classifySafReadFailure(document, "primary:Music", permissionDenial)
             )
         }
     }
@@ -59,11 +60,11 @@ class LocalMediaSafReadFailureClassificationTest {
 
             assertEquals(
                 SafAccessResult.PermissionLost(withoutAuthority, silent),
-                LocalMediaSupport.classifySafReadFailure(withoutAuthority, "primary:Music", silent)
+                classifySafReadFailure(withoutAuthority, "primary:Music", silent)
             )
             assertEquals(
                 SafAccessResult.PermissionLost(unbuildable, permissionDenial),
-                LocalMediaSupport.classifySafReadFailure(unbuildable, "primary:Broken", permissionDenial)
+                classifySafReadFailure(unbuildable, "primary:Broken", permissionDenial)
             )
         }
     }

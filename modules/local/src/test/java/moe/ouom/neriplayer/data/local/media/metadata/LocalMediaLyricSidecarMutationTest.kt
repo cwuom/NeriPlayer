@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media.metadata
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaTestGraph
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -9,7 +10,6 @@ import android.system.StructStat
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.IdentityHashMap
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,6 +29,8 @@ import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockStatic
 
 class LocalMediaLyricSidecarMutationTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -36,7 +38,7 @@ class LocalMediaLyricSidecarMutationTest {
 
     @After
     fun clearCaches() {
-        LocalMediaSupport.clearLyricsLookupCache()
+        media.cacheInvalidation.clearLyricsLookupCache()
         LocalMediaMetadataRecoveryStore.resetRecoveryForTest()
     }
 
@@ -112,7 +114,7 @@ class LocalMediaLyricSidecarMutationTest {
         transaction: LocalMediaCompanionTransaction? = null
     ): Boolean {
         val uri = mock(Uri::class.java).also { doReturn("file").`when`(it).scheme }
-        return LocalMediaSupport.writeLocalLyricsSidecars(
+        return media.sidecarWriter.writeLocalLyricsSidecars(
             context = context,
             sourceUri = uri,
             file = audio,

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.tags.parseId3FileMetadataImpl
 import android.content.Context
 import android.content.ContentResolver
 import android.content.res.AssetFileDescriptor
@@ -12,7 +14,6 @@ import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
@@ -69,7 +70,7 @@ class LocalAudioImportRawId3MetadataTest {
     @Test
     fun `raw ID3 identity replaces a MediaStore snapshot in displayed and original metadata`() {
         val quick = quickSong(taggedFile("track.mp3"), 1L)
-        val parsed = requireNotNull(LocalMediaSupport.parseId3FileMetadata(quick.localFilePath!!.let(::File)))
+        val parsed = requireNotNull(parseId3FileMetadataImpl(quick.localFilePath!!.let(::File)))
         val detailed = quick.copy(
             name = requireNotNull(parsed.title), artist = requireNotNull(parsed.artist), album = requireNotNull(parsed.album),
             originalName = parsed.title, originalArtist = parsed.artist
@@ -284,7 +285,7 @@ class LocalAudioImportRawId3MetadataTest {
             context, quickSong(taggedFile("preview.mp3"), 9L), reference
         )
         val cache = LocalImportCache(
-            covers, { emptySet() }, fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+            covers, { emptySet() }, fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
             isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
         ) { LocalMediaSupport.clearCoverLookupCache() }
 

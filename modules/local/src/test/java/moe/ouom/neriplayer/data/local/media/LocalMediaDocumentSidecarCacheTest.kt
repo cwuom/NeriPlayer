@@ -1,11 +1,21 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
+import moe.ouom.neriplayer.data.local.media.document.DocumentChildrenCacheEntry
+import moe.ouom.neriplayer.data.local.media.document.documentParentCacheKey
+import moe.ouom.neriplayer.data.local.media.document.findDocumentParentId
+import moe.ouom.neriplayer.data.local.media.sidecar.coverSidecarNameMatches
+import moe.ouom.neriplayer.data.local.media.sidecar.localCoverSidecarNameImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.localCoverSidecarNames
+import moe.ouom.neriplayer.data.local.media.sidecar.localMetadataReference
+import moe.ouom.neriplayer.data.local.media.sidecar.managedCoverSidecarNames
+import moe.ouom.neriplayer.data.local.media.sidecar.removeProviderNumberedSidecarSuffix
+import moe.ouom.neriplayer.data.local.media.sidecar.resolveDocumentLyricReferences
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.File
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChild
 import moe.ouom.neriplayer.data.local.storage.LocalStorageRootGeneration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,6 +32,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 
 class LocalMediaDocumentSidecarCacheTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -35,7 +47,7 @@ class LocalMediaDocumentSidecarCacheTest {
     @Before
     @After
     fun clearSafCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
@@ -46,7 +58,7 @@ class LocalMediaDocumentSidecarCacheTest {
             assertEquals(
                 "generation=${LocalStorageRootGeneration.current()}|" +
                     "com.android.externalstorage.documents|primary:Music|primary:Music/Album",
-                LocalMediaSupport.documentParentCacheKey(treeUri, "primary:Music/Album")
+                documentParentCacheKey(treeUri, "primary:Music/Album")
             )
         }
     }
@@ -56,14 +68,14 @@ class LocalMediaDocumentSidecarCacheTest {
         val documentUri = uri("content://provider/document/root", authority = null)
         val expected = "generation=${LocalStorageRootGeneration.current()}||content://provider/document/root|parent"
 
-        assertEquals(expected, LocalMediaSupport.documentParentCacheKey(documentUri, "parent"))
+        assertEquals(expected, documentParentCacheKey(documentUri, "parent"))
         mockStatic(DocumentsContract::class.java).use { contract ->
             contract.`when`<String> { DocumentsContract.getTreeDocumentId(documentUri) }.thenReturn(" ")
-            assertEquals(expected, LocalMediaSupport.documentParentCacheKey(documentUri, "parent"))
+            assertEquals(expected, documentParentCacheKey(documentUri, "parent"))
 
             contract.`when`<String> { DocumentsContract.getTreeDocumentId(documentUri) }
                 .thenThrow(IllegalArgumentException("not a tree uri"))
-            assertEquals(expected, LocalMediaSupport.documentParentCacheKey(documentUri, "parent"))
+            assertEquals(expected, documentParentCacheKey(documentUri, "parent"))
         }
     }
 
@@ -74,7 +86,7 @@ class LocalMediaDocumentSidecarCacheTest {
                 .thenThrow(SecurityException("permission revoked"))
 
             assertThrows(SecurityException::class.java) {
-                LocalMediaSupport.documentParentCacheKey(treeUri, "parent")
+                documentParentCacheKey(treeUri, "parent")
             }
         }
     }
@@ -83,9 +95,9 @@ class LocalMediaDocumentSidecarCacheTest {
     fun `remembered children are merged by uri into an incomplete listing`() {
         val renamedLyric = lyric.copy(displayName = "Song (1).lrc")
 
-        LocalMediaSupport.rememberDocumentChild(treeUri, "parent", lyric)
-        LocalMediaSupport.rememberDocumentChild(treeUri, "parent", cover)
-        LocalMediaSupport.rememberDocumentChild(treeUri, "parent", renamedLyric)
+        media.documentCache.rememberDocumentChild(treeUri, "parent", lyric)
+        media.documentCache.rememberDocumentChild(treeUri, "parent", cover)
+        media.documentCache.rememberDocumentChild(treeUri, "parent", renamedLyric)
 
         val entry = cacheEntry("parent")!!
         assertEquals(listOf(renamedLyric, cover), entry.children)
@@ -97,7 +109,7 @@ class LocalMediaDocumentSidecarCacheTest {
     fun `remembering a child keeps a complete listing complete`() {
         seedListing("parent", listOf(lyric), cachedAtMs = System.currentTimeMillis(), isComplete = true)
 
-        LocalMediaSupport.rememberDocumentChild(treeUri, "parent", cover)
+        media.documentCache.rememberDocumentChild(treeUri, "parent", cover)
 
         val entry = cacheEntry("parent")!!
         assertEquals(listOf(lyric, cover), entry.children)
@@ -110,12 +122,12 @@ class LocalMediaDocumentSidecarCacheTest {
         seedListing("fresh", listOf(lyric, cover), cachedAtMs = System.currentTimeMillis() + 60_000L, isComplete = true)
         seedListing("stale", listOf(lyric), cachedAtMs = 0L, isComplete = true)
 
-        assertEquals(listOf(lyric, cover), LocalMediaSupport.cachedDocumentChildren(treeUri, "fresh"))
-        assertTrue(LocalMediaSupport.cachedDocumentChildren(treeUri, "stale").isEmpty())
-        assertTrue(LocalMediaSupport.cachedDocumentChildren(treeUri, "missing").isEmpty())
+        assertEquals(listOf(lyric, cover), media.documentCache.cachedDocumentChildren(treeUri, "fresh"))
+        assertTrue(media.documentCache.cachedDocumentChildren(treeUri, "stale").isEmpty())
+        assertTrue(media.documentCache.cachedDocumentChildren(treeUri, "missing").isEmpty())
 
-        LocalMediaSupport.invalidateDocumentChildrenCache(treeUri, "fresh")
-        assertTrue(LocalMediaSupport.cachedDocumentChildren(treeUri, "fresh").isEmpty())
+        media.documentCache.invalidateDocumentChildrenCache(treeUri, "fresh")
+        assertTrue(media.documentCache.cachedDocumentChildren(treeUri, "fresh").isEmpty())
     }
 
     @Test
@@ -129,16 +141,16 @@ class LocalMediaDocumentSidecarCacheTest {
                 .thenReturn(path)
 
             doReturn(listOf("primary:", "primary:Music", "primary:Music/song.mp3")).`when`(path).path
-            assertEquals("primary:Music", LocalMediaSupport.findDocumentParentId(context, document))
+            assertEquals("primary:Music", findDocumentParentId(context, document))
 
             doReturn(listOf("primary:Music/song.mp3")).`when`(path).path
-            assertNull(LocalMediaSupport.findDocumentParentId(context, document))
+            assertNull(findDocumentParentId(context, document))
 
             doReturn(listOf(" ", "primary:Music/song.mp3")).`when`(path).path
-            assertNull(LocalMediaSupport.findDocumentParentId(context, document))
+            assertNull(findDocumentParentId(context, document))
 
             doReturn(null).`when`(path).path
-            assertNull(LocalMediaSupport.findDocumentParentId(context, document))
+            assertNull(findDocumentParentId(context, document))
         }
     }
 
@@ -150,16 +162,16 @@ class LocalMediaDocumentSidecarCacheTest {
         mockStatic(DocumentsContract::class.java).use { contract ->
             contract.`when`<DocumentsContract.Path> { DocumentsContract.findDocumentPath(resolver, document) }
                 .thenReturn(null)
-            assertNull(LocalMediaSupport.findDocumentParentId(context, document))
+            assertNull(findDocumentParentId(context, document))
 
             contract.`when`<DocumentsContract.Path> { DocumentsContract.findDocumentPath(resolver, document) }
                 .thenThrow(UnsupportedOperationException("no path support"))
-            assertNull(LocalMediaSupport.findDocumentParentId(context, document))
+            assertNull(findDocumentParentId(context, document))
 
             contract.`when`<DocumentsContract.Path> { DocumentsContract.findDocumentPath(resolver, document) }
                 .thenThrow(SecurityException("permission revoked"))
             assertThrows(SecurityException::class.java) {
-                LocalMediaSupport.findDocumentParentId(context, document)
+                findDocumentParentId(context, document)
             }
         }
     }
@@ -169,7 +181,7 @@ class LocalMediaDocumentSidecarCacheTest {
         val (context, _) = contextWithResolver()
 
         assertNull(
-            LocalMediaSupport.findDocumentParentId(
+            findDocumentParentId(
                 context,
                 uri("content://media/external/audio/media/1", authority = "media")
             )
@@ -189,7 +201,7 @@ class LocalMediaDocumentSidecarCacheTest {
             "Lyrics (x)" to "Lyrics (x)",
             "song.lrc (2)" to "song.lrc"
         ).forEach { (actualName, expected) ->
-            assertEquals(actualName, expected, LocalMediaSupport.removeProviderNumberedSidecarSuffix(actualName))
+            assertEquals(actualName, expected, removeProviderNumberedSidecarSuffix(actualName))
         }
     }
 
@@ -200,44 +212,44 @@ class LocalMediaDocumentSidecarCacheTest {
             "Song-1a2b3c4d.jpg",
             "Song-${"0123456789abcdef".repeat(2)}.jpg",
             "Song-ABCDEF12 (2).jpg"
-        ).forEach { name -> assertTrue(name, LocalMediaSupport.coverSidecarNameMatches(name, "Song", "jpg")) }
+        ).forEach { name -> assertTrue(name, coverSidecarNameMatches(name, "Song", "jpg")) }
         listOf(
             "Song-123456789.jpg",
             "Song-xyz.jpg",
             "Song-.jpg",
             "Other-1a2b.jpg",
             "Song-1a2b.png"
-        ).forEach { name -> assertFalse(name, LocalMediaSupport.coverSidecarNameMatches(name, "Song", "jpg")) }
+        ).forEach { name -> assertFalse(name, coverSidecarNameMatches(name, "Song", "jpg")) }
     }
 
     @Test
     fun `local cover sidecar names add the plain name only for identified songs`() {
-        val identified = LocalMediaSupport.localCoverSidecarName("Song", "jpg", "netease:1")
+        val identified = localCoverSidecarNameImpl("Song", "jpg", "netease:1")
 
-        assertEquals(listOf("Song.jpg"), LocalMediaSupport.localCoverSidecarNames("Song", "jpg", null))
-        assertEquals(listOf("Song.jpg"), LocalMediaSupport.localCoverSidecarNames("Song", "jpg", "  "))
+        assertEquals(listOf("Song.jpg"), localCoverSidecarNames("Song", "jpg", null))
+        assertEquals(listOf("Song.jpg"), localCoverSidecarNames("Song", "jpg", "  "))
         assertEquals(
             listOf(identified, "Song.jpg"),
-            LocalMediaSupport.localCoverSidecarNames("Song", "jpg", "netease:1")
+            localCoverSidecarNames("Song", "jpg", "netease:1")
         )
     }
 
     @Test
     fun `managed cover sidecar names exist only for a stable identity`() {
-        assertTrue(LocalMediaSupport.managedCoverSidecarNames("Song", listOf("jpg"), null).isEmpty())
-        assertTrue(LocalMediaSupport.managedCoverSidecarNames("Song", listOf("jpg"), " ").isEmpty())
+        assertTrue(managedCoverSidecarNames("Song", listOf("jpg"), null).isEmpty())
+        assertTrue(managedCoverSidecarNames("Song", listOf("jpg"), " ").isEmpty())
         assertEquals(
             linkedSetOf(
-                LocalMediaSupport.localCoverSidecarName("Song", "jpg", "netease:1"),
-                LocalMediaSupport.localCoverSidecarName("Song", "png", "netease:1")
+                localCoverSidecarNameImpl("Song", "jpg", "netease:1"),
+                localCoverSidecarNameImpl("Song", "png", "netease:1")
             ),
-            LocalMediaSupport.managedCoverSidecarNames("Song", listOf("jpg", "png", "jpg"), " netease:1 ")
+            managedCoverSidecarNames("Song", listOf("jpg", "png", "jpg"), " netease:1 ")
         )
     }
 
     @Test
     fun `document lyric references ignore directories and unmatched names`() {
-        val references = LocalMediaSupport.resolveDocumentLyricReferences(
+        val references = resolveDocumentLyricReferences(
             children = listOf(
                 lyric,
                 DocumentChild("doc-3", "Song_trans.lrc", isDirectory = false, uri = "content://provider/doc-3"),
@@ -261,18 +273,16 @@ class LocalMediaDocumentSidecarCacheTest {
     fun `local metadata reference points at an existing sibling metadata file`() {
         val audio = temporaryFolder.newFile("song.mp3")
 
-        assertNull(LocalMediaSupport.localMetadataReference(audio))
+        assertNull(localMetadataReference(audio))
         val metadata = File(audio.parentFile, "song.mp3.npmeta.json").apply { writeText("{}") }
-        assertEquals(metadata.absolutePath, LocalMediaSupport.localMetadataReference(audio))
-        assertNull(LocalMediaSupport.localMetadataReference(File("song.mp3")))
-        assertNull(LocalMediaSupport.localMetadataReference(null))
+        assertEquals(metadata.absolutePath, localMetadataReference(audio))
+        assertNull(localMetadataReference(File("song.mp3")))
+        assertNull(localMetadataReference(null))
     }
 
-    private fun cacheEntry(parentDocumentId: String): LocalMediaSupport.DocumentChildrenCacheEntry? {
-        val key = LocalMediaSupport.documentParentCacheKey(treeUri, parentDocumentId)
-        return synchronized(LocalMediaSupport.documentChildrenCache) {
-            LocalMediaSupport.documentChildrenCache[key]
-        }
+    private fun cacheEntry(parentDocumentId: String): DocumentChildrenCacheEntry? {
+        val key = documentParentCacheKey(treeUri, parentDocumentId)
+        return media.documentCache.readDocumentChildrenEntry(key)
     }
 
     private fun seedListing(
@@ -281,10 +291,8 @@ class LocalMediaDocumentSidecarCacheTest {
         cachedAtMs: Long,
         isComplete: Boolean
     ) {
-        val key = LocalMediaSupport.documentParentCacheKey(treeUri, parentDocumentId)
-        synchronized(LocalMediaSupport.documentChildrenCache) {
-            LocalMediaSupport.rememberDocumentChildrenCacheEntryLocked(key, children, cachedAtMs, isComplete)
-        }
+        val key = documentParentCacheKey(treeUri, parentDocumentId)
+        media.documentCache.storeDocumentChildrenAt(key, children, cachedAtMs, isComplete)
     }
 
     private fun contextWithResolver(): Pair<Context, ContentResolver> {

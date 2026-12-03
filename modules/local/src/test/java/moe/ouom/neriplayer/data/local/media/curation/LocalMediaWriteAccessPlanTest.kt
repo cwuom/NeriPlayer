@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaTestGraph
+import moe.ouom.neriplayer.data.local.media.tags.EmbeddedTagTransaction
+import moe.ouom.neriplayer.data.local.media.tags.EditableMetadataWriteTransaction
+import moe.ouom.neriplayer.data.local.media.tags.resolveEditableMediaExtension
+import moe.ouom.neriplayer.data.local.media.sidecar.localCoverSidecarNameImpl
 import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ContentResolver
@@ -15,8 +20,6 @@ import android.provider.DocumentsContract
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.metadata.editableLocalMediaTargets
 import moe.ouom.neriplayer.data.local.media.metadata.withMetadataRecoveryDescriptors
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -37,7 +40,6 @@ import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
 import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -46,6 +48,8 @@ import org.robolectric.shadows.ShadowEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class LocalMediaWriteAccessPlanTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -132,12 +136,12 @@ class LocalMediaWriteAccessPlanTest {
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(separateParent, listOf(song)))
         assertEquals(
             song.mediaUri,
-            LocalMediaSupport.editableLocalMediaTargets(upgraded, song).candidates.first().toString()
+            media.editableTargets.editableLocalMediaTargets(upgraded, song).candidates.first().toString()
         )
         val parentTree = DocumentsContract.buildTreeDocumentUri(EXTERNAL_STORAGE_AUTHORITY, "primary:Music/Album")
         assertEquals(
             DocumentsContract.buildDocumentUriUsingTree(parentTree, SONG_DOCUMENT_ID),
-            LocalMediaSupport.editableLocalMediaTargets(separateParent, song).candidates.first()
+            media.editableTargets.editableLocalMediaTargets(separateParent, song).candidates.first()
         )
     }
 
@@ -186,9 +190,9 @@ class LocalMediaWriteAccessPlanTest {
         doReturn(PackageManager.PERMISSION_GRANTED).`when`(context)
             .checkUriPermission(item, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(context, listOf(song, alias)))
-        assertEquals(listOf(item, fileUri), LocalMediaSupport.editableLocalMediaTargets(context, song).candidates)
-        assertEquals(listOf(item, fileUri), LocalMediaSupport.editableLocalMediaTargets(context, alias).candidates)
-        assertEquals("mp3", LocalMediaSupport.resolveEditableMediaExtension(song, item))
+        assertEquals(listOf(item, fileUri), media.editableTargets.editableLocalMediaTargets(context, song).candidates)
+        assertEquals(listOf(item, fileUri), media.editableTargets.editableLocalMediaTargets(context, alias).candidates)
+        assertEquals("mp3", resolveEditableMediaExtension(song, item))
     }
 
     @Test
@@ -208,20 +212,20 @@ class LocalMediaWriteAccessPlanTest {
         doReturn(PackageManager.PERMISSION_DENIED).`when`(context)
             .checkUriPermission(item, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(context, listOf(song)))
-        assertEquals(listOf(source), LocalMediaSupport.editableLocalMediaTargets(context, song).candidates)
+        assertEquals(listOf(source), media.editableTargets.editableLocalMediaTargets(context, song).candidates)
 
         doReturn(PackageManager.PERMISSION_GRANTED).`when`(context)
             .checkUriPermission(item, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        assertEquals(listOf(item, source), LocalMediaSupport.editableLocalMediaTargets(context, song).candidates)
+        assertEquals(listOf(item, source), media.editableTargets.editableLocalMediaTargets(context, song).candidates)
 
         val coverBytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte(), 1, 2, 3)
         val cover = temporaryFolder.newFile("selected.jpg").apply { writeBytes(coverBytes) }
         val identity = "local:1"
-        val sidecar = File(root, "Covers/" + LocalMediaSupport.localCoverSidecarName("song", "jpg", identity))
-        assertTrue(LocalMediaSupport.writeLocalCoverSidecar(context, song, cover.absolutePath, true, identity))
+        val sidecar = File(root, "Covers/" + localCoverSidecarNameImpl("song", "jpg", identity))
+        assertTrue(media.sidecarWriter.writeLocalCoverSidecar(context, song, cover.absolutePath, true, identity))
         assertTrue("a successful sidecar write must create the cover", sidecar.isFile)
         assertArrayEquals(coverBytes, sidecar.readBytes())
-        assertTrue(LocalMediaSupport.writeLocalCoverSidecar(context, song, null, true, identity))
+        assertTrue(media.sidecarWriter.writeLocalCoverSidecar(context, song, null, true, identity))
         assertFalse("a successful sidecar clear must remove the cover", sidecar.exists())
     }
 
@@ -256,21 +260,18 @@ class LocalMediaWriteAccessPlanTest {
             )
         )
         try {
-            mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportLyricsKt"),
-                Answer<Any?> { call ->
-                    if (call.method.name == "writeEditableMetadataThroughStagedContentCopy") {
-                        assertEquals(item, call.getArgument<Uri>(3))
-                        LocalMediaSupport.EditableMetadataWriteTransaction(LocalMediaMetadataWriteOutcome.SUCCESS)
-                    } else {
-                        call.callRealMethod()
-                    }
+            val embeddedTags = mock(EmbeddedTagTransaction::class.java, Answer<Any?> { call ->
+                if (call.method.name.substringBefore('$') == "writeEditableMetadataThroughStagedContentCopy") {
+                    assertEquals(item, call.getArgument<Uri>(2))
+                    EditableMetadataWriteTransaction(LocalMediaMetadataWriteOutcome.SUCCESS)
+                } else {
+                    call.callRealMethod()
                 }
-            ).use {
-                assertEquals(
-                    LocalMediaMetadataWriteOutcome.SUCCESS,
-                    LocalMediaSupport.writeEditableMetadata(context, song, writeLyrics = true)
-                )
-            }
+            })
+            assertEquals(
+                LocalMediaMetadataWriteOutcome.SUCCESS,
+                media.metadataWriter(embeddedTags).writeEditableMetadata(context, song, writeLyrics = true)
+            )
         } finally {
             LocalMediaHostAccess.replaceForTest(previous)
         }
@@ -300,13 +301,13 @@ class LocalMediaWriteAccessPlanTest {
         val granted = contextWithGrants(otherVolume, treeGrant("primary:Music", writable = true))
         stubMediaStorePath(granted, Uri.parse("content://media/external_primary/audio/media"), path, 42L, path)
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(granted, listOf(song)))
-        val targets = LocalMediaSupport.editableLocalMediaTargets(granted, song)
+        val targets = media.editableTargets.editableLocalMediaTargets(granted, song)
         assertEquals(
             Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FAlbum%2Fsong.mp3"),
             targets.candidates.first()
         )
         assertTrue("content://media/external_primary/audio/media/42" in targets.recoveryReferences)
-        val documentTargets = LocalMediaSupport.editableLocalMediaTargets(granted, externalStorageSong())
+        val documentTargets = media.editableTargets.editableLocalMediaTargets(granted, externalStorageSong())
         assertEquals(listOf(targets.candidates.first()), documentTargets.candidates)
         assertTrue(Uri.fromFile(File(path)).toString() in documentTargets.recoveryReferences)
         assertTrue("content://media/external_primary/audio/media/42" in documentTargets.recoveryReferences)

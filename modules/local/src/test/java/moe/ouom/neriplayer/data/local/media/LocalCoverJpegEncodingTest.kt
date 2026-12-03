@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.cover.encodeEmbeddedCoverForCache
+import moe.ouom.neriplayer.data.local.media.lyrics.readNearbyLyricContent
+import moe.ouom.neriplayer.data.local.media.sidecar.copyLyricReference
+import moe.ouom.neriplayer.data.local.media.tags.createEditableCoverPicture
+import moe.ouom.neriplayer.data.local.media.tags.editableCoverDecodeSampleSize
+import moe.ouom.neriplayer.data.local.media.tags.encodeEditableCoverAsJpeg
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -41,7 +47,7 @@ class LocalCoverJpegEncodingTest {
             true
         }
 
-        assertArrayEquals(byteArrayOf(90), LocalMediaSupport.encodeEmbeddedCoverForCache(bitmap))
+        assertArrayEquals(byteArrayOf(90), encodeEmbeddedCoverForCache(bitmap))
         assertEquals(listOf(95, 90), qualities)
     }
 
@@ -53,7 +59,7 @@ class LocalCoverJpegEncodingTest {
             quality % 2 == 0
         }
 
-        assertNull(LocalMediaSupport.encodeEmbeddedCoverForCache(bitmap))
+        assertNull(encodeEmbeddedCoverForCache(bitmap))
         assertEquals(EDITABLE_COVER_JPEG_QUALITIES.toList(), qualities)
     }
 
@@ -63,7 +69,7 @@ class LocalCoverJpegEncodingTest {
         doThrow(IllegalStateException("recycled bitmap")).`when`(bitmap).compress(any(), anyInt(), any())
 
         assertThrows(IllegalStateException::class.java) {
-            LocalMediaSupport.encodeEmbeddedCoverForCache(bitmap)
+            encodeEmbeddedCoverForCache(bitmap)
         }
     }
 
@@ -79,7 +85,7 @@ class LocalCoverJpegEncodingTest {
             }
         }
 
-        val encoded = decoding(source, bitmap) { LocalMediaSupport.encodeEditableCoverAsJpeg(source) }
+        val encoded = decoding(source, bitmap) { encodeEditableCoverAsJpeg(source) }
 
         assertArrayEquals(byteArrayOf(9, 90), encoded)
         verify(bitmap).recycle()
@@ -95,7 +101,7 @@ class LocalCoverJpegEncodingTest {
         val sampleSizes = mutableListOf<Int>()
 
         val encoded = decoding(source, bitmap, width = 12_000, height = 9_000, decodedSampleSizes = sampleSizes) {
-            LocalMediaSupport.encodeEditableCoverAsJpeg(source)
+            encodeEditableCoverAsJpeg(source)
         }
 
         assertArrayEquals(byteArrayOf(95), encoded)
@@ -112,7 +118,7 @@ class LocalCoverJpegEncodingTest {
         val sampleSizes = mutableListOf<Int>()
 
         decoding(source, bitmap, width = 3_000, height = 3_000, decodedSampleSizes = sampleSizes) {
-            LocalMediaSupport.encodeEditableCoverAsJpeg(source)
+            encodeEditableCoverAsJpeg(source)
         }
 
         assertEquals(listOf(1), sampleSizes)
@@ -128,7 +134,7 @@ class LocalCoverJpegEncodingTest {
 
     @Test
     fun `editable cover jpeg is absent when the image cannot be decoded`() {
-        assertNull(LocalMediaSupport.encodeEditableCoverAsJpeg(byteArrayOf(1, 2, 3)))
+        assertNull(encodeEditableCoverAsJpeg(byteArrayOf(1, 2, 3)))
     }
 
     @Test
@@ -136,7 +142,7 @@ class LocalCoverJpegEncodingTest {
         val source = byteArrayOf(4, 5)
         val bitmap = encodingBitmap { _, _ -> true }
 
-        assertNull(decoding(source, bitmap) { LocalMediaSupport.encodeEditableCoverAsJpeg(source) })
+        assertNull(decoding(source, bitmap) { encodeEditableCoverAsJpeg(source) })
         verify(bitmap).recycle()
     }
 
@@ -147,7 +153,7 @@ class LocalCoverJpegEncodingTest {
         doThrow(IllegalStateException("encoder crashed")).`when`(bitmap).compress(any(), anyInt(), any())
 
         assertThrows(IllegalStateException::class.java) {
-            decoding(source, bitmap) { LocalMediaSupport.encodeEditableCoverAsJpeg(source) }
+            decoding(source, bitmap) { encodeEditableCoverAsJpeg(source) }
         }
         verify(bitmap).recycle()
     }
@@ -156,7 +162,7 @@ class LocalCoverJpegEncodingTest {
     fun `missing local cover files produce no editable picture`() {
         val missing = File(temporaryFolder.root, "missing.jpg")
 
-        assertNull(LocalMediaSupport.createEditableCoverPicture(mock(Context::class.java), missing.absolutePath, "mp3"))
+        assertNull(createEditableCoverPicture(mock(Context::class.java), missing.absolutePath, "mp3"))
     }
 
     @Test
@@ -164,7 +170,7 @@ class LocalCoverJpegEncodingTest {
         val (context, resolver) = contextWithResolver()
         val target = temporaryFolder.newFile("Song.lrc").apply { writeText("keep") }
 
-        LocalMediaSupport.copyLyricReference(context, "content://provider/document/lyric", target)
+        copyLyricReference(context, "content://provider/document/lyric", target)
 
         assertEquals("keep", target.readText())
         verifyNoInteractions(resolver)
@@ -178,7 +184,7 @@ class LocalCoverJpegEncodingTest {
         withParsedUri("content://provider/document/lyric") { lyricUri ->
             doReturn(ByteArrayInputStream("[00:01.00]line".toByteArray())).`when`(resolver).openInputStream(lyricUri)
 
-            LocalMediaSupport.copyLyricReference(context, "content://provider/document/lyric", target)
+            copyLyricReference(context, "content://provider/document/lyric", target)
         }
 
         assertEquals("[00:01.00]line", target.readText())
@@ -192,7 +198,7 @@ class LocalCoverJpegEncodingTest {
         withParsedUri("content://provider/document/lyric") { lyricUri ->
             doReturn(null).`when`(resolver).openInputStream(lyricUri)
 
-            LocalMediaSupport.copyLyricReference(context, "content://provider/document/lyric", target)
+            copyLyricReference(context, "content://provider/document/lyric", target)
         }
 
         assertFalse(target.exists())
@@ -200,7 +206,7 @@ class LocalCoverJpegEncodingTest {
 
     @Test
     fun `nearby lyric content is absent without a reference`() {
-        assertNull(LocalMediaSupport.readNearbyLyricContent(mock(Context::class.java), null, "translated lyrics"))
+        assertNull(readNearbyLyricContent(mock(Context::class.java), null, "translated lyrics"))
     }
 
     private fun encodingBitmap(compress: (quality: Int, output: OutputStream) -> Boolean): Bitmap {

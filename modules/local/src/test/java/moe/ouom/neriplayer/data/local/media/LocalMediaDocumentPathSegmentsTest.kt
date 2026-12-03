@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.documentPathSegments
+import moe.ouom.neriplayer.data.local.media.document.startsWithSegments
 import android.net.Uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,16 +20,16 @@ class LocalMediaDocumentPathSegmentsTest {
 
             assertEquals(
                 listOf("Music", "Albums", "Live"),
-                LocalMediaSupport.documentPathSegments("primary%3AMusic%2FAlbums%2F%2FLive")
+                documentPathSegments("primary%3AMusic%2FAlbums%2F%2FLive")
             )
-            assertEquals(listOf("Downloads", "Podcasts"), LocalMediaSupport.documentPathSegments("Downloads/Podcasts"))
-            assertEquals(emptyList<String>(), LocalMediaSupport.documentPathSegments(null))
+            assertEquals(listOf("Downloads", "Podcasts"), documentPathSegments("Downloads/Podcasts"))
+            assertEquals(emptyList<String>(), documentPathSegments(null))
         }
     }
 
     @Test
     fun `segment lists match a prefix only segment by segment`() {
-        with(LocalMediaSupport) {
+        run {
             assertTrue(listOf("Music", "Albums", "Live").startsWithSegments(listOf("Music", "Albums")))
             assertTrue(listOf("Music").startsWithSegments(emptyList()))
             assertFalse(listOf("Music", "Albums").startsWithSegments(listOf("Music", "Albums", "Live")))

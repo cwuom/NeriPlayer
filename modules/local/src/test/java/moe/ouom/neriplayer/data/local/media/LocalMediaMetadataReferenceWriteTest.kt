@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.metadata.writeLocalMetadataReference
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -36,7 +37,7 @@ class LocalMediaMetadataReferenceWriteTest {
         val audio = temporaryFolder.newFile("song.flac")
         val sidecar = File(temporaryFolder.root, "song.npmeta.json").apply { writeText("""{"title":"old"}""") }
 
-        assertTrue(LocalMediaSupport.writeLocalMetadataReference(context, sidecar.absolutePath, audio, METADATA))
+        assertTrue(writeLocalMetadataReference(context, sidecar.absolutePath, audio, METADATA))
 
         assertEquals(METADATA, sidecar.readText())
         assertEquals(listOf("song.flac", "song.npmeta.json"), temporaryFolder.root.list()!!.sorted())
@@ -51,8 +52,8 @@ class LocalMediaMetadataReferenceWriteTest {
         doAnswer { ByteArrayInputStream(written.last().toByteArray()) }.`when`(resolver).openInputStream(sidecarUri)
 
         withParsedSidecar {
-            assertTrue(LocalMediaSupport.writeLocalMetadataReference(context, SIDECAR_REFERENCE, null, METADATA))
-            assertTrue(LocalMediaSupport.writeLocalMetadataReference(context, SIDECAR_REFERENCE, audio, METADATA))
+            assertTrue(writeLocalMetadataReference(context, SIDECAR_REFERENCE, null, METADATA))
+            assertTrue(writeLocalMetadataReference(context, SIDECAR_REFERENCE, audio, METADATA))
         }
 
         assertEquals(listOf(METADATA, METADATA), written.map { String(it.toByteArray(), Charsets.UTF_8) })
@@ -66,7 +67,7 @@ class LocalMediaMetadataReferenceWriteTest {
 
         withParsedSidecar {
             mockStatic(SystemClock::class.java).use { clock ->
-                assertFalse(LocalMediaSupport.writeLocalMetadataReference(context, SIDECAR_REFERENCE, null, METADATA))
+                assertFalse(writeLocalMetadataReference(context, SIDECAR_REFERENCE, null, METADATA))
                 clock.verify { SystemClock.sleep(8L) }
                 clock.verifyNoMoreInteractions()
             }

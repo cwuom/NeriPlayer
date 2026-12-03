@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.EditableCoverWritePlan
 import com.kyant.taglib.Picture
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.EditableCoverWritePlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

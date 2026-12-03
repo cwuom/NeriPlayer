@@ -1,11 +1,13 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
+import moe.ouom.neriplayer.data.local.media.document.DocumentChildrenCacheEntry
+import moe.ouom.neriplayer.data.local.media.document.documentParentCacheKey
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChild
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,8 @@ import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.verifyNoInteractions
 
 class LocalMediaDocumentChildrenCachingTest {
+    private val media = LocalMediaTestGraph()
+
     private val resolver = mock(ContentResolver::class.java)
     private val context = mock(Context::class.java).also { doReturn(resolver).`when`(it).contentResolver }
     private val treeUri = uri(TREE)
@@ -30,24 +34,22 @@ class LocalMediaDocumentChildrenCachingTest {
     @Before
     @After
     fun clearSafCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
     fun `listings without a usable parent id are not cached`() {
-        LocalMediaSupport.cacheDocumentChildren(treeUri, null, listOf(lyric))
-        LocalMediaSupport.cacheDocumentChildren(treeUri, "  ", listOf(lyric))
+        media.documentCache.cacheDocumentChildren(treeUri, null, listOf(lyric))
+        media.documentCache.cacheDocumentChildren(treeUri, "  ", listOf(lyric))
 
-        synchronized(LocalMediaSupport.documentChildrenCache) {
-            assertTrue(LocalMediaSupport.documentChildrenCache.isEmpty())
-        }
+        assertTrue(media.documentCache.hasNoDocumentChildrenEntries())
     }
 
     @Test
     fun `complete listings replace the cached children`() {
         seed("parent", listOf(lyric), isComplete = false)
 
-        LocalMediaSupport.cacheDocumentChildren(treeUri, "parent", listOf(cover), isComplete = true)
+        media.documentCache.cacheDocumentChildren(treeUri, "parent", listOf(cover), isComplete = true)
 
         val entry = entry("parent")!!
         assertEquals(listOf(cover), entry.children)
@@ -59,8 +61,8 @@ class LocalMediaDocumentChildrenCachingTest {
         val renamedLyric = lyric.copy(displayName = "Song (1).lrc")
         seed("parent", listOf(lyric), isComplete = true)
 
-        LocalMediaSupport.cacheDocumentChildren(treeUri, "parent", listOf(cover, renamedLyric), isComplete = false)
-        LocalMediaSupport.cacheDocumentChildren(treeUri, "new-parent", listOf(cover), isComplete = false)
+        media.documentCache.cacheDocumentChildren(treeUri, "parent", listOf(cover, renamedLyric), isComplete = false)
+        media.documentCache.cacheDocumentChildren(treeUri, "new-parent", listOf(cover), isComplete = false)
 
         val merged = entry("parent")!!
         assertEquals(listOf(renamedLyric, cover), merged.children)
@@ -75,15 +77,15 @@ class LocalMediaDocumentChildrenCachingTest {
             DocumentChild("doc-$index", "Track $index.flac", isDirectory = false, uri = "content://provider/doc-$index")
         }
 
-        LocalMediaSupport.cacheDocumentChildren(treeUri, "parent", oversized, isComplete = true)
+        media.documentCache.cacheDocumentChildren(treeUri, "parent", oversized, isComplete = true)
 
         assertNull(entry("parent"))
     }
 
     @Test
     fun `blank parent ids list nothing without querying the provider`() {
-        assertTrue(LocalMediaSupport.queryDocumentChildren(context, treeUri, null).isEmpty())
-        assertTrue(LocalMediaSupport.queryDocumentChildren(context, treeUri, " ").isEmpty())
+        assertTrue(media.documentTree.queryDocumentChildren(context, treeUri, null).isEmpty())
+        assertTrue(media.documentTree.queryDocumentChildren(context, treeUri, " ").isEmpty())
 
         verifyNoInteractions(resolver)
     }
@@ -92,7 +94,7 @@ class LocalMediaDocumentChildrenCachingTest {
     fun `fresh cached listings are served without querying the provider`() {
         seed("parent", listOf(lyric, cover), isComplete = true, cachedAtMs = System.currentTimeMillis() + 60_000L)
 
-        assertEquals(listOf(lyric, cover), LocalMediaSupport.queryDocumentChildren(context, treeUri, "parent"))
+        assertEquals(listOf(lyric, cover), media.documentTree.queryDocumentChildren(context, treeUri, "parent"))
         verifyNoInteractions(resolver)
     }
 
@@ -134,15 +136,13 @@ class LocalMediaDocumentChildrenCachingTest {
             contract.`when`<Uri> {
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, song.documentId)
             }.thenReturn(songUri)
-            LocalMediaSupport.queryDocumentChildren(context, treeUri, parentDocumentId)
+            media.documentTree.queryDocumentChildren(context, treeUri, parentDocumentId)
         }
     }
 
-    private fun entry(parentDocumentId: String): LocalMediaSupport.DocumentChildrenCacheEntry? {
-        val key = LocalMediaSupport.documentParentCacheKey(treeUri, parentDocumentId)
-        return synchronized(LocalMediaSupport.documentChildrenCache) {
-            LocalMediaSupport.documentChildrenCache[key]
-        }
+    private fun entry(parentDocumentId: String): DocumentChildrenCacheEntry? {
+        val key = documentParentCacheKey(treeUri, parentDocumentId)
+        return media.documentCache.readDocumentChildrenEntry(key)
     }
 
     private fun seed(
@@ -151,10 +151,8 @@ class LocalMediaDocumentChildrenCachingTest {
         isComplete: Boolean,
         cachedAtMs: Long = System.currentTimeMillis()
     ) {
-        val key = LocalMediaSupport.documentParentCacheKey(treeUri, parentDocumentId)
-        synchronized(LocalMediaSupport.documentChildrenCache) {
-            LocalMediaSupport.rememberDocumentChildrenCacheEntryLocked(key, children, cachedAtMs, isComplete)
-        }
+        val key = documentParentCacheKey(treeUri, parentDocumentId)
+        media.documentCache.storeDocumentChildrenAt(key, children, cachedAtMs, isComplete)
     }
 
     private fun uri(value: String): Uri {

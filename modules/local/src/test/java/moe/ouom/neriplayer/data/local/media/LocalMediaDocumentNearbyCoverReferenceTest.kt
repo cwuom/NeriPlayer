@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -7,7 +8,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChild
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,6 +28,8 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 
 class LocalMediaDocumentNearbyCoverReferenceTest {
+    private val media = LocalMediaTestGraph()
+
     private val resolver = mock(ContentResolver::class.java)
     private val context = mock(Context::class.java).also { doReturn(resolver).`when`(it).contentResolver }
     private val treeUri = uri(TREE)
@@ -50,8 +52,8 @@ class LocalMediaDocumentNearbyCoverReferenceTest {
     @Before
     @After
     fun clearLookupCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
-        LocalMediaSupport.clearCoverLookupCache()
+        media.documentCache.invalidateSafReadCaches()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @Test
@@ -87,7 +89,7 @@ class LocalMediaDocumentNearbyCoverReferenceTest {
         verify(resolver).openInputStream(songCoverUri)
     }
 
-    private fun find(parentChildren: List<DocumentChild>): String? = LocalMediaSupport.findNearbyCoverReference(
+    private fun find(parentChildren: List<DocumentChild>): String? = media.sidecarLookup.findNearbyCoverReference(
         context = context,
         uri = sourceUri,
         file = null,

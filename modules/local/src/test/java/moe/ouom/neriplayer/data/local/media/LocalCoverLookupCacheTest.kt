@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.cover.LocalCoverCacheHit
+import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverFile
+import moe.ouom.neriplayer.data.local.media.cover.localCoverLookupKey
+import moe.ouom.neriplayer.data.local.media.inspection.QueriedContentInfo
+import moe.ouom.neriplayer.data.local.media.inspection.ResolvedInspectableLocalMedia
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -13,9 +18,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.storage.cleanup.LocalImportCache
 import moe.ouom.neriplayer.data.model.storage.ExtraCacheClearResult
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.LocalCoverCacheHit
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.QueriedContentInfo
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.ResolvedInspectableLocalMedia
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +38,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 
 class LocalCoverLookupCacheTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -44,26 +48,26 @@ class LocalCoverLookupCacheTest {
 
     @Before
     fun bindFilesDir() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
         doReturn(temporaryFolder.root).`when`(context).filesDir
     }
 
     @After
     fun clearCoverCaches() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @Test
     fun `cover lookups without a remembered entry miss`() {
-        assertNull(LocalMediaSupport.cachedLocalCoverLookup(context, "song|1|2"))
+        assertNull(media.coverCache.cachedLocalCoverLookup(context, "song|1|2"))
     }
 
     @Test
     fun `negative cover lookups are dropped instead of being served`() {
-        LocalMediaSupport.rememberLocalCoverLookup("song|1|2", "   ")
+        media.coverCache.rememberLocalCoverLookup("song|1|2", "   ")
         assertTrue(cachedKeys().contains("song|1|2"))
 
-        assertNull(LocalMediaSupport.cachedLocalCoverLookup(context, "song|1|2"))
+        assertNull(media.coverCache.cachedLocalCoverLookup(context, "song|1|2"))
         assertFalse(cachedKeys().contains("song|1|2"))
     }
 
@@ -72,27 +76,27 @@ class LocalCoverLookupCacheTest {
         mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uris ->
             uris.`when`<Uri> { Uri.parse(anyString()) }.thenAnswer { uri(it.getArgument(0)) }
 
-            LocalMediaSupport.rememberLocalCoverLookup("song|1|2", " https://img.example.com/cover.jpg ")
+            media.coverCache.rememberLocalCoverLookup("song|1|2", " https://img.example.com/cover.jpg ")
 
             assertEquals(
                 LocalCoverCacheHit("https://img.example.com/cover.jpg"),
-                LocalMediaSupport.cachedLocalCoverLookup(context, "song|1|2")
+                media.coverCache.cachedLocalCoverLookup(context, "song|1|2")
             )
         }
     }
 
     @Test
     fun `remembered covers that are no longer usable are evicted`() {
-        LocalMediaSupport.rememberLocalCoverLookup("song|1|2", "content://media/external/audio/albumart/3")
+        media.coverCache.rememberLocalCoverLookup("song|1|2", "content://media/external/audio/albumart/3")
 
-        assertNull(LocalMediaSupport.cachedLocalCoverLookup(context, "song|1|2"))
+        assertNull(media.coverCache.cachedLocalCoverLookup(context, "song|1|2"))
         assertFalse(cachedKeys().contains("song|1|2"))
     }
 
     @Test
     fun `remembering no cover replaces a previous cover`() {
-        LocalMediaSupport.rememberLocalCoverLookup("song|1|2", "https://img.example.com/cover.jpg")
-        LocalMediaSupport.rememberLocalCoverLookup("song|1|2", null)
+        media.coverCache.rememberLocalCoverLookup("song|1|2", "https://img.example.com/cover.jpg")
+        media.coverCache.rememberLocalCoverLookup("song|1|2", null)
 
         assertEquals(mapOf("song|1|2" to null), cachedEntries())
     }
@@ -103,7 +107,7 @@ class LocalCoverLookupCacheTest {
 
         assertEquals(
             "${file.absolutePath}|12|${file.lastModified()}",
-            LocalMediaSupport.localCoverLookupKey(sourceUri, resolved(file = file, sizeBytes = 99L, lastModifiedMs = 5L))
+            localCoverLookupKey(sourceUri, resolved(file = file, sizeBytes = 99L, lastModifiedMs = 5L))
         )
     }
 
@@ -111,24 +115,24 @@ class LocalCoverLookupCacheTest {
     fun `cover lookup keys fall back to provider metadata without a file`() {
         assertEquals(
             "content://provider/document/song|99|5",
-            LocalMediaSupport.localCoverLookupKey(sourceUri, resolved(file = null, sizeBytes = 99L, lastModifiedMs = 5L))
+            localCoverLookupKey(sourceUri, resolved(file = null, sizeBytes = 99L, lastModifiedMs = 5L))
         )
         assertEquals(
             "content://provider/document/song|-1|-1",
-            LocalMediaSupport.localCoverLookupKey(sourceUri, resolved(file = null, sizeBytes = null, lastModifiedMs = null))
+            localCoverLookupKey(sourceUri, resolved(file = null, sizeBytes = null, lastModifiedMs = null))
         )
     }
 
     @Test
     fun `missing embedded cover cache entries miss`() {
-        assertNull(LocalMediaSupport.findCachedEmbeddedCover(context, "content://provider/document/song"))
+        assertNull(media.embeddedCoverCache.findCachedEmbeddedCover(context, "content://provider/document/song"))
     }
 
     @Test
     fun `undecodable embedded cover cache files are removed`() {
         val cached = embeddedCover("content://provider/document/song", byteArrayOf(1, 2, 3))
 
-        assertNull(LocalMediaSupport.findCachedEmbeddedCover(context, "content://provider/document/song"))
+        assertNull(media.embeddedCoverCache.findCachedEmbeddedCover(context, "content://provider/document/song"))
         assertFalse(cached.exists())
     }
 
@@ -139,7 +143,7 @@ class LocalCoverLookupCacheTest {
         withDecodableImages {
             assertEquals(
                 cached.toURI().toString(),
-                LocalMediaSupport.findCachedEmbeddedCover(context, "content://provider/document/song")
+                media.embeddedCoverCache.findCachedEmbeddedCover(context, "content://provider/document/song")
             )
         }
         assertTrue(cached.exists())
@@ -149,9 +153,9 @@ class LocalCoverLookupCacheTest {
     fun `reusing a candidate while references load protects it from cleanup`() = runBlocking {
         val cached = embeddedCover("content://provider/document/song", byteArrayOf(1, 2, 3))
         val cache = LocalImportCache(cached.parentFile!!, {
-            withDecodableImages { LocalMediaSupport.findCachedEmbeddedCover(context, "content://provider/document/song") }
+            withDecodableImages { media.embeddedCoverCache.findCachedEmbeddedCover(context, "content://provider/document/song") }
             emptySet()
-        }, fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock) {}
+        }, fileAccessLock = media.embeddedCoverCache.fileAccessMonitor()) {}
 
         assertEquals(ExtraCacheClearResult(true, 0, 0, 0), cache.clear())
         assertTrue(cached.exists())
@@ -163,15 +167,15 @@ class LocalCoverLookupCacheTest {
         withDecodableImages {
             assertEquals(
                 cached.toURI().toString(),
-                LocalMediaSupport.findCachedEmbeddedCover(context, "content://provider/document/song")
+                media.embeddedCoverCache.findCachedEmbeddedCover(context, "content://provider/document/song")
             )
         }
         val cache = LocalImportCache(
             cached.parentFile!!,
             { emptySet() },
-            fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
-            isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
-        ) { LocalMediaSupport.clearCoverLookupCache() }
+            fileAccessLock = media.embeddedCoverCache.fileAccessMonitor(),
+            isCoverInUse = media.embeddedCoverCache::isEmbeddedCoverInUse
+        ) { media.cacheInvalidation.clearCoverLookupCache() }
 
         assertEquals(ExtraCacheClearResult(true, 0, 0, 0), cache.clear())
         assertEquals(ExtraCacheClearResult(true, 0, 0, 0), cache.clear())
@@ -184,19 +188,19 @@ class LocalCoverLookupCacheTest {
         mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uris ->
             uris.`when`<Uri> { Uri.parse(anyString()) }.thenAnswer { uri(it.getArgument(0)) }
             withDecodableImages {
-                LocalMediaSupport.rememberLocalCoverLookup("song|1|2", cached.toURI().toString())
+                media.coverCache.rememberLocalCoverLookup("song|1|2", cached.toURI().toString())
                 assertEquals(
                     LocalCoverCacheHit(cached.toURI().toString()),
-                    LocalMediaSupport.cachedLocalCoverLookup(context, "song|1|2")
+                    media.coverCache.cachedLocalCoverLookup(context, "song|1|2")
                 )
             }
         }
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
         val cache = LocalImportCache(
             cached.parentFile!!,
             { emptySet() },
-            fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
-            isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
+            fileAccessLock = media.embeddedCoverCache.fileAccessMonitor(),
+            isCoverInUse = media.embeddedCoverCache::isEmbeddedCoverInUse
         ) {}
 
         assertEquals(ExtraCacheClearResult(true, 0, 0, 0), cache.clear())
@@ -208,8 +212,8 @@ class LocalCoverLookupCacheTest {
         val cached = embeddedCover("content://provider/document/song", byteArrayOf(1, 2, 3))
         assertTrue(cached.delete())
 
-        assertNull(LocalMediaSupport.retainEmbeddedCoverReference(context, cached.toURI().toString()))
-        assertFalse(LocalMediaSupport.isEmbeddedCoverInUse(cached))
+        assertNull(media.embeddedCoverCache.retainEmbeddedCoverReference(context, cached.toURI().toString()))
+        assertFalse(media.embeddedCoverCache.isEmbeddedCoverInUse(cached))
     }
 
     @Test
@@ -218,8 +222,8 @@ class LocalCoverLookupCacheTest {
         val cache = LocalImportCache(
             requireNotNull(cached.parentFile),
             { emptySet() },
-            fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
-            isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
+            fileAccessLock = media.embeddedCoverCache.fileAccessMonitor(),
+            isCoverInUse = media.embeddedCoverCache::isEmbeddedCoverInUse
         ) {}
         val cleanupExecutor = Executors.newSingleThreadExecutor()
         var cleanupResult: ExtraCacheClearResult? = null
@@ -234,7 +238,7 @@ class LocalCoverLookupCacheTest {
 
             assertEquals(ExtraCacheClearResult(true, 3, 0, 1), cleanupResult)
             assertFalse(cached.exists())
-            assertFalse(LocalMediaSupport.isEmbeddedCoverInUse(cached))
+            assertFalse(media.embeddedCoverCache.isEmbeddedCoverInUse(cached))
         } finally {
             cleanupExecutor.shutdownNow()
             assertTrue(cleanupExecutor.awaitTermination(5, TimeUnit.SECONDS))
@@ -249,8 +253,8 @@ class LocalCoverLookupCacheTest {
             writeBytes(byteArrayOf(2))
         }
         listOf(external, unknown).forEach { file ->
-            assertEquals(file.path, LocalMediaSupport.retainEmbeddedCoverReference(context, file.path))
-            assertFalse(LocalMediaSupport.isEmbeddedCoverInUse(file))
+            assertEquals(file.path, media.embeddedCoverCache.retainEmbeddedCoverReference(context, file.path))
+            assertFalse(media.embeddedCoverCache.isEmbeddedCoverInUse(file))
         }
     }
 
@@ -261,26 +265,26 @@ class LocalCoverLookupCacheTest {
 
         assertEquals(
             "https://img.example.com/cover.jpg",
-            LocalMediaSupport.retainEmbeddedCoverReference(remoteContext, "https://img.example.com/cover.jpg")
+            media.embeddedCoverCache.retainEmbeddedCoverReference(remoteContext, "https://img.example.com/cover.jpg")
         )
         assertEquals(
             "content://provider/cover",
-            LocalMediaSupport.retainEmbeddedCoverReference(remoteContext, "content://provider/cover")
+            media.embeddedCoverCache.retainEmbeddedCoverReference(remoteContext, "content://provider/cover")
         )
-        assertNull(LocalMediaSupport.retainEmbeddedCoverReference(remoteContext, null))
+        assertNull(media.embeddedCoverCache.retainEmbeddedCoverReference(remoteContext, null))
     }
 
     @Test
     fun `empty covers and symbolic links are not returned as retained covers`() {
         val cached = embeddedCover("empty", ByteArray(0))
         val target = temporaryFolder.newFile("outside.jpg").apply { writeBytes(byteArrayOf(1)) }
-        val link = LocalMediaSupport.embeddedCoverFile(context, "linked")
+        val link = embeddedCoverFile(context, "linked")
         Files.createSymbolicLink(link.toPath(), target.toPath())
 
-        assertNull(LocalMediaSupport.retainEmbeddedCoverReference(context, cached.path))
-        assertNull(LocalMediaSupport.retainEmbeddedCoverReference(context, link.path))
-        assertFalse(LocalMediaSupport.isEmbeddedCoverInUse(cached))
-        assertFalse(LocalMediaSupport.isEmbeddedCoverInUse(target))
+        assertNull(media.embeddedCoverCache.retainEmbeddedCoverReference(context, cached.path))
+        assertNull(media.embeddedCoverCache.retainEmbeddedCoverReference(context, link.path))
+        assertFalse(media.embeddedCoverCache.isEmbeddedCoverInUse(cached))
+        assertFalse(media.embeddedCoverCache.isEmbeddedCoverInUse(target))
     }
 
     @Test
@@ -292,13 +296,13 @@ class LocalCoverLookupCacheTest {
             coverUrl = covers[0].toURI().toString(), customCoverUrl = covers[1].path,
             originalCoverUrl = covers[2].toURI().toString()
         )
-        assertSame(song, LocalMediaSupport.retainEmbeddedSongCovers(context, song))
-        LocalMediaSupport.clearCoverLookupCache()
+        assertSame(song, media.embeddedCoverCache.retainEmbeddedSongCovers(context, song))
+        media.cacheInvalidation.clearCoverLookupCache()
         val cache = LocalImportCache(
             covers.first().parentFile!!,
             { emptySet() },
-            fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
-            isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
+            fileAccessLock = media.embeddedCoverCache.fileAccessMonitor(),
+            isCoverInUse = media.embeddedCoverCache::isEmbeddedCoverInUse
         ) {}
 
         assertEquals(ExtraCacheClearResult(true, 1, 0, 1), cache.clear())
@@ -308,7 +312,7 @@ class LocalCoverLookupCacheTest {
 
     @Test
     fun `missing extracted cover fields are removed while other song metadata is preserved`() {
-        val missing = LocalMediaSupport.embeddedCoverFile(context, "missing").toURI().toString()
+        val missing = embeddedCoverFile(context, "missing").toURI().toString()
         val song = SongItem(
             id = 1L, name = "Song", artist = "Artist", album = "Album", albumId = 0L, durationMs = 1L,
             coverUrl = missing, customCoverUrl = "https://img.example.com/custom.jpg", originalCoverUrl = missing
@@ -316,7 +320,7 @@ class LocalCoverLookupCacheTest {
 
         assertEquals(
             song.copy(coverUrl = null, originalCoverUrl = null),
-            LocalMediaSupport.retainEmbeddedSongCovers(context, song)
+            media.embeddedCoverCache.retainEmbeddedSongCovers(context, song)
         )
     }
 
@@ -327,7 +331,7 @@ class LocalCoverLookupCacheTest {
         withDecodableImages {
             assertEquals(
                 cached.toURI().toString(),
-                LocalMediaSupport.extractEmbeddedCoverWithRetriever(
+                media.embeddedCoverCache.extractEmbeddedCoverWithRetriever(
                     context,
                     sourceUri,
                     resolved(file = null, sizeBytes = null, lastModifiedMs = null, resolvedPath = "/music/song.flac")
@@ -339,7 +343,7 @@ class LocalCoverLookupCacheTest {
     @Test
     fun `retriever extraction without embedded art caches nothing`() {
         assertNull(
-            LocalMediaSupport.extractEmbeddedCoverWithRetriever(
+            media.embeddedCoverCache.extractEmbeddedCoverWithRetriever(
                 context,
                 sourceUri,
                 resolved(file = null, sizeBytes = null, lastModifiedMs = null)
@@ -351,13 +355,13 @@ class LocalCoverLookupCacheTest {
     @Test
     fun `invalidating a resolved song drops its file and uri lookups and resolved embedded covers`() {
         val file = temporaryFolder.newFile("song.flac")
-        LocalMediaSupport.rememberLocalCoverLookup("${file.absolutePath}|12|3", "cover-a")
-        LocalMediaSupport.rememberLocalCoverLookup("content://provider/document/song|1|2", "cover-b")
-        LocalMediaSupport.rememberLocalCoverLookup("content://provider/document/other|1|2", "cover-c")
+        media.coverCache.rememberLocalCoverLookup("${file.absolutePath}|12|3", "cover-a")
+        media.coverCache.rememberLocalCoverLookup("content://provider/document/song|1|2", "cover-b")
+        media.coverCache.rememberLocalCoverLookup("content://provider/document/other|1|2", "cover-c")
         val resolvedCovers = listOf("/music/song.flac", "/music/song.flac#taglib").map { embeddedCover(it, byteArrayOf(1)) }
         val uriCover = embeddedCover("content://provider/document/song", byteArrayOf(2))
 
-        LocalMediaSupport.invalidateLocalCoverLookupCache(
+        media.coverCache.invalidateLocalCoverLookupCache(
             context,
             sourceUri,
             resolved(file = file, sizeBytes = null, lastModifiedMs = null, resolvedPath = "/music/song.flac")
@@ -370,19 +374,19 @@ class LocalCoverLookupCacheTest {
 
     @Test
     fun `invalidating an unresolved song uses its uri for lookups and embedded covers`() {
-        LocalMediaSupport.rememberLocalCoverLookup("content://provider/document/song|1|2", "cover-b")
-        LocalMediaSupport.rememberLocalCoverLookup("/music/song.flac|1|2", "cover-a")
+        media.coverCache.rememberLocalCoverLookup("content://provider/document/song|1|2", "cover-b")
+        media.coverCache.rememberLocalCoverLookup("/music/song.flac|1|2", "cover-a")
         val uriCovers = listOf("content://provider/document/song", "content://provider/document/song#taglib")
             .map { embeddedCover(it, byteArrayOf(1)) }
 
-        LocalMediaSupport.invalidateLocalCoverLookupCache(context, sourceUri, null)
+        media.coverCache.invalidateLocalCoverLookupCache(context, sourceUri, null)
 
         assertEquals(setOf("/music/song.flac|1|2"), cachedKeys())
         assertTrue(uriCovers.none(File::exists))
     }
 
     private fun embeddedCover(uriKey: String, bytes: ByteArray): File {
-        return LocalMediaSupport.embeddedCoverFile(context, uriKey).apply {
+        return embeddedCoverFile(context, uriKey).apply {
             requireNotNull(parentFile).mkdirs()
             writeBytes(bytes)
         }
@@ -406,9 +410,7 @@ class LocalCoverLookupCacheTest {
 
     private fun cachedKeys(): Set<String> = cachedEntries().keys
 
-    private fun cachedEntries(): Map<String, String?> = synchronized(LocalMediaSupport.localCoverLookupCache) {
-        LinkedHashMap(LocalMediaSupport.localCoverLookupCache)
-    }
+    private fun cachedEntries(): Map<String, String?> = media.coverCache.localEntries()
 
     private fun resolved(
         file: File?,

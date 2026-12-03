@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.AudioTrackTechInfo
+import moe.ouom.neriplayer.data.local.media.inspection.inspectAudioTrackInfo
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -36,7 +38,7 @@ class LocalMediaAudioTrackInfoExtractionTest {
         val info = extract(listOf(video, unnamed, audio))
 
         assertEquals(
-            LocalMediaSupport.AudioTrackTechInfo(
+            AudioTrackTechInfo(
                 audioMimeType = "audio/mp4a-latm",
                 bitrateKbps = 256,
                 sampleRateHz = 44_100,
@@ -52,7 +54,7 @@ class LocalMediaAudioTrackInfoExtractionTest {
         val noDetails = extract(listOf(format(mime = "audio/flac")))
         val zeroDuration = extract(listOf(format(mime = "audio/flac", durationUs = 0L)))
 
-        val unknown = LocalMediaSupport.AudioTrackTechInfo(
+        val unknown = AudioTrackTechInfo(
             audioMimeType = "audio/flac",
             bitrateKbps = null,
             sampleRateHz = null,
@@ -75,19 +77,19 @@ class LocalMediaAudioTrackInfoExtractionTest {
             doThrow(IOException("unsupported container")).`when`(extractor)
                 .setDataSource(any(Context::class.java), any(Uri::class.java), anyMap())
         }.use { construction ->
-            assertNull(LocalMediaSupport.inspectAudioTrackInfo(context, uri))
+            assertNull(inspectAudioTrackInfo(context, uri))
             verify(construction.constructed().single()).release()
         }
     }
 
-    private fun extract(formats: List<MediaFormat>): LocalMediaSupport.AudioTrackTechInfo? {
+    private fun extract(formats: List<MediaFormat>): AudioTrackTechInfo? {
         return mockConstruction(MediaExtractor::class.java) { extractor, _ ->
             `when`(extractor.trackCount).thenReturn(formats.size)
             formats.forEachIndexed { index, format ->
                 `when`(extractor.getTrackFormat(index)).thenReturn(format)
             }
         }.use { construction ->
-            val info = LocalMediaSupport.inspectAudioTrackInfo(context, uri)
+            val info = inspectAudioTrackInfo(context, uri)
             val extractor = construction.constructed().single()
             verify(extractor).setDataSource(context, uri, emptyMap())
             verify(extractor).release()

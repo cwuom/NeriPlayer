@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.inspection.resolveLocalFile
 import android.content.Context
 import android.content.UriPermission
 import android.net.Uri
@@ -8,7 +10,6 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.isExternalStorageDocumentUri
 import moe.ouom.neriplayer.data.local.media.localMediaUri
 import moe.ouom.neriplayer.data.model.SongItem
@@ -126,7 +127,7 @@ object FolderArtworkLocator {
     private fun songDirectory(context: Context, song: SongItem): String? {
         val path = song.localFilePath
             ?.takeIf { it.startsWith("/") }
-            ?: song.localMediaUri()?.let { uri -> runCatching { LocalMediaSupport.resolveLocalFile(context, uri) }.getOrNull()?.absolutePath }
+            ?: song.localMediaUri()?.let { uri -> runCatching { resolveLocalFile(context, uri) }.getOrNull()?.absolutePath }
             ?: return null
         return File(path).parent
     }

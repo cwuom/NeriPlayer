@@ -377,7 +377,7 @@ internal fun rollbackLocalMediaCompanions(context: Context, record: LocalMetadat
             }))
             val target = companionFile(entry.reference)
             if (target != null) {
-                if (!LocalMediaSupport.writeBytesFileAtomically(target, requireNotNull(backup))) return@runCatching false
+                if (!writeBytesFileAtomically(target, requireNotNull(backup))) return@runCatching false
             } else {
                 writeRegularCompanion(
                     context, entry.reference, requireNotNull(backup),
@@ -404,7 +404,7 @@ private fun rollbackLegacyCompanion(context: Context, entry: LocalMediaCompanion
     val backup = entry.backupFile?.readBytes() ?: return false
     if (companionDigest(backup) != entry.originalSha256) return false
     val written = if (target != null) {
-        LocalMediaSupport.writeBytesFileAtomically(target, backup)
+        writeBytesFileAtomically(target, backup)
     } else {
         writeRegularCompanion(
             context, entry.reference, backup, entry.writableFileIdentity ?: entry.fileIdentity, digest

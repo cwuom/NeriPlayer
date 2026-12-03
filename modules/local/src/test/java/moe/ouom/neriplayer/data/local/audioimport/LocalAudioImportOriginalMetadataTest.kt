@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.inspection.LocalMediaScanner
 import android.content.ContentResolver
 import android.content.Context
 import android.content.UriPermission
 import android.provider.DocumentsContract
 import java.io.File
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.inspectMetadataOnlyImpl
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
@@ -25,7 +25,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.doReturn
-import org.mockito.Mockito.mockStatic
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -162,11 +161,10 @@ class LocalAudioImportOriginalMetadataTest {
         doReturn("edited translation").`when`(details).translatedLyricContent
         doReturn("edited romanization").`when`(details).romanizedLyricContent
 
-        val hydrated = mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportFacadeScanKt")).use { scan ->
-            scan.`when`<LocalMediaDetails> {
-                LocalMediaSupport.inspectMetadataOnlyImpl(mockContext, uri, resolveCoverFallback = true)
-            }.thenReturn(details)
-            hydrateLocalSongMetadata(mockContext, song, includeEmbeddedAssets = false)
+        val scanner = mock(LocalMediaScanner::class.java)
+        doReturn(details).`when`(scanner).inspectMetadataOnly(mockContext, song, resolveCoverFallback = true)
+        val hydrated = hydrateLocalSongMetadata(mockContext, song, includeEmbeddedAssets = false) { context, target, includeAssets ->
+            if (includeAssets) scanner.inspect(context, target) else scanner.inspectMetadataOnly(context, target)
         }
 
         assertEquals("edited original", hydrated.matchedLyric)

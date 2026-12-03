@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.lyrics.inspectEmbeddedLyricsImpl
 import android.content.Context
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertNull
@@ -13,7 +14,7 @@ class LocalMediaEmbeddedLyricSourcelessSongTest {
         val context = mock(Context::class.java)
         val song = song(mediaUri = null)
 
-        assertNull(LocalMediaSupport.inspectEmbeddedLyrics(context, song))
+        assertNull(inspectEmbeddedLyricsImpl(context, song))
         verifyNoInteractions(context)
     }
 
@@ -22,7 +23,7 @@ class LocalMediaEmbeddedLyricSourcelessSongTest {
         val context = mock(Context::class.java)
         val song = song(mediaUri = "https://music.example/stream/31")
 
-        assertNull(LocalMediaSupport.inspectEmbeddedLyrics(context, song))
+        assertNull(inspectEmbeddedLyricsImpl(context, song))
         verifyNoInteractions(context)
     }
 

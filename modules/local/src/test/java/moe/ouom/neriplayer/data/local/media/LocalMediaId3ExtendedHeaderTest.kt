@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.parseId3Metadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -7,7 +8,7 @@ import org.junit.Test
 class LocalMediaId3ExtendedHeaderTest {
     @Test
     fun `v23 extended size excludes its own four bytes`() {
-        val metadata = LocalMediaSupport.parseId3Metadata(tag(3, integer(6) + ByteArray(6)))
+        val metadata = parseId3Metadata(tag(3, integer(6) + ByteArray(6)))
 
         assertEquals("title after header", metadata?.title)
         assertEquals("artist after header", metadata?.artist)
@@ -15,7 +16,7 @@ class LocalMediaId3ExtendedHeaderTest {
 
     @Test
     fun `v23 crc extended header preserves first frame boundary`() {
-        val metadata = LocalMediaSupport.parseId3Metadata(tag(3, integer(10) + byteArrayOf(0x80.toByte(), 0) + ByteArray(8)))
+        val metadata = parseId3Metadata(tag(3, integer(10) + byteArrayOf(0x80.toByte(), 0) + ByteArray(8)))
 
         assertEquals("title after header", metadata?.title)
         assertEquals("artist after header", metadata?.artist)
@@ -23,7 +24,7 @@ class LocalMediaId3ExtendedHeaderTest {
 
     @Test
     fun `v24 extended size already includes its four bytes`() {
-        val metadata = LocalMediaSupport.parseId3Metadata(tag(4, synchsafe(6) + byteArrayOf(1, 0)))
+        val metadata = parseId3Metadata(tag(4, synchsafe(6) + byteArrayOf(1, 0)))
 
         assertEquals("title after header", metadata?.title)
         assertEquals("artist after header", metadata?.artist)
@@ -31,8 +32,8 @@ class LocalMediaId3ExtendedHeaderTest {
 
     @Test
     fun `truncated extended header cannot be parsed as frames`() {
-        assertNull(LocalMediaSupport.parseId3Metadata(tag(3, integer(10_000) + ByteArray(6))))
-        assertNull(LocalMediaSupport.parseId3Metadata(tag(4, synchsafe(10_000) + byteArrayOf(1, 0))))
+        assertNull(parseId3Metadata(tag(3, integer(10_000) + ByteArray(6))))
+        assertNull(parseId3Metadata(tag(4, synchsafe(10_000) + byteArrayOf(1, 0))))
     }
 
     private fun tag(version: Int, extendedHeader: ByteArray): ByteArray {
