@@ -139,7 +139,7 @@ fun PlaybackStatsScreen(
                     onBack = onBack,
                     onClearRequest = { showClearDialog = true },
                     onMcpShare = { showMcpDialog = true },
-                    reportAction = { ListeningReportAction(ListeningReportWindow(selection.period, dates, zone)) },
+                    reportAction = { ListeningReportAction(ListeningReportWindow(selection.period, dates, zone), it) },
                     showSort = showRankings,
                     modifier = Modifier.scrollToTopOnTitleBarTap { rankingListState.scrollToTopForReselect() }
                 )
@@ -186,7 +186,7 @@ internal fun PlaybackStatsTopBar(
     onMcpShare: () -> Unit,
     showSort: Boolean = true,
     modifier: Modifier = Modifier,
-    reportAction: @Composable () -> Unit = {}
+    reportAction: @Composable (Modifier) -> Unit = {}
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -204,20 +204,23 @@ internal fun PlaybackStatsTopBar(
             }
         },
         actions = {
-            reportAction()
+            // Keep the 48 dp touch targets while bringing adjacent icon centers 4 dp closer.
+            val outerInset = if (showSort) 6.dp else 4.dp
+            val innerInset = if (showSort) 2.dp else 0.dp
+            reportAction(Modifier.offset(x = outerInset))
             HapticIconButton(onClick = onMcpShare) {
-                // 只把分享图标向报告靠近，保留两个按钮各自的触控区域。
                 Icon(
                     Icons.Outlined.Share,
                     contentDescription = stringResource(CoreCommonR.string.mcp_share),
-                    modifier = Modifier.offset(x = (-4).dp)
+                    modifier = Modifier.offset(x = innerInset)
                 )
             }
             if (showSort) Box {
                 HapticIconButton(onClick = { showSortMenu = true }) {
                     Icon(
                         Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = stringResource(sortMode.labelRes)
+                        contentDescription = stringResource(sortMode.labelRes),
+                        modifier = Modifier.offset(x = -innerInset)
                     )
                 }
                 DropdownMenu(
@@ -235,7 +238,8 @@ internal fun PlaybackStatsTopBar(
             HapticIconButton(onClick = onClearRequest) {
                 Icon(
                     Icons.Filled.ClearAll,
-                    contentDescription = stringResource(AppR.string.stats_clear_title)
+                    contentDescription = stringResource(AppR.string.stats_clear_title),
+                    modifier = Modifier.offset(x = -outerInset)
                 )
             }
         }

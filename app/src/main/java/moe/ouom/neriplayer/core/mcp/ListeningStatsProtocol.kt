@@ -17,7 +17,7 @@ internal val supportedMcpVersions = setOf(MCP_VERSION, "2025-06-18", "2025-03-26
 private const val TOOL = "get_listening_stats"
 private val periodPattern = Regex("""([0-9]{4})(?:-(0[1-9]|1[0-2]))?""")
 private val tool = Json.parseToJsonElement("""
-    {"name":"get_listening_stats","description":"Listening statistics for the requested period in the phone's time zone. Rankings are by listening time (milliseconds). missingBreakdown means older data could not be fully attributed.",
+    {"name":"get_listening_stats","description":"Listening statistics for the requested period in the phone's time zone. Rankings are by listening time (milliseconds). listeningRhythm includes averages in milliseconds and recorded listening time by weekday (Monday to Sunday) and local hour (0 to 23). An all-zero distribution means there is no recorded detail. earliestTrackListenDate is the earliest known listen for a matching track and can predate the range. missingBreakdown means older data could not be fully attributed.",
      "inputSchema":{"type":"object","properties":{
        "days":{"type":"integer","minimum":1,"description":"Last N calendar days including today. For example, 37 means today and the previous 36 days. The earliest report date is 0001-01-01."},
        "period":{"type":"string","description":"YYYY, YYYY-MM, YYYY-MM-DD, an inclusive YYYY-MM-DD/YYYY-MM-DD range, last:N for the last N days including today, or all"}
@@ -142,6 +142,13 @@ private fun ListeningReport.toMcpJson() = buildJsonObject {
     put("trackCount", trackCount)
     put("activeDays", activeDays)
     put("missingBreakdown", missingBreakdown)
+    put("listeningRhythm", buildJsonObject {
+        put("averagePerActiveDayMs", rhythm.averagePerActiveDayMs.takeIf { activeDays > 0 })
+        put("averagePerPlayMs", rhythm.averagePerPlayMs.takeIf { playCount > 0 })
+        put("weekdayListenMs", JsonArray(rhythm.weekdayListenMs.map(::JsonPrimitive)))
+        put("hourlyListenMs", JsonArray(rhythm.hourlyListenMs.map(::JsonPrimitive)))
+        put("earliestTrackListenDate", rhythm.earliestTrackListenDate?.toString())
+    })
     put("tracks", tracks.rankingJson())
     put("artists", artists.rankingJson())
 }

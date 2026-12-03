@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">局域网 MCP</string>
-    <string name="mcp_desc">开启后，同一可信网络中持有令牌的客户端可查询任意时段的听歌统计。HTTP 连接不加密。</string>
+    <string name="mcp_desc">开启服务后，将提示词复制到同一局域网内的 AI 客户端，即可查询任意时段的听歌统计。</string>
     <string name="mcp_port">端口</string>
     <string name="mcp_starting">正在启动…</string>
     <string name="mcp_running">局域网 MCP 已开启</string>

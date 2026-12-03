@@ -8,6 +8,7 @@ import java.time.LocalDate
 import kotlinx.serialization.json.*
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
+import moe.ouom.neriplayer.data.stats.report.ListeningReportRhythm
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 import org.junit.After
 import org.junit.Assert.*
@@ -24,7 +25,9 @@ class ListeningStatsHttpServerTest {
         calls++
         return ListeningReport(window,
             12_345, 1, 1, 1, true, listOf(ListeningReportRank("Song", 12_345, 1, "Artist")),
-            listOf(ListeningReportRank("Artist", 12_345, 1)))
+            listOf(ListeningReportRank("Artist", 12_345, 1)),
+            ListeningReportRhythm(12_345, 12_345, List(7) { if (it == 1) 12_345L else 0L },
+                List(24) { if (it == 22) 12_345L else 0L }, LocalDate.of(2024, 2, 6)))
     }
 
     @Before fun start() = server.start(3000, true)
@@ -40,6 +43,12 @@ class ListeningStatsHttpServerTest {
             val stats = result["structuredContent"]!!.jsonObject
             assertEquals(end, stats["endDateInclusive"]!!.jsonPrimitive.content)
             assertEquals(true, stats["missingBreakdown"]!!.jsonPrimitive.boolean)
+            val rhythm = stats["listeningRhythm"]!!.jsonObject
+            assertEquals(12_345L, rhythm["averagePerActiveDayMs"]!!.jsonPrimitive.long)
+            assertEquals(12_345L, rhythm["averagePerPlayMs"]!!.jsonPrimitive.long)
+            assertEquals(12_345L, rhythm["weekdayListenMs"]!!.jsonArray[1].jsonPrimitive.long)
+            assertEquals(12_345L, rhythm["hourlyListenMs"]!!.jsonArray[22].jsonPrimitive.long)
+            assertEquals("2024-02-06", rhythm["earliestTrackListenDate"]!!.jsonPrimitive.content)
             val track = stats["tracks"]!!.jsonArray.single().jsonObject
             assertEquals(setOf("name", "artist", "playCount", "listenMs"), track.keys)
             assertEquals(12_345L, track["listenMs"]!!.jsonPrimitive.long)
