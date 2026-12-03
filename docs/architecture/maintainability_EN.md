@@ -1,0 +1,60 @@
+[English](./maintainability_EN.md) | [中文](./maintainability.md)
+
+# Maintainability score
+
+`tools_pub/quality/maintainability_score.py` scores maintainability (0-100) from signals that can be counted in the repository. `verifyModularization` and the CI ratchets both check it, and the score may only rise. The target is 90.
+
+## Audit findings (baseline `master@cc5accdff`)
+
+| Problem | Today | Impact |
+| --- | --- | --- |
+| God objects | 13 objects add up to 1902 coupling points: 1692 extension members and 210 `var` properties or non-private mutable holders | A `fun X.foo()` extension can read and write all of `X`'s internals, so changing one of them means understanding the whole shared state and call graph first. `PlayerManager` has no `var`, but its 407 extensions across 46 files still work this way |
+| Reaching into internals | 898 references in other files read a god object's non-public properties or nested types directly (`AudioDownloadManager.hlsResumeStore`) | Dependencies hide at call sites, so a class does not say what it depends on; the three download managers read each other's owners |
+| Large files | 96 production files exceed 1000 lines and 16 sit at 1900-1999 lines; 26.8% of production code lines are in files over 1000 lines | People and AI agents need several reads per file, and a change can miss another branch in the same file |
+| Long functions | 15.5% of function code lines are in functions over the length limit; the P99 Composable is 471 lines | Many branches, hard to unit test, out of reach of the CRAP gate |
+| Test isolation | Tests still look up non-public members by name 167 times (235 before #810) | Renaming a field breaks tests only at run time |
+| Global state | `DlnaCastManager` has 38 `var` properties, `FloatingLyricsOverlayManager` 22, `LyriconManager` 16, `AudioReactive` 11 | Private mutable state in a singleton cannot be rebuilt in tests or scoped to a session |
+
+## How the score is computed
+
+The score is the weighted average of five dimensions, each 0-100:
+
+| Dimension | Weight | Formula | Reference |
+| --- | ---: | --- | --- |
+| `godObjects` | 40 | Share of the reference god object coupling that is gone. Coupling = extension members + `var` properties + non-private mutable holders of every object in `god-objects.json` | 1902 |
+| `internalReach` | 20 | Share of the reference "reaching into internals" that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count | 898 |
+| `fileSize` | 20 | Share of production Kotlin lines in files of at most 1000 lines | - |
+| `functionSize` | 10 | Share of function code lines in functions within the length limit (120, or 200 for Composables) | - |
+| `testIsolation` | 10 | Share of the reference reflective lookups in tests that is gone | 235 |
+
+All references come from `master@cc5accdff`, live in `reference` in `config/quality/maintainability.json`, and do not change afterwards.
+
+An object is registered as a god object when other files declare 40 or more extension members on it, or when it is a singleton with 10 or more `var` properties and mutable holders. The registry is `config/quality/god-objects.json`; `god_objects.py` also checks a budget per object.
+
+```bash
+python3 -B tools_pub/quality/maintainability_score.py            # prints signals, dimensions and the total
+python3 -B tools_pub/quality/maintainability_score.py --tighten  # raises floor to the current score after it rises
+```
+
+The check fails only when the score falls more than 0.2 points below `floor`, so small drift from feature work does not block. Tighten once before merging a refactoring pull request.
+
+## Progress
+
+| Point | Total | godObjects | internalReach | fileSize | functionSize | testIsolation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `master@cc5accdff` | 23.09 | 0.0 | 0.0 | 73.2 | 84.5 | 0.0 |
+| #810 + #811 | 25.98 | 0.0 | 0.0 | 73.2 | 84.5 | 28.9 |
+
+## Split conventions
+
+People and AI agents change code by these rules, and reviews check them:
+
+1. **A god object is only a facade and a composition root**: public commands and read-only state are one-line delegations, and `internal val` properties hold the owners and coordinators built in that file. No `var`, no exposed mutable holders.
+2. **Behavior lives in classes**: orchestration across owners is an `internal class XxxCoordinator(...)` whose dependencies all come through the constructor: owner instances, other coordinators, or a small interface (port). Do not pass the god object itself, and do not write `GodObject.` inside the class.
+3. **No new `fun GodObject.xxx` extensions**: move old extensions into coordinators by responsibility, then delete them. Delete extensions that only forward to an owner and let callers call the owner.
+4. **Do not read internals across files**: when another file needs an owner, inject it through the constructor. Move data types nested in a god object to their own files.
+5. **Moves do not change behavior**: only move code, change receivers and pass dependencies explicitly; keep locks, coroutine scopes, threads and call order as they are. Where that is not possible, stop and say so instead of changing logic on the way.
+6. **Tests use fake dependencies**: build coordinators with fake ports or real owners, never reflection. Before moving weakly covered paths, add characterization tests and make them pass on the old code first.
+7. **Size**: files at most 1000 lines, functions at most 120 lines (200 for Composables).
+
+For the `PlayerManager` owner map see [PlayerManager and its owners](./player-manager_EN.md).

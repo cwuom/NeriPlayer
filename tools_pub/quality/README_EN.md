@@ -17,6 +17,7 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyFunctionLength` | Rejects new Kotlin functions above the length limit; baselined long functions may only shrink |
 | `verifyDomainDependencyBudget` | Keeps allowlist entries without a written reason from growing |
 | `verifyTestReflectionBudget` | Keeps each module's test lookups of non-public members by name from growing |
+| `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 
 ## Commands
 
@@ -191,6 +192,7 @@ python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B tools_pub/quality/god_objects.py
 python3 -B tools_pub/quality/reflection_budget.py
+python3 -B tools_pub/quality/maintainability_score.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
 
@@ -199,10 +201,11 @@ Tightening and regeneration:
 - `function_length.py --update-baseline`: lowers or drops baseline entries after functions shrink or disappear; never adds or raises one
 - `function_length.py --stats`: prints the function length distribution (P50/P90/P95/P99/max)
 - `domain_dependency_budget.py --tighten`: lowers budgets after allowlist entries are removed; never raises one
-- `god_objects.py --tighten`: lowers the budgets in `config/quality/god-objects.json` after a tracked god object (`PlayerManager`, the download managers) shrinks; never raises one. Metrics: `var` properties in the object body, non-private mutable holders (`MutableStateFlow`, `ConcurrentHashMap`, ...), files and members that extend the object, and file lines
+- `god_objects.py --tighten`: lowers the budgets in `config/quality/god-objects.json` after a tracked god object (`PlayerManager`, the download managers, the local media and playlist singletons; both `object` and `class` can be registered) shrinks; never raises one. Metrics: `var` properties in the object body, non-private mutable holders (`MutableStateFlow`, `ConcurrentHashMap`, ...), files and members that extend the object, and file lines
 - `reflection_budget.py --tighten`: lowers the per-module budgets in `config/quality/test-reflection-budget.json` after tests drop reflection and removes modules that reach 0; never raises one. It counts `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor` (and their plural forms) plus `declaredFields`, `declaredMemberProperties` and similar calls in Kotlin/Java code under `src/test`, `src/androidTest` and `src/testFixtures`, ignoring comments and strings; unlisted modules have a budget of 0. When a test needs to swap a class's state, give the class a `@VisibleForTesting` hook (such as `replaceForTest` on the global hosts) instead of raising the budget
+- `maintainability_score.py --tighten`: raises `floor` in `config/quality/maintainability.json` to the current score after it rises; never lowers it. The check fails only when the score falls more than `tolerance` (0.2 points) below the floor, so small drift from feature work does not block; tighten once before merging a refactoring pull request
 - `module_graph.py --write`: regenerates the module graph
 
-CI runs these five ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix.
+CI runs these six ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix.
 
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.

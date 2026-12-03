@@ -12,6 +12,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 | Gate definitions and commands | [Quality checks](../../tools_pub/quality/README_EN.md) |
 | Clear-downloads stages and invariants | [Download runtime README](../../modules/download/runtime/README.md) |
 | `PlayerManager` owner map and conventions | [PlayerManager and its owners](./player-manager_EN.md) |
+| Maintainability score, audit findings and split roadmap | [Maintainability score](./maintainability_EN.md) |
 
 ## 1. Where changes go
 
@@ -38,6 +39,7 @@ python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B tools_pub/quality/god_objects.py
 python3 -B tools_pub/quality/reflection_budget.py
+python3 -B tools_pub/quality/maintainability_score.py
 python3 -B tools_pub/quality/module_graph.py
 
 # minutes: affected modules
@@ -57,6 +59,7 @@ Native, DSP and Worker commands are listed under "Pre-submit checks" in the cont
 | CRAP | ≤ 9 | Add tests or reduce complexity |
 | God objects (`config/quality/god-objects.json`) | `var` properties, non-private mutable holders, extension files/members and lines may only shrink | Put new state in an owner class and new behavior in its methods; after shrinking run `god_objects.py --tighten` |
 | Bytecode dependency allowlist | New entries need a `reasons` entry in their domain | Prefer removing the dependency |
+| Maintainability score (`config/quality/maintainability.json`) | May not fall more than 0.2 points below `floor` | Split large files and long functions, move god object behavior into owners; after the score rises run `maintainability_score.py --tighten` |
 | Test reflection (`config/quality/test-reflection-budget.json`) | Each module's `getDeclared*` and `declared*` lookups in tests may only shrink | Give the class under test a `@VisibleForTesting` hook; after shrinking run `reflection_budget.py --tighten` |
 | Package | Matches the directory | Update package and references when moving files |
 

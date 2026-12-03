@@ -42,11 +42,18 @@ val verifyTestReflectionBudget = tasks.register<Exec>("verifyTestReflectionBudge
     commandLine("python3", "-B", "tools_pub/quality/reflection_budget.py")
 }
 
+val verifyMaintainabilityScore = tasks.register<Exec>("verifyMaintainabilityScore") {
+    group = "verification"
+    description = "Fail when the maintainability score drops below its ratcheted floor."
+    workingDir(rootDir)
+    commandLine("python3", "-B", "tools_pub/quality/maintainability_score.py")
+}
+
 tasks.register("verifyModularization") {
     group = "verification"
     description = "Run app and library tests, combined CRAP coverage, lint and module boundary checks."
     dependsOn(verifyModuleBoundaries, verifyFunctionLength, verifyDomainDependencyBudget, verifyGodObjectBudget)
-    dependsOn(verifyTestReflectionBudget)
+    dependsOn(verifyTestReflectionBudget, verifyMaintainabilityScore)
     dependsOn(":app:verifyDomainDependencies", ":app:verifyCrap", ":app:lintDebug")
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
     rootProject.file("gradle/owned-modules.txt").readLines().filter { it.isNotBlank() }
