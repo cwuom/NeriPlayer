@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.manager.state
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -24,6 +25,12 @@ class DownloadNetworkPolicyStateTest {
         networkType = TrafficNetworkType.MOBILE,
         taskCount = 1
     )
+
+    @Test
+    fun `traffic risk requests are exposed as the real mutable stream`() {
+        // MainActivityTrafficRiskDownloadTest 向这个流注入请求；包装成只读流会让那条设备测试失败
+        assertTrue(state.trafficRiskDownloadRequests is MutableSharedFlow<*>)
+    }
 
     @Test
     fun `traffic risk requests carry increasing ids`() = runTest(UnconfinedTestDispatcher()) {
