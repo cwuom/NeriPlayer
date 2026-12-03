@@ -79,6 +79,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.util.format.formatTotalDuration
@@ -346,7 +347,7 @@ internal fun LocalPlaylistSortSheet(
             PlaylistOrderImportSection(
                 state = importState,
                 enabled = canOrganize,
-                onPickFile = { importPicker.launch(PLAYLIST_ORDER_DOCUMENT_MIME_TYPES) },
+                onPickFile = { importPicker.launchOrShowUnavailable(context, PLAYLIST_ORDER_DOCUMENT_MIME_TYPES) },
                 onApply = { match -> dismissThen { sort.onImportOrder(match) } }
             )
         }

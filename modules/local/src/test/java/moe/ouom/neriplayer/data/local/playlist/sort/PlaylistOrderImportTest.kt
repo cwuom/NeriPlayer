@@ -602,6 +602,16 @@ class PlaylistOrderImportTest {
         assertEquals(1, heartWithoutSelector.matchedCount)
     }
 
+    @Test
+    fun `numbered comma titles still match by the whole line`() {
+        val songs = listOf(song(id = 1, name = "Yesterday"), song(id = 2, name = "Hello, Goodbye"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("1. Hello, Goodbye\n2. Yesterday").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

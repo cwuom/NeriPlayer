@@ -261,7 +261,8 @@ private fun parseCsvLines(rows: List<String>, hasHeader: Boolean): PlaylistOrder
                 primary = title,
                 secondary = fields.getOrNull(1)?.takeIf { it.isNotEmpty() },
                 fixedOrientation = true,
-                wholeLine = if (hasHeader) null else trimQuotes(line).takeIf { it != title }
+                // 整行候选按 txt 规则剥掉行号：`1. Hello, Goodbye` 是带序号的歌名，不是「1. Hello」和「Goodbye」两列
+                wholeLine = if (hasHeader) null else trimQuotes(stripIndexPrefix(line)).takeIf { it != title }
             )
         }
     }
