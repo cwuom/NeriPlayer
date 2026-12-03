@@ -37,6 +37,11 @@ class CountLookupsTest(unittest.TestCase):
         ''')
         self.assertEqual(2, count_lookups(source))
 
+    def test_java_strings_have_no_templates(self):
+        source = 'String message = "${Holder.class.getDeclaredFields()}";\n'
+        self.assertEqual(0, count_lookups(source, kotlin=False))
+        self.assertEqual(1, count_lookups(source))
+
 
 class BudgetTest(unittest.TestCase):
     def setUp(self):
@@ -65,6 +70,11 @@ class BudgetTest(unittest.TestCase):
         self.write("modules/local/src/main/java/Production.kt", self.lookups(5))
         self.write("modules/local/build/generated/src/test/java/Generated.kt", self.lookups(5))
         self.assertEqual({"app": 3, "modules/download/runtime": 3, "modules/local": 1}, measure(self.root))
+
+    def test_reads_string_templates_only_in_kotlin_files(self):
+        self.write("app/src/test/java/Kotlin.kt", 'val m = "${Holder::class.java.getDeclaredField("f")}"\n')
+        self.write("app/src/test/java/Plain.java", 'String m = "${Holder.class.getDeclaredFields()}";\n')
+        self.assertEqual({"app": 1}, measure(self.root))
 
     def test_fails_only_when_a_module_exceeds_its_budget(self):
         self.write_config({"app": 2, "modules/local": 1})
