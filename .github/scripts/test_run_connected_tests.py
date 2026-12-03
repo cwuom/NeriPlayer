@@ -643,5 +643,50 @@ class FlakyRetryTest(ConnectedTestsFixture):
                 self.assertEqual(status.read_text(), verdict + "\n")
 
 
+
+class FirstEmulatorArchiveTest(ConnectedTestsFixture):
+    def test_failed_lane_evidence_is_archived_and_cleared_for_a_fresh_emulator(self):
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
+        self.env["GITHUB_STEP_SUMMARY"] = str(self.root / "summary.md")
+        self.write_report([self.case(BUSINESS, "flaky"), self.case(ASSUMPTION, "skipped"), self.case(name="ok")])
+        self.write_report([self.case(name="libraryCase")], "modules/database")
+        host = self.root / runner.EMULATOR_HOST
+        (host / "nested").mkdir(parents=True)
+        (host / "connected-lane-status.txt").write_text("failed\n")
+        (host / "nested/focus-recovery-attempt-1.zip").write_text("evidence")
+
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+
+        self.assertFalse(list(self.root.rglob("TEST-*.xml")), "the replay must be the only counted attempt")
+        self.assertEqual([path.name for path in host.rglob("*") if path.is_file()], ["first-emulator-attempt.zip"])
+        with zipfile.ZipFile(self.root / runner.FIRST_EMULATOR_ARCHIVE) as evidence:
+            self.assertEqual(set(evidence.namelist()), {
+                "build/reports/emulator-host/connected-lane-status.txt",
+                "build/reports/emulator-host/nested/focus-recovery-attempt-1.zip",
+                "app/build/outputs/androidTest-results/connected/debug/TEST-result.xml",
+                "modules/database/build/outputs/androidTest-results/connected/debug/TEST-result.xml",
+            })
+        self.assertIn("Failed on the first emulator::ExampleTest#flaky;", self.stdout.getvalue())
+        self.assertNotIn("#skipped", self.stdout.getvalue())
+        self.assertNotIn("#ok", self.stdout.getvalue())
+        self.assertIn("- `ExampleTest#flaky`", (self.root / "summary.md").read_text())
+
+    def test_lane_lost_before_reports_is_still_archived_and_explained(self):
+        host = self.root / runner.EMULATOR_HOST
+        host.mkdir(parents=True)
+        (host / "connected-lane-status.txt").write_text("not-started\n")
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertIn("no failed testcase was reported", self.stdout.getvalue())
+        with zipfile.ZipFile(self.root / runner.FIRST_EMULATOR_ARCHIVE) as evidence:
+            self.assertEqual(evidence.namelist(), ["build/reports/emulator-host/connected-lane-status.txt"])
+
+    def test_unreadable_report_is_named_instead_of_aborting_the_replay(self):
+        self.output().mkdir(parents=True)
+        (self.output() / "TEST-broken.xml").write_text("<testsuite>")
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertIn("app: unreadable report TEST-broken.xml", self.stdout.getvalue())
+        self.assertFalse(list(self.root.rglob("TEST-*.xml")))
+
+
 if __name__ == "__main__":
     unittest.main()

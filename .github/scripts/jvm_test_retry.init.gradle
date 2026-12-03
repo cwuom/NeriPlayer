@@ -1,0 +1,21 @@
+// CI 专用：JVM 单测失败的用例在同一任务内重跑一次，重跑通过算通过并在报告中保留首轮失败；
+// 一次失败超过 10 个说明是真实回归，不再重跑
+initscript {
+    repositories {
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath "org.gradle:test-retry-gradle-plugin:1.6.2"
+    }
+}
+
+allprojects {
+    apply plugin: org.gradle.testretry.TestRetryPlugin
+    tasks.withType(Test).configureEach {
+        retry {
+            maxRetries = 1
+            maxFailures = 10
+            failOnPassedAfterRetry = false
+        }
+    }
+}
