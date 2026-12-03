@@ -90,8 +90,10 @@ fun parsePlaylistOrderText(raw: String): PlaylistOrderParseResult {
         lines.isEmpty() -> PlaylistOrderParseResult(emptyList(), 0)
         lines.size > MAX_PLAYLIST_ORDER_ENTRIES ->
             PlaylistOrderParseResult(emptyList(), 0, tooManyEntries = true)
-        detectCsvMode(lines) -> parseCsvLines(lines)
-        else -> parseTextLines(lines)
+        // 表头最明确，先于 tab 判断：带表头的 csv 里引号内出现 tab 不能让整份文件变成 tsv
+        isCsvHeader(lines.first()) -> parseCsvLines(lines.drop(1), hasHeader = true)
+        lines.take(5).any(::hasUnquotedTab) -> parseTextLines(lines)
+        else -> parseCsvLines(lines, hasHeader = false)
     }
 }
 
@@ -210,14 +212,16 @@ private fun collapseWhitespace(line: String): String {
     return builder.toString()
 }
 
-private fun detectCsvMode(lines: List<String>): Boolean {
-    val sample = lines.take(5)
-    if (sample.any { it.contains('\t') }) return false
-    if (isCsvHeader(sample.first())) return true
-    val commaLines = sample.count { splitCsvLine(it).size >= 2 }
-    // 只有一行 `Hello,Adele` 的局部顺序也是合法 csv：未提到的歌会追加到末尾，
-    // 所以不能因为行数少于 2 就退回纯文本，否则歌手字段被丢掉、同名歌会匹配错。
-    return commaLines > 0 && commaLines * 2 >= sample.size
+/** 引号外的 tab 才是 tsv 分隔符，`"Hello<tab>World",Alice` 里的 tab 属于歌名。 */
+private fun hasUnquotedTab(line: String): Boolean {
+    var inQuotes = false
+    line.forEach { char ->
+        when {
+            char == '"' -> inQuotes = !inQuotes
+            char == '\t' && !inQuotes -> return true
+        }
+    }
+    return false
 }
 
 private fun isCsvHeader(line: String): Boolean {
@@ -232,12 +236,12 @@ private fun isCsvHeader(line: String): Boolean {
 
 /**
  * csv 的列位置有含义：不剥序号（`3.14` 是歌名），空的歌名列整行跳过，不能让歌手顶上来当歌名。
- * 没有表头时 csv 只是按逗号猜出来的：`Hello, Goodbye` 这类带逗号的歌名还要按整行精确匹配一次，
- * 没有逗号的行按 txt 规则解析。
+ *
+ * 没有表头时逐行判断，不按整份文件猜格式：带逗号的行按「歌名,歌手」两列读（只有一行 `Hello,Adele`
+ * 或夹在纯歌名行之间的 `Intro,Alice` 都不能丢掉歌手），`Hello, Goodbye` 这类带逗号的歌名再按整行
+ * 精确匹配一次；没有逗号或带 `-` 分隔符的行按 txt 规则解析。
  */
-private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
-    val hasHeader = isCsvHeader(lines.first())
-    val rows = if (hasHeader) lines.drop(1) else lines
+private fun parseCsvLines(rows: List<String>, hasHeader: Boolean): PlaylistOrderParseResult {
     val entries = ArrayList<PlaylistOrderEntry>(rows.size)
     var skipped = 0
     rows.forEach { line ->

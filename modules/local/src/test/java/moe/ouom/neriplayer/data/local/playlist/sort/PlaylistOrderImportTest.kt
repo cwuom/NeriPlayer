@@ -563,6 +563,33 @@ class PlaylistOrderImportTest {
         assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
     }
 
+    @Test
+    fun `comma rows keep their artist among title only rows`() {
+        val songs = listOf(
+            song(id = 1, name = "Intro", artist = "Bob"),
+            song(id = 2, name = "Intro", artist = "Alice"),
+            song(id = 3, name = "Outro"),
+            song(id = 4, name = "End")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Intro,Alice\nOutro\nEnd").entries)
+
+        assertEquals(listOf(2L, 3L, 4L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(3, match.matchedCount)
+    }
+
+    @Test
+    fun `csv header wins over a tab inside a quoted field`() {
+        val songs = listOf(song(id = 1, name = "Hello", artist = "Alice"), song(id = 2, name = "Hello World", artist = "Alice"))
+
+        val parse = parsePlaylistOrderText("title,artist\n\"Hello\tWorld\",Alice")
+        val match = matchPlaylistOrder(songs, parse.entries)
+
+        assertEquals(listOf("Hello\tWorld" to "Alice"), parse.entries.map { it.fields() })
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertTrue(match.unmatchedEntries.isEmpty())
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(
