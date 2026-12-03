@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.PUMP_OPERATION_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
@@ -7,7 +9,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionPumpCursor
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionPumpPage
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.resolveDownloadOperationState
 import moe.ouom.neriplayer.core.download.execution.persistence.shouldRestartOperation
 import android.content.Context
@@ -34,12 +35,12 @@ class DownloadExecutionOperationJournalCharacterizationTest {
         interruptedStates.forEach { state ->
             assertTrue(
                 "$state must be claimable by a fresh process",
-                state in DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES
+                state in HOST_ADMISSION_HANDOFF_STATES
             )
         }
         assertTrue(
             "STOPPED must remain user controlled",
-            "STOPPED" !in DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES
+            "STOPPED" !in HOST_ADMISSION_HANDOFF_STATES
         )
     }
 
@@ -366,7 +367,7 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
         val page = entries.values
             .filter { entry ->
                 !entry.userStopped &&
-                    entry.state in DownloadExecutionRoomStore.PUMP_OPERATION_STATES
+                    entry.state in PUMP_OPERATION_STATES
             }
             .filter { entry -> entry.isAfter(afterCursor) }
             .sortedWith(

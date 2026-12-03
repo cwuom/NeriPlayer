@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRetryRecord
+import moe.ouom.neriplayer.core.download.execution.persistence.StateEntry
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 
@@ -155,7 +157,7 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
     suspend fun awaitActiveEnrichment(): Boolean {
         val activeIds = assetEnrichmentCoordinator.activeOperationIds()
         if (activeIds.isEmpty()) return false
-        val activeEntries = PostCoreRecoveryReadStore.entries(appContext, activeIds)
+        val activeEntries = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(appContext, activeIds)
         observedOperationIds += activeEntries.map { it.request.operationId }
         val settledIds = assetEnrichmentCoordinator.awaitAnyCompletion(
             operationIds = activeIds,
@@ -204,10 +206,10 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
         }
         val selectedCandidates = selectedHeaders
         observedOperationIds += selectedHeaders.map { it.operationId }
-        val entriesByOperationId = PostCoreRecoveryReadStore.entries(
+        val entriesByOperationId = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(
             appContext, selectedHeaders.map { it.operationId }
         ).associateBy { it.request.operationId }
-        val dispatchedEntries = mutableListOf<DownloadExecutionRoomStore.StateEntry>()
+        val dispatchedEntries = mutableListOf<StateEntry>()
         selectedCandidates.forEach { candidate ->
             attemptedOperationIds += candidate.operationId
             if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
@@ -288,10 +290,10 @@ internal suspend fun GlobalDownloadManager.reopenUnsupportedContainerMetadataAct
 
 private suspend fun GlobalDownloadManager.settlePostCoreRecoveryAttempts(
     context: Context,
-    entries: Collection<DownloadExecutionRoomStore.StateEntry>,
+    entries: Collection<StateEntry>,
     admissionTicket: Long
 ) {
-    val currentEntries = PostCoreRecoveryReadStore.entries(context, entries.map { it.request.operationId })
+    val currentEntries = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, entries.map { it.request.operationId })
         .associateBy { entry -> entry.request.operationId }
     entries.forEach { attemptedEntry ->
         if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) return
@@ -349,8 +351,8 @@ private suspend fun GlobalDownloadManager.settlePostCoreRecoveryAttempts(
 
 private suspend fun GlobalDownloadManager.settleExhaustedPostCoreRecovery(
     context: Context,
-    entry: DownloadExecutionRoomStore.StateEntry,
-    retryRecord: DownloadExecutionRoomStore.PostCoreRetryRecord,
+    entry: StateEntry,
+    retryRecord: PostCoreRetryRecord,
     admissionTicket: Long
 ) {
     if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) return

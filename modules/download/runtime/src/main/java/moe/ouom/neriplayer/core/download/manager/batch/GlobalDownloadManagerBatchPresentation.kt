@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.BatchMemberBinding
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.SQLITE_IN_QUERY_CHUNK_SIZE
+import moe.ouom.neriplayer.core.download.execution.persistence.currentLibraryId
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -40,7 +45,6 @@ import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogIndex
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
@@ -197,7 +201,7 @@ internal fun GlobalDownloadManager.reuseOrBeginDownloadRequestGeneration(
 }
 
 internal data class DownloadBatchSnapshotSelection(
-    val identity: DownloadExecutionRoomStore.DownloadBatchIdentity?,
+    val identity: DownloadBatchIdentity?,
     val songs: List<SongItem>,
     val reusedRequests: List<DownloadExecutionRequest> = emptyList()
 )
@@ -218,13 +222,13 @@ internal suspend fun GlobalDownloadManager.ensureDurableBatchSnapshot(
     val prepared = try {
         database.withTransaction {
             val selectedSongs = songs.distinctBy(SongItem::stableKey)
-            val states = DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES +
+            val states = HOST_ADMISSION_HANDOFF_STATES +
                 WAITING_STORAGE_MUTATION_OPERATION_STATE
-            val libraryId = DownloadExecutionRoomStore.currentLibraryId(appContext)
+            val libraryId = currentLibraryId(appContext)
             // 先查归属小字段，首次大批下载没有旧 owner 时不读取任何歌曲载荷
             val ownedIds = selectedSongs.map(SongItem::stableKey)
                 .filterNot(downloadCancellation::requiresForceNew)
-                .chunked(DownloadExecutionRoomStore.SQLITE_IN_QUERY_CHUNK_SIZE)
+                .chunked(SQLITE_IN_QUERY_CHUNK_SIZE)
                 .flatMap { keys ->
                     database.downloadBatchDao().findOpenOwnedOperationIds(libraryId, keys, states)
                 }.filterNot(excludedOperationIds::contains)
@@ -341,7 +345,7 @@ internal fun GlobalDownloadManager.persistBatchMemberTerminal(
     attemptId: Long?,
     terminalState: BatchDownloadTerminalState,
     operationId: String? = null,
-    capturedTargets: Map<DownloadExecutionRoomStore.DownloadBatchIdentity, String> = emptyMap(),
+    capturedTargets: Map<DownloadBatchIdentity, String> = emptyMap(),
     observedFractionMilli: Int = 0
 ) {
     val terminalBits = when (terminalState) {
@@ -365,7 +369,7 @@ internal fun GlobalDownloadManager.persistBatchMemberTerminal(
                     val batchGeneration = request?.batchGeneration
                     if (batchId != null && batchGeneration != null) {
                         identitiesByOperation.putIfAbsent(
-                            DownloadExecutionRoomStore.DownloadBatchIdentity(
+                            DownloadBatchIdentity(
                                 batchId = batchId,
                                 generation = batchGeneration
                             ),
@@ -667,7 +671,7 @@ internal suspend fun GlobalDownloadManager.bindBatchDownloadPresentationAttempts
     }
     val identity = presentation.batchId?.let { durableBatchId ->
         presentation.batchGeneration?.let { generation ->
-            DownloadExecutionRoomStore.DownloadBatchIdentity(durableBatchId, generation)
+            DownloadBatchIdentity(durableBatchId, generation)
         }
     }
     if (identity != null) {
@@ -676,7 +680,7 @@ internal suspend fun GlobalDownloadManager.bindBatchDownloadPresentationAttempts
                 ?.takeIf(String::isNotBlank)
                 ?: presentation.memberOperationIds[songKey]
                 ?: return@mapNotNull null
-            DownloadExecutionRoomStore.BatchMemberBinding(
+            BatchMemberBinding(
                 stableKey = songKey,
                 operationId = operationId,
                 attemptId = attemptId
@@ -769,7 +773,7 @@ internal fun GlobalDownloadManager.markBatchDownloadPresentationTerminal(
     }
     val completedBatchIds = linkedSetOf<Long>()
     val persistedTargets = linkedMapOf<
-        DownloadExecutionRoomStore.DownloadBatchIdentity,
+        DownloadBatchIdentity,
         String
     >()
     var observedFractionMilli = 0
@@ -815,7 +819,7 @@ internal fun GlobalDownloadManager.markBatchDownloadPresentationTerminal(
             val updatedTerminalStates = presentation.terminalStates +
                 (songKey to terminalState)
             if (hasDurableIdentity) {
-                persistedTargets[DownloadExecutionRoomStore.DownloadBatchIdentity(
+                persistedTargets[DownloadBatchIdentity(
                     batchId = checkNotNull(presentation.batchId),
                     generation = checkNotNull(presentation.batchGeneration)
                 )] = checkNotNull(effectiveOperationId)
@@ -943,7 +947,7 @@ internal fun GlobalDownloadManager.clearBatchDownloadPresentationWithoutOutstand
 internal suspend fun GlobalDownloadManager.cancelBatchDownloadPresentationMembers(
     batchId: Long,
     songKeys: Collection<String>,
-    identity: DownloadExecutionRoomStore.DownloadBatchIdentity
+    identity: DownloadBatchIdentity
 ) {
     val keys = songKeys.map(String::trim).filter(String::isNotBlank).toSet()
     if (keys.isEmpty()) return
@@ -1527,7 +1531,7 @@ internal fun GlobalDownloadManager.requestOperationCancellation(songKeys: Collec
     }
     runCatching {
         val context = DownloadHosts.environment.applicationContext
-        val operationStore = DownloadExecutionOperationStore()
+        val operationStore = DownloadExecutionRoomStore.createOperationStore()
         keys.forEach { songKey ->
             val trackedOperationIds = cancellationOperationIdsForSong(songKey)
             val operationIds = if (trackedOperationIds.isNotEmpty()) {

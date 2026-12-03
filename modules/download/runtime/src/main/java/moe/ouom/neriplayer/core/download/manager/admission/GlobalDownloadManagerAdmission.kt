@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.admission
 
+import moe.ouom.neriplayer.core.download.execution.persistence.CancellationBoundary
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -367,7 +371,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
     context: Context,
     songs: List<SongItem>,
     userInitiated: Boolean,
-    batchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
+    batchIdentity: DownloadBatchIdentity? = null,
     requiresWifiNetworkOverride: Boolean? = null,
     onPageReady: suspend (pageIndex: Int, page: StagedPendingDownloadQueue) -> Unit =
         { _, _ -> }
@@ -426,8 +430,8 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
             val reusedRequests = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
                 context = appContext,
                 songKeys = distinctSongs.map(SongItem::stableKey).filterNot(waitingKeys::contains),
-                states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES +
-                    DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                states = REUSABLE_OPERATION_STATES +
+                    IN_FLIGHT_OPERATION_STATES,
                 excludeUserStoppedOperations = true,
                 excludedOperationIds = excludedOperationIds,
                 database = database
@@ -536,7 +540,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueuePa
         .findReadableOperationsBySongKeys(
             context = context.applicationContext,
             songKeys = distinctSongs.map(SongItem::stableKey),
-            states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES,
+            states = REUSABLE_OPERATION_STATES,
             excludeUserStoppedOperations = true,
             excludedOperationIds = excludedOperationIds
         )
@@ -655,8 +659,8 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueuePa
         val header = candidateHeaders[request.operationId]
         if (
             header?.stableKey == songKey &&
-                header.state in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES +
-                DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES
+                header.state in REUSABLE_OPERATION_STATES +
+                IN_FLIGHT_OPERATION_STATES
         ) {
             operationIdsBySongKey[songKey] = request.operationId
             operationRequestsBySongKey[songKey] = request
@@ -673,8 +677,8 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueuePa
         if (
             !stableKey.isNullOrBlank() &&
                 header?.stableKey == stableKey &&
-                header.state in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES +
-                DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES
+                header.state in REUSABLE_OPERATION_STATES +
+                IN_FLIGHT_OPERATION_STATES
         ) {
             operationIdsBySongKey[stableKey] = operationId
             directRequest?.let { request ->
@@ -722,7 +726,7 @@ internal suspend fun GlobalDownloadManager.settleSupersededCancellationOperation
     val boundaries = songKeys.mapNotNull { songKey ->
         downloadCancellation.snapshotCutoff(songKey)
             ?.let { cutoff ->
-                DownloadExecutionRoomStore.CancellationBoundary(
+                CancellationBoundary(
                     stableKey = songKey,
                     createdAtMsAtMost = cutoff
                 )

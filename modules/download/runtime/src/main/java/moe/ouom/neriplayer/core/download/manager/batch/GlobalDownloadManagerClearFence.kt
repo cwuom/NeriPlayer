@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.CancellationSnapshot
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -137,7 +138,7 @@ internal suspend fun GlobalDownloadManager.clearDownloadClearFence(
 internal suspend fun GlobalDownloadManager.requestAllDownloadOperationCancellation(
     context: Context,
     operationIds: Collection<String>? = null
-): DownloadExecutionRoomStore.CancellationSnapshot {
+): CancellationSnapshot {
     for (retryRound in 1..DOWNLOAD_CLEAR_MAX_DURABLE_RETRY_ROUNDS) {
         repeat(DOWNLOAD_CANCEL_JOURNAL_MAX_ATTEMPTS) { attempt ->
             try {

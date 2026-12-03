@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.SQLITE_IN_QUERY_CHUNK_SIZE
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -50,16 +53,16 @@ internal suspend fun GlobalDownloadManager.resumeOwnedBatchDownloadRequests(
         val promoted = promoteUserInitiatedInFlightRequests(context, currentRequests, userInitiated)
         val operationIds = promoted.map(DownloadExecutionRequest::operationId)
         if (!ManagedDownloadDirectoryMutationFence.isActive(context)) {
-            operationIds.chunked(DownloadExecutionRoomStore.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
+            operationIds.chunked(SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
                 DownloadExecutionRoomStore.promoteWaitingStorageMutations(context, ids)
             }
         }
         val headers = DownloadExecutionRoomStore.readOperationHeaders(context, operationIds)
-        if (headers.values.any { it.state in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES }) {
+        if (headers.values.any { it.state in REUSABLE_OPERATION_STATES }) {
             wakeDownloadExecutionPump(context, reason = "existing_batch_selected")
         }
         inFlightRequests = promoted.filter { request ->
-            headers[request.operationId]?.state in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES
+            headers[request.operationId]?.state in IN_FLIGHT_OPERATION_STATES
         }
     }
     if (admitted) {

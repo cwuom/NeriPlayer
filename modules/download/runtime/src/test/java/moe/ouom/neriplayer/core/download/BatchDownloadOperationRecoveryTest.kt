@@ -509,7 +509,7 @@ class BatchDownloadOperationRecoveryTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val roomSource = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomWriteStore.kt"
         ).readText()
         val executeBody = methodBody(managerSource, "executeDownloadOperation")
 
@@ -640,7 +640,7 @@ class BatchDownloadOperationRecoveryTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val roomSource = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomWriteStore.kt"
         ).readText()
         val batchBody = methodBody(managerSource, "startBatchDownload")
         val singleBody = methodBody(managerSource, "scheduleUserDownload")
@@ -649,7 +649,7 @@ class BatchDownloadOperationRecoveryTest {
         assertTrue(batchBody.contains("userInitiated = userInitiated"))
         assertTrue(singleBody.contains("findReadableOperationsBySongKeys("))
         assertTrue(singleBody.contains("inFlightRequestToRecover"))
-        assertTrue(roomSource.contains("suspend fun promoteUserInitiatedOperation("))
+        assertTrue(roomSource.contains("internal suspend fun promoteUserInitiatedOperationImpl("))
         assertTrue(roomSource.contains("request.copy(userInitiated = true)"))
         assertTrue(roomSource.contains("val effectiveUserInitiated = request.userInitiated ||"))
         assertTrue(roomSource.contains("existingRequest?.userInitiated == true"))
@@ -710,7 +710,7 @@ class BatchDownloadOperationRecoveryTest {
         assertFalse(batchBody.contains("val operationSnapshots"))
         assertTrue(
             roomReadStoreSource.contains(
-                "normalizedOperationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)"
+                "normalizedOperationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)"
             )
         )
         assertTrue(pendingUpsertBody.contains("rehydrateMalformedReusableOperations("))

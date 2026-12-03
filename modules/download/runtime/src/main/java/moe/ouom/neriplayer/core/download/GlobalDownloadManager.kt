@@ -202,8 +202,8 @@ object GlobalDownloadManager {
         "DEGRADED_COMPLETE"
     )
     internal val NETWORK_POLICY_OPERATION_STATES = (
-        DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES +
-            DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES +
+        moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES +
+            moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES +
             WAITING_STORAGE_MUTATION_OPERATION_STATE
         ).distinct()
 
@@ -253,7 +253,7 @@ object GlobalDownloadManager {
     )
 
     internal data class DownloadClearOwnershipCapture(
-        val operationIdentities: List<DownloadExecutionRoomStore.OperationIdentity>,
+        val operationIdentities: List<moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity>,
         val pendingWorkingDownloads: List<PendingResumableDownload>
     ) {
         val operationIds: Set<String>
@@ -717,8 +717,8 @@ object GlobalDownloadManager {
     )
 
     internal fun MobileDataDownloadBatchIdentity.toRoomBatchIdentity():
-        DownloadExecutionRoomStore.DownloadBatchIdentity {
-        return DownloadExecutionRoomStore.DownloadBatchIdentity(
+        moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity {
+        return moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity(
             batchId = batchId,
             generation = generation
         )
@@ -1135,7 +1135,7 @@ object GlobalDownloadManager {
         val operationIdsBySongKey: Map<String, String>,
         val operationRequestsBySongKey: Map<String, DownloadExecutionRequest>,
         val batchPresentationId: Long,
-        val durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
+        val durableBatchIdentity: moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity? = null,
         val initialDownloadLibrarySnapshot:
             DownloadLibrarySnapshot? = null
     ) {

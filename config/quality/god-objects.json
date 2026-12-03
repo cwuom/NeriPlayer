@@ -73,20 +73,20 @@
     "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt",
     "budget": {
       "mutableProperties": 0,
-      "exposedMutableState": 1,
-      "extensionFiles": 6,
-      "extensionMembers": 60,
-      "lines": 1739
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 783
     }
   },
   "DefaultDownloadExecutionHost": {
     "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHost.kt",
     "budget": {
       "mutableProperties": 0,
-      "exposedMutableState": 15,
-      "extensionFiles": 3,
-      "extensionMembers": 43,
-      "lines": 1870
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 157
     }
   },
   "DlnaCastManager": {

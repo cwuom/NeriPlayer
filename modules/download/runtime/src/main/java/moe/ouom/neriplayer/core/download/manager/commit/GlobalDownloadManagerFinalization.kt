@@ -21,7 +21,6 @@ import moe.ouom.neriplayer.core.download.policy.commit.shouldDemotePublishedAudi
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.execution.recovery.isArtifactRecoveryAllowed
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadStorageMutationDeferredException
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.common.logging.NPLogger

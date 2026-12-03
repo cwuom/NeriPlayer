@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
@@ -144,7 +144,7 @@ class BatchMemberStallSettlementTest {
         }
 
     private fun installPresentation(
-        identity: DownloadExecutionRoomStore.DownloadBatchIdentity,
+        identity: DownloadBatchIdentity,
         songs: List<SongItem>
     ) {
         val presentation = BatchDownloadPresentationState(

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.presentation.progress
 
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import android.content.Context
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
@@ -12,7 +13,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 
 object DownloadProgressReadAccess {
     const val WAITING_STORAGE_MUTATION_STATE = WAITING_STORAGE_MUTATION_OPERATION_STATE
-    val reusableOperationStates: List<String> get() = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+    val reusableOperationStates: List<String> get() = REUSABLE_OPERATION_STATES
 
     fun isTaskProgressClearActive(context: Context): Boolean =
         PersistentDownloadClearFenceStore.isTaskProgressActive(context)

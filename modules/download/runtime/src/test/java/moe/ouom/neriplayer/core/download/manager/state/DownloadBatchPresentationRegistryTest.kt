@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.state
 
 import kotlinx.coroutines.Job
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.data.model.download.BatchDownloadPresentationState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

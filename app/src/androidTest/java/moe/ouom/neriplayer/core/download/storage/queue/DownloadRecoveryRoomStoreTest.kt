@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
+import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_LEASE_MS
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -81,7 +84,7 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
                 1,
                 database.downloadOperationDao().findAll().count { entity ->
                     entity.stableKey == song.stableKey() &&
-                        entity.state in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+                        entity.state in REUSABLE_OPERATION_STATES
                 }
             )
         } finally {
@@ -377,21 +380,21 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
                     context = context,
                     operationId = requests.last().operationId,
                     capacity = 6,
-                    nowMs = admittedAtMs + DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_LEASE_MS + 1L,
+                    nowMs = admittedAtMs + HOST_ADMISSION_HANDOFF_LEASE_MS + 1L,
                     database = database
                 )
             )
             assertEquals(1, DownloadExecutionRoomStore.currentHostAdmissionCount(context, database = database))
             assertTrue(DownloadExecutionRoomStore.tryAcquireHostAdmission(
                 context, requests[1].operationId, 6,
-                nowMs = admittedAtMs + DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_LEASE_MS + 1L,
+                nowMs = admittedAtMs + HOST_ADMISSION_HANDOFF_LEASE_MS + 1L,
                 database = database
             ))
             assertEquals(
                 2,
                 DownloadExecutionRoomStore.currentHostAdmissionCount(
                     context = context,
-                    nowMs = admittedAtMs + DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_LEASE_MS + 1L,
+                    nowMs = admittedAtMs + HOST_ADMISSION_HANDOFF_LEASE_MS + 1L,
                     database = database
                 )
             )
@@ -634,7 +637,7 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
             val operations = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
                 context = context,
                 songKeys = listOf(first.stableKey(), second.stableKey(), "missing"),
-                states = DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                states = IN_FLIGHT_OPERATION_STATES,
                 excludeUserStoppedOperations = true,
                 database = database
             )
@@ -713,7 +716,7 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
                     DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
                         context = context,
                         songKeys = listOf(largeSong.stableKey(), normalSong.stableKey()),
-                        states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES,
+                        states = REUSABLE_OPERATION_STATES,
                         excludeUserStoppedOperations = true,
                         database = database
                     )
@@ -773,7 +776,7 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
             val operations = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
                 context = context,
                 songKeys = songs.map(SongItem::stableKey),
-                states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES,
+                states = REUSABLE_OPERATION_STATES,
                 excludeUserStoppedOperations = true,
                 database = database
             )

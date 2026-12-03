@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.CANCELLATION_CANDIDATE_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.OperationSnapshot
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -36,7 +39,6 @@ import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteI
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
@@ -227,7 +229,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskDurably(
     if (!isCancellationCleanupStillCurrent(songKey, cancellationGeneration)) {
         return
     }
-    val operationStore = DownloadExecutionOperationStore()
+    val operationStore = DownloadExecutionRoomStore.createOperationStore()
     val operationRequests = capturedOperationIds
         .mapNotNull { operationId ->
             operationStore.read(context, operationId)
@@ -468,7 +470,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
             } else {
                 targetOperationIds.forEach { operationId ->
                     DownloadExecutionHosts.default.cancel(context, operationId)
-                    DownloadExecutionOperationStore().requestCancel(context, operationId)
+                    DownloadExecutionRoomStore.createOperationStore().requestCancel(context, operationId)
                 }
                 AudioDownloadManager.cancellation.cancelOperationDownload(songKey, targetOperationIds)
             }
@@ -592,7 +594,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
 internal suspend fun loadCancellationConvergenceRequests(
     songKey: String,
     operationIds: Set<String>,
-    readSnapshots: suspend (Collection<String>) -> Map<String, DownloadExecutionRoomStore.OperationSnapshot>
+    readSnapshots: suspend (Collection<String>) -> Map<String, OperationSnapshot>
 ): List<DownloadExecutionRequest> {
     if (operationIds.isEmpty()) return emptyList()
     return readSnapshots(operationIds).asSequence()
@@ -609,7 +611,7 @@ internal suspend fun loadCancellationConvergenceRequests(
 
 private fun isCancellationConvergenceCleanupState(state: String): Boolean =
     // CANCELLED 只表示执行已退出，目录清理可能仍未完成
-    state == "CANCELLED" || state in DownloadExecutionRoomStore.CANCELLATION_CANDIDATE_OPERATION_STATES
+    state == "CANCELLED" || state in CANCELLATION_CANDIDATE_OPERATION_STATES
 
 internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
     purpose: DownloadClearPurpose = DownloadClearPurpose.TASK_PROGRESS,
@@ -870,7 +872,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                             ownerCapture.operationIdentities +
                                 batchClearCapture.operationIdentities
                             ).distinctBy(
-                                DownloadExecutionRoomStore.OperationIdentity::operationId
+                                OperationIdentity::operationId
                             )
                     )
                 }

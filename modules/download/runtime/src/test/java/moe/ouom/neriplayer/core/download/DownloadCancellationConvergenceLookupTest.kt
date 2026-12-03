@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.execution.persistence.OperationSnapshot
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.batch.loadCancellationConvergenceRequests
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -50,7 +50,7 @@ class DownloadCancellationConvergenceLookupTest {
         operationId: String,
         song: SongItem,
         state: String
-    ) = DownloadExecutionRoomStore.OperationSnapshot(
+    ) = OperationSnapshot(
         request = DownloadExecutionRequest(operationId = operationId, song = song),
         state = state
     )

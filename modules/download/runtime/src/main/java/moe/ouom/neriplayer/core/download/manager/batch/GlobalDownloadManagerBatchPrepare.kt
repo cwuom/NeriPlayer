@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DIRECT_CACHED_COMPLETION_SOURCE_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -206,7 +211,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 preflightProbe = preflightProbe
             )
         var preparedSnapshot: DownloadBatchSnapshotSelection? = null
-        var durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null
+        var durableBatchIdentity: DownloadBatchIdentity? = null
         var trafficRiskConfirmationRequested = false
         var requiresWifiNetwork = true
         val batchCreated = admitDownloadMutationForStableKeys(
@@ -324,7 +329,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                     .findReadableOperationsBySongKeys(
                         context = appContext,
                         songKeys = initiallyCompletedAdmittedKeys,
-                        states = DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES +
+                        states = HOST_ADMISSION_HANDOFF_STATES +
                             listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE),
                         excludeUserStoppedOperations = true
                     )
@@ -364,7 +369,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
                     context = appContext,
                     songKeys = admittedSongs.map(SongItem::stableKey),
-                    states = DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                    states = IN_FLIGHT_OPERATION_STATES,
                     excludeUserStoppedOperations = true,
                     excludedOperationIds = admittedSongs
                         .flatMap { song ->
@@ -435,7 +440,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
                     context = appContext,
                     songKeys = candidateSongKeys,
-                    states = DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                    states = IN_FLIGHT_OPERATION_STATES,
                     excludeUserStoppedOperations = true,
                     excludedOperationIds = candidateSongs
                         .flatMap { song ->
@@ -484,7 +489,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                     songKeys = stageCandidateSongs.map(SongItem::stableKey),
                     // 等待目录变更的 operation 也必须保留给下面的 staging 路径
                     // 复用并提升，不能被预筛提前移出，否则会留下无人接管的等待 operation
-                    states = DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES +
+                    states = HOST_ADMISSION_HANDOFF_STATES +
                         listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE),
                     excludeUserStoppedOperations = true
                 )
@@ -497,7 +502,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             val existingOperationSongKeys = existingOperationRequestsBySongKey
                 .filter { (_, request) ->
                     val state = existingOperationHeaders[request.operationId]?.state
-                    state !in DownloadExecutionRoomStore.DIRECT_CACHED_COMPLETION_SOURCE_STATES
+                    state !in DIRECT_CACHED_COMPLETION_SOURCE_STATES
                 }
                 .keys
             if (initialDownloadLibrarySnapshot == null ||
@@ -645,7 +650,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             val handedOffSongKeys = operationIdsBySongKey
                 .filterValues { operationId ->
                     operationHeaders[operationId]?.state in
-                        DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES
+                        IN_FLIGHT_OPERATION_STATES
                 }
                 .keys
             if (handedOffSongKeys.isNotEmpty()) {
@@ -663,7 +668,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 val operationId = operationIdsBySongKey[song.stableKey()]
                 operationId != null &&
                     operationHeaders[operationId]?.state in
-                    DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+                    REUSABLE_OPERATION_STATES
             }
             if (schedulableSongs.isEmpty()) {
                 NPLogger.d(
@@ -728,7 +733,7 @@ internal suspend fun GlobalDownloadManager.startBatchDownloadConfirmed(
     operationIdsBySongKey: Map<String, String>,
     operationRequestsBySongKey: Map<String, DownloadExecutionRequest>,
     batchPresentationId: Long,
-    durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
+    durableBatchIdentity: DownloadBatchIdentity? = null,
     initialDownloadLibrarySnapshot: DownloadLibrarySnapshot? = null,
     userInitiated: Boolean = true
 ) {
@@ -760,7 +765,7 @@ internal suspend fun GlobalDownloadManager.runBatchDownloadSession(
     operationIdsBySongKey: Map<String, String>,
     operationRequestsBySongKey: Map<String, DownloadExecutionRequest>,
     batchPresentationId: Long,
-    durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
+    durableBatchIdentity: DownloadBatchIdentity? = null,
     initialDownloadLibrarySnapshot: DownloadLibrarySnapshot?,
     userInitiated: Boolean
 ) {
@@ -857,7 +862,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
     )
     val songsToPrepare = claimableWindow.filter { song ->
         session.operationStatesBySongKey[song.stableKey()] in
-            DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+            REUSABLE_OPERATION_STATES
     }
     if (songsToPrepare.isNotEmpty()) {
         val artifactsPrepared = admitDownloadMutationForStableKeys(
@@ -1078,7 +1083,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadTasks(
             val header = operationHeaders[operationId]
                 ?.takeIf { item ->
                     item.stableKey == songKey &&
-                        item.state in DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES
+                        item.state in HOST_ADMISSION_HANDOFF_STATES
                 }
                 ?: return@songFilter false
             session.operationStatesBySongKey[songKey] = header.state
@@ -1162,7 +1167,7 @@ internal suspend fun GlobalDownloadManager.findClaimableBatchDownloadSongs(
         val operationId = session.operationIdsBySongKey[songKey]
         val header = operationId?.let(operationHeaders::get)
         header?.stableKey == songKey &&
-            header.state in DownloadExecutionRoomStore.HOST_ADMISSION_HANDOFF_STATES
+            header.state in HOST_ADMISSION_HANDOFF_STATES
     }
     if (claimableSongs.isEmpty()) {
         NPLogger.d(TAG, "批量下载 operation 已在 claim 前被其他执行接管")

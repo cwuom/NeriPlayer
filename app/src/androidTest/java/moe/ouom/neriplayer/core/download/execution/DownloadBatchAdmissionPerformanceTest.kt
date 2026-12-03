@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.ACTIVE_OPERATION_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -14,7 +15,6 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.batch.ensureDurableBatchSnapshot
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
@@ -85,7 +85,7 @@ class DownloadBatchAdmissionPerformanceTest {
                     if (pageIndex == 0) {
                         firstPageReadyNs = SystemClock.elapsedRealtimeNanos() - startedNs
                         val beforeProbe = queries.snapshot()
-                        val schedulable = DownloadExecutionRoomReadStore
+                        val schedulable = DownloadExecutionRoomStore
                             .listSchedulableForPumpPage(
                                 context = context,
                                 afterCursor = null,
@@ -192,7 +192,7 @@ class DownloadBatchAdmissionPerformanceTest {
                 forceNewOperationForStableKeys = setOf(track.stableKey()))
             assertTrue(waiting.operationIds.isEmpty())
             assertTrue(db.downloadOperationDao().findAllHeadersByStableKeysAnyLibrary(
-                listOf(track.stableKey()), DownloadExecutionRoomStore.ACTIVE_OPERATION_STATES).isEmpty())
+                listOf(track.stableKey()), ACTIVE_OPERATION_STATES).isEmpty())
         }
     }
 

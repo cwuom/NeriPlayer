@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.getLyricsBundleFastImpl
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -387,7 +388,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             downloadCancellation.snapshotCutoff(songKey)
         }
     )
-    var batchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null
+    var batchIdentity: DownloadBatchIdentity? = null
     val operationIds = try {
         val excludedOperationIds = distinctSongs
             .flatMap { song -> cancellationOperationIdsForSong(song.stableKey()) }
