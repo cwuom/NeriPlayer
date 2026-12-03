@@ -133,6 +133,23 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `a server fallback on the preferred provider still reuses the fallback bundle for translations`() {
+        port.song = song
+        port.externalBluetoothTranslationEnabled = true
+        port.defaultLyricSource = LyricSourcePreference.Kugou
+        port.serverLyricSource = LyricSourcePreference.Kugou
+        port.lyricsResult = lyrics
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(song to LyricSourcePreference.Kugou), port.preferredRequests)
+        assertEquals(listOf(song to true), port.lyricRequests)
+        // 偏好来源请求失败，原文来自服务器回退；翻译若重跑偏好来源可能接到另一个候选
+        assertEquals(listOf(song to true), port.translationRequests)
+    }
+
+    @Test
     fun `lyrics that finish after the song changed are dropped`() {
         port.song = song
         port.externalBluetoothLyricsEnabled = true
