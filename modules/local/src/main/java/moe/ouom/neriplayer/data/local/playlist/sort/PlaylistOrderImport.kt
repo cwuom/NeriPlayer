@@ -472,6 +472,11 @@ private class EntryNeedles(entry: PlaylistOrderEntry) {
     }.filter { it.title.isNotEmpty() }
 
     val wholeLine: String? = entry.wholeLine?.let(::normalizeMatchKey)?.takeIf { it.isNotEmpty() }
+
+    /** 剥掉序号但不拆分的整行：`1. Wonderwall - Remastered` 拆开后歌手对不上，带序号的整行也对不上。 */
+    val strippedWholeLine: String? = entry.wholeLine
+        ?.let { normalizeMatchKey(trimQuotes(stripIndexPrefix(it))) }
+        ?.takeIf { it.isNotEmpty() && it != wholeLine }
 }
 
 private fun bestMatchIndex(
@@ -494,9 +499,16 @@ private fun bestMatchIndex(
     return bestIndex
 }
 
+/** 未剥序号的整行优先：`2001: A Space Odyssey - Intro` 两种歌名都在时，选原样那首。 */
+private fun wholeLineScore(key: SongMatchKey, needles: EntryNeedles): Int = when (key.title) {
+    needles.wholeLine -> SCORE_TITLE_MATCH
+    needles.strippedWholeLine -> SCORE_TITLE_MATCH - 1
+    else -> 0
+}
+
 private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass): Int {
     // 整行只做精确比较：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
-    if (pass.rule == TitleRule.WHOLE_LINE) return if (needles.wholeLine == key.title) SCORE_TITLE_MATCH else 0
+    if (pass.rule == TitleRule.WHOLE_LINE) return wholeLineScore(key, needles)
     return needles.orientations.maxOfOrNull { orientation ->
         val titleScore = when (pass.rule) {
             TitleRule.TITLE -> if (key.title == orientation.title) SCORE_TITLE_MATCH else 0
@@ -548,16 +560,17 @@ internal fun normalizeMatchKey(raw: String): String {
         offset += Character.charCount(codePoint)
         val letterOrDigit = Character.isLetterOrDigit(codePoint)
         hasLetterOrDigit = hasLetterOrDigit || letterOrDigit
-        if (letterOrDigit || isCombiningMark(codePoint)) {
+        // 变体选择符也是组合记号，但只决定字形，`I ❤️ U` 和 `I ❤ U` 必须是同一个键
+        if ((letterOrDigit || isCombiningMark(codePoint)) && !isVariationSelector(codePoint)) {
             builder.appendCodePoint(Character.toLowerCase(codePoint))
         }
     }
     if (hasLetterOrDigit) return builder.toString()
-    return value.filterNot { it.isWhitespace() || it in VARIATION_SELECTORS }.lowercase()
+    return value.filterNot { it.isWhitespace() || isVariationSelector(it.code) }.lowercase()
 }
 
 /** U+FE00..U+FE0F 只决定字形（文字 / 彩色 emoji），`❤` 和 `❤️` 是同一个歌名。 */
-private val VARIATION_SELECTORS = '\uFE00'..'\uFE0F'
+private fun isVariationSelector(codePoint: Int): Boolean = codePoint in 0xFE00..0xFE0F
 
 /** 天城文元音符号这类组合记号是字的一部分，去掉会让不同的歌名归一成同一个键。 */
 private fun isCombiningMark(codePoint: Int): Boolean = when (Character.getType(codePoint)) {

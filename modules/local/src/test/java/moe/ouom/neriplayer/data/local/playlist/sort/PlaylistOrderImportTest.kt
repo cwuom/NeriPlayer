@@ -682,6 +682,39 @@ class PlaylistOrderImportTest {
         assertTrue(entry.alternativeSplits.isEmpty())
     }
 
+    @Test
+    fun `numbered title with a separator matches the unsplit title`() {
+        val songs = listOf(
+            song(id = 1, name = "Champagne Supernova", artist = "Oasis"),
+            song(id = 2, name = "Wonderwall - Remastered", artist = "Oasis")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("1. Wonderwall - Remastered\n2. Champagne Supernova").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
+    @Test
+    fun `unstripped whole line wins over its index-stripped form`() {
+        val songs = listOf(song(id = 1, name = "A Space Odyssey - Intro"), song(id = 2, name = "2001: A Space Odyssey - Intro"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("2001: A Space Odyssey - Intro").entries)
+
+        assertEquals(2L, match.orderedSongs.first().id)
+    }
+
+    @Test
+    fun `emoji presentation does not matter between letters`() {
+        val songs = listOf(song(id = 1, name = "Other"), song(id = 2, name = "I ❤️ U"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("I ❤ U").entries)
+
+        assertEquals(normalizeMatchKey("I ❤ U"), normalizeMatchKey("I ❤️ U"))
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(
