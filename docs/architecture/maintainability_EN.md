@@ -9,7 +9,7 @@
 | Problem | Today | Impact |
 | --- | --- | --- |
 | God objects | 13 objects add up to 1902 coupling points: 1692 extension members and 210 `var` properties or non-private mutable holders | A `fun X.foo()` extension can read and write all of `X`'s internals, so changing one of them means understanding the whole shared state and call graph first. `PlayerManager` has no `var`, but its 407 extensions across 46 files still work this way |
-| Reaching into internals | 898 references in other files read a god object's non-public properties or nested types directly (`AudioDownloadManager.hlsResumeStore`) | Dependencies hide at call sites, so a class does not say what it depends on; the three download managers read each other's owners |
+| Reaching into internals | 717 references in other files read a god object's non-public properties or nested types directly (`AudioDownloadManager.hlsResumeStore`) | Dependencies hide at call sites, so a class does not say what it depends on; the three download managers read each other's owners |
 | Large files | 96 production files exceed 1000 lines and 16 sit at 1900-1999 lines; 26.8% of production code lines are in files over 1000 lines | People and AI agents need several reads per file, and a change can miss another branch in the same file |
 | Long functions | 15.5% of function code lines are in functions over the length limit; the P99 Composable is 471 lines | Many branches, hard to unit test, out of reach of the CRAP gate |
 | Test isolation | Tests still look up non-public members by name 167 times (235 before #810) | Renaming a field breaks tests only at run time |
@@ -22,7 +22,7 @@ The score is the weighted average of five dimensions, each 0-100:
 | Dimension | Weight | Formula | Reference |
 | --- | ---: | --- | --- |
 | `godObjects` | 40 | Share of the reference god object coupling that is gone. Coupling = extension members + `var` properties + non-private mutable holders of every object in `god-objects.json` | 1902 |
-| `internalReach` | 20 | Share of the reference "reaching into internals" that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count | 898 |
+| `internalReach` | 20 | Share of the reference "reaching into internals" that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count; the object's own file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapters form its composition root and do not count either | 717 |
 | `fileSize` | 20 | Share of production Kotlin lines in files of at most 1000 lines | - |
 | `functionSize` | 10 | Share of function code lines in functions within the length limit (120, or 200 for Composables) | - |
 | `testIsolation` | 10 | Share of the reference reflective lookups in tests that is gone | 235 |
@@ -52,7 +52,7 @@ People and AI agents change code by these rules, and reviews check them:
 1. **A god object is only a facade and a composition root**: public commands and read-only state are one-line delegations, and `internal val` properties hold the owners and coordinators built in that file. No `var`, no exposed mutable holders.
 2. **Behavior lives in classes**: orchestration across owners is an `internal class XxxCoordinator(...)` whose dependencies all come through the constructor: owner instances, other coordinators, or a small interface (port). Do not pass the god object itself, and do not write `GodObject.` inside the class.
 3. **No new `fun GodObject.xxx` extensions**: move old extensions into coordinators by responsibility, then delete them. Delete extensions that only forward to an owner and let callers call the owner.
-4. **Do not read internals across files**: when another file needs an owner, inject it through the constructor. Move data types nested in a god object to their own files.
+4. **Do not read internals across files**: when another file needs an owner, inject it through the constructor. Move data types nested in a god object to their own files. Objects that adapt a port live in `<Name>*Port.kt` or `<Name>*Wiring.kt`; those files only adapt and wire, they hold no behavior.
 5. **Moves do not change behavior**: only move code, change receivers and pass dependencies explicitly; keep locks, coroutine scopes, threads and call order as they are. Where that is not possible, stop and say so instead of changing logic on the way.
 6. **Tests use fake dependencies**: build coordinators with fake ports or real owners, never reflection. Before moving weakly covered paths, add characterization tests and make them pass on the old code first.
 7. **Size**: files at most 1000 lines, functions at most 120 lines (200 for Composables).

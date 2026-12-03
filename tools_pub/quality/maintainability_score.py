@@ -6,7 +6,8 @@ The score is a weighted average of five dimensions, each 0-100:
   extension members, `var` properties and non-private mutable holders of every object in god-objects.json.
 - internalReach: share of the reference's explicit references from other production files to non-public properties
   and nested types of registered `object` singletons (`Manager.internalOwner`) that are gone. Calls to the
-  object's functions are its API and do not count; reaching into its fields and owners does.
+  object's functions are its API and do not count; reaching into its fields and owners does. The object's own
+  file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapter files form its composition root and do not count.
 - fileSize: share of production Kotlin lines that live in files of at most `fileLineLimit` lines.
 - functionSize: share of production Kotlin function lines that live in functions within the function length limits.
 - testIsolation: share of the reference's reflective lookups of non-public members in tests that are gone.
@@ -65,6 +66,14 @@ def is_object(masked, name):
     return re.search(rf'\bobject\s+{re.escape(name)}\b', masked) is not None
 
 
+def composition_root(relative, name, own_path):
+    """The object's own file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapters may wire its internals."""
+    basename = relative.rsplit("/", 1)[-1]
+    return relative == own_path or (
+        basename.startswith(name) and (basename.endswith("Port.kt") or basename.endswith("Wiring.kt"))
+    )
+
+
 def internal_reach(sources, config):
     """Count `Name.member` references to non-public properties and nested types of registered objects."""
     total = 0
@@ -75,7 +84,7 @@ def internal_reach(sources, config):
         members = non_public_members(own, name)
         pattern = re.compile(rf'\b{re.escape(name)}\s*\.\s*(?P<member>[A-Za-z_]\w*)')
         for relative, masked in sources.items():
-            if relative != entry["path"]:
+            if not composition_root(relative, name, entry["path"]):
                 total += sum(1 for match in pattern.finditer(masked) if match["member"] in members)
     return total
 

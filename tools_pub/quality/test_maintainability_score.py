@@ -51,6 +51,18 @@ class InternalReachTest(unittest.TestCase):
         }
         self.assertEqual(2, internal_reach(sources, {"Manager": {"path": MANAGER}}))
 
+    def test_port_and_wiring_adapters_belong_to_the_composition_root(self):
+        port = "modules/sample/src/main/java/moe/ouom/neriplayer/ManagerVolumePort.kt"
+        wiring = "modules/sample/src/main/java/moe/ouom/neriplayer/ManagerWiring.kt"
+        other = "modules/sample/src/main/java/moe/ouom/neriplayer/VolumePort.kt"
+        sources = {
+            MANAGER: mask("object Manager {\n    internal val store = 0\n}\n"),
+            port: mask("object ManagerVolumePort { fun read() = Manager.store }\n"),
+            wiring: mask("fun wire() = Manager.store\n"),
+            other: mask("object VolumePort { fun read() = Manager.store }\n"),
+        }
+        self.assertEqual(1, internal_reach(sources, {"Manager": {"path": MANAGER}}))
+
     def test_ignores_registered_classes(self):
         sources = {
             MANAGER: mask("class Manager {\n    internal val store = 0\n}\n"),
