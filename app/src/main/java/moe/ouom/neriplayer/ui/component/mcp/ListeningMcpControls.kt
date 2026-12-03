@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.component.mcp
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +23,25 @@ import moe.ouom.neriplayer.core.mcp.ListeningMcpService
 import moe.ouom.neriplayer.core.mcp.McpAccessToken
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 
 @Composable
-internal fun ListeningMcpControls(repository: SettingsRepository) {
+internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () -> Unit) {
+    MiuixSettingsDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.mcp_share)) },
+        text = { ListeningMcpControls(repository) },
+        confirmButton = {
+            MiuixSettingsTextButton(onClick = onDismiss, text = { Text(stringResource(R.string.action_close)) })
+        }
+    )
+}
+
+@Composable
+private fun ListeningMcpControls(repository: SettingsRepository) {
     val setting = AutoSettingsSchema.network.listeningMcpPort
     val stored by remember(repository) { repository.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = null)
     val status by ListeningMcpService.status.collectAsStateWithLifecycle()
@@ -57,7 +70,7 @@ internal fun ListeningMcpControls(repository: SettingsRepository) {
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.mcp_desc), style = MaterialTheme.typography.bodySmall)
         if (address == null) {
             MiuixSettingsTextField(value = port, onValueChange = { port = it }, singleLine = true,

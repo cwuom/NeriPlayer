@@ -10,10 +10,9 @@ import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.mcp.ListeningMcpService
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
-import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpControls
-import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.*
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 
 @Composable
 internal fun ListeningMcpSettings(
@@ -43,9 +42,6 @@ internal fun ListeningMcpSettings(
         onClick = { show = true }
     )
     if (show) {
-        MiuixSettingsDialog(onDismissRequest = { show = false }, title = { Text(stringResource(R.string.mcp_title)) },
-            text = { ScrollableDialogColumn { ListeningMcpControls(repository) } },
-            confirmButton = { MiuixSettingsTextButton(onClick = { show = false }, text = { Text(stringResource(R.string.action_close)) }) }
-        )
+        ListeningMcpDialog(repository, onDismiss = { show = false })
     }
 }

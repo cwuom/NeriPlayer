@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ClearAll
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalConfiguration
+import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpDialog
 import moe.ouom.neriplayer.ui.screen.history.stats.report.ListeningReportAction
 import java.time.Instant
 import java.time.ZoneId
@@ -69,6 +71,7 @@ fun PlaybackStatsScreen(
     var selection by rememberSaveable { mutableStateOf(StatsDateFilter()) }
     var showRankings by rememberSaveable { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(StatsSortMode.PLAY_COUNT) }
+    var showMcpDialog by rememberSaveable { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     val queryDay by rememberStatsQueryDay()
     val zone = ZoneId.of(queryDay.key.timeZoneId)
@@ -99,6 +102,9 @@ fun PlaybackStatsScreen(
     // 与下方内容同一组 key，筛选或排序变化时照旧回到新列表顶部
     val rankingListState = key(selection, showRankings, sort) { rememberLazyListState() }
 
+    if (showMcpDialog) {
+        ListeningMcpDialog(AppContainer.settingsRepo, onDismiss = { showMcpDialog = false })
+    }
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
@@ -130,6 +136,7 @@ fun PlaybackStatsScreen(
                     onSortModeChange = { sortMode = it },
                     onBack = onBack,
                     onClearRequest = { showClearDialog = true },
+                    onMcpShare = { showMcpDialog = true },
                     reportAction = { ListeningReportAction(ListeningReportWindow(selection.period, dates, zone)) },
                     showSort = showRankings,
                     modifier = Modifier.scrollToTopOnTitleBarTap { rankingListState.scrollToTopForReselect() }
@@ -174,6 +181,7 @@ internal fun PlaybackStatsTopBar(
     onSortModeChange: (StatsSortMode) -> Unit,
     onBack: () -> Unit,
     onClearRequest: () -> Unit,
+    onMcpShare: () -> Unit,
     showSort: Boolean = true,
     modifier: Modifier = Modifier,
     reportAction: @Composable () -> Unit = {}
@@ -195,6 +203,9 @@ internal fun PlaybackStatsTopBar(
         },
         actions = {
             reportAction()
+            HapticIconButton(onClick = onMcpShare) {
+                Icon(Icons.Outlined.Share, contentDescription = stringResource(CoreCommonR.string.mcp_share))
+            }
             if (showSort) Box {
                 HapticIconButton(onClick = { showSortMenu = true }) {
                     Icon(

@@ -30,17 +30,15 @@ class ListeningReportDateFilterTest {
         compose.onNodeWithText(context.getString(R.string.stats_custom_days)).performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("14")
         compose.onNodeWithText(context.getString(CommonR.string.action_confirm)).performClick()
+        compose.onNodeWithContentDescription(context.getString(CommonR.string.mcp_share)).performClick()
+        compose.onNodeWithText(context.getString(CommonR.string.mcp_start)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.report_export)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(CommonR.string.action_close)).performClick()
         compose.onNodeWithContentDescription(context.getString(R.string.report_generate)).performClick()
         val today = LocalDate.now()
         val expected = context.getString(R.string.report_period, today.minusDays(13), today)
         compose.waitUntil(15_000) { compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(context.getString(R.string.report_export)).assertExists()
-        val share = compose.onNodeWithText(context.getString(CommonR.string.mcp_share))
-        share.performClick()
-        compose.onNodeWithText(context.getString(CommonR.string.mcp_start)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.report_range)).assertExists()
-        share.performClick()
         compose.onNodeWithText(context.getString(CommonR.string.mcp_start)).assertDoesNotExist()
-        compose.onNodeWithText(expected).assertExists()
     }
 }

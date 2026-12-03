@@ -6,18 +6,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
@@ -41,7 +36,6 @@ import moe.ouom.neriplayer.common.R as CommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
-import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpControls
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -158,7 +152,6 @@ internal fun ListeningReportAction(range: ListeningReportWindow) {
         title = { Text(stringResource(range.titleRes)) },
         text = {
             ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ListeningMcpReportShare()
                 when {
                     vm.loadFailed -> Text(stringResource(R.string.stats_load_failed))
                     document == null -> CircularProgressIndicator()
@@ -183,15 +176,4 @@ internal fun ListeningReportAction(range: ListeningReportWindow) {
         },
         dismissButton = { HapticTextButton(onClick = vm::close) { Text(stringResource(CommonR.string.action_close)) } }
     )
-}
-
-@Composable
-private fun ListeningMcpReportShare() {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    HapticTextButton(onClick = { expanded = !expanded }) {
-        Icon(Icons.Outlined.Share, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(CommonR.string.mcp_share))
-    }
-    if (expanded) ListeningMcpControls(AppContainer.settingsRepo)
 }
