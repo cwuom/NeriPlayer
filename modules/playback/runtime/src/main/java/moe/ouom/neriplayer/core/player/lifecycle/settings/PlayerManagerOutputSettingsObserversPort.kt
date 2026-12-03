@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPlaybackIntent
-import moe.ouom.neriplayer.core.player.lifecycle.handleUsbExclusivePlaybackSettingChanged
-import moe.ouom.neriplayer.core.player.lifecycle.handleUsbExclusivePreferencesChanged
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 
 internal object PlayerManagerOutputSettingsObserversPort : OutputSettingsObserversPort {
@@ -11,10 +8,10 @@ internal object PlayerManagerOutputSettingsObserversPort : OutputSettingsObserve
         PlayerManager.handleUsbExclusivePlaybackSettingChanged(enabled)
 
     override fun handleUsbExclusivePreferencesChanged(preferences: UsbExclusivePreferences) =
-        PlayerManager.handleUsbExclusivePreferencesChanged(preferences)
+        PlayerManager.usbPlaybackRouteOwner.changePreferences(preferences)
 
     override fun clearUsbExclusiveInterruptedPlaybackIntent(reason: String) =
-        PlayerManager.clearUsbExclusiveInterruptedPlaybackIntent(reason)
+        PlayerManager.usbInterruptedPlaybackOwner.clear(reason)
 
     override fun isUsbExclusiveNativePlaybackStable(): Boolean =
         PlayerManager.isUsbExclusiveNativePlaybackStable()

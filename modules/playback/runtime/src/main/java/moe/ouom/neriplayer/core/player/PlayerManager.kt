@@ -71,15 +71,9 @@ import moe.ouom.neriplayer.core.player.audio.output.PlaybackSoundOwner
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
 import moe.ouom.neriplayer.core.player.runtime.transport.PlaybackTransportOwner
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
-import moe.ouom.neriplayer.core.player.lifecycle.clearCacheImpl
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearOutcome
-import moe.ouom.neriplayer.core.player.lifecycle.ensureInitializedImpl
-import moe.ouom.neriplayer.core.player.lifecycle.handleAudioBecomingNoisyImpl
-import moe.ouom.neriplayer.core.player.lifecycle.initializeImpl
-import moe.ouom.neriplayer.core.player.lifecycle.initializeWithoutPreloadImpl
-import moe.ouom.neriplayer.core.player.lifecycle.releaseImpl
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerManagerRuntimeSessionPort
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -189,17 +183,6 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackStatePersistClock
 import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
-
-internal fun previousSongForLongFormProgress(previousSong: SongItem?, nextSong: SongItem?): SongItem? {
-    if (previousSong == null) return null
-    if (previousSong.sameIdentityAs(nextSong)) return null
-    return previousSong
-}
-
-internal fun localPlaylistIdForSong(source: LocalPlaylistPlaybackSource?, song: SongItem?): Long? {
-    val playlist = source ?: return null
-    return if (playlist.contains(song)) playlist.playlistId else null
-}
 
 @Suppress("ObjectPropertyName", "ktlint:standard:property-naming")
 object PlayerManager {
@@ -477,9 +460,6 @@ object PlayerManager {
     internal val neteaseInputFormat = NeteaseInputFormat(engine, currentMedia, playbackAttempt)
     internal val playbackCacheDescriptors get() = playbackCacheDescriptorOwner
     private val playbackCacheDescriptorOwner = PlaybackCacheDescriptors(engine)
-    private val storageCacheMaintenance = PlayerManagerLeafWiring.createStorageCacheMaintenance(
-        engine, nowPlaying, currentMedia, playbackAttempt, storageCachePlaybackLock
-    )
     internal val usbRoutePlayerSnapshots = UsbRoutePlayerSnapshots(engine, nowPlaying, playbackStatus)
     internal val lateLongFormResume = PlayerManagerLeafWiring.createLateLongFormResume(runtimeSession, playbackAttempt, playbackStatus, nowPlaying)
     internal val platformPlayHistoryObserver = PlayerManagerLeafWiring.createPlatformPlayHistoryObserver(runtimeSession, nowPlaying, playbackStatus)
@@ -532,6 +512,9 @@ object PlayerManager {
     internal val playbackUrlCache get() = playbackUrlCacheOwner
     private val playbackUrlCacheOwner = PlayerManagerUrlWiring.createUrlCache(
         engine, playbackCacheDescriptors, playbackMediaItems, currentMedia, nowPlaying, playbackAttempt
+    )
+    private val storageCacheMaintenance = PlayerManagerLifecycleWiring.createStorageCacheMaintenance(
+        engine, nowPlaying, currentMedia, playbackAttempt, storageCachePlaybackLock, playbackUrlCache
     )
     internal val songUrlResolver get() = songUrlResolverOwner
     private val songUrlResolverOwner = PlayerManagerUrlWiring.createSongUrlResolver(
@@ -586,6 +569,25 @@ object PlayerManager {
     private val playbackStartCommandsOwner = PlayerManagerPlaybackWiring.createPlaybackStartCommands(
         engine, nowPlaying, queueStore, playbackStatus, playbackAttempt, statePersistence, playbackResume,
         queueSessionBindings, heartbeat, songPlaybackStart, queueNavigation, eventChannels,
+    )
+
+    private val audioOffload = PlayerManagerLifecycleWiring.createAudioOffload(
+        engine, runtimeSession, playerPreferences, audioEffectsOwner, currentMedia
+    )
+    private val audioRouteControl = PlayerManagerLifecycleWiring.createAudioRouteControl(runtimeSession)
+    private val cacheClearing = PlayerManagerLifecycleWiring.createCacheClearing(engine)
+    private val initialization = PlayerManagerLifecycleWiring.createInitialization(
+        engine, runtimeSession, playerPreferences, playbackFade, lyricDefaultOffsets, audioEffectsOwner, audioOffload,
+        neteaseInputFormat, nowPlaying, queueStore, queueSessionBindings, localPlaylists, dlnaPlayback, externalLyricOutput,
+        lyricSettingsObservers, platformPlayHistoryObserver, cacheAndQualitySettingsObservers, playbackBehaviorSettingsObservers,
+        soundSettingsObservers, outputSettings, lyricPersistence, statePersistence, statePersistenceCoordinator,
+        statePersistenceWriter, statePersistClock, playbackProgressOwner, urlRefresh
+    )
+    private val playerRelease = PlayerManagerLifecycleWiring.createRelease(
+        engine, runtimeSession, nowPlaying, queueStore, playerPreferences, playbackProgressOwner, playbackResume, playbackVolume,
+        playbackStatus, playbackAttempt, currentMedia, localPlaylists, externalLyricOutput, progressUpdates,
+        statePersistenceCoordinator, statePersistenceWriter, urlRefresh, playbackStartupWatchdog, playbackRuntimeWatchdog,
+        playbackCandidates, genericUrlPrefetch
     )
 
     internal fun createPlaybackPlayerListener() = PlayerManagerUrlWiring.createPlaybackPlayerListener(
@@ -1107,20 +1109,6 @@ object PlayerManager {
         playbackStatsOwner.drainBlocking(reason, writesEnabled = initialized)
     }
 
-    internal fun flushPlaybackStatsBlockingImpl(
-        reason: String,
-        stopTracking: Boolean = false
-    ) {
-        playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
-    }
-
-    internal fun flushPlaybackStatsAsyncImpl(
-        reason: String,
-        stopTracking: Boolean = false
-    ) {
-        playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
-    }
-
     internal fun syncExoRepeatMode() = managedStart.syncExoRepeatMode()
 
     internal fun computeCacheKey(song: SongItem, youtubeQualityOverride: String? = null, youtubePreferM4aOverride: Boolean? = null): String =
@@ -1146,10 +1134,6 @@ object PlayerManager {
         playbackTransportOwner.applyWakeModeForUrl(url)
     }
 
-    internal fun applyInitialPlaybackWakeMode() {
-        playbackTransportOwner.applyInitialWakeMode()
-    }
-
     fun updateInteractiveNowPlayingVisible(visible: Boolean) {
         engine.updateInteractiveNowPlayingVisible(visible)
     }
@@ -1161,8 +1145,7 @@ object PlayerManager {
         playbackVolume.cancelPendingPauseRequest(resetVolumeToFull)
 
     /** 未预读偏好的入口同样要遵循用户的缓存上限，包括 0 表示关闭缓存；快照缺失时上限按未知处理 */
-    fun initialize(app: Application) =
-        initializeWithoutPreloadImpl(app)
+    fun initialize(app: Application) = initialization.initializeWithoutPreloadImpl(app)
 
     fun initializePreloaded(
         app: Application,
@@ -1174,11 +1157,11 @@ object PlayerManager {
     )
 
     fun initializePreloadedRestoration(app: Application, startupPlaybackPreferences: PlaybackPreferenceSnapshot, restorationPreload: RestoredPlayerStatePreload) =
-        initializeImpl(app, startupPlaybackPreferences.maxCacheSizeBytes, startupPlaybackPreferences, restorationPreload)
+        initialization.initializeImpl(app, startupPlaybackPreferences.maxCacheSizeBytes, startupPlaybackPreferences, restorationPreload)
     suspend fun clearCache(
         clearAudio: Boolean = true,
         clearImage: Boolean = true
-    ): Pair<Boolean, String> = clearCacheImpl(clearAudio, clearImage)
+    ): Pair<Boolean, String> = cacheClearing.clearCacheImpl(clearAudio, clearImage)
 
     suspend fun clearStorageCaches(options: StorageCacheClearOptions): PlayerCacheClearOutcome =
         storageCacheMaintenance.clearStorageCaches(options)
@@ -1186,7 +1169,23 @@ object PlayerManager {
     suspend fun estimateStorageCacheClear(retainRecentSongs: Int): PlayerCacheClearEstimate =
         storageCacheMaintenance.estimateStorageCacheClear(retainRecentSongs)
 
-    internal fun ensureInitialized() = ensureInitializedImpl()
+    internal fun ensureInitialized() = initialization.ensureInitializedImpl()
+    internal fun updateAudioOffloadPreferences(reason: String) = audioOffload.updateAudioOffloadPreferences(reason)
+    internal fun handleUsbExclusivePlaybackSettingChanged(enabled: Boolean) = audioRouteControl.handleUsbExclusivePlaybackSettingChanged(enabled)
+    internal fun cancelUsbExclusiveRecovery(reason: String) = audioRouteControl.cancelUsbExclusiveRecovery(reason)
+    fun updateUsbExclusiveForegroundState(foreground: Boolean, reason: String) = usbExclusiveLivenessOwner.updateForegroundState(foreground, reason)
+    fun recoverUsbExclusivePlaybackOnForeground(reason: String) = usbExclusiveLivenessOwner.recoverOnForeground(reason)
+    internal fun retryUsbExclusivePlayback(reason: String) = usbPlaybackRouteOwner.retry(reason)
+    internal fun scheduleUsbExclusiveTransportRecovery(reason: String) = usbPlaybackRouteOwner.scheduleTransportRecovery(reason)
+    internal fun markUsbExclusiveNativePathActive(reason: String) = usbPlaybackRouteOwner.markNativePathActive(reason)
+    internal fun tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure(reason: String, runtimeReport: String): Boolean =
+        usbPlaybackRouteOwner.recoverAfterTransferFailure(reason, runtimeReport)
+    internal fun stopPlaybackAfterUsbExclusiveNativeFailure(reason: String) = usbPlaybackRouteOwner.stopAfterNativeFailure(reason)
+    internal fun recoverUsbExclusivePlaybackIfUnhealthy(reason: String, forceRecovery: Boolean = false): Boolean =
+        usbPlaybackRouteOwner.recoverIfUnhealthy(reason, forceRecovery)
+    internal fun scheduleUsbExclusivePlaybackResumeAfterDeviceAttach(reason: String) = usbInterruptedPlaybackOwner.scheduleResumeAfterDeviceAttach(reason)
+    internal fun scheduleUsbAudioSinkReconfiguration(reason: String, allowWhilePlaybackActive: Boolean = false, bypassCooldown: Boolean = false) =
+        usbSinkRouteOwner.schedule(reason, allowWhilePlaybackActive, bypassCooldown)
 
     fun prefetchYouTubeQueueWindow(
         playlist: List<SongItem>,
@@ -1208,7 +1207,7 @@ object PlayerManager {
         source = source
     )
 
-    fun handleAudioBecomingNoisy(): Boolean = handleAudioBecomingNoisyImpl()
+    fun handleAudioBecomingNoisy(): Boolean = audioRouteControl.handleAudioBecomingNoisyImpl()
 
     internal fun refreshCurrentSongUrl(
         resumePositionMs: Long,
@@ -1240,12 +1239,12 @@ object PlayerManager {
     internal fun flushPlaybackStatsBlocking(
         reason: String,
         stopTracking: Boolean = false
-    ) = flushPlaybackStatsBlockingImpl(reason, stopTracking)
+    ) = playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
 
     fun flushPlaybackStatsAsync(
         reason: String,
         stopTracking: Boolean = false
-    ) = flushPlaybackStatsAsyncImpl(reason, stopTracking)
+    ) = playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
 
     fun playPlaylist(
         songs: List<SongItem>,
@@ -1310,7 +1309,7 @@ object PlayerManager {
     fun cycleRepeatMode(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         queueNavigation.cycleRepeatModeImpl(commandSource)
 
-    fun release() = releaseImpl()
+    fun release() = playerRelease.releaseImpl()
 
     fun setShuffle(
         enabled: Boolean,

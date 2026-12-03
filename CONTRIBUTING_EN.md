@@ -435,7 +435,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 **Playback startup, fallback, and compatibility**
 
-- `watchdog/PlaybackStartupWatchdog.kt`, `watchdog/PlaybackRuntimeWatchdog.kt` and `lifecycle/PlayerManagerLifecycleExtensions.kt`: startup watchdog, foreground / background health audit, failure recovery, and USB exclusive fallback.
+- `lifecycle/PlayerInitialization.kt` handles initialization and rollback; `watchdog/PlaybackStartupWatchdog.kt`, `watchdog/PlaybackRuntimeWatchdog.kt` and `usb/route/UsbPlaybackRouteOwner.kt` handle the startup watchdog, foreground / background health audit, failure recovery, and USB exclusive route recovery.
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`: switches to Bilibili playback fallback when a NetEase track is restricted, has no playable result, or returns only a preview.
 - YouTube Music playback compatibility:
   - `YouTubeGoogleVideoRangeSupport.kt` lives in `platform/youtube/api/transport/range/` of `:platform`.
@@ -748,7 +748,7 @@ Use this for cover, lyrics, and track info completion.
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
    - `core/player/watchdog/PlaybackStartupWatchdog.kt`
-   - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
+   - `core/player/audio/route/PlaybackAudioRouteControl.kt` and `core/player/usb/recovery/UsbExclusiveLivenessOwner.kt`
    - related tests
 2. The current implementation covers **UAC1.0** and compatible **UAC2.0 Type I PCM** devices. When extending to more complex UAC2.0 topologies or non-Type-I PCM devices, update the docs, boundaries, diagnostics, and compatibility assumptions together.
 3. Consider together:

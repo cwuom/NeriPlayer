@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.url.refresh
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.core.player.policy.command.PlaybackStartPlan
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 

@@ -1,0 +1,140 @@
+@file:androidx.annotation.OptIn(
+    markerClass = [androidx.media3.common.util.UnstableApi::class, androidx.media3.common.util.ExperimentalApi::class]
+)
+
+package moe.ouom.neriplayer.core.player.lifecycle.engine
+
+import android.app.Application
+import androidx.media3.common.Player
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
+import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
+import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
+import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
+import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
+import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
+import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackRouteDiagnostics
+import moe.ouom.neriplayer.core.player.engine.datasource.ServerMediaLoadErrorPolicy
+import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
+import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
+import moe.ouom.neriplayer.core.player.lifecycle.buildAudioLoadControl
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
+import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
+import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
+
+internal class PlaybackEngineFactory(
+    private val engine: PlayerEngineHandles,
+    private val runtimeSession: PlayerRuntimeSession,
+    private val nowPlaying: NowPlayingStateOwner,
+    private val playerPreferences: PlayerPreferencesOwner,
+    private val audioEffectsOwner: AudioEffectsOwner,
+    private val audioOffload: PlaybackAudioOffload,
+    private val neteaseInputFormat: NeteaseInputFormat,
+    private val repositories: () -> PlayerRepositoryDependencies,
+    private val port: PlaybackEngineFactoryPort
+) {
+    fun initializePlaybackEngine(app: Application, effectiveMaxCacheSize: Long?) {
+        val mediaSourceFactory = createPlaybackMediaSourceFactory(app, effectiveMaxCacheSize)
+        engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory))
+        engine.player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(neteaseInputFormat))
+        attachPlaybackAudioOutput(app)
+        nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
+        nowPlaying.publishPlayerPlaybackState(engine.player.playbackState)
+        audioOffload.observeAudioOffloadPreferences()
+
+        engine.player.repeatMode = Player.REPEAT_MODE_OFF
+        engine.player.addListener(port.createPlaybackPlayerListener())
+        engine.player.playWhenReady = false
+    }
+
+    private fun createPlaybackMediaSourceFactory(
+        app: Application,
+        effectiveMaxCacheSize: Long?
+    ): DefaultMediaSourceFactory {
+        val okHttpClient = repositories().sharedOkHttpClient.newBuilder()
+            .addNetworkInterceptor(PlaybackRouteDiagnostics)
+            .build()
+        val upstreamFactory: HttpDataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
+        val conditionalFactory = ConditionalHttpDataSourceFactory(
+            upstreamFactory,
+            repositories().biliCookieRepo,
+            repositories().youtubeAuthRepo,
+            trafficStatsRepository = repositories().trafficStatsRepo
+        )
+        engine.attachConditionalHttpFactory(conditionalFactory)
+
+        val finalDataSourceFactory = createCachedPlaybackDataSourceFactory(
+            app,
+            effectiveMaxCacheSize,
+            conditionalFactory
+        )
+
+        val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+        return DefaultMediaSourceFactory(
+            finalDataSourceFactory,
+            extractorsFactory
+        ).setLoadErrorHandlingPolicy(ServerMediaLoadErrorPolicy())
+    }
+
+    private fun buildPlaybackPlayer(
+        app: Application,
+        mediaSourceFactory: DefaultMediaSourceFactory
+    ): ExoPlayer {
+        // USB 独占优先保留解码器的原生整数 PCM, 别在进入 native USB 前强行改成 float
+        val enableFloatOutput = shouldEnableFloatPlaybackOutput(
+            runtimeSession.playbackSoundOwner.highResolutionEnabled,
+            playerPreferences.output.usbExclusivePlaybackEnabled
+        )
+        val renderersFactory = ReactiveRenderersFactory(app)
+            .setEnableAudioFloatOutput(enableFloatOutput)
+            // 硬解初始化失败时允许 Media3 尝试低优先级的兼容解码器
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+
+        return ExoPlayer.Builder(app, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(buildAudioLoadControl())
+            // 纯音频播放按 AudioTrack 缓冲余量休眠，息屏时不再每 10 ms 唤醒一次播放线程
+            .experimentalSetDynamicSchedulingEnabled(true)
+            .build()
+    }
+
+    private fun attachPlaybackAudioOutput(app: Application) {
+        runtimeSession.playbackTransportOwner.applyInitialWakeMode()
+        runtimeSession.playbackSoundOwner.attachPlayer(engine.player)
+        runtimeSession.playbackSoundOwner.applyConfig(runtimeSession.playbackSoundOwner.config, persist = false)
+        runtimeSession.startAudioOutputRouteMonitor(app, audioEffectsOwner::onRouteChanged)
+        runtimeSession.playbackTransportOwner.applyAudioFocusPolicy()
+        runtimeSession.usbPlaybackRouteOwner.applyPolicy()
+    }
+
+    private fun createCachedPlaybackDataSourceFactory(
+        app: Application,
+        maxCacheSize: Long?,
+        upstream: ConditionalHttpDataSourceFactory
+    ): androidx.media3.datasource.DataSource.Factory {
+        val storage = PlaybackMediaCacheStorage(app.filesDir, app.cacheDir)
+        val owner = engine.installPlaybackMediaCacheOwner(storage, StandaloneDatabaseProvider(app), maxCacheSize, runtimeSession.ioScope)
+        val cacheDsFactory = owner.createDataSourceFactory(
+            upstream,
+            CacheReadTrafficDataSource.Factory(repositories().trafficStatsRepo),
+            PlaybackCacheKeyFactory
+        )
+        return androidx.media3.datasource.DefaultDataSource.Factory(app, cacheDsFactory)
+    }
+}
+
+internal fun shouldEnableFloatPlaybackOutput(highResolutionOutput: Boolean, usbExclusive: Boolean): Boolean =
+    highResolutionOutput && !usbExclusive
+
+internal interface PlaybackEngineFactoryPort {
+    fun createPlaybackPlayerListener(): PlaybackPlayerListener
+}

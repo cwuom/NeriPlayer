@@ -11,8 +11,6 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
-import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
-import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.usb.shouldSkipUsbExclusiveRouteRebuildForManualPlayback
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
@@ -251,7 +249,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
 
     override fun resumeAfterOpenGate(reason: String) {
         if (!PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.resumeInterruptedUsbExclusivePlaybackIfNeeded(reason)
+            PlayerManager.usbInterruptedPlaybackOwner.resumeOnSystemRouteIfNeeded(reason)
             return
         }
         PlayerManager.player.playWhenReady = true

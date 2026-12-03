@@ -435,7 +435,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 **播放启动、兜底与兼容**
 
-- `watchdog/PlaybackStartupWatchdog.kt`、`watchdog/PlaybackRuntimeWatchdog.kt`、`lifecycle/PlayerManagerLifecycleExtensions.kt`：启动看门狗、前后台健康审计、失败恢复和 USB 独占异常回退。
+- `lifecycle/PlayerInitialization.kt` 负责初始化与回滚；`watchdog/PlaybackStartupWatchdog.kt`、`watchdog/PlaybackRuntimeWatchdog.kt` 和 `usb/route/UsbPlaybackRouteOwner.kt` 负责启动看门狗、前后台健康审计、失败恢复和 USB 独占路由恢复。
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`：网易云无权限、无可用播放结果或试听片段时，切换到 Bilibili 播放兜底。
 - YouTube Music 播放兼容策略：
   - `YouTubeGoogleVideoRangeSupport.kt` 位于 `:platform` 的 `platform/youtube/api/transport/range/`。
@@ -748,7 +748,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
    - `core/player/watchdog/PlaybackStartupWatchdog.kt`
-   - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
+   - `core/player/audio/route/PlaybackAudioRouteControl.kt`、`core/player/usb/recovery/UsbExclusiveLivenessOwner.kt`
    - 相关测试
 2. 当前实现覆盖 **UAC1.0** 和兼容 **UAC2.0 Type I PCM** 设备。扩展到更复杂的 UAC2.0 拓扑或非 Type I PCM 设备时，同步更新文档、能力边界、诊断和兼容性假设。
 3. 同时考虑：

@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 
 internal class StorageCacheMaintenance(
     private val engine: PlayerEngineHandles,
@@ -33,7 +34,7 @@ internal class StorageCacheMaintenance(
     private val playbackAttempt: PlaybackAttemptOwner,
     private val storageCachePlaybackLock: Any,
     private val historyRepo: () -> PlayHistoryRepository,
-    private val port: StorageCacheMaintenancePort
+    private val urlCache: PlaybackUrlCache
 ) {
     private val storageCacheClearMutex = Mutex()
 
@@ -134,13 +135,9 @@ internal class StorageCacheMaintenance(
         StorageCacheRetentionPlan(
             recentSongs = recentSongs,
             currentSong = nowPlaying.currentSong.value,
-            protectedKeys = setOfNotNull(port.currentPlaybackCacheKeyForRecovery(), currentMedia.mediaUrl.value, mediaUri),
+            protectedKeys = setOfNotNull(urlCache.currentPlaybackCacheKeyForRecovery(), currentMedia.mediaUrl.value, mediaUri),
             requestToken = playbackAttempt.requestToken,
             preserveUnmapped = retainRecentSongs > 0
         )
     }
-}
-
-internal interface StorageCacheMaintenancePort {
-    fun currentPlaybackCacheKeyForRecovery(): String?
 }

@@ -458,6 +458,9 @@ internal class ExternalLyricOutputOwner(
         port.externalBluetoothLyricsEnabled || port.externalBluetoothTranslationEnabled ||
             port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled
 
+    // 释放期间取消任务与清空歌词必须共用歌词同步的监视器
+    fun withReleaseMonitor(action: () -> Unit) = synchronized(monitor, action)
+
     /** 播放器释放时丢弃已加载的歌词与进行中的加载；调用方同时持有 [monitor] 完成整段释放 */
     fun discardLyricsForRelease(): Unit = synchronized(monitor) {
         cancelLyriconUpdate()

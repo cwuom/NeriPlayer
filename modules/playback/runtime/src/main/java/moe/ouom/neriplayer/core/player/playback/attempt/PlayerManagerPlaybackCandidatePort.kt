@@ -6,7 +6,6 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.core.player.policy.command.resolvePlaybackStartPlan
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
@@ -91,7 +90,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
             )
             if (requestToken != playbackRequestToken) return
             currentMedia.publishAudioInfo(selectedAudioInfo)
-            updateAudioOffloadPreferences("playback_candidate_source")
+            PlayerManager.updateAudioOffloadPreferences("playback_candidate_source")
             val mediaItem = buildMediaItem(
                 song = song,
                 url = candidate.url,
