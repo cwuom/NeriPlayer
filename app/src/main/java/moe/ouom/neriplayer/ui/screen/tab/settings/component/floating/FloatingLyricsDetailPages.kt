@@ -40,6 +40,8 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.settings.route.AppLyricSettingsActions
 import moe.ouom.neriplayer.ui.settings.route.AppLyricsSettingsState
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -266,7 +268,8 @@ internal fun FloatingLyricsPositionPage(
     var editingLandscape by rememberSaveable(deviceLandscape) { mutableStateOf(deviceLandscape) }
     val positionX = if (editingLandscape) preview.landscapePositionX else preview.positionX
     val positionY = if (editingLandscape) preview.landscapePositionY else preview.positionY
-    var liveEditorLandscape by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val liveEditSession = viewModel { FloatingLyricsLiveEditSession() }
+    var liveEditorLandscape by liveEditSession.landscape
     FloatingLyricsDetailColumn(preview = preview, isLandscape = editingLandscape, modifier = modifier) {
         MiuixSettingsSectionCard {
             MiuixSettingsSectionIntro(
@@ -425,3 +428,11 @@ private fun FloatingLyricsDetailColumn(
 internal fun FloatingLyricsPreferences.isOpacityCappedByClickThrough(
     sdkInt: Int = Build.VERSION.SDK_INT
 ): Boolean = !longPressDragEnabled && clickThroughEnabled && sdkInt >= Build.VERSION_CODES.S
+
+/**
+ * 实景调整的打开状态放在 ViewModel 里：平板转屏会在单栏和分栏两套组合树之间切换，
+ * 页面内的状态会随旧分支一起销毁，编辑器刚转完屏就被关掉
+ */
+internal class FloatingLyricsLiveEditSession : ViewModel() {
+    val landscape = mutableStateOf<Boolean?>(null)
+}

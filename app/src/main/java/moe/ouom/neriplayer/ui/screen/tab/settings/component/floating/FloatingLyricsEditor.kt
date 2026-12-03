@@ -22,8 +22,9 @@ internal class FloatingLyricsEditor(
     val preview: FloatingLyricsPreferences
         get() = draft.value ?: committed
 
+    // 基于 preview 而不是 committed：刚松手的滑块值可能还没被仓库回推，不能被这次开关覆盖回去
     fun update(transform: (FloatingLyricsPreferences) -> FloatingLyricsPreferences) {
-        onPreferencesChange(transform(committed).normalized())
+        onPreferencesChange(transform(preview).normalized())
     }
 
     fun drag(transform: (FloatingLyricsPreferences) -> FloatingLyricsPreferences) {

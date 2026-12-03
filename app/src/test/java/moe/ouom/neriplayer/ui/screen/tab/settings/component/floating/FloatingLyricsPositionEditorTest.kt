@@ -5,6 +5,15 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -80,6 +89,73 @@ class FloatingLyricsPositionEditorTest {
 
         val tooSmall = resolveEditorResize(100f, 400f, 1000f, true, 80f, 1200f, 1000f)
         assertEquals(80f, tooSmall.widthPx)
+    }
+
+    @Test
+    fun `dragging back from a boundary moves right away`() {
+        // 范围 600，从 590 先往外拖 100，再往回拖 20：应立即回到 580
+        val atEdge = accumulateEditorDrag(590f, 100f, 600f)
+        assertEquals(600f, atEdge)
+        assertEquals(580f, accumulateEditorDrag(atEdge, -20f, 600f))
+        assertEquals(0f, accumulateEditorDrag(10f, -50f, 600f))
+    }
+
+    @Test
+    fun `resize reports only the delta it could apply`() {
+        assertEquals(500f, resolveEditorResize(100f, 400f, 5000f, false, 80f, 1200f, 1000f).appliedDeltaPx)
+        assertEquals(320f, resolveEditorResize(100f, 400f, 1000f, true, 80f, 1200f, 1000f).appliedDeltaPx)
+    }
+
+    @Test
+    fun `editor draws the saved width in overlay pixels regardless of the in-app ui scale`() {
+        val appDensity = context.resources.displayMetrics.density
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density * 1.2f, base.fontScale)) {
+                MaterialTheme {
+                    FloatingLyricsPositionEditor(
+                        preferences = FloatingLyricsPreferences(maxWidthDp = 300f),
+                        landscape = false,
+                        onChange = {},
+                        onCancel = {},
+                        onDone = {},
+                        onOverlayHiddenChange = {}
+                    )
+                }
+            }
+        }
+        val handles = composeRule.onAllNodesWithContentDescription(
+            context.getString(CoreCommonR.string.settings_floating_lyrics_editor_resize_handle)
+        ).fetchSemanticsNodes()
+        assertEquals(2, handles.size)
+        val gap = handles[1].boundsInRoot.left - handles[0].boundsInRoot.right
+        assertEquals(300f * appDensity, gap, 1f)
+    }
+
+    @Test
+    fun `live editor stays open when the settings layout swaps branches`() {
+        val split = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                if (split.value) {
+                    Row { FloatingLyricsPositionPage(FloatingLyricsPreferences(), {}) }
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        FloatingLyricsPositionPage(FloatingLyricsPreferences(), {})
+                    }
+                }
+            }
+        }
+        // 英文里方向分段按钮也叫 Landscape，实景调整按钮在它上面
+        composeRule.onAllNodesWithText(context.getString(CoreCommonR.string.settings_floating_lyrics_live_adjust_landscape))
+            .onFirst()
+            .performClick()
+        val done = context.getString(CoreCommonR.string.action_done)
+        composeRule.onNodeWithText(done).assertExists()
+
+        // 模拟平板转屏后单栏切到分栏，页面在另一棵组合树里重建
+        composeRule.runOnIdle { split.value = true }
+        composeRule.onNodeWithText(done).assertExists()
     }
 
     @Test

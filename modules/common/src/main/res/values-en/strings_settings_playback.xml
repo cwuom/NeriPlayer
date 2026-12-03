@@ -173,7 +173,7 @@
     <string name="settings_floating_lyrics_hide_in_app">Hide inside app</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Hide floating lyrics while NeriPlayer is open to avoid covering the UI</string>
     <string name="settings_floating_lyrics_long_press_drag">Allow long-press drag</string>
-    <string name="settings_floating_lyrics_long_press_drag_desc">Long-press the lyrics to move them; when off, taps pass through</string>
+    <string name="settings_floating_lyrics_long_press_drag_desc">Long-press the lyrics to move them; when off, taps pass through by default</string>
     <string name="settings_floating_lyrics_text_color">Lyrics Color</string>
     <string name="settings_floating_lyrics_render_style">Rendering style</string>
     <string name="settings_floating_lyrics_render_shadow">Shadow</string>

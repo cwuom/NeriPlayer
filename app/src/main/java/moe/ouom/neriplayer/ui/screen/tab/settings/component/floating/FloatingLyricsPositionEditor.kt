@@ -43,6 +43,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -58,7 +63,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -101,6 +105,9 @@ internal fun FloatingLyricsPositionEditor(
         onDispose { latestOnOverlayHiddenChange(false) }
     }
     var touched by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current.applicationContext
+    val configuration = LocalConfiguration.current
+    val overlayDensity = remember(appContext, configuration) { Density(appContext) }
     fun update(next: FloatingLyricsPreferences) {
         draft = next.normalized()
         touched = true
@@ -121,6 +128,9 @@ internal fun FloatingLyricsPositionEditor(
             val screenWidth = if (matches) maxWidth else maxHeight
             val screenHeight = if (matches) maxHeight else maxWidth
             val scale = if (matches) 1f else min(maxWidth / screenWidth, maxHeight / screenHeight) * 0.92f
+            val uiDensity = LocalDensity.current
+            val screenWidthPx = with(uiDensity) { screenWidth.toPx() }
+            val screenHeightPx = with(uiDensity) { screenHeight.toPx() }
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -137,13 +147,16 @@ internal fun FloatingLyricsPositionEditor(
                         }
                     )
             ) {
-                PositionCanvas(
-                    preferences = draft,
-                    landscape = landscape,
-                    screenWidth = screenWidth,
-                    screenHeight = screenHeight,
-                    onChange = ::update
-                )
+                // 悬浮窗按应用 resources 的密度换算尺寸，不受应用内 UI 缩放影响，画布要和它一致
+                CompositionLocalProvider(LocalDensity provides overlayDensity) {
+                    PositionCanvas(
+                        preferences = draft,
+                        landscape = landscape,
+                        screenWidthPx = screenWidthPx,
+                        screenHeightPx = screenHeightPx,
+                        onChange = ::update
+                    )
+                }
             }
             val blockInLowerHalf = resolveFloatingLyricsPositionY(draft, landscape) > 0.5f
             val panelBias by animateFloatAsState(if (blockInLowerHalf) -1f else 1f, label = "editor_panel_bias")
@@ -186,20 +199,18 @@ private fun LockScreenOrientation(landscape: Boolean) {
 private fun PositionCanvas(
     preferences: FloatingLyricsPreferences,
     landscape: Boolean,
-    screenWidth: Dp,
-    screenHeight: Dp,
+    screenWidthPx: Float,
+    screenHeightPx: Float,
     onChange: (FloatingLyricsPreferences) -> Unit
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val accent = MaterialTheme.colorScheme.primary
-    val screenWidthPx = with(density) { screenWidth.toPx() }
-    val screenHeightPx = with(density) { screenHeight.toPx() }
     val handlePx = with(density) { HandleTouchWidth.toPx() }
     val snapPx = with(density) { CenterSnapDistance.toPx() }
     val maxWidthDp = min(
         if (landscape) MAX_FLOATING_LYRICS_LANDSCAPE_WIDTH_DP else MAX_FLOATING_LYRICS_MAX_WIDTH_DP,
-        screenWidth.value
+        screenWidthPx / density.density
     )
     val minWidthDp = min(MIN_FLOATING_LYRICS_MAX_WIDTH_DP, maxWidthDp)
     val widthDp = resolveFloatingLyricsWidthDp(preferences, landscape).coerceIn(minWidthDp, maxWidthDp)
@@ -240,6 +251,8 @@ private fun PositionCanvas(
     Box(
         modifier = Modifier
             .offset { IntOffset((left - handlePx).roundToInt(), top.roundToInt()) }
+            // 手柄的触摸区在歌词框外侧，不允许父布局把它们算进宽度里挤窄歌词
+            .wrapContentWidth(align = Alignment.Start, unbounded = true)
             .width(widthDp.dp + HandleTouchWidth * 2)
             .onSizeChanged { blockHeightPx = it.height.toFloat() }
     ) {
@@ -268,8 +281,8 @@ private fun PositionCanvas(
                         }
                     ) { change, amount ->
                         change.consume()
-                        rawLeft += amount.x
-                        rawTop += amount.y
+                        rawLeft = accumulateEditorDrag(rawLeft, amount.x, latestGeometry.rangeX)
+                        rawTop = accumulateEditorDrag(rawTop, amount.y, latestGeometry.rangeY)
                         val move = resolveEditorMove(rawLeft, rawTop, latestGeometry, snapPx)
                         if (move.snappedToCenter && !snapped) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -311,6 +324,7 @@ private fun PositionCanvas(
                                 maxWidthPx = maxWidthDp * density.density,
                                 screenWidthPx = latestGeometry.screenWidthPx
                             )
+                            delta = resize.appliedDeltaPx
                             val nextWidthDp = resize.widthPx / density.density
                             onChange(
                                 latestPreferences
@@ -431,7 +445,11 @@ internal data class EditorGeometry(
 
 internal data class EditorMove(val fractionX: Float, val fractionY: Float, val snappedToCenter: Boolean)
 
-internal data class EditorResize(val widthPx: Float, val fractionX: Float)
+internal data class EditorResize(val widthPx: Float, val fractionX: Float, val appliedDeltaPx: Float)
+
+/** 累计位移在边界处截断，否则拖出界后要先把多拖的量拖回来，歌词才会动 */
+internal fun accumulateEditorDrag(rawPx: Float, deltaPx: Float, rangePx: Float): Float =
+    (rawPx + deltaPx).coerceIn(0f, rangePx.coerceAtLeast(0f))
 
 /** 拖动按累计位移计算，吸附只影响显示位置，手指继续拖出阈值就能脱离中线 */
 internal fun resolveEditorMove(
@@ -472,7 +490,8 @@ internal fun resolveEditorResize(
     val range = (screenWidthPx - width).coerceAtLeast(0f)
     return EditorResize(
         widthPx = width,
-        fractionX = if (range > 0f) (left / range).coerceIn(0f, 1f) else 0.5f
+        fractionX = if (range > 0f) (left / range).coerceIn(0f, 1f) else 0.5f,
+        appliedDeltaPx = if (fromStartEdge) startWidthPx - width else width - startWidthPx
     )
 }
 

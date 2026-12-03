@@ -123,5 +123,28 @@ class FloatingLyricsSettingsPagesTest {
         }
     }
 
+    @Test
+    fun `a switch flipped before the slider value is echoed back keeps that value`() {
+        val saved = mutableListOf<FloatingLyricsPreferences>()
+        lateinit var editor: FloatingLyricsEditor
+        composeRule.setContent {
+            editor = rememberFloatingLyricsEditor(
+                preferences = FloatingLyricsPreferences(),
+                onPreferencesChange = { saved += it },
+                onOverlayPreview = {}
+            )
+        }
+        composeRule.runOnIdle {
+            editor.drag { it.copy(fontSizeSp = 30f) }
+            editor.commitDrag()
+            // 仓库还没回推新字号，此时关闭翻译
+            editor.update { it.copy(showTranslation = false) }
+        }
+        composeRule.runOnIdle {
+            assertEquals(false, saved.last().showTranslation)
+            assertEquals(30f, saved.last().fontSizeSp)
+        }
+    }
+
     private fun text(resource: Int): String = context.getString(resource)
 }

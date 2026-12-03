@@ -173,7 +173,7 @@
     <string name="settings_floating_lyrics_hide_in_app">应用内隐藏</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">打开 NeriPlayer 时隐藏悬浮歌词，避免遮挡页面</string>
     <string name="settings_floating_lyrics_long_press_drag">允许长按拖动</string>
-    <string name="settings_floating_lyrics_long_press_drag_desc">长按歌词可拖动调整位置，关闭后点击穿透</string>
+    <string name="settings_floating_lyrics_long_press_drag_desc">长按歌词可拖动调整位置，关闭后默认点击穿透</string>
     <string name="settings_floating_lyrics_text_color">歌词颜色</string>
     <string name="settings_floating_lyrics_render_style">渲染方式</string>
     <string name="settings_floating_lyrics_render_shadow">阴影</string>
