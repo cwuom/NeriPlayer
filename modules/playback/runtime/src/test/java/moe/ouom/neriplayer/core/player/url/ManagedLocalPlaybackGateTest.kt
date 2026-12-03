@@ -45,9 +45,9 @@ class ManagedLocalPlaybackGateTest {
         assertTrue(prefetchSource.contains("port.resolveNeteaseMatchedLocalSource(song)"))
         assertTrue(prefetchPortSource.contains("tryResolveNeteaseMatchedLocalSource(song)"))
 
-        val downloadSource = locatePlayerProjectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
+        val referencesSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/download/ownership/" +
+                "AudioDownloadReferenceRegistry.kt"
         ).readText()
         val playbackSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
@@ -59,9 +59,9 @@ class ManagedLocalPlaybackGateTest {
             .substringBefore("suspend fun resolvePermittedLocalPlaybackUri")
         val indexedLookupBody = playbackSource.substringAfter("fun mayHaveIndexedLocalDownload")
             .substringBefore("fun hasLocalDownload")
-        val clearCompletedReferenceBody = downloadSource
-            .substringAfter("private fun clearCompletedAudioReference")
-            .substringBefore("private fun clearPartialSidecarReferences")
+        val clearCompletedReferenceBody = referencesSource
+            .substringAfter("internal fun clearCompletedAudioReference(")
+            .substringBefore("internal fun clearPartialSidecarReferences(")
         assertTrue(localUriBody.contains("resolveRecentlyCommittedAudioReference("))
         assertTrue(indexedLookupBody.contains("peekCompletedAudioReference(song)"))
         assertTrue(
