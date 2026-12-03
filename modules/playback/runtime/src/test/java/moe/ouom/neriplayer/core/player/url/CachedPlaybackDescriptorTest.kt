@@ -32,7 +32,7 @@ class CachedPlaybackDescriptorTest {
 
     @After
     fun clearCacheReference() {
-        PlayerManager.cache = null
+        PlayerManager.engine.installForTest(cache = null)
         clearPlaybackCacheSafetyForTesting()
     }
 
@@ -286,7 +286,7 @@ class CachedPlaybackDescriptorTest {
         doThrow(IllegalStateException("cache removal failed"))
             .`when`(mediaCache)
             .removeResource(cacheKey)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
@@ -322,7 +322,7 @@ class CachedPlaybackDescriptorTest {
         val cacheKey = "stale-cache"
         val cachedFile = temporaryFile(length = 1)
         val mediaCache = cacheWithSpan(cacheKey, cachedFile)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             PlayerManager.synchronizeCachedPlaybackDescriptor(
@@ -355,7 +355,7 @@ class CachedPlaybackDescriptorTest {
             contentMetadata(length = 1_000_000L)
         )
         var ownershipChecks = 0
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
@@ -404,7 +404,7 @@ class CachedPlaybackDescriptorTest {
                 )
             )
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         assertTrue(PlayerManager.loadPlaybackCacheKeySafety(cacheKey))
         assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
@@ -417,7 +417,7 @@ class CachedPlaybackDescriptorTest {
 
     @Test
     fun `custom cache key remains available when no cache is initialized`() {
-        PlayerManager.cache = null
+        PlayerManager.engine.installForTest(cache = null)
         assertEquals("remote-cache", PlayerManager.safeCustomPlaybackCacheKey("remote-cache"))
     }
 
@@ -425,7 +425,7 @@ class CachedPlaybackDescriptorTest {
     fun `custom cache key only checks the in memory safety state`() {
         val cacheKey = "remote-cache"
         val mediaCache = mock(Cache::class.java)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         assertEquals(cacheKey, PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
         verify(mediaCache, never()).getContentMetadata(cacheKey)
@@ -436,7 +436,7 @@ class CachedPlaybackDescriptorTest {
         val cacheKey = "listen-together-cache"
         val mediaCache = mock(Cache::class.java)
         `when`(mediaCache.getContentMetadata(cacheKey)).thenReturn(DefaultContentMetadata.EMPTY)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
             cacheKey = cacheKey,
@@ -466,7 +466,7 @@ class CachedPlaybackDescriptorTest {
                 )
             )
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
             cacheKey = cacheKey,
@@ -495,7 +495,7 @@ class CachedPlaybackDescriptorTest {
         `when`(mediaCache.getContentMetadata(cacheKey)).thenReturn(
             contentMetadata(length = 1_000_000L)
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
         PlayerManager.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
 
         try {
@@ -533,13 +533,13 @@ class CachedPlaybackDescriptorTest {
         val replacementCache = mock(Cache::class.java)
         val staleCache = mock(Cache::class.java)
         `when`(staleCache.getCachedSpans(cacheKey)).thenAnswer {
-            PlayerManager.cache = replacementCache
+            PlayerManager.engine.installForTest(cache = replacementCache)
             cachedSpans(cacheKey, cachedFile)
         }
         `when`(staleCache.getContentMetadata(cacheKey)).thenReturn(
             contentMetadata(length = 1_000_000L)
         )
-        PlayerManager.cache = staleCache
+        PlayerManager.engine.installForTest(cache = staleCache)
 
         try {
             val result = PlayerManager.synchronizeCachedPlaybackDescriptor(

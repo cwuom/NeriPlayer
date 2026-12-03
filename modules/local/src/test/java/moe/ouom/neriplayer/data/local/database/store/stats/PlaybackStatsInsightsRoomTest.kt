@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -138,6 +139,30 @@ class PlaybackStatsInsightsRoomTest {
             assertEquals(listOf(60L, 0L, 0L, 0L, 0L, 0L, 0L), monday.weekdayListenMs)
             assertEquals(dayStartAt + 20, monday.earliestListenAt)
             assertEquals(1L, monday.activeDays)
+        }
+    }
+
+    @Test
+    fun reportsUseCalendarBoundariesAndDoNotAssignCrossMonthLegacyTotals() = runTest {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.of(2026, 12, 2)
+        val november = ListeningReportPeriod(2026, 11)
+        assertEquals(java.time.LocalDate.of(2024, 2, 29), ListeningReportPeriod(2024, 2).dates(today).endInclusive)
+        withRoom { db, store ->
+            assertEquals(0L, store.readListeningReport(november, today, zone).trackCount)
+            val song = track(1, "Artist", "Album", 100, monday)
+            val legacy = track(2, "Other", "Album", 500, monday).copy(firstPlayedAt = monday - 32 * day)
+            db.playbackStatsDao().upsertStats(listOf(song, legacy).map { it.toEntity() })
+            db.playbackStatsDao().upsertBuckets(listOf(bucket(song).toEntity()))
+            val month = store.readListeningReport(november, today, zone)
+            assertEquals(true, month.missingBreakdown)
+            assertEquals(100L, month.listenMs)
+            assertEquals("Song 1", month.tracks.single().name)
+            assertEquals("Artist", month.artists.single().name)
+            val year = store.readListeningReport(ListeningReportPeriod(2026), today, zone)
+            assertEquals(today, year.dates.endInclusive)
+            assertEquals(600L, year.listenMs)
+            assertEquals("Song 2", year.tracks.first().name)
         }
     }
 

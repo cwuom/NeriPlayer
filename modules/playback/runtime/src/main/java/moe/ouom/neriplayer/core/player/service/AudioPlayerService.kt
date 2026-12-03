@@ -99,7 +99,6 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerManager.externalBluetoothLyricLineFlow
-import moe.ouom.neriplayer.core.player.lyrics.updateLiveUpdateArtwork
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackArtwork
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.service.lyrics.coloros.observeColorOsLyricMetadata
@@ -111,7 +110,6 @@ import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
 import moe.ouom.neriplayer.core.player.persistence.scheduleRestoredPlaybackResume
 import moe.ouom.neriplayer.core.player.persistence.scheduleRestoredLocalSourceValidation
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.suppressPlaybackForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.path.sameUsbExclusiveAudioPathConfiguration
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -1009,7 +1007,7 @@ class AudioPlayerService : Service() {
                 }
         }
         serviceScope.observeColorOsLyricMetadata(
-            PlayerManager.colorOsLyricTimelineFlow, PlayerManager.colorOsLockscreenLyricsEnabledFlow,
+            PlayerManager.colorOsLyricTimelineFlow, PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabledFlow,
         ) { refreshLyricMetadata() }
         serviceScope.launch {
             PlayerManager.currentAudioDeviceFlow.collectSafely("currentAudioDeviceFlow") {
@@ -1513,7 +1511,7 @@ class AudioPlayerService : Service() {
         val snapshot = artworkOwner.snapshotFor(song)
         publishLanArtwork(song, snapshot)
         if (song == null) return
-        PlayerManager.updateLiveUpdateArtwork(
+        PlayerManager.externalLyricOutput.updateLiveUpdateArtwork(
             song = song,
             artwork = snapshot.notificationBitmap.takeIf { snapshot.notificationReady },
             coverSource = snapshot.coverSource,
@@ -1574,7 +1572,7 @@ class AudioPlayerService : Service() {
         if (!PlayerManager.initialized || !PlayerManager.hasItems()) return
         flushPlaybackStatsSafely("task_removed", "task removed")
         // 等待恢复的队列已有断点，避免在恢复请求开始前把它写成暂停
-        if (PlayerManager.restoredShouldResumePlayback) return
+        if (PlayerManager.playbackResume.restoredShouldResume) return
         PlayerManager.scheduleStatePersist(debounceMs = 0L)
     }
 

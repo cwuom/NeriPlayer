@@ -8,7 +8,7 @@ import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundConfig
 
 internal object PlayerManagerPlaybackSoundPort : PlaybackSoundPort {
-    override fun lyriconEnabled(): Boolean = PlayerManager.lyriconEnabled
+    override fun lyriconEnabled(): Boolean = PlayerManager.playerPreferences.lyricOutput.lyriconEnabled
 
     override fun usbExclusiveEnabled(): Boolean = PlayerManager.usbExclusivePlaybackEnabled
 

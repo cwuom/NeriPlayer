@@ -17,30 +17,28 @@ class YouTubePrefetchStartupGateTest {
 
     private val manager = PlayerManager
     private val previousGate = YouTubeFeatureGate.isEnabled()
-    private val previousJob = manager.currentYouTubePrefetchJob
-    private val previousVideoIds = manager.currentYouTubePrefetchVideoIds
+    private val previousJob = manager.youtubePrefetch.windowJob
+    private val previousVideoIds = manager.youtubePrefetch.windowVideoIds
     private val running = Job()
 
     @Before
     fun setUp() {
-        manager.currentYouTubePrefetchJob = running
-        manager.currentYouTubePrefetchVideoIds = setOf("running")
+        manager.youtubePrefetch.adoptWindowForTest(running, setOf("running"))
     }
 
     @After
     fun tearDown() {
         running.cancel()
         YouTubeFeatureGate.update(previousGate)
-        manager.currentYouTubePrefetchJob = previousJob
-        manager.currentYouTubePrefetchVideoIds = previousVideoIds
+        manager.youtubePrefetch.adoptWindowForTest(previousJob, previousVideoIds)
     }
 
     @Test
     fun `disabled youtube leaves the running prefetch window untouched`() {
         YouTubeFeatureGate.update(false)
 
-        manager.prefetchYouTubeQueueWindowImpl(PLAYLIST, startIndex = 0, source = "queue")
-        manager.prefetchYouTubePlayableUrlWindowImpl(PLAYLIST, startIndex = 0, source = "queue")
+        manager.prefetchYouTubeQueueWindow(PLAYLIST, startIndex = 0, source = "queue")
+        manager.prefetchYouTubePlayableUrlWindow(PLAYLIST, startIndex = 0, source = "queue")
 
         assertRunningPrefetchUntouched()
     }
@@ -50,16 +48,16 @@ class YouTubePrefetchStartupGateTest {
         YouTubeFeatureGate.update(true)
         assertFalse(manager.isApplicationInitialized())
 
-        manager.prefetchYouTubeQueueWindowImpl(PLAYLIST, startIndex = 0, source = "queue")
-        manager.prefetchYouTubePlayableUrlWindowImpl(PLAYLIST, startIndex = 0, source = "queue")
+        manager.prefetchYouTubeQueueWindow(PLAYLIST, startIndex = 0, source = "queue")
+        manager.prefetchYouTubePlayableUrlWindow(PLAYLIST, startIndex = 0, source = "queue")
 
         assertRunningPrefetchUntouched()
     }
 
     private fun assertRunningPrefetchUntouched() {
-        assertSame(running, manager.currentYouTubePrefetchJob)
+        assertSame(running, manager.youtubePrefetch.windowJob)
         assertTrue(running.isActive)
-        assertEquals(setOf("running"), manager.currentYouTubePrefetchVideoIds)
+        assertEquals(setOf("running"), manager.youtubePrefetch.windowVideoIds)
     }
 
     private companion object {

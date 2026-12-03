@@ -28,7 +28,7 @@ private suspend fun PlayerManager.updateCurrentFavorite(
         application = application,
         favoritePlaylistName = getLocalizedString(CoreCommonR.string.favorite_my_music)
     )
-    _playlistsFlow.value = PlayerFavoritesController.deepCopyPlaylists(updatedLists)
+    localPlaylists.publishPlaylists(PlayerFavoritesController.deepCopyPlaylists(updatedLists))
 
     try {
         if (add) {
@@ -41,7 +41,7 @@ private suspend fun PlayerManager.updateCurrentFavorite(
     } catch (error: Exception) {
         val action = if (add) "addToFavorites" else "removeFromFavorites"
         NPLogger.e("NERI-PlayerManager", "$action failed: ${error.message}", error)
-        _playlistsFlow.value = PlayerFavoritesController.deepCopyPlaylists(localRepo.playlists.value)
+        localPlaylists.publishPlaylists(PlayerFavoritesController.deepCopyPlaylists(localRepo.playlists.value))
     }
 }
 
@@ -71,21 +71,21 @@ private fun PlayerManager.enqueueFavoriteMutation(
 internal fun PlayerManager.addCurrentToFavoritesImpl() {
     ensureInitialized()
     if (!initialized) return
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     enqueueFavoriteMutation(song) { true }
 }
 
 internal fun PlayerManager.removeCurrentFromFavoritesImpl() {
     ensureInitialized()
     if (!initialized) return
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     enqueueFavoriteMutation(song) { false }
 }
 
 internal fun PlayerManager.toggleCurrentFavoriteImpl() {
     ensureInitialized()
     if (!initialized) return
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     enqueueFavoriteMutation(song) { playlists ->
         val currentlyFavorite = PlayerFavoritesController.isFavorite(
             playlists,
@@ -103,7 +103,7 @@ internal fun PlayerManager.toggleCurrentFavoriteImpl() {
 internal fun PlayerManager.addCurrentToPlaylistImpl(playlistId: Long) {
     ensureInitialized()
     if (!initialized) return
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     NPLogger.d(
         "NERI-PlayerManager",
         "addCurrentToPlaylist(): playlistId=$playlistId, song=${song.name}/${song.id}, stack=[${debugStackHint()}]"

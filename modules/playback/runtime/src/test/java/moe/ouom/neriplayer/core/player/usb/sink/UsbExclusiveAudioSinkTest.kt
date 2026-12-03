@@ -28,7 +28,7 @@ class UsbExclusiveAudioSinkTest {
 
     @After
     fun resetUsbState() {
-        PlayerManager.usbExclusivePlaybackEnabled = false
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
         UsbExclusiveAudioPathTracker.updateRequested(enabled = false)
         UsbExclusiveAudioPathTracker.clearForcedSystemFallback()
         UsbExclusiveAudioPathTracker.updateConfigured(
@@ -53,7 +53,7 @@ class UsbExclusiveAudioSinkTest {
 
     @Test
     fun `system pcm output keeps the fallback format support`() {
-        PlayerManager.usbExclusivePlaybackEnabled = false
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
         val fallbackSink = mock(AudioSink::class.java)
         val sink = createSink(fallbackSink)
         for (format in listOf(rawPcmFormat(), rawFloatPcmFormat())) {
@@ -86,7 +86,7 @@ class UsbExclusiveAudioSinkTest {
         val sink = createSink(fallbackSink)
 
         for (usbEnabled in listOf(false, true)) {
-            PlayerManager.usbExclusivePlaybackEnabled = usbEnabled
+            PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = usbEnabled) }
 
             assertFalse("compressed $mimeType must be decoded", sink.supportsFormat(format))
             assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(format))
@@ -108,7 +108,7 @@ class UsbExclusiveAudioSinkTest {
 
     @Test
     fun `system fallback keeps pending play until fallback sink is configured`() {
-        PlayerManager.usbExclusivePlaybackEnabled = false
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(null)
@@ -133,7 +133,7 @@ class UsbExclusiveAudioSinkTest {
 
     @Test
     fun `only playing high rate system pcm caps the renderer sleep`() {
-        PlayerManager.usbExclusivePlaybackEnabled = false
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
         val sink = createSink(mock(AudioSink::class.java))
         val renderer = mock(Renderer::class.java)
         val dynamicDelayUs = 160_000L
@@ -165,7 +165,7 @@ class UsbExclusiveAudioSinkTest {
 
     @Test
     fun `usb native path accepts float pcm for software conversion`() {
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(null)
@@ -183,7 +183,7 @@ class UsbExclusiveAudioSinkTest {
 
     @Test
     fun `usb native pcm is rejected before decoder selection when no device is available`() {
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(null)

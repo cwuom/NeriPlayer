@@ -1,129 +1,120 @@
 package moe.ouom.neriplayer.core.player.prefetch
 
-import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GENERIC_URL_PREFETCH_TTL_MS
+import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
-import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import org.mockito.MockedStatic
-import org.mockito.Mockito.mockStatic
 
 class GenericUrlPrefetchHandoffTest {
 
-    private val manager = PlayerManager
-    private val previousJob = manager.currentGenericUrlPrefetchJob
-    private val previousKey = manager.currentGenericUrlPrefetchKey
-    private lateinit var clock: MockedStatic<SystemClock>
+    private val cache = GenericUrlPrefetchCache()
 
-    @Before
-    fun setUp() {
-        clock = mockStatic(SystemClock::class.java)
-        clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(NOW_MS)
-        manager.genericUrlPrefetchCache.clear()
-        manager.currentGenericUrlPrefetchJob = null
-        manager.currentGenericUrlPrefetchKey = null
-    }
-
-    @After
-    fun tearDown() {
-        manager.genericUrlPrefetchCache.clear()
-        manager.currentGenericUrlPrefetchJob = previousJob
-        manager.currentGenericUrlPrefetchKey = previousKey
-        clock.close()
+    private fun CoroutineScope.owner(): GenericUrlPrefetchOwner {
+        val demand = PlaybackDemandTracker()
+        val cachePort = FakePrefetchCachePort()
+        return GenericUrlPrefetchOwner(
+            port = FakeGenericUrlPrefetchPort(this),
+            cachePort = cachePort,
+            media = PlayerCacheMediaPrefetcher(cachePort, demand),
+            serverPrefetch = ServerMediaPrefetcher(FakeServerMediaPrefetchPort(), cachePort, demand),
+            demand = demand,
+            clock = { NOW_MS },
+            cache = cache
+        )
     }
 
     @Test
     fun `fresh prefetched url is handed over exactly once`() = runTest {
-        manager.genericUrlPrefetchCache.put(KEY, RESULT, NOW_MS)
+        val owner = owner()
+        cache.put(KEY, RESULT, NOW_MS)
 
-        assertSame(RESULT, manager.consumeGenericUrlPrefetch(KEY, SONG))
-        assertNull(manager.consumeGenericUrlPrefetch(KEY, SONG))
+        assertSame(RESULT, owner.consume(KEY, SONG))
+        assertNull(owner.consume(KEY, SONG))
     }
 
     @Test
     fun `expired prefetched url is dropped instead of handed over`() = runTest {
-        manager.genericUrlPrefetchCache.put(KEY, RESULT, NOW_MS - GENERIC_URL_PREFETCH_TTL_MS)
+        val owner = owner()
+        cache.put(KEY, RESULT, NOW_MS - GENERIC_URL_PREFETCH_TTL_MS)
 
-        assertNull(manager.consumeGenericUrlPrefetch(KEY, SONG))
+        assertNull(owner.consume(KEY, SONG))
     }
 
     @Test
     fun `in flight prefetch for the same key is awaited before handing over`() = runTest {
-        val inFlight = launch { manager.genericUrlPrefetchCache.put(KEY, RESULT, NOW_MS) }
-        manager.currentGenericUrlPrefetchJob = inFlight
-        manager.currentGenericUrlPrefetchKey = KEY
+        val owner = owner()
+        val inFlight = launch { cache.put(KEY, RESULT, NOW_MS) }
+        owner.adoptInFlightForTest(inFlight, KEY)
 
-        assertSame(RESULT, manager.consumeGenericUrlPrefetch(KEY, SONG))
+        assertSame(RESULT, owner.consume(KEY, SONG))
         assertTrue(inFlight.isCompleted)
     }
 
     @Test
     fun `in flight prefetch that stores nothing yields no handover`() = runTest {
+        val owner = owner()
         val inFlight = launch { }
-        manager.currentGenericUrlPrefetchJob = inFlight
-        manager.currentGenericUrlPrefetchKey = KEY
+        owner.adoptInFlightForTest(inFlight, KEY)
 
-        assertNull(manager.consumeGenericUrlPrefetch(KEY, SONG))
+        assertNull(owner.consume(KEY, SONG))
         assertTrue(inFlight.isCompleted)
     }
 
     @Test
     fun `prefetch for another key or a finished job is not awaited`() = runTest {
+        val owner = owner()
         val otherTrack = Job()
-        manager.currentGenericUrlPrefetchJob = otherTrack
-        manager.currentGenericUrlPrefetchKey = "other-key"
+        owner.adoptInFlightForTest(otherTrack, "other-key")
 
-        assertNull(manager.consumeGenericUrlPrefetch(KEY, SONG))
+        assertNull(owner.consume(KEY, SONG))
         assertTrue(otherTrack.isActive)
         otherTrack.cancel()
 
-        manager.currentGenericUrlPrefetchJob = Job().apply { complete() }
-        manager.currentGenericUrlPrefetchKey = KEY
+        owner.adoptInFlightForTest(Job().apply { complete() }, KEY)
 
-        assertNull(manager.consumeGenericUrlPrefetch(KEY, SONG))
+        assertNull(owner.consume(KEY, SONG))
     }
 
     @Test
-    fun `cancelling an active prefetch cancels its job and forgets the key`() {
+    fun `cancelling an active prefetch cancels its job and forgets the key`() = runTest {
+        val owner = owner()
         val active = Job()
-        manager.currentGenericUrlPrefetchJob = active
-        manager.currentGenericUrlPrefetchKey = KEY
+        owner.adoptInFlightForTest(active, KEY)
 
-        manager.cancelGenericUrlPrefetch("queue_changed")
+        owner.cancel("queue_changed")
 
         assertTrue(active.isCancelled)
-        assertNull(manager.currentGenericUrlPrefetchJob)
-        assertNull(manager.currentGenericUrlPrefetchKey)
+        assertNull(owner.inFlightJob)
+        assertNull(owner.inFlightKey)
     }
 
     @Test
-    fun `cancelling a finished or missing prefetch only clears the bookkeeping`() {
+    fun `cancelling a finished or missing prefetch only clears the bookkeeping`() = runTest {
+        val owner = owner()
         val finished = Job().apply { complete() }
-        manager.currentGenericUrlPrefetchJob = finished
-        manager.currentGenericUrlPrefetchKey = KEY
+        owner.adoptInFlightForTest(finished, KEY)
 
-        manager.cancelGenericUrlPrefetch("stop")
+        owner.cancel("stop")
 
         assertFalse(finished.isCancelled)
-        assertNull(manager.currentGenericUrlPrefetchJob)
-        assertNull(manager.currentGenericUrlPrefetchKey)
+        assertNull(owner.inFlightJob)
+        assertNull(owner.inFlightKey)
 
-        manager.currentGenericUrlPrefetchKey = "orphan-key"
+        owner.adoptInFlightForTest(null, "orphan-key")
 
-        manager.cancelGenericUrlPrefetch("stop")
+        owner.cancel("stop")
 
-        assertNull(manager.currentGenericUrlPrefetchJob)
-        assertNull(manager.currentGenericUrlPrefetchKey)
+        assertNull(owner.inFlightJob)
+        assertNull(owner.inFlightKey)
     }
 
     private companion object {

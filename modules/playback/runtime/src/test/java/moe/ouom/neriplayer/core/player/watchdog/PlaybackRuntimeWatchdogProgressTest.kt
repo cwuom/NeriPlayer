@@ -16,12 +16,8 @@ import org.mockito.Mockito.mockStatic
 
 class PlaybackRuntimeWatchdogProgressTest {
 
-    private val manager = PlayerManager
-    private val previousJob = manager.playbackRuntimeWatchdogJob
-    private val previousToken = manager.playbackRuntimeWatchdogToken
-    private val previousAttempts = manager.playbackRuntimeStallRecoveryAttempts
-    private val previousPositionMs = manager.playbackRuntimeLastProgressPositionMs
-    private val previousProgressAtMs = manager.playbackRuntimeLastProgressAtElapsedRealtimeMs
+    private val watchdog = PlayerManager.playbackRuntimeWatchdog
+    private val previous = watchdog.snapshotForTest()
     private lateinit var clock: MockedStatic<SystemClock>
 
     @Before
@@ -33,82 +29,85 @@ class PlaybackRuntimeWatchdogProgressTest {
     @After
     fun tearDown() {
         clock.close()
-        manager.playbackRuntimeWatchdogJob = previousJob
-        manager.playbackRuntimeWatchdogToken = previousToken
-        manager.playbackRuntimeStallRecoveryAttempts = previousAttempts
-        manager.playbackRuntimeLastProgressPositionMs = previousPositionMs
-        manager.playbackRuntimeLastProgressAtElapsedRealtimeMs = previousProgressAtMs
+        watchdog.restoreForTest(previous)
     }
 
     @Test
     fun `reset cancels the running watchdog and forgets recorded progress`() {
-        val watchdog = Job()
-        manager.playbackRuntimeWatchdogJob = watchdog
-        manager.playbackRuntimeWatchdogToken = 41L
-        manager.playbackRuntimeStallRecoveryAttempts = 2
-        manager.playbackRuntimeLastProgressPositionMs = 5_000L
-        manager.playbackRuntimeLastProgressAtElapsedRealtimeMs = 9_000L
+        val running = Job()
+        watchdog.overrideForTest {
+            copy(
+                job = running,
+                token = 41L,
+                recoveryAttempts = 2,
+                lastProgressPositionMs = 5_000L,
+                lastProgressAtElapsedRealtimeMs = 9_000L
+            )
+        }
 
-        manager.resetPlaybackRuntimeWatchdog("seek")
+        watchdog.reset("seek")
 
-        assertTrue(watchdog.isCancelled)
-        assertNull(manager.playbackRuntimeWatchdogJob)
-        assertEquals(42L, manager.playbackRuntimeWatchdogToken)
-        assertEquals(0, manager.playbackRuntimeStallRecoveryAttempts)
-        assertEquals(0L, manager.playbackRuntimeLastProgressPositionMs)
-        assertEquals(0L, manager.playbackRuntimeLastProgressAtElapsedRealtimeMs)
+        val state = watchdog.snapshotForTest()
+        assertTrue(running.isCancelled)
+        assertNull(state.job)
+        assertEquals(42L, state.token)
+        assertEquals(0, state.recoveryAttempts)
+        assertEquals(0L, state.lastProgressPositionMs)
+        assertEquals(0L, state.lastProgressAtElapsedRealtimeMs)
     }
 
     @Test
     fun `reset without a running watchdog still invalidates the previous token`() {
-        manager.playbackRuntimeWatchdogJob = null
-        manager.playbackRuntimeWatchdogToken = 7L
+        watchdog.overrideForTest { copy(job = null, token = 7L) }
 
-        manager.resetPlaybackRuntimeWatchdog("stop")
+        watchdog.reset("stop")
 
-        assertEquals(8L, manager.playbackRuntimeWatchdogToken)
+        assertEquals(8L, watchdog.snapshotForTest().token)
 
         val finished = Job().apply { complete() }
-        manager.playbackRuntimeWatchdogJob = finished
+        watchdog.overrideForTest { copy(job = finished) }
 
-        manager.resetPlaybackRuntimeWatchdog("stop")
+        watchdog.reset("stop")
 
-        assertEquals(9L, manager.playbackRuntimeWatchdogToken)
+        assertEquals(9L, watchdog.snapshotForTest().token)
         assertFalse(finished.isCancelled)
-        assertNull(manager.playbackRuntimeWatchdogJob)
+        assertNull(watchdog.snapshotForTest().job)
     }
 
     @Test
     fun `first progress sample is recorded even without movement`() {
-        manager.playbackRuntimeLastProgressPositionMs = 0L
-        manager.playbackRuntimeLastProgressAtElapsedRealtimeMs = 0L
-        manager.playbackRuntimeStallRecoveryAttempts = 3
+        watchdog.overrideForTest {
+            copy(lastProgressPositionMs = 0L, lastProgressAtElapsedRealtimeMs = 0L, recoveryAttempts = 3)
+        }
 
-        manager.recordPlaybackRuntimeProgress(-25L)
+        watchdog.recordProgress(-25L)
 
-        assertEquals(0L, manager.playbackRuntimeLastProgressPositionMs)
-        assertEquals(NOW_MS, manager.playbackRuntimeLastProgressAtElapsedRealtimeMs)
-        assertEquals(0, manager.playbackRuntimeStallRecoveryAttempts)
+        val state = watchdog.snapshotForTest()
+        assertEquals(0L, state.lastProgressPositionMs)
+        assertEquals(NOW_MS, state.lastProgressAtElapsedRealtimeMs)
+        assertEquals(0, state.recoveryAttempts)
     }
 
     @Test
     fun `later samples refresh progress only after moving beyond the tolerance`() {
-        manager.playbackRuntimeLastProgressPositionMs = 1_000L
-        manager.playbackRuntimeLastProgressAtElapsedRealtimeMs = 4_000L
-        manager.playbackRuntimeStallRecoveryAttempts = 2
+        watchdog.overrideForTest {
+            copy(lastProgressPositionMs = 1_000L, lastProgressAtElapsedRealtimeMs = 4_000L, recoveryAttempts = 2)
+        }
 
-        manager.recordPlaybackRuntimeProgress(1_000L + PLAYBACK_RUNTIME_STALL_POSITION_TOLERANCE_MS)
+        watchdog.recordProgress(1_000L + PLAYBACK_RUNTIME_STALL_POSITION_TOLERANCE_MS)
 
-        assertEquals(1_000L, manager.playbackRuntimeLastProgressPositionMs)
-        assertEquals(4_000L, manager.playbackRuntimeLastProgressAtElapsedRealtimeMs)
-        assertEquals(2, manager.playbackRuntimeStallRecoveryAttempts)
+        val unchanged = watchdog.snapshotForTest()
+        assertEquals(1_000L, unchanged.lastProgressPositionMs)
+        assertEquals(4_000L, unchanged.lastProgressAtElapsedRealtimeMs)
+        assertEquals(2, unchanged.recoveryAttempts)
 
         val movedPositionMs = 1_001L + PLAYBACK_RUNTIME_STALL_POSITION_TOLERANCE_MS
-        manager.recordPlaybackRuntimeProgress(movedPositionMs)
+        watchdog.recordProgress(movedPositionMs)
 
-        assertEquals(movedPositionMs, manager.playbackRuntimeLastProgressPositionMs)
-        assertEquals(NOW_MS, manager.playbackRuntimeLastProgressAtElapsedRealtimeMs)
-        assertEquals(0, manager.playbackRuntimeStallRecoveryAttempts)
+        val moved = watchdog.snapshotForTest()
+        assertEquals(movedPositionMs, moved.lastProgressPositionMs)
+        assertEquals(NOW_MS, moved.lastProgressAtElapsedRealtimeMs)
+        assertEquals(0, moved.recoveryAttempts)
     }
 
     private companion object {

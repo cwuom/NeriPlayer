@@ -5,6 +5,15 @@ import json
 import re
 import subprocess
 import sys
+import time
+
+API_ATTEMPTS = 3
+API_RETRY_SECONDS = 15
+POLL_SECONDS = 60
+
+
+class PendingRun(ValueError):
+    """The latest run for the SHA has not finished yet; waiting may still let it pass."""
 
 
 def select_run(runs: list[dict], repository: str, sha: str) -> dict:
@@ -15,7 +24,9 @@ def select_run(runs: list[dict], repository: str, sha: str) -> dict:
     if not candidates:
         raise ValueError(f"No Android CI run for exact SHA {sha}; run Android CI on this ref before publishing")
     latest = max(candidates, key=lambda run: run["id"])
-    if latest.get("status") != "completed" or latest.get("conclusion") != "success":
+    if latest.get("status") != "completed":
+        raise PendingRun(f"Latest Android CI run {latest['id']} for {sha} is still {latest.get('status')}")
+    if latest.get("conclusion") != "success":
         raise ValueError(f"Latest Android CI run {latest['id']} for {sha} has not completed successfully")
     return latest
 
@@ -34,9 +45,21 @@ def verify_run(runs: list[dict], jobs: list[dict], repository: str, sha: str) ->
 
 
 def api_items(endpoint: str, key: str) -> list[dict]:
-    response = subprocess.run(["gh", "api", "--paginate", "--slurp", endpoint], check=True,
-                              capture_output=True, text=True)
-    pages = json.loads(response.stdout)
+    # GitHub API 偶发 5xx 或截断响应，短暂重试；格式确实不对时仍在最后一次失败
+    for attempt in range(1, API_ATTEMPTS + 1):
+        try:
+            return parse_items(subprocess.run(["gh", "api", "--paginate", "--slurp", endpoint], check=True,
+                                              capture_output=True, text=True).stdout, key)
+        except (ValueError, subprocess.CalledProcessError) as failure:
+            if attempt == API_ATTEMPTS:
+                raise
+            print(f"GitHub API read failed ({failure}); retrying in {API_RETRY_SECONDS}s", file=sys.stderr)
+            time.sleep(API_RETRY_SECONDS)
+    raise AssertionError("unreachable")
+
+
+def parse_items(output: str, key: str) -> list[dict]:
+    pages = json.loads(output)
     if (not isinstance(pages, list) or not pages
             or any(not isinstance(page, dict) or not isinstance(page.get(key), list) for page in pages)):
         raise ValueError(f"Unexpected GitHub API response for {key}")
@@ -50,15 +73,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--sha", required=True)
+    parser.add_argument("--wait-minutes", type=int, default=0,
+                        help="keep polling while the latest Android CI run for the SHA is still running")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository) or not re.fullmatch(
         r"[0-9a-f]{40}|[0-9a-f]{64}", args.sha
-    ):
+    ) or args.wait_minutes < 0:
         parser.error("repository and SHA must be complete, safe identifiers")
+    deadline = time.monotonic() + args.wait_minutes * 60
     try:
-        runs = api_items(f"repos/{args.repository}/actions/workflows/android_ci.yml/runs?head_sha={args.sha}&per_page=100",
-                         "workflow_runs")
-        run = select_run(runs, args.repository, args.sha)
+        while True:
+            runs = api_items(f"repos/{args.repository}/actions/workflows/android_ci.yml/runs?head_sha={args.sha}"
+                             "&per_page=100", "workflow_runs")
+            try:
+                run = select_run(runs, args.repository, args.sha)
+                break
+            except PendingRun as pending:
+                # 定时 nightly 常在 master 的 CI 跑完之前触发，等它结束而不是直接判失败
+                if time.monotonic() + POLL_SECONDS > deadline:
+                    raise
+                print(f"{pending}; checking again in {POLL_SECONDS}s", flush=True)
+                time.sleep(POLL_SECONDS)
         jobs = api_items(f"repos/{args.repository}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100",
                          "jobs")
         verify_run(runs, jobs, args.repository, args.sha)

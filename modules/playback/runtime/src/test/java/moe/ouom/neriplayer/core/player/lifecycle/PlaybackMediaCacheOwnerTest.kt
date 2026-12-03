@@ -370,8 +370,7 @@ class PlaybackMediaCacheOwnerTest {
     @Test
     fun `disabled cache resolution does not return a synthetic offline URI`() = withStore { directory, provider ->
         val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
+        val previousApplication = PlayerManager.engine.applicationForTest
         val previousCache = PlayerManager.cache
         val previousOwner = PlayerManager.playbackMediaCacheOwner
         try {
@@ -379,18 +378,22 @@ class PlaybackMediaCacheOwnerTest {
             val cache = owner.acquireCache()!!
             cache.writeCachedPlaybackDescriptor("one", cachedPlaybackDescriptorFromAudioInfo(
                 PlaybackAudioInfo(PlaybackAudioSource.NETEASE, qualityKey = "exhigh", mimeType = "audio/mpeg"), 32L))
-            PlayerManager.application = ApplicationProvider.getApplicationContext()
-            PlayerManager.cache = cache
-            PlayerManager.playbackMediaCacheOwner = owner
+            PlayerManager.engine.installForTest(
+                application = ApplicationProvider.getApplicationContext(),
+                cache = cache,
+                playbackMediaCacheOwner = owner
+            )
             owner.updateMaxCacheSize(0L)
             val song = SongItem(1L, "song", "artist", "album", 0, 1000L, null)
 
             assertNull(runBlocking { PlayerManager.tryReadVerifiedOfflineCacheResult("one", song) })
             assertEquals(32L, cache.cacheSpace)
         } finally {
-            PlayerManager.cache = previousCache
-            PlayerManager.playbackMediaCacheOwner = previousOwner
-            applicationField.set(null, previousApplication)
+            PlayerManager.engine.installForTest(
+                cache = previousCache,
+                playbackMediaCacheOwner = previousOwner,
+                application = previousApplication
+            )
             owner.close()
         }
     }

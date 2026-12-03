@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lyrics
 
+import moe.ouom.neriplayer.core.player.lyrics.output.shouldProvideExternalTranslatedLyricLine
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

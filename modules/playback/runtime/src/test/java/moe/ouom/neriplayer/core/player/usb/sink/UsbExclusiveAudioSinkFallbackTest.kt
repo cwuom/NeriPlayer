@@ -40,14 +40,16 @@ class UsbExclusiveAudioSinkFallbackTest {
     fun installRouteOwners() {
         originalSinkRouteOwner = PlayerManager.usbSinkRouteOwner
         originalTransitionOwner = PlayerManager.usbRouteTransitionOwner
-        PlayerManager.usbSinkRouteOwner = sinkRouteOwner
+        PlayerManager.runtimeSession.installForTest(usbSinkRouteOwner = sinkRouteOwner)
     }
 
     @After
     fun resetUsbState() {
-        PlayerManager.usbSinkRouteOwner = originalSinkRouteOwner
-        PlayerManager.usbRouteTransitionOwner = originalTransitionOwner
-        PlayerManager.usbExclusivePlaybackEnabled = false
+        PlayerManager.runtimeSession.installForTest(
+            usbSinkRouteOwner = originalSinkRouteOwner,
+            usbRouteTransitionOwner = originalTransitionOwner
+        )
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
         PlayerManager.markUsbExclusivePlaybackPreparing(false, "test_reset")
         UsbExclusiveAudioPathTracker.updateRequested(enabled = false)
         UsbExclusiveAudioPathTracker.clearForcedSystemFallback()
@@ -114,7 +116,7 @@ class UsbExclusiveAudioSinkFallbackTest {
 
     @Test
     fun `usb open gate retries are scheduled at most three times`() {
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         val sink = createSink()
         UsbExclusiveAudioPathTracker.forceSystemFallback("native_open_deferred:route_jitter")
 
@@ -130,7 +132,7 @@ class UsbExclusiveAudioSinkFallbackTest {
     @Test
     fun `usb release barrier holds system audio until the release finishes`() {
         val transitionOwner = UsbRouteTransitionOwner(CoroutineScope(Dispatchers.Unconfined), {})
-        PlayerManager.usbRouteTransitionOwner = transitionOwner
+        PlayerManager.runtimeSession.installForTest(usbRouteTransitionOwner = transitionOwner)
         val sink = createSink()
         transitionOwner.beginSystemAudioRelease()
 
@@ -181,7 +183,7 @@ class UsbExclusiveAudioSinkFallbackTest {
         sink.disableTunneling()
         assertEquals(emptyList<String>(), scheduledReconfigurations())
 
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         sink.enableTunnelingV21()
         sink.disableTunneling()
         sink.disableTunneling()
@@ -198,7 +200,7 @@ class UsbExclusiveAudioSinkFallbackTest {
 
     @Test
     fun `non pcm formats keep system support while usb exclusive is enabled`() {
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         val flac = Format.Builder()
             .setSampleMimeType(MimeTypes.AUDIO_FLAC)
             .setSampleRate(44_100)
@@ -218,7 +220,7 @@ class UsbExclusiveAudioSinkFallbackTest {
 
     @Test
     fun `usb native pcm upgrades transcoded system support to direct output`() {
-        PlayerManager.usbExclusivePlaybackEnabled = true
+        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
         `when`(fallbackSink.getFormatSupport(rawPcmFormat()))
             .thenReturn(AudioSink.SINK_FORMAT_SUPPORTED_WITH_TRANSCODING)
         val sink = createSink()

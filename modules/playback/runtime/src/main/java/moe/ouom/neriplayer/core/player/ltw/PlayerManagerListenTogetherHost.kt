@@ -7,7 +7,6 @@ import moe.ouom.neriplayer.core.player.url.currentListenTogetherShareableStreamU
 import moe.ouom.neriplayer.core.player.url.currentPlaybackRequiresListenTogetherAuthoritativeStream
 import moe.ouom.neriplayer.core.player.url.hasUsableListenTogetherLocalDirectStream
 import moe.ouom.neriplayer.core.player.url.resolveShareableListenTogetherStreamUrls
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCandidate
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.DefaultListenTogetherSongMapper
 import moe.ouom.neriplayer.data.ltw.mapping.ListenTogetherSongMapper
@@ -61,7 +60,7 @@ object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
     override fun isListenTogetherAuthoritativeStreamConfirmedUnavailable(song: SongItem) = PlayerManager.listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song)
     override fun currentPlaybackRequiresListenTogetherAuthoritativeStream() = PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream()
     override fun currentListenTogetherShareableStreamUrls() = PlayerManager.currentListenTogetherShareableStreamUrls()
-    override fun isPendingMediaLoadActive() = PlayerManager.isPendingMediaLoadActive()
+    override fun isPendingMediaLoadActive() = PlayerManager.playbackAttempt.isPendingMediaLoadActive()
     override fun isTransportActive() = PlayerManager.isTransportActive()
     override fun isUsbExclusiveOutputEnabled() = PlayerManager.usbExclusivePlaybackEnabled
     override fun currentSong(): SongItem? = currentSongFlow.value
@@ -78,7 +77,7 @@ object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
             currentSongMatchesTarget = with(PlayerListenTogetherSongMapper) { song.sameTrackAs(track.toSongItem()) },
             currentSongHasDirectStream = normalizedDirectStreamUrl(song.streamUrl) != null,
             currentMediaHasDirectStream = normalizedDirectStreamUrl(currentMediaUrlFlow.value) != null,
-            currentPlaybackCandidateIsPreview = PlayerManager.currentPlaybackCandidate()?.isPreviewClip ?: false
+            currentPlaybackCandidateIsPreview = PlayerManager.playbackAttempt.currentCandidate()?.isPreviewClip ?: false
         )
     }
 }

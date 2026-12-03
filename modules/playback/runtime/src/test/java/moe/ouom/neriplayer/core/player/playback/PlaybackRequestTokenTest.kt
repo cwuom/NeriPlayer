@@ -13,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 
 class PlaybackRequestTokenTest {
+    private val attempt = PlayerManager.playbackAttempt
     private var previousToken = 0L
     private var previousEnabled = false
     private lateinit var previousIsMainThread: () -> Boolean
@@ -28,7 +29,7 @@ class PlaybackRequestTokenTest {
 
     @After
     fun restoreState() {
-        PlayerManager.playbackRequestToken = previousToken
+        attempt.overrideForTest { copy(requestToken = previousToken) }
         PlayerMainThreadContract.enabled = previousEnabled
         PlayerMainThreadContract.isMainThread = previousIsMainThread
         PlayerMainThreadContract.onViolation = previousOnViolation
@@ -36,16 +37,16 @@ class PlaybackRequestTokenTest {
 
     @Test
     fun `advancing returns the new token`() {
-        PlayerManager.playbackRequestToken = 41L
+        attempt.overrideForTest { copy(requestToken = 41L) }
 
-        assertEquals(42L, PlayerManager.advancePlaybackRequestToken())
+        assertEquals(42L, attempt.advanceRequestToken())
         assertEquals(42L, PlayerManager.playbackRequestToken)
     }
 
     @Test
     fun `concurrent advances never lose an update`() {
         PlayerMainThreadContract.enabled = false
-        PlayerManager.playbackRequestToken = 0L
+        attempt.overrideForTest { copy(requestToken = 0L) }
         val threads = 8
         val advancesPerThread = 2_000
         val start = CountDownLatch(1)
@@ -54,7 +55,7 @@ class PlaybackRequestTokenTest {
             val work = List(threads) {
                 pool.submit {
                     start.await()
-                    repeat(advancesPerThread) { PlayerManager.advancePlaybackRequestToken() }
+                    repeat(advancesPerThread) { attempt.advanceRequestToken() }
                 }
             }
             start.countDown()
@@ -68,13 +69,13 @@ class PlaybackRequestTokenTest {
 
     @Test
     fun `a background advance is reported before the token moves`() {
-        PlayerManager.playbackRequestToken = 7L
+        attempt.overrideForTest { copy(requestToken = 7L) }
         PlayerMainThreadContract.enabled = true
         PlayerMainThreadContract.isMainThread = { false }
         PlayerMainThreadContract.onViolation = { throw it }
 
         val violation = assertThrows(IllegalStateException::class.java) {
-            PlayerManager.advancePlaybackRequestToken()
+            attempt.advanceRequestToken()
         }
 
         assertTrue(violation.message!!.contains("advancePlaybackRequestToken"))

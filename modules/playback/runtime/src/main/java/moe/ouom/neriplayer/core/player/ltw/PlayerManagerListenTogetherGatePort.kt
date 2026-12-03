@@ -14,9 +14,9 @@ internal object PlayerManagerListenTogetherGatePort : ListenTogetherPlaybackGate
 
     override fun isLanHost(): Boolean = LanPlaybackBinding.isHost()
 
-    override fun isPendingMediaLoadActive(): Boolean = PlayerManager.isPendingMediaLoadActive()
+    override fun isPendingMediaLoadActive(): Boolean = PlayerManager.playbackAttempt.isPendingMediaLoadActive()
 
-    override fun isPlayJobActive(): Boolean = PlayerManager.playJob?.isActive == true
+    override fun isPlayJobActive(): Boolean = PlayerManager.playbackAttempt.isPlayJobActive()
 
     override fun currentSong(): SongItem? = PlayerManager.currentSongFlow.value
 }

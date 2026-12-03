@@ -19,7 +19,7 @@ import org.junit.Test
 
 class PlayerManagerStatePersistenceGuardTest {
     private val previousQueue = PlayerManager.currentQueueSnapshot()
-    private val previousPersistAtMs = PlayerManager.lastStatePersistAtMs
+    private val previousPersistAtMs = PlayerManager.statePersistClock.lastPersistAtMs
 
     @Before
     fun setUp() {
@@ -30,7 +30,7 @@ class PlayerManagerStatePersistenceGuardTest {
     fun tearDown() {
         LanPlaybackBinding.clear()
         PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-        PlayerManager.lastStatePersistAtMs = previousPersistAtMs
+        PlayerManager.statePersistClock.markPersisted(previousPersistAtMs)
         PlayerTestEnvironment.reset()
     }
 
@@ -75,7 +75,7 @@ class PlayerManagerStatePersistenceGuardTest {
     @Test
     fun `failed state writes are contained and not recorded as persisted`() = runTest {
         assertFalse(PlayerManager.isApplicationInitialized())
-        PlayerManager.lastStatePersistAtMs = 123L
+        PlayerManager.statePersistClock.markPersisted(123L)
 
         PlayerManager.publishCurrentQueue(emptyList(), -1)
         PlayerManager.persistState()
@@ -83,7 +83,7 @@ class PlayerManagerStatePersistenceGuardTest {
         PlayerManager.persistState()
         PlayerManager.persistState(positionMs = 5_000L, shouldResumePlayback = false)
 
-        assertEquals(123L, PlayerManager.lastStatePersistAtMs)
+        assertEquals(123L, PlayerManager.statePersistClock.lastPersistAtMs)
     }
 
     private fun song(id: Long) = SongItem(
