@@ -106,7 +106,10 @@ private fun ListeningReport.summaryText(res: Resources): String {
 private fun ListeningReport.rhythmLines(res: Resources): List<String> = buildList {
     if (trackCount == 0L) return@buildList
     val locale = res.configuration.locales[0]
-    if (activeDays > 0) add(res.getString(R.string.report_active_day_average, res.duration(rhythm.averagePerActiveDayMs)))
+    if (activeDays > 0) {
+        val label = if (missingBreakdown) R.string.report_active_day_average_partial else R.string.report_active_day_average
+        add(res.getString(label, res.duration(rhythm.averagePerActiveDayMs)))
+    }
     if (playCount > 0) add(res.getString(R.string.report_play_average, res.duration(rhythm.averagePerPlayMs)))
     fun peak(values: List<Long>, label: Int, format: (Int) -> String) {
         val highest = values.maxOrNull() ?: return
@@ -115,8 +118,9 @@ private fun ListeningReport.rhythmLines(res: Resources): List<String> = buildLis
         add(res.getString(label, ListFormatter.getInstance(locale).format(names)))
     }
     val dates = window.dates
-    if (dates == null || dates.start != dates.endInclusive) peak(rhythm.weekdayListenMs, R.string.report_peak_weekdays) {
-        DayOfWeek.of(it + 1).getDisplayName(TextStyle.FULL, locale)
+    if (dates == null || dates.start != dates.endInclusive) {
+        val label = if (missingBreakdown) R.string.report_peak_weekdays_partial else R.string.report_peak_weekdays
+        peak(rhythm.weekdayListenMs, label) { DayOfWeek.of(it + 1).getDisplayName(TextStyle.FULL, locale) }
     }
     val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
     val hourLabel = if (hasCompleteHourlyBreakdown) R.string.report_peak_hours else R.string.report_peak_hours_partial

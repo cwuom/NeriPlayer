@@ -9,6 +9,8 @@ import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.stats.toEntity
@@ -141,6 +143,13 @@ class PlaybackStatsInsightsRoomTest {
             assertEquals(listOf(60L, 0L, 0L, 0L, 0L, 0L, 0L), monday.weekdayListenMs)
             assertEquals(dayStartAt + 20, monday.earliestListenAt)
             assertEquals(1L, monday.activeDays)
+
+            for ((day, listenMs) in listOf(LocalDate.parse("2026-11-22") to 40L, LocalDate.parse("2026-11-23") to 60L)) {
+                val window = ListeningReportWindow(PlaybackStatsPeriod.DAY, day..day, ZoneOffset.UTC)
+                val report = store.readListeningReport(window)
+                assertEquals(listenMs, report.listenMs)
+                assertEquals(day, report.rhythm.earliestTrackListenDate)
+            }
         }
     }
 
@@ -184,9 +193,14 @@ class PlaybackStatsInsightsRoomTest {
             val legacyOnly = store.readListeningReport(all)
             assertEquals(1L, legacyOnly.playCount)
             assertEquals(0L, legacyOnly.activeDays)
+            assertEquals(Instant.ofEpochMilli(undated.firstPlayedAt).atZone(all.zone).toLocalDate(),
+                legacyOnly.rhythm.earliestTrackListenDate)
             assertEquals(true, legacyOnly.missingBreakdown)
             dao.upsertStats(listOf(known.toEntity()))
+            val knownDate = Instant.ofEpochMilli(known.firstPlayedAt).atZone(all.zone).toLocalDate()
+            dao.upsertBuckets(listOf(bucket(known).copy(recordedLocalDate = knownDate.toString()).toEntity()))
             val mixed = store.readListeningReport(all)
+            assertEquals(legacyOnly.rhythm.earliestTrackListenDate, mixed.rhythm.earliestTrackListenDate)
             assertEquals(2L, mixed.playCount)
             assertEquals(1L, mixed.activeDays)
             assertEquals(true, mixed.missingBreakdown)

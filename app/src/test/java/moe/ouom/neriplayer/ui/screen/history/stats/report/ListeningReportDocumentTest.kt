@@ -63,6 +63,25 @@ class ListeningReportDocumentTest {
     }
 
     @Test
+    fun weekdayPeaksAndAveragesDescribeTheDatedListensInPreviewAndMarkdown() {
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val report = ListeningReport(
+            ListeningReportWindow(PlaybackStatsPeriod.ALL, null, ZoneOffset.UTC),
+            listenMs = 36_060_000, playCount = 2, trackCount = 2, activeDays = 1, missingBreakdown = true,
+            tracks = emptyList(), artists = emptyList(),
+            rhythm = ListeningReportRhythm(60_000, 18_030_000, listOf(60_000L) + List(6) { 0L },
+                List(24) { 0L }, null)
+        )
+        val document = report.document(resources)
+        val preview = document.sections.flatMap { it.lines }.joinToString("\n")
+        for (text in listOf(preview, document.markdown())) {
+            assertTrue(text.contains("Peak days among dated listens: Monday"))
+            assertFalse(text.contains("Peak listening days: Monday"))
+            assertTrue(text.contains("Average per known active day:"))
+        }
+    }
+
+    @Test
     fun markdownEscapesTitlesAndPreventsMetadataFromCreatingExtraRows() {
         val document = ListeningReportDocument("听歌月报", "report.md", listOf("共 2 首歌"),
             listOf(ReportSection("Rhythm", listOf("Average per play"), ranked = false),

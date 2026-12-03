@@ -13,7 +13,9 @@ import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
 internal suspend fun PlaybackStatsRoomStore.readListeningReport(
     window: ListeningReportWindow
 ): ListeningReport {
-    val query = PlaybackStatsQuery(sort = PlaybackStatsSort.LISTEN_TIME, range = window.dates?.toStatsTimeRange(window.zone))
+    val query = PlaybackStatsQuery(
+        sort = PlaybackStatsSort.LISTEN_TIME, range = window.dates?.toStatsTimeRange(window.zone), rangeZone = window.zone
+    )
     return database.withTransaction {
         val insights = readInsights(query, 10)
         val tracks = readPage(query, null, 10).tracks
@@ -32,7 +34,8 @@ internal suspend fun PlaybackStatsRoomStore.readListeningReport(
                 averagePerPlayMs = insights.averageListenMsPerPlay,
                 weekdayListenMs = insights.weekdayListenMs,
                 hourlyListenMs = readHourlyListening(query),
-                earliestTrackListenDate = insights.earliestListenAt?.let { Instant.ofEpochMilli(it).atZone(window.zone).toLocalDate() }
+                earliestTrackListenDate = insights.earliestRecordedLocalDate
+                    ?: insights.earliestListenAt?.let { Instant.ofEpochMilli(it).atZone(window.zone).toLocalDate() }
             )
         )
     }

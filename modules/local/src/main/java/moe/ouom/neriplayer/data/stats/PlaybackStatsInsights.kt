@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.stats
 
+import java.time.LocalDate
 import moe.ouom.neriplayer.data.model.stats.TrackStat
 
 data class PlaybackStatsRank(
@@ -23,5 +24,6 @@ data class PlaybackStatsInsights(
     val weekdayListenMs: List<Long> = List(7) { 0L },
     val averageDailyListenMs: Long = 0,
     val averageListenMsPerPlay: Long = 0,
-    val hasUndatedActivity: Boolean = false
+    val hasUndatedActivity: Boolean = false,
+    val earliestRecordedLocalDate: LocalDate? = null
 )

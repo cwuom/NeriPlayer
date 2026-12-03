@@ -29,6 +29,8 @@
     <string name="report_active_day_average">Average per active day: %1$s</string>
     <string name="report_play_average">Average per play: %1$s</string>
     <string name="report_peak_weekdays">Peak listening days: %1$s</string>
+    <string name="report_active_day_average_partial">Average per known active day: %1$s</string>
+    <string name="report_peak_weekdays_partial">Peak days among dated listens: %1$s</string>
     <string name="report_peak_hours">Peak listening hours: %1$s</string>
     <string name="report_peak_hours_partial">Peak hours among timed listens: %1$s</string>
     <string name="report_first_track_listen">Earliest recorded listen for a matching track: %1$s</string>

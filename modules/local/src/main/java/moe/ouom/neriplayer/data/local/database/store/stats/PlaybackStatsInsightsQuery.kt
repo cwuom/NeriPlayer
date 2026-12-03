@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.data.local.database.store.stats
 
+import java.time.LocalDate
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import moe.ouom.neriplayer.data.local.database.dao.stats.PlaybackStatsRankRow
+import moe.ouom.neriplayer.data.model.sync.validRecordedPlaybackDate
 import moe.ouom.neriplayer.data.stats.PlaybackStatsInsights
 import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRank
@@ -20,22 +22,22 @@ internal suspend fun PlaybackStatsRoomStore.readInsights(query: PlaybackStatsQue
         val summary = PlaybackStatsSummary(totals.trackCount, totals.totalPlayCount, totals.totalListenMs, sql.usesLegacyBreakdown, true)
         val filtered = sql.filteredTracksSql()
         val args = sql.filteredArguments()
-        val window = query.resolvedRange
-        val bounds = dayBucketBounds(window.startInclusive ?: Long.MIN_VALUE, window.endExclusive)
+        val earliest = dao.queryFirstListenAt(SimpleSQLiteQuery(
+            "SELECT MIN(first_played_at) FROM ($filtered) WHERE first_played_at > 0", args.toTypedArray()
+        ))
         val artists = dao.queryRanking(insightRankingQuery(filtered, args, artist = true, limit = rankLimit))
         val albums = dao.queryRanking(insightRankingQuery(filtered, args, artist = false, limit = rankLimit))
-        val weekdays = dao.queryWeekdays(weekdayQuery(filtered, args, bounds))
+        val weekdays = dao.queryWeekdays(weekdayQuery(filtered, args, sql.dayBounds, earliest))
         val daySlots = MutableList(7) { 0L }
         weekdays.forEach { daySlots[it.weekday] = it.totalListenMs }
         val recordedMs = weekdays.fold(0L) { sum, row -> addSaturated(sum, row.totalListenMs) }
         val activeDays = weekdays.sumOf { it.activeDays }
-        val earliest = dao.queryFirstListenAt(SimpleSQLiteQuery(
-            "SELECT MIN(first_played_at) FROM ($filtered) WHERE first_played_at > 0", args.toTypedArray()
-        ))
         PlaybackStatsInsights(
             summary = summary,
             topTrack = dao.queryStats(sql.page(null, 1)).firstOrNull()?.takeIf { it.totalListenMs > 0 }?.toDomain(),
             earliestListenAt = earliest,
+            earliestRecordedLocalDate = weekdays.mapNotNull { it.earliestRecordedLocalDate.validRecordedPlaybackDate() }
+                .minOrNull()?.let(LocalDate::parse),
             artists = artists.map { it.toRank(totals.totalListenMs) },
             albums = albums.map { it.toRank(totals.totalListenMs) },
             artistCount = artists.firstOrNull()?.groupCount ?: 0,
@@ -117,24 +119,28 @@ private fun insightRankingQuery(filtered: String, args: List<Any>, artist: Boole
     return SimpleSQLiteQuery(query, (args + limit).toTypedArray())
 }
 
-private fun weekdayQuery(filtered: String, args: List<Any>, bounds: List<Any>): SimpleSQLiteQuery {
+private fun weekdayQuery(filtered: String, args: List<Any>, bounds: List<Any>, firstListenAt: Long?): SimpleSQLiteQuery {
     val query = """
         WITH selected AS ($filtered), ${dayBucketEventsSql()},
         events AS (
-            SELECT b.day, b.total_listen_ms, b.play_count FROM day_events b JOIN selected s USING (identity_key)
+            SELECT b.day, b.total_listen_ms, b.play_count,
+                CASE WHEN b.first_played_at = ? AND b.first_played_at = s.first_played_at
+                     THEN b.recorded_local_date END AS earliestRecordedLocalDate
+            FROM day_events b JOIN selected s USING (identity_key)
             UNION ALL
-            SELECT date(last_played_at / 1000, 'unixepoch', 'localtime') AS day, total_listen_ms, play_count
+            SELECT date(last_played_at / 1000, 'unixepoch', 'localtime') AS day, total_listen_ms, play_count, NULL
             FROM selected s WHERE first_played_at > 0
                 AND date(first_played_at / 1000, 'unixepoch', 'localtime') = date(last_played_at / 1000, 'unixepoch', 'localtime')
                 AND NOT EXISTS (SELECT 1 FROM playback_stat_bucket b WHERE b.identity_key = s.identity_key)
         ),
         slots AS (
             SELECT (CAST(strftime('%w', day) AS INTEGER) + 6) % 7 AS weekday,
+                MIN(earliestRecordedLocalDate) AS earliestRecordedLocalDate,
                 COUNT(DISTINCT day) AS activeDays, SUM(MAX(play_count, 0)) AS playCount,
                 SUM(MAX(total_listen_ms, 0) >> 32) AS hi, SUM(MAX(total_listen_ms, 0) & 4294967295) AS lo
             FROM events WHERE day IS NOT NULL AND (total_listen_ms > 0 OR play_count > 0) GROUP BY weekday
         )
-        SELECT weekday, activeDays, playCount, ${saturatedSum()} AS totalListenMs FROM slots
+        SELECT weekday, activeDays, playCount, earliestRecordedLocalDate, ${saturatedSum()} AS totalListenMs FROM slots
     """.trimIndent()
-    return SimpleSQLiteQuery(query, (args + bounds).toTypedArray())
+    return SimpleSQLiteQuery(query, (args + bounds + firstListenAt).toTypedArray())
 }

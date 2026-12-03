@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.stats
 
+import java.time.ZoneId
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsTimeRange
 import moe.ouom.neriplayer.data.model.stats.resolvePlaybackStatsTimeRange
@@ -13,7 +14,9 @@ data class PlaybackStatsQuery(
     val minimumListenMs: Long = 0,
     val requirePlayCount: Boolean = false,
     val nowMillis: Long = System.currentTimeMillis(),
-    val range: PlaybackStatsTimeRange? = null
+    val range: PlaybackStatsTimeRange? = null,
+    /** 解释显式日期范围时，沿用生成该范围的时区。 */
+    val rangeZone: ZoneId? = null
 ) {
     val resolvedRange: PlaybackStatsTimeRange get() = range ?: period.resolvePlaybackStatsTimeRange(nowMillis)
 }
