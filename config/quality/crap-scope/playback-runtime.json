@@ -15,7 +15,7 @@
     "moe/ouom/neriplayer/core/player/service/presentation/PlaybackServicePresentationOwner.kt",
     "moe/ouom/neriplayer/core/player/service/presentation/PlaybackServicePresentationSource.kt",
     "moe/ouom/neriplayer/core/player/service/presentation/AndroidPlaybackServicePresentationPort.kt",
-    "moe/ouom/neriplayer/core/player/persistence/PlayerManagerQueueCommandExtensions.kt",
+    "moe/ouom/neriplayer/core/player/persistence/PlaybackQueueCommands.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/UsbExclusivePcmWriter.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveSinkVolumeOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/AndroidUsbExclusiveSinkVolumePort.kt",
@@ -316,8 +316,8 @@
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/playback/PlayerManagerSeekExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.playback.PlayerManagerSeekExtensionsKt",
+      "source": "moe/ouom/neriplayer/core/player/playback/seek/PlaybackSeek.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.seek.PlaybackSeek",
       "methods": [
         "seekToImpl",
         "logSeekRequested",

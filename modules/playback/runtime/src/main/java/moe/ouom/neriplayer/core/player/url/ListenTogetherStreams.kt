@@ -1,36 +1,41 @@
 package moe.ouom.neriplayer.core.player.url
 
 import androidx.media3.common.PlaybackException
-import moe.ouom.neriplayer.data.model.server.isServerSong
-
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.sync.mapping.toSongItem
-import moe.ouom.neriplayer.data.ltw.validation.format
-
 import java.security.MessageDigest
 import kotlin.math.abs
-import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
+import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
+import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
+import moe.ouom.neriplayer.core.player.ltw.toSongItem
+import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
+import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
+import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
+import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
+import moe.ouom.neriplayer.data.ltw.playback.currentTrack
+import moe.ouom.neriplayer.data.ltw.validation.format
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
-import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
-import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
-import moe.ouom.neriplayer.core.player.ltw.toSongItem
-import moe.ouom.neriplayer.data.ltw.playback.currentTrack
-import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
-import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
-import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
-import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
-import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.sync.mapping.toSongItem
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
-import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.platform.youtube.api.playback.isTrustedYouTubeDirectUrlForStrictRecovery
 
 internal const val LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX = "listen-together-stream"
+
 private const val LISTEN_TOGETHER_QUALITY_FRAGMENT_KEY = "neriplayer-ltw-quality="
 
 internal fun listenTogetherYouTubeRecoveryStrategy(
@@ -62,74 +67,6 @@ internal fun lanPlayableStreamUrls(channelId: String, streamUrls: List<String>):
     return trustedListenTogetherStreamUrls(channelId, candidates)
 }
 
-internal suspend fun PlayerManager.resolveNeteaseListenTogetherPlaybackResponse(
-    song: SongItem,
-    requestedQuality: String
-): NeteasePlaybackResponseParser.PlaybackResult? {
-    val response = runCatching {
-        neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
-    }.onFailure { failure ->
-        NPLogger.w("LAN-Source", "stage=netease-resolve quality=$requestedQuality type=${failure.javaClass.simpleName}")
-    }.getOrNull() ?: return null
-    val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
-    val outcome = when (parsed) {
-        is NeteasePlaybackResponseParser.PlaybackResult.Success -> "SUCCESS_${parsed.notice}"
-        is NeteasePlaybackResponseParser.PlaybackResult.Failure -> "FAILURE_${parsed.reason}"
-        is NeteasePlaybackResponseParser.PlaybackResult.RequiresLogin -> "LOGIN"
-    }
-    NPLogger.i("LAN-Source", "stage=netease-resolve quality=$requestedQuality outcome=$outcome")
-    return parsed
-}
-
-internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<String> {
-    val currentSong = currentSongFlow.value
-    val currentSource = currentSong?.let(::listenTogetherPlaybackSource)
-    if (
-        !shouldPublishCurrentListenTogetherStream(
-            listenTogetherActive = isListenTogetherActive(),
-            isCurrentUserController = isCurrentUserControllerInListenTogether()
-        )
-    ) {
-        return emptyList()
-    }
-    val currentCandidate = playbackAttempt.currentCandidate()
-        ?.takeUnless(::isListenTogetherSessionStreamCandidate)
-    val shareableCandidates = playbackAttempt.candidates
-        .filterNot(::isListenTogetherSessionStreamCandidate)
-    return collectListenTogetherShareableStreamUrls(
-        currentMediaUrl = currentMedia.mediaUrl.value,
-        currentPlaybackCandidate = currentCandidate,
-        activePlaybackCandidates = shareableCandidates,
-        allowUntrackedCurrentStream = currentSong != null &&
-            (isYouTubeMusicTrack(currentSong) || isBiliTrack(currentSong))
-    ).map { streamUrl ->
-        val matchingCandidate = sequenceOf(currentCandidate)
-            .filterNotNull()
-            .plus(shareableCandidates.asSequence())
-            .firstOrNull { candidate ->
-                candidate.playbackUrls().any { candidateUrl ->
-                    stripListenTogetherStreamQualityMetadata(candidateUrl) ==
-                        stripListenTogetherStreamQualityMetadata(streamUrl)
-                }
-            }
-        val audioInfo = resolveListenTogetherPublishedStreamAudioInfo(
-            matchingCandidate = matchingCandidate,
-            currentCandidate = currentCandidate,
-            currentAudioInfo = currentMedia.audioInfo.value
-        )
-        decorateListenTogetherStreamUrl(
-            streamUrl = streamUrl,
-            source = audioInfo?.source ?: currentSong?.let(::listenTogetherPlaybackSource)
-                ?: return@map streamUrl,
-            qualityKey = audioInfo?.qualityKey
-        )
-    }.distinct()
-        .take(
-            currentSource?.let(::maxListenTogetherStreamUrlCandidates)
-                ?: MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
-        )
-}
-
 internal fun shouldPublishCurrentListenTogetherStream(
     listenTogetherActive: Boolean,
     isCurrentUserController: Boolean
@@ -152,12 +89,12 @@ internal fun resolveListenTogetherPublishedStreamAudioInfo(
         }
 }
 
-internal fun PlayerManager.listenTogetherPlaybackSource(song: SongItem): PlaybackAudioSource {
+internal fun listenTogetherPlaybackSource(song: SongItem): PlaybackAudioSource {
     return when {
         song.isServerSong() -> PlaybackAudioSource.SUBSONIC
-        song.channelId == ListenTogetherChannels.YOUTUBE_MUSIC || isYouTubeMusicTrack(song) ->
+        song.channelId == ListenTogetherChannels.YOUTUBE_MUSIC || PlaybackMediaItemFactory.isYouTubeSource(song) ->
             PlaybackAudioSource.YOUTUBE_MUSIC
-        song.channelId == ListenTogetherChannels.BILIBILI || isBiliTrack(song) ->
+        song.channelId == ListenTogetherChannels.BILIBILI || PlaybackMediaItemFactory.isBiliSource(song) ->
             PlaybackAudioSource.BILIBILI
         else -> PlaybackAudioSource.NETEASE
     }
@@ -375,92 +312,6 @@ private fun isDirectHttpStreamUrl(value: String): Boolean {
         value.startsWith("http://", ignoreCase = true)
 }
 
-internal fun PlayerManager.listenTogetherFallbackStreamUrls(song: SongItem): List<String> {
-    if (!isListenTogetherActive() || isCurrentUserControllerInListenTogether()) return emptyList()
-    val room = listenTogetherGate.roomState() ?: return emptyList()
-    if (!room.settings.shareAudioLinks || room.roomStatus != ListenTogetherRoomStatuses.ACTIVE) {
-        return emptyList()
-    }
-    val targetTrack = room.currentTrack() ?: return emptyList()
-    if (!song.sameTrackAs(targetTrack.toSongItem())) return emptyList()
-    return trustedListenTogetherStreamUrls(
-        channelId = targetTrack.channelId,
-        streamUrls = targetTrack.streamUrls,
-        legacyStreamUrl = targetTrack.streamUrl
-    )
-}
-
-internal fun PlayerManager.listenTogetherFallbackResult(song: SongItem): SongUrlResult.Success? {
-    if (song.isServerSong()) return null
-    val source = listenTogetherPlaybackSource(song)
-    val preferredQualityKey = when (source) {
-        PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
-        PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
-        PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
-        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> ""
-    }
-    val legacyAudioInfo = listenTogetherFallbackAudioInfo(song)
-    val candidates = orderListenTogetherStreamUrlsForPreference(
-        streamUrls = listenTogetherFallbackStreamUrls(song),
-        source = source,
-        preferredQualityKey = preferredQualityKey
-    ).map { streamUrl ->
-        val actualQualityKey = listenTogetherQualityKeyFromStreamUrl(streamUrl, source)
-            ?: legacyAudioInfo.qualityKey
-            ?: preferredQualityKey
-        PlaybackUrlCandidate(
-            url = streamUrl,
-            audioInfo = buildListenTogetherFallbackAudioInfo(
-                source = source,
-                preferredQualityKey = actualQualityKey,
-                getLocalizedString = { getLocalizedString(it) }
-            ),
-            cacheKeyOverride = listenTogetherStreamCacheKey(song.stableKey(), streamUrl)
-        )
-    }
-    val primary = candidates.firstOrNull() ?: return null
-    return SongUrlResult.Success(
-        url = primary.url,
-        audioInfo = primary.audioInfo,
-        cacheKeyOverride = primary.cacheKeyOverride,
-        fallbackCandidates = candidates.drop(1)
-    )
-}
-
-internal fun PlayerManager.listenTogetherPreferredQualityKey(song: SongItem): String? {
-    return when (listenTogetherPlaybackSource(song)) {
-        PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
-        PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
-        PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
-        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
-    }
-}
-
-private fun PlayerManager.listenTogetherFallbackAudioInfo(song: SongItem): PlaybackAudioInfo {
-    val currentAudioInfo = currentMedia.audioInfo.value
-        ?.takeIf { currentSongFlow.value?.sameTrackAs(song) == true }
-        ?.takeIf { !it.qualityLabel.isNullOrBlank() }
-    if (currentAudioInfo != null) return currentAudioInfo
-
-    return when {
-        isYouTubeMusicTrack(song) -> buildListenTogetherFallbackAudioInfo(
-            source = PlaybackAudioSource.YOUTUBE_MUSIC,
-            preferredQualityKey = trafficAwarePlaybackQuality.effectiveYouTubeQuality(),
-            getLocalizedString = { getLocalizedString(it) }
-        )
-        isBiliTrack(song) -> buildListenTogetherFallbackAudioInfo(
-            source = PlaybackAudioSource.BILIBILI,
-            preferredQualityKey = trafficAwarePlaybackQuality.effectiveBiliQuality(),
-            getLocalizedString = { getLocalizedString(it) }
-        )
-        else -> buildListenTogetherFallbackAudioInfo(
-            source = PlaybackAudioSource.NETEASE,
-            preferredQualityKey = trafficAwarePlaybackQuality.effectiveNeteaseQuality(),
-            getLocalizedString = { getLocalizedString(it) }
-        )
-    }
-}
-
 internal fun buildListenTogetherFallbackAudioInfo(
     source: PlaybackAudioSource,
     preferredQualityKey: String,
@@ -558,13 +409,6 @@ internal fun shouldUseDirectStreamShortcut(
     return !forceRefresh && !hasListenTogetherFallback
 }
 
-internal fun PlayerManager.isCurrentListenTogetherFallbackMediaUrl(): Boolean {
-    val currentUrl = currentMedia.mediaUrl.value ?: return false
-    val candidate = playbackAttempt.currentCandidate() ?: return false
-    return candidate.url == currentUrl &&
-        candidate.cacheKeyOverride?.startsWith(LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX) == true
-}
-
 internal fun hasUsableListenTogetherLocalDirectStream(
     currentSongMatchesTarget: Boolean,
     currentSongHasDirectStream: Boolean,
@@ -573,11 +417,6 @@ internal fun hasUsableListenTogetherLocalDirectStream(
 ): Boolean {
     if (!currentSongMatchesTarget || currentPlaybackCandidateIsPreview) return false
     return currentSongHasDirectStream || currentMediaHasDirectStream
-}
-
-internal fun PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean {
-    if (currentMedia.mediaUrl.value.isNullOrBlank()) return true
-    return playbackAttempt.currentCandidate()?.isPreviewClip == true
 }
 
 internal fun resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
@@ -603,4 +442,184 @@ internal fun listenTogetherStreamCacheKey(stableKey: String, streamUrl: String):
 private fun sha256Hex(value: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
     return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }.take(24)
+}
+
+internal class ListenTogetherStreams(
+    private val nowPlaying: NowPlayingStateOwner,
+    private val playbackAttempt: PlaybackAttemptOwner,
+    private val currentMedia: CurrentPlaybackMediaOwner,
+    private val listenTogetherGate: ListenTogetherPlaybackGate,
+    private val trafficAwarePlaybackQuality: TrafficAwarePlaybackQuality,
+    private val neteaseClient: () -> NeteaseClient,
+    private val port: ListenTogetherStreamsPort
+) {
+    internal suspend fun resolveNeteaseListenTogetherPlaybackResponse(
+        song: SongItem,
+        requestedQuality: String
+    ): NeteasePlaybackResponseParser.PlaybackResult? {
+        val response = runCatching {
+            neteaseClient().getSongDownloadUrl(song.id, level = requestedQuality)
+        }.onFailure { failure ->
+            NPLogger.w("LAN-Source", "stage=netease-resolve quality=$requestedQuality type=${failure.javaClass.simpleName}")
+        }.getOrNull() ?: return null
+        val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+        val outcome = when (parsed) {
+            is NeteasePlaybackResponseParser.PlaybackResult.Success -> "SUCCESS_${parsed.notice}"
+            is NeteasePlaybackResponseParser.PlaybackResult.Failure -> "FAILURE_${parsed.reason}"
+            is NeteasePlaybackResponseParser.PlaybackResult.RequiresLogin -> "LOGIN"
+        }
+        NPLogger.i("LAN-Source", "stage=netease-resolve quality=$requestedQuality outcome=$outcome")
+        return parsed
+    }
+
+    internal fun currentListenTogetherShareableStreamUrls(): List<String> {
+        val currentSong = nowPlaying.currentSong.value
+        val currentSource = currentSong?.let(::listenTogetherPlaybackSource)
+        if (
+            !shouldPublishCurrentListenTogetherStream(
+                listenTogetherActive = listenTogetherGate.isActive(),
+                isCurrentUserController = listenTogetherGate.isCurrentUserController()
+            )
+        ) {
+            return emptyList()
+        }
+        val currentCandidate = playbackAttempt.currentCandidate()
+            ?.takeUnless(::isListenTogetherSessionStreamCandidate)
+        val shareableCandidates = playbackAttempt.candidates
+            .filterNot(::isListenTogetherSessionStreamCandidate)
+        return collectListenTogetherShareableStreamUrls(
+            currentMediaUrl = currentMedia.mediaUrl.value,
+            currentPlaybackCandidate = currentCandidate,
+            activePlaybackCandidates = shareableCandidates,
+            allowUntrackedCurrentStream = currentSong != null &&
+                (PlaybackMediaItemFactory.isYouTubeSource(currentSong) || PlaybackMediaItemFactory.isBiliSource(currentSong))
+        ).map { streamUrl ->
+            val matchingCandidate = sequenceOf(currentCandidate)
+                .filterNotNull()
+                .plus(shareableCandidates.asSequence())
+                .firstOrNull { candidate ->
+                    candidate.playbackUrls().any { candidateUrl ->
+                        stripListenTogetherStreamQualityMetadata(candidateUrl) ==
+                            stripListenTogetherStreamQualityMetadata(streamUrl)
+                    }
+                }
+            val audioInfo = resolveListenTogetherPublishedStreamAudioInfo(
+                matchingCandidate = matchingCandidate,
+                currentCandidate = currentCandidate,
+                currentAudioInfo = currentMedia.audioInfo.value
+            )
+            decorateListenTogetherStreamUrl(
+                streamUrl = streamUrl,
+                source = audioInfo?.source ?: currentSong?.let(::listenTogetherPlaybackSource)
+                    ?: return@map streamUrl,
+                qualityKey = audioInfo?.qualityKey
+            )
+        }.distinct()
+            .take(
+                currentSource?.let(::maxListenTogetherStreamUrlCandidates)
+                    ?: MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
+            )
+    }
+
+    internal fun listenTogetherFallbackStreamUrls(song: SongItem): List<String> {
+        if (!listenTogetherGate.isActive() || listenTogetherGate.isCurrentUserController()) return emptyList()
+        val room = listenTogetherGate.roomState() ?: return emptyList()
+        if (!room.settings.shareAudioLinks || room.roomStatus != ListenTogetherRoomStatuses.ACTIVE) {
+            return emptyList()
+        }
+        val targetTrack = room.currentTrack() ?: return emptyList()
+        if (!song.sameTrackAs(targetTrack.toSongItem())) return emptyList()
+        return trustedListenTogetherStreamUrls(
+            channelId = targetTrack.channelId,
+            streamUrls = targetTrack.streamUrls,
+            legacyStreamUrl = targetTrack.streamUrl
+        )
+    }
+
+    internal fun listenTogetherFallbackResult(song: SongItem): SongUrlResult.Success? {
+        if (song.isServerSong()) return null
+        val source = listenTogetherPlaybackSource(song)
+        val preferredQualityKey = when (source) {
+            PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
+            PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
+            PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> ""
+        }
+        val legacyAudioInfo = listenTogetherFallbackAudioInfo(song)
+        val candidates = orderListenTogetherStreamUrlsForPreference(
+            streamUrls = listenTogetherFallbackStreamUrls(song),
+            source = source,
+            preferredQualityKey = preferredQualityKey
+        ).map { streamUrl ->
+            val actualQualityKey = listenTogetherQualityKeyFromStreamUrl(streamUrl, source)
+                ?: legacyAudioInfo.qualityKey
+                ?: preferredQualityKey
+            PlaybackUrlCandidate(
+                url = streamUrl,
+                audioInfo = buildListenTogetherFallbackAudioInfo(
+                    source = source,
+                    preferredQualityKey = actualQualityKey,
+                    getLocalizedString = { port.getLocalizedString(it) }
+                ),
+                cacheKeyOverride = listenTogetherStreamCacheKey(song.stableKey(), streamUrl)
+            )
+        }
+        val primary = candidates.firstOrNull() ?: return null
+        return SongUrlResult.Success(
+            url = primary.url,
+            audioInfo = primary.audioInfo,
+            cacheKeyOverride = primary.cacheKeyOverride,
+            fallbackCandidates = candidates.drop(1)
+        )
+    }
+
+    internal fun listenTogetherPreferredQualityKey(song: SongItem): String? {
+        return when (listenTogetherPlaybackSource(song)) {
+            PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
+            PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
+            PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
+        }
+    }
+
+    private fun listenTogetherFallbackAudioInfo(song: SongItem): PlaybackAudioInfo {
+        val currentAudioInfo = currentMedia.audioInfo.value
+            ?.takeIf { nowPlaying.currentSong.value?.sameTrackAs(song) == true }
+            ?.takeIf { !it.qualityLabel.isNullOrBlank() }
+        if (currentAudioInfo != null) return currentAudioInfo
+
+        return when {
+            PlaybackMediaItemFactory.isYouTubeSource(song) -> buildListenTogetherFallbackAudioInfo(
+                source = PlaybackAudioSource.YOUTUBE_MUSIC,
+                preferredQualityKey = trafficAwarePlaybackQuality.effectiveYouTubeQuality(),
+                getLocalizedString = { port.getLocalizedString(it) }
+            )
+            PlaybackMediaItemFactory.isBiliSource(song) -> buildListenTogetherFallbackAudioInfo(
+                source = PlaybackAudioSource.BILIBILI,
+                preferredQualityKey = trafficAwarePlaybackQuality.effectiveBiliQuality(),
+                getLocalizedString = { port.getLocalizedString(it) }
+            )
+            else -> buildListenTogetherFallbackAudioInfo(
+                source = PlaybackAudioSource.NETEASE,
+                preferredQualityKey = trafficAwarePlaybackQuality.effectiveNeteaseQuality(),
+                getLocalizedString = { port.getLocalizedString(it) }
+            )
+        }
+    }
+
+    internal fun isCurrentListenTogetherFallbackMediaUrl(): Boolean {
+        val currentUrl = currentMedia.mediaUrl.value ?: return false
+        val candidate = playbackAttempt.currentCandidate() ?: return false
+        return candidate.url == currentUrl &&
+            candidate.cacheKeyOverride?.startsWith(LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX) == true
+    }
+
+    internal fun currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean {
+        if (currentMedia.mediaUrl.value.isNullOrBlank()) return true
+        return playbackAttempt.currentCandidate()?.isPreviewClip == true
+    }
+}
+
+internal interface ListenTogetherStreamsPort {
+    fun getLocalizedString(resId: Int, vararg formatArgs: Any): String
 }

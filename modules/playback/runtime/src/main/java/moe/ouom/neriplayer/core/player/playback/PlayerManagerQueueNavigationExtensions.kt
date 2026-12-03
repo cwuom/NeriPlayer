@@ -9,8 +9,6 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.currentPositionMsOrZero
 import moe.ouom.neriplayer.core.player.durationMsOrZero
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.heartbeat.turnOffHeartbeatBeforeShuffle
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.ListenTogetherTrackFinishPlan
 import moe.ouom.neriplayer.data.model.playback.queue.PlaybackFailureAdvanceAction
@@ -416,7 +414,7 @@ private fun PlayerManager.cycleRepeatModeIfAllowed(commandSource: PlaybackComman
         "NERI-PlayerManager",
         "cycleRepeatMode: previousMode=$previousMode, newMode=$newMode, exoRepeatMode=${player.repeatMode}"
     )
-    scheduleStatePersist()
+    statePersistence.scheduleStatePersist()
     emitPlaybackCommand(
         type = "PLAYBACK_MODE",
         source = commandSource,
@@ -437,7 +435,7 @@ internal fun PlayerManager.setShuffleImpl(
 private fun PlayerManager.setShuffleIfAllowed(enabled: Boolean, commandSource: PlaybackCommandSource) {
     if (LanPlayerQueueBinding.shuffle(enabled, commandSource)) return
     if (shouldBlockLocalRoomControl(commandSource)) return
-    turnOffHeartbeatBeforeShuffle(enabled, commandSource)
+    heartbeat.turnOffHeartbeatBeforeShuffle(enabled, commandSource)
     applyShuffleRequest(enabled, commandSource)
 }
 
@@ -457,7 +455,7 @@ private fun PlayerManager.clearStaleShuffleRestoreSnapshot() {
     val hadRestoreSnapshot = queueStore.clearShuffleRestore()
     if (hadRestoreSnapshot) {
         statePersistenceWriter.invalidate()
-        scheduleStatePersist()
+        statePersistence.scheduleStatePersist()
     }
 }
 
@@ -469,7 +467,7 @@ private fun PlayerManager.changeShuffleMode(enabled: Boolean, commandSource: Pla
     updateQueueShuffleMode(enabled, commandSource)
     player.shuffleModeEnabled = enabled
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.invalidateQueuedNext()
-    scheduleStatePersist()
+    statePersistence.scheduleStatePersist()
     emitPlaybackCommand(
         type = "PLAYBACK_MODE",
         source = commandSource,
@@ -500,7 +498,7 @@ internal fun PlayerManager.applyListenTogetherPlaybackModeImpl(
     ) ?: return
     applyRemoteRepeatMode(update.repeatMode)
     applyRemoteShuffleMode(update.shuffleEnabled)
-    scheduleStatePersist()
+    statePersistence.scheduleStatePersist()
 }
 
 private fun PlayerManager.applyRemoteRepeatMode(repeatMode: Int?) {

@@ -43,10 +43,10 @@ class ListenTogetherFallbackStreamUrlGateTest {
         val song = neteaseSong(42)
         val sharedTrack = neteaseTrack(42, streamUrls = listOf(TRUSTED_URL))
 
-        assertEquals(emptyList<String>(), PlayerManager.listenTogetherFallbackStreamUrls(song))
+        assertEquals(emptyList<String>(), PlayerManager.listenTogetherStreams.listenTogetherFallbackStreamUrls(song))
 
         joinAs(CONTROLLER_UUID, "controller", room(sharedTrack))
-        assertEquals(emptyList<String>(), PlayerManager.listenTogetherFallbackStreamUrls(song))
+        assertEquals(emptyList<String>(), PlayerManager.listenTogetherStreams.listenTogetherFallbackStreamUrls(song))
 
         val listenerRooms = listOf(
             null,
@@ -56,7 +56,7 @@ class ListenTogetherFallbackStreamUrlGateTest {
         )
         listenerRooms.forEach { room ->
             joinAs(LISTENER_UUID, "listener", room)
-            assertEquals(emptyList<String>(), PlayerManager.listenTogetherFallbackStreamUrls(song))
+            assertEquals(emptyList<String>(), PlayerManager.listenTogetherStreams.listenTogetherFallbackStreamUrls(song))
         }
     }
 
@@ -69,10 +69,10 @@ class ListenTogetherFallbackStreamUrlGateTest {
         )
         joinAs(LISTENER_UUID, "listener", room(track))
 
-        assertEquals(emptyList<String>(), PlayerManager.listenTogetherFallbackStreamUrls(neteaseSong(43)))
+        assertEquals(emptyList<String>(), PlayerManager.listenTogetherStreams.listenTogetherFallbackStreamUrls(neteaseSong(43)))
         assertEquals(
             listOf(TRUSTED_URL, TRUSTED_LEGACY_URL),
-            PlayerManager.listenTogetherFallbackStreamUrls(neteaseSong(42))
+            PlayerManager.listenTogetherStreams.listenTogetherFallbackStreamUrls(neteaseSong(42))
         )
     }
 
@@ -88,7 +88,7 @@ class ListenTogetherFallbackStreamUrlGateTest {
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = sessionCandidates) }
         PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
 
-        assertEquals(listOf(OWN_URL, PLAIN_URL), PlayerManager.currentListenTogetherShareableStreamUrls())
+        assertEquals(listOf(OWN_URL, PLAIN_URL), PlayerManager.listenTogetherStreams.currentListenTogetherShareableStreamUrls())
     }
 
     private fun joinAs(userUuid: String, role: String, room: ListenTogetherRoomState?) {

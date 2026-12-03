@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
 import moe.ouom.neriplayer.core.player.lifecycle.settings.CacheAndQualitySettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.LyricSettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.SoundSettingsObservers
+import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
 import moe.ouom.neriplayer.core.player.persistence.LocalMetadataBaseline
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalMetadataBaselinePort
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
@@ -50,7 +51,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.exoplayer.ExoPlayer
-import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharedFlow
@@ -102,7 +102,6 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
-import moe.ouom.neriplayer.core.player.persistence.currentQueueDisplaySnapshotImpl
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
@@ -137,7 +136,6 @@ import moe.ouom.neriplayer.core.player.playback.playBiliVideoPartsImpl
 import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.playback.playPlaylistImpl
 import moe.ouom.neriplayer.core.player.playback.previousImpl
-import moe.ouom.neriplayer.core.player.playback.seekToImpl
 import moe.ouom.neriplayer.core.player.playback.setShuffleImpl
 import moe.ouom.neriplayer.core.player.playback.stopPlaybackPreservingQueueImpl
 import moe.ouom.neriplayer.core.player.playback.stopProgressUpdatesImpl
@@ -145,35 +143,14 @@ import moe.ouom.neriplayer.core.player.playback.togglePlayPauseImpl
 import moe.ouom.neriplayer.core.player.persistence.LocalSongAssetEmbedding
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
-import moe.ouom.neriplayer.core.player.persistence.embedLocalSongAssetsImpl
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import moe.ouom.neriplayer.core.player.persistence.addToQueueEndImpl
-import moe.ouom.neriplayer.core.player.persistence.addToQueueNextImpl
-import moe.ouom.neriplayer.core.player.persistence.applyRemoteQueueUpdateImpl
-import moe.ouom.neriplayer.core.player.persistence.hasItemsImpl
-import moe.ouom.neriplayer.core.player.persistence.hydrateSongMetadataImpl
-import moe.ouom.neriplayer.core.player.persistence.persistStateImpl
 import moe.ouom.neriplayer.core.player.runtime.persistence.PlaybackStatePersistenceCoordinator
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStatePersistenceSnapshot
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStateWriter
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.playBiliVideoAsAudioImpl
 import moe.ouom.neriplayer.core.player.playback.playFromQueueImpl
-import moe.ouom.neriplayer.core.player.persistence.removeQueueItemImpl
-import moe.ouom.neriplayer.core.player.persistence.removeQueueItemsImpl
-import moe.ouom.neriplayer.core.player.persistence.replaceCurrentInQueueAndPlayImpl
-import moe.ouom.neriplayer.core.player.persistence.replaceMetadataFromSearchImpl
 import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyStage
-import moe.ouom.neriplayer.core.player.persistence.resumeRestoredPlaybackIfNeededImpl
-import moe.ouom.neriplayer.core.player.persistence.moveQueueItemImpl
-import moe.ouom.neriplayer.core.player.persistence.moveRoomQueueEntryImpl
-import moe.ouom.neriplayer.core.player.persistence.reorderQueueImpl
-import moe.ouom.neriplayer.core.player.persistence.suppressFutureAutoResumeForCurrentSessionImpl
-import moe.ouom.neriplayer.core.player.persistence.updateSongCustomInfoImpl
-import moe.ouom.neriplayer.core.player.persistence.updateSongLyricsAndTranslationImpl
-import moe.ouom.neriplayer.core.player.persistence.updateSongLyricsImpl
-import moe.ouom.neriplayer.core.player.persistence.updateSongTranslatedLyricsImpl
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.core.player.url.YOUTUBE_PLAYBACK_PREFER_M4A
@@ -206,7 +183,6 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.heartbeat.heartbeatOnCurrentSongChanged
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import java.io.File
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
@@ -388,6 +364,8 @@ object PlayerManager {
     internal val urlRefresh = PlaybackUrlRefreshState(URL_REFRESH_COOLDOWN_MS) { ioScope }
     internal val expeditedYouTubeSeekRecoveryPending: Boolean
         get() = playbackProgressOwner.expeditedYouTubeSeekRecoveryPending
+    private val metadataMutations = SongMetadataMutations()
+    internal val mutations get() = metadataMutations
     internal val statePersistClock = PlaybackStatePersistClock()
     internal val statePersistenceCoordinator = PlaybackStatePersistenceCoordinator<PlaybackStatePersistenceSnapshot>()
     internal val statePersistenceWriter = PlaybackStateWriter()
@@ -405,34 +383,22 @@ object PlayerManager {
     val lyricsPreferenceRevisionFlow: StateFlow<Long>
         get() = playerPreferences.lyricsPreferenceRevisionFlow
     internal val playbackDemand = PlaybackDemandTracker()
-
     val currentQueueFlow: StateFlow<List<SongItem>> = queueStore.playlistFlow
     val currentQueueDisplayRevisionFlow: StateFlow<Long> = nowPlaying.queueDisplayRevision
-
     internal val playbackStatus = PlaybackStatusOwner()
     val isPlayingFlow: StateFlow<Boolean> = playbackStatus.isPlaying
-
     val playbackControlPlayingFlow: StateFlow<Boolean> = nowPlaying.playbackControlPlaying
-
     val playWhenReadyFlow: StateFlow<Boolean> = nowPlaying.playWhenReady
-
     val playerPlaybackStateFlow: StateFlow<Int> = nowPlaying.playerPlaybackState
-
     val playbackPositionFlow: StateFlow<Long> = playbackStatus.positionMs
-
     val playbackDurationFlow: StateFlow<Long>
         get() = playbackProgressOwner.duration
-
     val usbExclusivePlaybackPreparingFlow: StateFlow<Boolean> = nowPlaying.usbExclusivePlaybackPreparing
-
     val shuffleModeFlow: StateFlow<Boolean> = queueStore.shuffleModeFlow
-
     val repeatModeFlow: StateFlow<Int> = nowPlaying.repeatMode
     internal val repeatModeSetting: Int
         get() = nowPlaying.repeatModeSetting
-
     val currentAudioDeviceFlow: StateFlow<AudioDevice?> = nowPlaying.currentAudioDevice
-
     val externalBluetoothLyricLineFlow: StateFlow<String?>
         get() = externalLyricOutput.lyricLine
     val floatingTranslatedLyricLineFlow: StateFlow<String?>
@@ -441,7 +407,6 @@ object PlayerManager {
         get() = externalLyricOutput.payload
     internal val colorOsLyricTimelineFlow: StateFlow<ColorOsLyricTimeline?>
         get() = externalLyricOutput.colorOsLyricTimeline
-
     internal val eventChannels = PlayerEventChannels()
     val playerEventFlow: SharedFlow<PlayerEvent> = eventChannels.playerEvents
 
@@ -527,7 +492,7 @@ object PlayerManager {
 
     internal val lyricsLoader get() = lyricsLoaderInstance
     private val lyricsLoaderInstance = PlayerManagerLeafWiring.createLyricsLoader(engine, playerPreferences, lyricsCaches)
-    private val lyricOffsetEditor = PlayerManagerLeafWiring.createLyricOffsetEditor(queueStore, nowPlaying, externalLyricOutput)
+    private val lyricOffsetEditor = PlayerManagerLeafWiring.createLyricOffsetEditor(queueStore, nowPlaying, externalLyricOutput, metadataMutations)
     internal val currentSongFavorites get() = currentSongFavoritesInstance
     private val currentSongFavoritesInstance = PlayerManagerLeafWiring.createCurrentSongFavorites(
         engine, runtimeSession, nowPlaying, localPlaylists
@@ -558,6 +523,33 @@ object PlayerManager {
     )
     internal val neteaseFallbackResolver = PlayerManagerLeafWiring.createNeteaseFallbackResolver(playerPreferences, engine)
 
+    private val listenTogetherStreamsOwner = PlayerManagerPersistenceWiring.createListenTogetherStreams(nowPlaying, playbackAttempt, currentMedia, listenTogetherGate, trafficAwarePlaybackQuality)
+    internal val listenTogetherStreams get() = listenTogetherStreamsOwner
+    private val heartbeatOwner = PlayerManagerPersistenceWiring.createPlaybackHeartbeat(runtimeSession, nowPlaying, queueStore, queueEdits, playbackStatus, listenTogetherGate)
+    internal val heartbeat get() = heartbeatOwner
+    private val statePersistenceOwner = PlayerManagerPersistenceWiring.createPlayerStatePersistence(engine, runtimeSession, nowPlaying, queueStore, queueSessionBindings, playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, listenTogetherGate, statePersistClock, statePersistenceWriter, statePersistenceCoordinator, heartbeat, listenTogetherStreams)
+    internal val statePersistence get() = statePersistenceOwner
+    private val metadataPublication = PlayerManagerPersistenceWiring.createSongMetadataPublication(runtimeSession, nowPlaying, queueStore, playbackAttempt, listenTogetherGate, statePersistence, mutations)
+    private val localAssetsOwner = PlayerManagerPersistenceWiring.createLocalSongAssetWriter(engine, runtimeSession, nowPlaying, queueStore, playbackResume, playbackAttempt, metadataPublication, mutations, localMetadataBaseline)
+    internal val localAssets get() = localAssetsOwner
+    private val metadataSearchOwner = PlayerManagerPersistenceWiring.createSongMetadataSearch(engine, runtimeSession, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline, lyricsCaches)
+    internal val metadataSearch get() = metadataSearchOwner
+    private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline)
+    private val lyricPersistenceOwner = PlayerManagerPersistenceWiring.createSongLyricPersistence(engine, runtimeSession, nowPlaying, queueStore, statePersistence, localAssets, mutations, localMetadataBaseline)
+    internal val lyricPersistence get() = lyricPersistenceOwner
+    private val dlnaPlaybackOwner = PlayerManagerPersistenceWiring.createDlnaPlaybackBridge(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence)
+    internal val dlnaPlayback get() = dlnaPlaybackOwner
+    private val seek = PlayerManagerPersistenceWiring.createPlaybackSeek(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence, dlnaPlayback)
+    private val queueCommandsOwner = PlayerManagerPersistenceWiring.createPlaybackQueueCommands(engine, nowPlaying, queueStore, queueEdits, playbackStatus, playbackResume, playbackAttempt, heartbeat, statePersistence)
+    internal val queueCommands get() = queueCommandsOwner
+    private val outputSettingsOwner = PlayerManagerPersistenceWiring.createOutputSettingsObservers(engine, runtimeSession, playerPreferences)
+    internal val outputSettings get() = outputSettingsOwner
+    private val networkResumeOwner = PlayerManagerPersistenceWiring.createPlaybackNetworkResume(engine, nowPlaying, playbackStatus, playbackResume, playbackAttempt, currentMedia)
+    internal val networkResume get() = networkResumeOwner
+    private val serverRecoveryOwner = PlayerManagerPersistenceWiring.createServerPlaybackRecovery(playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, urlRefresh, statePersistence)
+    internal val serverRecovery get() = serverRecoveryOwner
+    private val serviceRestart = PlayerManagerPersistenceWiring.createPlaybackServiceRestart(engine, nowPlaying, playbackStatus, playbackResume, playbackAttempt, playbackVolume, playbackStartupWatchdog, statePersistence)
+
     /** 清空网易云、YouTube Music 歌词缓存以及按来源派生的歌词缓存 */
     fun clearLyricsCaches() {
         lyricsCaches.clear()
@@ -584,7 +576,7 @@ object PlayerManager {
         synchronized(storageCachePlaybackLock) { nowPlaying.publishCurrentSong(song) }
         externalLyricOutput.publishLyriconSong(song)
         playbackProgressOwner.onCurrentSongPublished(song)
-        heartbeatOnCurrentSongChanged(song)
+        heartbeat.heartbeatOnCurrentSongChanged(song)
     }
 
     private fun syncChangedSongOutputs(song: SongItem?, syncLyricon: Boolean) {
@@ -749,7 +741,7 @@ object PlayerManager {
         publishCurrentQueue(emptyList(), -1)
         playbackAttempt.resetPlayFailures()
         NPLogger.d("NERI-PlayerManager", "resetForListenTogetherJoin(): state cleared")
-        scheduleStatePersist(positionMs = 0L, shouldResumePlayback = false, debounceMs = 0L)
+        statePersistence.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = false, debounceMs = 0L)
     }
 
     internal fun pendingSeekPositionOrNull(): Long? =
@@ -765,8 +757,6 @@ object PlayerManager {
 
     internal fun resolveDisplayedPlaybackPosition(actualPositionMs: Long): Long =
         playbackProgressOwner.resolveDisplayedPosition(actualPositionMs)
-
-    internal val gson = Gson()
 
     internal fun isLocalSong(song: SongItem): Boolean = LocalSongSupport.isLocalSong(song, application)
 
@@ -900,7 +890,7 @@ object PlayerManager {
         return playlist.indexOfFirst { it.sameIdentityAs(song) }
     }
 
-    fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState = currentQueueDisplaySnapshotImpl()
+    fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState = queueCommands.currentQueueDisplaySnapshotImpl()
 
     internal fun bumpCurrentQueueDisplayRevision() {
         nowPlaying.bumpQueueDisplayRevision()
@@ -1135,10 +1125,6 @@ object PlayerManager {
         }
     }
 
-    internal fun shouldResumePlaybackSnapshot(): Boolean {
-        return resumePlaybackRequested || playbackAttempt.isPlayJobActive()
-    }
-
     /**
      */
     internal fun computeCacheKey(
@@ -1224,14 +1210,13 @@ object PlayerManager {
         app: Application,
         startupPlaybackPreferences: PlaybackPreferenceSnapshot,
         restoredStateSnapshot: RestoredPlayerStateSnapshot? = null
-    ) = initializeImpl(
-        app = app,
-        maxCacheSize = startupPlaybackPreferences.maxCacheSizeBytes,
-        startupPlaybackPreferences = startupPlaybackPreferences,
-        restorationPreload = restoredStateSnapshot?.let { RestoredPlayerStatePreload.Completed(it) }
+    ) = initializePreloadedRestoration(
+        app, startupPlaybackPreferences, restoredStateSnapshot?.let { RestoredPlayerStatePreload.Completed(it) }
             ?: RestoredPlayerStatePreload.NeedsFallback
     )
 
+    fun initializePreloadedRestoration(app: Application, startupPlaybackPreferences: PlaybackPreferenceSnapshot, restorationPreload: RestoredPlayerStatePreload) =
+        initializeImpl(app, startupPlaybackPreferences.maxCacheSizeBytes, startupPlaybackPreferences, restorationPreload)
     suspend fun clearCache(
         clearAudio: Boolean = true,
         clearImage: Boolean = true
@@ -1342,7 +1327,7 @@ object PlayerManager {
     fun seekTo(
         positionMs: Long,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = this.seekToImpl(positionMs, commandSource)
+    ) = seek.seekToImpl(positionMs, commandSource)
 
     fun next(
         force: Boolean = false,
@@ -1372,19 +1357,13 @@ object PlayerManager {
     internal fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean = false) =
         this.stopPlaybackPreservingQueueImpl(clearMediaUrl)
 
-    fun hasItems(): Boolean = hasItemsImpl()
+    fun hasItems(): Boolean = currentPlaylist.isNotEmpty()
 
     fun addCurrentToFavorites() = currentSongFavorites.addCurrentToFavorites()
 
     fun removeCurrentFromFavorites() = currentSongFavorites.removeCurrentFromFavorites()
 
     fun toggleCurrentFavorite() = currentSongFavorites.toggleCurrentFavorite()
-
-    internal suspend fun persistState(
-        positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
-        shouldResumePlayback: Boolean =
-            currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
-    ) = persistStateImpl(positionMs, shouldResumePlayback)
 
     fun addCurrentToPlaylist(playlistId: Long) = currentSongFavorites.addCurrentToPlaylist(playlistId)
 
@@ -1452,31 +1431,52 @@ object PlayerManager {
     fun replaceCurrentInQueueAndPlay(
         song: SongItem,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = replaceCurrentInQueueAndPlayImpl(song, commandSource)
+    ) = queueCommands.replaceCurrentInQueueAndPlayImpl(song, commandSource)
 
-    fun addToQueueNext(song: SongItem) = addToQueueNextImpl(song)
+    fun addToQueueNext(song: SongItem) = queueCommands.addToQueueNextImpl(song)
+    fun addToQueueEnd(song: SongItem) = queueCommands.addToQueueEndImpl(song)
 
-    fun addToQueueEnd(song: SongItem) = addToQueueEndImpl(song)
-
-    fun moveQueueItem(fromIndex: Int, toIndex: Int) = moveQueueItemImpl(fromIndex, toIndex)
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) = queueCommands.moveQueueItemImpl(fromIndex, toIndex)
 
     fun moveRoomQueueEntry(targetId: String, anchorId: String?, placement: String): Boolean =
-        moveRoomQueueEntryImpl(targetId, anchorId, placement)
+        queueCommands.moveRoomQueueEntryImpl(targetId, anchorId, placement)
 
-    fun removeQueueItem(index: Int) = removeQueueItemImpl(index)
+    fun removeQueueItem(index: Int) = queueCommands.removeQueueItemImpl(index)
 
-    fun removeQueueItems(indices: Set<Int>) = removeQueueItemsImpl(indices)
+    fun removeQueueItems(indices: Set<Int>) = queueCommands.removeQueueItemsImpl(indices)
 
     fun reorderQueue(queue: List<SongItem>, currentIndexInQueue: Int) =
-        reorderQueueImpl(queue, currentIndexInQueue)
+        queueCommands.reorderQueueImpl(queue, currentIndexInQueue)
+
+    fun setHeartbeatMode(mode: Int, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, userInitiated: Boolean = commandSource == PlaybackCommandSource.LOCAL) =
+        heartbeat.setHeartbeatMode(mode, commandSource, userInitiated)
+
+    fun disableHeartbeatForListenTogetherRoom() = heartbeat.disableHeartbeatForListenTogetherRoom()
+    val heartbeatModeFlow: StateFlow<Int> get() = heartbeat.heartbeatModeFlow
+    val heartbeatCandidateExhaustedFlow: StateFlow<Boolean> get() = heartbeat.heartbeatCandidateExhaustedFlow
+    val heartbeatRoomAutoOffFlow: StateFlow<Int> get() = heartbeat.heartbeatRoomAutoOffFlow
+    val heartbeatRoomRejectedFlow: StateFlow<Int> get() = heartbeat.heartbeatRoomRejectedFlow
 
     internal fun applyRemoteQueueUpdate(queue: List<SongItem>, currentIndexInQueue: Int) =
-        applyRemoteQueueUpdateImpl(queue, currentIndexInQueue)
+        queueCommands.applyRemoteQueueUpdateImpl(queue, currentIndexInQueue)
+    internal fun currentListenTogetherShareableStreamUrls(): List<String> = listenTogetherStreams.currentListenTogetherShareableStreamUrls()
+    internal fun currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean = listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream()
+    internal fun holdPlaybackForNetworkIfOffline(reason: String): Boolean = networkResume.holdPlaybackForNetworkIfOffline(reason)
+    internal fun suspendPlaybackForServiceRestart(reason: String) = serviceRestart.suspendPlaybackForServiceRestart(reason)
+    internal fun scheduleRestoredLocalSourceValidation(scope: CoroutineScope, onSourceUnavailable: () -> Unit): Job =
+        statePersistence.scheduleRestoredLocalSourceValidation(scope, onSourceUnavailable)
+    internal fun scheduleRestoredPlaybackResume(scope: CoroutineScope, onSourceUnavailable: () -> Unit = {}, onResumed: () -> Unit): Job =
+        statePersistence.scheduleRestoredPlaybackResume(scope, onSourceUnavailable, onResumed)
+    internal fun scheduleStatePersist(
+        positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
+        shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && statePersistence.shouldResumePlaybackSnapshot(),
+        debounceMs: Long = STATE_PERSIST_DEBOUNCE_MS
+    ) = statePersistence.scheduleStatePersist(positionMs, shouldResumePlayback, debounceMs)
 
-    suspend fun resumeRestoredPlaybackIfNeeded(): Long? = resumeRestoredPlaybackIfNeededImpl()
+    suspend fun resumeRestoredPlaybackIfNeeded(): Long? = statePersistence.resumeRestoredPlaybackIfNeededImpl()
 
     fun suppressFutureAutoResumeForCurrentSession(forcePersist: Boolean = false) =
-        suppressFutureAutoResumeForCurrentSessionImpl(forcePersist)
+        statePersistence.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist)
 
     fun replaceMetadataFromSearch(
         originalSong: SongItem,
@@ -1485,7 +1485,7 @@ object PlayerManager {
         onComplete: ((Boolean) -> Unit)? = null,
         options: SongMetadataApplyOptions? = null,
         onProgress: ((SongMetadataApplyStage) -> Unit)? = null
-    ): Job? = replaceMetadataFromSearchImpl(originalSong, selectedSong, isAuto, onComplete, options, onProgress)
+    ): Job? = metadataSearch.replaceMetadataFromSearchImpl(originalSong, selectedSong, isAuto, onComplete, options, onProgress)
 
     suspend fun updateSongCustomInfo(
         originalSong: SongItem,
@@ -1500,7 +1500,7 @@ object PlayerManager {
         writeLyrics: Boolean = false,
         persistManualRemoteCover: Boolean = false,
         restoreBaseLyrics: Boolean = false
-    ) = updateSongCustomInfoImpl(
+    ) = customMetadata.updateSongCustomInfoImpl(
         originalSong,
         customCoverUrl,
         customName,
@@ -1516,7 +1516,7 @@ object PlayerManager {
     )
 
     fun hydrateSongMetadata(originalSong: SongItem, updatedSong: SongItem) =
-        hydrateSongMetadataImpl(originalSong, updatedSong)
+        metadataPublication.hydrateSongMetadataImpl(originalSong, updatedSong)
 
     suspend fun updateUserLyricOffset(songToUpdate: SongItem, newOffset: Long) =
         lyricOffsetEditor.updateUserLyricOffset(songToUpdate, newOffset)
@@ -1529,19 +1529,19 @@ object PlayerManager {
 
     @Suppress("unused")
     suspend fun updateSongLyrics(songToUpdate: SongItem, newLyrics: String?): Boolean =
-        this.updateSongLyricsImpl(songToUpdate, newLyrics)
+        lyricPersistence.updateSongLyricsImpl(songToUpdate, newLyrics)
 
     @Suppress("unused")
     suspend fun updateSongTranslatedLyrics(
         songToUpdate: SongItem,
         newTranslatedLyrics: String?
-    ): Boolean = this.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
+    ): Boolean = lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
 
     /** 批量嵌入词图专用：文件写入可与其他歌曲并行，只有状态发布进入元数据锁 */
     suspend fun embedLocalSongAssets(
         song: SongItem,
         embedding: LocalSongAssetEmbedding
-    ): LocalMediaMetadataWriteOutcome = embedLocalSongAssetsImpl(song, embedding)
+    ): LocalMediaMetadataWriteOutcome = localAssets.embedLocalSongAssetsImpl(song, embedding)
 
     suspend fun updateSongLyricsAndTranslation(
         songToUpdate: SongItem,
@@ -1552,7 +1552,7 @@ object PlayerManager {
         persistLocalSidecars: Boolean = true,
         syncDownloadedMetadata: Boolean = true,
         userEdited: Boolean = true
-    ): Boolean = updateSongLyricsAndTranslationImpl(
+    ): Boolean = lyricPersistence.updateSongLyricsAndTranslationImpl(
         songToUpdate = songToUpdate,
         newLyrics = newLyrics,
         newTranslatedLyrics = newTranslatedLyrics,

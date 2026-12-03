@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
-import moe.ouom.neriplayer.core.player.persistence.initializePreloadedRestoration
 import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot

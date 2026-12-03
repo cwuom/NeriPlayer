@@ -1,59 +1,75 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import kotlinx.coroutines.launch
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
-import moe.ouom.neriplayer.core.player.host.settingsRepo
-import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPlaybackIntent
-import moe.ouom.neriplayer.core.player.lifecycle.handleUsbExclusivePlaybackSettingChanged
-import moe.ouom.neriplayer.core.player.lifecycle.handleUsbExclusivePreferencesChanged
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
+import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
+import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
+import moe.ouom.neriplayer.data.settings.SettingsRepository
 
-internal fun PlayerManager.observeUsbKeepAliveSetting() {
-    ioScope.launch {
-        settingsRepo.usbExclusiveFloatingKeepAliveFlow.collect { enabled ->
-            playerPreferences.updateOutput { it.copy(usbExclusiveFloatingKeepAliveEnabled = enabled) }
+internal class OutputSettingsObservers(
+    private val engine: PlayerEngineHandles,
+    private val runtimeSession: PlayerRuntimeSession,
+    private val playerPreferences: PlayerPreferencesOwner,
+    private val settingsRepo: () -> SettingsRepository,
+    private val port: OutputSettingsObserversPort
+) {
+    internal fun observeUsbKeepAliveSetting() {
+        runtimeSession.ioScope.launch {
+            settingsRepo().usbExclusiveFloatingKeepAliveFlow.collect { enabled ->
+                playerPreferences.updateOutput { it.copy(usbExclusiveFloatingKeepAliveEnabled = enabled) }
+            }
+        }
+    }
+
+    internal fun observeAudioOutputSettings() {
+        runtimeSession.ioScope.launch {
+            settingsRepo().stopOnBluetoothDisconnectFlow.collect { enabled ->
+                playerPreferences.updateOutput { it.copy(stopOnBluetoothDisconnectEnabled = enabled) }
+            }
+        }
+        runtimeSession.ioScope.launch {
+            settingsRepo().usbExclusivePlaybackFlow.collect { enabled ->
+                runtimeSession.mainScope.launch {
+                    port.handleUsbExclusivePlaybackSettingChanged(enabled)
+                }
+            }
+        }
+        runtimeSession.ioScope.launch {
+            settingsRepo().usbExclusivePreferencesFlow.collect { preferences ->
+                runtimeSession.mainScope.launch {
+                    port.handleUsbExclusivePreferencesChanged(preferences)
+                }
+            }
+        }
+        runtimeSession.ioScope.launch {
+            settingsRepo().allowMixedPlaybackFlow.collect { enabled ->
+                playerPreferences.updateOutput { it.copy(allowMixedPlaybackEnabled = enabled) }
+                if (enabled) {
+                    port.clearUsbExclusiveInterruptedPlaybackIntent("allow_mixed_playback_enabled")
+                    StartupAudioFocusController.release("allow_mixed_playback_enabled")
+                    UsbExclusiveSystemSoundGuard.forceRelease(
+                        engine.application,
+                        "allow_mixed_playback_enabled"
+                    )
+                } else if (port.isUsbExclusiveNativePlaybackStable()) {
+                    UsbExclusiveSystemSoundGuard.activate(
+                        engine.application,
+                        "allow_mixed_playback_disabled"
+                    )
+                }
+                port.applyAudioFocusPolicy()
+            }
         }
     }
 }
 
-internal fun PlayerManager.observeAudioOutputSettings() {
-    ioScope.launch {
-        settingsRepo.stopOnBluetoothDisconnectFlow.collect { enabled ->
-            playerPreferences.updateOutput { it.copy(stopOnBluetoothDisconnectEnabled = enabled) }
-        }
-    }
-    ioScope.launch {
-        settingsRepo.usbExclusivePlaybackFlow.collect { enabled ->
-            mainScope.launch {
-                handleUsbExclusivePlaybackSettingChanged(enabled)
-            }
-        }
-    }
-    ioScope.launch {
-        settingsRepo.usbExclusivePreferencesFlow.collect { preferences ->
-            mainScope.launch {
-                handleUsbExclusivePreferencesChanged(preferences)
-            }
-        }
-    }
-    ioScope.launch {
-        settingsRepo.allowMixedPlaybackFlow.collect { enabled ->
-            playerPreferences.updateOutput { it.copy(allowMixedPlaybackEnabled = enabled) }
-            if (enabled) {
-                clearUsbExclusiveInterruptedPlaybackIntent("allow_mixed_playback_enabled")
-                StartupAudioFocusController.release("allow_mixed_playback_enabled")
-                UsbExclusiveSystemSoundGuard.forceRelease(
-                    application,
-                    "allow_mixed_playback_enabled"
-                )
-            } else if (isUsbExclusiveNativePlaybackStable()) {
-                UsbExclusiveSystemSoundGuard.activate(
-                    application,
-                    "allow_mixed_playback_disabled"
-                )
-            }
-            applyAudioFocusPolicy()
-        }
-    }
+internal interface OutputSettingsObserversPort {
+    fun handleUsbExclusivePlaybackSettingChanged(enabled: Boolean)
+    fun handleUsbExclusivePreferencesChanged(preferences: UsbExclusivePreferences)
+    fun clearUsbExclusiveInterruptedPlaybackIntent(reason: String)
+    fun isUsbExclusiveNativePlaybackStable(): Boolean
+    fun applyAudioFocusPolicy()
 }

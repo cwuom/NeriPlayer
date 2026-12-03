@@ -110,10 +110,9 @@ class DeferredBiliRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             // 播放持久化属于独立的数据库测试，避免替换曲目时产生磁盘写入
-            val persistence = Class.forName("moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistenceExtensionsKt")
-            mockStatic(persistence) { call ->
-                if (call.method.name == "persistStateImpl") Unit else call.callRealMethod()
-            }.use {
+            val coordinator = manager.statePersistenceCoordinator
+            coordinator.close()
+            try {
                 withLateSearch(searched) {
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 18_000L)
                 }.use {
@@ -125,6 +124,8 @@ class DeferredBiliRecoveryTest {
                     )
                     active.operation.job.join()
                 }
+            } finally {
+                coordinator.reopen()
             }
             val installed = ArgumentCaptor.forClass(MediaItem::class.java)
             verify(player.player).setMediaItem(installed.capture())

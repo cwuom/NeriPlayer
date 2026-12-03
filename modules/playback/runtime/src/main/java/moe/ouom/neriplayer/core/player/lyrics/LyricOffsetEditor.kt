@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lyrics
 
+import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,8 +12,6 @@ import moe.ouom.neriplayer.lyrics.offset.saturatingAddLyricOffsetMs
 import moe.ouom.neriplayer.lyrics.offset.shouldRebaseLyricOffsetForSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.persistence.runSongMetadataMutation
-import moe.ouom.neriplayer.core.player.persistence.downloadedLocalFilesCoverCandidates
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
@@ -27,12 +26,13 @@ internal class LyricOffsetEditor(
     private val localRepo: () -> LocalPlaylistRepository,
     private val downloads: () -> PlayerDownloadAccess,
     private val playlistUsageRepo: () -> PlaylistUsageRepository,
+    private val mutations: SongMetadataMutations,
     private val port: LyricOffsetEditorPort
 ) {
     suspend fun updateUserLyricOffset(
         songToUpdate: SongItem,
         newOffset: Long
-    ) = runSongMetadataMutation {
+    ) = mutations.runSongMetadataMutation {
         NPLogger.d(
             "NERI-PlayerManager",
             "updateUserLyricOffset: song=${songToUpdate.name}, id=${songToUpdate.id}, newOffset=$newOffset"
@@ -70,7 +70,7 @@ internal class LyricOffsetEditor(
         targetSource: MusicPlatform,
         previousDefaultOffsetMs: Long,
         newDefaultOffsetMs: Long
-    ) = runSongMetadataMutation {
+    ) = mutations.runSongMetadataMutation {
         if (previousDefaultOffsetMs == newDefaultOffsetMs) {
             return@runSongMetadataMutation
         }
@@ -147,7 +147,7 @@ internal class LyricOffsetEditor(
         if (localUpdateSucceeded.isSuccess) {
             playlistUsageRepo().syncLocalEntries(
                 playlists = localRepo().playlists.value,
-                localFilesCoverCandidates = downloadedLocalFilesCoverCandidates()
+                localFilesCoverCandidates = downloads().downloadedSongs()
             )
         }
 

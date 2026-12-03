@@ -35,6 +35,15 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `storagePermissionEvents` / `serverPlayback` / `neteaseInputFormat` | `StoragePermissionEvents` / `ServerPlayback` / `NeteaseInputFormat` | Local permission errors, server track URLs and recovery, NetEase input format |
 | `currentSongFavorites` / `localMetadataBaseline` | `CurrentSongFavorites` / `LocalMetadataBaseline` | Current-track favorites and playlist actions, preservation of original local metadata |
 | `usbRoutePlayerSnapshots` / `lateLongFormResume` / `platformPlayHistoryObserver` | `UsbRoutePlayerSnapshots` / `LateLongFormResume` / `PlatformPlayHistoryObserver` | USB playback snapshots, late resume for long audio, and platform play history reporting |
+| `statePersistence` | `PlayerStatePersistence` | Playback snapshots, debounced and immediate writes, queue restoration, cold-start resume and local source validation |
+| `queueCommands` | `PlaybackQueueCommands` | Queue display snapshots, inserts, moves, removals, and remote queue updates |
+| `mutations` / `metadataPublication` | `SongMetadataMutations` / `SongMetadataPublication` | Serialize metadata commits and publish to the queue, current song, and repositories |
+| `metadataSearch` / `customMetadata` / `localAssets` | `SongMetadataSearch` / `SongCustomMetadata` / `LocalSongAssetWriter` | Search matches, manual metadata edits, and local tag, artwork, and lyric embedding |
+| `lyricPersistence` | `SongLyricPersistence` | Lyric and translation edits, sidecar writes, and committed lyric overrides |
+| `heartbeat` / `seek` | `PlaybackHeartbeat` / `PlaybackSeek` | Heartbeat mode and queue refill, seeking, and output synchronization |
+| `listenTogetherStreams` / `networkResume` | `ListenTogetherStreams` / `PlaybackNetworkResume` | Listen Together shared and fallback streams, network recovery, and automatic resume |
+| `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | Save the playback checkpoint and intent before service restart, and observe output and USB settings |
+| `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | Retry position after a server source failure, DLNA handoff, and cached media reads |
 
 ## Conventions
 

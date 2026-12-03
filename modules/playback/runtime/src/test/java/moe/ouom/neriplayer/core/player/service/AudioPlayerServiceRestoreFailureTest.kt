@@ -37,10 +37,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Answers
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -199,20 +197,14 @@ class AudioPlayerServiceRestoreFailureTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             RestoreFailureFixture(this).use { fixture ->
-                val persistenceClass = Class.forName(
-                    "moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistenceExtensionsKt"
-                )
-                mockStatic(persistenceClass) { call ->
-                    when (call.method.name) {
-                        "scheduleStatePersist\$default" -> call.callRealMethod()
-                        "scheduleStatePersist" -> {
-                            fixture.persistedResumeIntent += call.getArgument<Boolean>(2)
-                            null
-                        }
-                        else -> Answers.RETURNS_DEFAULTS.answer(call)
-                    }
-                }.use {
+                val persistence = fixture.manager.statePersistence
+                val previousSchedule = persistence.replaceScheduleForTest { _, resume, _ ->
+                    fixture.persistedResumeIntent += resume
+                }
+                try {
                     fixture.block()
+                } finally {
+                    persistence.replaceScheduleForTest(previousSchedule)
                 }
             }
         } finally {

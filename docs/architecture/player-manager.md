@@ -35,6 +35,15 @@
 | `storagePermissionEvents` / `serverPlayback` / `neteaseInputFormat` | `StoragePermissionEvents` / `ServerPlayback` / `NeteaseInputFormat` | 本地授权错误、服务器曲目地址和错误恢复、网易云实际输入格式 |
 | `currentSongFavorites` / `localMetadataBaseline` | `CurrentSongFavorites` / `LocalMetadataBaseline` | 当前曲目收藏和加入歌单，本地元数据原始值保留 |
 | `usbRoutePlayerSnapshots` / `lateLongFormResume` / `platformPlayHistoryObserver` | `UsbRoutePlayerSnapshots` / `LateLongFormResume` / `PlatformPlayHistoryObserver` | USB 播放快照、长音频延迟续播、平台播放历史上报 |
+| `statePersistence` | `PlayerStatePersistence` | 播放状态快照、延时与即时写入、队列恢复、冷启动续播与本地音源校验 |
+| `queueCommands` | `PlaybackQueueCommands` | 队列展示快照、插入、移动、移除与远端队列应用 |
+| `mutations` / `metadataPublication` | `SongMetadataMutations` / `SongMetadataPublication` | 串行提交元数据，发布到队列、当前曲目与各仓库 |
+| `metadataSearch` / `customMetadata` / `localAssets` | `SongMetadataSearch` / `SongCustomMetadata` / `LocalSongAssetWriter` | 搜索匹配、手动元数据编辑、本地标签和词图写入 |
+| `lyricPersistence` | `SongLyricPersistence` | 歌词与译文修改、侧载保存、应用已提交的歌词覆盖 |
+| `heartbeat` / `seek` | `PlaybackHeartbeat` / `PlaybackSeek` | 心动模式的开关与续填、进度跳转及输出同步 |
+| `listenTogetherStreams` / `networkResume` | `ListenTogetherStreams` / `PlaybackNetworkResume` | 一起听共享及回退音源、断网等待与自动续播 |
+| `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | 服务重启前保存播放位置与意图，订阅输出与 USB 设置 |
+| `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | 服务器音源失败后的重试位置、DLNA 播放衔接与缓存读取 |
 
 ## 约定
 

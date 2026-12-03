@@ -37,7 +37,6 @@ import moe.ouom.neriplayer.core.player.policy.service.shouldSchedulePlaybackServ
 import moe.ouom.neriplayer.core.player.policy.service.shouldUseStickyStartModeWhilePlayerRuntimeInitializes
 import moe.ouom.neriplayer.core.player.service.lifecycle.ScreenInteractiveMonitor
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
-import moe.ouom.neriplayer.core.player.service.lifecycle.suspendPlaybackForServiceRestart
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
 import moe.ouom.neriplayer.core.player.service.notification.isFloatingLyricsEffectivelyEnabled
 import moe.ouom.neriplayer.core.player.service.notification.resolveStatusBarLyricNotificationState
@@ -105,11 +104,7 @@ import moe.ouom.neriplayer.core.player.service.lyrics.coloros.observeColorOsLyri
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach
 import moe.ouom.neriplayer.core.player.lifecycle.stopPlaybackAfterUsbExclusiveNativeFailure
-import moe.ouom.neriplayer.core.player.persistence.initializePreloadedRestoration
 import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
-import moe.ouom.neriplayer.core.player.persistence.scheduleRestoredPlaybackResume
-import moe.ouom.neriplayer.core.player.persistence.scheduleRestoredLocalSourceValidation
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.path.sameUsbExclusiveAudioPathConfiguration
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController

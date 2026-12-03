@@ -16,11 +16,6 @@
     "PlayerLyricsProvider.getTranslatedLyrics(SongItem,Application,NeteaseClient,LruCache<Long,NeteaseLyricsCacheEntry>,EditableLyricsMatcher,Boolean,LyricSourcePreference,LruCache<String,YouTubeMusicLyricsCacheEntry>,String,BiliClient,BiliSubtitleLyricsOptions)": 161,
     "PlayerLyricsProvider.getYouTubeMusicLyrics(SongItem,YouTubeMusicClient,LrcLibLyricsRepository,EditableLyricsMatcher,Boolean,LruCache<String,YouTubeMusicLyricsCacheEntry>,String?)": 181
   },
-  "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/persistence/PlayerManagerPersistenceExtensions.kt": {
-    "PlayerManager.replaceMetadataFromSearchImpl(SongItem,SongSearchInfo,Boolean,((Boolean)->Unit)?,SongMetadataApplyOptions?,((SongMetadataApplyStage)->Unit)?)": 180,
-    "PlayerManager.updateSongCustomInfoImpl(SongItem,String?,String?,String?,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)": 274,
-    "PlayerManager.updateSongLyricsAndTranslationImpl(SongItem,String?,String?,String?,Boolean,Boolean,Boolean,Boolean)": 189
-  },
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackExtensions.kt": {
     "PlayerManager.pauseImpl(Boolean,PlaybackCommandSource,Boolean,Boolean,String,Boolean)": 127,
     "PlayerManager.playAtIndex(Int,Long,Boolean,PlaybackCommandSource,Boolean,PlaybackStartPlan?,Boolean,Boolean)": 372,

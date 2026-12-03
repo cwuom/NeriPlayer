@@ -7,7 +7,6 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.preparePlayerForManagedStart
 import moe.ouom.neriplayer.core.player.playback.startPlayerPlaybackWithFade
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
@@ -125,7 +124,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
             player.prepare()
             startPlayerPlaybackWithFade(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
             startProgressUpdates()
-            scheduleStatePersist(positionMs = resumePositionMs, shouldResumePlayback = true)
+            statePersistence.scheduleStatePersist(positionMs = resumePositionMs, shouldResumePlayback = true)
             playbackStartupWatchdog.schedule(reason = "candidate_switch")
         }
     }
