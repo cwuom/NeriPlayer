@@ -23,7 +23,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
-import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlinx.coroutines.CancellationException

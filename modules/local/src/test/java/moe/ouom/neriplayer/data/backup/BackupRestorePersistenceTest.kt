@@ -34,7 +34,6 @@ import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryStore
-import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage

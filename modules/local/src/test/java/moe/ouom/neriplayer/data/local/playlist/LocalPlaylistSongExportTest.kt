@@ -52,7 +52,7 @@ class LocalPlaylistSongExportTest : LocalPlaylistRepositoryTestSupport() {
         val repository = repository(storage)
         val (first, second) = playlist(repository, 1L).songs
 
-        val result = repository.addSongsToPlaylistWithResult(
+        val result = repository.addSongsToPlaylistWithResultForTest(
             playlistId = 1L,
             songs = listOf(second.copy(name = "Remastered")),
             hydrateLocalMetadata = false,

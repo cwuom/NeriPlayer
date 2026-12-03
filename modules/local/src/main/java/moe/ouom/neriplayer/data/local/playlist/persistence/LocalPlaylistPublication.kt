@@ -1,0 +1,162 @@
+package moe.ouom.neriplayer.data.local.playlist.persistence
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStorage
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationStore
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryHint
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
+
+internal class LocalPlaylistPublication(
+    private val context: Context,
+    private val state: LocalPlaylistStateStore,
+    private val writePolicy: LocalPlaylistWritePolicy,
+    private val normalization: LocalPlaylistNormalization,
+    private val storage: LocalPlaylistStorage,
+    private val legacyStorage: LocalPlaylistLegacyStorage,
+    private val roomStore: LocalPlaylistRoomStore?,
+    lazySyncMutationStore: Lazy<LocalPlaylistSyncMutationStore>,
+    private val outbox: LocalPlaylistOutbox,
+    private val autoSyncEnabled: Boolean,
+    private val history: LocalPlaylistHistoryRecorder?
+) {
+    private val syncMutationStore by lazySyncMutationStore
+
+    suspend fun publishLocked(
+        playlists: List<LocalPlaylist>,
+        triggerSync: Boolean = true,
+        syncMutation: LocalPlaylistSyncMutation = LocalPlaylistSyncMutation(),
+        markLocalMutation: Boolean = triggerSync
+    ) {
+        val normalized = normalization.normalizePlaylistOrder(playlists)
+        val stateChanged = normalized != state.playlists.value
+        if (markLocalMutation) {
+            // 先确认用户意图，让已经捕获的同步结果在墓碑确认失败时也失效
+            syncMutationStore.markSyncMutation()
+        }
+        if (!stateChanged && syncMutation.isEmpty) {
+            if (triggerSync && autoSyncEnabled) {
+                outbox.scheduleAutoSync()
+            }
+            return
+        }
+
+        val currentDomainDigest = LocalPlaylistRoomStore.domainDigest(state.playlists.value)
+        val nextDomainDigest = LocalPlaylistRoomStore.domainDigest(normalized)
+        val legacyPrimaryText = if (!writePolicy.roomStorageEnabled) {
+            storage.readPrimary()
+        } else {
+            null
+        }
+        val roomWasEnabledBeforeOutbox = writePolicy.roomStorageEnabled
+        val pendingOutbox = try {
+            val prepared = outbox.preparePendingSyncMutationUpdate(
+                currentDomainDigest = currentDomainDigest,
+                legacyPrimaryText = legacyPrimaryText,
+                nextDomainDigest = nextDomainDigest,
+                syncMutation = syncMutation
+            )
+            if (prepared != null || !syncMutation.isEmpty) {
+                outbox.writePendingSyncMutation(prepared)
+            }
+            prepared
+        } catch (error: Exception) {
+            if (roomWasEnabledBeforeOutbox) writePolicy.resumeRoomStorage()
+            throw error
+        }
+        var committedToRoom = false
+        var roomFallbackRequired = roomWasEnabledBeforeOutbox && !writePolicy.roomStorageEnabled
+        if (stateChanged && writePolicy.roomStorageEnabled && roomStore != null) {
+            val activeRoomStore = roomStore
+            runCatching {
+                activeRoomStore.writeIncremental(
+                    previous = state.playlists.value,
+                    next = normalized,
+                    sourceDigest = nextDomainDigest
+                )
+            }.onSuccess {
+                committedToRoom = true
+            }.onFailure { error ->
+                if (error is CancellationException) {
+                    outbox.invalidatePendingSyncMutationBaseline(error)
+                    throw error
+                }
+                roomFallbackRequired = true
+                writePolicy.disableRoomStorage()
+                NPLogger.e(
+                    "LocalPlaylistRepo",
+                    "Room playlist commit failed; falling back to legacy JSON",
+                    error
+                )
+            }
+        }
+        if (stateChanged && !committedToRoom) {
+            persistLegacyPlaylistFallback(normalized, nextDomainDigest, roomFallbackRequired)
+        }
+        if (stateChanged) {
+            val previous = state.playlists.value
+            state.publishPlaylists(normalized)
+            // 记录本机操作和云同步合并；元数据自动补全这类后台整理不进记录
+            val hint = currentCoroutineContext()[LocalPlaylistHistoryHint]
+            if (markLocalMutation || hint?.fromSync == true) {
+                history?.record(
+                    before = previous,
+                    after = normalized,
+                    hint = hint,
+                    displayName = { historyDisplayName(context, it) }
+                )
+            }
+        }
+        if (pendingOutbox != null) {
+            val settled = runCatching {
+                outbox.settlePendingSyncMutation(pendingOutbox, triggerSync)
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                state.setSyncMutationPending(true)
+                NPLogger.e(
+                    "LocalPlaylistRepo",
+                    "Playlist saved; sync mutation will be retried",
+                    error
+                )
+            }.isSuccess
+            if (!settled) return
+        } else if (triggerSync && autoSyncEnabled) {
+            outbox.scheduleAutoSync()
+        }
+    }
+
+    private suspend fun persistLegacyPlaylistFallback(
+        playlists: List<LocalPlaylist>,
+        domainDigest: String,
+        roomFallbackRequired: Boolean
+    ) {
+        try {
+            if (roomFallbackRequired) {
+                requireNotNull(roomStore).commitLegacyFallback(domainDigest) { legacyStorage.persistToDisk(playlists) }
+            } else {
+                legacyStorage.persistToDisk(playlists)
+            }
+        } catch (error: Exception) {
+            // 主存切换未提交时 Room 仍是权威来源，重试必须再次确认切换
+            if (roomFallbackRequired) writePolicy.resumeRoomStorage()
+            outbox.invalidatePendingSyncMutationBaseline(error)
+            throw error
+        }
+    }
+}
+
+/** 系统歌单在记录里用当前语言的名字，切换语言后旧记录仍显示存储时的名字 */
+internal fun historyDisplayName(context: Context, playlist: LocalPlaylist): String = when {
+    FavoritesPlaylist.isSystemPlaylist(playlist, context) -> context.getString(CoreCommonR.string.favorite_my_music)
+    LocalFilesPlaylist.isSystemPlaylist(playlist, context) -> context.getString(CoreCommonR.string.local_files)
+    else -> playlist.name
+}

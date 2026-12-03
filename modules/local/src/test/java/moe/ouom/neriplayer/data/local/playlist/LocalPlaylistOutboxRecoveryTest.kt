@@ -52,8 +52,8 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
         assertEquals(0, roomClears)
         assertEquals(0, storage.clears)
         assertTrue(mutations.applied.isEmpty())
-        assertTrue(repository.roomStorageEnabled)
-        assertOriginalCause(failure, runCatching { repository.recoverPendingSyncMutation(digest) }.exceptionOrNull())
+        assertTrue(repository.isRoomStorageEnabledForTest())
+        assertOriginalCause(failure, runCatching { repository.recoverPendingSyncMutationForTest(digest) }.exceptionOrNull())
         verify(room, never()).markLegacyJsonPrimary(anyString(), anyLong())
         verify(room, never()).writeIncremental(anyList(), anyList(), anyString(), anyLong())
 
@@ -102,7 +102,7 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
         assertEquals(0, storage.clears)
         assertTrue(mutations.applied.isEmpty())
         assertTrue(repository.syncMutationPending.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
 
         mutations.failure = null
         assertTrue(repository.awaitInitialized())
@@ -123,12 +123,12 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
         val cancelled = CancellationException("cancelled checked apply")
         mutations.failure = cancelled
 
-        assertOriginalCause(cancelled, runCatching { repository.flushPendingSyncMutation(digest) }.exceptionOrNull())
+        assertOriginalCause(cancelled, runCatching { repository.flushPendingSyncMutationForTest(digest) }.exceptionOrNull())
         assertEquals(committed, pending)
         assertTrue(repository.syncMutationPending.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
         mutations.failure = null
-        repository.flushPendingSyncMutation(digest)
+        repository.flushPendingSyncMutationForTest(digest)
         assertEquals(null, pending)
         assertFalse(repository.syncMutationPending.value)
     }
@@ -189,19 +189,16 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
         val repository = open("queued-edit", room, storage, mutations)
 
         withContext(Dispatchers.IO) {
-            repository.playlistCommitMutex.lock()
-            val queued = try {
+            val queued = repository.withPlaylistCommitLockForTest {
                 // 在同一 IO 上直接执行到提交锁暂停，确认它已经通过旧 ready 检查
                 val edit = async(start = CoroutineStart.UNDISPATCHED) {
                     runCatching { repository.renamePlaylist(7, "must not resurrect") }
                 }
                 assertFalse(edit.isCompleted)
                 assertOriginalCause(cancelled, runCatching {
-                    repository.publishLocked(emptyList(), syncMutation = LocalPlaylistSyncMutation(deletedPlaylistIds = listOf(7)))
+                    repository.publishLockedForTest(emptyList(), syncMutation = LocalPlaylistSyncMutation(deletedPlaylistIds = listOf(7)))
                 }.exceptionOrNull())
                 edit
-            } finally {
-                repository.playlistCommitMutex.unlock()
             }
             assertOriginalCause(cancelled, queued.await().exceptionOrNull())
         }
@@ -229,8 +226,8 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
             val repository = open("write-$index", room, storage, RetryMutationStore())
             doAnswer { throw failure }.`when`(room).writePendingSyncMutationOutbox(org.mockito.ArgumentMatchers.any(LocalPlaylistSyncMutationOutbox::class.java) ?: committed, anyLong())
 
-            assertOriginalCause(failure, runCatching { repository.writePendingSyncMutation(committed) }.exceptionOrNull())
-            assertTrue(repository.roomStorageEnabled)
+            assertOriginalCause(failure, runCatching { repository.writePendingSyncMutationForTest(committed) }.exceptionOrNull())
+            assertTrue(repository.isRoomStorageEnabledForTest())
             assertTrue(repository.syncMutationPending.value)
             assertEquals(0, storage.writes)
             assertEquals(null, storage.pending)
@@ -251,13 +248,13 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
             var rejectClear = true
             doAnswer { if (rejectClear) throw failure; pending = null; Unit }.`when`(room).clearPendingSyncMutationOutbox()
 
-            assertOriginalCause(failure, runCatching { repository.flushPendingSyncMutation(digest) }.exceptionOrNull())
+            assertOriginalCause(failure, runCatching { repository.flushPendingSyncMutationForTest(digest) }.exceptionOrNull())
             assertEquals(committed, pending)
             assertEquals(previousLegacyClears, storage.clears)
-            assertTrue(repository.roomStorageEnabled)
+            assertTrue(repository.isRoomStorageEnabledForTest())
             assertTrue(repository.syncMutationPending.value)
             rejectClear = false
-            repository.flushPendingSyncMutation(digest)
+            repository.flushPendingSyncMutationForTest(digest)
             assertEquals(null, pending)
             assertFalse(repository.syncMutationPending.value)
         }
@@ -274,13 +271,13 @@ class LocalPlaylistOutboxRecoveryTest : LocalPlaylistRepositoryTestSupport() {
         val storage = OutboxStorage(null)
         val repository = open("domain-fallback", room, storage, mutations)
         repository.renamePlaylist(7, "legacy committed")
-        assertFalse(repository.roomStorageEnabled)
+        assertFalse(repository.isRoomStorageEnabledForTest())
         assertEquals(1, storage.commits)
         verify(room).markLegacyJsonPrimary(anyString(), anyLong())
         val nextDigest = LocalPlaylistRoomStore.domainDigest(repository.playlists.value)
         pending = LocalPlaylistSyncMutationOutbox(listOf(committed.mutations.single().withExpectedPrimaryDigest(nextDigest)))
 
-        repository.flushPendingSyncMutation(nextDigest)
+        repository.flushPendingSyncMutationForTest(nextDigest)
 
         assertEquals(listOf(9L), mutations.applied.single().deletedPlaylistIds)
         assertEquals(null, pending)

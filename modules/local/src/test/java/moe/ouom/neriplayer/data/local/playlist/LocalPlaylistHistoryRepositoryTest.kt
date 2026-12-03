@@ -14,8 +14,6 @@ import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryStore
-import moe.ouom.neriplayer.data.playlist.history.rollbackHistoryBefore
-import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,7 +27,11 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
     @After
     fun tearDownScope() = scope.cancel()
 
-    private class Fixture(val repository: LocalPlaylistRepository, val history: LocalPlaylistHistoryRecorder) {
+    private class Fixture(
+        val repository: LocalPlaylistRepository,
+        val history: LocalPlaylistHistoryRecorder,
+        val syncStore: LocalPlaylistSyncMutationStore
+    ) {
         fun songIds(id: Long = PLAYLIST_ID) = repository.playlists.value.first { it.id == id }.songs.map { it.id }
         suspend fun actions(): List<LocalPlaylistHistoryAction> {
             history.awaitIdle()
@@ -43,9 +45,11 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
 
     private suspend fun fixture(songCount: Int = 5): Fixture {
         val history = LocalPlaylistHistoryRecorder(LocalPlaylistHistoryStore(File(tempFolder.root, "history")), scope = scope)
+        val syncStore = InMemoryLocalPlaylistSyncMutationStore()
         val repository = LocalPlaylistRepository.createForTest(
             context = mockContext(),
             file = File(tempFolder.root, "playlists.json"),
+            syncMutationStore = syncStore,
             history = history
         )
         // 初始数据走非本地变更入口，不应进入记录
@@ -59,7 +63,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
                 )
             )
         )
-        return Fixture(repository, history)
+        return Fixture(repository, history, syncStore)
     }
 
     @Test
@@ -71,7 +75,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(9)))
         f.repository.renamePlaylist(PLAYLIST_ID, "Road")
         f.repository.createPlaylist("Fresh")
-        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val version = f.syncStore.getSyncMutationVersion()
         val remote = f.repository.playlists.value.map { if (it.id == PLAYLIST_ID) it.copy(name = "Road Trip") else it }
         assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(remote, version))
         // 不标记本地变更的后台整理（例如初始化导入）仍然不进记录
@@ -214,7 +218,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         f.repository.createPlaylist("Other")
         val otherId = f.repository.playlists.value.first { it.name == "Other" }.id
         f.repository.addPreparedSongsToPlaylist(otherId, listOf(localSong(8)))
-        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val version = f.syncStore.getSyncMutationVersion()
         val remote = f.repository.playlists.value.map { playlist ->
             when (playlist.id) {
                 PLAYLIST_ID -> playlist.copy(songs = playlist.songs.drop(1).toMutableList())
@@ -250,7 +254,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
     @Test
     fun `undo of a removal combined with a reorder restores the exact original order`() = runBlocking {
         val f = fixture(songCount = 3)
-        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val version = f.syncStore.getSyncMutationVersion()
         val current = f.repository.playlists.value.single()
         // 同一次提交里删掉中间那首并把剩下两首调换顺序：[1,2,3] -> [3,1]
         val remote = current.copy(songs = mutableListOf(current.songs[2], current.songs[0]))
@@ -289,7 +293,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         val f = fixture()
         f.repository.createPlaylist("Other")
         val otherId = f.repository.playlists.value.first { it.name == "Other" }.id
-        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val version = f.syncStore.getSyncMutationVersion()
         val remote = f.repository.playlists.value.map { playlist ->
             when (playlist.id) {
                 PLAYLIST_ID -> playlist.copy(name = "Mix Remote")
@@ -380,7 +384,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         f.repository.createPlaylist("B")
         f.repository.createPlaylist("C")
         val order = f.repository.playlists.value.map { it.id }
-        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val version = f.syncStore.getSyncMutationVersion()
         val current = f.repository.playlists.value
         // 一次同步：[A,B,C] -> [X,A,C]
         val remote = listOf(LocalPlaylist(id = 9_000L, name = "X")) + current.filter { it.id != order[1] }
@@ -420,7 +424,7 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         val f = fixture()
         f.repository.createPlaylist("Other")
         val otherId = f.repository.playlists.value.first { it.name == "Other" }.id
-        val version = f.repository.syncMutationStore.getSyncMutationVersion()
+        val version = f.syncStore.getSyncMutationVersion()
         val remote = f.repository.playlists.value.map { it.copy(name = it.name + " Remote") }
         assertTrue(f.repository.applySyncedPlaylistsIfUnchanged(remote, version))
         val syncId = f.latestId()

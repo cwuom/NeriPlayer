@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.playlist.editing.mergeSongMetadataForPersistence
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -175,10 +176,9 @@ class LocalPlaylistScannedSourceProvenanceTest : LocalPlaylistRepositoryTestSupp
 
     @Test
     fun `ordinary metadata refresh retains evidence for the same selected file`() {
-        val repository = repository(storage())
         val selected = scannedSong().copy(explicitLocalSourceReference = reference)
 
-        val refreshed = repository.mergeSongMetadataForPersistence(
+        val refreshed = mergeSongMetadataForPersistence(
             selected,
             selected.copy(name = "Updated title", explicitLocalSourceReference = null)
         )
@@ -189,12 +189,11 @@ class LocalPlaylistScannedSourceProvenanceTest : LocalPlaylistRepositoryTestSupp
 
     @Test
     fun `same remote identity cannot transfer selected source evidence to another local file`() {
-        val repository = repository(storage())
         val managedReference = "content://provider/tree/old-managed/document/Downloaded.flac"
         val managed = scannedSong().copy(mediaUri = managedReference)
         val selected = scannedSong().copy(explicitLocalSourceReference = reference)
 
-        val merged = repository.mergeSongMetadataForPersistence(managed, selected)
+        val merged = mergeSongMetadataForPersistence(managed, selected)
 
         assertEquals(managedReference, merged.mediaUri)
         assertNull(merged.explicitLocalSourceReference)
@@ -202,11 +201,10 @@ class LocalPlaylistScannedSourceProvenanceTest : LocalPlaylistRepositoryTestSupp
 
     @Test
     fun `generic metadata updates cannot replace a remote source using another saved local marker`() {
-        val repository = repository(storage())
         val remote = scannedSong().copy(mediaUri = null, localFileName = null)
         val selected = scannedSong().copy(explicitLocalSourceReference = reference)
 
-        val merged = repository.mergeSongMetadataForPersistence(remote, selected)
+        val merged = mergeSongMetadataForPersistence(remote, selected)
 
         assertNull(merged.mediaUri)
         assertNull(merged.localFilePath)
