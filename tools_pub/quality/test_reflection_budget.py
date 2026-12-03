@@ -29,6 +29,14 @@ class CountLookupsTest(unittest.TestCase):
         ''')
         self.assertEqual(0, count_lookups(source))
 
+    def test_counts_lookups_inside_string_templates_but_not_template_text(self):
+        source = textwrap.dedent('''\
+            val message = "${Holder::class.java.getDeclaredField("instance")}"
+            val raw = """value ${Holder::class.java.declaredFields.size} getDeclaredMethod( """
+            val quoted = "${"getDeclaredConstructor("}"
+        ''')
+        self.assertEqual(2, count_lookups(source))
+
 
 class BudgetTest(unittest.TestCase):
     def setUp(self):

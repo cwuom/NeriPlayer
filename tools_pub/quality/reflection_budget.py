@@ -34,7 +34,8 @@ def source_files(root):
 
 
 def count_lookups(text):
-    return len(LOOKUP.findall(mask(text)))
+    # 字符串模板 ${...} 里的代码同样会执行反射，计数时保留它，只遮住字符串内容和注释
+    return len(LOOKUP.findall(mask(text, keep_template_code=True)))
 
 
 def measure(root):

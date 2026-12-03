@@ -35,6 +35,13 @@ class MaskTest(unittest.TestCase):
         self.assertNotIn("}", masked)
         self.assertEqual(source.count("\n"), masked.count("\n"))
 
+    def test_can_keep_template_code_while_hiding_string_contents(self):
+        source = 'val a = "x${f("y")}z" // ${g()}\nval b = """ ${h { it }} """\n'
+        comment = " " * len(" // ${g()}")
+        self.assertEqual(f'val a = "___________"{comment}\nval b = """_____________"""\n', mask(source))
+        self.assertEqual(f'val a = "___f("_")__"{comment}\nval b = """___h {{ it }}__"""\n',
+                         mask(source, keep_template_code=True))
+
     def test_keeps_code_after_raw_string_with_trailing_quotes(self):
         masked = mask('val a = """x""""\nfun f() {}\n')
         self.assertIn("fun f() {}", masked)
