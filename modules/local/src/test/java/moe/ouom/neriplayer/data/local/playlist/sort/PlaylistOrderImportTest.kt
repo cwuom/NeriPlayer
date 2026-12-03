@@ -498,6 +498,33 @@ class PlaylistOrderImportTest {
         assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
     }
 
+    @Test
+    fun `full title rows are reserved before version suffix fallbacks`() {
+        val songs = listOf(song(id = 1, name = "Intro (Live)"), song(id = 2, name = "Intro (Acoustic)"))
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("Intro\nIntro (Live)").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
+    @Test
+    fun `rows without commas in a guessed csv keep txt fields`() {
+        val songs = listOf(
+            song(id = 1, name = "Wonderwall", artist = "Other"),
+            song(id = 2, name = "Wonderwall", artist = "Oasis"),
+            song(id = 3, name = "Hello, World"),
+            song(id = 4, name = "Dear, John")
+        )
+
+        val parse = parsePlaylistOrderText("Hello, World\nDear, John\nWonderwall - Oasis")
+        val match = matchPlaylistOrder(songs, parse.entries)
+
+        assertEquals("Wonderwall" to "Oasis", parse.entries.last().fields())
+        assertEquals(listOf(3L, 4L, 2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(3, match.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

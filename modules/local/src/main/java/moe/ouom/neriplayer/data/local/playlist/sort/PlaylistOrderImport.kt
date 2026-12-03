@@ -98,8 +98,8 @@ fun parsePlaylistOrderText(raw: String): PlaylistOrderParseResult {
 /**
  * 把解析结果匹配到当前歌单，返回完整的新顺序。
  *
- * 先让所有能精确命中的行各自占位，再给剩下的行做模糊匹配，避免前面一行的模糊匹配
- * 抢走后面一行精确指定的歌。行里写了歌手时歌手也要对得上，否则算未匹配。
+ * 按证据从强到弱分轮（见 [MatchPass]），每轮里各行按文件顺序占位，避免前面一行凭较弱的证据
+ * 抢走后面一行明确点名的歌。行里写了歌手时歌手也要对得上，否则算未匹配。
  *
  * 未匹配到的条目记入 [PlaylistOrderMatch.unmatchedEntries]；文件里没提到的歌曲
  * 按原顺序追加到末尾，保证结果是当前歌单的一个完整排列。
@@ -232,7 +232,8 @@ private fun isCsvHeader(line: String): Boolean {
 
 /**
  * csv 的列位置有含义：不剥序号（`3.14` 是歌名），空的歌名列整行跳过，不能让歌手顶上来当歌名。
- * 没有表头时 csv 只是按逗号猜出来的，`Hello, Goodbye` 这类带逗号的歌名还要按整行精确匹配一次。
+ * 没有表头时 csv 只是按逗号猜出来的：`Hello, Goodbye` 这类带逗号的歌名还要按整行精确匹配一次，
+ * 没有逗号的行按 txt 规则解析。
  */
 private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
     val hasHeader = isCsvHeader(lines.first())
@@ -241,6 +242,12 @@ private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
     var skipped = 0
     rows.forEach { line ->
         val fields = splitCsvLine(line).map { it.trim() }
+        if (!hasHeader && fields.size < 2) {
+            // 按逗号猜出来的 csv 里没有逗号的行，按 txt 解析才不会丢掉 `歌名 - 歌手` 里的歌手
+            val entry = parseTextLine(line)
+            if (entry == null) skipped++ else entries += entry
+            return@forEach
+        }
         val title = fields.first()
         if (title.isEmpty()) {
             skipped++
@@ -340,21 +347,27 @@ private fun splitCsvLine(line: String): List<String> {
 }
 
 /**
- * 匹配分三轮：先让写了歌手且歌手对得上的精确行占位，再给其余精确行，最后模糊。
- * 否则 `Intro,` 这种不带歌手的行会先拿走 `Intro,Alice` 点名的那首。
+ * 匹配轮次，按证据从强到弱排列。行是逐个提交的，只靠分数高低挡不住前面的行先拿走后面的行
+ * 点名的歌，所以证据强弱要体现在轮次上；同一轮里的分数只用来在候选歌曲之间挑最像的那首。
+ *
+ * - 歌名、歌手都对上的最可信：`Intro,` 不能先拿走 `Intro,Alice` 点名的那首；
+ * - 去版本后缀的歌名 + 歌手排在整行前面：`晴天,周杰伦` 应命中周杰伦的 `晴天 (Live)`，
+ *   而不是标题恰好叫「晴天（周杰伦）」的上传版本；
+ * - 整行排在「只对上歌名」前面：`2001: A Space Odyssey` 要命中整名那首，而不是剥掉序号后的 `A Space Odyssey`；
+ * - 完整歌名排在去版本后缀前面：`Intro`、`Intro (Live)` 两行要分别落到原版以外的版本和 Live 版。
  */
-private enum class MatchPass { EXACT_WITH_ARTIST, EXACT, FUZZY }
+private enum class MatchPass(val rule: TitleRule, val requiresArtist: Boolean) {
+    TITLE_WITH_ARTIST(TitleRule.TITLE, requiresArtist = true),
+    BASE_TITLE_WITH_ARTIST(TitleRule.BASE_TITLE, requiresArtist = true),
+    WHOLE_LINE(TitleRule.WHOLE_LINE, requiresArtist = false),
+    TITLE(TitleRule.TITLE, requiresArtist = false),
+    BASE_TITLE(TitleRule.BASE_TITLE, requiresArtist = false),
+    FUZZY(TitleRule.FUZZY, requiresArtist = false)
+}
 
-/*
- * 精确轮的分数梯度，从高到低：
- * 歌名精确 + 歌手（40 + 4..8）> 去版本后缀的歌名 + 歌手完整对上（38 + 8）> 整行精确（43）
- * > 只对上歌名（40）> 只对上去版本后缀的歌名（38）。
- * 整行只该胜过「只对上歌名」的拆分结果：`2001: A Space Odyssey` 要命中整名那首；
- * 但歌名、歌手都对上的拆分结果更可信，`周杰伦 - 晴天` 不能被标题恰好叫「周杰伦《晴天》」的上传版本抢走。
- */
-private const val SCORE_TITLE_EXACT = 40
-private const val SCORE_BASE_TITLE_EXACT = 38
-private const val SCORE_WHOLE_LINE_EXACT = 43
+private enum class TitleRule { TITLE, BASE_TITLE, WHOLE_LINE, FUZZY }
+
+private const val SCORE_TITLE_MATCH = 40
 private const val SCORE_TITLE_CONTAINS = 30
 private const val SCORE_TITLE_CONTAINED = 20
 private const val SCORE_ARTIST_EXACT = 8
@@ -464,29 +477,22 @@ private fun bestMatchIndex(
 }
 
 private fun scoreSong(key: SongMatchKey, needles: EntryNeedles, pass: MatchPass): Int {
-    val orientationScore = needles.orientations.maxOfOrNull { orientation ->
-        val titleScore = when (pass) {
-            MatchPass.EXACT_WITH_ARTIST, MatchPass.EXACT -> exactTitleScore(orientation.title, key)
-            MatchPass.FUZZY -> fuzzyTitleScore(orientation.title, key.title)
+    // 整行只做精确比较：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
+    if (pass.rule == TitleRule.WHOLE_LINE) return if (needles.wholeLine == key.title) SCORE_TITLE_MATCH else 0
+    return needles.orientations.maxOfOrNull { orientation ->
+        val titleScore = when (pass.rule) {
+            TitleRule.TITLE -> if (key.title == orientation.title) SCORE_TITLE_MATCH else 0
+            // `光` 这种单字歌名在模糊轮里不做包含匹配，`光 (Live)` 靠这一轮命中
+            TitleRule.BASE_TITLE -> if (key.baseTitle == orientation.title) SCORE_TITLE_MATCH else 0
+            else -> fuzzyTitleScore(orientation.title, key.title)
         }
         val artistScore = artistScore(orientation.artist, key)
         when {
             titleScore == 0 || artistScore == null -> 0
-            pass == MatchPass.EXACT_WITH_ARTIST && artistScore == 0 -> 0
+            pass.requiresArtist && artistScore == 0 -> 0
             else -> titleScore + artistScore
         }
     } ?: 0
-    // 整行只用于精确命中：拿整行做包含匹配，会让 `Intro - B` 这样的行命中别的 `Intro`
-    val wholeLineScore =
-        if (pass == MatchPass.EXACT && needles.wholeLine == key.title) SCORE_WHOLE_LINE_EXACT else 0
-    return maxOf(orientationScore, wholeLineScore)
-}
-
-/** `光 (Live)` 这类只差版本后缀的也算精确：`光` 这种单字歌名在模糊轮里不做包含匹配。 */
-private fun exactTitleScore(needle: String, key: SongMatchKey): Int = when (needle) {
-    key.title -> SCORE_TITLE_EXACT
-    key.baseTitle -> SCORE_BASE_TITLE_EXACT
-    else -> 0
 }
 
 private fun fuzzyTitleScore(needle: String, title: String): Int = when {
