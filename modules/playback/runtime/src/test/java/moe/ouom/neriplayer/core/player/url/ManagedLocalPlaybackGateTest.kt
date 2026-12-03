@@ -19,7 +19,11 @@ class ManagedLocalPlaybackGateTest {
         ).readText()
         val prefetchSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/prefetch/" +
-                "PlayerManagerGenericUrlPrefetch.kt"
+                "GenericUrlPrefetchOwner.kt"
+        ).readText()
+        val prefetchPortSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/prefetch/" +
+                "PlayerManagerGenericUrlPrefetchPort.kt"
         ).readText()
 
         assertTrue(urlSource.contains("resolvePermittedLocalPlayback("))
@@ -37,8 +41,9 @@ class ManagedLocalPlaybackGateTest {
         )
         assertTrue(fallbackSource.contains("internal suspend fun PlayerManager.tryResolveNeteaseMatchedLocalSource"))
         assertTrue(fallbackSource.contains("resolvePermittedLocalPlaybackUri("))
-        assertTrue(urlSource.contains("consumeGenericUrlPrefetch(cacheKey, song)"))
-        assertTrue(prefetchSource.contains("tryResolveNeteaseMatchedLocalSource(song)"))
+        assertTrue(urlSource.contains("genericUrlPrefetch.consume(cacheKey, song)"))
+        assertTrue(prefetchSource.contains("port.resolveNeteaseMatchedLocalSource(song)"))
+        assertTrue(prefetchPortSource.contains("tryResolveNeteaseMatchedLocalSource(song)"))
 
         val downloadSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/download/" +

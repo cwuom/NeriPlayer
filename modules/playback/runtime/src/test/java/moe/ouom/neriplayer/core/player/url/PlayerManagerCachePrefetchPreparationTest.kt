@@ -25,7 +25,7 @@ class PlayerManagerCachePrefetchPreparationTest {
 
     @After
     fun clearCacheReference() {
-        PlayerManager.cache = null
+        PlayerManager.engine.installForTest(cache = null)
         clearPlaybackCacheSafetyForTesting()
     }
 
@@ -34,7 +34,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         val cacheKey = "damaged-cache"
         val damagedFile = temporaryFile(length = 3)
         val mediaCache = cacheWithDamagedSpanRemovedOnRequest(cacheKey, damagedFile)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
@@ -59,7 +59,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         doThrow(IllegalStateException("cache write failed"))
             .`when`(mediaCache)
             .removeResource(cacheKey)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
@@ -82,7 +82,7 @@ class PlayerManagerCachePrefetchPreparationTest {
             spanLength = 1L,
             contentLength = 1L
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
         PlayerManager.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
 
         try {
@@ -104,7 +104,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         `when`(mediaCache.getContentMetadata(cacheKey)).thenReturn(
             contentMetadataWithUnsafeMarker()
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
 
@@ -130,7 +130,7 @@ class PlayerManagerCachePrefetchPreparationTest {
             spanLength = 1L,
             contentLength = 1_000_000L
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             PlayerManager.invalidateMismatchedCachedResource(
@@ -155,7 +155,7 @@ class PlayerManagerCachePrefetchPreparationTest {
             spanLength = 2L,
             contentLength = 2L
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(
@@ -180,7 +180,7 @@ class PlayerManagerCachePrefetchPreparationTest {
             spanLength = 1L,
             contentLength = 1L
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
             val removed = PlayerManager.invalidateCachedResourceForPlaybackRecovery(
@@ -205,7 +205,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         `when`(mediaCache.getContentMetadata(cacheKey)).thenReturn(
             contentMetadataWithUnsafeMarker()
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
         var ownershipChecks = 0
 
         try {

@@ -258,10 +258,7 @@ class AudioPlayerServiceStartupTest {
             isAccessible = true
         }
         private val previousEnvironment = environmentField.get(registry)
-        private val applicationField = PlayerManager::class.java.getDeclaredField("application").apply {
-            isAccessible = true
-        }
-        private val previousApplication = applicationField.get(null)
+        private val previousApplication = PlayerManager.engine.applicationForTest
         private val previousInitialized = PlayerManager.initialized
         private val previousInitializationInProgress = PlayerManager.initializationInProgress
         private val companionFields = listOf("isServiceInstanceActive", "isServiceForegroundActive", "activeServiceInstance",
@@ -285,9 +282,11 @@ class AudioPlayerServiceStartupTest {
                 application, repositories, mock(PlayerDownloadAccess::class.java), FakeListenTogetherAccess(),
                 presentation, { true }, { Job().apply { complete() } },
             ))
-            PlayerManager.application = application
-            PlayerManager.initialized = false
-            PlayerManager.initializationInProgress = false
+            PlayerManager.engine.installForTest(
+                application = application,
+                initialized = false,
+                initializationInProgress = false
+            )
             controller = Robolectric.buildService(AudioPlayerService::class.java)
             service = controller.get()
             doAnswer { safeMode }.`when`(presentation).shouldEnterSafeMode(service)
@@ -362,9 +361,11 @@ class AudioPlayerServiceStartupTest {
             session()?.release()
             if (shadow.isLastForegroundNotificationAttached) service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
             companionFields.forEach { (name, value) -> serviceField(name).set(null, value) }
-            PlayerManager.initialized = previousInitialized
-            PlayerManager.initializationInProgress = previousInitializationInProgress
-            applicationField.set(null, previousApplication)
+            PlayerManager.engine.installForTest(
+                initialized = previousInitialized,
+                initializationInProgress = previousInitializationInProgress,
+                application = previousApplication
+            )
             environmentField.set(registry, previousEnvironment)
             failPreferencesWith(null)
         }

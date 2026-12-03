@@ -774,6 +774,23 @@ internal object DownloadExecutionRoomStore {
         return this.markBatchMembersForOperationImpl(context, operationId, stableKey, attemptId, terminalBits, fractionMilli, database, nowMs)
     }
 
+    /** 把开放批次中 operation 已不可推进的成员收口为终态，返回本次实际写入的成员 */
+    suspend fun settleOpenBatchMembersWithSettledOperations(
+        context: Context,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
+        nowMs: Long = System.currentTimeMillis()
+    ): List<DownloadBatchMemberSettlement> {
+        return this.settleOpenBatchMembersWithSettledOperationsImpl(context, database, nowMs)
+    }
+
+    suspend fun readBatchMemberTerminals(
+        context: Context,
+        identity: DownloadBatchIdentity,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): Map<String, Int>? {
+        return this.readBatchMemberTerminalsImpl(context, identity, database)
+    }
+
     /** operation 身份未知时按 stableKey/attempt 查找成员，仍由 CAS 过滤迟到回调 */
     /**
      * 在持久清空 fence 已激活后，以 clearEpoch 为边界捕获旧批次并设置 CLEARING

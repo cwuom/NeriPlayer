@@ -56,7 +56,6 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.lanltw.media.*
 import moe.ouom.neriplayer.lanltw.playback.LanPreparedSource
-import moe.ouom.neriplayer.core.player.lifecycle.awaitPlaybackMediaCache
 
 internal class LanHostStreamPublisher {
     @Volatile var server: LanMediaServer? = null
@@ -154,7 +153,7 @@ internal class LanHostStreamPublisher {
     private suspend fun readCachedSnapshot(
         track: ListenTogetherTrack, song: SongItem, host: LanMediaServer, report: (Long, Long?) -> Unit,
     ): CachedSource? {
-        val cache = PlayerManager.awaitPlaybackMediaCache() ?: return null
+        val cache = PlayerManager.engine.awaitPlaybackMediaCache() ?: return null
         val key = initial?.takeIf { it.trackKey == track.stableKey }?.cacheKey ?: PlayerManager.computeCacheKey(song)
         if (key.startsWith("netease-preview-v1-")) return null
         val operation = currentCoroutineContext()

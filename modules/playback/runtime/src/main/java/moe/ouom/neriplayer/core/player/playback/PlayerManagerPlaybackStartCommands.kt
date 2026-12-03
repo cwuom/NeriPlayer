@@ -52,7 +52,7 @@ internal fun PlayerManager.playFromQueueImpl(
         return
     }
 
-    currentIndex = index
+    selectQueueIndex(index)
     playAtIndex(index, commandSource = commandSource)
     emitPlaybackCommand(
         type = "PLAY_FROM_QUEUE",

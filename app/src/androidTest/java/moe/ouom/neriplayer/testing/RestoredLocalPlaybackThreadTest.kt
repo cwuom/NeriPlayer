@@ -35,6 +35,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -891,8 +892,12 @@ class RestoredLocalPlaybackThreadTest {
             "controlPlaying" to PlayerManager.playbackControlPlayingFlow.value,
             "positionMs" to PlayerManager.playbackPositionFlow.value) }
         capture("source") { currentPlayingSessionText(song) }
-        capture("lyricSwitches") { listOf("dynamicIslandLyricsEnabled", "externalBluetoothLyricsEnabled",
-            "externalBluetoothTranslationEnabled").associateWith { PlayerManager.field(it) } }
+        capture("lyricSwitches") {
+            val outputs = checkNotNull((PlayerManager.field("playerPreferences")
+                .field("lyricOutputState") as AtomicReference<*>).get())
+            listOf("dynamicIslandLyricsEnabled", "externalBluetoothLyricsEnabled",
+                "externalBluetoothTranslationEnabled").associateWith { outputs.field(it) }
+        }
         capture("sessionToken") { controller.sessionToken }
         capture("sessionPlayback") { controller.playbackState?.let { mapOf("state" to it.state,
             "positionMs" to it.position, "speed" to it.playbackSpeed, "error" to it.errorMessage) } }

@@ -111,7 +111,7 @@ class LanQueueSelectionConsistencyTest {
         val adapter = LanPlayerAdapter { false }
         val songs = listOf(song(1), song(2), song(3))
         manager.publishCurrentQueue(songs, 1)
-        manager._currentSongFlow.value = songs[1]
+        manager.nowPlaying.publishCurrentSong(songs[1])
         adapter.sharedQueue(queue(1, songs, "2"))
         LanPlayerQueueBinding.onCommand = {}
         LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.applyRemoteQueueUpdateImpl(visible, index) }
@@ -132,7 +132,7 @@ class LanQueueSelectionConsistencyTest {
         val adapter = LanPlayerAdapter { true }
         val songs = listOf(song(1), song(2), song(3))
         manager.publishCurrentQueue(songs, 1)
-        manager._currentSongFlow.value = songs[1]
+        manager.nowPlaying.publishCurrentSong(songs[1])
         LanPlayerQueueBinding.remember(songs)
         adapter.sharedQueue(queue(1, songs, "2"))
         LanPlayerQueueBinding.onCommand = {}
@@ -140,7 +140,7 @@ class LanQueueSelectionConsistencyTest {
         assertTrue(LanPlayerQueueBinding.moveEntry("3", null, "prepend"))
         val refreshed = songs[1].copy(matchedLyric = "fresh lyrics", customCoverUrl = "/cache/fresh-cover.png")
         manager.publishCurrentQueue(listOf(songs[2], songs[0], refreshed), 2)
-        manager._currentSongFlow.value = refreshed
+        manager.nowPlaying.publishCurrentSong(refreshed)
 
         adapter.queueConnectionLost()
 
@@ -207,20 +207,20 @@ class LanQueueSelectionConsistencyTest {
 
     private fun withPlayer(check: (FakeExoPlayer) -> Unit) = runTest {
         val previousSession = manager.queueStore.sessionSnapshot()
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
-        val previousUrl = manager._currentMediaUrl.value
-        val previousUrlAt = manager.currentMediaUrlResolvedAtMs
-        val previousInfo = manager._currentPlaybackAudioInfo.value
+        val previousUrl = manager.currentMedia.mediaUrl.value
+        val previousUrlAt = manager.currentMedia.resolvedAtMs
+        val previousInfo = manager.currentMedia.audioInfo.value
         val previousInitialized = manager.initialized
         val previousPlaying = manager.isPlayingFlow.value
-        val previousControl = manager._playbackControlPlayingFlow.value
-        val previousWhenReady = manager._playWhenReadyFlow.value
-        val previousState = manager._playerPlaybackStateFlow.value
+        val previousControl = manager.playbackControlPlayingFlow.value
+        val previousWhenReady = manager.playWhenReadyFlow.value
+        val previousState = manager.playerPlaybackStateFlow.value
         val previousDuration = manager.playbackProgressOwner.duration.value
         val previousRevision = manager.currentQueueDisplayRevisionFlow.value
-        val previousRemember = manager.rememberLongFormPlaybackProgressEnabled
-        val previousLyricon = manager.lyriconEnabled
+        val previousRemember = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
+        val previousLyricon = manager.playerPreferences.lyricOutput.lyriconEnabled
         val previousMain = manager.mainScope
         val previousIo = manager.ioScope
         val previousStats = manager.playbackStatsOwner
@@ -230,44 +230,48 @@ class LanQueueSelectionConsistencyTest {
         PlayerTestEnvironment.install()
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
-                manager.mainScope = isolated
-                manager.ioScope = isolated
-                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-                manager.initialized = true
-                manager.rememberLongFormPlaybackProgressEnabled = false
-                manager.lyriconEnabled = false
+                manager.runtimeSession.installForTest(
+                    mainScope = isolated,
+                    ioScope = isolated,
+                    playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+                )
+                manager.engine.installForTest(initialized = true)
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = false) }
                 manager.publishCurrentQueue(listOf(song(1)), 0)
-                manager._currentSongFlow.value = manager.currentQueueFlow.value.single()
+                manager.nowPlaying.publishCurrentSong(manager.currentQueueFlow.value.single())
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 42_000)
-                manager._currentMediaUrl.value = "https://m7.music.126.net/old-song.flac"
-                manager.currentMediaUrlResolvedAtMs = 1234
+                manager.currentMedia.publishMediaUrl("https://m7.music.126.net/old-song.flac")
+                manager.currentMedia.markResolvedAt(1234)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
-                manager._playbackControlPlayingFlow.value = true
-                manager._playWhenReadyFlow.value = true
-                manager._playerPlaybackStateFlow.value = Player.STATE_READY
+                manager.nowPlaying.publishPlaybackControlPlaying(true)
+                manager.nowPlaying.publishPlayWhenReady(true)
+                manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_READY)
                 LanPlaybackBinding.command = { _, _, _ -> }
                 check(fake)
             } finally {
                 isolated.cancel()
                 LanPlaybackBinding.clear()
                 manager.queueStore.restoreSession(previousSession.queue, previousSession.shuffleEnabled, previousSession.shuffleRestore)
-                manager._currentSongFlow.value = previousSong
+                manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                manager._currentMediaUrl.value = previousUrl
-                manager.currentMediaUrlResolvedAtMs = previousUrlAt
-                manager._currentPlaybackAudioInfo.value = previousInfo
-                manager.initialized = previousInitialized
+                manager.currentMedia.publishMediaUrl(previousUrl)
+                manager.currentMedia.markResolvedAt(previousUrlAt)
+                manager.currentMedia.publishAudioInfo(previousInfo)
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
-                manager._playbackControlPlayingFlow.value = previousControl
-                manager._playWhenReadyFlow.value = previousWhenReady
-                manager._playerPlaybackStateFlow.value = previousState
+                manager.nowPlaying.publishPlaybackControlPlaying(previousControl)
+                manager.nowPlaying.publishPlayWhenReady(previousWhenReady)
+                manager.nowPlaying.publishPlayerPlaybackState(previousState)
                 manager.playbackProgressOwner.setDuration(previousDuration)
-                manager._currentQueueDisplayRevisionFlow.value = previousRevision
-                manager.rememberLongFormPlaybackProgressEnabled = previousRemember
-                manager.lyriconEnabled = previousLyricon
-                manager.mainScope = previousMain
-                manager.ioScope = previousIo
-                manager.playbackStatsOwner = previousStats
+                manager.nowPlaying.restoreQueueDisplayRevisionForTest(previousRevision)
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRemember) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = previousLyricon) }
+                manager.runtimeSession.installForTest(
+                    mainScope = previousMain,
+                    ioScope = previousIo,
+                    playbackStatsOwner = previousStats
+                )
                 PlayerTestEnvironment.reset()
             }
         }

@@ -119,10 +119,10 @@ internal object PlayerManagerUsbExclusiveLivenessPort : UsbExclusiveLivenessPort
     }
 
     override fun targetBufferDurationMs(foreground: Boolean): Int =
-        PlayerManager.usbExclusivePreferences.bufferDurationMs(foreground)
+        PlayerManager.playerPreferences.output.usbExclusivePreferences.bufferDurationMs(foreground)
 
     override fun reservedBufferDurationMs(): Int =
-        PlayerManager.usbExclusivePreferences.reservedBufferDurationMs()
+        PlayerManager.playerPreferences.output.usbExclusivePreferences.reservedBufferDurationMs()
 
     override fun configureTransferWindow(durationMs: Int, foreground: Boolean): Boolean =
         UsbExclusiveSessionController.configureActivePlayerTransferWindow(durationMs, foreground)

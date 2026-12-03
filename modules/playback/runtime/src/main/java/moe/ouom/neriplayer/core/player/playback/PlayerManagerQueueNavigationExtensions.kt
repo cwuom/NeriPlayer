@@ -34,7 +34,7 @@ private fun PlayerManager.canHandleListenTogetherTrackFinish(): Boolean {
 
 private fun PlayerManager.sendListenTogetherTrackFinish() {
     val finishPositionMs = PlayerQueueNavigationOwner.trackFinishPosition(
-        song = _currentSongFlow.value,
+        song = currentSongFlow.value,
         playerDurationMs = player.durationMsOrZero,
         playerPositionMs = player.currentPositionMsOrZero,
     )
@@ -79,7 +79,7 @@ private fun PlayerManager.reshuffleListenTogetherControllerFinish(): Boolean {
 
 internal fun PlayerManager.handleTrackEnded() {
     clearPendingSeekPosition()
-    val finishedSong = _currentSongFlow.value
+    val finishedSong = currentSongFlow.value
     val finishedDurationMs = PlayerQueueNavigationOwner.finishedDuration(
         song = finishedSong,
         reportedDurationMs = playbackDurationFlow.value,
@@ -135,21 +135,21 @@ private fun PlayerManager.playAfterTrackCompletion(action: QueueTrackCompletion)
     if (action == QueueTrackCompletion.REPLAY_CURRENT) {
         playAtIndex(
             index = currentIndex,
-            commandSource = activePlaybackCommandSource,
+            commandSource = playbackAttempt.commandSource,
             allowRememberedLongFormPosition = false
         )
         return
     }
     nextImpl(
         force = PlayerQueueNavigationOwner.forceWrapAfterCompletion(action),
-        commandSource = activePlaybackCommandSource,
+        commandSource = playbackAttempt.commandSource,
         bypassLoudVolumeWarning = true
     )
 }
 
 internal fun PlayerManager.advanceAfterPlaybackFailure(
     source: String,
-    commandSource: PlaybackCommandSource = activePlaybackCommandSource
+    commandSource: PlaybackCommandSource = playbackAttempt.commandSource
 ) {
     clearPendingSeekPosition()
     persistCurrentLongFormPlaybackProgress()
@@ -292,7 +292,7 @@ private fun PlayerManager.applyNextTrack(
     allowRememberedLongFormPosition: Boolean,
 ) {
     val useTransitionFade = queueNavigationTransitionFade()
-    currentIndex = resolvedNextIndex(step)
+    selectQueueIndex(resolvedNextIndex(step))
     playAtIndex(
         currentIndex,
         useTrackTransitionFade = useTransitionFade,
@@ -370,7 +370,7 @@ private fun PlayerManager.confirmPreviousTrackVolume(
 
 private fun PlayerManager.applyPreviousTrack(targetIndex: Int, commandSource: PlaybackCommandSource) {
     val useTransitionFade = queueNavigationTransitionFade()
-    currentIndex = targetIndex
+    selectQueueIndex(targetIndex)
     playAtIndex(currentIndex, useTrackTransitionFade = useTransitionFade, commandSource = commandSource)
     emitPlaybackCommand(
         type = "PREVIOUS",
@@ -408,9 +408,9 @@ private fun PlayerManager.cycleRepeatModeIfAllowed(commandSource: PlaybackComman
     if (shouldBlockLocalRoomControl(commandSource)) return
     val previousMode = repeatModeSetting
     val newMode = PlayerQueueNavigationOwner.nextRepeatMode(previousMode)
-    repeatModeSetting = newMode
+    nowPlaying.updateRepeatModeSetting(newMode)
     syncExoRepeatMode()
-    _repeatModeFlow.value = newMode
+    nowPlaying.publishRepeatMode(newMode)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.invalidateQueuedNext()
     NPLogger.d(
         "NERI-PlayerManager",
@@ -485,7 +485,7 @@ private fun PlayerManager.updateQueueShuffleMode(enabled: Boolean, commandSource
         queueStore.setShuffleMode(enabled, clearRestore = true)
         return
     }
-    publishShuffledCurrentSong(queueStore.setLocalShuffle(enabled, _currentSongFlow.value))
+    publishShuffledCurrentSong(queueStore.setLocalShuffle(enabled, currentSongFlow.value))
 }
 
 internal fun PlayerManager.applyListenTogetherPlaybackModeImpl(
@@ -505,9 +505,9 @@ internal fun PlayerManager.applyListenTogetherPlaybackModeImpl(
 
 private fun PlayerManager.applyRemoteRepeatMode(repeatMode: Int?) {
     if (repeatMode == null) return
-    repeatModeSetting = repeatMode
+    nowPlaying.updateRepeatModeSetting(repeatMode)
     syncRemoteRepeatModeIfInitialized()
-    _repeatModeFlow.value = repeatModeSetting
+    nowPlaying.publishRepeatMode(repeatModeSetting)
 }
 
 private fun PlayerManager.syncRemoteRepeatModeIfInitialized() {

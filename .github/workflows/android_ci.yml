@@ -65,6 +65,7 @@ jobs:
       - name: Test automation scripts
         run: |
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+          python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
 
       - name: Advise on pull request size
@@ -79,6 +80,7 @@ jobs:
         run: |
           python3 -B tools_pub/quality/function_length.py
           python3 -B tools_pub/quality/domain_dependency_budget.py
+          python3 -B tools_pub/quality/god_objects.py
           python3 -B tools_pub/quality/module_graph.py
 
       - name: Prepare shared build identity

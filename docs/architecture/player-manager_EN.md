@@ -1,0 +1,37 @@
+[English](./player-manager_EN.md) | [中文](./player-manager.md)
+
+# PlayerManager and its owners
+
+`PlayerManager` is the player's facade: public playback commands, read-only state flows, and references to the owners. It holds no mutable state of its own (zero `var` properties and zero non-private `MutableStateFlow`-style holders); `tools_pub/quality/god_objects.py` keeps it that way.
+
+State, and the behavior that only concerns that state, lives in owner classes: the state is private or `private set`, and it changes only through named methods. When an owner needs other player state it depends on a small interface (a port), adapted to `PlayerManager` by a `PlayerManager*Port` object; unit tests use a fake port.
+
+## Owners
+
+| Reference on `PlayerManager` | Type (package) | Responsible for |
+| --- | --- | --- |
+| `engine` | `PlayerEngineHandles` (`lifecycle/runtime`) | `application`, `player`, the playback cache and conditional HTTP factory, the initialization gate, state files, the cache limit, the offload fallback flag |
+| `runtimeSession` | `PlayerRuntimeSession` (`lifecycle/runtime`) | `ioScope` / `mainScope` and the owners rebuilt on every initialization (stats, USB routing and liveness, audio device route, sound, transport, sleep timer), carrying the previous USB state across rebuilds |
+| `playerPreferences` | `PlayerPreferencesOwner` (`preferences`) | Settings snapshots: quality, lyric source, lyric outputs, playback behavior, output routing; atomic per-topic updates that return the previous value for observers |
+| `playbackVolume` | `PlaybackVolumeOwner` (`playback/volume`) | Fades, the delayed pause, and muting/restoring on audio route loss |
+| `playbackAttempt` | `PlaybackAttemptOwner` (`playback/attempt`) | The current start attempt: request token, `playJob`, pending load, URL candidates, failure count, position generation, track-end deduplication |
+| `playbackCandidates` | `PlaybackCandidateFailover` (`playback/attempt`) | Configuring, clearing and switching backup URLs |
+| `playbackStartupWatchdog` / `playbackRuntimeWatchdog` | `watchdog` package | Polling and recovery for start-up and mid-playback stalls; decisions stay in the `:playback:logic` policies |
+| `playbackProgressTicker` | `PlaybackProgressTicker` (`watchdog`) | The progress polling job |
+| `urlRefresh` | `PlaybackUrlRefreshState` (`url/refresh`) | The in-flight refresh, cooldown, Bilibili HTTP error dedup, the one-shot server retry position |
+| `currentMedia` | `CurrentPlaybackMediaOwner` (`url/refresh`) | The resolved media URL, audio info and resolve time |
+| `playbackDemand`, `mediaPrefetcher`, `youtubePrefetch`, `genericUrlPrefetch` | `prefetch` package | Playback demand priority, writing into the playback cache, the YouTube window and warm-up, next-track prefetch |
+| `externalLyricOutput` | `ExternalLyricOutputOwner` (`lyrics/output`) | Bluetooth/Dynamic Island/floating lyric lines, the ColorOS timeline, Xiaomi Super Island and Live Update, Lyricon |
+| `lyricsCaches` | `PlayerLyricsCaches` (`metadata`) | NetEase and YouTube Music lyric LRU caches |
+| `nowPlaying` | `NowPlayingStateOwner` (`state`) | Current song, playWhenReady, engine state, play-button state, repeat mode, output device, queue display revision, source playlist |
+| `playbackResume` | `PlaybackResumeOwner` (`state`) | Resume intent, the per-session auto-resume suppression, the pending cold-start resume position |
+| `statePersistClock`, `eventChannels`, `localPlaylists` | `state` package | Persistence throttling, one-shot events and commands, the local playlist mirror |
+| `playbackStatus`, `playbackProgressOwner`, `listenTogetherGate`, `playbackFade`, `lyricDefaultOffsets`, `queueStore`, … | Existing owners | Position and playing state, duration, the Listen Together gate, fade preferences, lyric default offsets, the queue |
+
+## Conventions
+
+- New state goes into a fitting owner or a new one; do not add fields to `PlayerManager.kt` or new files of `fun PlayerManager.xxx` extensions. The gate rejects growth in `var` properties, non-private mutable holders, extension files and lines.
+- Frequently read handles keep read-only getters on the facade (`player`, `ioScope`, `initialized`, …); writes always go through owner methods.
+- Orchestration across several owners (starting playback, switching tracks, URL resolution, lifecycle) stays in `PlayerManager` extension functions, but only through owner APIs.
+- Tests change state through the owners' `@VisibleForTesting` hooks (`installForTest`, `overrideForTest`, `restoreForTest`, …), never by reflecting on `PlayerManager` fields.
+- Owner classes are in the CRAP scope (`config/quality/crap-scope/playback-runtime.json`); new methods need unit tests and CRAP ≤ 9.

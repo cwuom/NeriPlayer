@@ -45,7 +45,7 @@ internal class AndroidUsbExclusiveKeepAlivePort(
             isUsbExclusiveStreamInterfaceClaimed(native.opened, native.streaming, native.transitioning)
         }
         val showFloating = shouldShowUsbExclusiveFloatingKeepAlive(
-            preferenceEnabled = PlayerManager.usbExclusiveFloatingKeepAliveEnabled,
+            preferenceEnabled = PlayerManager.playerPreferences.output.usbExclusiveFloatingKeepAliveEnabled,
             overlayPermitted = UsbExclusiveFloatingKeepAlive.canDrawOverlays(context)
         )
         UsbExclusiveFloatingKeepAlive.update(context, showFloating, reason)

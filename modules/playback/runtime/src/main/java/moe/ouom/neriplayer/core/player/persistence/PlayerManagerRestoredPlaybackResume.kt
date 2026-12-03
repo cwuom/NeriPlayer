@@ -63,15 +63,15 @@ internal suspend fun PlayerManager.resumeRestoredPlaybackIfNeededImpl(
         "resumeRestoredPlaybackIfNeeded(): resumeIndex=${candidate.index}, positionMs=$resumePositionMs, " +
             "song=${candidate.song.name}, stack=[${debugStackHint()}]"
     )
-    if (!consumeRestoredPlayback(candidate.restored)) return@withContext null
-    lastStatePersistAtMs = SystemClock.elapsedRealtime()
+    if (!playbackResume.consumeRestored(candidate.restored)) return@withContext null
+    statePersistClock.markPersisted(SystemClock.elapsedRealtime())
     playAtIndex(candidate.index, resumePositionMs = resumePositionMs, forceStartupProtectionFade = true)
     resumePositionMs
 }
 
 private fun PlayerManager.pendingRestoredPlaybackResume(): RestoredPlaybackResumeCandidate? {
     if (!initialized) return null
-    val restored = restoredPlaybackSnapshot() as? RestoredPlaybackState.ResumePending ?: return null
+    val restored = playbackResume.restoredSnapshot() as? RestoredPlaybackState.ResumePending ?: return null
     val index = currentIndex
     val song = currentPlaylist.getOrNull(index) ?: return null
     return RestoredPlaybackResumeCandidate(restored, song, index, playbackRequestToken)
@@ -109,9 +109,9 @@ private suspend fun PlayerManager.restoredSourceAvailable(song: SongItem): Boole
 }
 
 private fun PlayerManager.isCurrentRestoredPlaybackResume(candidate: RestoredPlaybackResumeCandidate): Boolean =
-    initialized && restoredPlaybackSnapshot() === candidate.restored &&
+    initialized && playbackResume.restoredSnapshot() === candidate.restored &&
         playbackRequestToken == candidate.requestToken && currentIndex == candidate.index &&
-        currentPlaylist.getOrNull(candidate.index) == candidate.song && _currentSongFlow.value == candidate.song
+        currentPlaylist.getOrNull(candidate.index) == candidate.song && currentSongFlow.value == candidate.song
 
 private fun PlayerManager.canResumeInCurrentListenTogetherRoom(restored: RestoredPlaybackState.ResumePending): Boolean {
     return when (resolveListenTogetherRestoredPlaybackAction(
@@ -122,7 +122,7 @@ private fun PlayerManager.canResumeInCurrentListenTogetherRoom(restored: Restore
         ListenTogetherRestoredPlaybackAction.SKIP -> false
         ListenTogetherRestoredPlaybackAction.RESUME_LOCAL_PLAYBACK -> true
         ListenTogetherRestoredPlaybackAction.WAIT_FOR_AUTHORITATIVE_ROOM_STATE -> {
-            if (consumeRestoredPlayback(restored)) {
+            if (playbackResume.consumeRestored(restored)) {
                 scheduleStatePersist(
                     positionMs = playbackPositionFlow.value.coerceAtLeast(0L),
                     shouldResumePlayback = false,

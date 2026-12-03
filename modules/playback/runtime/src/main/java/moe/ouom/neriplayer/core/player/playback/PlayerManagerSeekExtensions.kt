@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.player.playback
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.policy.pending.PendingSeekAction
 import moe.ouom.neriplayer.core.player.policy.pending.SeekExecutionAction
@@ -25,13 +24,13 @@ internal fun PlayerManager.seekToImpl(
     if (LanPlaybackBinding.route("SEEK", commandSource, position = positionMs / 1000.0)) return
     if (!acceptSeekCommand(commandSource)) return
     val resolvedPositionMs = positionMs.coerceAtLeast(0L)
-    playbackPositionGeneration += 1L
+    playbackAttempt.advancePositionGeneration()
     logSeekRequested(resolvedPositionMs, commandSource)
     if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptSeek(
             resolvedPositionMs, commandSource, ::syncSeekOutputs
         )
     ) {
-        val currentSong = _currentSongFlow.value
+        val currentSong = currentSongFlow.value
         if (currentSong != null) {
             val durationMs = maxOf(
                 knownSeekDuration(currentSong),
@@ -57,7 +56,7 @@ internal fun PlayerManager.seekToImpl(
 private fun PlayerManager.logSeekRequested(positionMs: Long, commandSource: PlaybackCommandSource) {
     NPLogger.d(
         "NERI-PlayerManager",
-        "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${_currentSongFlow.value?.name}, currentUrl=${_currentMediaUrl.value}, stack=[${debugStackHint()}]"
+        "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${currentSongFlow.value?.name}, currentUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
     )
 }
 
@@ -78,11 +77,11 @@ private data class PreparedPlaybackSeek(
 )
 
 private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybackSeek {
-    val currentSong = _currentSongFlow.value
-    val currentUrl = _currentMediaUrl.value
+    val currentSong = currentSongFlow.value
+    val currentUrl = currentMedia.mediaUrl.value
     val currentPositionMs = player.currentPosition
     val knownDurationMs = knownSeekDuration(currentSong)
-    val pendingLoadActive = isPendingMediaLoadActive()
+    val pendingLoadActive = playbackAttempt.isPendingMediaLoadActive()
     val bufferedSeek = canSeekWithinBufferedMedia(
         targetPositionMs = positionMs,
         currentPositionMs = currentPositionMs,
@@ -129,7 +128,7 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
 }
 
 private fun PlayerManager.loadedSeekMediaMatches(song: SongItem?, currentUrl: String?): Boolean {
-    if (song == null || loadedMediaRequestToken != playbackRequestToken || player.playerError != null) return false
+    if (song == null || playbackAttempt.loadedMediaRequestToken != playbackRequestToken || player.playerError != null) return false
     val url = currentUrl?.takeIf { it.isNotBlank() } ?: return false
     val source = player.currentMediaItem?.localConfiguration ?: return false
     return source.uri.toString() == stripListenTogetherStreamQualityMetadata(url)
@@ -162,7 +161,7 @@ private fun PlayerManager.rememberYouTubeSeekPosition(
 
 private fun PlayerManager.applyPendingSeekPosition(pendingSeekAction: PendingSeekAction) {
     pendingSeekAction.pendingSeekPositionMs?.let(::rememberPendingSeekPosition)
-    pendingMediaLoadPositionMs = pendingSeekAction.exposedPositionMs
+    playbackAttempt.updatePendingMediaLoadPosition(pendingSeekAction.exposedPositionMs)
 }
 
 private fun PlayerManager.applyPlaybackSeek(
@@ -194,10 +193,10 @@ private fun PlayerManager.seekPlayerIfReady(positionMs: Long, action: SeekExecut
 }
 
 private fun PlayerManager.syncSeekOutputs(positionMs: Long) {
-    if (lyriconEnabled) {
+    if (playerPreferences.lyricOutput.lyriconEnabled) {
         LyriconManager.setPosition(positionMs)
     }
-    updateExternalBluetoothLyricLine(positionMs)
+    externalLyricOutput.updateLine(positionMs)
     playbackStatsOwner.onManualSeek(positionMs)
     playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, positionMs)
 }

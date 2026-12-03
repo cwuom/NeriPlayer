@@ -107,11 +107,11 @@ internal val PlayerManager.heartbeatMode: Int
  * 为 A 预取的候选会被当成 B 的下一首，进而截断 B 的队列尾部。
  */
 private fun PlayerManager.heartbeatPendingAnchor(): String? =
-    _currentSongFlow.value?.let { HeartbeatSongIdentity.identityKey(it) }
+    currentSongFlow.value?.let { HeartbeatSongIdentity.identityKey(it) }
 
 /** 心动模式只对网易云音源生效：外部音源（B 站 / YouTube）既不预取也不接管推进。 */
 internal fun PlayerManager.isHeartbeatSourceSupported(): Boolean =
-    _currentSongFlow.value?.isNeteaseSource() == true
+    currentSongFlow.value?.isNeteaseSource() == true
 
 /** 由 `app` 的 DI 容器在启动时安装一次。 */
 fun installHeartbeatSelector(selector: HeartbeatNextTrackSelector) {
@@ -308,7 +308,7 @@ private fun PlayerManager.shouldFillHeartbeatQueue(): Boolean {
 internal fun PlayerManager.fillHeartbeatQueueAsync(reason: String) {
     if (!shouldFillHeartbeatQueue()) return
     val selector = heartbeatSelectorHolder ?: return
-    val currentSong = _currentSongFlow.value ?: return
+    val currentSong = currentSongFlow.value ?: return
     if (!heartbeatFillInFlight.compareAndSet(false, true)) return
     val anchor = heartbeatKeyOf(currentSong)
     val generation = heartbeatSessionGeneration.get()

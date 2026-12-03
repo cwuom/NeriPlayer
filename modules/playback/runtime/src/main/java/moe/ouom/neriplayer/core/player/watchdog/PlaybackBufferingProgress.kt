@@ -2,10 +2,11 @@ package moe.ouom.neriplayer.core.player.watchdog
 
 import android.os.SystemClock
 import androidx.media3.common.Player
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_RUNTIME_STALL_POSITION_TOLERANCE_MS
 
-internal class PlaybackBufferingProgress {
+internal class PlaybackBufferingProgress(
+    private val nowElapsedMs: () -> Long = SystemClock::elapsedRealtime
+) {
     private var positionGeneration = -1L
     private var highWaterMs: Long? = null
     var lastGrowthAtMs = 0L
@@ -22,10 +23,7 @@ internal class PlaybackBufferingProgress {
         // 只认本轮缓冲的新高，反复回到同一水位不能一直推迟恢复
         if (bufferedMs - previous <= PLAYBACK_RUNTIME_STALL_POSITION_TOLERANCE_MS) return false
         highWaterMs = bufferedMs
-        lastGrowthAtMs = SystemClock.elapsedRealtime()
+        lastGrowthAtMs = nowElapsedMs()
         return true
     }
 }
-
-internal fun PlayerManager.watchdogBufferedDurationMs(): Long =
-    runCatching { player.totalBufferedDuration.coerceAtLeast(0L) }.getOrDefault(0L)
