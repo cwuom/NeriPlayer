@@ -7,7 +7,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadLibraryEntry
 import moe.ouom.neriplayer.data.model.download.DownloadLibrarySnapshot as DownloadLibrarySnapshotView
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.storage.facade.metadataForAudioEntryImpl
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntryImpl
 
 data class DownloadLibrarySnapshot(
     override val audioEntries: List<StoredEntry>,
@@ -104,7 +104,7 @@ data class DownloadLibrarySnapshot(
         }
     }
     override fun metadataForAudioEntry(audio: DownloadLibraryEntry): DownloadedAudioMetadata? {
-        return ManagedDownloadStorage.metadataForAudioEntryImpl(this, audio)
+        return metadataForAudioEntryImpl(this, audio)
     }
 }
 

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -36,7 +35,6 @@ class NowPlayingDefaultEditSongBaselineReaderTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var context: Context
     private var previousProcessName: String? = null
-    private var snapshotScope: CoroutineScope? = null
     private var previousSnapshotJobs = emptySet<Job>()
     private var previousDatabase: NeriUserDataDatabase? = null
 
@@ -53,25 +51,16 @@ class NowPlayingDefaultEditSongBaselineReaderTest {
         }
         // 清空单例，避免沿用其他测试留下的实例，让被测代码用隔离的 context 重新打开
         previousDatabase = NeriUserDataDatabase.replaceForTest(null)
-        val scopeField = ManagedDownloadStorage::class.java.getDeclaredField("snapshotScope").apply {
-            isAccessible = true
-        }
-        val scope = scopeField.get(null) as CoroutineScope
-        snapshotScope = scope
-        previousSnapshotJobs = checkNotNull(scope.coroutineContext[Job]).children.toSet()
+        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
     }
 
     @After
     fun clearCaches() = runBlocking {
         try {
-            val createdJobs = snapshotScope?.coroutineContext?.get(Job)?.children
-                ?.filterNot { it in previousSnapshotJobs }?.toList().orEmpty()
-            val cacheField = ManagedDownloadStorage::class.java.getDeclaredField("snapshotCacheStore").apply {
-                isAccessible = true
-            }
-            val cache = cacheField.get(null)
+            val createdJobs = ManagedDownloadStorage.snapshotJobsForTest()
+                .filterNot { it in previousSnapshotJobs }
             // 不传 context，失效只取消内存快照，不再启动新的 Room 清理任务
-            cache.javaClass.getDeclaredMethod("invalidate", Context::class.java).invoke(cache, null)
+            ManagedDownloadStorage.invalidateSnapshotForTest()
             withTimeout(5_000L) {
                 createdJobs.forEach { it.cancelAndJoin() }
             }

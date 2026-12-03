@@ -81,6 +81,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.CancelledPendingDownloadOperation
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deletePendingWorkingDownloadArtifacts
 
 
 internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
@@ -1495,7 +1496,7 @@ internal suspend fun GlobalDownloadManager.cleanupDownloadArtifactsBeforeFreshSt
 ) {
     val appContext = context.applicationContext
     val songKey = song.stableKey()
-    ManagedDownloadStorage.deletePendingWorkingDownloadArtifacts(appContext, setOf(songKey))
+    deletePendingWorkingDownloadArtifacts(appContext, setOf(songKey))
     if (preserveExistingAudio) return
     cleanupUnfinalizedDownloadForRetry(
         context = appContext,
@@ -1516,7 +1517,7 @@ internal suspend fun GlobalDownloadManager.cleanupCancelledDownloadArtifacts(
     // 已有 operation 身份时只能由 planner 按 operation 删除，
     // 按 stableKey 扫描会误删替代请求刚写入的 staging 文件
     if (operationId.isNullOrBlank()) {
-        ManagedDownloadStorage.deletePendingWorkingDownloadArtifacts(appContext, setOf(songKey))
+        deletePendingWorkingDownloadArtifacts(appContext, setOf(songKey))
     }
     val rootCleanupSucceeded = if (cleanupRootPendingArtifacts) {
         cleanupCancelledPendingDownloadArtifacts(

@@ -1,8 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
-import moe.ouom.neriplayer.data.model.download.DownloadStage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

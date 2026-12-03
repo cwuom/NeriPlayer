@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadFileTransf
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +19,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.traffic.TrafficByteAccumulator
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +31,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.updateWorkingResumeFingerprint
 
 @RunWith(AndroidJUnit4::class)
 class AudioDownloadFileTransferHttpTest {
@@ -181,7 +181,7 @@ class AudioDownloadFileTransferHttpTest {
 
         fun seedPreviousAttempt(prefix: ByteArray, etag: String?) {
             working.writeBytes(prefix)
-            assertTrue(ManagedDownloadStorage.updateWorkingResumeFingerprint(
+            assertTrue(updateWorkingResumeFingerprint(
                 working,
                 WorkingResumeFingerprint(
                     sourceUrl = request.url.toString(),
@@ -204,7 +204,7 @@ class AudioDownloadFileTransferHttpTest {
             operationId: String?, block: () -> T
         ): T = block()
 
-        override fun deleteWorkingFile(file: File?) = ManagedDownloadStorage.deleteWorkingDownloadArtifacts(file)
+        override fun deleteWorkingFile(file: File?) = deleteWorkingDownloadArtifacts(file)
 
         override fun storageSpaceOwnerKey(
             operationId: String?, attemptId: Long?, songKey: String, file: File

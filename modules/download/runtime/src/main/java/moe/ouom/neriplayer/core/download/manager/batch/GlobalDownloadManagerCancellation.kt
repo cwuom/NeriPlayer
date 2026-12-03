@@ -46,6 +46,8 @@ import moe.ouom.neriplayer.data.model.stableKey
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deletePendingWorkingDownloadArtifacts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.removePendingDownloadQueueOperationIds
 
 
 internal fun GlobalDownloadManager.requestDownloadTaskCancellation(songKeys: Collection<String>): Job? {
@@ -280,7 +282,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskDurably(
                 !snapshotBoundary &&
                 capturedOperationIds.isEmpty()
             ) {
-                ManagedDownloadStorage.deletePendingWorkingDownloadArtifacts(
+                deletePendingWorkingDownloadArtifacts(
                     context,
                     setOf(songKey)
                 )
@@ -352,7 +354,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskDurably(
     }
     when {
         capturedOperationIds.isNotEmpty() ->
-            ManagedDownloadStorage.removePendingDownloadQueueOperationIds(
+            removePendingDownloadQueueOperationIds(
                 context = context,
                 operationIds = capturedOperationIds
             )
@@ -527,7 +529,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
                         targetOperationIds.isEmpty() &&
                         !snapshotBoundary
                     ) {
-                        ManagedDownloadStorage.deletePendingWorkingDownloadArtifacts(
+                        deletePendingWorkingDownloadArtifacts(
                             context,
                             setOf(songKey)
                         )

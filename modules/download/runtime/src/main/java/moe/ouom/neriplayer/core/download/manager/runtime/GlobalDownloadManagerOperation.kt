@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.findQueuedOperationIdForSong
 
 
 internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
@@ -115,7 +116,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
             }
             val durableArtifactLeaseOwnerId = artifactLeaseOwnerId
                 ?: persistedOperationRequest?.artifactLeaseId
-                ?: ManagedDownloadStorage.findQueuedOperationIdForSong(appContext, songKey)
+                ?: findQueuedOperationIdForSong(appContext, songKey)
                     ?.let { id ->
                         DownloadExecutionRoomStore.read(appContext, id)?.artifactLeaseId
                     }

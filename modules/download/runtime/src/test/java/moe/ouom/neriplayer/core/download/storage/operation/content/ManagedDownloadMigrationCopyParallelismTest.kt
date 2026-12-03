@@ -2,13 +2,13 @@ package moe.ouom.neriplayer.core.download.storage.operation.content
 
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_COPY_PARALLELISM
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_TREE_COPY_PARALLELISM
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.storage.operation.migrationCopyParallelism
 
 class ManagedDownloadMigrationCopyParallelismTest {
     @Test
@@ -18,15 +18,15 @@ class ManagedDownloadMigrationCopyParallelismTest {
 
         assertEquals(
             MIGRATION_COPY_PARALLELISM,
-            ManagedDownloadStorage.migrationCopyParallelism(fileRoot, fileRoot)
+            migrationCopyParallelism(fileRoot, fileRoot)
         )
         assertEquals(
             MIGRATION_TREE_COPY_PARALLELISM,
-            ManagedDownloadStorage.migrationCopyParallelism(treeRoot, fileRoot)
+            migrationCopyParallelism(treeRoot, fileRoot)
         )
         assertEquals(
             MIGRATION_TREE_COPY_PARALLELISM,
-            ManagedDownloadStorage.migrationCopyParallelism(fileRoot, treeRoot)
+            migrationCopyParallelism(fileRoot, treeRoot)
         )
     }
 }

@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(AndroidJUnit4::class)
 class DownloadBatchPreflightPerformanceTest {
@@ -157,7 +158,7 @@ class DownloadBatchPreflightPerformanceTest {
         assertTrue(songs.all { catalog.find(it) != null })
         val db = NeriUserDataDatabase.getInstance(context)
         val rootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
-        val snapshotCache = ManagedDownloadStorage.snapshotCacheStore
+        val snapshotCache = ManagedDownloadStorage.snapshotCacheStoreForTest()
         val cacheKey = snapshotCache.currentKey(context)
         val previousSnapshot = snapshotCache.cachedSnapshot(context, restorePersisted = true)
         db.withTransaction {
@@ -175,7 +176,7 @@ class DownloadBatchPreflightPerformanceTest {
             }
         }
         try {
-            val snapshot = previousSnapshot ?: ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+            val snapshot = previousSnapshot ?: emptyDownloadLibrarySnapshot()
             snapshotCache.putSnapshot(context, cacheKey, snapshot.copy(
                 knownReferences = snapshot.knownReferences + references,
                 rootEntriesComplete = true

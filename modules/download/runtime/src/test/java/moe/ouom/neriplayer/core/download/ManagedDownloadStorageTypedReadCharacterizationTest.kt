@@ -43,7 +43,7 @@ class ManagedDownloadStorageTypedReadCharacterizationTest {
     @Test
     fun `SAF promote fallback copies through typed backend`() {
         val source = readSource()
-        val promote = methodBody(source, "promotePendingAudio")
+        val promote = methodBody(source, "finishTreeAudioPromotion")
         val safCopy = methodBody(source, "copyPendingTreeAudioWithoutReplacing")
 
         assertFalse(
@@ -64,12 +64,18 @@ class ManagedDownloadStorageTypedReadCharacterizationTest {
     @Test
     fun `SAF promotion keeps suspend calls off runBlocking bridges`() {
         val source = readSource()
-        val promotion = methodBody(source, "promotePendingAudio")
+        val promotion = methodBody(
+            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver
+                .projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/content/ManagedDownloadStorageAudioPromotion.kt")
+                .readText(),
+            "promotePendingAudio"
+        )
+        val completion = methodBody(source, "finishTreeAudioPromotion")
         val safCopy = methodBody(source, "copyPendingTreeAudioWithoutReplacing")
 
         assertFalse(
             "suspend SAF promotion must not block an IO worker through runBlocking",
-            promotion.contains("runBlocking") || safCopy.contains("runBlocking")
+            promotion.contains("runBlocking") || completion.contains("runBlocking") || safCopy.contains("runBlocking")
         )
         assertTrue(
             "SAF promotion must use the typed suspend read operation",

@@ -14,6 +14,8 @@ import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNa
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.LyricKind
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.content.buildLyricCandidateNames
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal object ManagedDownloadArtifactPlanner {
     /**
@@ -51,7 +53,7 @@ internal object ManagedDownloadArtifactPlanner {
         val metadataEntry = storedAudio?.let {
             snapshot.metadataEntriesByAudioName[it.logicalName] ?: snapshot.metadataEntriesByAudioName[it.name]
         }
-        val metadata = storedAudio?.let { ManagedDownloadStorage.metadataForAudioEntry(snapshot, it) }
+        val metadata = storedAudio?.let { metadataForAudioEntry(snapshot, it) }
         val audioReference = storedAudio?.reference?.let(referenceIndex::resolve)
         val declaredAudio = metadata?.mediaUri?.takeIf(String::isNotBlank)
         val uniqueAudio = audioReference != null && uniqueAudioReferencesByName[storedAudio.logicalName]
@@ -169,7 +171,7 @@ internal object ManagedDownloadArtifactPlanner {
         translated: Boolean,
         snapshot: DownloadLibrarySnapshot
     ): String? {
-        val candidates = ManagedDownloadStorage.buildLyricCandidateNames(
+        val candidates = buildLyricCandidateNames(
             songId = songId,
             candidateBaseNames = candidateBaseNames,
             translated = translated
@@ -185,7 +187,7 @@ internal object ManagedDownloadArtifactPlanner {
         kind: ManagedDownloadStorageNaming.LyricKind,
         snapshot: DownloadLibrarySnapshot
     ): List<String> {
-        val candidates = ManagedDownloadStorage.buildLyricCandidateNames(
+        val candidates = buildLyricCandidateNames(
             songId = songId,
             candidateBaseNames = candidateBaseNames,
             kind = when (kind) {

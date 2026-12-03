@@ -77,25 +77,25 @@ class ManagedDownloadCommitSnapshotRetryTest {
                 rootEntriesComplete = false,
                 sidecarEntriesComplete = false
             )
-            ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+            ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
                 context,
-                ManagedDownloadStorage.snapshotCacheStore.currentKey(context),
+                ManagedDownloadStorage.snapshotCacheStoreForTest().currentKey(context),
                 partialBeforeScan
             )
-            assertFalse(requireNotNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(
+            assertFalse(requireNotNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(
                 context, restorePersisted = false
             )).rootEntriesComplete)
-            val revision = ManagedDownloadStorage.snapshotCacheStore.snapshotRevision()
+            val revision = ManagedDownloadStorage.snapshotCacheStoreForTest().snapshotRevision()
 
             val result = commitAfterSnapshotCapture(working) {
-                assertTrue(ManagedDownloadStorage.snapshotCacheStore.updateAfterMetadataWrite(
+                assertTrue(ManagedDownloadStorage.snapshotCacheStoreForTest().updateAfterMetadataWrite(
                     context, metadataEntry, metadata
                 ))
-                val partial = requireNotNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(
+                val partial = requireNotNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(
                     context, restorePersisted = false
                 ))
                 assertFalse("the racing delta must start from a partial snapshot", partial.rootEntriesComplete)
-                assertTrue(ManagedDownloadStorage.snapshotCacheStore.snapshotRevision() > revision)
+                assertTrue(ManagedDownloadStorage.snapshotCacheStoreForTest().snapshotRevision() > revision)
             }
             val stored = result.getOrThrow()
 
@@ -104,7 +104,7 @@ class ManagedDownloadCommitSnapshotRetryTest {
             assertArrayEquals(PAYLOAD, read(Uri.parse(stored.reference)))
             assertArrayEquals(foreignBytes, read(foreign.uri))
             assertFalse("successful core commit consumes the verified working copy", working.exists())
-            val snapshot = requireNotNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(
+            val snapshot = requireNotNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(
                 context, restorePersisted = false
             ))
             assertTrue(snapshot.rootEntriesComplete)
@@ -180,16 +180,16 @@ class ManagedDownloadCommitSnapshotRetryTest {
             )
             context.contentResolver.call(tree, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
             ManagedDownloadStorage.primeSettings(tree.toString(), null)
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
             val fixture = Fixture(context, tree)
             try {
                 fixture.block()
             } finally {
                 fixture.setQueryFault(null)
                 ManagedDownloadStorage.primeSettings(previousDirectory, null)
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 context.contentResolver.call(tree, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 check(directory.deleteRecursively())
             }
@@ -271,10 +271,10 @@ class ManagedDownloadCommitSnapshotRetryTest {
                     while (gate.entered.count != 0L) delay(5.milliseconds)
                 }
                 assertTrue("the commit scan must have captured its revision before the gate", gate.captureObserved.get())
-                assertEquals(gate.capturedRevision.get(), ManagedDownloadStorage.snapshotCacheStore.snapshotRevision())
+                assertEquals(gate.capturedRevision.get(), ManagedDownloadStorage.snapshotCacheStoreForTest().snapshotRevision())
                 duringScan()
                 assertTrue("the delta must advance the already captured revision",
-                    ManagedDownloadStorage.snapshotCacheStore.snapshotRevision() > gate.capturedRevision.get())
+                    ManagedDownloadStorage.snapshotCacheStoreForTest().snapshotRevision() > gate.capturedRevision.get())
             } finally {
                 gate.release.countDown()
             }
@@ -302,7 +302,7 @@ class ManagedDownloadCommitSnapshotRetryTest {
 
         fun beforeDirectoryQuery() {
             if (!firstQuery.compareAndSet(true, false)) return
-            capturedRevision.set(ManagedDownloadStorage.snapshotCacheStore.snapshotRevision())
+            capturedRevision.set(ManagedDownloadStorage.snapshotCacheStoreForTest().snapshotRevision())
             entered.countDown()
             check(release.await(5, TimeUnit.SECONDS)) { "snapshot delta injection did not release the query" }
         }

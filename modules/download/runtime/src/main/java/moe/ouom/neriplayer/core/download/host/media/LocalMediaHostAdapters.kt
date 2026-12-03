@@ -15,6 +15,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadLibraryEntry
 import moe.ouom.neriplayer.data.model.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.facade.isKnownManagedDownloadDocumentId
+import moe.ouom.neriplayer.core.download.storage.facade.isManagedDownloadRelativePath
+import moe.ouom.neriplayer.core.download.storage.facade.resolveManagedAudioDisplayName
 
 object AndroidLocalMediaDownloads : LocalMediaDownloadAccess {
     override val snapshotCacheFileName: String
@@ -37,13 +40,13 @@ object AndroidLocalMediaDownloads : LocalMediaDownloadAccess {
 
     override fun toPlayableUri(reference: String?): String? = ManagedDownloadStorage.toPlayableUri(reference)
     override fun isKnownManagedDownloadDocumentId(documentId: String, treeDocumentId: String?): Boolean =
-        ManagedDownloadStorage.isKnownManagedDownloadDocumentId(documentId, treeDocumentId)
+        isKnownManagedDownloadDocumentId(documentId, treeDocumentId)
 
     override fun isManagedDownloadRelativePath(relativePath: String?, treeDocumentId: String?): Boolean =
-        ManagedDownloadStorage.isManagedDownloadRelativePath(relativePath, treeDocumentId)
+        isManagedDownloadRelativePath(relativePath, treeDocumentId)
 
     override fun resolveManagedAudioDisplayName(context: Context, song: SongItem): String? =
-        ManagedDownloadStorage.resolveManagedAudioDisplayName(context, song)
+        resolveManagedAudioDisplayName(context, song)
 
     override fun isLikelyManagedDownloadSong(context: Context, song: SongItem): Boolean =
         ManagedDownloadStorage.isLikelyManagedDownloadSong(context, song)

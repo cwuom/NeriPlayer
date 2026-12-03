@@ -32,6 +32,7 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataJson
 
 /**
  * 以固定并发度读取独立侧载, 保持返回顺序并避免阻塞下一首歌曲
@@ -427,7 +428,7 @@ internal class DownloadedAudioMetadataStore(
             ?: ManagedDownloadStorage.findMetadataForAudio(context, audio)
             ?: return null
         val raw = ManagedDownloadStorage.readText(context, resolvedMetadataEntry.reference) ?: return null
-        return ManagedDownloadStorage.parseDownloadedAudioMetadataJson(raw)
+        return parseDownloadedAudioMetadataJson(raw)
     }
 
     suspend fun persistCoverReference(

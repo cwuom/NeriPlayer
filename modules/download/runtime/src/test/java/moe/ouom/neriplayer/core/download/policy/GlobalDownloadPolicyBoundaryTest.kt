@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download.policy
 
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import org.junit.Assert.assertEquals
@@ -9,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class GlobalDownloadPolicyBoundaryTest {
 
@@ -39,7 +39,7 @@ class GlobalDownloadPolicyBoundaryTest {
 
     @Test
     fun `catalog references are observed through any snapshot reference form`() {
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(
                 StoredEntry(
                     name = "a.mp3",

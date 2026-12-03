@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import java.io.File
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import org.junit.Assert.assertFalse
@@ -507,7 +505,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         ).readText()
         val body = methodBody(source, "cleanupMigrationReplacementBackups")
         val declarationStart = Regex(
-            "internal\\s+suspend\\s+fun\\s+ManagedDownloadStorage\\.cleanupMigrationReplacementBackups\\("
+            "internal\\s+suspend\\s+fun\\s+cleanupMigrationReplacementBackups\\("
         ).find(source)?.range?.first ?: -1
         val declarationEnd = source.indexOf('{', declarationStart)
         assertTrue(declarationStart >= 0 && declarationEnd > declarationStart)
@@ -526,12 +524,15 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         ).readText()
         val saveBody = methodBody(storageSource, "saveAudioFromTempBlocking")
         val pendingMetadataBody = methodBody(storageSource, "writePendingAudioMetadata")
+        val fileWrite = methodBody(storageSource, "writePendingFileAudio")
 
         assertTrue(saveBody.contains("resolveTemporaryRoot("))
-        assertTrue(saveBody.contains("FileStorageBackend(temporaryRoot.dir)"))
-        assertTrue(saveBody.contains("pendingTarget = File(temporaryRoot.dir, pendingName)"))
+        assertTrue(saveBody.indexOf("audioCommitLocks[lockIndex].withLock") in 0 until saveBody.indexOf("writePendingFileAudio("))
+        assertTrue(fileWrite.contains("resolveTemporaryRoot("))
+        assertTrue(fileWrite.contains("fileBackend(temporaryRoot.dir)"))
+        assertTrue(fileWrite.contains("pendingTarget = File(temporaryRoot.dir, pendingName)"))
         assertTrue(saveBody.contains("parent = temporaryRoot.tree"))
-        assertFalse(saveBody.contains("FileStorageBackend(root.dir)"))
+        assertFalse(saveBody.contains("fileBackend(root.dir)") || fileWrite.contains("fileBackend(root.dir)"))
 
         assertTrue(pendingMetadataBody.contains("resolveTemporaryRoot("))
         assertTrue(pendingMetadataBody.contains("root = temporaryRoot"))

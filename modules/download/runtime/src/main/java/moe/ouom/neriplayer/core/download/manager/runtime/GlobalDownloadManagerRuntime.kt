@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -23,7 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationResult
-import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.download.playback.isReadableManagedAudioPlaybackAllowed
@@ -35,6 +35,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 
 internal suspend fun <T> GlobalDownloadManager.withSongExecutionLock(
@@ -145,7 +146,7 @@ internal fun GlobalDownloadManager.resolveFinalizedManagedAudioSnapshot(
         candidate.localFilePath
     ).firstNotNullOfOrNull(snapshot.audioEntriesByLookupKey::get)
         ?: return null
-    val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, currentAudio)
+    val metadata = metadataForAudioEntry(snapshot, currentAudio)
         ?: return null
     if (!isFinalizedDownloadedAudioEntry(
             rootEntriesComplete = snapshot.rootEntriesComplete,
@@ -186,7 +187,7 @@ internal fun GlobalDownloadManager.resolvePlayableManagedAudioSnapshot(
         ManagedDownloadStorage.findPendingDownloadedAudio(snapshot, song)?.let { yield(it) }
     }.distinctBy(StoredEntry::reference)
     val currentAudio = candidateEntries.firstOrNull { audio ->
-        val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+        val metadata = metadataForAudioEntry(snapshot, audio)
         metadata == null || isDownloadedMetadataIdentityCompatible(song, metadata)
     } ?: return null
     val playbackReference = ManagedDownloadStorage.resolveStoredEntryPlaybackUri(
@@ -199,7 +200,7 @@ internal fun GlobalDownloadManager.resolvePlayableManagedAudioSnapshot(
     ) {
         return null
     }
-    val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, currentAudio)
+    val metadata = metadataForAudioEntry(snapshot, currentAudio)
     if (
         !isReadableManagedAudioPlaybackAllowed(
             audioIsPending = currentAudio.isPendingAudioWrite,

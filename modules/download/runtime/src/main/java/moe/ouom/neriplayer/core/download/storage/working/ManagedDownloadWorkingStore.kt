@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download.storage.working
 
 import moe.ouom.neriplayer.data.identity.stableKey
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_FILE_PREFIX
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_FILE_SUFFIX
@@ -19,6 +18,7 @@ import java.security.MessageDigest
 import moe.ouom.neriplayer.core.download.PendingResumableDownload
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseWorkingResumeMetadataSong
 
 internal object ManagedDownloadWorkingStore {
     private const val TAG = "ManagedDownloadStorage"
@@ -321,7 +321,7 @@ internal object ManagedDownloadWorkingStore {
         val rawJson = runCatching {
             metadataFile.readText(Charsets.UTF_8)
         }.getOrNull() ?: return null
-        val song = ManagedDownloadStorage.parseWorkingResumeMetadataSong(rawJson)
+        val song = parseWorkingResumeMetadataSong(rawJson)
             ?: return null
         val operationId = runCatching {
             ManagedDownloadStorageJsonCodec.workingResumeOperationIdFromJson(rawJson)
@@ -477,7 +477,7 @@ internal object ManagedDownloadWorkingStore {
             return false
         }
         return runCatching {
-            ManagedDownloadStorage.parseWorkingResumeMetadataSong(metadataFile.readText(Charsets.UTF_8)) != null
+            parseWorkingResumeMetadataSong(metadataFile.readText(Charsets.UTF_8)) != null
         }.getOrDefault(false)
     }
 
@@ -567,7 +567,7 @@ internal object ManagedDownloadWorkingStore {
         }
         val metadata = buildWorkingResumeMetadataFile(workingFile)
         return runCatching {
-            ManagedDownloadStorage.parseWorkingResumeMetadataSong(
+            parseWorkingResumeMetadataSong(
                 metadata.readText(Charsets.UTF_8)
             )?.stableKey()
         }.getOrNull()

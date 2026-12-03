@@ -180,8 +180,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     songs += DownloadedSong(index.toLong(), "external-$index", "artist", "album",
                         audio.toString(), 10, 1, stableKey = "external-$index")
                 }
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
                 val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
@@ -306,8 +306,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
         GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore()
         // ready 只代表任务进度已恢复，初始目录扫描仍在这个锁内继续执行
         GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock { }
-        val snapshotParent = requireNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job])
-        fun pendingJobs(): List<Job> = (snapshotParent.children.toList() + listOfNotNull(
+        fun pendingJobs(): List<Job> = (ManagedDownloadStorage.snapshotJobsForTest() + listOfNotNull(
             GlobalDownloadManager.catalogRefresh.refreshJob,
             GlobalDownloadManager.catalogPersistence.reconcileJob,
             GlobalDownloadManager.catalogPersistence.fastIndexJob,

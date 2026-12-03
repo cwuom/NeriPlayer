@@ -210,7 +210,7 @@ class DownloadedCoverOfflineRenderingTest {
                         composeRule.waitForIdle()
                     }
                 } finally {
-                    ManagedDownloadStorage.snapshotCacheStore.invalidate()
+                    ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
                     GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                     check(ownedDirectory.deleteRecursively())
                 }
@@ -249,9 +249,9 @@ class DownloadedCoverOfflineRenderingTest {
             .allowHardware(false)
             .build()
         try {
-            ManagedDownloadStorage.settings.updateDirectoryUri(null)
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
             val audioDirectory = AndroidLocalMediaDownloads.defaultRootDirectory(context).apply {
                 check(mkdirs())
             }
@@ -371,9 +371,9 @@ class DownloadedCoverOfflineRenderingTest {
                 imageLoader.shutdown()
                 offlineClient.dispatcher.executorService.shutdown()
                 offlineClient.connectionPool.evictAll()
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 LocalMediaHostAccess.replaceForTest(previousAccess)
                 GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                 check(ownedDirectory.deleteRecursively())
@@ -407,7 +407,7 @@ class DownloadedCoverOfflineRenderingTest {
             coverEntries = listOfNotNull(cover?.toStoredEntry(), unrelatedCover?.toStoredEntry()),
             lyricEntries = emptyList()
         )
-        val store = ManagedDownloadStorage.snapshotCacheStore
+        val store = ManagedDownloadStorage.snapshotCacheStoreForTest()
         store.putSnapshot(context, ManagedDownloadStorage.currentSnapshotCacheKey(context), snapshot)
         // 本例只需要驻留索引，取消本次延迟落盘以免更改应用已有的迁移标记
         val persistField = store.javaClass.getDeclaredField("snapshotPersistJob").apply { isAccessible = true }

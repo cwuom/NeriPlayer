@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTi
 import moe.ouom.neriplayer.core.download.manager.commit.inspectFinalizedDownloadedAudio
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 /**
  * 旧版把网易云试听片段当作完整歌曲保存；这里只做标记，不改动音频文件和 sidecar
@@ -61,7 +62,7 @@ private suspend fun GlobalDownloadManager.checkLegacyPreviewClips(context: Conte
     val result = runLegacyPreviewClipPass(
         stored = stored,
         candidates = snapshot.audioEntries.takeIf { snapshot.rootEntriesComplete }?.mapNotNull { audio ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)?.let { metadata ->
+            metadataForAudioEntry(snapshot, audio)?.let { metadata ->
                 legacyPreviewClipCandidate(audio.reference, audio.sizeBytes, metadata)
             }
         },

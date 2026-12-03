@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.storage.operation.content.shouldCreateNoMediaMarker
 
 class ManagedDownloadStorageNoMediaTest {
 
@@ -75,10 +76,10 @@ class ManagedDownloadStorageNoMediaTest {
 
     @Test
     fun `shouldCreateNoMediaMarker targets cover and temporary directories`() {
-        assertTrue(ManagedDownloadStorage.shouldCreateNoMediaMarker("Covers"))
-        assertTrue(ManagedDownloadStorage.shouldCreateNoMediaMarker("covers"))
-        assertTrue(ManagedDownloadStorage.shouldCreateNoMediaMarker(".tmp"))
-        assertFalse(ManagedDownloadStorage.shouldCreateNoMediaMarker("Lyrics"))
+        assertTrue(shouldCreateNoMediaMarker("Covers"))
+        assertTrue(shouldCreateNoMediaMarker("covers"))
+        assertTrue(shouldCreateNoMediaMarker(".tmp"))
+        assertFalse(shouldCreateNoMediaMarker("Lyrics"))
     }
 
     @Test

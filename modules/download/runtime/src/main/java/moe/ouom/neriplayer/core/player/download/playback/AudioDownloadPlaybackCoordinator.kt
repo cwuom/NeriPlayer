@@ -39,6 +39,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.facade.resolveIndependentExternalImportReference
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 /**
  * 本地播放引用协调器
@@ -525,7 +527,7 @@ internal class AudioDownloadPlaybackCoordinator(
         song: SongItem,
         diagnostics: PlaybackDiagnostics? = null
     ): LocalPlaybackReferenceResolution? {
-        val reference = ManagedDownloadStorage.resolveIndependentExternalImportReference(context, song)
+        val reference = resolveIndependentExternalImportReference(context, song)
             ?: return null
         val evidence = ManagedDownloadReferenceLookup.inspect(context, reference)
         diagnostics?.apply {
@@ -745,7 +747,7 @@ internal class AudioDownloadPlaybackCoordinator(
         snapshot: DownloadLibrarySnapshot?,
         audio: StoredEntry
     ): DownloadedAudioMetadata? {
-        return ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+        return metadataForAudioEntry(snapshot, audio)
     }
 
     private fun playableReferenceForManagedAudio(
@@ -865,7 +867,7 @@ internal class AudioDownloadPlaybackCoordinator(
             // 与队列入口共用校验，不能把已拒绝的旧音频再次送回收尾
             return GlobalDownloadManager.validateExistingDownloadedAudio(
                 context, song, cachedAudio,
-                ManagedDownloadStorage.metadataForAudioEntry(snapshot, cachedAudio)
+                metadataForAudioEntry(snapshot, cachedAudio)
             )
         }
         val reference = GlobalDownloadManager.findFastCachedDownloadedSongPlaybackUri(context, song)

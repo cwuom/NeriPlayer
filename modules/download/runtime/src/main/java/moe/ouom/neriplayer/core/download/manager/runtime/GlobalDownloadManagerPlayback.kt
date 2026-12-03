@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 
 internal suspend fun GlobalDownloadManager.findExistingDownloadedAudio(
@@ -76,7 +77,7 @@ internal suspend fun GlobalDownloadManager.findExistingDownloadedAudio(
         context = context,
         song = song,
         audio = existingAudio,
-        snapshotMetadata = ManagedDownloadStorage.metadataForAudioEntry(
+        snapshotMetadata = metadataForAudioEntry(
             snapshot = snapshot,
             audio = existingAudio
         )
@@ -167,7 +168,7 @@ internal fun GlobalDownloadManager.findFastCachedDownloadedSong(
                 audioIsPending = cachedAudio.isPendingAudioWrite,
                 downloadActive = false,
                 downloadCancelled = false,
-                metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, cachedAudio),
+                metadata = metadataForAudioEntry(snapshot, cachedAudio),
                 // 非 pending 文件已经由 Present 证据确认可读。旧 v15
                 // 元数据可能只有 downloadFinalized=false 而没有 artifactState,
                 // 不能因为缺少新阶段字段把既有本地歌曲切回远端解析。

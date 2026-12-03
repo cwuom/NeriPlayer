@@ -54,6 +54,12 @@ import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySele
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.clearPendingDownloadQueue
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.removePendingDownloadQueueEntries
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.removePendingDownloadQueueOperationIds
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.upsertPendingDownloadQueue
 
 
 internal fun GlobalDownloadManager.removeDownloadTasks(expectedAttemptIdsBySongKey: Map<String, Long>) {
@@ -148,7 +154,7 @@ internal fun GlobalDownloadManager.rememberPendingDownloadQueue(
             onFenceActive = { emptyList() },
             stableKey = song.stableKey()
         ) {
-            ManagedDownloadStorage.upsertPendingDownloadQueue(
+            upsertPendingDownloadQueue(
                 context = appContext,
                 songs = listOf(song),
                 userInitiated = userInitiated,
@@ -593,7 +599,7 @@ internal fun GlobalDownloadManager.findStrictlyCompletedBatchSongKeys(
             song = song
         ) ?: return@mapNotNull null
         if (!isUsableInitialDownloadedAudio(audio)) return@mapNotNull null
-        val metadata = ManagedDownloadStorage.metadataForAudioEntry(
+        val metadata = metadataForAudioEntry(
             snapshot = currentSnapshot,
             audio = audio
         )
@@ -999,7 +1005,7 @@ internal fun GlobalDownloadManager.forgetPendingDownloadQueueEntries(
     if (keys.isEmpty()) {
         return
     }
-    ManagedDownloadStorage.removePendingDownloadQueueEntries(context, keys)
+    removePendingDownloadQueueEntries(context, keys)
 }
 
 internal suspend fun GlobalDownloadManager.purgeSettledRecoveryEntries(
@@ -1023,7 +1029,7 @@ internal suspend fun GlobalDownloadManager.purgeSettledRecoveryEntries(
         }
         return
     }
-    ManagedDownloadStorage.removePendingDownloadQueueOperationIds(
+    removePendingDownloadQueueOperationIds(
         context = context,
         operationIds = ids
     )
@@ -1051,7 +1057,7 @@ internal suspend fun GlobalDownloadManager.settlePendingDownloadRecoveryDirectHi
         if (settled) {
             settledSongKeys += settlement.song.stableKey()
             settledOperationIds += settlement.operationId
-            settlement.workingFile?.let(ManagedDownloadStorage::deleteWorkingDownloadArtifacts)
+            settlement.workingFile?.let(::deleteWorkingDownloadArtifacts)
         } else {
             failedSongKeys += settlement.song.stableKey()
             NPLogger.w(
@@ -1077,7 +1083,7 @@ internal fun GlobalDownloadManager.forgetPendingDownloadQueueEntriesForOperation
         ?.trim()
         ?.takeIf(String::isNotBlank)
     if (normalizedOperationId != null) {
-        ManagedDownloadStorage.removePendingDownloadQueueOperationIds(
+        removePendingDownloadQueueOperationIds(
             context = context,
             operationIds = setOf(normalizedOperationId)
         )
@@ -1092,7 +1098,7 @@ internal fun GlobalDownloadManager.forgetPendingDownloadQueueEntriesForOperation
         ?.trim()
         ?.takeIf(String::isNotBlank)
     if (currentOperationId != null) {
-        ManagedDownloadStorage.removePendingDownloadQueueOperationIds(
+        removePendingDownloadQueueOperationIds(
             context = context,
             operationIds = setOf(currentOperationId)
         )
@@ -1127,9 +1133,9 @@ internal fun GlobalDownloadManager.clearPendingDownloadQueue(
     stableKeys: Collection<String>? = null
 ) {
     if (stableKeys == null) {
-        ManagedDownloadStorage.clearPendingDownloadQueue(context)
+        clearPendingDownloadQueue(context)
     } else {
-        ManagedDownloadStorage.removePendingDownloadQueueEntries(context, stableKeys)
+        removePendingDownloadQueueEntries(context, stableKeys)
     }
 }
 

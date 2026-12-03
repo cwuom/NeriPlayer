@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.countPendingQueuedDownloads
 import moe.ouom.neriplayer.core.download.policy.PreExistingDownloadedAudioAction
 import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.resolvePreExistingDownloadedAudioAction
@@ -816,7 +817,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
         "批量下载启动: requested=${session.sourceSongCount}, " +
             "deduped=${session.requestedSongs.size}, " +
             "cleanupBeforeStart=${session.cleanupBeforeStart}, " +
-            "persistedQueued=${ManagedDownloadStorage.countPendingQueuedDownloads(session.context)}"
+            "persistedQueued=${countPendingQueuedDownloads(session.context)}"
     )
     val claimableSongs = findClaimableBatchDownloadSongs(session)
     if (claimableSongs.isEmpty()) {
@@ -975,7 +976,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             "没有新的批量下载任务: requested=${session.requestedSongs.size}, " +
                 "skippedLocalSongs=${session.skippedLocalSongs}, " +
                 "settledSongKeys=${session.settledSongKeys.size}, " +
-                "persistedQueued=${ManagedDownloadStorage.countPendingQueuedDownloads(session.context)}"
+                "persistedQueued=${countPendingQueuedDownloads(session.context)}"
         )
         return
     }

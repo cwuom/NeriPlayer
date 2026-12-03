@@ -284,7 +284,7 @@ internal suspend fun GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog
     }
     updateProgress(DownloadedSongDeletePhase.READING_DELETE_PLAN)
     val plan = try {
-        managedDownloadDeletePlanner.buildFullLibraryDeletePlan(appContext)
+        ManagedDownloadStorage.buildFullLibraryDeletePlan(appContext)
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Throwable) {

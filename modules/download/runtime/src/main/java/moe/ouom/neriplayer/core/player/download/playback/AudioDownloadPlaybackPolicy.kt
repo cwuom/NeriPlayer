@@ -15,6 +15,7 @@ import org.json.JSONObject
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal fun shouldAbortDownloadWork(
     allDownloadsCancelled: Boolean,
@@ -469,7 +470,7 @@ internal fun canExposeManagedDownloadForPlayback(
         rootEntriesComplete = snapshot?.rootEntriesComplete == true,
         isPendingAudioWrite = audio?.isPendingAudioWrite == true,
         metadata = audio?.let { entry ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, entry)
+            metadataForAudioEntry(snapshot, entry)
         }
     )
 }

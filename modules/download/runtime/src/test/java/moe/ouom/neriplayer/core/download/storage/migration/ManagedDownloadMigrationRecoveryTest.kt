@@ -28,13 +28,14 @@ import moe.ouom.neriplayer.core.download.storage.migration.recovery.selectOrphan
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldRetryActiveMigrationJournal
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldUseDirectMigrationReceiptValidation
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.upgradeLegacyMigrationReplacementJournal
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.isRestoredMigrationReplacementTarget
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.mergeMigrationCopyReceiptsForRecovery
 
 class ManagedDownloadMigrationRecoveryTest {
     @Test
@@ -559,7 +560,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = restored.copy(sizeBytes = backup.sizeBytes),
                 replacementBackup = backup,
@@ -596,7 +597,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = changed,
                 replacementBackup = backup,
@@ -632,7 +633,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = restored,
                 replacementBackup = backup,
@@ -667,7 +668,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = foreign,
                 replacementBackup = backup,
@@ -698,7 +699,7 @@ class ManagedDownloadMigrationRecoveryTest {
         val restored = backup.copy(name = expected.name)
 
         assertTrue(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = restored,
                 replacementBackup = backup
@@ -717,7 +718,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
         val unrelated = copyReceipt(sourceReference = "content://source/other")
 
-        val merged = ManagedDownloadStorage.mergeMigrationCopyReceiptsForRecovery(
+        val merged = mergeMigrationCopyReceiptsForRecovery(
             persisted = mapOf(
                 stale.sourceReference to stale,
                 unrelated.sourceReference to unrelated

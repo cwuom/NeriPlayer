@@ -39,6 +39,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(AndroidJUnit4::class)
 class DownloadedMp3IntegrityTest {
@@ -326,7 +327,7 @@ class DownloadedMp3IntegrityTest {
     @Test
     fun downloadStartCannotReuseRejectedOrExternallyDeletedSnapshotAudio() = runBlocking {
         val audio = createSilentMp3()
-        val cache = ManagedDownloadStorage.snapshotCacheStore
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
         val cacheKey = cache.currentKey(context)
         val previous = cache.cachedSnapshot(context, restorePersisted = false)
         val track = song().copy(durationMs = 275_000L)
@@ -335,7 +336,7 @@ class DownloadedMp3IntegrityTest {
             stableKey = track.stableKey(), artifactState = "CORE_COMMITTED", downloadFinalized = false
         )
         fun publish(value: DownloadedAudioMetadata) {
-            cache.putSnapshot(context, cacheKey, ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+            cache.putSnapshot(context, cacheKey, emptyDownloadLibrarySnapshot().copy(
                 audioEntries = listOf(stored), audioEntriesByLookupKey = mapOf(stored.reference to stored),
                 audioEntriesByStableKey = mapOf(track.stableKey() to listOf(stored)),
                 metadataByAudioName = mapOf(stored.name to value)

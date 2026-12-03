@@ -90,6 +90,9 @@ import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 import moe.ouom.neriplayer.core.download.PendingResumableDownload
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.listPendingQueuedDownloads
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 private const val PENDING_AUDIO_RECOVERY_PARALLELISM = 8
 
@@ -545,7 +548,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
         ) {
             yield()
         }
-        val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+        val metadata = metadataForAudioEntry(snapshot, audio)
             ?: readDownloadedMetadata(context, audio)
             ?: continue
         val song = buildSongFromDurableMetadata(audio, metadata) ?: continue
@@ -719,7 +722,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
                 return@launch
             }
             val candidates = snapshot.audioEntries.mapNotNull { audio ->
-                val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+                val metadata = metadataForAudioEntry(snapshot, audio)
                     ?: readDownloadedMetadata(appContext, audio)
                     ?: return@mapNotNull null
                 if (!isFinalizedDownloadedMetadata(metadata)) {
@@ -811,7 +814,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
 internal fun GlobalDownloadManager.observeStorageStartupRecovery(context: Context) {
     val appContext = context.applicationContext
     scope.launch {
-        ManagedDownloadStorage.startupRecoveryResults.collect { result ->
+        ManagedDownloadStorage.collectStartupRecoveryResults collect@{ result ->
             if (!result.hasRecoveredEntries) {
                 return@collect
             }
@@ -1327,7 +1330,7 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadArtifacts(
     }
     val songs = buildList {
         addAll(
-            ManagedDownloadStorage.listPendingQueuedDownloads(context)
+            listPendingQueuedDownloads(context)
                 .map(PendingDownloadQueueEntry::song)
         )
         addAll(
@@ -1439,7 +1442,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
                 settlements = recoveryPlan.directSettlements
             )
             recoveryPlan.workingFilesToDelete.forEach(
-                ManagedDownloadStorage::deleteWorkingDownloadArtifacts
+                ::deleteWorkingDownloadArtifacts
             )
             purgeSettledRecoveryEntries(
                 context,
@@ -1595,7 +1598,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
 internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
     context: Context
 ): PendingDownloadRecoveryPlan {
-    val pendingQueuedDownloads = ManagedDownloadStorage.listPendingQueuedDownloads(context)
+    val pendingQueuedDownloads = listPendingQueuedDownloads(context)
     val pendingDownloads = ManagedDownloadStorage.listPendingResumableDownloads(context)
     val durableOperationEntries = if (
         ManagedDownloadDirectoryMutationFence.isActive(context)

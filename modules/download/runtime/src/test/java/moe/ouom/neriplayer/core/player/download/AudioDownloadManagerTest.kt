@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.player.download.cover.MAX_COVER_RESPONSE_BYTES
 import moe.ouom.neriplayer.core.player.download.cover.readCoverResponseBytes
 import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPolicy
@@ -35,6 +36,7 @@ import java.io.IOException
 import org.json.JSONObject
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 
 class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
@@ -669,8 +671,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
     @Test
     fun `readable managed SAF reference bypasses an incomplete snapshot`() {
         val rawReference = "content://provider/old-root/Song.flac"
-        val incompleteSnapshot = ManagedDownloadStorage
-            .emptyDownloadLibrarySnapshot()
+        val incompleteSnapshot = emptyDownloadLibrarySnapshot()
             .copy(rootEntriesComplete = false)
         assertFalse(incompleteSnapshot.rootEntriesComplete)
 
@@ -1028,7 +1029,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
             sizeBytes = 1024L,
             lastModifiedMs = 2L
         )
-        val finalizedSnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val finalizedSnapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(reboundAudio),
             metadataByAudioName = mapOf(
                 reboundAudio.name to DownloadedAudioMetadata(
@@ -1071,7 +1072,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         fun snapshot(
             finalized: Boolean,
             embeddingState: DownloadedAudioEmbeddingState?
-        ) = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        ) = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio),
             metadataByAudioName = mapOf(
                 audio.name to DownloadedAudioMetadata(

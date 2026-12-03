@@ -35,6 +35,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlin.system.measureTimeMillis
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.createUniqueName
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataJson
 
 
 class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMigrationCompatTestSupport() {
@@ -44,7 +46,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
         val decomposed = "Cafe\u0301 - Artist.mp3"
         assertEquals(
             "Cafe\u0301 - Artist (1).mp3",
-            ManagedDownloadStorage.createUniqueName(
+            createUniqueName(
                 existingNames = setOf("Café - Artist.mp3"),
                 desiredName = decomposed
             )
@@ -55,7 +57,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
     fun `createUniqueName increments numbered suffix on conflict`() {
         assertEquals(
             "Artist - Song (2).flac",
-            ManagedDownloadStorage.createUniqueName(
+            createUniqueName(
                 existingNames = setOf(
                     "Artist - Song.flac",
                     "Artist - Song (1).flac"
@@ -69,7 +71,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
     fun `createUniqueName supports extensionless names`() {
         assertEquals(
             "Artist - Song (1)",
-            ManagedDownloadStorage.createUniqueName(
+            createUniqueName(
                 existingNames = setOf("Artist - Song"),
                 desiredName = "Artist - Song"
             )
@@ -78,7 +80,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `parseDownloadedAudioMetadataJson keeps embedded lyrics for local fallback`() {
-        val metadata = ManagedDownloadStorage.parseDownloadedAudioMetadataJson(
+        val metadata = parseDownloadedAudioMetadataJson(
             JSONObject().apply {
                 put("matchedLyric", "[00:00.00]原文")
                 put("matchedTranslatedLyric", "[00:00.00]翻译")
@@ -97,7 +99,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `download metadata preserves original download time`() {
-        val metadata = ManagedDownloadStorage.parseDownloadedAudioMetadataJson(
+        val metadata = parseDownloadedAudioMetadataJson(
             JSONObject().apply {
                 put("downloadTimeMs", 123456789L)
             }.toString()
@@ -108,7 +110,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `download metadata restores immutable created at fields`() {
-        val metadata = ManagedDownloadStorage.parseDownloadedAudioMetadataJson(
+        val metadata = parseDownloadedAudioMetadataJson(
             JSONObject().apply {
                 put("schemaVersion", 3)
                 put("createdAtMs", 123456789L)
@@ -122,7 +124,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `parseDownloadedAudioMetadataJson keeps explicit cleared lyrics as blank string`() {
-        val metadata = ManagedDownloadStorage.parseDownloadedAudioMetadataJson(
+        val metadata = parseDownloadedAudioMetadataJson(
             JSONObject().apply {
                 put("matchedLyric", "")
                 put("matchedTranslatedLyric", "")

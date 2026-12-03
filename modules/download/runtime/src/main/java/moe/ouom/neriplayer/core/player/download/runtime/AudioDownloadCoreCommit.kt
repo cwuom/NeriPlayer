@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.execution.DownloadCoreCommitPhase
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingResumeMetadata
 
 internal suspend fun buildCorePendingMetadata(
     context: Context,
@@ -214,7 +215,7 @@ internal class AudioDownloadCoreCommit(
             )
         }
         if (coreOperationMarked) {
-            ManagedDownloadStorage.deleteWorkingResumeMetadata(workingFile)
+            deleteWorkingResumeMetadata(workingFile)
         }
         progressPublisher.publishStageProgress(
             songId = workingSong.id,

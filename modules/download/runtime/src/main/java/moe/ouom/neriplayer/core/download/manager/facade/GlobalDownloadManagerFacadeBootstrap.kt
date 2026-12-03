@@ -78,6 +78,7 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.listPendingQueuedDownloads
 
 internal fun GlobalDownloadManager.onWifiBoundDownloadNetworkRestoredImpl(
     context: Context,
@@ -1107,7 +1108,7 @@ internal fun GlobalDownloadManager.hasPendingRecoveryCandidatesImpl(context: Con
     if (durableCandidates) {
         return true
     }
-    if (ManagedDownloadStorage.listPendingQueuedDownloads(appContext).isNotEmpty()) {
+    if (listPendingQueuedDownloads(appContext).isNotEmpty()) {
         return true
     }
     if (ManagedDownloadStorage.listPendingResumableDownloads(appContext).isNotEmpty()) {
