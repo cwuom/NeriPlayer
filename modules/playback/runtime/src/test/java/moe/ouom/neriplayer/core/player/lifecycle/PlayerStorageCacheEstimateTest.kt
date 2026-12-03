@@ -48,7 +48,7 @@ class PlayerStorageCacheEstimateTest {
         withPlayerCaches { _, _, _, _ ->
             val directory = File(PlayerManager.application.cacheDir, "media_cache").apply { mkdirs() }
             val remainingFile = File(directory, "1.0.0.v3.exo").apply { writeBytes(ByteArray(4096)) }
-            PlayerManager.cache = null
+            PlayerManager.engine.installForTest(cache = null)
 
             assertEquals(4096L, statsOf(directory).sizeBytes)
             assertEquals(PlayerCacheClearEstimate(null, 27L), PlayerManager.estimateStorageCacheClear(0))
@@ -69,7 +69,7 @@ class PlayerStorageCacheEstimateTest {
 
     @Test
     fun `missing cache instances do not claim known zero estimates`() = withPlayerCaches { _, _, loader, _ ->
-        PlayerManager.cache = null
+        PlayerManager.engine.installForTest(cache = null)
         `when`(loader.diskCache).thenReturn(null)
 
         assertEquals(PlayerCacheClearEstimate(null, null), PlayerManager.estimateStorageCacheClear(0))
@@ -125,17 +125,15 @@ class PlayerStorageCacheEstimateTest {
     private fun withPlayerCaches(
         check: suspend (Cache, DiskCache, ImageLoader, PlayHistoryRepository) -> Unit
     ) = runTest {
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val playerField = PlayerManager::class.java.getDeclaredField("player").apply { isAccessible = true }
         val imageLoaderField = Coil::class.java.getDeclaredField("imageLoader").apply { isAccessible = true }
         val imageFactoryField = Coil::class.java.getDeclaredField("imageLoaderFactory").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
-        val previousPlayer = playerField.get(null)
+        val previousApplication = PlayerManager.engine.applicationForTest
+        val previousPlayer = PlayerManager.engine.playerForTest
         val previousImageLoader = imageLoaderField.get(null)
         val previousImageFactory = imageFactoryField.get(null)
         val previousCache = PlayerManager.cache
-        val previousSong = PlayerManager._currentSongFlow.value
-        val previousUrl = PlayerManager._currentMediaUrl.value
+        val previousSong = PlayerManager.currentSongFlow.value
+        val previousUrl = PlayerManager.currentMedia.mediaUrl.value
         val cache = mock(Cache::class.java)
         val disk = mock(DiskCache::class.java)
         val loader = mock(ImageLoader::class.java)
@@ -151,19 +149,16 @@ class PlayerStorageCacheEstimateTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             PlayerTestEnvironment.install(repositories = repositories)
-            PlayerManager.application = application
-            playerField.set(null, null)
-            PlayerManager.cache = cache
-            PlayerManager._currentSongFlow.value = null
-            PlayerManager._currentMediaUrl.value = null
+            PlayerManager.engine.installForTest(application = application, player = null, cache = cache)
+            PlayerManager.nowPlaying.publishCurrentSong(null)
+            PlayerManager.currentMedia.publishMediaUrl(null)
             Coil.setImageLoader(loader)
             check(cache, disk, loader, history)
         } finally {
-            PlayerManager.cache = previousCache
-            PlayerManager._currentSongFlow.value = previousSong
-            PlayerManager._currentMediaUrl.value = previousUrl
-            applicationField.set(null, previousApplication)
-            playerField.set(null, previousPlayer)
+            PlayerManager.engine.installForTest(cache = previousCache)
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
+            PlayerManager.currentMedia.publishMediaUrl(previousUrl)
+            PlayerManager.engine.installForTest(application = previousApplication, player = previousPlayer)
             imageLoaderField.set(null, previousImageLoader)
             imageFactoryField.set(null, previousImageFactory)
             PlayerTestEnvironment.reset()

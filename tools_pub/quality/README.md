@@ -38,7 +38,7 @@
 `verifyModularization` 包含：
 
 - 结构检查与模块依赖图一致性
-- 函数长度与白名单预算 ratchet
+- 函数长度、白名单预算与上帝对象预算 ratchet
 - `app` 与自有 JVM 库的 Debug JVM 测试
 - 合并 CRAP 报告
 - 域依赖检查
@@ -188,6 +188,7 @@
 python3 -B tools_pub/quality/module_boundaries.py
 python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/god_objects.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
 
@@ -196,6 +197,9 @@ python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 - `function_length.py --update-baseline`：函数变短或删除后降低、移除基线条目，不会新增或放宽
 - `function_length.py --stats`：输出函数长度分布（P50/P90/P95/P99/最大值）
 - `domain_dependency_budget.py --tighten`：删除白名单条目后降低预算，不会放宽
+- `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器等）变小后降低预算，不会放宽。指标：对象体内的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
 - `module_graph.py --write`：重新生成模块依赖图
+
+CI 通过 `.github/scripts/quality_ratchets.py` 运行这四个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。
 
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。

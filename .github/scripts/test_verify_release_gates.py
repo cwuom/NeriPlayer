@@ -78,7 +78,8 @@ class ReleaseGatesTest(unittest.TestCase):
         ):
             self.assertEqual(gate.main(), 0)
 
-    def test_api_failure_or_malformed_payload_cannot_approve_release(self):
+    @patch.object(gate.time, "sleep")
+    def test_api_failure_or_malformed_payload_cannot_approve_release(self, _sleep):
         for response in ["not json", "{}", "[]", '[{"workflow_runs": null}]', '[{"workflow_runs": [null]}]']:
             with self.subTest(response=response), patch.object(gate.subprocess, "run", return_value=
                     subprocess.CompletedProcess(["gh"], 0, stdout=response)), patch(
@@ -88,6 +89,50 @@ class ReleaseGatesTest(unittest.TestCase):
             "sys.argv", [str(SCRIPT), "--repository", REPOSITORY, "--sha", SHA]
         ):
             self.assertEqual(gate.main(), 1)
+
+    def runs_api(self, *responses, jobs=None):
+        """Serve successive run listings, then the gate job for whichever run was selected."""
+        listings = iter(responses)
+        reads = []
+
+        def api(arguments, **kwargs):
+            reads.append(arguments[-1])
+            if "/jobs?" in arguments[-1]:
+                return subprocess.CompletedProcess(arguments, 0, stdout=json.dumps([{"jobs": jobs or [self.job]}]))
+            response = next(listings)
+            if isinstance(response, Exception):
+                raise response
+            return subprocess.CompletedProcess(arguments, 0, stdout=json.dumps([{"workflow_runs": response}]))
+        return api, reads
+
+    def main_with(self, api, *extra):
+        sleeps = []
+        with patch.object(gate.subprocess, "run", side_effect=api), patch.object(gate.time, "sleep", sleeps.append), \
+                patch("sys.argv", [str(SCRIPT), "--repository", REPOSITORY, "--sha", SHA, *extra]):
+            return gate.main(), sleeps
+
+    def test_waits_for_a_running_ci_run_and_then_requires_its_gate(self):
+        running = dict(self.run, status="in_progress", conclusion=None)
+        api, reads = self.runs_api([running], [running], [self.run])
+        self.assertEqual(self.main_with(api, "--wait-minutes", "10"), (0, [60, 60]))
+        self.assertEqual(sum("/runs?" in read for read in reads), 3)
+
+    def test_waiting_stops_at_a_failed_run_or_the_deadline(self):
+        failed = dict(self.run, conclusion="failure")
+        api, _ = self.runs_api([dict(self.run, status="queued", conclusion=None)], [failed])
+        self.assertEqual(self.main_with(api, "--wait-minutes", "10"), (1, [60]))
+        running = dict(self.run, status="in_progress", conclusion=None)
+        api, _ = self.runs_api(*[[running]] * 3)
+        with patch.object(gate.time, "monotonic", side_effect=[0, 0, 61, 122]):
+            self.assertEqual(self.main_with(api, "--wait-minutes", "2"), (1, [60]))
+        api, _ = self.runs_api([running])
+        self.assertEqual(self.main_with(api), (1, []), "without --wait-minutes a running CI still blocks")
+
+    def test_transient_api_errors_are_retried_but_not_forever(self):
+        api, _ = self.runs_api(subprocess.CalledProcessError(1, ["gh"]), [self.run])
+        self.assertEqual(self.main_with(api), (0, [gate.API_RETRY_SECONDS]))
+        api, _ = self.runs_api(*[subprocess.CalledProcessError(1, ["gh"])] * gate.API_ATTEMPTS)
+        self.assertEqual(self.main_with(api), (1, [gate.API_RETRY_SECONDS] * (gate.API_ATTEMPTS - 1)))
 
 
 if __name__ == "__main__":

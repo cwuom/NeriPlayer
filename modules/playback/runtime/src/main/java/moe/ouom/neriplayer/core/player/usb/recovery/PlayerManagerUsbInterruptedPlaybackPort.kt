@@ -14,13 +14,13 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
     override fun snapshot(): UsbInterruptedPlaybackSnapshot {
         val playlist = PlayerManager.currentPlaylist
         val index = PlayerManager.currentIndex
-        val song = PlayerManager._currentSongFlow.value
+        val song = PlayerManager.currentSongFlow.value
         val usbEnabled = PlayerManager.usbExclusivePlaybackEnabled
         val initialized = PlayerManager.isPlayerInitialized()
         val playbackSignals = playerPlaybackSignals(usbEnabled, initialized)
         return UsbInterruptedPlaybackSnapshot(
             usbEnabled = usbEnabled,
-            mixedPlaybackEnabled = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             resumeRequested = PlayerManager.resumePlaybackRequested,
             playerInitialized = initialized,
             queueSize = playlist.size,
@@ -31,7 +31,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
             playJobActive = isPlayJobActive(),
             playWhenReady = playbackSignals.first,
             isPlaying = playbackSignals.second,
-            reportedPlayWhenReady = PlayerManager._playWhenReadyFlow.value,
+            reportedPlayWhenReady = PlayerManager.playWhenReadyFlow.value,
             reportedPlaying = PlayerManager.isPlayingFlow.value
         )
     }
@@ -50,7 +50,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         song?.let { PlayerManager.queueIndexOf(it) } ?: -1
 
     private fun isPlayJobActive(): Boolean {
-        val job = PlayerManager.playJob ?: return false
+        val job = PlayerManager.playbackAttempt.playJob ?: return false
         return job.isActive
     }
 
@@ -94,11 +94,11 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         )
 
     override fun updateResumeRequested(requested: Boolean) {
-        PlayerManager.updateResumePlaybackRequested(requested)
+        PlayerManager.playbackResume.updateResumeRequested(requested)
     }
 
     override fun resumeOnSystemRoute(intent: UsbInterruptedPlaybackIntent) {
-        PlayerManager.currentIndex = intent.queueIndex
+        PlayerManager.selectQueueIndex(intent.queueIndex)
         PlayerManager.playAtIndex(
             intent.queueIndex,
             resumePositionMs = intent.positionMs.coerceAtLeast(0L),
@@ -107,7 +107,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
     }
 
     override fun resumeOnUsbRoute(intent: UsbInterruptedPlaybackIntent) {
-        PlayerManager.currentIndex = intent.queueIndex
+        PlayerManager.selectQueueIndex(intent.queueIndex)
         PlayerManager.playAtIndex(
             index = intent.queueIndex,
             resumePositionMs = intent.positionMs,

@@ -1,0 +1,137 @@
+import json
+from pathlib import Path
+import tempfile
+import textwrap
+import unittest
+
+from god_objects import CONFIG, check, count_state, load_config
+
+
+MANAGER = "modules/sample/src/main/java/moe/ouom/neriplayer/Manager.kt"
+
+
+def budget(**overrides):
+    values = {"mutableProperties": 0, "exposedMutableState": 0, "extensionFiles": 0, "extensionMembers": 0,
+              "lines": 0}
+    values.update(overrides)
+    return values
+
+
+class CountStateTest(unittest.TestCase):
+    def test_counts_only_properties_declared_directly_in_the_object(self):
+        source = textwrap.dedent('''\
+            object Manager {
+                @Volatile
+                internal var initialized = false
+                lateinit var application: Any
+                private var hidden = 0
+                val stable = 1
+                fun run() {
+                    var local = 0
+                }
+                class Nested {
+                    var inner = 0
+                }
+            }
+        ''')
+        self.assertEqual((3, 0), count_state(source, "Manager"))
+
+    def test_ignores_declarations_inside_comments_and_strings(self):
+        source = textwrap.dedent('''\
+            object Manager {
+                // var commented = 0
+                val text = "var quoted = 0 { MutableStateFlow"
+                /* internal var blocked = 0 */
+            }
+        ''')
+        self.assertEqual((0, 0), count_state(source, "Manager"))
+
+    def test_counts_non_private_mutable_holders_as_exposed_state(self):
+        source = textwrap.dedent('''\
+            object Manager {
+                internal val _song = MutableStateFlow<String?>(null)
+                val events: MutableSharedFlow<Int> = MutableSharedFlow()
+                internal val jobs = ConcurrentHashMap<String, Int>()
+                internal val wrapped =
+                    AtomicReference(0)
+                private val owned = MutableStateFlow(0)
+                val song: StateFlow<String?> = _song
+                const val TAG = "MutableStateFlow"
+            }
+        ''')
+        self.assertEqual((0, 4), count_state(source, "Manager"))
+
+    def test_counts_delegating_var_as_mutable(self):
+        source = textwrap.dedent('''\
+            object Manager {
+                internal var index: Int
+                    get() = store.index
+                    set(value) { store.select(value) }
+            }
+        ''')
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
+    def test_rejects_missing_object(self):
+        with self.assertRaises(ValueError):
+            count_state("class Manager", "Manager")
+
+
+class CheckTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.write(MANAGER, "object Manager {\n    internal var state = 0\n}\n")
+        self.write("app/src/main/java/moe/ouom/neriplayer/AppUse.kt",
+                   "fun Manager.fromApp() = Unit\nval Manager.flag get() = true\n")
+        self.write("modules/sample/src/main/java/moe/ouom/neriplayer/Ext.kt",
+                   "internal fun <T> Manager.generic(value: T) = value\nfun ManagerPort.other() = Unit\n")
+        self.write("modules/sample/src/test/java/moe/ouom/neriplayer/ExtTest.kt", "fun Manager.testOnly() = Unit\n")
+        self.write("modules/sample/build/generated/Gen.kt", "fun Manager.generated() = Unit\n")
+        self.configure(budget(mutableProperties=1, extensionFiles=2, extensionMembers=3, lines=3))
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def configure(self, values):
+        self.write(CONFIG.as_posix(), json.dumps({"Manager": {"path": MANAGER, "budget": values}}))
+
+    def test_measures_extensions_in_main_sources_only(self):
+        errors, notices, measurements = check(self.root)
+        self.assertEqual([], errors)
+        self.assertEqual([], notices)
+        current = measurements["Manager"]
+        self.assertEqual((1, 2, 3, 3), (current.mutableProperties, current.extensionFiles,
+                                        current.extensionMembers, current.lines))
+
+    def test_growth_fails(self):
+        self.write("modules/sample/src/main/java/moe/ouom/neriplayer/More.kt", "fun Manager.more() = Unit\n")
+        errors, _, _ = check(self.root)
+        self.assertEqual(["Manager.extensionFiles grew to 3, budget 2",
+                          "Manager.extensionMembers grew to 4, budget 3"], errors)
+
+    def test_shrink_is_a_notice_and_tighten_lowers_only_that_metric(self):
+        self.write(MANAGER, "object Manager {\n    internal val state = 0\n}\n")
+        errors, notices, _ = check(self.root, tighten=True)
+        self.assertEqual([], errors)
+        self.assertEqual(["Manager.mutableProperties shrank to 0, budget 1"], notices)
+        written = json.loads((self.root / CONFIG).read_text(encoding="utf-8"))
+        self.assertEqual(budget(extensionFiles=2, extensionMembers=3, lines=3), written["Manager"]["budget"])
+
+    def test_tighten_never_raises_a_budget(self):
+        self.configure(budget(extensionFiles=2, extensionMembers=3, lines=3))
+        errors, _, _ = check(self.root, tighten=True)
+        self.assertEqual(["Manager.mutableProperties grew to 1, budget 0"], errors)
+        written = json.loads((self.root / CONFIG).read_text(encoding="utf-8"))
+        self.assertEqual(0, written["Manager"]["budget"]["mutableProperties"])
+
+    def test_rejects_incomplete_budget(self):
+        self.write(CONFIG.as_posix(), json.dumps({"Manager": {"path": MANAGER, "budget": {"lines": 3}}}))
+        with self.assertRaises(ValueError):
+            load_config(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

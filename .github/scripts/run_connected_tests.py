@@ -1,9 +1,11 @@
 """Run a complete emulator lane, recovering once from proven window-focus failures.
 
 A small, configurable number of other failed cases may each be retried once in isolation;
-every retried case must pass and is reported as flaky.
+every retried case must pass and is reported as flaky. When the lane still fails, the workflow
+archives its evidence with --archive-first-emulator and replays the whole lane on a fresh emulator.
 """
 
+import argparse
 import copy
 import json
 import os
@@ -22,7 +24,9 @@ from verify_instrumentation import (
 
 # 测试仓库与主仓库共用脚本，未显式开启时保持严格模式
 FLAKY_RETRY_LIMIT_ENV = "INSTRUMENTATION_FLAKY_RETRY_LIMIT"
-LANE_STATUS = "build/reports/emulator-host/connected-lane-status.txt"
+EMULATOR_HOST = "build/reports/emulator-host"
+LANE_STATUS = f"{EMULATOR_HOST}/connected-lane-status.txt"
+FIRST_EMULATOR_ARCHIVE = f"{EMULATOR_HOST}/first-emulator-attempt.zip"
 LOG_ONLY = "-Pandroid.testInstrumentationRunnerArguments.log=true"
 TEST_CLASS = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 TEST_METHOD = re.compile(r"[A-Za-z_$][\w$]*")
@@ -132,7 +136,7 @@ def failures_are_focus_only(cases: dict) -> bool:
 
 def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-attempt-1.zip",
                     prefix: str = "", mode: str = "w") -> Path:
-    archive = root / "build/reports/emulator-host" / name
+    archive = root / EMULATOR_HOST / name
     archive.parent.mkdir(parents=True, exist_ok=True)
     # 首轮 XML 保存在压缩包内，避免最终路由校验重复统计同一用例
     with zipfile.ZipFile(archive, mode, compression=zipfile.ZIP_DEFLATED) as evidence:
@@ -363,6 +367,54 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         return 1
 
 
+def first_emulator_failures(root: Path, modules: list[str]) -> list[str]:
+    failures = []
+    for module in modules:
+        for report in sorted((root / module / "build/outputs/androidTest-results/connected").rglob("TEST-*.xml")):
+            try:
+                cases = list(ET.parse(report).iter("testcase"))
+            except ET.ParseError:
+                failures.append(f"{module}: unreadable report {report.name}")
+                continue
+            failures.extend(f"{case.get('classname')}#{case.get('name')}" for case in cases
+                            if case.find("error") is not None
+                            or any(not is_assumption_failure(failure) for failure in case.findall("failure")))
+    return failures
+
+
+def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
+    """Move the failed lane's evidence into one archive so a fresh emulator can replay the complete lane.
+
+    The archive keeps the first emulator's XML out of the final routing check, which must only count the replay.
+    """
+    tasks = shlex.split(env.get("INSTRUMENTATION_MODULE_TASKS", ""))
+    modules = ["app", *(MODULE_TASKS[task] for task in tasks if task in MODULE_TASKS)]
+    failures = first_emulator_failures(root, modules)
+    archive = root / FIRST_EMULATOR_ARCHIVE
+    host = root / EMULATOR_HOST
+    host_files = sorted(path for path in host.rglob("*") if path.is_file() and path != archive) if host.is_dir() else []
+    report_files = sorted(path for directory in report_directories(root, modules) if directory.is_dir()
+                          for path in directory.rglob("*") if path.is_file())
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as evidence:
+        for path in [*host_files, *report_files]:
+            evidence.write(path, path.relative_to(root).as_posix())
+    for path in host_files:
+        path.unlink()
+    clear_reports(root, modules)
+    print(f"Archived first emulator evidence: {FIRST_EMULATOR_ARCHIVE}", flush=True)
+    names = failures or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
+    for name in names:
+        print(f"::warning title=Failed on the first emulator::{name}; replaying the complete lane on a fresh emulator",
+              flush=True)
+    summary = env.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as output:
+            output.write("### Replayed on a fresh emulator\n\nThe first emulator reported:\n\n")
+            output.writelines(f"- `{name}`\n" for name in names)
+    return 0
+
+
 def main(root: Path, env: dict[str, str]) -> int:
     """Run the lane and record whether a failure came from the tests or from losing the emulator."""
     status = root / LANE_STATUS
@@ -385,4 +437,9 @@ def main(root: Path, env: dict[str, str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path.cwd(), dict(os.environ)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive-first-emulator", action="store_true",
+                        help="archive a failed lane's evidence before replaying it on a fresh emulator")
+    arguments = parser.parse_args()
+    entry = archive_first_emulator if arguments.archive_first_emulator else main
+    sys.exit(entry(Path.cwd(), dict(os.environ)))

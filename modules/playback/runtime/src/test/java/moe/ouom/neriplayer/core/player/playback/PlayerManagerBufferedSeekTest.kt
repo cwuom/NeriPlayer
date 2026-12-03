@@ -40,11 +40,11 @@ class PlayerManagerBufferedSeekTest {
             manager.seekTo(350_000L)
 
             assertEquals(listOf("seekTo(350000)"), fake.commands)
-            assertNull(manager.urlRefreshController.currentSemantics())
+            assertNull(manager.urlRefresh.inFlightSemantics())
             assertNull(manager.pendingSeekPositionOrNull())
             assertSame(loadedItem, fake.mediaItem)
             assertEquals(cacheKey, fake.mediaItem?.localConfiguration?.customCacheKey)
-            assertEquals(streamUrl, manager._currentMediaUrl.value)
+            assertEquals(streamUrl, manager.currentMedia.mediaUrl.value)
         }
     }
 
@@ -53,7 +53,7 @@ class PlayerManagerBufferedSeekTest {
             manager.seekTo(650_000L)
 
             assertEquals(listOf("seekTo(650000)"), fake.commands)
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
             assertEquals(650_000L, manager.pendingSeekPositionOrNull())
         }
     }
@@ -64,17 +64,17 @@ class PlayerManagerBufferedSeekTest {
 
             manager.seekTo(350_000L)
 
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
         }
     }
 
     @Test fun anUnloadedGenerationCannotBorrowTheReportedBuffer() = runTest {
         withPlayback {
-            manager.loadedMediaRequestToken = 9L
+            manager.playbackAttempt.overrideForTest { copy(loadedMediaRequestToken = 9L) }
 
             manager.seekTo(350_000L)
 
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
         }
     }
 
@@ -84,7 +84,7 @@ class PlayerManagerBufferedSeekTest {
 
             manager.seekTo(350_000L)
 
-            assertNotNull(manager.urlRefreshController.currentSemantics())
+            assertNotNull(manager.urlRefresh.inFlightSemantics())
         }
     }
 
@@ -92,19 +92,15 @@ class PlayerManagerBufferedSeekTest {
         val previousMainScope = manager.mainScope
         val previousIoScope = manager.ioScope
         val previousInitialized = manager.initialized
-        val previousSong = manager._currentSongFlow.value
+        val previousSong = manager.currentSongFlow.value
         val previousPosition = manager.playbackPositionFlow.value
-        val previousRequest = manager.playbackRequestToken
-        val previousLoadedRequest = manager.loadedMediaRequestToken
-        val previousPositionGeneration = manager.playbackPositionGeneration
-        val previousPendingLoad = manager.pendingMediaLoadActive
-        val previousPendingPosition = manager.pendingMediaLoadPositionMs
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousPendingSeek = manager.pendingSeekPositionOrNull()
-        val previousMediaUrl = manager._currentMediaUrl.value
-        val previousRefreshKey = manager.lastUrlRefreshKey
-        val previousRefreshAt = manager.lastUrlRefreshAtMs
-        val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
-        val previousLyricon = manager.lyriconEnabled
+        val previousMediaUrl = manager.currentMedia.mediaUrl.value
+        val previousRefreshKey = manager.urlRefresh.lastRefreshKey
+        val previousRefreshAt = manager.urlRefresh.lastRefreshAtMs
+        val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
+        val previousLyricon = manager.playerPreferences.lyricOutput.lyriconEnabled
         val previousStats = manager.playbackStatsOwner
         val song = SongItem(42L, "Long audio", "Artist", "Album", 1L, 1_800_000L, null,
             mediaUri = "https://music.youtube.com/watch?v=buffered-video", channelId = "youtubeMusic", audioId = "buffered-video")
@@ -118,44 +114,49 @@ class PlayerManagerBufferedSeekTest {
         PlayerTestEnvironment.install()
         fake.installInto(manager) {
             try {
-                manager.urlRefreshController.cancelCurrent()
-                manager.mainScope = backgroundScope
-                manager.ioScope = backgroundScope
-                manager.initialized = true
-                manager._currentSongFlow.value = song
+                manager.urlRefresh.cancelInFlight()
+                manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+                manager.engine.installForTest(initialized = true)
+                manager.nowPlaying.publishCurrentSong(song)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 120_000L)
-                manager.playbackRequestToken = 10L
-                manager.loadedMediaRequestToken = 10L
-                manager.playbackPositionGeneration = 20L
-                manager.pendingMediaLoadActive = false
-                manager.pendingMediaLoadPositionMs = 120_000L
+                manager.playbackAttempt.overrideForTest {
+                    copy(
+                        requestToken = 10L,
+                        loadedMediaRequestToken = 10L,
+                        positionGeneration = 20L,
+                        pendingMediaLoadActive = false,
+                        pendingMediaLoadPositionMs = 120_000L
+                    )
+                }
                 manager.clearPendingSeekPosition()
-                manager._currentMediaUrl.value = streamUrl
-                manager.rememberLongFormPlaybackProgressEnabled = false
-                manager.lyriconEnabled = false
-                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
+                manager.currentMedia.publishMediaUrl(streamUrl)
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = false) }
+                manager.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
                 block(fake)
             } finally {
-                manager.urlRefreshController.cancelCurrent()
+                manager.urlRefresh.cancelInFlight()
                 backgroundScope.coroutineContext.cancelChildren()
-                manager.mainScope = previousMainScope
-                manager.ioScope = previousIoScope
-                manager.initialized = previousInitialized
-                manager._currentSongFlow.value = previousSong
+                manager.runtimeSession.installForTest(mainScope = previousMainScope, ioScope = previousIoScope)
+                manager.engine.installForTest(initialized = previousInitialized)
+                manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                manager.playbackRequestToken = previousRequest
-                manager.loadedMediaRequestToken = previousLoadedRequest
-                manager.playbackPositionGeneration = previousPositionGeneration
-                manager.pendingMediaLoadActive = previousPendingLoad
-                manager.pendingMediaLoadPositionMs = previousPendingPosition
+                manager.playbackAttempt.overrideForTest {
+                    copy(
+                        requestToken = previousAttempt.requestToken,
+                        loadedMediaRequestToken = previousAttempt.loadedMediaRequestToken,
+                        positionGeneration = previousAttempt.positionGeneration,
+                        pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
+                        pendingMediaLoadPositionMs = previousAttempt.pendingMediaLoadPositionMs
+                    )
+                }
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
-                manager._currentMediaUrl.value = previousMediaUrl
-                manager.lastUrlRefreshKey = previousRefreshKey
-                manager.lastUrlRefreshAtMs = previousRefreshAt
-                manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
-                manager.lyriconEnabled = previousLyricon
-                manager.playbackStatsOwner = previousStats
+                manager.currentMedia.publishMediaUrl(previousMediaUrl)
+                manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = previousLyricon) }
+                manager.runtimeSession.installForTest(playbackStatsOwner = previousStats)
                 PlayerTestEnvironment.reset()
             }
         }

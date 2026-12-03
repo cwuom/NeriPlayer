@@ -17,8 +17,8 @@ internal object PlayerManagerUsbLoudPlaybackSnapshotPort {
             playerVolume = { PlayerManager.player.volume },
             requestedVolume = { UsbExclusiveAudioPathTracker.state.value.requestedVolume },
             nativeState = { UsbExclusiveSessionController.state.value },
-            bitPerfect = PlayerManager.usbExclusivePreferences.bitPerfect,
-            riskThresholdDbfs = PlayerManager.usbExclusivePreferences.volumeRiskThresholdDbfs
+            bitPerfect = PlayerManager.playerPreferences.output.usbExclusivePreferences.bitPerfect,
+            riskThresholdDbfs = PlayerManager.playerPreferences.output.usbExclusivePreferences.volumeRiskThresholdDbfs
         )
     )
 }

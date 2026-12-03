@@ -102,7 +102,7 @@
     "GlobalDownloadManager.deferRetryableDownloadFailure(Context,SongItem,String?,Long?,String?,RetryableDownloadFailureException,Long?)": 121,
     "GlobalDownloadManager.prepareConfirmedDownload(Context,SongItem,Long,Long?,String?,String?,Long)": 303,
     "GlobalDownloadManager.settleUnavailableDownloadSourceFailure(Context,SongItem,String?,Long?,String?,Long,DownloadFailureReason)": 153,
-    "GlobalDownloadManager.startDownloadConfirmed(Context,SongItem,Boolean,Long,Boolean,Long?,String?,String?,DownloadAudioQualitySelection?,Long?)": 833
+    "GlobalDownloadManager.startDownloadConfirmed(Context,SongItem,Boolean,Long,Boolean,Long?,String?,String?,DownloadAudioQualitySelection?,Long?)": 829
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/GlobalDownloadManagerPlayback.kt": {
     "GlobalDownloadManager.findFastCachedDownloadedSong(Context,SongItem,DownloadedSongCatalogIndex,(String)->ManagedDownloadReferenceLookup.Observation?)": 139,

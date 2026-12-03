@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.player.lan
 import moe.ouom.neriplayer.core.player.lan.track.LanLocalIdentity
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lan.track.lanServerTrack
-import moe.ouom.neriplayer.core.player.playback.suppressPlaybackForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
@@ -47,7 +46,7 @@ internal object LanPlaybackBinding {
     fun routeLossInterruptOrSuppress(shouldMute: Boolean, reason: String) {
         if (!shouldMute) return
         if (interrupt()) return
-        PlayerManager.suppressPlaybackForAudioRouteLoss(reason)
+        PlayerManager.playbackVolume.suppressPlaybackForAudioRouteLoss(reason)
     }
     /** 服务销毁回调转发，保持 LanPlaybackBinding 与服务生命周期的单向依赖。 */
     fun notifyServiceStopped() { stopped?.invoke() }

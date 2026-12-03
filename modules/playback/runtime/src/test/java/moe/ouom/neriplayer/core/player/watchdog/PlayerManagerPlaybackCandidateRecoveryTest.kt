@@ -42,6 +42,24 @@ class PlayerManagerPlaybackCandidateRecoveryTest {
     }
 
     @Test
+    fun `cache recovery has nothing to invalidate without a stale cache key`() {
+        assertFalse(
+            shouldInvalidateStalePlaybackCache(
+                invalidateCurrentCache = true,
+                staleCacheKey = null,
+                nextCacheKey = "fallback-cache"
+            )
+        )
+        assertFalse(
+            shouldInvalidateStalePlaybackCache(
+                invalidateCurrentCache = true,
+                staleCacheKey = " ",
+                nextCacheKey = "fallback-cache"
+            )
+        )
+    }
+
+    @Test
     fun `startup stall invalidates an offline cache only on the first recovery`() {
         val url = "http://offline.cache/bili-277912748-1320700970-hires"
 
