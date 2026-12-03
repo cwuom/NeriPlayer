@@ -59,6 +59,7 @@ object FloatingLyricsOverlayManager {
     private var longPressDragController: FloatingLyricsLongPressDragController? = null
     private var longPressDragInProgress = false
     private var positionChangeListener: ((Float, Float, Boolean) -> Unit)? = null
+    private var temporarilyHidden = false
     private var contentUpdateScheduled = false
     private val contentUpdateRunnable = Runnable {
         contentUpdateScheduled = false
@@ -127,6 +128,15 @@ object FloatingLyricsOverlayManager {
         }
     }
 
+    /** 设置页全屏调整位置时先收起，免得正在播放的歌词和示例歌词叠在一起 */
+    fun setTemporarilyHidden(hidden: Boolean) {
+        runOnMain {
+            if (temporarilyHidden == hidden) return@runOnMain
+            temporarilyHidden = hidden
+            syncOverlay()
+        }
+    }
+
     fun updatePreferences(nextPreferences: FloatingLyricsPreferences) {
         runOnMain {
             preferences = nextPreferences.normalized()
@@ -191,6 +201,7 @@ object FloatingLyricsOverlayManager {
             startedActivityCount = 0
             playbackActive = false
             positionChangeListener = null
+            temporarilyHidden = false
             displayedContent = FloatingLyricsContent()
             pendingContent = FloatingLyricsContent()
         }
@@ -227,7 +238,7 @@ object FloatingLyricsOverlayManager {
 
     private fun shouldShowOverlay(): Boolean {
         val app = application ?: return false
-        if (!preferences.enabled || displayedContent.lyric.isNullOrBlank()) {
+        if (temporarilyHidden || !preferences.enabled || displayedContent.lyric.isNullOrBlank()) {
             return false
         }
         if (!hasOverlayPermission(app)) {
@@ -485,7 +496,7 @@ object FloatingLyricsOverlayManager {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        return if (preferences.longPressDragEnabled) {
+        return if (preferences.longPressDragEnabled || !preferences.clickThroughEnabled) {
             baseFlags
         } else {
             baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE

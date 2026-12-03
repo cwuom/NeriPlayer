@@ -19,11 +19,13 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -74,6 +76,8 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.Motion -> SettingsPageGlyph(Icons.Rounded.AutoAwesome, Orange)
     SettingsPage.Lyrics -> SettingsPageGlyph(Icons.Rounded.Lyrics, Violet)
     SettingsPage.ExternalLyrics -> SettingsPageGlyph(Icons.AutoMirrored.Rounded.SpeakerNotes, Mint)
+    SettingsPage.FloatingLyricsStyle -> SettingsPageGlyph(Icons.Rounded.TextFields, Mint)
+    SettingsPage.FloatingLyricsPosition -> SettingsPageGlyph(Icons.Rounded.OpenWith, Mint)
     SettingsPage.XiaomiSuperIsland -> SettingsPageGlyph(Icons.Rounded.Notifications, Orange)
     SettingsPage.Downloads -> SettingsPageGlyph(Icons.Rounded.Download, Green)
     SettingsPage.Storage,

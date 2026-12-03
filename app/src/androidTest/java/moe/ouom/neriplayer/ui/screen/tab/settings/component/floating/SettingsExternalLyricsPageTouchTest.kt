@@ -199,17 +199,13 @@ class SettingsExternalLyricsPageTouchTest {
             }
             logPhase("detail-route-ready")
             composeRule.waitForIdle()
-            val detail = composeRule.onNode(
-                hasScrollToIndexAction() and hasAnyAncestor(
-                    hasTestTag(settingsPageTransitionSceneTag(SettingsPage.ExternalLyrics))
-                ),
-                useUnmergedTree = true
-            )
+            val detail = detailViewport(SettingsPage.ExternalLyrics)
             if (allControls) {
                 assertAllControls(detail)
             } else {
-                assertBottomRowTouches(TranslationTitle, detail)
-                assertBottomRowTouches(RevealTitle, detail)
+                // 样式类开关已移到三级页，二级页悬浮卡片的最后两行是应用内隐藏和长按拖动
+                assertBottomRowTouches(HideInAppCase, detail)
+                assertBottomRowTouches(LongPressDragCase, detail)
             }
             assertMiniPlayer(song.name)
         } catch (error: Throwable) {
@@ -257,19 +253,20 @@ class SettingsExternalLyricsPageTouchTest {
         }
     }
 
-    private fun assertBottomRowTouches(resource: Int, viewport: SemanticsNodeInteraction) {
-        swipeUntilVisible(settingRow(resource), viewport, avoidMiniPlayer = true)
-        settingSwitch(resource).assertIsDisplayed().assertIsEnabled()
-        assertPreference(resource, checked = false)
-        touchSetting(resource, viewport, switch = true)
-        assertPreference(resource, checked = true)
-        touchSetting(resource, viewport, switch = true)
-        assertPreference(resource, checked = false)
+    private fun assertBottomRowTouches(spec: SwitchCase, viewport: SemanticsNodeInteraction) {
+        val original = spec.checked(initialPreferences)
+        swipeUntilVisible(settingRow(spec.title), viewport, avoidMiniPlayer = true)
+        settingSwitch(spec.title).assertIsDisplayed().assertIsEnabled()
+        assertPreference(spec, checked = original)
+        touchSetting(spec.title, viewport, switch = true)
+        assertPreference(spec, checked = !original)
+        touchSetting(spec.title, viewport, switch = true)
+        assertPreference(spec, checked = original)
         // 文字区域和开关分别走原生窗口命中测试，不调用语义点击回调
-        touchSetting(resource, viewport, switch = false)
-        assertPreference(resource, checked = true)
-        touchSetting(resource, viewport, switch = false)
-        assertPreference(resource, checked = false)
+        touchSetting(spec.title, viewport, switch = false)
+        assertPreference(spec, checked = !original)
+        touchSetting(spec.title, viewport, switch = false)
+        assertPreference(spec, checked = original)
     }
 
     private fun touchSetting(resource: Int, viewport: SemanticsNodeInteraction, switch: Boolean) {
@@ -293,11 +290,9 @@ class SettingsExternalLyricsPageTouchTest {
         captureOptional("$stage-after")
     }
 
-    private fun assertPreference(resource: Int, checked: Boolean) {
-        val expected = when (resource) {
-            TranslationTitle -> initialPreferences.copy(showTranslation = checked)
-            else -> initialPreferences.copy(revealAnimationEnabled = !checked)
-        }
+    private fun assertPreference(spec: SwitchCase, checked: Boolean) {
+        val resource = spec.title
+        val expected = spec.update(initialPreferences, checked)
         val expectedState = if (checked) ToggleableState.On else ToggleableState.Off
         try {
             composeRule.waitUntil(UiTimeoutMs) {
@@ -585,17 +580,14 @@ class SettingsExternalLyricsPageTouchTest {
         val update: (FloatingLyricsPreferences, Float) -> FloatingLyricsPreferences
     )
 
-    private fun assertAllControls(viewport: SemanticsNodeInteraction) {
-        val switches = listOf(
-            SwitchCase(CoreCommonR.string.settings_floating_lyrics_hide_in_app, { it.hideInApp },
-                { prefs, value -> prefs.copy(hideInApp = value) }),
-            SwitchCase(CoreCommonR.string.settings_floating_lyrics_long_press_drag, { it.longPressDragEnabled },
-                { prefs, value -> prefs.copy(longPressDragEnabled = value) }),
+    private fun assertAllControls(overview: SemanticsNodeInteraction) {
+        val overviewSwitches = listOf(HideInAppCase, LongPressDragCase)
+        val styleSwitches = listOf(
             SwitchCase(TranslationTitle, { it.showTranslation }, { prefs, value -> prefs.copy(showTranslation = value) }),
             SwitchCase(RevealTitle, { !it.revealAnimationEnabled },
                 { prefs, value -> prefs.copy(revealAnimationEnabled = !value) })
         )
-        val fixedSliders = listOf(
+        val styleSliders = listOf(
             SliderCase(CoreCommonR.string.settings_floating_lyrics_font_size, { it.fontSizeSp },
                 { prefs, value -> prefs.copy(fontSizeSp = value) }),
             SliderCase(CoreCommonR.string.settings_floating_lyrics_lyric_shadow_blur, { it.outlineWidthDp },
@@ -605,81 +597,139 @@ class SettingsExternalLyricsPageTouchTest {
             SliderCase(CoreCommonR.string.settings_floating_lyrics_lyric_alpha, { it.lyricAlpha },
                 { prefs, value -> prefs.copy(lyricAlpha = value) }),
             SliderCase(CoreCommonR.string.settings_floating_lyrics_translation_alpha, { it.translationAlpha },
-                { prefs, value -> prefs.copy(translationAlpha = value) }),
+                { prefs, value -> prefs.copy(translationAlpha = value) })
+        )
+        val widthSliders = listOf(
             SliderCase(CoreCommonR.string.settings_floating_lyrics_max_width, { it.maxWidthDp },
                 { prefs, value -> prefs.copy(maxWidthDp = value) }),
             SliderCase(CoreCommonR.string.settings_floating_lyrics_landscape_max_width, { it.landscapeMaxWidthDp },
                 { prefs, value -> prefs.copy(landscapeMaxWidthDp = value) })
         )
         for (enabled in listOf(false, true)) {
-            if (expectedPreferences.enabled != enabled) setEnabledByTouch(enabled, viewport)
-            for (spec in switches) {
-                val original = spec.checked(expectedPreferences)
-                for ((checked, switch) in listOf(!original to true, original to false)) {
-                    swipeUntilVisible(settingRow(spec.title), viewport, avoidMiniPlayer = true)
-                    val expected = spec.update(expectedPreferences, checked)
-                    val expectedToggle = if (checked) ToggleableState.On else ToggleableState.Off
-                    touchSetting(spec.title, viewport, switch)
-                    expectCompletePreferences(spec.title, expected)
-                    // 持久化完成后，宿主仍需消费偏好更新并重新组合开关
-                    composeRule.waitUntil(UiTimeoutMs) {
-                        runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected &&
-                            settingSwitch(spec.title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedToggle
-                    }
-                    assertEquals(expectedToggle,
-                        settingSwitch(spec.title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
-                }
-            }
+            if (expectedPreferences.enabled != enabled) setEnabledByTouch(enabled, overview)
+            for (spec in overviewSwitches) toggleSwitchBothWays(spec, overview)
+            assertTapThroughTouches(overview)
+
+            val style = openNestedPage(SettingsPage.FloatingLyricsStyle, overview)
+            for (spec in styleSwitches) toggleSwitchBothWays(spec, style)
             for ((label, count) in listOf(CoreCommonR.string.settings_floating_lyrics_sentence_three to 3,
                 CoreCommonR.string.settings_floating_lyrics_sentence_two to 2,
                 CoreCommonR.string.settings_floating_lyrics_sentence_one to 1)) {
-                selectOption(CoreCommonR.string.settings_floating_lyrics_sentence_count, label, viewport,
+                selectOption(CoreCommonR.string.settings_floating_lyrics_sentence_count, label, style,
                     expectedPreferences.copy(sentenceCount = count))
             }
             selectOption(CoreCommonR.string.settings_floating_lyrics_long_line_mode,
-                CoreCommonR.string.settings_floating_lyrics_long_line_wrap, viewport,
+                CoreCommonR.string.settings_floating_lyrics_long_line_wrap, style,
                 expectedPreferences.copy(longLineMode = "wrap"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_long_line_mode,
-                CoreCommonR.string.settings_floating_lyrics_long_line_scroll, viewport,
+                CoreCommonR.string.settings_floating_lyrics_long_line_scroll, style,
                 expectedPreferences.copy(longLineMode = "scroll"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_text_color,
-                CoreCommonR.string.settings_floating_lyrics_color_red, viewport,
+                CoreCommonR.string.settings_floating_lyrics_color_red, style,
                 expectedPreferences.copy(textColorHex = "FF5A64"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_text_color,
-                CoreCommonR.string.settings_floating_lyrics_color_white, viewport,
+                CoreCommonR.string.settings_floating_lyrics_color_white, style,
                 expectedPreferences.copy(textColorHex = "FFFFFF"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_render_style,
-                CoreCommonR.string.settings_floating_lyrics_render_outline, viewport,
+                CoreCommonR.string.settings_floating_lyrics_render_outline, style,
                 expectedPreferences.copy(renderStyle = "outline"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_outline_color,
-                CoreCommonR.string.settings_floating_lyrics_color_blue, viewport,
+                CoreCommonR.string.settings_floating_lyrics_color_blue, style,
                 expectedPreferences.copy(outlineColorHex = "4C9BFF"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_outline_color,
-                CoreCommonR.string.settings_floating_lyrics_color_black, viewport,
+                CoreCommonR.string.settings_floating_lyrics_color_black, style,
                 expectedPreferences.copy(outlineColorHex = "000000"))
             selectOption(CoreCommonR.string.settings_floating_lyrics_render_style,
-                CoreCommonR.string.settings_floating_lyrics_render_shadow, viewport,
+                CoreCommonR.string.settings_floating_lyrics_render_shadow, style,
                 expectedPreferences.copy(renderStyle = "shadow"))
-            for (spec in fixedSliders) dragSlider(spec, viewport)
-            selectPositionOrientation(landscape = false, viewport)
+            for (spec in styleSliders) dragSlider(spec, style)
+            closeNestedPage(SettingsPage.FloatingLyricsStyle)
+
+            val position = openNestedPage(SettingsPage.FloatingLyricsPosition, overview)
+            for (spec in widthSliders) dragSlider(spec, position)
+            selectPositionOrientation(landscape = false, position)
             dragSlider(SliderCase(CoreCommonR.string.settings_floating_lyrics_position_x, { it.positionX },
-                { prefs, value -> prefs.copy(positionX = value) }), viewport)
+                { prefs, value -> prefs.copy(positionX = value) }), position)
             dragSlider(SliderCase(CoreCommonR.string.settings_floating_lyrics_position_y, { it.positionY },
-                { prefs, value -> prefs.copy(positionY = value) }), viewport)
-            selectPositionOrientation(landscape = true, viewport)
+                { prefs, value -> prefs.copy(positionY = value) }), position)
+            selectPositionOrientation(landscape = true, position)
             dragSlider(SliderCase(CoreCommonR.string.settings_floating_lyrics_position_x, { it.landscapePositionX },
-                { prefs, value -> prefs.copy(landscapePositionX = value) }), viewport)
+                { prefs, value -> prefs.copy(landscapePositionX = value) }), position)
             dragSlider(SliderCase(CoreCommonR.string.settings_floating_lyrics_position_y, { it.landscapePositionY },
-                { prefs, value -> prefs.copy(landscapePositionY = value) }), viewport)
-            selectPositionOrientation(landscape = false, viewport)
+                { prefs, value -> prefs.copy(landscapePositionY = value) }), position)
+            selectPositionOrientation(landscape = false, position)
             for ((label, alignment) in listOf(CoreCommonR.string.settings_floating_lyrics_align_left to "left",
                 CoreCommonR.string.settings_floating_lyrics_align_right to "right",
                 CoreCommonR.string.settings_floating_lyrics_align_center to "center")) {
-                selectOption(CoreCommonR.string.settings_floating_lyrics_alignment, label, viewport,
+                selectOption(CoreCommonR.string.settings_floating_lyrics_alignment, label, position,
                     expectedPreferences.copy(alignment = alignment))
             }
+            closeNestedPage(SettingsPage.FloatingLyricsPosition)
         }
-        setEnabledByTouch(enabled = false, viewport)
+        setEnabledByTouch(enabled = false, overview)
+    }
+
+    private fun toggleSwitchBothWays(spec: SwitchCase, viewport: SemanticsNodeInteraction) {
+        val original = spec.checked(expectedPreferences)
+        for ((checked, switch) in listOf(!original to true, original to false)) {
+            swipeUntilVisible(settingRow(spec.title), viewport, avoidMiniPlayer = true)
+            val expected = spec.update(expectedPreferences, checked)
+            val expectedToggle = if (checked) ToggleableState.On else ToggleableState.Off
+            touchSetting(spec.title, viewport, switch)
+            expectCompletePreferences(spec.title, expected)
+            // 持久化完成后，宿主仍需消费偏好更新并重新组合开关
+            composeRule.waitUntil(UiTimeoutMs) {
+                runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected &&
+                    settingSwitch(spec.title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedToggle
+            }
+            assertEquals(expectedToggle,
+                settingSwitch(spec.title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
+        }
+    }
+
+    /** 点击穿透只在关闭长按拖动后出现，测完恢复拖动 */
+    private fun assertTapThroughTouches(overview: SemanticsNodeInteraction) {
+        val dragWasEnabled = expectedPreferences.longPressDragEnabled
+        if (dragWasEnabled) setSwitchByTouch(LongPressDragCase, checked = false, overview)
+        toggleSwitchBothWays(TapThroughCase, overview)
+        if (dragWasEnabled) setSwitchByTouch(LongPressDragCase, checked = true, overview)
+    }
+
+    private fun setSwitchByTouch(spec: SwitchCase, checked: Boolean, viewport: SemanticsNodeInteraction) {
+        swipeUntilVisible(settingRow(spec.title), viewport, avoidMiniPlayer = true)
+        touchSetting(spec.title, viewport, switch = true)
+        expectCompletePreferences(spec.title, spec.update(expectedPreferences, checked))
+    }
+
+    private fun detailViewport(page: SettingsPage) = composeRule.onNode(
+        hasScrollToIndexAction() and hasAnyAncestor(hasTestTag(settingsPageTransitionSceneTag(page))),
+        useUnmergedTree = true
+    )
+
+    private fun openNestedPage(page: SettingsPage, overview: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        // 三级页标题和入口行同名，只在二级页里找入口
+        val entry = composeRule.onNode(
+            hasText(checkNotNull(labels[page.titleRes])) and
+                hasAnyAncestor(hasTestTag(settingsPageTransitionSceneTag(SettingsPage.ExternalLyrics))),
+            useUnmergedTree = true
+        )
+        swipeUntilVisible(entry, overview, avoidMiniPlayer = true)
+        nativeTap(entry, 0.35f)
+        composeRule.waitUntil(UiTimeoutMs) {
+            composeRule.onAllNodes(hasTestTag(settingsPageTransitionSceneTag(page)), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        return detailViewport(page)
+    }
+
+    private fun closeNestedPage(page: SettingsPage) {
+        activeScenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntil(UiTimeoutMs) {
+            composeRule.onAllNodes(hasTestTag(settingsPageTransitionSceneTag(page)), useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.waitForIdle()
     }
 
     private fun setEnabledByTouch(enabled: Boolean, viewport: SemanticsNodeInteraction) {
@@ -942,6 +992,12 @@ class SettingsExternalLyricsPageTouchTest {
         const val DiagnosticTag = "ExternalLyricsPageTouch"
         val TranslationTitle = CoreCommonR.string.settings_floating_lyrics_show_translation
         val RevealTitle = CoreCommonR.string.settings_floating_lyrics_disable_reveal_animation
+        val HideInAppCase = SwitchCase(CoreCommonR.string.settings_floating_lyrics_hide_in_app, { it.hideInApp },
+            { prefs, value -> prefs.copy(hideInApp = value) })
+        val LongPressDragCase = SwitchCase(CoreCommonR.string.settings_floating_lyrics_long_press_drag,
+            { it.longPressDragEnabled }, { prefs, value -> prefs.copy(longPressDragEnabled = value) })
+        val TapThroughCase = SwitchCase(CoreCommonR.string.settings_floating_lyrics_click_through,
+            { it.clickThroughEnabled }, { prefs, value -> prefs.copy(clickThroughEnabled = value) })
         val QueueFiles = listOf("last_playlist.json", "last_playback_state.json")
         val CachePreferenceNames = listOf("startup_progress_cache", "theme_snapshot_cache", "playback_snapshot_cache")
         val ControlLabels = listOf(
@@ -949,6 +1005,9 @@ class SettingsExternalLyricsPageTouchTest {
             CoreCommonR.string.settings_floating_lyrics_enable,
             CoreCommonR.string.settings_floating_lyrics_hide_in_app,
             CoreCommonR.string.settings_floating_lyrics_long_press_drag,
+            CoreCommonR.string.settings_floating_lyrics_click_through,
+            CoreCommonR.string.settings_floating_lyrics_style_page,
+            CoreCommonR.string.settings_floating_lyrics_position_page,
             CoreCommonR.string.settings_floating_lyrics_sentence_count,
             CoreCommonR.string.settings_floating_lyrics_sentence_one,
             CoreCommonR.string.settings_floating_lyrics_sentence_two,

@@ -966,6 +966,14 @@ private val PageSearchAliases = mapOf(
         "floating", "desktop lyrics", "status bar", "island", "bluetooth", "lyricon", "amll",
         "live update", "xuanfu", "zhuangtailan", "lingdongdao", "chaojidao"
     ),
+    SettingsPage.FloatingLyricsStyle to listOf(
+        "floating", "desktop lyrics", "font size", "color", "outline", "shadow", "opacity", "translation",
+        "xuanfu", "zihao", "yanse", "miaobian", "yinying", "toumingdu", "字号", "颜色", "描边", "阴影", "不透明度"
+    ),
+    SettingsPage.FloatingLyricsPosition to listOf(
+        "floating", "desktop lyrics", "position", "width", "alignment", "landscape", "portrait",
+        "xuanfu", "weizhi", "kuandu", "duiqi", "位置", "宽度", "对齐", "横屏", "竖屏"
+    ),
     SettingsPage.Motion to listOf("motion", "animation", "glass", "blur", "dynamic", "dongxiao", "mohu"),
     SettingsPage.Lyrics to listOf(
         "lyrics", "lrc", "geci", "translation", "font size",

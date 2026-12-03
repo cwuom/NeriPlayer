@@ -94,6 +94,17 @@ class SettingsPageTest {
     }
 
     @Test
+    fun floatingLyricsDetailPagesAreNestedUnderExternalLyrics() {
+        listOf(SettingsPage.FloatingLyricsStyle, SettingsPage.FloatingLyricsPosition).forEach { page ->
+            assertEquals(SettingsPage.ExternalLyrics, page.backTargetPage())
+            assertTrue(SettingsHomePageGroups.none { page in it })
+        }
+        val floatingSwitch = AutoSettingsMetadata.settings.first { it.keyName == "floating_lyrics_enabled" }
+        assertEquals(SettingsPage.ExternalLyrics, floatingSwitch.settingsPage())
+        assertEquals(1, settingsSearchScrollAnchor(SettingsPage.ExternalLyrics, floatingSwitch.searchTargetId()).itemIndex)
+    }
+
+    @Test
     fun accountsPageIsPinnedAsTheFirstHomeItem() {
         assertEquals(SettingsPage.Accounts, SettingsHomePageGroups.first().first())
     }
