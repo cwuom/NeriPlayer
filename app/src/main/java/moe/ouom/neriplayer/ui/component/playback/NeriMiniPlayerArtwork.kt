@@ -1,5 +1,4 @@
 package moe.ouom.neriplayer.ui.component.playback
-
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -26,6 +25,7 @@ package moe.ouom.neriplayer.ui.component.playback
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -35,7 +35,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal const val MINI_PLAYER_COVER_CLEAR_DELAY_MS = 900L
-
 internal const val MINI_PLAYER_COVER_FRAME_CACHE_LIMIT = 4
 
 internal fun String?.trimmedNonEmptyOrNull(): String? = this?.trim()?.takeIf(String::isNotEmpty)
@@ -55,16 +54,6 @@ internal fun resolveMiniPlayerDisplayedCoverUrl(
         else -> displayed
     }
 }
-
-internal data class MiniPlayerCoverFrame(
-    val coverUrl: String,
-    val identityKey: String,
-    val decodedBitmap: ImageBitmap? = null,
-    /**
-     * 每次重新进入同一封面时使用新的令牌, 防止旧的 Coil 回调污染新请求
-     */
-    val requestToken: Any = Unit
-)
 
 internal fun miniPlayerCoverIdentityKey(
     identityKey: String?,

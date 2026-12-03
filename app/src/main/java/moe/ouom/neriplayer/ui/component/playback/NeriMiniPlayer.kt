@@ -1,5 +1,4 @@
 package moe.ouom.neriplayer.ui.component.playback
-
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -150,7 +149,6 @@ private const val MINI_PLAYER_ARTIST_LINE_HEIGHT_DP = 20f
 private const val MINI_PLAYER_TITLE_MIN_VISUAL_FONT_SIZE_SP = 10f
 private const val MINI_PLAYER_ARTIST_MIN_VISUAL_FONT_SIZE_SP = 9f
 private const val MINI_PLAYER_METADATA_AUTO_SIZE_STEP_SP = 0.25f
-
 internal data class MiniPlayerTextAutoSizeRange(
     val minFontSizeSp: Float,
     val maxFontSizeSp: Float
@@ -233,6 +231,16 @@ internal fun TextStyle.miniPlayerLineHeightEm(): Float {
 
 private fun TextStyle.withMiniPlayerLineHeight(lineHeightEm: Float): TextStyle = copy(
     lineHeight = lineHeightEm.em
+)
+
+internal data class MiniPlayerCoverFrame(
+    val coverUrl: String,
+    val identityKey: String,
+    val decodedBitmap: ImageBitmap? = null,
+    /**
+     * 每次重新进入同一封面时使用新的令牌, 防止旧的 Coil 回调污染新请求
+     */
+    val requestToken: Any = Unit
 )
 
 @Composable

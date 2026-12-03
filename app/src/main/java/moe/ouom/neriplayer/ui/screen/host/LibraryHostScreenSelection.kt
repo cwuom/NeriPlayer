@@ -1,5 +1,4 @@
 package moe.ouom.neriplayer.ui.screen.host
-
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -23,146 +22,19 @@ package moe.ouom.neriplayer.ui.screen.host
  * Created: 2025/1/17
  */
 
-import android.os.Parcelable
-import kotlinx.parcelize.Parcelize
 import androidx.compose.runtime.saveable.mapSaver
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
-import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
-import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
-import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
-import moe.ouom.neriplayer.ui.util.SAVED_TYPE_KEY
 import moe.ouom.neriplayer.ui.util.restoreSavedByType
 import moe.ouom.neriplayer.ui.util.savedMap
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
 import moe.ouom.neriplayer.ui.util.savedNumber
 import moe.ouom.neriplayer.ui.util.savedString
-import moe.ouom.neriplayer.ui.util.toSaveMap
 import moe.ouom.neriplayer.ui.util.restoreBiliPlaylist
 import moe.ouom.neriplayer.ui.util.restoreAlbumSummary
 import moe.ouom.neriplayer.ui.util.restorePlaylistSummary
 import moe.ouom.neriplayer.ui.util.restoreYouTubeMusicPlaylist
-import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum as MusicServerAlbum
-import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist as MusicServerArtist
-
-@Parcelize
-sealed class LibrarySelectedItem : Parcelable {
-    internal abstract fun saveState(): Map<String, Any?>
-
-    @Parcelize
-    data class Local(val playlistId: Long) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "local", "playlistId" to playlistId)
-    }
-    @Parcelize
-    data class LocalArtist(val artistName: String) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "localArtist", "artistName" to artistName)
-    }
-    @Parcelize
-    data class ServerAlbum(
-        val profileId: String,
-        val albumId: String,
-        val name: String,
-        val artist: String,
-        val coverUrl: String?,
-        val songCount: Int
-    ) : LibrarySelectedItem() {
-        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount)
-
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "serverAlbum", "profileId" to profileId, "albumId" to albumId,
-            "name" to name, "artist" to artist, "coverUrl" to coverUrl, "songCount" to songCount
-        )
-    }
-    @Parcelize
-    data class ServerArtist(
-        val profileId: String,
-        val artistId: String,
-        val name: String,
-        val coverUrl: String?,
-        val albumCount: Int,
-        val fallbackCoverUrl: String? = null
-    ) : LibrarySelectedItem() {
-        fun summary() = MusicServerArtist(profileId, artistId, name, coverUrl, albumCount, fallbackCoverUrl)
-
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "serverArtist", "profileId" to profileId, "artistId" to artistId,
-            "name" to name, "coverUrl" to coverUrl, "albumCount" to albumCount
-        ).apply { fallbackCoverUrl?.let { put("fallbackCoverUrl", it) } }
-    }
-    @Parcelize
-    data class Hot(val monthly: Boolean) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "hot", "monthly" to monthly)
-    }
-    @Parcelize
-    data class Netease(val playlist: PlaylistSummary) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "netease", "playlist" to playlist.toSaveMap())
-    }
-    @Parcelize
-    data class NeteaseAlbum(val album: AlbumSummary) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteaseAlbum", "album" to album.toSaveMap())
-    }
-    @Parcelize
-    data object NeteaseCloud : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteaseCloud")
-    }
-    @Parcelize
-    data class NeteaseArtist(val artist: NeteaseArtistSummary) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "neteaseArtist",
-            "artistId" to artist.id,
-            "artistName" to artist.name
-        )
-    }
-    @Parcelize
-    data class NeteaseArtistAlbum(
-        val artist: NeteaseArtistSummary,
-        val album: AlbumSummary
-    ) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "neteaseArtistAlbum",
-            "artistId" to artist.id,
-            "artistName" to artist.name,
-            "album" to album.toSaveMap()
-        )
-    }
-    @Parcelize
-    data class Bili(val playlist: BiliPlaylist) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "bili", "playlist" to playlist.toSaveMap())
-    }
-    @Parcelize
-    data class YouTubeMusic(val playlist: YouTubeMusicPlaylist) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "ytmusic", "playlist" to playlist.toSaveMap())
-    }
-    @Parcelize
-    data class BiliUploader(val uploader: BiliUploaderSummary) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "biliArtist",
-            "mid" to uploader.mid,
-            "name" to uploader.name,
-            "avatar" to uploader.avatarUrl
-        )
-    }
-    @Parcelize
-    data class YouTubeCreator(
-        val browseId: String,
-        val title: String,
-        val subtitle: String,
-        val coverUrl: String
-    ) : LibrarySelectedItem() {
-        fun summary() = YouTubeMusicCreatorSummary(browseId, title, subtitle, coverUrl)
-
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "youtubeArtist",
-            "browseId" to browseId,
-            "title" to title,
-            "subtitle" to subtitle,
-            "coverUrl" to coverUrl
-        )
-    }
-}
 
 internal val LibrarySelectedItem?.navigationDepth: Int
     get() = when (this) {
@@ -170,11 +42,6 @@ internal val LibrarySelectedItem?.navigationDepth: Int
         is LibrarySelectedItem.NeteaseArtistAlbum -> 2
         else -> 1
     }
-
-internal data class LibraryNavigationScene(
-    val item: LibrarySelectedItem?,
-    val navigationDepth: Int
-)
 
 internal fun libraryNavigationScene(
     item: LibrarySelectedItem?,
@@ -205,15 +72,6 @@ internal fun resolveLibraryBackScene(
 
 internal fun LibrarySelectedItem.Hot.period(): PlaybackStatsPeriod {
     return if (monthly) PlaybackStatsPeriod.MONTH else PlaybackStatsPeriod.WEEK
-}
-
-internal enum class LibraryScrollSource {
-    Local,
-    Favorite,
-    NeteasePlaylist,
-    NeteaseAlbum,
-    YouTubeMusic,
-    Bili
 }
 
 internal val librarySelectedItemSaver = mapSaver<LibrarySelectedItem?>(
