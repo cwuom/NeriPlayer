@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.util
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
+import moe.ouom.neriplayer.ui.viewmodel.playlist.biliWatchLaterPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
@@ -43,6 +44,13 @@ class PlaylistSaversTest {
             kind = BiliPlaylistKind.SERIES,
             subtitle = "Uploader"
         )
+
+        assertEquals(original, restoreBiliPlaylist(original.toSaveMap()))
+    }
+
+    @Test
+    fun biliPlaylistRoundTrip_keepsWatchLaterKind() {
+        val original = biliWatchLaterPlaylist(accountMid = 5678L, title = "Watch later")
 
         assertEquals(original, restoreBiliPlaylist(original.toSaveMap()))
     }

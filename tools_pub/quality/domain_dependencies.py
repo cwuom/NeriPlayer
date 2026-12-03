@@ -10,15 +10,26 @@ import subprocess
 import sys
 import zipfile
 
+from quality_config import load_list
+
 
 CLASS_OWNER = re.compile(r"^\s*this_class:.*//\s+(\S+)$")
 MEMBER = re.compile(r"^\s*#\d+\s+=\s+(Fieldref|Methodref|InterfaceMethodref)\s+.*//\s+(\S+)$")
 EDGE = re.compile(r"^\s+(\S+)\s+->\s+(\S+)\s+.+$")
 
 
+def domain_entries(domain):
+    """Every allowance a domain grants, as the text a reason is keyed by."""
+    entries = [*domain["allowed_classes"], *domain["descriptor_only"]]
+    for owner, members in domain["bridges"].items():
+        entries.append(owner)
+        entries.extend(f"{owner}#{member}" for member in members)
+    return entries + domain.get("excluded_classes", []) + domain.get("excluded_packages", [])
+
+
 def load_domains(path):
-    domains = json.loads(path.read_text())
-    if not isinstance(domains, list) or not domains:
+    domains = load_list(path)
+    if not domains:
         raise ValueError("At least one domain is required")
     names = set()
     for domain in domains:
@@ -26,7 +37,7 @@ def load_domains(path):
             "name", "package", "allowed_classes", "bridges", "descriptor_only"
         }
         if (not isinstance(domain, dict) or not required_fields.issubset(domain)
-                or set(domain) - required_fields - {"excluded_classes", "excluded_packages"}):
+                or set(domain) - required_fields - {"excluded_classes", "excluded_packages", "reasons"}):
             raise ValueError("Invalid domain fields")
         name, package = domain["name"], domain["package"]
         if not isinstance(name, str) or not name or name in names:
@@ -61,6 +72,14 @@ def load_domains(path):
             for owner, members in bridges.items()
         ):
             raise ValueError(f"{name}: invalid bridge members")
+        reasons = domain.get("reasons", {})
+        if not isinstance(reasons, dict) or not all(
+            isinstance(reason, str) and reason.strip() for reason in reasons.values()
+        ):
+            raise ValueError(f"{name}: reasons must map allowlist entries to nonempty text")
+        unknown = set(reasons) - set(domain_entries(domain))
+        if unknown:
+            raise ValueError(f"{name}: reasons for missing entries: {', '.join(sorted(unknown))}")
     protected_packages = {domain["package"] for domain in domains}
     for domain in domains:
         for prefix in domain.get("excluded_packages", []):

@@ -9,12 +9,11 @@ import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPla
 import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
 import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
-import moe.ouom.neriplayer.core.player.playback.restorePlaybackAfterTransientAudioRouteLoss
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     override fun snapshot(): UsbSystemAudioSnapshot {
@@ -45,8 +44,8 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     override fun prepareForDisable(reason: String) {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release_start:$reason")
-        PlayerManager.updateResumePlaybackRequested(false)
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release_start:$reason")
+        PlayerManager.playbackResume.updateResumeRequested(false)
         PlayerManager.clearUsbExclusiveInterruptedPlaybackIntent("usb_exclusive_disabled")
     }
 
@@ -93,7 +92,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
 
     override fun clearReleaseMute(reason: String) {
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release:$reason")
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release:$reason")
     }
 
     override fun restoreAudioFocus() {
@@ -101,7 +100,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     override fun restoreTransientPlayback(reason: String) {
-        PlayerManager.restorePlaybackAfterTransientAudioRouteLoss(reason)
+        PlayerManager.playbackVolume.restorePlaybackAfterTransientAudioRouteLoss(reason)
     }
 
     override fun scheduleSinkReconfiguration(reason: String) {
@@ -124,10 +123,9 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     ): Boolean {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression(reason = "usb_system_audio_reset:$reason")
-        PlayerManager.playbackRequestToken += 1
-        PlayerManager.playJob?.cancel()
-        PlayerManager.playJob = null
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_system_audio_reset:$reason")
+        PlayerManager.playbackAttempt.advanceRequestToken()
+        PlayerManager.playbackAttempt.cancelPlayJob()
         return tryResetSystemAudioPlayer(mediaItemIndex, positionMs, resumePlayback, reason)
     }
 
@@ -149,7 +147,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         val player = PlayerManager.player
         player.setPreferredAudioDevice(null)
         player.volume = 1f
-        PlayerManager.updateResumePlaybackRequested(resumePlayback)
+        PlayerManager.playbackResume.updateResumeRequested(resumePlayback)
         PlayerManager.applyAudioFocusPolicyOnMainThread()
         player.playWhenReady = false
         player.stop()
@@ -165,16 +163,16 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     private fun resumeSystemAudioPlayback(positionMs: Long) {
-        PlayerManager._playWhenReadyFlow.value = true
+        PlayerManager.nowPlaying.publishPlayWhenReady(true)
         PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = true)
         PlayerManager.player.play()
     }
 
     private fun leaveSystemAudioPlaybackIdle(positionMs: Long) {
         PlayerManager.player.playWhenReady = false
-        PlayerManager._isPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
-        PlayerManager._playbackPositionMs.value = positionMs
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
         PlayerManager.stopProgressUpdates()
         PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = false)
     }

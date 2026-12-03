@@ -111,7 +111,7 @@ Architecture, startup flow, and tests are covered in [docs/implementation_EN.md]
 3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
 4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
-6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint.
+6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
 7. Long-press a song or select several, then choose Download to local. If the server allows it, files keep their original format, with progress and retries in the download manager.
 8. Finished downloads appear under Local music → Downloaded and stay playable offline or after you remove the profile.
 
@@ -188,7 +188,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Two UI styles**: Material You and a preview **Clean** style, which supports liquid glass.
 - **Theme and display**: dynamic color, custom background, lyric font size, and UI scaling (0.6–1.2x on phones, 0.6–1.5x in car mode).
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
-- **Desktop and car**: three widget sizes, launcher shortcuts, and Bluetooth car metadata.
+- **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics.
 
 ### 👥 Listen Together

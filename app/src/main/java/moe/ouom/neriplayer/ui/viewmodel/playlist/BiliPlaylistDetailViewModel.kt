@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.cache.archive.BiliArchiveCacheRepository
 import moe.ouom.neriplayer.platform.bilibili.cache.favorite.BiliFavoriteFolderCacheRepository
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliPartSong
+import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
@@ -141,6 +142,39 @@ internal fun BiliPlaylistKind.hasPagedArchives(): Boolean {
     return this == BiliPlaylistKind.COLLECTION || this == BiliPlaylistKind.SERIES
 }
 
+internal fun BiliPlaylist.isWatchLater(): Boolean = kind == BiliPlaylistKind.WATCH_LATER
+
+internal fun biliWatchLaterPlaylist(accountMid: Long, title: String): BiliPlaylist = BiliPlaylist(
+    mediaId = accountMid,
+    fid = 0L,
+    mid = accountMid,
+    title = title,
+    count = 0,
+    coverUrl = "",
+    kind = BiliPlaylistKind.WATCH_LATER
+)
+
+private fun BiliPlaylistKind.usesArchiveCache(): Boolean =
+    hasPagedArchives() || this == BiliPlaylistKind.WATCH_LATER
+
+/** 稍后再看没有自己的封面, 每次都用当前列表第一个视频的封面撑起详情页头图 */
+internal fun BiliPlaylist.withLoadedContent(totalCount: Int, videos: List<BiliVideoItem>): BiliPlaylist {
+    val resolvedCover = if (isWatchLater()) videos.firstOrNull()?.coverUrl.orEmpty() else coverUrl
+    return copy(count = totalCount, coverUrl = resolvedCover)
+}
+
+internal fun BiliWatchLaterItem.toVideoItem(): BiliVideoItem {
+    return BiliVideoItem(
+        id = aid,
+        bvid = bvid,
+        title = title,
+        uploader = uploaderName,
+        uploaderMid = uploaderMid,
+        coverUrl = coverUrl,
+        durationSec = durationSec
+    )
+}
+
 internal fun FavResourcePage.latestPageSignature(): String {
     return buildString {
         append(info.count)
@@ -227,6 +261,8 @@ private suspend fun loadFavoriteCollection(
         )
     }.getOrDefault(BiliPagedItems(emptyList(), missingPages = 1))
 }
+
+private class BiliWatchLaterAccountChangedException : IllegalStateException("Bili watch later account changed")
 
 private data class BiliPlaylistContentLoad(
     val videos: List<BiliVideoItem>,
@@ -337,6 +373,22 @@ class BiliPlaylistDetailViewModel internal constructor(
         _uiState.update { it.copy(loading = false, loadingMore = false, error = message) }
     }
 
+    /** 账号对不上时连同已展示的视频和借来的封面一起清掉, 磁盘缓存留给原账号 */
+    private fun blockWatchLaterAccountChanged(playlist: BiliPlaylist, generation: Long) {
+        if (!isCurrentLoad(playlist, generation)) return
+        cancelLoads()
+        _uiState.update { current ->
+            current.copy(
+                loading = false,
+                loadingMore = false,
+                error = PlaylistLoadFailure.AccountChanged,
+                header = current.header?.copy(coverUrl = ""),
+                videos = emptyList(),
+                hasMore = false
+            )
+        }
+    }
+
     fun loadMoreVideos() {
         val state = _uiState.value
         val header = state.header ?: return
@@ -433,6 +485,8 @@ class BiliPlaylistDetailViewModel internal constructor(
     ) {
         contentJob = viewModelScope.launch {
             try {
+                // 离线也要先核对账号, 否则切换账号后旧入口会直接发布上一个账号的缓存
+                if (header.isWatchLater()) ensureWatchLaterAccount(header)
                 val cachedContent = withContext(Dispatchers.IO) {
                     loadCachedContent(header, forceRefresh = forceRefresh && !offlineMode)
                 }
@@ -458,7 +512,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                             current.copy(
                                 loading = false,
                                 error = null,
-                                header = header.copy(count = offlineContent.totalCount),
+                                header = header.withLoadedContent(offlineContent.totalCount, offlineContent.videos),
                                 videos = offlineContent.videos,
                                 hasMore = offlineContent.hasMore,
                                 loadingMore = false
@@ -472,7 +526,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                         current.copy(
                             loading = true,
                             error = null,
-                            header = header.copy(count = cachedContent.totalCount),
+                            header = header.withLoadedContent(cachedContent.totalCount, cachedContent.videos),
                             videos = cachedContent.videos,
                             hasMore = cachedContent.hasMore,
                             loadingMore = false
@@ -511,6 +565,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                                 complete = refresh.complete
                             )
                         }
+                        BiliPlaylistKind.WATCH_LATER -> loadWatchLaterVideos(header)
                     }
                 }
 
@@ -523,7 +578,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                     } else {
                         PlaylistLoadFailure.Incomplete
                     },
-                    header = header.copy(count = content.totalCount),
+                    header = header.withLoadedContent(content.totalCount, content.videos),
                     videos = content.videos,
                     hasMore = content.hasMore,
                     loadingMore = false
@@ -535,7 +590,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                     )
                     return@launch
                 }
-                if (header.kind.hasPagedArchives()) {
+                if (header.kind.usesArchiveCache()) {
                     withContext(Dispatchers.IO) {
                         currentCoroutineContext().ensureActive()
                         if (!isCurrentLoad(header, generation)) return@withContext
@@ -556,7 +611,11 @@ class BiliPlaylistDetailViewModel internal constructor(
                     "loadContent failed: mediaId=${header.mediaId}",
                     e
                 )
-                blockContent(header, generation, playlistLoadFailure(e))
+                if (e is BiliWatchLaterAccountChangedException) {
+                    blockWatchLaterAccountChanged(header, generation)
+                } else {
+                    blockContent(header, generation, playlistLoadFailure(e))
+                }
             }
         }
     }
@@ -684,6 +743,40 @@ class BiliPlaylistDetailViewModel internal constructor(
         return refresh
     }
 
+    private suspend fun loadWatchLaterVideos(playlist: BiliPlaylist): BiliPlaylistContentLoad {
+        // 接口按当前 Cookie 取数据、不带列表 id, 账号切换后旧入口拿到的会是新账号的内容, 前后都要核对才能写进该账号缓存
+        ensureWatchLaterAccount(playlist)
+        val fetched = client.getAllWatchLaterItemsResult()
+        ensureWatchLaterAccount(playlist)
+        val refresh = resolveBiliFavoriteFolderRefresh(
+            fetchedVideos = fetched.items.map { it.toVideoItem() },
+            missingPages = fetched.missingPages,
+            cachedVideos = archiveCacheRepo.read(playlist.mediaId, playlist.kind.name)
+                ?.takeIf { it.mediaId == playlist.mediaId && it.kind == playlist.kind.name }
+                ?.videos
+                ?.map { it.toVideoItem() }
+        )
+        if (!refresh.complete) {
+            NPLogger.w(
+                TAG,
+                "loadWatchLaterVideos incomplete, keep previous cache: missingPages=${fetched.missingPages}, fetched=${fetched.items.size}"
+            )
+        }
+        return BiliPlaylistContentLoad(
+            videos = refresh.videos,
+            totalCount = refresh.videos.size,
+            complete = refresh.complete
+        )
+    }
+
+    private fun ensureWatchLaterAccount(playlist: BiliPlaylist) {
+        val activeMid = client.loginAccountMid()
+        if (activeMid != playlist.mid) {
+            NPLogger.w(TAG, "watch later account changed: expected=${playlist.mid}, active=$activeMid")
+            throw BiliWatchLaterAccountChangedException()
+        }
+    }
+
     private fun loadCachedContent(
         playlist: BiliPlaylist,
         forceRefresh: Boolean
@@ -698,7 +791,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                     )
                 }
             }
-            playlist.kind.hasPagedArchives() -> {
+            playlist.kind.usesArchiveCache() -> {
                 archiveCacheRepo.read(playlist.mediaId, playlist.kind.name)
                     ?.takeIf { it.mediaId == playlist.mediaId && it.kind == playlist.kind.name }
                     ?.toContentLoad()
@@ -779,7 +872,8 @@ class BiliPlaylistDetailViewModel internal constructor(
                 )
             }
             BiliPlaylistKind.CREATED_FAVORITE,
-            BiliPlaylistKind.COLLECTED_FAVORITE -> {
+            BiliPlaylistKind.COLLECTED_FAVORITE,
+            BiliPlaylistKind.WATCH_LATER -> {
                 BiliPagedVideoPage(
                     videos = existingVideos,
                     totalCount = playlist.count.coerceAtLeast(existingVideos.size),

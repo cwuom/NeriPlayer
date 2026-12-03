@@ -5,6 +5,8 @@ import kotlin.math.roundToLong
 
 internal data class LanMedia3StartPlan(val deadlineMs: Long, val positionMs: Long)
 
+internal const val LAN_NUDGE_BACK_BUFFER_MS = 5_000
+
 private const val LATE_SEEK_LEAD_MS = 250L
 private const val PLAYABLE_TAIL_MS = 100L
 

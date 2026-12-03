@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,7 +10,7 @@ import org.junit.Test
 class BatchDownloadExecutionHostCharacterizationTest {
     @Test
     fun `batch production path does not bypass the OS execution host`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
 
@@ -22,7 +22,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch reuses the durable queue operation instead of creating a second identity`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val preparationBody = methodBody(source, "prepareBatchDownloadTasks")
@@ -44,7 +44,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch artifact lease is owned by the durable queue operation`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val artifactBody = methodBody(source, "claimAndPrepareBatchArtifact")
@@ -63,7 +63,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch does not cache in flight artifact ownership across preparation retries`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val artifactBody = methodBody(source, "claimAndPrepareBatchArtifact")
@@ -81,7 +81,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `orphan reclaim does not let the current retry operation self lock`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val reclaimBody = methodBody(source, "reclaimOrphanedTransferLeaseIfSafe")
@@ -93,7 +93,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `terminal callbacks settle batches by operation identity when task state is gone`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val taskStatusBody = methodBody(source, "updateTaskStatus")
@@ -108,7 +108,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch launch delegates preparation and scheduling out of its coroutine lambda`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val launchBody = methodBody(source, "startBatchDownloadConfirmed")
@@ -129,7 +129,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `schedule rejection keeps the durable operation journal`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulingBody = methodBody(source, "schedulePendingBatchDownload")
@@ -146,7 +146,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `queued host stages publish through the durable task projection`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val stageBody = methodBody(source, "publishDownloadStage")
@@ -155,11 +155,6 @@ class BatchDownloadExecutionHostCharacterizationTest {
         assertTrue(stageBody.contains("DownloadProgress("))
         assertFalse(stageBody.contains("AudioDownloadManager.publishStageProgress("))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String {
         return moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

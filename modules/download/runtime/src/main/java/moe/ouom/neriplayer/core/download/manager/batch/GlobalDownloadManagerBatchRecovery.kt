@@ -1025,7 +1025,8 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadScheduleFailure(
     updateTaskStatus(
         songKey,
         DownloadStatus.FAILED,
-        expectedAttemptId = request.attemptId
+        expectedAttemptId = request.attemptId,
+        operationId = request.operationId
     )
     runCatching {
         expectedArtifactLeaseId?.let { leaseId ->

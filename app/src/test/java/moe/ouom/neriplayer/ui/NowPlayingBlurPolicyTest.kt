@@ -24,10 +24,7 @@ class NowPlayingBlurPolicyTest {
 
     @Test
     fun `cover blur works below Android 12 because it is a bitmap blur`() {
-        assertTrue(isNowPlayingCoverBlurSupported(28))
-        assertTrue(isNowPlayingCoverBlurSupported(30))
-        assertTrue(isNowPlayingCoverBlurSupported(36))
-        assertFalse(isNowPlayingCoverBlurSupported(27))
+        assertTrue(isNowPlayingCoverBlurSupported())
     }
 
     @Test

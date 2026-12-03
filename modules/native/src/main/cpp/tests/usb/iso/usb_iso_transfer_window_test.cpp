@@ -11,7 +11,7 @@ void verifiesUac1FullSpeedBaselineStartup() {
     assert(uac1FullSpeed.packetsPerTransfer == 32);
     assert(uac1FullSpeed.baselineTransferCount == 10);
     assert(uac1FullSpeed.reserveTransferCount == 16);
-    assert(isoTransferTargetCount(false, 1000, 32, 320, 10, 64) == 10);
+    assert(isoTransferTargetCount(uac1FullSpeed.baselineTransferCount) == 10);
     assert(!isoReserveWarmupComplete(0, 10));
     assert(!isoReserveWarmupComplete(9, 10));
     assert(isoReserveWarmupComplete(10, 10));
@@ -47,22 +47,11 @@ void verifiesUac1LifecycleWindowBoundaryAndSafetyWaterline() {
 
     constexpr int baselineTransferCount = 10;
     constexpr int transferBytes = 6144;
-    const int backgroundTarget = isoTransferTargetCount(
-        false,
-        1000,
-        32,
-        3000,
-        baselineTransferCount,
-        64
-    );
-    const int foregroundTarget = isoTransferTargetCount(
-        false,
-        1000,
-        32,
-        400,
-        baselineTransferCount,
-        64
-    );
+    const auto background = planIsoTransferWindow(1000, 32, baselineTransferCount, 3000);
+    const auto foreground = planIsoTransferWindow(1000, 32, baselineTransferCount, 400);
+    assert(background.reserveTransferCount > foreground.reserveTransferCount);
+    const int backgroundTarget = isoTransferTargetCount(background.baselineTransferCount);
+    const int foregroundTarget = isoTransferTargetCount(foreground.baselineTransferCount);
     assert(backgroundTarget == baselineTransferCount);
     assert(foregroundTarget == baselineTransferCount);
     assert(shouldRetireIsoReserveTransfer(15, 10, 16, foregroundTarget));
@@ -90,8 +79,7 @@ void verifiesUacTransportModeRegressionMatrix() {
     const IsoTransferWindowPlan uac1NoFeedback = planIsoTransferWindow(1000, 320, 3000);
     assert(uac1NoFeedback.packetsPerTransfer == 32);
     assert(uac1NoFeedback.baselineTransferCount == 10);
-    assert(isoTransferTargetCount(false, 1000, 32, 400, 10, 16) == 10);
-    assert(isoTransferTargetCount(false, 1000, 32, 3000, 10, 16) == 10);
+    assert(isoTransferTargetCount(uac1NoFeedback.baselineTransferCount) == 10);
 
     // High-speed adaptive/synchronous endpoints use short, fixed requests so
     // the host continues to deliver completions while keeping the active set
@@ -102,8 +90,7 @@ void verifiesUacTransportModeRegressionMatrix() {
     assert(highSpeed.reserveTransferCount == 16);
     assert(isoPacketsPerTransfer(4000) == 32);
     assert(isoPacketsPerTransfer(8000) == 64);
-    assert(isoTransferTargetCount(false, 8000, 64, 400, 16, 16) == 16);
-    assert(isoTransferTargetCount(false, 8000, 64, 3000, 16, 16) == 16);
+    assert(isoTransferTargetCount(highSpeed.baselineTransferCount) == 16);
     assert(isoReserveActivationBudgetAfterWarmup(
         16,
         18U * 12288U,
@@ -124,8 +111,7 @@ void verifiesUacTransportModeRegressionMatrix() {
     assert(explicitFeedback.packetsPerTransfer == 8);
     assert(explicitFeedback.baselineTransferCount == 16);
     assert(explicitFeedback.reserveTransferCount == 16);
-    assert(isoTransferTargetCount(true, 8000, 8, 100, 16, 64) == 16);
-    assert(isoTransferTargetCount(true, 8000, 8, 3000, 16, 64) == 16);
+    assert(isoTransferTargetCount(explicitFeedback.baselineTransferCount) == 16);
 
     // Explicit-feedback requests keep the fixed 16-request set but span 8 ms,
     // so high-speed DACs queue ~128 ms instead of ~16 ms.
@@ -145,7 +131,7 @@ void verifiesUacTransportModeRegressionMatrix() {
     assert(highSpeedExplicitFeedback.reserveTransferCount == 16);
     assert(highSpeedExplicitFeedback.packetsPerTransfer *
         highSpeedExplicitFeedback.baselineTransferCount * 1000 / 8000 == 128);
-    assert(isoTransferTargetCount(true, 8000, 64, 3000, 16, 16) == 16);
+    assert(isoTransferTargetCount(highSpeedExplicitFeedback.baselineTransferCount) == 16);
 
     assert(isoTransferCountForDuration(8000, 128, 12000) == 256);
     assert(isoTransferCountForDuration(8000, 128, 400) == 25);
@@ -157,7 +143,8 @@ void verifiesUacTransportModeRegressionMatrix() {
     assert(isoReserveActivationBudget(18 * 6144, 6144, 10, 16, 16) == 0);
     assert(isoReserveActivationBudget(18 * 6144, 6144, 10, 20, 16) == 0);
     assert(isoReserveActivationBudget(18 * 6144, 6144, 10, 0, 0) == 0);
-    assert(isoTransferTargetCount(false, 1000, 32, 3000, -1, 1000) == 8);
+    assert(isoTransferTargetCount(-1) == 8);
+    assert(isoTransferTargetCount(1000) == 16);
 
     assert(isoReserveWarmupComplete(11, 10));
 

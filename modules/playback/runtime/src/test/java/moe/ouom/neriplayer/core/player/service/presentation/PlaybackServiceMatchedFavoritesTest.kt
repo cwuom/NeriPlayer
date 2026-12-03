@@ -55,16 +55,19 @@ class PlaybackServiceMatchedFavoritesTest {
 
     @Before
     fun savePlaylistState() {
-        previousPlaylists = PlayerManager._playlistsFlow.value
-        previousReady = PlayerManager._localPlaylistsReadyFlow.value
-        PlayerManager._playlistsFlow.value = emptyList()
-        PlayerManager._localPlaylistsReadyFlow.value = true
+        previousPlaylists = PlayerManager.playlistsFlow.value
+        previousReady = PlayerManager.localPlaylistsReadyFlow.value
+        PlayerManager.localPlaylists.publishFromRepository(emptyList())
     }
 
     @After
     fun restorePlaylistState() {
-        PlayerManager._playlistsFlow.value = previousPlaylists
-        PlayerManager._localPlaylistsReadyFlow.value = previousReady
+        if (previousReady) {
+            PlayerManager.localPlaylists.publishFromRepository(previousPlaylists)
+        } else {
+            PlayerManager.localPlaylists.publishPlaylists(previousPlaylists)
+            PlayerManager.localPlaylists.markNotReady()
+        }
     }
 
     @Test
@@ -131,9 +134,9 @@ class PlaybackServiceMatchedFavoritesTest {
         assertTrue(fixture.notification().favorite)
         assertTrue(fixture.widget().isFavorite)
 
-        PlayerManager._playlistsFlow.value = listOf(
+        PlayerManager.localPlaylists.publishPlaylists(listOf(
             LocalPlaylist(id = 10L, name = "Mix", songs = mutableListOf(local))
-        )
+        ))
         assertTrue(fixture.owner.refreshFavoriteSongKeys())
         fixture.publish()
         advanceTimeBy(500L)
@@ -174,12 +177,12 @@ class PlaybackServiceMatchedFavoritesTest {
     @Test
     fun `playlist readiness and unrelated changes retain current favorite refresh semantics`() = runTest {
         favorites(remote)
-        PlayerManager._localPlaylistsReadyFlow.value = false
+        PlayerManager.localPlaylists.markNotReady()
         val fixture = fixture(local, backgroundScope)
         assertTrue(androidSource.favoriteSongKeys().isEmpty())
         assertFalse(fixture.owner.refreshFavoriteSongKeys())
 
-        PlayerManager._localPlaylistsReadyFlow.value = true
+        PlayerManager.localPlaylists.publishFromRepository(PlayerManager.playlistsFlow.value)
         assertTrue(fixture.owner.refreshFavoriteSongKeys())
         favorites(remote, remote.copy(id = 43L, audioId = "43"))
         assertFalse(fixture.owner.refreshFavoriteSongKeys())
@@ -190,9 +193,9 @@ class PlaybackServiceMatchedFavoritesTest {
     }
 
     private fun favorites(vararg songs: SongItem) {
-        PlayerManager._playlistsFlow.value = listOf(
+        PlayerManager.localPlaylists.publishPlaylists(listOf(
             LocalPlaylist(id = FavoritesPlaylist.SYSTEM_ID, name = "Favorites", songs = songs.toMutableList())
-        )
+        ))
     }
 
     private fun fixture(current: SongItem, scope: CoroutineScope): Fixture {

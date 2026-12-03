@@ -1,4 +1,5 @@
 #include "dsp/neri_dsp_engine.h"
+#include "dsp/neri_dsp_engine_handles.h"
 
 #include <array>
 #include <cmath>
@@ -645,10 +646,38 @@ bool testLimiterDoesNotModulateWithinBassCycles() {
     return true;
 }
 
+bool testReleasedEngineHandlesAreInvalid() {
+    EngineHandles handles;
+    const int64_t token = handles.create();
+    CHECK(token > 0);
+    auto activeCall = handles.acquire(token);
+    CHECK(activeCall != nullptr);
+    CHECK(configured(*activeCall, neutralParams()));
+    const std::weak_ptr<Engine> previousEngine = activeCall;
+
+    handles.destroy(token);
+    handles.destroy(token);
+    CHECK(handles.acquire(token) == nullptr);
+    CHECK(handles.acquire(0) == nullptr);
+    CHECK(handles.acquire(-1) == nullptr);
+
+    activeCall->reset();
+    CHECK(activeCall->configured());
+    activeCall.reset();
+    CHECK(previousEngine.expired());
+
+    const int64_t next = handles.create();
+    CHECK(next > token);
+    CHECK(handles.acquire(next) != nullptr);
+    CHECK(handles.acquire(token) == nullptr);
+    return true;
+}
+
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, std::function<bool()>>, 23> tests = {{
+    const std::array<std::pair<const char*, std::function<bool()>>, 24> tests = {{
+        {"released_engine_handles", testReleasedEngineHandlesAreInvalid},
         {"disabled_passthrough", testDisabledEngineIsBitExactPassthrough},
         {"neutral_transparent", testNeutralEnabledChainIsTransparentForFloat},
         {"graphic_band_gain", testGraphicBandBoostMatchesRequestedGain},

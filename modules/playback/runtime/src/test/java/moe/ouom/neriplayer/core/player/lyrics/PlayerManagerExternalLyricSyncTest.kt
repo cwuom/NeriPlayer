@@ -22,27 +22,25 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerManagerExternalLyricSyncTest {
     private val pausedScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+    private val output = PlayerManager.externalLyricOutput
     private lateinit var previousIoScope: CoroutineScope
 
     @Before
     fun setUp() {
         PlayerTestEnvironment.install()
         previousIoScope = PlayerManager.ioScope
-        PlayerManager.ioScope = pausedScope
+        PlayerManager.runtimeSession.installForTest(ioScope = pausedScope)
     }
 
     @After
     fun tearDown() {
         with(PlayerManager) {
-            externalBluetoothLyricsLoadJob = null
-            externalBluetoothTranslationLoadJob = null
-            externalBluetoothLyricsEnabled = false
-            externalBluetoothTranslationEnabled = false
-            externalBluetoothLyrics = emptyList()
-            externalBluetoothLyricsSongKey = null
-            _currentSongFlow.value = null
-            clearExternalBluetoothLyricLine()
-            ioScope = previousIoScope
+            externalLyricOutput.discardLyricsForRelease()
+            playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = false) }
+            playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = false) }
+            nowPlaying.publishCurrentSong(null)
+            externalLyricOutput.clearLine()
+            runtimeSession.installForTest(ioScope = previousIoScope)
         }
         pausedScope.cancel()
         PlayerTestEnvironment.reset()
@@ -50,102 +48,97 @@ class PlayerManagerExternalLyricSyncTest {
 
     @Test
     fun `an obsolete settings reload cannot cancel the current track lyric request`() {
-        PlayerManager._currentSongFlow.value = otherSong
-        PlayerManager.externalBluetoothLyricsEnabled = true
-        PlayerManager.syncExternalBluetoothLyrics(otherSong)
-        val currentLoad = PlayerManager.externalBluetoothLyricsLoadJob
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothLyricsEnabled = true) }
+        output.syncLyrics(otherSong)
+        val currentLoad = output.lyricsLoadJob
 
-        PlayerManager.syncExternalBluetoothLyrics(song)
+        output.syncLyrics(song)
 
-        assertSame(currentLoad, PlayerManager.externalBluetoothLyricsLoadJob)
+        assertSame(currentLoad, output.lyricsLoadJob)
         assertTrue(currentLoad?.isActive == true)
-        assertEquals(otherSong.stableKey(), PlayerManager.externalBluetoothLyricsSongKey)
+        assertEquals(otherSong.stableKey(), output.lyricsSongKey)
     }
 
     @Test
     fun `an obsolete translation settings reload cannot cancel the current track translation request`() {
-        PlayerManager._currentSongFlow.value = otherSong
-        PlayerManager.externalBluetoothTranslationEnabled = true
-        PlayerManager.externalBluetoothLyrics = lyrics
-        PlayerManager.externalBluetoothLyricsSongKey = otherSong.stableKey()
-        PlayerManager.syncExternalTranslatedLyrics(otherSong)
-        val currentLoad = PlayerManager.externalBluetoothTranslationLoadJob
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
+        output.replaceLoadedLyricsForTest(otherSong.stableKey(), lyrics)
+        output.syncTranslatedLyrics(otherSong)
+        val currentLoad = output.translationLoadJob
 
-        PlayerManager.syncExternalTranslatedLyrics(song)
+        output.syncTranslatedLyrics(song)
 
-        assertSame(currentLoad, PlayerManager.externalBluetoothTranslationLoadJob)
+        assertSame(currentLoad, output.translationLoadJob)
         assertTrue(currentLoad?.isActive == true)
-        assertEquals(otherSong.stableKey(), PlayerManager.externalBluetoothLyricsSongKey)
-        assertEquals(lyrics, PlayerManager.externalBluetoothLyrics)
+        assertEquals(otherSong.stableKey(), output.lyricsSongKey)
+        assertEquals(lyrics, output.lyrics)
     }
 
     @Test
     fun `next external lyric line is measured only for the song that owns the lyrics`() {
-        PlayerManager.externalBluetoothLyrics = lyrics
-        PlayerManager.externalBluetoothLyricsSongKey = song.stableKey()
-        assertNull(PlayerManager.msUntilNextExternalLyricLine(500L))
+        output.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        assertNull(output.msUntilNextLine(500L))
 
-        PlayerManager._currentSongFlow.value = otherSong
-        assertNull(PlayerManager.msUntilNextExternalLyricLine(500L))
+        PlayerManager.nowPlaying.publishCurrentSong(otherSong)
+        assertNull(output.msUntilNextLine(500L))
 
-        PlayerManager._currentSongFlow.value = song
-        val untilSecondLine = requireNotNull(PlayerManager.msUntilNextExternalLyricLine(200L))
+        PlayerManager.nowPlaying.publishCurrentSong(song)
+        val untilSecondLine = requireNotNull(output.msUntilNextLine(200L))
         assertTrue(untilSecondLine in 1L..2_000L)
-        assertEquals(untilSecondLine - 100L, PlayerManager.msUntilNextExternalLyricLine(300L))
+        assertEquals(untilSecondLine - 100L, output.msUntilNextLine(300L))
     }
 
     @Test
     fun `disabled translations clear the published lyric line`() {
-        PlayerManager._externalBluetoothLyricLineFlow.value = "stale"
-        PlayerManager._floatingTranslatedLyricLineFlow.value = "stale translation"
+        output.replacePublishedLinesForTest(line = "stale", translatedLine = "stale translation")
 
-        PlayerManager.syncExternalTranslatedLyrics(song)
+        output.syncTranslatedLyrics(song)
 
-        assertNull(PlayerManager._externalBluetoothLyricLineFlow.value)
-        assertNull(PlayerManager._floatingTranslatedLyricLineFlow.value)
-        assertEquals(ExternalBluetoothLyricPayload(), PlayerManager._externalBluetoothLyricPayloadFlow.value)
-        assertNull(PlayerManager.externalBluetoothTranslationLoadJob)
+        assertNull(output.lyricLine.value)
+        assertNull(output.translatedLyricLine.value)
+        assertEquals(ExternalBluetoothLyricPayload(), output.payload.value)
+        assertNull(output.translationLoadJob)
     }
 
     @Test
     fun `missing song clears the line even when translations are enabled`() {
-        PlayerManager.externalBluetoothTranslationEnabled = true
-        PlayerManager._externalBluetoothLyricLineFlow.value = "stale"
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
+        output.replacePublishedLinesForTest(line = "stale")
 
-        PlayerManager.syncExternalTranslatedLyrics(null)
+        output.syncTranslatedLyrics(null)
 
-        assertNull(PlayerManager._externalBluetoothLyricLineFlow.value)
-        assertNull(PlayerManager.externalBluetoothLyricsLoadJob)
+        assertNull(output.lyricLine.value)
+        assertNull(output.lyricsLoadJob)
     }
 
     @Test
     fun `translations for a song without loaded lyrics reload the lyrics first`() {
-        PlayerManager.externalBluetoothTranslationEnabled = true
-        PlayerManager.externalBluetoothLyrics = lyrics
-        PlayerManager.externalBluetoothLyricsSongKey = otherSong.stableKey()
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
+        output.replaceLoadedLyricsForTest(otherSong.stableKey(), lyrics)
 
-        PlayerManager.syncExternalTranslatedLyrics(song)
+        output.syncTranslatedLyrics(song)
 
-        assertEquals(song.stableKey(), PlayerManager.externalBluetoothLyricsSongKey)
-        assertTrue(PlayerManager.externalBluetoothLyrics.isEmpty())
-        assertTrue(PlayerManager.externalBluetoothLyricsLoadJob?.isActive == true)
-        assertNull(PlayerManager.externalBluetoothTranslationLoadJob)
+        assertEquals(song.stableKey(), output.lyricsSongKey)
+        assertTrue(output.lyrics.isEmpty())
+        assertTrue(output.lyricsLoadJob?.isActive == true)
+        assertNull(output.translationLoadJob)
     }
 
     @Test
     fun `translations for the loaded song start a translation load and replace the previous one`() {
-        PlayerManager.externalBluetoothTranslationEnabled = true
-        PlayerManager.externalBluetoothLyrics = lyrics
-        PlayerManager.externalBluetoothLyricsSongKey = song.stableKey()
+        PlayerManager.playerPreferences.updateLyricOutput { current -> current.copy(externalBluetoothTranslationEnabled = true) }
+        output.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
 
-        PlayerManager.syncExternalTranslatedLyrics(song)
-        val firstLoad = PlayerManager.externalBluetoothTranslationLoadJob
-        PlayerManager.syncExternalTranslatedLyrics(song)
+        output.syncTranslatedLyrics(song)
+        val firstLoad = output.translationLoadJob
+        output.syncTranslatedLyrics(song)
 
         assertTrue(firstLoad?.isCancelled == true)
-        assertTrue(PlayerManager.externalBluetoothTranslationLoadJob?.isActive == true)
-        assertEquals(lyrics, PlayerManager.externalBluetoothLyrics)
-        assertNull(PlayerManager.externalBluetoothLyricsLoadJob)
+        assertTrue(output.translationLoadJob?.isActive == true)
+        assertEquals(lyrics, output.lyrics)
+        assertNull(output.lyricsLoadJob)
     }
 
     private val lyrics = listOf(

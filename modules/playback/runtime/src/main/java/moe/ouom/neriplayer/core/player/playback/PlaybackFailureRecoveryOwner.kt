@@ -6,7 +6,6 @@ import kotlinx.coroutines.isActive
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.network.holdPlaybackForNetworkIfOffline
-import moe.ouom.neriplayer.core.player.prefetch.clearPlaybackDemandCacheKey
 import moe.ouom.neriplayer.core.player.url.invalidateCachedResourceForPlaybackRecovery
 import moe.ouom.neriplayer.core.player.url.playbackFailureSongDescription
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -78,12 +77,12 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
         override val resumePlaybackRequested: Boolean get() = PlayerManager.resumePlaybackRequested
 
         override fun reportResolutionFailure(failure: PlaybackResolutionFailure) {
-            val songDescription = PlayerManager._currentSongFlow.value?.let {
+            val songDescription = PlayerManager.currentSongFlow.value?.let {
                 playbackFailureSongDescription(it, PlayerManager.playbackRequestToken)
             } ?: "no current song"
             when (failure) {
                 PlaybackResolutionFailure.LOGIN_REQUIRED -> {
-                    PlayerManager.clearPlaybackDemandCacheKey("play_at_index_requires_login")
+                    PlayerManager.playbackDemand.clear("play_at_index_requires_login")
                     NPLogger.w(
                         "NERI-PlayerManager",
                         "Requires login to play: $songDescription"
@@ -95,7 +94,7 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
                     )
                 }
                 PlaybackResolutionFailure.URL_UNAVAILABLE -> {
-                    PlayerManager.clearPlaybackDemandCacheKey("play_at_index_failure")
+                    PlayerManager.playbackDemand.clear("play_at_index_failure")
                     NPLogger.e(
                         "NERI-PlayerManager",
                         "获取播放地址失败: LocalPlaybackTrace stage=url_failure $songDescription"
@@ -105,7 +104,7 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
         }
 
         override fun recordFailure() {
-            PlayerManager.consecutivePlayFailures++
+            PlayerManager.playbackAttempt.recordPlayFailure()
         }
 
         override fun stopPreservingQueue() {

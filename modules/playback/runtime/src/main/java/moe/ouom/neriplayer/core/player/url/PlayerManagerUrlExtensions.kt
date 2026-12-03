@@ -23,7 +23,6 @@ import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.datasource.cache.ContentMetadata
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,17 +56,12 @@ import moe.ouom.neriplayer.core.player.playback.BiliSponsorBlockPlaybackControll
 import moe.ouom.neriplayer.core.player.playback.BiliVideoSkipPlaybackController
 import moe.ouom.neriplayer.core.player.playback.preparePlayerForManagedStart
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
-import moe.ouom.neriplayer.core.player.prefetch.consumeGenericUrlPrefetch
 import moe.ouom.neriplayer.core.player.quality.effectiveBiliQuality
 import moe.ouom.neriplayer.core.player.quality.effectiveNeteaseQuality
 import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
-import moe.ouom.neriplayer.core.player.watchdog.configureActivePlaybackCandidates
-import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
-import moe.ouom.neriplayer.core.player.watchdog.resetPlaybackProgressAdvanceBaseline
-import moe.ouom.neriplayer.core.player.watchdog.schedulePlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTarget
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
@@ -82,9 +76,9 @@ import moe.ouom.neriplayer.core.player.ltw.toListenTogetherTrackOrNull
 import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.data.ltw.playback.shouldPreferListenTogetherSourceBeforeNeteaseFallback
 import moe.ouom.neriplayer.data.ltw.playback.shouldSuppressListenTogetherResolverError
-import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal const val OFFLINE_CACHE_URL_PREFIX = "http://offline.cache/"
 internal const val YOUTUBE_PLAYBACK_PREFER_M4A = false
@@ -108,18 +102,18 @@ internal suspend fun PlayerManager.resolveSongUrl(
 ): SongUrlResult {
     val serverSong = song.isServerSong()
     logSongUrlResolutionRequest(
-        song, forceRefresh, _currentMediaUrl.value,
+        song, forceRefresh, currentMedia.mediaUrl.value,
         playbackRequestTokenOverride ?: playbackRequestToken, debugStackHint()
     )
     val initialListenTogetherFallback = listenTogetherFallbackResult(song)
     val suppressListenTogetherResolverErrors = shouldSuppressListenTogetherResolverError(
-        listenerAudioLinkSharingActive = isListenTogetherAudioLinkFallbackEnabled(),
+        listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled(),
         controllerLinkConfirmedUnavailable =
-            isListenTogetherAuthoritativeStreamConfirmedUnavailable(song)
+            listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song)
     )
     val shouldDeferNeteaseAlternateSources =
         shouldPreferListenTogetherSourceBeforeNeteaseFallback(
-            listenerAudioLinkSharingActive = isListenTogetherAudioLinkFallbackEnabled()
+            listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
         )
     if (isLocalSong(song)) {
         val sourceContext = localMediaSourceContext(song)
@@ -239,7 +233,7 @@ internal suspend fun PlayerManager.resolveSongUrl(
         )
     }
     if (!forceRefresh && allowGenericPrefetchCache && !isYouTubeTrack) {
-        consumeGenericUrlPrefetch(cacheKey, song)?.let { prefetchedResult ->
+        genericUrlPrefetch.consume(cacheKey, song)?.let { prefetchedResult ->
             prepareBiliPlaybackSkipsForResolvedPlayback(song)
             return mergeListenTogetherFallbackResult(
                 localResult = prefetchedResult,
@@ -346,7 +340,7 @@ internal suspend fun PlayerManager.tryReadVerifiedOfflineCacheResult(
     forceRefresh: Boolean = false,
     shouldApplyCacheMutation: () -> Boolean = { true }
 ): SongUrlResult.Success? {
-    if (cacheKey.isBlank()) return null
+    if (cacheKey.isBlank() || playbackMediaCacheOwner?.maxCacheSize == 0L) return null
     val cacheKeyIsUnsafe = loadPlaybackCacheKeySafety(cacheKey)
     val cacheIntegrity = if (forceRefresh) {
         NPLogger.d(
@@ -400,7 +394,7 @@ private fun PlayerManager.prepareBiliPlaybackSkipsForResolvedPlayback(
     if (
         !isBiliTrack(song) ||
         isListenTogetherActive() ||
-        _currentSongFlow.value?.sameIdentityAs(song) != true
+        currentSongFlow.value?.sameIdentityAs(song) != true
     ) {
         return
     }
@@ -427,15 +421,18 @@ internal suspend fun PlayerManager.resolveShareableListenTogetherStreamUrls(
     progressiveRelay: Boolean = false,
     firstQualityOnly: Boolean = false,
     forceRefresh: Boolean = false,
+    youtubeRecovery: YouTubePlaybackRecoveryStrategy? = null,
 ): ShareableListenTogetherStreamResolution {
     val track = song.toListenTogetherTrackOrNull()
         ?: return ShareableListenTogetherStreamResolution(emptyList(), isPreviewOnly = false)
     val resolution = when {
-        isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song, progressiveRelay, firstQualityOnly, forceRefresh)
+        isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song, progressiveRelay, firstQualityOnly, forceRefresh, youtubeRecovery)
         isBiliTrack(song) -> resolveBiliListenTogetherShareableStreams(song)
         else -> resolveNeteaseListenTogetherShareableStreams(song, firstQualityOnly)
     }
-    val trustedUrls = trustedListenTogetherStreamUrls(
+    val trustedUrls = if (progressiveRelay) {
+        lanPlayableStreamUrls(track.channelId, resolution.streamUrls)
+    } else trustedListenTogetherStreamUrls(
         channelId = track.channelId,
         streamUrls = resolution.streamUrls,
         maxCount = MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
@@ -462,10 +459,8 @@ private suspend fun PlayerManager.resolveNeteaseListenTogetherShareableStreams(
     for (qualityGroup in qualityGroups) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         for (requestedQuality in qualityGroup) {
-            val response = runCatching {
-                neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
-            }.getOrNull() ?: continue
-            when (val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)) {
+            val parsed = resolveNeteaseListenTogetherPlaybackResponse(song, requestedQuality) ?: continue
+            when (parsed) {
                 is NeteasePlaybackResponseParser.PlaybackResult.Success -> {
                     if (parsed.notice == NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
                         previewOnly = true
@@ -578,22 +573,19 @@ internal fun buildBiliListenTogetherStreamUrls(
 }
 
 private suspend fun PlayerManager.resolveYouTubeListenTogetherShareableStreams(
-    song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean
+    song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean,
+    recovery: YouTubePlaybackRecoveryStrategy?
 ): ShareableListenTogetherStreamResolution {
     val streamUrls = linkedSetOf<String>()
     val resolvedQualityKeys = linkedSetOf<String>()
-    val preferredQualityKey = effectiveYouTubeQuality()
+    val preferredQualityKey = recovery?.preferredQualityOverride ?: effectiveYouTubeQuality()
     for (requestedQuality in buildListenTogetherYouTubeQualityOrder(preferredQualityKey)) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_YOUTUBE_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         val result = getYouTubeMusicAudioUrl(
             song = song,
             suppressError = true,
             forceRefresh = forceRefresh,
-            youtubeRecoveryStrategy = YouTubePlaybackRecoveryStrategy(
-                preferredQualityOverride = requestedQuality,
-                requireDirect = progressiveRelay,
-                preferM4a = false
-            ),
+            youtubeRecoveryStrategy = listenTogetherYouTubeRecoveryStrategy(requestedQuality, progressiveRelay, recovery),
             sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false })
         ) as? SongUrlResult.Success ?: continue
         val streamUrl = result.url.takeIf(::isDirectStreamUrl) ?: continue
@@ -643,16 +635,14 @@ internal fun PlayerManager.tryBeginUrlRefreshAfterPlaybackError(
 
     if (isOfflineCache || isLocal || error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return true
 
-    val isBili = _currentPlaybackAudioInfo.value
+    val isBili = currentMedia.audioInfo.value
         ?.let { it.source == PlaybackAudioSource.BILIBILI }
         ?: isBiliTrack(song)
     if (!isBili) return true
 
     // 重新取流可能仍返回同一组被拒绝的 CDN 地址
     val requestToken = playbackRequestToken
-    if (biliHttpErrorRefreshRequestToken == requestToken) return false
-    biliHttpErrorRefreshRequestToken = requestToken
-    return true
+    return urlRefresh.tryClaimBiliHttpErrorRefresh(requestToken)
 }
 
 internal fun shouldAttemptCachedPlaybackRepair(
@@ -841,7 +831,7 @@ private fun PlayerManager.resumePlaybackFallback(
         if (resolvedSeekPositionMs != null) {
             if (!gate.runMutation {
                     player.seekTo(resolvedSeekPositionMs)
-                    _playbackPositionMs.value = resolvedSeekPositionMs
+                    playbackStatus.publishPosition(PlaybackStatusWriter.URL_REFRESH, resolvedSeekPositionMs)
                 }
             ) return@launch
         }
@@ -851,7 +841,7 @@ private fun PlayerManager.resumePlaybackFallback(
                 applyAudioFocusPolicyOnMainThread()
                 player.play()
                 startProgressUpdates()
-                schedulePlaybackStartupWatchdog(reason = "refresh_fallback")
+                playbackStartupWatchdog.schedule(reason = "refresh_fallback")
             } else {
                 player.pause()
             }
@@ -866,11 +856,11 @@ private fun PlayerManager.refreshCooldownSideEffectGate(
     val resumeRequested = resumePlaybackRequested
     // 冷却回退没有在途刷新句柄，也必须在主线程执行前确认用户没有改动播放状态
     return RefreshSideEffectGate {
-        _currentSongFlow.value?.sameIdentityAs(song) == true &&
+        currentSongFlow.value?.sameIdentityAs(song) == true &&
             playbackRequestToken == semantics.requestGeneration &&
-            playbackPositionGeneration == semantics.positionGeneration &&
+            playbackAttempt.positionGeneration == semantics.positionGeneration &&
             resumePlaybackRequested == resumeRequested &&
-            urlRefreshController.currentSemantics() == null
+            !urlRefresh.hasInFlightRefresh()
     }
 }
 
@@ -884,14 +874,14 @@ internal fun PlayerManager.cancelUrlRefreshIfNotReusableForPendingLoad(
         songKey = computeCacheKey(song),
         requestGeneration = requestGeneration,
         resumePositionMs = resumePositionMs,
-        positionGeneration = playbackPositionGeneration,
+        positionGeneration = playbackAttempt.positionGeneration,
         allowFallback = false,
         reason = "playAtIndex_pending_load",
         fallbackSeekPositionMs = null,
         resumePlaybackAfterRefresh = true,
         resumedPlaybackCommandSource = commandSource
     )
-    urlRefreshController.cancelIfNotReusable(semantics)
+    urlRefresh.cancelIfNotReusable(semantics)
 }
 
 internal fun PlayerManager.refreshCurrentSongUrlImpl(
@@ -907,7 +897,7 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
     allowLocalSongRecovery: Boolean = false,
     failedNeteaseAutoBiliCandidateId: String? = null
 ) {
-    val song = _currentSongFlow.value ?: return
+    val song = currentSongFlow.value ?: return
     if (isLocalSong(song) && !allowLocalSongRecovery) return
     NPLogger.d(
         "NERI-PlayerManager",
@@ -922,7 +912,7 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
         songKey = cacheKey,
         requestGeneration = playbackRequestToken,
         resumePositionMs = resumePositionMs,
-        positionGeneration = playbackPositionGeneration,
+        positionGeneration = playbackAttempt.positionGeneration,
         allowFallback = allowFallback,
         reason = reason,
         fallbackSeekPositionMs = fallbackSeekPositionMs,
@@ -933,14 +923,10 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
         failedNeteaseAutoBiliCandidateId = failedNeteaseAutoBiliCandidateId
     )
     val now = SystemClock.elapsedRealtime()
-    if (urlRefreshController.currentSemantics() == null &&
-        !bypassCooldown &&
-        lastUrlRefreshKey == cacheKey &&
-        now - lastUrlRefreshAtMs < URL_REFRESH_COOLDOWN_MS
-    ) {
+    if (urlRefresh.isCoolingDown(cacheKey, now, bypassCooldown)) {
         NPLogger.w(
             "NERI-PlayerManager",
-            "refreshCurrentSongUrl throttled by cooldown: key=$cacheKey, reason=$reason, delta=${now - lastUrlRefreshAtMs}ms"
+            "refreshCurrentSongUrl throttled by cooldown: key=$cacheKey, reason=$reason, delta=${now - urlRefresh.lastRefreshAtMs}ms"
         )
         val gate = refreshCooldownSideEffectGate(semantics, song)
         if (allowFallback) {
@@ -956,10 +942,10 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
                     if (resumePlaybackAfterRefresh && holdPlaybackForNetworkIfOffline("refresh_cooldown")) {
                         return@runMutation
                     }
-                    consecutivePlayFailures++
+                    playbackAttempt.recordPlayFailure()
                     postPlayerEvent(PlayerEvent.ShowError(getLocalizedString(CoreCommonR.string.player_playback_network_error)))
                     if (!resumePlaybackAfterRefresh || !resumePlaybackRequested ||
-                        consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES
+                        playbackAttempt.consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES
                     ) {
                         stopPlaybackPreservingQueue(clearMediaUrl = true)
                     } else {
@@ -971,54 +957,15 @@ internal fun PlayerManager.refreshCurrentSongUrlImpl(
         return
     }
 
-    lastUrlRefreshKey = cacheKey
-    lastUrlRefreshAtMs = now
+    urlRefresh.markRefreshStarted(cacheKey, now)
 
-    val start = urlRefreshController.startOrReuse(
-        semantics = semantics,
-        start = { request ->
-            val deferred = CompletableDeferred<SongUrlResult>()
-            val job = ioScope.launch(start = CoroutineStart.LAZY) {
-                runRefreshOperation(
-                    request = request,
-                    song = song,
-                    deferred = deferred
-                )
-            }
-            PlayerManager.UrlRefreshOperation(
-                deferred = deferred,
-                job = job
-            )
-        },
-        cancel = { operation ->
-            operation.job.cancel()
-            RefreshDeferredCompletion(operation.deferred).cancel()
-        }
-    )
-    if (!start.startedNew) {
-        ioScope.launch {
-            runCatchingNonCancellation { start.operation.deferred.await() }
-        }
-        return
+    urlRefresh.startOrJoin(semantics) { request, deferred ->
+        runRefreshOperation(
+            request = request,
+            song = song,
+            deferred = deferred
+        )
     }
-    val operation = start.operation
-    operation.job.invokeOnCompletion { cause ->
-        urlRefreshController.clear(start.request)
-        // lazy 任务可能在进入协程体之前取消，此时也要结束等待结果的请求
-        if (!operation.deferred.isCompleted) {
-            when (cause) {
-                null, is CancellationException -> RefreshDeferredCompletion(operation.deferred)
-                    .cancel(cause)
-                else -> RefreshDeferredCompletion(operation.deferred).completeExceptionally(cause)
-            }
-        }
-    }
-    if (!urlRefreshController.isCurrent(start.request)) {
-        operation.job.cancel()
-        RefreshDeferredCompletion(operation.deferred).cancel()
-        return
-    }
-    operation.job.start()
 }
 
 private suspend fun PlayerManager.runRefreshOperation(
@@ -1085,7 +1032,7 @@ private suspend fun PlayerManager.handleRefreshResult(
                 val applied = applyResolvedMediaItem(
                     gate = gate,
                     semantics = semantics,
-                    song = _currentSongFlow.value ?: song,
+                    song = currentSongFlow.value ?: song,
                     result = result,
                     mimeType = result.mimeType,
                     expectedContentLength = result.expectedContentLength,
@@ -1124,7 +1071,7 @@ private suspend fun PlayerManager.handleRefreshResult(
                     if (resolvedSeekPositionMs != null) {
                         if (!gate.runMutation {
                                 player.seekTo(resolvedSeekPositionMs)
-                                _playbackPositionMs.value = resolvedSeekPositionMs
+                                playbackStatus.publishPosition(PlaybackStatusWriter.URL_REFRESH, resolvedSeekPositionMs)
                             }
                         ) return@withContext
                     }
@@ -1181,12 +1128,12 @@ private fun PlayerManager.canApplyRefreshResult(
     song: SongItem
 ): Boolean {
     val semantics = request.semantics
-    return _currentSongFlow.value?.sameIdentityAs(song) == true &&
+    return currentSongFlow.value?.sameIdentityAs(song) == true &&
         shouldApplyRefreshResult(
             owner = semantics,
             current = semantics.copy(requestGeneration = playbackRequestToken),
             currentRequestGeneration = playbackRequestToken,
-            ownerActive = urlRefreshController.isCurrent(request)
+            ownerActive = urlRefresh.isCurrent(request)
         )
 }
 
@@ -1232,19 +1179,19 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
 ): Boolean {
     if (!gate.runMutation {}) return false
     val cacheKey = cacheKeyOverride ?: computeCacheKey(song)
-    configureActivePlaybackCandidates(
+    playbackCandidates.configure(
         result = result,
         resumePositionMs = resumePositionMs,
         commandSource = semantics.resumedPlaybackCommandSource ?: PlaybackCommandSource.LOCAL,
         resetRecoveryAttempts = !semantics.reason.startsWith("startup_stall_") &&
             !semantics.reason.startsWith("runtime_stall_")
     )
-    val selectedCandidate = currentPlaybackCandidate()
+    val selectedCandidate = playbackAttempt.currentCandidate()
     val selectedUrl = selectedCandidate?.url ?: result.url
     val selectedAudioInfo = resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
         candidate = selectedCandidate,
         resolvedAudioInfo = audioInfo,
-        existingAudioInfo = _currentPlaybackAudioInfo.value
+        existingAudioInfo = currentMedia.audioInfo.value
     )
     val selectedMimeType = selectedCandidate?.mimeType ?: mimeType
     val selectedExpectedContentLength =
@@ -1268,15 +1215,15 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
         allowCustomCacheKey = cacheSynchronization.allowsCustomCacheKey()
     )
 
-    if (!gate.runMutation { _currentMediaUrl.value = selectedUrl }) return false
-    if (!gate.runMutation { _currentPlaybackAudioInfo.value = selectedAudioInfo }) return false
-    if (!gate.runMutation { currentMediaUrlResolvedAtMs = SystemClock.elapsedRealtime() }) return false
+    if (!gate.runMutation { currentMedia.publishMediaUrl(selectedUrl) }) return false
+    if (!gate.runMutation { currentMedia.publishAudioInfo(selectedAudioInfo) }) return false
+    if (!gate.runMutation { currentMedia.markResolvedAt(SystemClock.elapsedRealtime()) }) return false
     if (!gate.runSuspendingMutation { persistState() }) return false
 
     var applied = false
     withContext(Dispatchers.Main) {
         val observedPositionBelongsToRequestedMedia =
-            loadedMediaRequestToken == semantics.requestGeneration
+            playbackAttempt.loadedMediaRequestToken == semantics.requestGeneration
         if (!gate.runMutation {
                 updateAudioOffloadPreferences("refreshed_stream_source")
             }
@@ -1287,28 +1234,28 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
                 )
             }
         ) return@withContext
-        if (!gate.runMutation { resetTrackEndDeduplicationState() }) return@withContext
+        if (!gate.runMutation { playbackAttempt.resetTrackEndDeduplication() }) return@withContext
         if (!gate.runMutation { applyWakeModeForPlaybackUrl(selectedUrl) }) return@withContext
         if (!gate.runMutation { player.setMediaItem(mediaItem) }) return@withContext
-        if (!gate.runMutation { loadedMediaRequestToken = semantics.requestGeneration }) return@withContext
-        if (!gate.runMutation { pendingMediaLoadActive = false }) return@withContext
+        if (!gate.runMutation { playbackAttempt.recordLoadedMediaRequest(semantics.requestGeneration) }) return@withContext
+        if (!gate.runMutation { playbackAttempt.finishPendingMediaLoad() }) return@withContext
         if (!gate.runMutation { syncExoRepeatMode() }) return@withContext
         val startPositionMs = resolveRefreshedMediaStartPosition(
             pendingSeekPositionMs = pendingSeekPositionOrNull(),
             requestedResumePositionMs = resumePositionMs,
-            observedPlaybackPositionMs = _playbackPositionMs.value,
+            observedPlaybackPositionMs = playbackPositionFlow.value,
             requestedPositionGeneration = semantics.positionGeneration,
-            currentPositionGeneration = playbackPositionGeneration,
+            currentPositionGeneration = playbackAttempt.positionGeneration,
             observedPositionBelongsToRequestedMedia = observedPositionBelongsToRequestedMedia
         )
         if (startPositionMs > 0) {
             if (!gate.runMutation {
                     player.seekTo(startPositionMs)
-                    _playbackPositionMs.value = startPositionMs
+                    playbackStatus.publishPosition(PlaybackStatusWriter.URL_REFRESH, startPositionMs)
                 }
             ) return@withContext
         }
-        if (!gate.runMutation { resetPlaybackProgressAdvanceBaseline(startPositionMs) }) return@withContext
+        if (!gate.runMutation { playbackAttempt.resetProgressBaseline(startPositionMs) }) return@withContext
         if (!gate.runMutation { clearPendingSeekPosition() }) return@withContext
         if (!gate.runMutation { player.prepare() }) return@withContext
         if (!gate.runMutation { player.playWhenReady = resumePlaybackAfterRefresh }) return@withContext
@@ -1317,7 +1264,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
                     applyAudioFocusPolicyOnMainThread()
                     player.play()
                     startProgressUpdates()
-                    schedulePlaybackStartupWatchdog(reason = "refresh_applied")
+                    playbackStartupWatchdog.schedule(reason = "refresh_applied")
                 } else {
                     player.pause()
                 }
@@ -1424,8 +1371,8 @@ private suspend fun PlayerManager.checkLocalCache(
         durationMs = durationMs,
         audioInfo = mergeLocalPlaybackAudioInfoWithRemoteQuality(
             localAudioInfo = localAudioInfo,
-            previousAudioInfo = _currentPlaybackAudioInfo.value
-                ?.takeIf { _currentSongFlow.value?.sameIdentityAs(song) == true }
+            previousAudioInfo = currentMedia.audioInfo.value
+                ?.takeIf { currentSongFlow.value?.sameIdentityAs(song) == true }
         )
     )
 }
@@ -1560,7 +1507,7 @@ internal suspend fun PlayerManager.invalidateMismatchedCachedResource(
     shouldApplyMutation: () -> Boolean = { true }
 ) = withContext(Dispatchers.IO) {
     val expectedLength = expectedContentLength?.takeIf { it > 0L } ?: return@withContext
-    val mediaCache = cache ?: return@withContext
+    val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext
 
     try {
         val cachedSpans = mediaCache.getCachedSpans(cacheKey)
@@ -1588,7 +1535,7 @@ internal suspend fun PlayerManager.invalidateMismatchedCachedResource(
 }
 
 internal fun PlayerManager.currentPlaybackCacheKeyForRecovery(): String? {
-    offlineCacheKeyFromUrl(_currentMediaUrl.value)?.let { return it }
+    offlineCacheKeyFromUrl(currentMedia.mediaUrl.value)?.let { return it }
 
     if (isPlayerInitialized()) {
         player.currentMediaItem?.localConfiguration?.customCacheKey
@@ -1596,9 +1543,9 @@ internal fun PlayerManager.currentPlaybackCacheKeyForRecovery(): String? {
             ?.let { return it }
     }
 
-    val song = _currentSongFlow.value ?: return null
+    val song = currentSongFlow.value ?: return null
     if (isLocalSong(song)) return null
-    return currentPlaybackCandidate()?.cacheKeyOverride
+    return playbackAttempt.currentCandidate()?.cacheKeyOverride
         ?.takeIf { it.isNotBlank() }
         ?: computeCacheKey(song).takeIf { it.isNotBlank() }
 }
@@ -1609,7 +1556,7 @@ internal suspend fun PlayerManager.invalidateCachedResourceForPlaybackRecovery(
     shouldApplyMutation: () -> Boolean = { true }
 ): Boolean = withContext(Dispatchers.IO) {
     if (cacheKey.isBlank()) return@withContext false
-    val mediaCache = cache ?: return@withContext false
+    val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext false
     if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false
     try {
         if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false
@@ -1829,7 +1776,7 @@ private suspend fun PlayerManager.getBiliAudioUrl(
             return@withContext SongUrlResult.Failure
         }
 
-        if (!isListenTogetherActive() && _currentSongFlow.value?.sameIdentityAs(song) == true) {
+        if (!isListenTogetherActive() && currentSongFlow.value?.sameIdentityAs(song) == true) {
             val requestToken = playbackRequestTokenOverride ?: playbackRequestToken
             BiliSponsorBlockPlaybackController.onBiliTrackResolved(
                 song = song,

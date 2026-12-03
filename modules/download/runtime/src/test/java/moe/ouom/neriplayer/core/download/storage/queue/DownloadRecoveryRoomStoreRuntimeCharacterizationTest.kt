@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -10,7 +10,7 @@ import org.junit.Test
 class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
     @Test
     fun runtime_facade_methods_do_not_import_legacy_files() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/DownloadRecoveryRoomStore.kt"
         ).readText()
 
@@ -34,7 +34,7 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
 
     @Test
     fun recovery_facade_does_not_expose_legacy_cancelled_key_api() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/recovery/" +
                 "ManagedDownloadRecoveryFiles.kt"
         ).readText()
@@ -61,7 +61,7 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
                 "ManagedDownloadRecoveryFiles.kt",
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).forEach { path ->
-            val source = locateProjectFile(path).readText()
+            val source = sourceFamilyFile(path).readText()
             assertFalse(
                 "$path must not expose legacy queue file writers",
                 source.contains("upsertPendingDownloadQueueInFile") ||
@@ -76,7 +76,7 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
 
     @Test
     fun `clear records the legacy queue suppression before deleting Room rows`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/" +
                 "DownloadRecoveryRoomStore.kt"
         ).readText()
@@ -129,7 +129,7 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
 
     @Test
     fun `forced fresh starts do not let a readable predecessor suppress replacement staging`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/" +
                 "DownloadRecoveryRoomStore.kt"
         ).readText()
@@ -156,9 +156,4 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
         }
         error("unterminated method body: $methodName")
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

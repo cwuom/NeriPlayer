@@ -100,19 +100,13 @@ internal class FakeExoPlayer {
         application: Application = PlayerTestEnvironment.application,
         block: () -> T
     ): T {
-        // lateinit 字段无法通过公开 API 复位, 只在恢复全局单例状态时使用反射
-        val playerField = PlayerManager::class.java.getDeclaredField("player").apply { isAccessible = true }
-        val applicationField = PlayerManager::class.java.getDeclaredField("application")
-            .apply { isAccessible = true }
-        val previousPlayer = playerField.get(null)
-        val previousApplication = applicationField.get(null)
-        manager.player = player
-        manager.application = application
+        val previousPlayer = manager.engine.playerForTest
+        val previousApplication = manager.engine.applicationForTest
+        manager.engine.installForTest(player = player, application = application)
         return try {
             block()
         } finally {
-            playerField.set(null, previousPlayer)
-            applicationField.set(null, previousApplication)
+            manager.engine.installForTest(player = previousPlayer, application = previousApplication)
         }
     }
 }

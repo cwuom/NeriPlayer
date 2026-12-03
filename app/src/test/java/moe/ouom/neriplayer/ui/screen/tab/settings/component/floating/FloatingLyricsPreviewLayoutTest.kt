@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -60,6 +62,71 @@ class FloatingLyricsPreviewLayoutTest {
         val nextHeight = composeRule.onNodeWithTag("preview").fetchSemanticsNode().boundsInRoot.height
         assertTrue(nextHeight < previousHeight)
         assertFullTextVisible(expectedLines = null)
+    }
+
+    @Test
+    fun `scrolling preview lays out the whole current line inside the parent width`() {
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(220.dp).testTag("parent")) {
+                    FloatingLyricsPreview(
+                        FloatingLyricsPreferences(showTranslation = true),
+                        modifier = Modifier.testTag("preview")
+                    )
+                }
+            }
+        }
+        val parentBounds = composeRule.onNodeWithTag("parent").fetchSemanticsNode().boundsInRoot
+        val previewBounds = composeRule.onNodeWithTag("preview").fetchSemanticsNode().boundsInRoot
+        assertTrue(previewBounds.left >= parentBounds.left && previewBounds.right <= parentBounds.right)
+        for (resource in listOf(
+            CoreCommonR.string.settings_floating_lyrics_preview_line,
+            CoreCommonR.string.settings_floating_lyrics_preview_translation
+        )) {
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onAllNodesWithText(context.getString(resource), useUnmergedTree = true)
+                .onFirst()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            assertEquals(1, layout.lineCount)
+            // issue #789：旧实现把整句塞进悬浮窗宽度，第一行只排到“歌”
+            val text = context.getString(resource)
+            assertEquals(text.length, layout.getLineEnd(0))
+        }
+    }
+
+    @Test
+    fun `single lines follow the overlay placement rule`() {
+        assertEquals(50, resolvePreviewLineOffsetX(lineWidth = 100, containerWidth = 200, alignmentFactor = 0.5f))
+        assertEquals(100, resolvePreviewLineOffsetX(lineWidth = 100, containerWidth = 200, alignmentFactor = 1f))
+        // 放不下时与悬浮窗一样从起点开始，而不是居中后两头都被裁
+        assertEquals(0, resolvePreviewLineOffsetX(lineWidth = 300, containerWidth = 200, alignmentFactor = 0.5f))
+    }
+
+    @Test
+    fun `three sentence scrolling preview keeps every line on one row inside the preview`() {
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(360.dp)) {
+                    FloatingLyricsPreview(
+                        FloatingLyricsPreferences(sentenceCount = 3, showTranslation = true),
+                        modifier = Modifier.testTag("preview")
+                    )
+                }
+            }
+        }
+        val previewBounds = composeRule.onNodeWithTag("preview").fetchSemanticsNode().boundsInRoot
+        for (resource in listOf(
+            CoreCommonR.string.settings_floating_lyrics_preview_next,
+            CoreCommonR.string.settings_floating_lyrics_preview_second_next
+        )) {
+            val node = composeRule.onAllNodesWithText(context.getString(resource), useUnmergedTree = true).onFirst()
+            val results = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            assertEquals(1, results.single().lineCount)
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            assertTrue(bounds.top >= previewBounds.top && bounds.bottom <= previewBounds.bottom)
+        }
     }
 
     private fun showPreview() = mutableStateOf(FloatingLyricsPreferences(

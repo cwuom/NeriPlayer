@@ -24,6 +24,7 @@ internal class FakeListenTogetherPlaybackHost : ListenTogetherPlaybackHost {
     var syncPlaybackRate = 1f
     override val listenTogetherSyncPlaybackRate get() = syncPlaybackRate
     var safetyPause = false
+    var safetyResumeInFlight = true
     var waitForStream = false
     var resolutionPending = false
     var streamUnavailable = false
@@ -80,6 +81,7 @@ internal class FakeListenTogetherPlaybackHost : ListenTogetherPlaybackHost {
     }
     override fun retryListenTogetherSafetyPauseResume() { calls += "safety:retry" }
     override fun completeListenTogetherSafetyPauseResume() { calls += "safety:complete" }
+    override fun isListenTogetherSafetyPauseResumeInFlight() = safetyResumeInFlight
     override fun clearListenTogetherSafetyPause() { calls += "safety:clear"; safetyPause = false }
     override fun shouldHoldListenTogetherPlaybackForSafetyPause(causeType: String?) = safetyPause
     override fun shouldWaitForListenTogetherAuthoritativeStream(song: SongItem) = waitForStream

@@ -44,6 +44,9 @@ private val NowPlayingTabletPortraitCoverMaxSize = 336.dp
 internal val NowPlayingTabletPortraitContentMaxWidth = 560.dp
 // 沉浸模式给顶栏、标题、进度、控件和工具栏预留的高度, 封面不再吃掉全部剩余空间
 private val NowPlayingTabletImmersiveFixedContentReserve = 420.dp
+internal val NowPlayingWideCoverMaxSize = 420.dp
+// 平板横屏右侧常驻歌词栏, 非沉浸模式只需把封面收小, 与竖屏平板的普通封面同一量级
+internal val NowPlayingTabletLandscapeStandardCoverMaxSize = 320.dp
 private val NowPlayingTabletImmersiveMinContentWidth = 360.dp
 internal val NowPlayingTabletImmersiveToolbarSpacing = 16.dp
 private val NowPlayingExpandedSectionGap = 6.dp
@@ -68,6 +71,10 @@ internal fun shouldUseNowPlayingTabletPortraitLayout(
     tabletPortrait: Boolean,
     immersiveMode: Boolean
 ): Boolean = tabletPortrait && !immersiveMode
+
+/** 平板横屏同样跟随沉浸模式: 开启保留撑满播放栏的大封面, 关闭收小封面 (#751); 手机横屏空间有限不区分 */
+internal fun resolveNowPlayingWideCoverMaxSize(tabletLandscape: Boolean, immersiveMode: Boolean): Dp =
+    if (tabletLandscape && !immersiveMode) NowPlayingTabletLandscapeStandardCoverMaxSize else NowPlayingWideCoverMaxSize
 
 /** 竖屏平板沉浸模式按封面放得下的边长定内容宽度, 标题、进度和工具栏与封面两侧对齐, 剩余高度留作间距 */
 internal fun resolveNowPlayingTabletImmersiveContentWidth(availableWidth: Dp, availableHeight: Dp): Dp = minOf(

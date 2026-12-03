@@ -10,20 +10,22 @@ import moe.ouom.neriplayer.core.player.policy.pending.shouldApplyResolvedMedia
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 /** Preserve the failed server song's retry position without changing ordinary resume settings. */
 internal fun PlayerManager.resolveManualResumeWithServerRecovery(
     song: SongItem?, isPlayerPrepared: Boolean
 ): ManualResumePlaybackDecision {
     val serverRetryPosition = song?.let { current ->
-        serverRecoveryPosition?.takeIf { it.first == AppQueueSongIdentity.stableKey(current) }?.second
+        urlRefresh.serverRecoveryPositionFor(AppQueueSongIdentity.stableKey(current))
     }
     return resolveManualResumePlaybackDecision(
-        keepLastPlaybackProgressEnabled = keepLastPlaybackProgressEnabled || serverRetryPosition != null,
-        restoredResumePositionMs = serverRetryPosition ?: restoredResumePositionMs,
-        persistedPlaybackPositionMs = serverRetryPosition ?: _playbackPositionMs.value,
+        keepLastPlaybackProgressEnabled =
+            playerPreferences.behavior.keepLastPlaybackProgressEnabled || serverRetryPosition != null,
+        restoredResumePositionMs = serverRetryPosition ?: playbackResume.restoredResumePositionMs,
+        persistedPlaybackPositionMs = serverRetryPosition ?: playbackPositionFlow.value,
         isPlayerPrepared = isPlayerPrepared,
-        currentMediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs
+        currentMediaUrlResolvedAtMs = currentMedia.resolvedAtMs
     )
 }
 
@@ -36,9 +38,9 @@ internal suspend fun PlayerManager.preserveServerPlaybackForRetry(
         if (!shouldApplyResolvedMedia(requestToken, playbackRequestToken)) return@withContext
         val retryPositionMs = pendingSeekPositionOrNull() ?: positionMs
         stopPlaybackPreservingQueue(clearMediaUrl = true)
-        _playbackPositionMs.value = retryPositionMs
-        setRestoredPlayback(retryPositionMs, shouldResume = false)
-        serverRecoveryPosition = AppQueueSongIdentity.stableKey(song) to retryPositionMs
+        playbackStatus.publishPosition(PlaybackStatusWriter.RECOVERY, retryPositionMs)
+        playbackResume.setRestored(retryPositionMs, shouldResume = false)
+        urlRefresh.rememberServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), retryPositionMs)
         scheduleStatePersist(positionMs = retryPositionMs, shouldResumePlayback = false)
     }
     return true

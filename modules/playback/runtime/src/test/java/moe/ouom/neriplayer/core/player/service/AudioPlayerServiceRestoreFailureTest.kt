@@ -46,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -91,8 +92,8 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `manual playback started during validation protects the service from the old failure`() = withFixture {
-        manager._isPlayingFlow.value = true
-        manager._playWhenReadyFlow.value = true
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
+        manager.nowPlaying.publishPlayWhenReady(true)
 
         stopUnavailableSource()
 
@@ -104,12 +105,12 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `an in flight manual playback request protects the service before audio starts`() = withFixture {
-        manager.playJob = Job()
+        manager.playbackAttempt.overrideForTest { copy(playJob = Job()) }
 
         stopUnavailableSource()
 
         assertServiceStillRunning()
-        assertTrue(manager.playJob?.isActive == true)
+        assertTrue(manager.playbackAttempt.playJob?.isActive == true)
         assertPendingProgressUnchanged()
     }
 
@@ -160,28 +161,28 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `removing the task during track loading keeps the playback request and foreground service`() = withFixture {
-        manager.clearRestoredPlayback()
+        manager.playbackResume.clearRestored()
         val playRequest = Job()
-        manager.playJob = playRequest
+        manager.playbackAttempt.overrideForTest { copy(playJob = playRequest) }
         assertTrue(manager.isTransportActiveWithoutInitialization())
 
         removeTask()
 
         assertForegroundServiceRetained()
-        assertSame(playRequest, manager.playJob)
+        assertSame(playRequest, manager.playbackAttempt.playJob)
         assertTrue(playRequest.isActive)
         assertEquals(listOf(true), persistedResumeIntent)
     }
 
     @Test
     fun `removing the task with a paused queue leaves playback paused`() = withFixture {
-        manager.setRestoredPlayback(PositionMs, false)
+        manager.playbackResume.setRestored(PositionMs, false)
 
         removeTask()
 
         assertForegroundServiceRetained()
         assertFalse(manager.isTransportActiveWithoutInitialization())
-        assertFalse(manager.restoredShouldResumePlayback)
+        assertFalse(manager.playbackResume.restoredShouldResume)
         assertEquals(PositionMs, manager.playbackPositionFlow.value)
         assertEquals(listOf(false), persistedResumeIntent)
     }
@@ -221,19 +222,18 @@ class AudioPlayerServiceRestoreFailureTest {
 
     private class RestoreFailureFixture(private val scope: TestScope) : AutoCloseable {
         val manager = PlayerManager
-        private val applicationField = managerField("application")
-        private val previousApplication = applicationField.get(null)
+        private val previousApplication = manager.engine.applicationForTest
         private val previousInitialized = manager.initialized
         private val previousQueue = manager.currentQueueSnapshot()
         private val previousSong = manager.currentSongFlow.value
         private val previousPosition = manager.playbackPositionFlow.value
-        private val previousRestore = manager.restoredPlaybackSnapshot()
+        private val previousRestore = manager.playbackResume.restoredSnapshot()
         private val previousPlaying = manager.isPlayingFlow.value
         private val previousPlayWhenReady = manager.playWhenReadyFlow.value
         private val previousPlayerState = manager.playerPlaybackStateFlow.value
         private val previousResumeRequested = manager.resumePlaybackRequested
-        private val previousPlayJob = manager.playJob
-        private val previousPauseJob = manager.pendingPauseJob
+        private val previousPlayJob = manager.playbackAttempt.playJob
+        private val previousPauseJob = manager.playbackVolume.pendingPauseJobForTest
         private val previousSleepTimer = manager.sleepTimerManager
         private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply {
             isAccessible = true
@@ -271,20 +271,19 @@ class AudioPlayerServiceRestoreFailureTest {
                 application, mock(PlayerRepositoryDependencies::class.java), mock(PlayerDownloadAccess::class.java),
                 listenTogether, mock(PlayerPresentationHost::class.java), { true }, { Job().apply { complete() } }
             ))
-            manager.application = application
-            manager.initialized = true
+            manager.engine.installForTest(application = application, initialized = true)
             manager.publishCurrentQueue(listOf(song), 0)
-            manager._currentSongFlow.value = song
-            manager._playbackPositionMs.value = PositionMs
-            manager._isPlayingFlow.value = false
-            manager._playWhenReadyFlow.value = false
-            manager._playerPlaybackStateFlow.value = Player.STATE_IDLE
-            managerField("resumePlaybackRequested").setBoolean(null, false)
-            manager.playJob = null
-            manager.pendingPauseJob = null
-            manager.sleepTimerManager = SleepTimerManager(scope, {})
-            manager.setRestoredPlayback(PositionMs, true)
-            pending = manager.restoredPlaybackSnapshot()
+            manager.nowPlaying.publishCurrentSong(song)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
+            manager.nowPlaying.publishPlayWhenReady(false)
+            manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
+            manager.playbackResume.updateResumeRequested(false)
+            manager.playbackAttempt.overrideForTest { copy(playJob = null) }
+            manager.playbackVolume.pendingPauseJobForTest = null
+            manager.runtimeSession.installForTest(sleepTimerManager = SleepTimerManager(scope, {}))
+            manager.playbackResume.setRestored(PositionMs, true)
+            pending = manager.playbackResume.restoredSnapshot()
             nativeState.value = UsbExclusiveNativeState()
 
             service.startForeground(1, Notification.Builder(application, "restore-test")
@@ -338,7 +337,7 @@ class AudioPlayerServiceRestoreFailureTest {
         }
 
         fun assertPendingProgressUnchanged() {
-            assertSame(pending, manager.restoredPlaybackSnapshot())
+            assertSame(pending, manager.playbackResume.restoredSnapshot())
             assertEquals(PositionMs, manager.playbackPositionFlow.value)
             assertEquals(listOf(song), manager.currentQueueSnapshot().playlist)
             assertEquals(0, manager.currentQueueSnapshot().currentIndex)
@@ -347,27 +346,26 @@ class AudioPlayerServiceRestoreFailureTest {
 
         override fun close() {
             (serviceField("serviceScope").get(service) as CoroutineScope).cancel()
-            if (manager.playJob !== previousPlayJob) manager.playJob?.cancel()
+            if (manager.playbackAttempt.playJob !== previousPlayJob) manager.playbackAttempt.playJob?.cancel()
             manager.sleepTimerManager.cancel(notifyStateChanged = false)
-            manager.sleepTimerManager = previousSleepTimer
-            manager.playJob = previousPlayJob
-            manager.pendingPauseJob = previousPauseJob
-            managerField("resumePlaybackRequested").setBoolean(null, previousResumeRequested)
-            manager._isPlayingFlow.value = previousPlaying
-            manager._playWhenReadyFlow.value = previousPlayWhenReady
-            manager._playerPlaybackStateFlow.value = previousPlayerState
+            manager.runtimeSession.installForTest(sleepTimerManager = previousSleepTimer)
+            manager.playbackAttempt.overrideForTest { copy(playJob = previousPlayJob) }
+            manager.playbackVolume.pendingPauseJobForTest = previousPauseJob
+            manager.playbackResume.updateResumeRequested(previousResumeRequested)
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
+            manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
+            manager.nowPlaying.publishPlayerPlaybackState(previousPlayerState)
             manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-            manager._currentSongFlow.value = previousSong
-            manager._playbackPositionMs.value = previousPosition
-            manager.initialized = previousInitialized
-            applicationField.set(null, previousApplication)
+            manager.nowPlaying.publishCurrentSong(previousSong)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
             environmentField.set(registry, previousEnvironment)
             nativeState.value = previousNativeState
             foregroundField.setBoolean(null, previousForegroundActive)
             when (previousRestore) {
-                RestoredPlaybackState.None -> manager.clearRestoredPlayback()
-                is RestoredPlaybackState.Paused -> manager.setRestoredPlayback(previousRestore.positionMs, false)
-                is RestoredPlaybackState.ResumePending -> manager.setRestoredPlayback(previousRestore.positionMs, true)
+                RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
+                is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
+                is RestoredPlaybackState.ResumePending -> manager.playbackResume.setRestored(previousRestore.positionMs, true)
             }
         }
     }
@@ -377,10 +375,6 @@ class AudioPlayerServiceRestoreFailureTest {
         const val PositionMs = 12_345L
 
         fun serviceField(name: String) = AudioPlayerService::class.java.getDeclaredField(name).apply {
-            isAccessible = true
-        }
-
-        fun managerField(name: String) = PlayerManager::class.java.getDeclaredField(name).apply {
             isAccessible = true
         }
     }

@@ -3,17 +3,18 @@ package moe.ouom.neriplayer.core.player.playback
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
-import moe.ouom.neriplayer.core.player.lyrics.updateExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.policy.pending.PendingSeekAction
 import moe.ouom.neriplayer.core.player.policy.pending.SeekExecutionAction
 import moe.ouom.neriplayer.core.player.policy.pending.resolvePendingSeekAction
 import moe.ouom.neriplayer.core.player.policy.pending.resolveSeekExecutionAction
 import moe.ouom.neriplayer.core.player.resolver.youtube.YouTubeSeekRefreshPolicy
+import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
 import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSeek
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal fun PlayerManager.seekToImpl(
     positionMs: Long,
@@ -23,13 +24,13 @@ internal fun PlayerManager.seekToImpl(
     if (LanPlaybackBinding.route("SEEK", commandSource, position = positionMs / 1000.0)) return
     if (!acceptSeekCommand(commandSource)) return
     val resolvedPositionMs = positionMs.coerceAtLeast(0L)
-    playbackPositionGeneration += 1L
+    playbackAttempt.advancePositionGeneration()
     logSeekRequested(resolvedPositionMs, commandSource)
     if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptSeek(
             resolvedPositionMs, commandSource, ::syncSeekOutputs
         )
     ) {
-        val currentSong = _currentSongFlow.value
+        val currentSong = currentSongFlow.value
         if (currentSong != null) {
             val durationMs = maxOf(
                 knownSeekDuration(currentSong),
@@ -55,7 +56,7 @@ internal fun PlayerManager.seekToImpl(
 private fun PlayerManager.logSeekRequested(positionMs: Long, commandSource: PlaybackCommandSource) {
     NPLogger.d(
         "NERI-PlayerManager",
-        "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${_currentSongFlow.value?.name}, currentUrl=${_currentMediaUrl.value}, stack=[${debugStackHint()}]"
+        "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${currentSongFlow.value?.name}, currentUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
     )
 }
 
@@ -76,11 +77,20 @@ private data class PreparedPlaybackSeek(
 )
 
 private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybackSeek {
-    val currentSong = _currentSongFlow.value
-    val currentUrl = _currentMediaUrl.value
-    val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
+    val currentSong = currentSongFlow.value
+    val currentUrl = currentMedia.mediaUrl.value
+    val currentPositionMs = player.currentPosition
     val knownDurationMs = knownSeekDuration(currentSong)
-    val shouldExpediteYouTubeSeekRecovery =
+    val pendingLoadActive = playbackAttempt.isPendingMediaLoadActive()
+    val bufferedSeek = canSeekWithinBufferedMedia(
+        targetPositionMs = positionMs,
+        currentPositionMs = currentPositionMs,
+        bufferedPositionMs = player.bufferedPosition,
+        playbackState = player.playbackState,
+        pendingLoadActive = pendingLoadActive,
+        sameMedia = loadedSeekMediaMatches(currentSong, currentUrl)
+    )
+    val shouldExpediteYouTubeSeekRecovery = !bufferedSeek &&
         YouTubeSeekRefreshPolicy.shouldUseExpeditedRecoveryAfterSeek(
             song = currentSong,
             currentUrl = currentUrl,
@@ -88,12 +98,11 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
             targetPositionMs = positionMs,
             durationMs = knownDurationMs
         )
-    val shouldRefreshYouTubeUrlBeforeSeek = shouldRefreshYouTubeUrlForSeek(
+    val shouldRefreshYouTubeUrlBeforeSeek = !bufferedSeek && shouldRefreshYouTubeUrlForSeek(
         currentSong,
         currentUrl,
         shouldExpediteYouTubeSeekRecovery
     )
-    val pendingLoadActive = isPendingMediaLoadActive()
     // 正在装载新媒体时交给现有 pending-load 流程，避免替旧媒体启动一条并行刷新
     val seekExecutionAction = resolveSeekExecutionAction(
         pendingLoadActive = pendingLoadActive,
@@ -116,6 +125,13 @@ private fun PlayerManager.preparePlaybackSeek(positionMs: Long): PreparedPlaybac
         executionAction = seekExecutionAction,
         pendingAction = pendingSeekAction
     )
+}
+
+private fun PlayerManager.loadedSeekMediaMatches(song: SongItem?, currentUrl: String?): Boolean {
+    if (song == null || playbackAttempt.loadedMediaRequestToken != playbackRequestToken || player.playerError != null) return false
+    val url = currentUrl?.takeIf { it.isNotBlank() } ?: return false
+    val source = player.currentMediaItem?.localConfiguration ?: return false
+    return source.uri.toString() == stripListenTogetherStreamQualityMetadata(url)
 }
 
 private fun shouldRefreshYouTubeUrlForSeek(
@@ -145,7 +161,7 @@ private fun PlayerManager.rememberYouTubeSeekPosition(
 
 private fun PlayerManager.applyPendingSeekPosition(pendingSeekAction: PendingSeekAction) {
     pendingSeekAction.pendingSeekPositionMs?.let(::rememberPendingSeekPosition)
-    pendingMediaLoadPositionMs = pendingSeekAction.exposedPositionMs
+    playbackAttempt.updatePendingMediaLoadPosition(pendingSeekAction.exposedPositionMs)
 }
 
 private fun PlayerManager.applyPlaybackSeek(
@@ -177,12 +193,12 @@ private fun PlayerManager.seekPlayerIfReady(positionMs: Long, action: SeekExecut
 }
 
 private fun PlayerManager.syncSeekOutputs(positionMs: Long) {
-    if (lyriconEnabled) {
+    if (playerPreferences.lyricOutput.lyriconEnabled) {
         LyriconManager.setPosition(positionMs)
     }
-    updateExternalBluetoothLyricLine(positionMs)
+    externalLyricOutput.updateLine(positionMs)
     playbackStatsOwner.onManualSeek(positionMs)
-    _playbackPositionMs.value = positionMs
+    playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, positionMs)
 }
 
 private fun PlayerManager.refreshPlaybackUrlAfterSeek(

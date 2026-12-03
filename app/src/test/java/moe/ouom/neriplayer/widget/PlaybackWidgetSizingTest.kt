@@ -112,6 +112,77 @@ class PlaybackWidgetSizingTest {
     }
 
     @Test
+    fun `full card limits excess height in a tall launcher slot`() {
+        assertEquals(
+            204,
+            fullPlaybackWidgetCardHeightDp(PlaybackWidgetSize(widthDp = 340, heightDp = 300)),
+        )
+    }
+
+    @Test
+    fun `full card keeps normal launcher proportions`() {
+        assertEquals(
+            180,
+            fullPlaybackWidgetCardHeightDp(PlaybackWidgetSize(widthDp = 340, heightDp = 180)),
+        )
+        assertEquals(
+            240,
+            fullPlaybackWidgetCardHeightDp(PlaybackWidgetSize(widthDp = 420, heightDp = 240)),
+        )
+    }
+
+    @Test
+    fun `full content size keeps the host width and limits only excess height`() {
+        assertEquals(
+            PlaybackWidgetSize(340, 204),
+            playbackWidgetContentSize(PlaybackWidgetSize(340, 300), hasProgress = true),
+        )
+        assertEquals(
+            PlaybackWidgetSize(110, 110),
+            playbackWidgetContentSize(PlaybackWidgetSize(110, 300), hasProgress = true),
+        )
+        assertEquals(
+            PlaybackWidgetSize(340, 80),
+            playbackWidgetContentSize(PlaybackWidgetSize(340, 80), hasProgress = true),
+        )
+    }
+
+    @Test
+    fun `strip content stays proportional within usable height bounds`() {
+        assertEquals(
+            PlaybackWidgetSize(340, 85),
+            playbackWidgetContentSize(PlaybackWidgetSize(340, 300), hasProgress = false, isStrip = true),
+        )
+        assertEquals(
+            PlaybackWidgetSize(200, 56),
+            playbackWidgetContentSize(PlaybackWidgetSize(200, 300), hasProgress = false, isStrip = true),
+        )
+        assertEquals(
+            PlaybackWidgetSize(1_000, 96),
+            playbackWidgetContentSize(PlaybackWidgetSize(1_000, 300), hasProgress = false, isStrip = true),
+        )
+    }
+
+    @Test
+    fun `strip content never grows beyond a short host`() {
+        assertEquals(
+            PlaybackWidgetSize(340, 40),
+            playbackWidgetContentSize(PlaybackWidgetSize(340, 40), hasProgress = false, isStrip = true),
+        )
+        assertEquals(
+            PlaybackWidgetSize(250, 56),
+            playbackWidgetContentSize(PlaybackWidgetSize(250, 56), hasProgress = false, isStrip = true),
+        )
+    }
+
+    @Test
+    fun `mini content continues to fill the host`() {
+        val hostSize = PlaybackWidgetSize(110, 300)
+
+        assertEquals(hostSize, playbackWidgetContentSize(hostSize, hasProgress = false))
+    }
+
+    @Test
     fun `full widget uses the larger card only after a compatible vertical resize`() {
         assertFalse(
             shouldUseExpandedFullPlaybackWidgetLayout(

@@ -72,7 +72,7 @@ internal class UsbExclusiveAudioSink(
     private val nativeUsbAudioDeviceAvailable: () -> Boolean = {
         hasPermittedUsbAudioOutput(
             context = context,
-            selectedDeviceKey = PlayerManager.usbExclusivePreferences.selectedDeviceKey
+            selectedDeviceKey = PlayerManager.playerPreferences.output.usbExclusivePreferences.selectedDeviceKey
         )
     }
 ) : ForwardingAudioSink(fallbackSink) {
@@ -1019,7 +1019,8 @@ internal class UsbExclusiveAudioSink(
     )
 
     private fun lifecycleQueueTargetMs(): Long = usbExclusiveRunningQueueTargetMs(
-        PlayerManager.usbExclusivePreferences.bufferDurationMs(PlayerManager.usbExclusiveAppInForeground)
+        PlayerManager.playerPreferences.output.usbExclusivePreferences
+            .bufferDurationMs(PlayerManager.usbExclusiveAppInForeground)
     )
 
     private fun writeNative(buffer: ByteBuffer, size: Int, nativeVolume: Float): Int =
@@ -1382,7 +1383,7 @@ internal class UsbExclusiveAudioSink(
         }
         val focusGranted = StartupAudioFocusController.acquireUsbExclusiveTransportFocus(
             context = context,
-            enabled = !PlayerManager.allowMixedPlaybackEnabled,
+            enabled = !PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             reason = "native_transport_start"
         )
         if (!focusGranted) {

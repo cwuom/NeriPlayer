@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.url
 
+import androidx.media3.common.PlaybackException
 import moe.ouom.neriplayer.data.model.server.isServerSong
 
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -26,13 +27,65 @@ import moe.ouom.neriplayer.data.ltw.playback.currentTrack
 import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.core.player.ltw.sameTrackAs
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
-import moe.ouom.neriplayer.core.player.watchdog.currentPlaybackCandidate
+import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
+import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
+import moe.ouom.neriplayer.platform.youtube.api.playback.isTrustedYouTubeDirectUrlForStrictRecovery
 
 internal const val LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX = "listen-together-stream"
 private const val LISTEN_TOGETHER_QUALITY_FRAGMENT_KEY = "neriplayer-ltw-quality="
 
+internal fun listenTogetherYouTubeRecoveryStrategy(
+    preferredQualityKey: String,
+    progressiveRelay: Boolean,
+    recovery: YouTubePlaybackRecoveryStrategy? = null
+): YouTubePlaybackRecoveryStrategy {
+    val strategy = recovery ?: YouTubePlaybackRecoveryStrategy(
+        preferredQualityOverride = preferredQualityKey,
+        requireDirect = progressiveRelay,
+        preferM4a = false
+    )
+    return if (progressiveRelay) strategy.copy(requireDirect = true, allowUnverifiedDirectFallback = false) else strategy
+}
+
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+internal fun listenTogetherYouTubeRecoveryForHttpStatus(channelId: String, httpStatus: Int): YouTubePlaybackRecoveryStrategy? {
+    if (channelId != ListenTogetherChannels.YOUTUBE_MUSIC || httpStatus != 403) return null
+    return resolveYouTubePlaybackRecoveryStrategy(
+        PlaybackException("LAN source rejected", null, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS),
+        isOfflineCache = false
+    )
+}
+
+internal fun lanPlayableStreamUrls(channelId: String, streamUrls: List<String>): List<String> {
+    val candidates = if (channelId == ListenTogetherChannels.YOUTUBE_MUSIC) {
+        streamUrls.filter { isTrustedYouTubeDirectUrlForStrictRecovery(stripListenTogetherStreamQualityMetadata(it)) }
+    } else streamUrls
+    return trustedListenTogetherStreamUrls(channelId, candidates)
+}
+
+internal suspend fun PlayerManager.resolveNeteaseListenTogetherPlaybackResponse(
+    song: SongItem,
+    requestedQuality: String
+): NeteasePlaybackResponseParser.PlaybackResult? {
+    val response = runCatching {
+        neteaseClient.getSongDownloadUrl(song.id, level = requestedQuality)
+    }.onFailure { failure ->
+        NPLogger.w("LAN-Source", "stage=netease-resolve quality=$requestedQuality type=${failure.javaClass.simpleName}")
+    }.getOrNull() ?: return null
+    val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+    val outcome = when (parsed) {
+        is NeteasePlaybackResponseParser.PlaybackResult.Success -> "SUCCESS_${parsed.notice}"
+        is NeteasePlaybackResponseParser.PlaybackResult.Failure -> "FAILURE_${parsed.reason}"
+        is NeteasePlaybackResponseParser.PlaybackResult.RequiresLogin -> "LOGIN"
+    }
+    NPLogger.i("LAN-Source", "stage=netease-resolve quality=$requestedQuality outcome=$outcome")
+    return parsed
+}
+
 internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<String> {
-    val currentSong = _currentSongFlow.value
+    val currentSong = currentSongFlow.value
     val currentSource = currentSong?.let(::listenTogetherPlaybackSource)
     if (
         !shouldPublishCurrentListenTogetherStream(
@@ -42,12 +95,12 @@ internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<Stri
     ) {
         return emptyList()
     }
-    val currentCandidate = currentPlaybackCandidate()
+    val currentCandidate = playbackAttempt.currentCandidate()
         ?.takeUnless(::isListenTogetherSessionStreamCandidate)
-    val shareableCandidates = activePlaybackCandidates
+    val shareableCandidates = playbackAttempt.candidates
         .filterNot(::isListenTogetherSessionStreamCandidate)
     return collectListenTogetherShareableStreamUrls(
-        currentMediaUrl = _currentMediaUrl.value,
+        currentMediaUrl = currentMedia.mediaUrl.value,
         currentPlaybackCandidate = currentCandidate,
         activePlaybackCandidates = shareableCandidates,
         allowUntrackedCurrentStream = currentSong != null &&
@@ -65,7 +118,7 @@ internal fun PlayerManager.currentListenTogetherShareableStreamUrls(): List<Stri
         val audioInfo = resolveListenTogetherPublishedStreamAudioInfo(
             matchingCandidate = matchingCandidate,
             currentCandidate = currentCandidate,
-            currentAudioInfo = _currentPlaybackAudioInfo.value
+            currentAudioInfo = currentMedia.audioInfo.value
         )
         decorateListenTogetherStreamUrl(
             streamUrl = streamUrl,
@@ -327,7 +380,7 @@ private fun isDirectHttpStreamUrl(value: String): Boolean {
 
 internal fun PlayerManager.listenTogetherFallbackStreamUrls(song: SongItem): List<String> {
     if (!isListenTogetherActive() || isCurrentUserControllerInListenTogether()) return emptyList()
-    val room = activeListenTogetherRoomState() ?: return emptyList()
+    val room = listenTogetherGate.roomState() ?: return emptyList()
     if (!room.settings.shareAudioLinks || room.roomStatus != ListenTogetherRoomStatuses.ACTIVE) {
         return emptyList()
     }
@@ -387,8 +440,8 @@ internal fun PlayerManager.listenTogetherPreferredQualityKey(song: SongItem): St
 }
 
 private fun PlayerManager.listenTogetherFallbackAudioInfo(song: SongItem): PlaybackAudioInfo {
-    val currentAudioInfo = _currentPlaybackAudioInfo.value
-        ?.takeIf { _currentSongFlow.value?.sameTrackAs(song) == true }
+    val currentAudioInfo = currentMedia.audioInfo.value
+        ?.takeIf { currentSongFlow.value?.sameTrackAs(song) == true }
         ?.takeIf { !it.qualityLabel.isNullOrBlank() }
     if (currentAudioInfo != null) return currentAudioInfo
 
@@ -509,8 +562,8 @@ internal fun shouldUseDirectStreamShortcut(
 }
 
 internal fun PlayerManager.isCurrentListenTogetherFallbackMediaUrl(): Boolean {
-    val currentUrl = _currentMediaUrl.value ?: return false
-    val candidate = currentPlaybackCandidate() ?: return false
+    val currentUrl = currentMedia.mediaUrl.value ?: return false
+    val candidate = playbackAttempt.currentCandidate() ?: return false
     return candidate.url == currentUrl &&
         candidate.cacheKeyOverride?.startsWith(LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX) == true
 }
@@ -526,8 +579,8 @@ internal fun hasUsableListenTogetherLocalDirectStream(
 }
 
 internal fun PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean {
-    if (_currentMediaUrl.value.isNullOrBlank()) return true
-    return currentPlaybackCandidate()?.isPreviewClip == true
+    if (currentMedia.mediaUrl.value.isNullOrBlank()) return true
+    return playbackAttempt.currentCandidate()?.isPreviewClip == true
 }
 
 internal fun resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
@@ -545,8 +598,9 @@ internal fun resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
 }
 
 internal fun listenTogetherStreamCacheKey(stableKey: String, streamUrl: String): String {
+    val resourceIdentity = reusablePlaybackResourceCacheKey(streamUrl) ?: streamUrl
     return "$LISTEN_TOGETHER_STREAM_CACHE_KEY_PREFIX-${sha256Hex(stableKey)}" +
-        "-${sha256Hex(streamUrl)}"
+        "-${sha256Hex(resourceIdentity)}"
 }
 
 private fun sha256Hex(value: String): String {

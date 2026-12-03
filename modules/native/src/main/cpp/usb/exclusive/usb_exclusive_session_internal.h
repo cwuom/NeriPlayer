@@ -82,7 +82,6 @@ bool streamTransfersOutstanding(const UsbExclusiveHandle* handle);
 void freeTransfers(UsbExclusiveHandle* handle);
 bool startStreamingSafely(UsbExclusiveHandle* handle, StreamSource source) noexcept;
 bool stopStreamingInternal(UsbExclusiveHandle* handle);
-int activateBufferedIsoReserveTransfers(UsbExclusiveHandle* handle);
 int64_t queuedPlayerReplayFrames(const UsbExclusiveHandle* handle);
 void clearPlayerReplayState(UsbExclusiveHandle* handle);
 bool preserveCancelledPlayerFrames(

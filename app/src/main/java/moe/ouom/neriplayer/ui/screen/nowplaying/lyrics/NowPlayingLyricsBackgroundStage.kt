@@ -107,9 +107,13 @@ private suspend fun resolveNowPlayingBackgroundLyrics(
     val netease = readNeteaseFallback(inputs, sources)
     val raw = buildBackgroundRawLyrics(inputs, netease)
     val original = resolveBackgroundOriginal(inputs, raw, sources)
+    val resolvedServerSource = resolveBackgroundServerLyricSource(inputs, raw, original)
     val translated = resolveBackgroundTranslated(inputs, raw, sources)
     val phonetic = resolveBackgroundPhonetic(inputs, netease, sources)
-    return overlayConfirmedUserLyrics(inputs.song, buildBackgroundLyricsState(raw, original, translated, phonetic))
+    return overlayConfirmedUserLyrics(
+        inputs.song,
+        buildBackgroundLyricsState(raw, original, translated, phonetic, preferredSource = resolvedServerSource)
+    )
 }
 
 internal data class NowPlayingNeteaseFallback(

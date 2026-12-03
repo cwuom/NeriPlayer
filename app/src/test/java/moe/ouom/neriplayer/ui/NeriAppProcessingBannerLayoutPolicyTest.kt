@@ -70,7 +70,7 @@ class NeriAppProcessingBannerLayoutPolicyTest {
         val contentLayer = scaffoldSource()
             .substringAfter("private fun AppManagedProcessingLayer(")
             .substringBefore("private fun managedProcessingBannerEnterTransition()")
-        val app = source("app/src/main/java/moe/ouom/neriplayer/ui/NeriApp.kt")
+        val app = appRootSource()
         val overlay = source("app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppDragOverlay.kt")
             .substringAfter("internal fun AppDragOverlayHost(")
 
@@ -163,17 +163,28 @@ class NeriAppProcessingBannerLayoutPolicyTest {
         assertTrue(source.contains("shrinkVertically("))
     }
 
+    // 根布局拆在多个 NeriApp*.kt 中，背景采样和内容采样的约束要覆盖整个根场景
+    private fun appRootSource(): String {
+        val app = sourceFile("app/src/main/java/moe/ouom/neriplayer/ui/NeriApp.kt")
+        return app.parentFile?.listFiles { file -> file.isFile && file.name.startsWith("NeriApp") }
+            .orEmpty()
+            .sortedBy { it.name }
+            .joinToString("\n") { it.readText() }
+    }
+
     private fun bannerSource(): String =
         source("app/src/main/java/moe/ouom/neriplayer/ui/banner/AppStatusBanners.kt")
 
     private fun scaffoldSource(): String =
         source("app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppNavigationScaffold.kt")
 
-    private fun source(path: String): String {
+    private fun source(path: String): String = sourceFile(path).readText()
+
+    private fun sourceFile(path: String): File {
         var directory = File(System.getProperty("user.dir") ?: ".")
         repeat(6) {
             val candidate = File(directory, path)
-            if (candidate.isFile) return candidate.readText()
+            if (candidate.isFile) return candidate
             directory = directory.parentFile ?: return@repeat
         }
         error("project source file not found: $path")

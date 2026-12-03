@@ -196,6 +196,36 @@ class FloatingLyricsOverlayManagerTest {
     }
 
     @Test
+    fun `temporarily hiding removes the overlay and showing it again restores it`() {
+        showOverlay(FloatingLyricsPreferences(enabled = true))
+        assertEquals(1, overlayViews().size)
+
+        FloatingLyricsOverlayManager.setTemporarilyHidden(true)
+        idle()
+        assertTrue(overlayViews().isEmpty())
+
+        // 隐藏期间改位置也不能把悬浮窗重新顶出来
+        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(enabled = true, positionY = 0.2f))
+        idle()
+        assertTrue(overlayViews().isEmpty())
+
+        FloatingLyricsOverlayManager.setTemporarilyHidden(false)
+        idle()
+        assertEquals(1, overlayViews().size)
+    }
+
+    @Test
+    fun `turning click through off keeps a locked overlay touchable so it can stay fully opaque`() {
+        showOverlay(
+            FloatingLyricsPreferences(enabled = true, longPressDragEnabled = false, clickThroughEnabled = false)
+        )
+        // 系统只对带 FLAG_NOT_TOUCHABLE 的悬浮窗限制 80% 不透明度
+        assertEquals(0, overlayParams().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        assertFalse(overlayRoot().isLongClickable)
+        assertEquals(1f, overlayParams().alpha)
+    }
+
+    @Test
     fun `long press drag moves the overlay and reports the normalized position`() {
         val reported = mutableListOf<Triple<Float, Float, Boolean>>()
         FloatingLyricsOverlayManager.setPositionChangeListener { x, y, landscape ->

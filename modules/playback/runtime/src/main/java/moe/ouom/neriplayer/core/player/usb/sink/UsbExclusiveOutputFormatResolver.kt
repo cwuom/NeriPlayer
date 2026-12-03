@@ -104,7 +104,7 @@ internal object UsbExclusiveOutputFormatResolver {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return failure("audio_manager_unavailable")
         val preferences = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.usbExclusivePreferences
+            PlayerManager.playerPreferences.output.usbExclusivePreferences
         } else {
             UsbExclusivePreferences()
         }.withBitPerfectSourceFormat()

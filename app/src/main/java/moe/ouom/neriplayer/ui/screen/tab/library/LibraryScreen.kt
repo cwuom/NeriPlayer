@@ -100,6 +100,7 @@ import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
+import moe.ouom.neriplayer.ui.viewmodel.playlist.biliWatchLaterPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.LibraryViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -262,6 +263,7 @@ fun LibraryScreen(
     onYouTubeMusicCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onBiliPlaylistClick: (BiliPlaylist) -> Unit = {},
+    onBiliWatchLaterClick: (BiliPlaylist) -> Unit = {},
     onOpenRecent: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     offlineMode: Boolean = false,
@@ -278,6 +280,7 @@ fun LibraryScreen(
     }
     val context = LocalContext.current
     val defaultPlaylistName = stringResource(CoreCommonR.string.library_create_playlist_default)
+    val watchLaterTitle = stringResource(CoreCommonR.string.library_bili_watch_later)
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)
     }
@@ -506,6 +509,12 @@ fun LibraryScreen(
                             error = ui.biliError,
                             listState = biliListState,
                             onClick = onBiliPlaylistClick,
+                            showWatchLaterEntry = ui.biliAccountMid != null,
+                            onWatchLaterClick = {
+                                ui.biliAccountMid?.let { mid ->
+                                    onBiliWatchLaterClick(biliWatchLaterPlaylist(mid, watchLaterTitle))
+                                }
+                            },
                             offlineMode = offlineMode
                         ) }
 

@@ -858,7 +858,7 @@ object UsbExclusiveSessionController {
             inputChannelCount = request.inputChannelCount,
             inputEncoding = request.inputEncoding,
             appInForeground = PlayerManager.usbExclusiveAppInForeground,
-            allowMixedPlayback = PlayerManager.allowMixedPlaybackEnabled
+            allowMixedPlayback = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled
         )
         if (result.handle == 0L) return failNativePlayerPcmOpen(openedDevice, result)
         return commitOpenedPlayerPcmLocked(request, openedDevice, result)

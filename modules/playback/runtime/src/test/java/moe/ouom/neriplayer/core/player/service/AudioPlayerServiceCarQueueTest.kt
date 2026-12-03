@@ -48,7 +48,7 @@ class AudioPlayerServiceCarQueueTest {
         updateQueue()
         val firstDuplicateId = publications.last().first().queueId
 
-        PlayerManager.currentIndex = 199
+        PlayerManager.selectQueueIndex(199)
         updateQueue()
         updateQueue()
 

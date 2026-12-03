@@ -27,7 +27,7 @@ internal suspend fun PlayerManager.tryResolveNeteaseAutoBiliSource(
     deferAlternates: Boolean = false,
     failedCandidate: String? = null
 ): SongUrlResult.Success? {
-    if (!neteaseAutoSourceSwitchEnabled) return null
+    if (!playerPreferences.quality.neteaseAutoSourceSwitchEnabled) return null
 
     val queries = buildNeteaseAutoSourceQueries(song)
     if (queries.isEmpty()) return null

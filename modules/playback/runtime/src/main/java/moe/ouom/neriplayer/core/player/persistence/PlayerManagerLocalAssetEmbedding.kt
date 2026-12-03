@@ -154,7 +154,7 @@ internal fun SongItem.withLyricProvenance(embedding: LocalSongAssetEmbedding): S
 /** 批量任务可能持续很久，不在播放队列里的歌也要取歌单里的最新副本，避免用批次开始时的快照覆盖期间的编辑 */
 private fun PlayerManager.latestSongCopy(song: SongItem): SongItem {
     return currentQueueSnapshot().playlist.firstOrNull { it.sameIdentityAs(song) }
-        ?: _currentSongFlow.value?.takeIf { it.sameIdentityAs(song) }
+        ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(song) }
         ?: localRepo.playlists.value.firstNotNullOfOrNull { playlist ->
             playlist.songs.firstOrNull { it.sameIdentityAs(song) }
         }

@@ -24,9 +24,9 @@ internal typealias PlaybackStatePersistRequest =
     PlaybackStatePersistenceCoordinator.Request<PlaybackStatePersistenceSnapshot>
 
 internal fun PlayerManager.prepareStatePersist(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
-): PlaybackStatePersistRequest? = if (LanPlaybackBinding.guestPlayback != null ||
+): PlaybackStatePersistRequest? = if (LanPlaybackBinding.guestPlayback != null || LanPlaybackBinding.pendingQueueEdits ||
     currentPlaylist.any { it.sourceStableKey?.startsWith("lan-session:") == true }) null
 else statePersistenceCoordinator.prepare {
     val session = queueStore.sessionSnapshot()
@@ -34,21 +34,29 @@ else statePersistenceCoordinator.prepare {
         session = session,
         playback = PersistedPlaybackState(
             index = session.queue.currentIndex,
-            mediaUrl = _currentMediaUrl.value.takeUnless { isCurrentListenTogetherFallbackMediaUrl() },
-            positionMs = if (keepLastPlaybackProgressEnabled) positionMs.coerceAtLeast(0L) else 0L,
-            shouldResumePlayback = shouldResumePlayback && !suppressAutoResumeForCurrentSession,
-            repeatMode = if (keepPlaybackModeStateEnabled) repeatModeSetting else Player.REPEAT_MODE_OFF,
+            mediaUrl = currentMedia.mediaUrl.value.takeUnless { isCurrentListenTogetherFallbackMediaUrl() },
+            positionMs = if (playerPreferences.behavior.keepLastPlaybackProgressEnabled) {
+                positionMs.coerceAtLeast(0L)
+            } else {
+                0L
+            },
+            shouldResumePlayback = shouldResumePlayback && !playbackResume.autoResumeSuppressedForSession,
+            repeatMode = if (playerPreferences.behavior.keepPlaybackModeStateEnabled) {
+                repeatModeSetting
+            } else {
+                Player.REPEAT_MODE_OFF
+            },
             // 心动模式是用户显式功能开关，不是循环/随机那种瞬态播放模式，
             // 因此不受 keepPlaybackModeStateEnabled 管，照样落盘；恢复侧见 applyRestoredStateSnapshot。
             heartbeatMode = HeartbeatMode.normalized(heartbeatModeState),
             heartbeatInsertedKeys = heartbeatInsertedKeysSnapshot()
         ),
-        keepShuffleMode = keepPlaybackModeStateEnabled
+        keepShuffleMode = playerPreferences.behavior.keepPlaybackModeStateEnabled
     )
 }
 
 internal fun PlayerManager.scheduleStatePersist(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot(),
     debounceMs: Long = STATE_PERSIST_DEBOUNCE_MS
 ) {
@@ -60,7 +68,7 @@ internal fun PlayerManager.scheduleStatePersist(
 }
 
 internal suspend fun PlayerManager.persistStateNow(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot(),
     reason: String
 ): Boolean {
@@ -79,7 +87,7 @@ internal suspend fun PlayerManager.persistStateNow(
 }
 
 internal suspend fun PlayerManager.persistStateImpl(
-    positionMs: Long = _playbackPositionMs.value.coerceAtLeast(0L),
+    positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
     shouldResumePlayback: Boolean = currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
 ) {
     val request = prepareStatePersist(positionMs, shouldResumePlayback) ?: return
@@ -107,7 +115,7 @@ private suspend fun PlayerManager.writeStateSnapshot(snapshot: PlaybackStatePers
             }
         )
         if (target != PlaybackQueuePersistTarget.NONE) {
-            lastStatePersistAtMs = SystemClock.elapsedRealtime()
+            statePersistClock.markPersisted(SystemClock.elapsedRealtime())
         }
         NPLogger.d(
             "NERI-PlayerManager",

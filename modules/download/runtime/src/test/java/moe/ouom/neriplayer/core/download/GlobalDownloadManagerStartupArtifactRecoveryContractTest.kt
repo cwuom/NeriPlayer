@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
 import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,7 +14,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
     @Test
     fun `startup artifact recovery is dispatched only after a published scan`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val initializeBody = methodBody(source, "initialize")
@@ -46,7 +47,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `migration recovery is gated before startup root operations and legacy scheduling`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val initializeBody = methodBody(source, "initialize")
@@ -83,7 +84,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `storage startup defers root cleanup and snapshot warmup while migration is pending`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val initializeBody = methodBody(source, "initialize")
@@ -107,7 +108,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `startup artifact recovery is single flight and failure contained`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulerBody = methodBody(source, "scheduleStartupArtifactRecovery")
@@ -123,7 +124,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `startup and cover recovery hold the directory lease across root writes`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulerBody = methodBody(source, "scheduleStartupArtifactRecovery")
@@ -157,7 +158,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `recovery loops yield and preserve cancellation at bounded batches`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
@@ -175,14 +176,14 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `restart wakes shared post core recovery without loading all payloads`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val resumeBody = methodBody(source, "resumePostCoreDownloadsAfterProgressRestore")
         val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val repairBody = methodBody(source, "repairPersistedPostCoreBatchCompletions")
         val inFlightRecoveryBody = methodBody(source, "recoverInFlightDownloadOperations")
-        val workerSource = locateProjectFile(
+        val workerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/" +
                 "PostCoreDownloadRecoveryWorker.kt"
         ).readText()
@@ -204,7 +205,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `restart rearms retryable transfers before restoring task cards and waking the pump`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val initializeBody = methodBody(source, "initialize")
@@ -231,7 +232,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `confirmed network recovery clears retry deadlines before waking the pump`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val wifiBody = methodBody(source, "onWifiBoundDownloadNetworkRestored")
@@ -253,7 +254,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `artifact recovery keeps the captured admission ticket through core commit`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
@@ -279,7 +280,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `stale core callback cannot recreate enrichment ownership after clear`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
@@ -331,7 +332,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `missing persisted operation is rebuilt before asset enrichment`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val recoveryBody = methodBody(source, "ensureCoreRecoveryOperation")
@@ -353,13 +354,13 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `finalized recovery reconciles the current artifact lease before publication`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
         val publishedBody = methodBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
         val leaseBody = methodBody(source, "prepareFinalizedPublicationArtifactLease")
-        val recoveryLeaseSource = locateProjectFile(
+        val recoveryLeaseSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/recovery/" +
                 "GlobalDownloadManagerRecoveryLease.kt"
         ).readText()
@@ -403,7 +404,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `core artifact commit failure settles task and schedules in-process recovery`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
@@ -441,7 +442,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `migration worker keeps durable credentials across interruption and clears them only after publish`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -468,7 +469,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `migration worker owns the progress session before collecting the shared flow`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -486,7 +487,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `old worker cannot release permission outside owner guarded completion`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -500,7 +501,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `replacement backup deletion reports its own cleanup progress`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val body = methodBody(source, "cleanupMigrationReplacementBackups")
@@ -519,7 +520,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `new pending audio and metadata writes stay under the dedicated tmp child`() {
-        val storageSource = locateProjectFile(
+        val storageSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val saveBody = methodBody(storageSource, "saveAudioFromTempBlocking")
@@ -586,10 +587,5 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             methodName
         )
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
 }

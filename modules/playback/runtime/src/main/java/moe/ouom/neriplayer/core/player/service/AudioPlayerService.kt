@@ -51,7 +51,6 @@ import moe.ouom.neriplayer.core.player.dlna.session.DlnaServiceKeepAliveControll
 import moe.ouom.neriplayer.core.player.service.usb.AndroidUsbExclusiveKeepAlivePort
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveServiceKeepAliveOwner
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.app.Notification
@@ -100,7 +99,6 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerManager.externalBluetoothLyricLineFlow
-import moe.ouom.neriplayer.core.player.lyrics.updateLiveUpdateArtwork
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackArtwork
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.service.lyrics.coloros.observeColorOsLyricMetadata
@@ -112,7 +110,6 @@ import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
 import moe.ouom.neriplayer.core.player.persistence.scheduleRestoredPlaybackResume
 import moe.ouom.neriplayer.core.player.persistence.scheduleRestoredLocalSourceValidation
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.suppressPlaybackForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.path.sameUsbExclusiveAudioPathConfiguration
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -282,13 +279,11 @@ internal fun shouldSkipFullSyncForLocalPlaybackAction(
     return foregroundStarted && hasItems && hasCurrentSong
 }
 
-@SuppressLint("ObsoleteSdkInt")
 private fun Context.findActivityReadyForDirectServiceStart(): Activity? {
     var current: Context? = this
     while (current is ContextWrapper) {
         if (current is Activity) {
-            val isDestroyed: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 &&
-                current.isDestroyed
+            val isDestroyed: Boolean = current.isDestroyed
             val lifecycleState = (current as? LifecycleOwner)?.lifecycle?.currentState
             return current.takeIf {
                 canUseDirectPlaybackServiceStart(
@@ -414,9 +409,6 @@ class AudioPlayerService : Service() {
             val intent = createSyncIntent(context, source)
             val callerHasResumedUi = context.findActivityReadyForDirectServiceStart() != null
             val shouldStartInForeground = shouldUseForegroundServiceStart(
-                sdkInt = Build.VERSION.SDK_INT,
-                forceForeground = forceForeground,
-                shouldRunPlaybackServiceInForeground = PlayerManager.shouldRunPlaybackServiceInForeground(),
                 callerHasResumedUi = callerHasResumedUi
             )
             return try {
@@ -957,6 +949,12 @@ class AudioPlayerService : Service() {
         }
         val listenTogetherSessionManager = PlayerDependencies.listenTogether
         serviceScope.launch {
+            moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.activeFlow.collectSafely("lanSessionActive") {
+                handleListenTogetherServiceStateChanged("lan_session")
+                refreshIdleShutdown("lan_session")
+            }
+        }
+        serviceScope.launch {
             listenTogetherSessionManager.sessionState.collectSafely("listenTogetherSessionState") {
                 handleListenTogetherServiceStateChanged("session")
                 refreshIdleShutdown("listen_together_session")
@@ -1009,7 +1007,7 @@ class AudioPlayerService : Service() {
                 }
         }
         serviceScope.observeColorOsLyricMetadata(
-            PlayerManager.colorOsLyricTimelineFlow, PlayerManager.colorOsLockscreenLyricsEnabledFlow,
+            PlayerManager.colorOsLyricTimelineFlow, PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabledFlow,
         ) { refreshLyricMetadata() }
         serviceScope.launch {
             PlayerManager.currentAudioDeviceFlow.collectSafely("currentAudioDeviceFlow") {
@@ -1513,7 +1511,7 @@ class AudioPlayerService : Service() {
         val snapshot = artworkOwner.snapshotFor(song)
         publishLanArtwork(song, snapshot)
         if (song == null) return
-        PlayerManager.updateLiveUpdateArtwork(
+        PlayerManager.externalLyricOutput.updateLiveUpdateArtwork(
             song = song,
             artwork = snapshot.notificationBitmap.takeIf { snapshot.notificationReady },
             coverSource = snapshot.coverSource,
@@ -1574,7 +1572,7 @@ class AudioPlayerService : Service() {
         if (!PlayerManager.initialized || !PlayerManager.hasItems()) return
         flushPlaybackStatsSafely("task_removed", "task removed")
         // 等待恢复的队列已有断点，避免在恢复请求开始前把它写成暂停
-        if (PlayerManager.restoredShouldResumePlayback) return
+        if (PlayerManager.playbackResume.restoredShouldResume) return
         PlayerManager.scheduleStatePersist(debounceMs = 0L)
     }
 

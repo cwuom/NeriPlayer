@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
@@ -123,7 +124,7 @@ class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `host stop holds the scheduling permit through retry queue persistence`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
                 "DownloadExecutionHostExecution.kt"
         ).readText()
@@ -146,7 +147,7 @@ class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `execution host keeps pump and worker database access suspending`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
                 "DownloadExecutionHost.kt"
         ).readText()

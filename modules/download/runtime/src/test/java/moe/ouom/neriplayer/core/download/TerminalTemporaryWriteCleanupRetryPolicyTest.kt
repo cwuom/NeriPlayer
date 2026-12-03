@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.TerminalTemporaryWriteCleanupRetryPolicy
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,7 +27,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
 
     @Test
     fun `scheduler retries persisted cleanup without delaying under its mutex`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulingBody = methodBody(source, "schedulePersistedTerminalTemporaryWriteCleanup")
@@ -53,7 +53,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
 
     @Test
     fun `startup recovery failure wakes persisted cleanup without a synthetic target name`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val initializationBody = methodBody(source, "initialize")
@@ -76,7 +76,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
 
     @Test
     fun `late startup recovery failure also wakes persisted cleanup`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val observerBody = methodBody(source, "observeStorageStartupRecovery")
@@ -91,7 +91,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
 
     @Test
     fun `single and batch cancellation failures wake persisted cleanup`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val singleCleanupBody = methodBodyFromSignature(
@@ -120,11 +120,6 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
             )
         )
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String =
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

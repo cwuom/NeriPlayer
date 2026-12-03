@@ -49,4 +49,15 @@ class NowPlayingOrientationPolicyTest {
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, state.requestedOrientation(800))
         }
     }
+
+    @Test
+    fun temporaryOrientationWinsOverThePhonePortraitLockUntilCleared() {
+        val phonePolicy = NowPlayingOrientationState().requestedOrientation(360)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, phonePolicy)
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE,
+            resolveActivityOrientation(phonePolicy, ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE)
+        )
+        assertEquals(phonePolicy, resolveActivityOrientation(phonePolicy, null))
+    }
 }

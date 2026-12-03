@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.player.policy.command
 
-import moe.ouom.neriplayer.core.player.playback.resolveAudioRouteMuteRestoreVolume
-import moe.ouom.neriplayer.core.player.playback.shouldDeferAudioRouteMuteRestore
+import moe.ouom.neriplayer.core.player.playback.volume.resolveAudioRouteMuteRestoreVolume
+import moe.ouom.neriplayer.core.player.playback.volume.shouldDeferAudioRouteMuteRestore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

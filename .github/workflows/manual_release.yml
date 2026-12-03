@@ -41,7 +41,8 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # 含最多 90 分钟等待同一提交的 Android CI 跑完
+    timeout-minutes: 210
     permissions:
       contents: write
       actions: read
@@ -89,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python3 -B .release-tooling/.github/scripts/verify_release_gates.py
-          --repository "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)"
+          --repository "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)" --wait-minutes 90
 
       - name: Prepare shared build identity
         id: identity
@@ -152,6 +153,13 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
 
+      - name: Cache Robolectric Android SDKs
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
       - name: Grant execute permission
         run: chmod +x gradlew
 
@@ -159,8 +167,14 @@ jobs:
         uses: ./.release-tooling/.github/actions/android-ndk
 
       - name: Verify the checked out release sources
+        env:
+          # 与 Android CI 相同的 Robolectric SDK 来源，避免默认仓库下载失败让单测断言报错
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: |
-          ./gradlew testDebugUnitTest lintDebug \
+          python3 -B .release-tooling/.github/scripts/retry_on_network_failure.py -- \
+            ./gradlew testDebugUnitTest lintDebug \
+            --init-script .release-tooling/.github/scripts/jvm_test_diagnostics.init.gradle \
+            --init-script .release-tooling/.github/scripts/jvm_test_retry.init.gradle \
             --warning-mode all --stacktrace
           if [[ -f tools_pub/quality/module_boundaries.py ]]; then
             python3 -B tools_pub/quality/module_boundaries.py
@@ -180,14 +194,16 @@ jobs:
           ORG_GRADLE_PROJECT_KEY_ALIAS: key0
           ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleRelease \
+          python3 -B .release-tooling/.github/scripts/retry_on_network_failure.py -- \
+            ./gradlew :app:assembleRelease \
             -PbuildAllReleaseAbis=true \
             --warning-mode all --stacktrace
 
       - name: Build unsigned test Release APKs
         if: ${{ inputs.test_release }}
         run: |
-          ./gradlew :app:assembleRelease \
+          python3 -B .release-tooling/.github/scripts/retry_on_network_failure.py -- \
+            ./gradlew :app:assembleRelease \
             -PbuildAllReleaseAbis=true -PallowUnsignedRelease=true \
             --warning-mode all --stacktrace
 

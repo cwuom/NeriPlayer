@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 
@@ -440,17 +441,17 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `network policy pause keeps unrelated batch state and gates working file mutations`() {
-        val pauseSource = locateProjectFile(
+        val pauseSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/facade/AudioDownloadManagerFacadePlayback.kt"
         ).readText()
-        val executionSource = locateProjectFile(
+        val executionSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
         ).readText()
-        val batchSource = locateProjectFile(
+        val batchSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/" +
                 "AudioDownloadBatchCoordinator.kt"
         ).readText()
-        val hlsSource = locateProjectFile(
+        val hlsSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/" +
                 "AudioDownloadHlsTransfer.kt"
         ).readText()
@@ -474,7 +475,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `direct and chunked streams sync the working file before completion`() {
-        val transferSource = locateProjectFile(
+        val transferSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt"
         ).readText()
         assertTrue(transferSource.contains("suspend fun download("))
@@ -1132,13 +1133,13 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `download song keeps transfer and core commit in named suspend stages`() {
-        val managerSource = locateProjectFile(
+        val managerSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
-        val facadeSource = locateProjectFile(
+        val facadeSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/facade/AudioDownloadManagerFacadeControl.kt"
         ).readText()
-        val attemptSource = locateProjectFile(
+        val attemptSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerAttempt.kt"
         ).readText()
         val downloadSongBody = methodBody(managerSource, "downloadSong", preferLast = true)

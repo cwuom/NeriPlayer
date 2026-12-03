@@ -106,7 +106,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalConfiguration
@@ -429,12 +428,6 @@ fun LyricsScreen(
         animationSpec = spring(dampingRatio = 0.8f),
         label = "cover_scale"
     )
-    // 垂直偏移控制在标题栏内 (约-8dp) , 避免飞出界面
-    val coverOffsetY = animateFloatAsState(
-        targetValue = if (isLyricsMode) -8f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f),
-        label = "cover_offset_y"
-    )
 
     // 播放控件动画 - 轻微上浮/下沉, 保持常驻在安全区域内
 
@@ -505,9 +498,7 @@ fun LyricsScreen(
                     .size((64 * coverScale.value).dp)
                     .then(
                         if (coverFlight != null) {
-                            Modifier.nowPlayingLyricsCoverFlightEndpoint(
-                                coverFlight, coverScale, coverOffsetY
-                            )
+                            Modifier.nowPlayingLyricsCoverFlightEndpoint(coverFlight, coverScale)
                         } else if (sharedTransitionScope != null && animatedContentScope != null) {
                             with(sharedTransitionScope) {
                                 Modifier.sharedElement(
@@ -520,8 +511,8 @@ fun LyricsScreen(
                             }
                         } else Modifier
                     )
-                    .graphicsLayer { translationY = coverOffsetY.value }
                     .clip(RoundedCornerShape(10.dp))
+                    .testTag("lyricsScreenHeaderCover")
             ) {
                 if (coverArtwork != null) {
                     // 两端共用已解码封面，避免共享层接管时等待新的图片请求
@@ -548,7 +539,7 @@ fun LyricsScreen(
 
             // 标题区始终占用剩余空间, 避免挤出边界
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).testTag("lyricsScreenHeaderText"),
                 horizontalAlignment = Alignment.Start
             ) {
                 BoxWithConstraints {
@@ -1013,6 +1004,7 @@ fun LyricsScreen(
                     PlaybackControlIndicator(
                         isPlaying = isPlaybackControlPlaying,
                         isPlaybackWaiting = isPlaybackWaiting,
+                        immediateWaiting = lanControls.preparing,
                         isAudioRouteMuted = isAudioRouteMuted,
                         playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
                         pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),
@@ -1409,7 +1401,7 @@ internal fun LyricsContentPane(
     }
     val effectiveRawTranslatedLyrics = if (usePhoneticTranslation) null else rawTranslatedLyrics
 
-    if (advancedLyricsEnabled || useTabletLayout) {
+    if (advancedLyricsEnabled) {
         AdvancedLyricsView(
             lyrics = lyrics,
             currentTimeMs = effectiveLyricTimeMs,

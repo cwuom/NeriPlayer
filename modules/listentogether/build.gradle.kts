@@ -1,5 +1,4 @@
 import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
 import org.gradle.jvm.tasks.Jar
 import org.gradle.api.tasks.testing.Test
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
@@ -80,12 +79,12 @@ val verifyCrap = tasks.register<Exec>("verifyCrap") {
 }
 val ltwDomainScope = layout.buildDirectory.file("reports/domain-dependencies/scope.json")
 val generateLtwDomainScope = tasks.register("generateLtwDomainScope") {
-    inputs.file(rootProject.file("config/quality/domain-dependencies.json"))
+    inputs.dir(rootProject.file("config/quality/domain-dependencies"))
     outputs.file(ltwDomainScope)
     doLast {
-        val domains = JsonSlurper().parse(rootProject.file("config/quality/domain-dependencies.json")) as List<*>
+        val domains = readDomainDependencyConfig(rootProject.file("config/quality/domain-dependencies"))
         val selected = domains.filter { domain ->
-            val prefix = (domain as Map<*, *>)["package"] as String
+            val prefix = domain["package"] as String
             prefix.startsWith("moe.ouom.neriplayer.data.ltw.") ||
                 prefix.startsWith("moe.ouom.neriplayer.listentogether.") ||
                 prefix.startsWith("moe.ouom.neriplayer.api.ltw.")

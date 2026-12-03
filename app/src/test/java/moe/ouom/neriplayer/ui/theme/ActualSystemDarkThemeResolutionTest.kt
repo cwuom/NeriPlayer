@@ -35,33 +35,55 @@ class ActualSystemDarkThemeResolutionTest {
     }
 
     @Test
-    fun `automatic and custom night schedules defer to the app configuration`() {
-        nightMode(UiModeManager.MODE_NIGHT_AUTO)
-        appUiMode(Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL)
-        assertTrue(isActualSystemDarkTheme(context))
+    fun `automatic and custom night schedules follow the system configuration over the app one`() {
+        withSystemUiMode { systemConfiguration ->
+            nightMode(UiModeManager.MODE_NIGHT_AUTO)
+            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_YES
+            appUiMode(Configuration.UI_MODE_NIGHT_NO)
+            assertTrue(isActualSystemDarkTheme(context))
 
-        nightMode(UiModeManager.MODE_NIGHT_CUSTOM)
-        appUiMode(Configuration.UI_MODE_NIGHT_NO or Configuration.UI_MODE_TYPE_NORMAL)
-        assertFalse(isActualSystemDarkTheme(context))
+            nightMode(UiModeManager.MODE_NIGHT_CUSTOM)
+            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_NO
+            appUiMode(Configuration.UI_MODE_NIGHT_YES)
+            assertFalse(isActualSystemDarkTheme(context))
+        }
     }
 
     @Test
-    fun `an undefined app night mode defers to the system configuration`() {
+    fun `an undefined system night mode defers to the app configuration`() {
+        withSystemUiMode { systemConfiguration ->
+            nightMode(UiModeManager.MODE_NIGHT_AUTO)
+            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_UNDEFINED
+
+            appUiMode(Configuration.UI_MODE_NIGHT_YES)
+            assertTrue(isActualSystemDarkTheme(context))
+            appUiMode(Configuration.UI_MODE_NIGHT_NO)
+            assertFalse(isActualSystemDarkTheme(context))
+        }
+    }
+
+    @Test
+    fun `without the ui mode service the system configuration decides`() {
         `when`(context.getSystemService(UiModeManager::class.java)).thenReturn(null)
         `when`(context.getSystemService(Context.UI_MODE_SERVICE)).thenReturn(null)
-        appUiMode(Configuration.UI_MODE_NIGHT_UNDEFINED)
+        withSystemUiMode { systemConfiguration ->
+            appUiMode(Configuration.UI_MODE_NIGHT_NO)
+            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_YES
+            assertTrue(isActualSystemDarkTheme(context))
+            appUiMode(Configuration.UI_MODE_NIGHT_YES)
+            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_NO
+            assertFalse(isActualSystemDarkTheme(context))
+        }
+    }
+
+    private fun withSystemUiMode(block: (Configuration) -> Unit) {
         val systemConfiguration = Configuration()
         val systemResources = mock(Resources::class.java).also {
             `when`(it.configuration).thenReturn(systemConfiguration)
         }
-
         mockStatic(Resources::class.java).use { resources ->
             resources.`when`<Resources> { Resources.getSystem() }.thenReturn(systemResources)
-
-            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_YES
-            assertTrue(isActualSystemDarkTheme(context))
-            systemConfiguration.uiMode = Configuration.UI_MODE_NIGHT_NO
-            assertFalse(isActualSystemDarkTheme(context))
+            block(systemConfiguration)
         }
     }
 

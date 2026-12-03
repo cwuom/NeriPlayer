@@ -9,11 +9,18 @@ import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.ResumableChunkedHttpDataSource
 import moe.ouom.neriplayer.core.player.engine.datasource.ResumableChunkedHttpRangePolicy
+import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
+import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
+import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
@@ -23,6 +30,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
@@ -112,6 +121,48 @@ class LanRemoteRelayTest {
         assertEquals(0, invalidated.get())
     }
 
+    @Test fun youtubeWithoutStrongValidatorKeepsOneCompleteResponseAfterTheInitialProbe() {
+        val audio = ByteArray(2 * 1024 * 1024) { (it % 199).toByte() }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val range = requireNotNull(request.headers["Range"]).removePrefix("bytes=")
+                val start = range.substringBefore('-').toInt()
+                val end = range.substringAfter('-').toIntOrNull()?.coerceAtMost(audio.lastIndex) ?: audio.lastIndex
+                return MockResponse.Builder().code(206).addHeader("Content-Type", "audio/webm")
+                    .addHeader("Content-Range", "bytes $start-$end/${audio.size}")
+                    .body(Buffer().write(audio, start, end - start + 1)).build()
+            }
+        }
+        val cookies = mock(BiliCookieRepository::class.java).also {
+            `when`(it.cookieFlow).thenReturn(MutableStateFlow(emptyMap()))
+        }
+        val auth = mock(YouTubeAuthRepository::class.java).also {
+            `when`(it.authFlow).thenReturn(MutableStateFlow(YouTubeAuthBundle()))
+        }
+        val factory = ConditionalHttpDataSourceFactory(OkHttpDataSource.Factory(client), cookies, auth)
+        val loopback = client.newBuilder().addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().url(server.url("/videoplayback")).build())
+        }.build()
+        try {
+            runBlocking {
+                LanRelayOrigin.openRemote(factory::forLanRelay, loopback,
+                    Uri.parse("https://media.googlevideo.com/videoplayback?source=youtube"), temp.root) {
+                    invalidated.incrementAndGet()
+                }.use { origin ->
+                    assertEquals(audio.size.toLong(), origin.byteLength)
+                    assertArrayEquals(audio, origin.window.open(0, null).stream.use { it.readBytes() })
+                    assertArrayEquals(audio.copyOfRange(offset, offset + 8), read(origin, offset))
+                }
+            }
+            assertEquals(2, server.requestCount)
+            server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals("bytes=0-", server.takeRequest(5, TimeUnit.SECONDS)?.headers?.get("Range"))
+            assertEquals(0, invalidated.get())
+        } finally {
+            factory.close()
+        }
+    }
+
     @Test fun aNewResponseInsideAnExistingProviderStreamMustMatchBeforeAnyChangedBytesAreReturned() {
         val cut = 8192
         server.enqueue(MockResponse.Builder().code(206).addHeader("ETag", tag)
@@ -140,7 +191,7 @@ class LanRemoteRelayTest {
         server.enqueue(response)
         server.enqueue(response)
         open(chunked = true).use { origin ->
-            assertThrows(IOException::class.java) { read(origin, 0) }
+            assertThrows(IOException::class.java) { origin.window.open(0, null).stream.use { it.readBytes() } }
             assertEquals(1, invalidated.get())
         }
         server.takeRequest(5, TimeUnit.SECONDS)

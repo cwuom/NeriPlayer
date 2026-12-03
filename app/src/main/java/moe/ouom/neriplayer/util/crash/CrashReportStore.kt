@@ -26,7 +26,23 @@ internal object CrashReportStore {
         val previewTruncated: Boolean
     )
 
-    fun markPendingCrash(context: Context, logFile: File, origin: CrashOrigin) {
+    // 崩溃处理线程与后台 ANR 捕获会并发读写标记：先到的崩溃不能被后写的 ANR 覆盖，
+    // 写到一半的标记也不能被检查方当成无效标记删掉
+    internal val pendingMarkerLock = Any()
+
+    fun markPendingCrash(context: Context, logFile: File, origin: CrashOrigin) = synchronized(pendingMarkerLock) {
+        writePendingMarker(context, logFile, origin)
+    }
+
+    /** @return 已有待处理报告时不写入并返回 false */
+    fun markPendingCrashIfAbsent(context: Context, logFile: File, origin: CrashOrigin): Boolean =
+        synchronized(pendingMarkerLock) {
+            if (hasValidPendingMarker(context)) return@synchronized false
+            writePendingMarker(context, logFile, origin)
+            true
+        }
+
+    private fun writePendingMarker(context: Context, logFile: File, origin: CrashOrigin) {
         runCatching {
             val crashDir = ExceptionHandler.resolveCrashDirectory(context) ?: return
             val flagFile = File(crashDir, PENDING_STARTUP_CRASH_FLAG)
@@ -39,7 +55,10 @@ internal object CrashReportStore {
         }
     }
 
-    fun readPendingCrashReport(context: Context): PendingCrashReport? {
+    fun readPendingCrashReport(context: Context): PendingCrashReport? =
+        synchronized(pendingMarkerLock) { readPendingMarker(context) }
+
+    private fun readPendingMarker(context: Context): PendingCrashReport? {
         val crashDir = ExceptionHandler.resolveCrashDirectory(context) ?: return null
         val flagFile = File(crashDir, PENDING_STARTUP_CRASH_FLAG)
         if (!flagFile.exists() || !flagFile.isFile()) {
@@ -49,7 +68,7 @@ internal object CrashReportStore {
         return runCatching {
             val lines = flagFile.readLines()
             if (lines.size < 2) {
-                clearPendingCrashReport(context)
+                deletePendingMarker(context)
                 return null
             }
 
@@ -61,13 +80,13 @@ internal object CrashReportStore {
             }
             val logFileName = lines.getOrNull(1)?.trim().orEmpty()
             if (logFileName.isEmpty()) {
-                clearPendingCrashReport(context)
+                deletePendingMarker(context)
                 return null
             }
 
             val logFile = File(crashDir, logFileName)
             if (!logFile.exists() || !logFile.isFile()) {
-                clearPendingCrashReport(context)
+                deletePendingMarker(context)
                 return null
             }
 
@@ -89,7 +108,10 @@ internal object CrashReportStore {
         }.getOrNull()
     }
 
-    fun hasPendingCrashReport(context: Context): Boolean {
+    fun hasPendingCrashReport(context: Context): Boolean =
+        synchronized(pendingMarkerLock) { hasValidPendingMarker(context) }
+
+    private fun hasValidPendingMarker(context: Context): Boolean {
         val crashDir = ExceptionHandler.resolveCrashDirectory(context) ?: return false
         val flagFile = File(crashDir, PENDING_STARTUP_CRASH_FLAG)
         if (!flagFile.exists() || !flagFile.isFile()) {
@@ -100,14 +122,14 @@ internal object CrashReportStore {
             val lines = flagFile.readLines()
             val logFileName = lines.getOrNull(1)?.trim().orEmpty()
             if (logFileName.isEmpty()) {
-                clearPendingCrashReport(context)
+                deletePendingMarker(context)
                 return@runCatching false
             }
 
             val logFile = File(crashDir, logFileName)
             val isValid = logFile.exists() && logFile.isFile
             if (!isValid) {
-                clearPendingCrashReport(context)
+                deletePendingMarker(context)
             }
             isValid
         }.onFailure { error ->
@@ -134,7 +156,11 @@ internal object CrashReportStore {
         } ?: error("Cannot open SAF output stream")
     }
 
-    fun clearPendingCrashReport(context: Context) {
+    fun clearPendingCrashReport(context: Context) = synchronized(pendingMarkerLock) {
+        deletePendingMarker(context)
+    }
+
+    private fun deletePendingMarker(context: Context) {
         runCatching {
             val crashDir = ExceptionHandler.resolveCrashDirectory(context) ?: return
             val flagFile = File(crashDir, PENDING_STARTUP_CRASH_FLAG)

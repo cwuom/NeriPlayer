@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.runBoundedDownloadCancellationCleanup
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
@@ -37,7 +38,7 @@ class DownloadTaskBatchCancellationPolicyTest {
 
     @Test
     fun `download deletion requests one cancellation batch instead of one job per song`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val deletionBody = methodBody(source, "deleteDownloadedSongsOnIo")
@@ -65,18 +66,4 @@ class DownloadTaskBatchCancellationPolicyTest {
             source = source,
             methodName = methodName
         )
-
-    private fun locateProjectFile(relativePath: String): java.io.File {
-        val userDirectory = System.getProperty("user.dir")
-            ?: error("user.dir is unavailable")
-        var current = java.io.File(userDirectory).absoluteFile
-        repeat(8) {
-            val candidate = java.io.File(current, relativePath)
-            if (candidate.isFile) {
-                return moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(candidate)
-            }
-            current = current.parentFile ?: return@repeat
-        }
-        error("Unable to locate $relativePath")
-    }
 }

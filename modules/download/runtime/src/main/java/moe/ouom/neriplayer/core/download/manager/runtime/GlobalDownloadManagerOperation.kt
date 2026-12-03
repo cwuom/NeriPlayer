@@ -1105,11 +1105,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             )
         } else {
             clearSongCancelled(songKey)
-            updateTaskStatus(
-                songKey,
-                DownloadStatus.CANCELLED,
-                expectedAttemptId = attemptId
-            )
+            updateTaskStatus(songKey, DownloadStatus.CANCELLED, attemptId, operationId = operationId)
             forgetPendingDownloadQueueEntriesIfCurrent(
                 appContext,
                 setOf(songKey),
@@ -1292,7 +1288,8 @@ internal suspend fun GlobalDownloadManager.deferRetryableDownloadFailure(
     if (retryExhausted) {
         markDownloadArtifactRetryable(context, song, expectedLeaseId, errorCode)
         expectedLeaseId?.let { managedDownloadArtifactLeases.remove(songKey, it) }
-        updateTaskStatus(songKey, DownloadStatus.FAILED, expectedAttemptId = expectedAttemptId)
+        // 共享泵接管的批次成员没有在展示中绑定 operation，终态必须携带 operation 才能收口
+        updateTaskStatus(songKey, DownloadStatus.FAILED, expectedAttemptId, operationId = operationId)
         forgetPendingDownloadQueueEntriesForOperation(appContext, songKey, operationId)
         NPLogger.w(TAG, "下载自动恢复次数已耗尽，保留任务供手动重试: " +
             "song=${song.name}, operationId=$operationId, errorCode=$errorCode")

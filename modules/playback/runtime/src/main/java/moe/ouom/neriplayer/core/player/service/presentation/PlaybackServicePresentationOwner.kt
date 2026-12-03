@@ -294,7 +294,9 @@ internal class PlaybackServicePresentationOwner(
         val state = widgetState(playback, floatingLyricsEnabled)
         if (!shouldUpdateServicePlaybackWidget(force, lastWidgetState, state)) return
         lastWidgetState = state
-        port.publishWidget(state, artwork.snapshotFor(playback.song).notificationBitmap)
+        val snapshot = artwork.snapshotFor(playback.song)
+        val widgetArtwork = snapshot.mediaBitmap.takeIf { snapshot.mediaReady } ?: snapshot.notificationBitmap
+        port.publishWidget(state, widgetArtwork)
     }
 
     fun updateWidgetProgress(floatingLyricsEnabled: Boolean) {

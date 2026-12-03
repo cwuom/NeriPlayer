@@ -70,7 +70,7 @@
     <string name="cache_clear_complete">清理完成</string>
     <string name="settings_storage_cache">存储与缓存</string>
     <string name="settings_storage_expand">缓存大小、清理与存储用量</string>
-    <string name="settings_cache_notice">设置为 0 MB 即禁用缓存，滑到滑块末端为无上限。修改上限后需重启应用生效。</string>
+    <string name="settings_cache_notice">音频缓存保存在应用数据中，由应用管理。设置为 0 MB 即停用缓存，滑到末端为无上限。修改立即生效；停用不会删除已有音频。</string>
     <string name="settings_cache_size_gb">%.1f GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_storage_cache_details">缓存详情</string>

@@ -48,6 +48,7 @@
 
 #### 缓存清理
 
+- 音频缓存存放在应用数据目录，升级时保留原 UID 和音频；占用统计包含迁移保留目录和恢复目录
 - 保留已下载的音频、歌词和封面
 - `ExtraCacheClearResult` 区分文件释放空间与 Room 可复用空间
 - 删除记录不会立即缩小数据库文件
@@ -291,6 +292,7 @@ Configuration import inspects account storage in the backup before restoring any
 
 #### Cache cleanup
 
+- Audio lives in app data storage with its original UID preserved during upgrades; totals include retained migration and recovery stores
 - Preserves downloaded audio, lyrics, and covers
 - `ExtraCacheClearResult` distinguishes freed file bytes from reusable Room space
 - Deleting records does not immediately shrink the database file

@@ -34,6 +34,7 @@ import android.view.ContextThemeWrapper
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import kotlin.math.roundToInt
 
+// 来源 b3e03fd13 与 README「UI 缩放」：只记录了一加高密度屏叠加 0.95x 的修正，未记录原因和验证机型，调整前需真机复核
 internal const val ONEPLUS_HIGH_DENSITY_DPI_THRESHOLD = 500
 internal const val ONEPLUS_HIGH_DENSITY_UI_SCALE = 0.95f
 internal const val PHONE_SMALLEST_SCREEN_WIDTH_DP = 600

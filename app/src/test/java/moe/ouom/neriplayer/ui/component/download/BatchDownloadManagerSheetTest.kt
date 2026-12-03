@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.ui.component.download
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,7 +38,7 @@ class BatchDownloadManagerSheetTest {
 
     @Test
     fun `failed downloads use a separate count and retain manual retry`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "app/src/main/java/moe/ouom/neriplayer/ui/component/download/BatchDownloadManagerSheet.kt"
         ).readText()
 
@@ -48,15 +48,5 @@ class BatchDownloadManagerSheetTest {
         assertTrue(source.contains("GlobalDownloadManager.resumeDownloadTask(context, songKey)"))
         assertTrue(source.contains("maxVisibleTasks = maxVisibleTaskCards"))
         assertFalse(source.contains("maxVisibleTasks = Int.MAX_VALUE"))
-    }
-
-    private fun locateProjectFile(path: String): File {
-        var current = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
-        repeat(8) {
-            val candidate = File(current, path)
-            if (candidate.isFile) return candidate
-            current = current.parentFile ?: return@repeat
-        }
-        error("project source file not found: $path")
     }
 }

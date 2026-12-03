@@ -1,5 +1,4 @@
 import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
 import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.tasks.Jar
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
@@ -40,10 +39,10 @@ val syncIntegrationCoverage = tasks.register<JacocoReport>("syncIntegrationCover
 }
 val syncIntegrationScope = layout.buildDirectory.file("reports/sync-crap/scope.json")
 val generateSyncIntegrationScope = tasks.register("generateSyncIntegrationScope") {
-    inputs.file(rootProject.file("config/quality/crap-scope.json"))
+    inputs.dir(rootProject.file("config/quality/crap-scope"))
     outputs.file(syncIntegrationScope)
     doLast {
-        val definition = JsonSlurper().parse(rootProject.file("config/quality/crap-scope.json")) as Map<*, *>
+        val definition = readCrapScopeConfig(rootProject.file("config/quality/crap-scope"))
         val prefix = "moe/ouom/neriplayer/data/sync/"
         val patterns = (definition["source_patterns"] as List<*>).map { it as String }.filter { it.startsWith(prefix) }
         check("$prefix**/*.kt" in patterns) { "Sync integration must retain whole-directory complexity coverage" }

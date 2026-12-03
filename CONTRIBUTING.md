@@ -23,6 +23,7 @@
 | --- | --- |
 | [README](README.md) | 面向用户和新贡献者：项目定位、核心特性、能力边界、安装构建、同步与隐私。 |
 | [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
+| [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
@@ -1053,7 +1054,7 @@ adb logcat | grep NeriPlayer
 
 门禁规则：
 
-- `config/quality/crap-scope.json` 的 `source_patterns` 覆盖完整源文件，`method_scopes` 覆盖原入口中受拆分影响的方法。
+- `config/quality/crap-scope/` 按模块拆成多个 JSON，读取时按文件名合并；`source_patterns` 覆盖完整源文件，`method_scopes` 覆盖原入口中受拆分影响的方法。
 - 范围内任意方法 CRAP > 9 即失败，范围外的方法保留在完整报告中。
 - 分数用 JaCoCo 复杂度覆盖率近似路径覆盖率，不衡量 Native 代码，不替代耦合度审查。
 - `:app:check` 和 Android CI 均执行该门禁。
@@ -1069,9 +1070,18 @@ adb logcat | grep NeriPlayer
 
 行数预算：
 
-- `OwnedMainSourceLineBudgetTest` 要求受检自有主源码及组件严格少于 2000 物理行，USB `exclusive/` 下的自有 `.cpp` / `.h` 同在范围内。新增组件时同步维护测试中的文件清单。
-- `LocalManagementLineBudgetTest` 对下载、本地数据、媒体库及相关测试执行同样的限制。移动入口文件或拆分目录时，同步更新测试中的必需文件路径和扫描范围。
-- 第三方 libusb 和测试文件不受该上限约束。
+- `OwnedMainSourceLineBudgetTest` 扫描 app 与 `gradle/owned-modules.txt` 中全部模块的主源码，要求严格少于 2000 物理行，USB `exclusive/` 与 `dsp/` 下的自有 `.cpp` / `.h` 同在范围内。新增文件和模块无需登记。
+- `LocalManagementLineBudgetTest` 对下载、本地数据、媒体库及相关测试执行同样的限制，`modules/` 下的模块自动纳入。移动入口文件时，同步更新测试中的必需文件路径。
+- 第三方 libusb 和其余测试文件不受该上限约束。
+
+函数长度与白名单：
+
+- `verifyFunctionLength` 统计 app 与自有库主源码中每个 Kotlin 函数的代码行（不含空行和纯注释行），普通函数上限 120 行，`@Composable` 函数上限 200 行，阈值和豁免见 `config/quality/function-length.json`。
+- 已超限的函数记录在 `config/quality/function-length-baseline/<模块>.json`，只能变短。函数变短或删除后运行 `python3 -B tools_pub/quality/function_length.py --update-baseline` 收紧基线，该命令不会新增或放宽条目。
+- 按职责拆分函数，不要为过线机械切分。
+- `config/quality/domain-dependencies/` 按模块拆分字节码依赖白名单。没有理由的条目数受 `config/quality/domain-dependency-budget.json` 约束且只减不增；新增条目要在所在领域的 `reasons` 里写明原因，例如 `"reasons": {"java.net.*": "原因"}`。删除条目后运行 `python3 -B tools_pub/quality/domain_dependency_budget.py --tighten` 收紧预算。
+- [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
+- `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
 
 #### 拆分约定
 
@@ -1126,6 +1136,8 @@ PR 描述包含：
 - 风险与兼容性影响
 - 测试方式
 - UI 变更的截图或录屏
+
+规模建议：一个 PR 只处理一个可独立审查的主题。超过 50 个文件或新增 1000 行时，CI 会在 summary 里提示拆分（不阻断）；优先按“接口与契约 → 实现 → 机械搬移”拆成连续的 PR，确实无法拆分时在描述里说明原因。
 
 不提交：
 

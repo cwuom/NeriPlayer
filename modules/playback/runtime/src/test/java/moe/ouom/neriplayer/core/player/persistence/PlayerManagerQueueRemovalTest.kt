@@ -12,6 +12,14 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.playback.cycleRepeatModeImpl
+import moe.ouom.neriplayer.core.player.playback.setShuffleImpl
+import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
+import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
+import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
@@ -22,6 +30,7 @@ import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,12 +41,226 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class PlayerManagerQueueRemovalTest {
     private val manager = PlayerManager
+
+    @Test
+    fun `LAN replacement and playback modes submit room edits without changing local playback`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1) { fake, commands ->
+            val edits = installRoomQueue(songs, 1)
+            val snapshot = manager.currentQueueSnapshot()
+
+            manager.replaceCurrentInQueueAndPlayImpl(song(4))
+            manager.cycleRepeatModeImpl()
+            manager.setShuffleImpl(true)
+
+            assertSame(snapshot, manager.currentQueueSnapshot())
+            assertSame(songs[1], manager.currentSongFlow.value)
+            assertEquals(Player.REPEAT_MODE_OFF, manager.repeatModeFlow.value)
+            assertFalse(manager.shuffleModeFlow.value)
+            assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+            assertEquals(listOf("REPLACE_CURRENT", "MODE", "MODE"), edits.map { it.type })
+            assertEquals("netease:4", edits[0].tracks.single().stableKey)
+            assertEquals(1L, edits[0].baseRevision)
+            assertEquals(Player.REPEAT_MODE_ALL, edits[1].repeatMode)
+            assertEquals(true, edits[2].shuffleEnabled)
+            assertTrue(fake.commands.isEmpty())
+            assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `LAN reorder addresses the moved occurrence and waits for room acknowledgement`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1) { fake, commands ->
+            val edits = installRoomQueue(songs, 1)
+            val snapshot = manager.currentQueueSnapshot()
+
+            assertTrue(manager.reorderQueueImpl(listOf(songs[2], songs[0], songs[1]), 2))
+
+            val edit = edits.single()
+            assertEquals("MOVE", edit.type)
+            assertEquals("2", edit.targetId)
+            assertEquals("prepend", edit.placement)
+            assertSame(snapshot, manager.currentQueueSnapshot())
+            assertEquals(2, LanPlayerQueueBinding.currentIndex())
+            assertTrue(LanPlayerQueueBinding.hasPendingMoves)
+            assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+            assertTrue(fake.commands.isEmpty())
+            assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `solo reorder and playback modes preserve the selected song and publish local commands`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1) { fake, commands ->
+            val reordered = listOf(songs[2], songs[1], songs[0])
+
+            assertTrue(manager.reorderQueueImpl(reordered, 1))
+            assertEquals(reordered, manager.currentPlaylist)
+            manager.cycleRepeatModeImpl()
+            manager.setShuffleImpl(true)
+
+            assertSame(songs[1], manager.currentSongFlow.value)
+            assertSame(songs[1], manager.currentPlaylist[manager.currentIndex])
+            assertEquals(Player.REPEAT_MODE_ALL, manager.repeatModeFlow.value)
+            assertTrue(manager.shuffleModeFlow.value)
+            assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+            assertEquals(listOf("SET_QUEUE", "PLAYBACK_MODE", "PLAYBACK_MODE"), commands.map { it.type })
+            assertEquals(reordered, commands[0].queue)
+            assertEquals(Player.REPEAT_MODE_ALL, commands[1].repeatMode)
+            assertEquals(true, commands[2].shuffleEnabled)
+            assertTrue(fake.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `restricted cloud members cannot replace reorder or change playback modes locally`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1, listenTogether = cloudMember(allowControl = false)) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+
+            manager.replaceCurrentInQueueAndPlayImpl(song(4))
+            assertFalse(manager.reorderQueueImpl(songs.reversed(), 1))
+            manager.cycleRepeatModeImpl()
+            manager.setShuffleImpl(true)
+
+            assertSame(snapshot, manager.currentQueueSnapshot())
+            assertSame(songs[1], manager.currentSongFlow.value)
+            assertEquals(Player.REPEAT_MODE_OFF, manager.repeatModeFlow.value)
+            assertFalse(manager.shuffleModeFlow.value)
+            assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+            assertTrue(fake.commands.isEmpty())
+            assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `an authorized cloud member still cannot replace the room song with device local media`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 0, listenTogether = cloudMember(allowControl = true)) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            val local = song(4).copy(channelId = "local", mediaUri = "content://media/external/audio/media/4")
+
+            manager.replaceCurrentInQueueAndPlayImpl(local)
+
+            assertSame(snapshot, manager.currentQueueSnapshot())
+            assertSame(songs[0], manager.currentSongFlow.value)
+            assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+            assertTrue(fake.commands.isEmpty())
+            assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `remote queue and mode updates bypass local room restrictions without echoing commands`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1, listenTogether = cloudMember(allowControl = false)) { fake, commands ->
+            val edits = installRoomQueue(songs, 1)
+            val reordered = songs.reversed()
+
+            assertTrue(manager.reorderQueueImpl(reordered, 1, PlaybackCommandSource.REMOTE_SYNC))
+            manager.cycleRepeatModeImpl(PlaybackCommandSource.REMOTE_SYNC)
+            manager.setShuffleImpl(true, PlaybackCommandSource.REMOTE_SYNC)
+
+            assertEquals(reordered, manager.currentPlaylist)
+            assertSame(songs[1], manager.currentSongFlow.value)
+            assertEquals(Player.REPEAT_MODE_ALL, manager.repeatModeFlow.value)
+            assertTrue(manager.shuffleModeFlow.value)
+            assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+            assertTrue(edits.isEmpty())
+            assertTrue(fake.commands.isEmpty())
+            assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `shared queue metadata updates keep the current audio position and player running`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 1) { fake, commands ->
+            val adapter = LanPlayerAdapter { true }
+            LanPlaybackBinding.command = { _, _, _ -> }
+            LanPlayerQueueBinding.remember(songs)
+            val entries = songs.mapIndexed { index, song ->
+                LanQueueEntry("$index", requireNotNull(LanPlaybackBinding.track(song)))
+            }
+            try {
+                adapter.sharedQueue(LanQueueState(1, entries, "1"))
+                adapter.sharedQueue(LanQueueState(2, listOf(entries[1], entries[0]), "1"))
+
+                assertEquals(listOf(songs[1], songs[0]), manager.currentPlaylist)
+                assertEquals(0, manager.currentIndex)
+                assertSame(songs[1], manager.currentSongFlow.value)
+                assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+                assertTrue(manager.isPlayingFlow.value)
+                assertFalse(fake.commands.any { it == "stop" || it == "play" || it == "prepare" })
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
+
+    @Test
+    fun `LAN removal waits for the shared queue instead of changing local playback`() {
+        withQueue(listOf(song(1), song(2), song(3)), currentIndex = 1) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            LanPlaybackBinding.command = { _, _, _ -> }
+            try {
+                manager.removeQueueItemsImpl(setOf(0, 1, 2))
+
+                assertSame(snapshot, manager.currentQueueSnapshot())
+                assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+                assertTrue(fake.commands.isEmpty())
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
+
+    @Test
+    fun `LAN moves wait for the shared queue without publishing a private order`() {
+        withQueue(listOf(song(1), song(2), song(3)), currentIndex = 1) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            LanPlaybackBinding.command = { _, _, _ -> }
+            try {
+                manager.moveQueueItemImpl(0, 2)
+
+                assertSame(snapshot, manager.currentQueueSnapshot())
+                assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
+                assertTrue(fake.commands.isEmpty())
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
+
+    @Test
+    fun `LAN insertions wait for the shared queue before adding local rows`() {
+        withQueue(listOf(song(1), song(2)), currentIndex = 0) { fake, commands ->
+            val snapshot = manager.currentQueueSnapshot()
+            LanPlaybackBinding.command = { _, _, _ -> }
+            try {
+                manager.addToQueueNextImpl(song(3))
+                manager.addToQueueEndImpl(song(4))
+
+                assertSame(snapshot, manager.currentQueueSnapshot())
+                assertTrue(fake.commands.isEmpty())
+                assertTrue(commands.isEmpty())
+            } finally {
+                LanPlaybackBinding.clear()
+            }
+        }
+    }
 
     @Test
     fun `removing all 500 rows publishes one queue command and stops the player once`() {
@@ -96,10 +319,10 @@ class PlayerManagerQueueRemovalTest {
     fun `removing the paused current row selects the next retained song without starting playback`() {
         val songs = List(4) { song(it.toLong()) }
         withQueue(songs, currentIndex = 1) { fake, commands ->
-            manager.updateResumePlaybackRequested(false)
-            manager._isPlayingFlow.value = false
-            manager._playWhenReadyFlow.value = false
-            manager._playerPlaybackStateFlow.value = Player.STATE_IDLE
+            manager.playbackResume.updateResumeRequested(false)
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
+            manager.nowPlaying.publishPlayWhenReady(false)
+            manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
             fake.isPlaying = false
             fake.playWhenReady = false
 
@@ -177,31 +400,29 @@ class PlayerManagerQueueRemovalTest {
         val previousStatsOwner = manager.playbackStatsOwner
         val previousInitialized = manager.initialized
         val previousSession = manager.queueStore.sessionSnapshot()
+        val previousRepeatMode = manager.repeatModeSetting
+        val previousRepeatFlow = manager.repeatModeFlow.value
         val previousRevision = manager.currentQueueDisplayRevisionFlow.value
-        val previousSong = manager._currentSongFlow.value
-        val previousPosition = manager._playbackPositionMs.value
+        val previousSong = manager.currentSongFlow.value
+        val previousPosition = manager.playbackPositionFlow.value
         val previousDuration = manager.playbackProgressOwner.duration.value
-        val previousRequestToken = manager.playbackRequestToken
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousResumeRequested = manager.resumePlaybackRequested
-        val previousPlaying = manager._isPlayingFlow.value
-        val previousPlayWhenReady = manager._playWhenReadyFlow.value
-        val previousPlayerState = manager._playerPlaybackStateFlow.value
-        val previousMediaUrl = manager._currentMediaUrl.value
-        val previousAudioInfo = manager._currentPlaybackAudioInfo.value
-        val previousUrlResolvedAt = manager.currentMediaUrlResolvedAtMs
-        val previousRememberProgress = manager.rememberLongFormPlaybackProgressEnabled
-        val previousFailures = manager.consecutivePlayFailures
-        val previousPendingLoad = manager.pendingMediaLoadActive
+        val previousPlaying = manager.isPlayingFlow.value
+        val previousPlayWhenReady = manager.playWhenReadyFlow.value
+        val previousPlayerState = manager.playerPlaybackStateFlow.value
+        val previousMediaUrl = manager.currentMedia.mediaUrl.value
+        val previousAudioInfo = manager.currentMedia.audioInfo.value
+        val previousUrlResolvedAt = manager.currentMedia.resolvedAtMs
+        val previousRememberProgress = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
         val previousPendingSeek = manager.pendingSeekPositionOrNull()
-        val previousPlayJob = manager.playJob
-        val previousPauseJob = manager.pendingPauseJob
-        val previousProgressJob = manager.progressJob
-        val previousVolumeFadeJob = manager.volumeFadeJob
-        val previousStartupWatchdogJob = manager.playbackStartupWatchdogJob
-        val previousStartupWatchdogToken = manager.playbackStartupWatchdogToken
-        val previousLyriconEnabled = manager.lyriconEnabled
-        val previousRestoredPosition = manager.restoredResumePositionMs
-        val previousRestoredResume = manager.restoredShouldResumePlayback
+        val previousPauseJob = manager.playbackVolume.pendingPauseJobForTest
+        val previousProgressJob = manager.playbackProgressTicker.jobForTest()
+        val previousVolumeFadeJob = manager.playbackVolume.volumeFadeJobForTest
+        val previousStartupWatchdog = manager.playbackStartupWatchdog.snapshotForTest()
+        val previousLyriconEnabled = manager.playerPreferences.lyricOutput.lyriconEnabled
+        val previousRestoredPosition = manager.playbackResume.restoredResumePositionMs
+        val previousRestoredResume = manager.playbackResume.restoredShouldResume
         val isolatedScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val commands = mutableListOf<PlaybackCommand>()
         val fake = FakeExoPlayer().apply {
@@ -214,70 +435,109 @@ class PlayerManagerQueueRemovalTest {
         fake.installInto(manager, ApplicationProvider.getApplicationContext<Application>()) {
             try {
                 // 暂停后台任务，测试只观察命令，不访问播放状态数据库或启动音源解析
-                manager.mainScope = isolatedScope
-                manager.ioScope = isolatedScope
-                manager.playbackStatsOwner = mock(PlaybackStatsOwner::class.java)
-                manager.initialized = true
-                manager.rememberLongFormPlaybackProgressEnabled = false
-                manager.lyriconEnabled = false
-                manager.playJob = null
-                manager.pendingPauseJob = null
-                manager.progressJob = null
-                manager.volumeFadeJob = null
-                manager.playbackStartupWatchdogJob = null
+                manager.runtimeSession.installForTest(mainScope = isolatedScope)
+                manager.runtimeSession.installForTest(ioScope = isolatedScope)
+                manager.runtimeSession.installForTest(playbackStatsOwner = mock(PlaybackStatsOwner::class.java))
+                manager.engine.installForTest(initialized = true)
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = false) }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = false) }
+                manager.playbackAttempt.overrideForTest { copy(playJob = null) }
+                manager.playbackVolume.pendingPauseJobForTest = null
+                manager.playbackProgressTicker.restoreForTest(null)
+                manager.playbackVolume.volumeFadeJobForTest = null
+                manager.playbackStartupWatchdog.overrideForTest { copy(job = null) }
+                manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
+                manager.nowPlaying.publishRepeatMode(Player.REPEAT_MODE_OFF)
+                manager.queueStore.setShuffleMode(false, clearRestore = true)
                 manager.publishCurrentQueue(songs, currentIndex)
-                manager._currentSongFlow.value = songs[currentIndex]
-                manager._playbackPositionMs.value = POSITION_MS
-                manager._currentMediaUrl.value = MEDIA_URL
-                manager._isPlayingFlow.value = true
-                manager._playWhenReadyFlow.value = true
-                manager._playerPlaybackStateFlow.value = Player.STATE_READY
-                manager.updateResumePlaybackRequested(true)
-                manager.pendingMediaLoadActive = false
+                manager.nowPlaying.publishCurrentSong(songs[currentIndex])
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, POSITION_MS)
+                manager.currentMedia.publishMediaUrl(MEDIA_URL)
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
+                manager.nowPlaying.publishPlayWhenReady(true)
+                manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_READY)
+                manager.playbackResume.updateResumeRequested(true)
+                manager.playbackAttempt.finishPendingMediaLoad()
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                     manager.playbackCommandFlow.collect { commands += it }
                 }
 
                 check(fake, commands)
             } finally {
+                LanPlaybackBinding.clear()
                 isolatedScope.cancel()
-                manager.mainScope = previousMainScope
-                manager.ioScope = previousIoScope
-                manager.playbackStatsOwner = previousStatsOwner
-                manager.initialized = previousInitialized
+                manager.runtimeSession.installForTest(
+                    mainScope = previousMainScope,
+                    ioScope = previousIoScope,
+                    playbackStatsOwner = previousStatsOwner
+                )
+                manager.engine.installForTest(initialized = previousInitialized)
                 manager.queueStore.restoreSession(
                     previousSession.queue,
                     previousSession.shuffleEnabled,
                     previousSession.shuffleRestore
                 )
-                manager._currentQueueDisplayRevisionFlow.value = previousRevision
-                manager._currentSongFlow.value = previousSong
-                manager._playbackPositionMs.value = previousPosition
+                manager.nowPlaying.updateRepeatModeSetting(previousRepeatMode)
+                manager.nowPlaying.publishRepeatMode(previousRepeatFlow)
+                manager.nowPlaying.restoreQueueDisplayRevisionForTest(previousRevision)
+                manager.nowPlaying.publishCurrentSong(previousSong)
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackProgressOwner.setDuration(previousDuration)
-                manager.playbackRequestToken = previousRequestToken
-                manager.updateResumePlaybackRequested(previousResumeRequested)
-                manager._isPlayingFlow.value = previousPlaying
-                manager._playWhenReadyFlow.value = previousPlayWhenReady
-                manager._playerPlaybackStateFlow.value = previousPlayerState
-                manager._currentMediaUrl.value = previousMediaUrl
-                manager._currentPlaybackAudioInfo.value = previousAudioInfo
-                manager.currentMediaUrlResolvedAtMs = previousUrlResolvedAt
-                manager.rememberLongFormPlaybackProgressEnabled = previousRememberProgress
-                manager.consecutivePlayFailures = previousFailures
-                manager.pendingMediaLoadActive = previousPendingLoad
-                manager.playJob = previousPlayJob
-                manager.pendingPauseJob = previousPauseJob
-                manager.progressJob = previousProgressJob
-                manager.volumeFadeJob = previousVolumeFadeJob
-                manager.playbackStartupWatchdogJob = previousStartupWatchdogJob
-                manager.playbackStartupWatchdogToken = previousStartupWatchdogToken
-                manager.lyriconEnabled = previousLyriconEnabled
+                manager.playbackResume.updateResumeRequested(previousResumeRequested)
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
+                manager.nowPlaying.publishPlayWhenReady(previousPlayWhenReady)
+                manager.nowPlaying.publishPlayerPlaybackState(previousPlayerState)
+                manager.currentMedia.publishMediaUrl(previousMediaUrl)
+                manager.currentMedia.publishAudioInfo(previousAudioInfo)
+                manager.currentMedia.markResolvedAt(previousUrlResolvedAt)
+                manager.playerPreferences.updateBehavior { current -> current.copy(rememberLongFormPlaybackProgressEnabled = previousRememberProgress) }
+                manager.playbackAttempt.overrideForTest {
+                    copy(
+                        requestToken = previousAttempt.requestToken,
+                        consecutivePlayFailures = previousAttempt.consecutivePlayFailures,
+                        pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
+                        playJob = previousAttempt.playJob
+                    )
+                }
+                manager.playbackVolume.pendingPauseJobForTest = previousPauseJob
+                manager.playbackProgressTicker.restoreForTest(previousProgressJob)
+                manager.playbackVolume.volumeFadeJobForTest = previousVolumeFadeJob
+                manager.playbackStartupWatchdog.overrideForTest {
+                    copy(
+                        job = previousStartupWatchdog.job,
+                        token = previousStartupWatchdog.token
+                    )
+                }
+                manager.playerPreferences.updateLyricOutput { current -> current.copy(lyriconEnabled = previousLyriconEnabled) }
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
-                manager.setRestoredPlayback(previousRestoredPosition, previousRestoredResume)
+                manager.playbackResume.setRestored(previousRestoredPosition, previousRestoredResume)
                 PlayerTestEnvironment.reset()
             }
         }
+    }
+
+    private fun installRoomQueue(songs: List<SongItem>, currentIndex: Int): List<LanQueueEdit> {
+        val edits = mutableListOf<LanQueueEdit>()
+        LanPlaybackBinding.command = { _, _, _ -> error("queue commands must use the room queue channel") }
+        LanPlayerQueueBinding.remember(songs)
+        val entries = songs.mapIndexed { index, song ->
+            LanQueueEntry("$index", requireNotNull(LanPlaybackBinding.track(song)))
+        }
+        LanPlayerQueueBinding.accept(LanQueueState(1, entries, "$currentIndex"), true) { error("host source missing") }
+        LanPlayerQueueBinding.onCommand = { edits += it }
+        return edits
+    }
+
+    private fun cloudMember(allowControl: Boolean) = FakeListenTogetherAccess().apply {
+        sessionState.value = ListenTogetherSessionState(roomId = "queue-controls", userUuid = "listener", role = "listener")
+        roomState.value = ListenTogetherRoomState(
+            roomId = "queue-controls",
+            version = 1L,
+            controllerUserUuid = "controller",
+            settings = ListenTogetherRoomSettings(allowMemberControl = allowControl),
+            roomStatus = ListenTogetherRoomStatuses.ACTIVE
+        )
     }
 
     private fun song(id: Long) = SongItem(

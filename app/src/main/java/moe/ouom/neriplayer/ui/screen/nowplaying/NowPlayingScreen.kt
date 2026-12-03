@@ -521,12 +521,7 @@ fun NowPlayingScreen(
     val lyricsPreferenceRevision by playbackSource.lyricsPreferenceRevisionFlow
         .collectAsStateWithLifecycle()
     val targetNowPlayingColorScheme = LocalNeriTargetColorScheme.current
-    val targetNowPlayingActiveIconColor = resolveNowPlayingActiveIconColor(
-        accentColor = targetNowPlayingColorScheme.primary,
-        seedColor = resolveNowPlayingThemeSeedColor(themeSeedColorHex),
-        inactiveContentColor = targetNowPlayingColorScheme.onSurface,
-        backgroundColor = targetNowPlayingColorScheme.background
-    )
+    val targetNowPlayingActiveIconColor = resolveNowPlayingTargetActiveIconColor(themeSeedColorHex)
     val nowPlayingActiveIconColor = rememberStableNowPlayingActiveContentColor(
         targetColor = targetNowPlayingActiveIconColor
     )
@@ -1353,6 +1348,7 @@ fun NowPlayingScreen(
                                             PlaybackControlIndicator(
                                                 isPlaying = isPlaybackControlPlaying,
                                                 isPlaybackWaiting = isPlaybackWaiting,
+                                                immediateWaiting = lanControls.preparing,
                                                 isAudioRouteMuted = isAudioRouteMuted,
                                                 playContentDescription = stringResource(CoreCommonR.string.player_play),
                                                 pauseContentDescription = stringResource(CoreCommonR.string.player_pause),
@@ -1715,7 +1711,7 @@ fun NowPlayingScreen(
                                         controlsAtBottom = nowPlayingControlsAtBottom,
                                         progressAtBottom = nowPlayingProgressAtBottom,
                                         topBar = if (phoneLandscape) coverBackBar else coverTopBar,
-                                        cover = { modifier -> coverPanel(modifier, 420.dp) },
+                                        cover = { coverPanel(it, resolveNowPlayingWideCoverMaxSize(tabletLandscape, immersiveMode)) },
                                         identity = trackIdentity,
                                         progress = nowPlayingProgressSection,
                                         controls = mainPlaybackControls,
