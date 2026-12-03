@@ -399,7 +399,7 @@ private suspend fun GlobalDownloadManager.settleExhaustedPostCoreRecovery(
     )
     if (!terminalPersisted) return
 
-    durableLeaseId?.let { leaseId -> managedDownloadArtifactLeases.remove(songKey, leaseId) }
+    durableLeaseId?.let { leaseId -> executionState.releaseArtifactLease(songKey, leaseId) }
     forgetPendingDownloadQueueEntriesForOperation(
         context = context,
         songKey = songKey,

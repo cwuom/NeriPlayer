@@ -1474,7 +1474,7 @@ internal suspend fun GlobalDownloadManager.resolveDownloadedPlaybackWithRetry(
 internal fun GlobalDownloadManager.isLatestDownloadedPlaybackRequest(requestGeneration: Long): Boolean {
     return shouldApplyDownloadedPlaybackRequest(
         requestGeneration = requestGeneration,
-        latestGeneration = downloadedPlaybackRequestGeneration.get()
+        latestGeneration = downloadedPlayback.latestRequestGeneration()
     )
 }
 

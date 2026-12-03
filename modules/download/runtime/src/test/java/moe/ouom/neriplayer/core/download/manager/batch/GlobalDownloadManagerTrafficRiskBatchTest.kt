@@ -122,7 +122,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
                 previousTaskAttempts[task.song.stableKey()] != task.attemptId
             }.associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(createdTasks)
-            createdTasks.keys.forEach(manager.managedDownloadArtifactLeases::remove)
+            createdTasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)
             AudioDownloadManager.clearNetworkPolicyPause(createdTasks.keys)
             manager.clearBatchDownloadPresentation()
         } finally {

@@ -312,7 +312,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
             GlobalDownloadManager.catalogReconcileJob,
             GlobalDownloadManager.fastIndexPersistenceJob,
             GlobalDownloadManager.catalogPersistJob,
-            GlobalDownloadManager.terminalTemporaryWriteCleanupJob
+            GlobalDownloadManager.terminalTemporaryWriteCleanup.currentJob
         )).distinct()
         while (true) {
             val observedJobs = pendingJobs()

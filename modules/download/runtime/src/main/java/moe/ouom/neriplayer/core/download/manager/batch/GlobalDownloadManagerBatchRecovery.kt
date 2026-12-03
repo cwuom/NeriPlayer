@@ -201,7 +201,7 @@ internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
     val canFinalizePreparedArtifact = requiresFinalizationRecovery
     if (artifactClaim is ManagedDownloadArtifactClaim.Acquired) {
         artifactClaim.artifact.leaseId?.let { leaseId ->
-            managedDownloadArtifactLeases[songKey] = leaseId
+            executionState.bindArtifactLease(songKey, leaseId)
         }
     }
     val acquiredLeaseId = (artifactClaim as? ManagedDownloadArtifactClaim.Acquired)
@@ -363,7 +363,7 @@ internal suspend fun GlobalDownloadManager.settleFastCachedBatchDownload(
         return false
     }
     acquiredLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     val repairedSong = repairDownloadedCoverIfMissing(
         context = session.context,
@@ -435,7 +435,7 @@ internal suspend fun GlobalDownloadManager.settleExistingBatchDownload(
         return false
     }
     acquiredLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     session.settledSongKeys += songKey
     session.settledAttemptIds[songKey] = attemptId
@@ -677,7 +677,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
 
                 BatchOperationScheduleAction.SETTLED -> {
                     batchArtifactLeaseId(session, songKey)?.let { leaseId ->
-                        managedDownloadArtifactLeases.remove(songKey, leaseId)
+                        executionState.releaseArtifactLease(songKey, leaseId)
                     }
                     NPLogger.d(
                         TAG,
@@ -1029,7 +1029,7 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadScheduleFailure(
     )
     runCatching {
         expectedArtifactLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         markDownloadArtifactRetryable(
             context = context,

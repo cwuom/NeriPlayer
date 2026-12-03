@@ -83,7 +83,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
@@ -567,9 +566,7 @@ object GlobalDownloadManager {
     internal val downloadedSongCatalogMutationLock = Any()
     internal val downloadedSongMetadataSyncMutex = Mutex()
     internal val downloadedSongDeleteMutex = Mutex()
-    internal val terminalTemporaryWriteCleanupMutex = Mutex()
-    internal val terminalTemporaryWriteCleanupBatch = TerminalTemporaryWriteCleanupBatch()
-    internal var terminalTemporaryWriteCleanupWakeRequested = false
+    internal val terminalTemporaryWriteCleanup = TerminalTemporaryWriteCleanupState()
     internal val downloadedSongDeletionCounts = ConcurrentHashMap<String, AtomicInteger>()
     internal val downloadedSongDeleteVisibility = DownloadedSongDeleteVisibility()
     internal val downloadedSongDeleteIdGenerator = AtomicLong(0L)
@@ -620,12 +617,8 @@ object GlobalDownloadManager {
     internal val pendingCatalogDeltaRemovedStableKeys = linkedSetOf<String>()
     internal var pendingCatalogPersistRequiresFull = false
     internal var catalogReconcileJob: Job? = null
-    internal var terminalTemporaryWriteCleanupJob: Job? = null
     internal var pendingCatalogReconcileForceRefresh = false
-    internal val metadataPostProcessingSemaphore = Semaphore(METADATA_POST_PROCESSING_PARALLELISM)
-    internal val downloadedPlaybackRequestGeneration = AtomicLong(0L)
-    internal val downloadedPlaybackJobLock = Any()
-    internal var downloadedPlaybackJob: Job? = null
+    internal val downloadedPlayback = DownloadedPlaybackRequestState()
 
     @Volatile
     internal var downloadedSongCatalogIndex = DownloadedSongCatalogIndex.EMPTY
@@ -645,26 +638,22 @@ object GlobalDownloadManager {
     @Volatile
     internal var pendingForceRefresh = false
 
-    internal val songExecutionLocks = Array(SONG_EXECUTION_LOCK_STRIPES) { Mutex() }
+    internal val executionState = DownloadExecutionState(
+        songExecutionLockStripes = SONG_EXECUTION_LOCK_STRIPES,
+        metadataPostProcessingParallelism = METADATA_POST_PROCESSING_PARALLELISM,
+        manualRetryBoostTtlNs = MANUAL_RETRY_TRANSFER_BOOST_TTL_NS
+    )
     internal val activeBatchDownloadJobs = Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())
-    internal val managedDownloadArtifactLeases = ConcurrentHashMap<String, String>()
-    internal val manualRetryTransferBoosts = ConcurrentHashMap<String, Long>()
 
     internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) {
-        val operationId = request.operationId.trim().takeIf(String::isNotBlank) ?: return
-        val requestedAtNs = System.nanoTime()
-        manualRetryTransferBoosts[operationId] = requestedAtNs
-        if (AudioDownloadManager.promoteWaitingTransferForManualRetry(operationId)) {
-            manualRetryTransferBoosts.remove(operationId, requestedAtNs)
-        }
+        executionState.requestManualRetryTransferBoost(
+            request.operationId,
+            AudioDownloadManager::promoteWaitingTransferForManualRetry
+        )
     }
 
-    internal fun consumeManualRetryTransferBoost(operationId: String): Boolean {
-        val normalizedOperationId = operationId.trim().takeIf(String::isNotBlank) ?: return false
-        val requestedAtNs = manualRetryTransferBoosts.remove(normalizedOperationId) ?: return false
-        val ageNs = (System.nanoTime() - requestedAtNs).coerceAtLeast(0L)
-        return ageNs <= MANUAL_RETRY_TRANSFER_BOOST_TTL_NS
-    }
+    internal fun consumeManualRetryTransferBoost(operationId: String): Boolean =
+        executionState.consumeManualRetryTransferBoost(operationId)
     internal data class CancellationConvergenceEntry(
         val generation: Long?,
         val operationIds: Set<String>,

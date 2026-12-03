@@ -833,12 +833,12 @@ class DownloadCorePublicationInstrumentedTest {
 
     /** 后台终态清理会在退避重试时枚举目录，测量窗口内暂停它，避免把清理的查询算进发布路径 */
     private suspend fun <T> withTerminalTemporaryWriteCleanupPaused(block: suspend () -> T): T {
-        val cleanupMutex = GlobalDownloadManager.terminalTemporaryWriteCleanupMutex
+        val cleanupMutex = GlobalDownloadManager.terminalTemporaryWriteCleanup.mutex
         withTimeout(60_000.milliseconds) {
             while (true) {
-                GlobalDownloadManager.terminalTemporaryWriteCleanupJob?.join()
+                GlobalDownloadManager.terminalTemporaryWriteCleanup.currentJob?.join()
                 cleanupMutex.lock()
-                if (GlobalDownloadManager.terminalTemporaryWriteCleanupJob?.isActive != true) break
+                if (GlobalDownloadManager.terminalTemporaryWriteCleanup.currentJob?.isActive != true) break
                 cleanupMutex.unlock()
             }
         }

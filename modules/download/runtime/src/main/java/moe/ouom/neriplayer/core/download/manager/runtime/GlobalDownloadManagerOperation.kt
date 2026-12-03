@@ -214,7 +214,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
                 unhandedLeaseId = acquiredLeaseId
             }
             acquiredLeaseId?.let { leaseId ->
-                managedDownloadArtifactLeases[songKey] = leaseId
+                executionState.bindArtifactLease(songKey, leaseId)
             }
 
             when (artifactClaim) {
@@ -306,7 +306,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
                         errorCode = "TASK_ALREADY_ACTIVE"
                     )
                     artifactClaim.artifact.leaseId?.let { leaseId ->
-                        managedDownloadArtifactLeases.remove(songKey, leaseId)
+                        executionState.releaseArtifactLease(songKey, leaseId)
                     }
                     unhandedLeaseId = null
                 }
@@ -628,7 +628,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     return@withSongExecutionLock
                 }
                 acquiredLeaseId?.let { leaseId ->
-                    managedDownloadArtifactLeases.remove(songKey, leaseId)
+                    executionState.releaseArtifactLease(songKey, leaseId)
                 }
                 val repairedSong = repairDownloadedCoverIfMissing(
                     context = appContext,
@@ -728,7 +728,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         listOf(optimisticSong)
                     )
                     acquiredLeaseId?.let { leaseId ->
-                        managedDownloadArtifactLeases.remove(songKey, leaseId)
+                        executionState.releaseArtifactLease(songKey, leaseId)
                     }
                     val durableSettled = settleAlreadyDownloadedOperation(
                         context = appContext,
@@ -979,7 +979,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             errorCode = DIRECTORY_CHANGE_DOWNLOAD_DEFERRED_ERROR
         )
         acquiredLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         removeDownloadTask(songKey, expectedAttemptId = attemptId)
         NPLogger.d(
@@ -995,7 +995,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             errorCode = "HOST_TRANSFER_ADMISSION_DEFERRED"
         )
         acquiredLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         removeDownloadTask(songKey, expectedAttemptId = attemptId)
         NPLogger.d(
@@ -1121,7 +1121,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 errorCode = "STALE_DOWNLOAD_FAILED"
             )
             acquiredLeaseId?.let { leaseId ->
-                managedDownloadArtifactLeases.remove(songKey, leaseId)
+                executionState.releaseArtifactLease(songKey, leaseId)
             }
             return
         }
@@ -1145,7 +1145,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 errorCode = "STALE_DOWNLOAD_FAILED"
             )
             acquiredLeaseId?.let { leaseId ->
-                managedDownloadArtifactLeases.remove(songKey, leaseId)
+                executionState.releaseArtifactLease(songKey, leaseId)
             }
             return
         }
@@ -1181,7 +1181,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 errorCode = "STALE_DOWNLOAD_FAILED"
             )
             acquiredLeaseId?.let { leaseId ->
-                managedDownloadArtifactLeases.remove(songKey, leaseId)
+                executionState.releaseArtifactLease(songKey, leaseId)
             }
             return
         }
@@ -1287,7 +1287,7 @@ internal suspend fun GlobalDownloadManager.deferRetryableDownloadFailure(
     } ?: true
     if (retryExhausted) {
         markDownloadArtifactRetryable(context, song, expectedLeaseId, errorCode)
-        expectedLeaseId?.let { managedDownloadArtifactLeases.remove(songKey, it) }
+        expectedLeaseId?.let { executionState.releaseArtifactLease(songKey, it) }
         // 共享泵接管的批次成员没有在展示中绑定 operation，终态必须携带 operation 才能收口
         updateTaskStatus(songKey, DownloadStatus.FAILED, expectedAttemptId, operationId = operationId)
         forgetPendingDownloadQueueEntriesForOperation(appContext, songKey, operationId)
@@ -1336,7 +1336,7 @@ internal suspend fun GlobalDownloadManager.deferRetryableDownloadFailure(
         errorCode = errorCode
     )
     expectedLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     NPLogger.w(
         TAG,
@@ -1475,7 +1475,7 @@ internal suspend fun GlobalDownloadManager.settleUnavailableDownloadSourceFailur
     }
 
     expectedLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     updateTaskStatus(
         songKey = songKey,
@@ -1591,7 +1591,7 @@ internal suspend fun GlobalDownloadManager.settleUnfinishedDownloadArtifactLease
         return
     }
     if (artifactState == ManagedDownloadArtifactState.FAILED_RETRYABLE) {
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
         return
     }
     if (artifactState in setOf(
@@ -1605,7 +1605,7 @@ internal suspend fun GlobalDownloadManager.settleUnfinishedDownloadArtifactLease
     ) {
         // core 已经落盘，后续增强或启动恢复仍需要这条凭据
         if (artifactState == ManagedDownloadArtifactState.FINALIZED) {
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         return
     }
@@ -1615,5 +1615,5 @@ internal suspend fun GlobalDownloadManager.settleUnfinishedDownloadArtifactLease
         leaseId = leaseId,
         errorCode = "DOWNLOAD_EXECUTION_EXITED"
     )
-    managedDownloadArtifactLeases.remove(songKey, leaseId)
+    executionState.releaseArtifactLease(songKey, leaseId)
 }

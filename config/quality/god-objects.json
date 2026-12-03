@@ -12,11 +12,11 @@
   "GlobalDownloadManager": {
     "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt",
     "budget": {
-      "mutableProperties": 19,
-      "exposedMutableState": 35,
+      "mutableProperties": 16,
+      "exposedMutableState": 32,
       "extensionFiles": 39,
       "extensionMembers": 377,
-      "lines": 1516
+      "lines": 1505
     }
   },
   "ManagedDownloadStorage": {

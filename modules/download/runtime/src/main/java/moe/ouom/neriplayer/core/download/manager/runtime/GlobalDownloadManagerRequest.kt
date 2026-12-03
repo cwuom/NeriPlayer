@@ -498,7 +498,7 @@ internal suspend fun GlobalDownloadManager.reopenMissingPostCoreArtifactForFresh
         }.getOrNull()
         val rebound = reboundResult?.isApplied == true
         if (rebound) {
-            managedDownloadArtifactLeases[song.stableKey()] = leaseId
+            executionState.bindArtifactLease(song.stableKey(), leaseId)
             NPLogger.d(
                 TAG,
                 "core operation 已有可恢复音频，跳过重新传输: " +
@@ -524,7 +524,7 @@ internal suspend fun GlobalDownloadManager.reopenMissingPostCoreArtifactForFresh
     if (!reopened) {
         return false
     }
-    managedDownloadArtifactLeases[song.stableKey()] = leaseId
+    executionState.bindArtifactLease(song.stableKey(), leaseId)
     NPLogger.w(
         TAG,
         "core operation 缺少音频引用，已重新开启真实传输: " +

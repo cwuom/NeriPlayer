@@ -875,7 +875,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             claims.forEach { (songKey, claim) ->
                 session.artifactClaims[songKey] = claim
                 claim.artifact.leaseId?.let { leaseId ->
-                    managedDownloadArtifactLeases[songKey] = leaseId
+                    executionState.bindArtifactLease(songKey, leaseId)
                 }
             }
         }

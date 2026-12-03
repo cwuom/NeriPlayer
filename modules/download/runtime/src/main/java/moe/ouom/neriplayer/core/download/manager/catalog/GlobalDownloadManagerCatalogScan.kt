@@ -801,7 +801,7 @@ internal fun GlobalDownloadManager.handOffDownloadArtifactLeaseToTaskClear(
     ) {
         return false
     }
-    managedDownloadArtifactLeases.remove(songKey, expectedLeaseId)
+    executionState.releaseArtifactLease(songKey, expectedLeaseId)
     return true
 }
 
@@ -811,7 +811,7 @@ internal suspend fun GlobalDownloadManager.releaseDownloadArtifactClaim(
     expectedLeaseId: String
 ) {
     val songKey = song.stableKey()
-    managedDownloadArtifactLeases.remove(songKey, expectedLeaseId)
+    executionState.releaseArtifactLease(songKey, expectedLeaseId)
     suspend fun persistCancellation() {
         val settled = managedDownloadArtifactCoordinator.settleLeaseAnyRoot(
             context = context,
@@ -910,7 +910,7 @@ internal suspend fun GlobalDownloadManager.releaseDownloadArtifactAfterExecution
             leaseId = expectedLeaseId,
             errorCode = "EXECUTION_OWNERSHIP_LOST"
         )
-        managedDownloadArtifactLeases.remove(song.stableKey(), expectedLeaseId)
+        executionState.releaseArtifactLease(song.stableKey(), expectedLeaseId)
     } else {
         releaseDownloadArtifactClaim(context, song, expectedLeaseId)
     }

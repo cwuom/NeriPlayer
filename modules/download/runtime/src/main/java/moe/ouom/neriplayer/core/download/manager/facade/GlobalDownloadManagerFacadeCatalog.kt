@@ -276,9 +276,8 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
 
 internal fun GlobalDownloadManager.playDownloadedSongImpl(context: Context, song: DownloadedSong) {
     val appContext = context.applicationContext
-    val requestGeneration = downloadedPlaybackRequestGeneration.incrementAndGet()
-    val job = synchronized(downloadedPlaybackJobLock) {
-        downloadedPlaybackJob?.cancel()
+    val requestGeneration = downloadedPlayback.nextRequestGeneration()
+    val job = downloadedPlayback.replaceJob {
         scope.launch {
         try {
             if (!isLatestDownloadedPlaybackRequest(requestGeneration)) {
@@ -416,16 +415,9 @@ internal fun GlobalDownloadManager.playDownloadedSongImpl(context: Context, song
             NPLogger.e(TAG, "播放下载文件失败: ${error.message}", error)
         }
         }
-        .also { launchedJob ->
-            downloadedPlaybackJob = launchedJob
-        }
     }
     job.invokeOnCompletion {
-        synchronized(downloadedPlaybackJobLock) {
-            if (downloadedPlaybackJob === job) {
-                downloadedPlaybackJob = null
-            }
-        }
+        downloadedPlayback.clearJobIfCurrent(job)
     }
 }
 

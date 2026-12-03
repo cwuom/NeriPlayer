@@ -423,7 +423,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         )
         val settleIndex = failureBody.indexOf("settlePostCoreEnrichmentFailure(")
         val leaseReleaseIndex = failureBody.indexOf(
-            "managedDownloadArtifactLeases.remove(songKey, leaseId)"
+            "executionState.releaseArtifactLease(songKey, leaseId)"
         )
         val recoveryScheduleIndex = failureBody.indexOf("scheduleStartupArtifactRecovery(context)")
         val returnIndex = failureBody.lastIndexOf("return")

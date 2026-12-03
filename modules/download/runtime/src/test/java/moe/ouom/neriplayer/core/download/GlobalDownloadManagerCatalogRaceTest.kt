@@ -155,8 +155,8 @@ class GlobalDownloadManagerCatalogRaceTest {
         ).readText()
         val body = methodBody(source, "playDownloadedSong")
 
-        assertTrue(body.contains("downloadedPlaybackRequestGeneration.incrementAndGet()"))
-        assertTrue(body.contains("downloadedPlaybackJob?.cancel()"))
+        assertTrue(body.contains("downloadedPlayback.nextRequestGeneration()"))
+        assertTrue(body.contains("downloadedPlayback.replaceJob {"))
         assertTrue(body.contains("isLatestDownloadedPlaybackRequest(requestGeneration)"))
         assertTrue(body.contains("Dispatchers.Main.immediate"))
     }
