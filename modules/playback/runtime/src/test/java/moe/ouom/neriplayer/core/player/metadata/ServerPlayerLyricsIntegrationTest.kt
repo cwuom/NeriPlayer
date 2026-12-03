@@ -172,6 +172,16 @@ class ServerPlayerLyricsIntegrationTest {
         assertEquals(emptyList<Long>(), neteaseIds)
     }
 
+    @Test fun `a download finished after an online fallback hides the cached fallback source`() = runTest {
+        matchedSource = EditableLyricMatchSource.KUGOU
+        assertEquals(listOf("original"), original().map { it.text })
+        assertEquals(LyricSourcePreference.Kugou, peekResolvedServerLyricSource(song, preferWordTimed = true))
+
+        downloadedOriginal = "[00:01.00]downloaded"
+        assertEquals(listOf("downloaded"), original().map { it.text })
+        org.junit.Assert.assertNull(peekResolvedServerLyricSource(song, preferWordTimed = true))
+    }
+
     @Test fun `a definite miss is shared by original translation and romanization`() = runTest {
         matchEmpty = true
         assertEquals(emptyList<LyricEntry>(), original())

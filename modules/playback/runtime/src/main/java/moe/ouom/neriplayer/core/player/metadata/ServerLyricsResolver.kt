@@ -146,12 +146,15 @@ fun peekResolvedServerLyricSource(
     val repository = runCatching { PlayerDependencies.repositories.subsonicRepository }.getOrNull() ?: return null
     val ref = ServerSongRef.from(song) ?: return null
     val revision = repository.accounts.profile(ref.profileId)?.revision
-    return sharedServerLyricsResolver.peekMatchedSource(
+    val source = sharedServerLyricsResolver.peekMatchedSource(
         song = song,
         preferWordTimed = preferWordTimed,
         cacheGeneration = PlayerLyricsProvider.currentLyricsCacheGeneration(),
         profileRevision = revision
-    )?.toLyricSourcePreference()
+    ) ?: return null
+    // 回退之后才下载完成时，显示的是下载原文，缓存里的来源已不属于它
+    if (song.overridingOriginalLyric(PlayerDependencies.applicationContext) != null) return null
+    return source.toLyricSourcePreference()
 }
 
 private fun EditableLyricMatchSource.toLyricSourcePreference(): LyricSourcePreference? = when (this) {
