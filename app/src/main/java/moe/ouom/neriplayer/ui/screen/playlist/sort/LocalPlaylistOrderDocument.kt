@@ -10,6 +10,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.local.playlist.sort.MAX_PLAYLIST_ORDER_ENTRIES
@@ -84,7 +85,7 @@ internal suspend fun loadPlaylistOrderImport(
                 MAX_PLAYLIST_ORDER_ENTRIES
             )
         }
-        val match = matchPlaylistOrder(songs, parsed.entries)
+        val match = matchPlaylistOrder(songs, parsed.entries) { ensureActive() }
         if (match.hasMatch) {
             PlaylistOrderImportState.Matched(match)
         } else {

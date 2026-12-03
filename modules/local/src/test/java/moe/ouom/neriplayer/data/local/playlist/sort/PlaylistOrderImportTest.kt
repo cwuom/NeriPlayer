@@ -14,9 +14,11 @@ package moe.ouom.neriplayer.data.local.playlist.sort
  * Updated: 2026/11/21
  */
 
+import kotlin.coroutines.cancellation.CancellationException
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -610,6 +612,36 @@ class PlaylistOrderImportTest {
 
         assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
         assertEquals(2, match.matchedCount)
+    }
+
+    @Test
+    fun `decomposed unicode matches its composed form`() {
+        val songs = listOf(
+            song(id = 1, name = "Cafe"),
+            song(id = 2, name = "Café"),
+            song(id = 3, name = "Halo", artist = "Other"),
+            song(id = 4, name = "Halo", artist = "Beyoncé")
+        )
+
+        val title = matchPlaylistOrder(songs, parsePlaylistOrderText("Café").entries)
+        val artist = matchPlaylistOrder(songs, parsePlaylistOrderText("Halo,Beyoncé").entries)
+
+        assertEquals(2L, title.orderedSongs.first().id)
+        assertEquals(4L, artist.orderedSongs.first().id)
+    }
+
+    @Test
+    fun `matching stops when the caller is cancelled`() {
+        val songs = listOf(song(id = 1, name = "A"), song(id = 2, name = "B"))
+        var checks = 0
+
+        assertThrows(CancellationException::class.java) {
+            matchPlaylistOrder(songs, parsePlaylistOrderText("A\nB").entries) {
+                checks++
+                throw CancellationException("sheet dismissed")
+            }
+        }
+        assertEquals(1, checks)
     }
 
     private fun PlaylistOrderEntry.fields() = primary to secondary

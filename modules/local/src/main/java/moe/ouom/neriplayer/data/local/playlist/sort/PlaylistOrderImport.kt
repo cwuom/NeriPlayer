@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.local.media.LOCAL_METADATA_PLACEHOLDERS
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.playlist.artist.splitLocalArtistNames
 import moe.ouom.neriplayer.data.model.SongItem
+import java.text.Normalizer
 
 /**
  * 一行自定义顺序。
@@ -105,10 +106,14 @@ fun parsePlaylistOrderText(raw: String): PlaylistOrderParseResult {
  *
  * 未匹配到的条目记入 [PlaylistOrderMatch.unmatchedEntries]；文件里没提到的歌曲
  * 按原顺序追加到末尾，保证结果是当前歌单的一个完整排列。
+ *
+ * 匹配开销是「行数 × 歌曲数」，[checkCancelled] 每处理一行调用一次：调用方在协程里传
+ * `ensureActive`，面板关掉后就能及时停下，不让放弃的扫描继续占着计算线程。
  */
 fun matchPlaylistOrder(
     songs: List<SongItem>,
-    entries: List<PlaylistOrderEntry>
+    entries: List<PlaylistOrderEntry>,
+    checkCancelled: () -> Unit = {}
 ): PlaylistOrderMatch {
     val source = songs.toList()
     val keys = source.map(::songMatchKey)
@@ -118,6 +123,7 @@ fun matchPlaylistOrder(
     MatchPass.entries.forEach { pass ->
         needles.forEachIndexed { entryIndex, needle ->
             if (assigned[entryIndex] != null) return@forEachIndexed
+            checkCancelled()
             val songIndex = bestMatchIndex(keys, used, needle, pass) ?: return@forEachIndexed
             assigned[entryIndex] = songIndex
             used[songIndex] = true
@@ -532,19 +538,19 @@ private fun artistScore(needle: ArtistNeedle?, key: SongMatchKey): Int? = when {
 }
 
 /**
- * 匹配用的归一化：全角转半角、忽略大小写、去掉空格与标点，
- * 让 `晴天 (Live)` 和 `晴天（live）` 视为同一首。按码点处理，`𠮷` 这类扩展区汉字不会被丢掉；
+ * 匹配用的归一化：先做 NFKC（全角转半角，`Cafe\u0301` 与 `Café` 合成同一形式），再忽略大小写、
+ * 去掉空格与标点，让 `晴天 (Live)` 和 `晴天（live）` 视为同一首。按码点处理，`𠮷` 这类扩展区汉字不会被丢掉；
  * 没有任何字母或数字的歌名（如 `!`、`❤️`）退回去掉空白和变体选择符的原文，仍可精确匹配：
  * 只剩组合记号时不能算归一化成功，否则 `❤️`、`♾️` 都只剩 U+FE0F，会被当成同一首。
  */
-internal fun normalizeMatchKey(value: String): String {
+internal fun normalizeMatchKey(raw: String): String {
+    val value = Normalizer.normalize(raw, Normalizer.Form.NFKC)
     val builder = StringBuilder(value.length)
     var hasLetterOrDigit = false
     var offset = 0
     while (offset < value.length) {
-        val raw = value.codePointAt(offset)
-        offset += Character.charCount(raw)
-        val codePoint = if (raw in 0xFF01..0xFF5E) raw - 0xFEE0 else raw
+        val codePoint = value.codePointAt(offset)
+        offset += Character.charCount(codePoint)
         val letterOrDigit = Character.isLetterOrDigit(codePoint)
         hasLetterOrDigit = hasLetterOrDigit || letterOrDigit
         if (letterOrDigit || isCombiningMark(codePoint)) {
