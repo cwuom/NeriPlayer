@@ -51,7 +51,8 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | 23 oversized UI files split by moving whole declarations (#818) | 39.44 | 25.3 | 8.4 | 80.9 | 85.5 | 28.9 |
 | State of four playback singletons moved into replaceable controllers, DLNA casting split by responsibility (#819) | 41.48 | 29.9 | 8.5 | 81.3 | 85.6 | 29.8 |
 | `LocalPlaylistRepository` split into state, persistence and editing collaborators (#820) | 43.43 | 34.6 | 8.5 | 81.6 | 85.6 | 29.8 |
-| First `PlayerManager` leaf extensions turned into classes with constructor dependencies | 44.91 | 38.1 | 9.1 | 81.6 | 85.7 | 29.8 |
+| First `PlayerManager` leaf extensions turned into classes with constructor dependencies (#821) | 44.91 | 38.1 | 9.1 | 81.6 | 85.7 | 29.8 |
+| The 27 nested types of `ManagedDownloadStorage` moved unchanged to the top level | 47.36 | 38.8 | 19.8 | 81.7 | 85.7 | 29.8 |
 
 ## Split conventions
 
