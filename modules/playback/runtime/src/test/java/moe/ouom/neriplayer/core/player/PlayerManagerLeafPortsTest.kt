@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.core.player
 
 import android.app.Application
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -9,6 +12,8 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.dlna.playback.PlayerManagerDlnaPlaybackBridgePort
 import moe.ouom.neriplayer.core.player.heartbeat.PlayerManagerPlaybackHeartbeatPort
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerOutputSettingsObserversPort
+import moe.ouom.neriplayer.core.player.lifecycle.engine.PlayerManagerPlaybackPlayerErrorPort
+import moe.ouom.neriplayer.core.player.lifecycle.engine.PlayerManagerPlaybackPlayerListenerPort
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.network.PlayerManagerPlaybackNetworkResumePort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalSongAssetWriterPort
@@ -33,10 +38,13 @@ import moe.ouom.neriplayer.core.player.playlist.PlayerManagerCurrentSongFavorite
 import moe.ouom.neriplayer.core.player.report.AppPlatformPlayHistoryPort
 import moe.ouom.neriplayer.core.player.resolver.netease.PlayerManagerNeteaseFallbackResolverPort
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
-import moe.ouom.neriplayer.core.player.url.OFFLINE_CACHE_URL_PREFIX
+import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
+import moe.ouom.neriplayer.core.player.url.PlayerManagerPlaybackUrlEventsPort
+import moe.ouom.neriplayer.core.player.url.refresh.PlayerManagerPlaybackUrlRefreshPort
 import moe.ouom.neriplayer.core.player.url.PlayerManagerServerPlaybackPort
 import moe.ouom.neriplayer.core.player.url.PlayerManagerStoragePermissionEventsPort
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
@@ -48,6 +56,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -76,6 +85,7 @@ class PlayerManagerLeafPortsTest {
             assertEquals(expected, PlayerManagerNeteaseFallbackResolverPort.getLocalizedString(resId))
             assertEquals(expected, PlayerManagerServerPlaybackPort.getLocalizedString(resId))
             assertEquals(expected, PlayerManagerStoragePermissionEventsPort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerPlaybackUrlEventsPort.getLocalizedString(resId))
         } finally {
             player.engine.installForTest(application = previousApp, initializationInProgress = previousInitialization)
         }
@@ -95,8 +105,62 @@ class PlayerManagerLeafPortsTest {
             val storageEvent = async(start = CoroutineStart.UNDISPATCHED) { player.playerEventFlow.first() }
             PlayerManagerStoragePermissionEventsPort.postPlayerEvent(storageError)
             assertEquals(storageError, storageEvent.await())
+
+            val resolverError = PlayerEvent.ShowError("resolver")
+            val resolverEvent = async(start = CoroutineStart.UNDISPATCHED) { player.playerEventFlow.first() }
+            PlayerManagerPlaybackUrlEventsPort.postPlayerEvent(resolverError)
+            assertEquals(resolverError, resolverEvent.await())
         } finally {
             player.runtimeSession.installForTest(ioScope = previousScope)
+        }
+    }
+
+    @Test
+    fun `URL refresh port publishes the resumed local playback command`() = runTest {
+        val emitted = async(start = CoroutineStart.UNDISPATCHED) { player.playbackCommandFlow.first() }
+        PlayerManagerPlaybackUrlRefreshPort.emitPlaybackCommand("PLAY", PlaybackCommandSource.LOCAL, 2_400L, 3)
+        val command = emitted.await()
+        assertEquals("PLAY", command.type)
+        assertEquals(PlaybackCommandSource.LOCAL, command.source)
+        assertEquals(2_400L, command.positionMs)
+        assertEquals(3, command.currentIndex)
+    }
+
+    @Test
+    fun `listener port applies repeat mode to the attached engine`() {
+        val previousPlayer = player.engine.playerForTest
+        val previousSetting = player.nowPlaying.repeatModeSetting
+        val enginePlayer = mock(ExoPlayer::class.java)
+        `when`(enginePlayer.repeatMode).thenReturn(Player.REPEAT_MODE_ALL)
+        player.engine.installForTest(player = enginePlayer)
+        player.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
+        try {
+            PlayerManagerPlaybackPlayerListenerPort.syncExoRepeatMode()
+            verify(enginePlayer).setRepeatMode(Player.REPEAT_MODE_OFF)
+        } finally {
+            player.nowPlaying.updateRepeatModeSetting(previousSetting)
+            player.engine.installForTest(player = previousPlayer)
+        }
+    }
+
+    @Test
+    fun `error port routes track end through the existing deduplication gate`() {
+        val previousPlayer = player.engine.playerForTest
+        val previousAttempt = player.playbackAttempt.snapshotForTest()
+        val previousSetting = player.nowPlaying.repeatModeSetting
+        val enginePlayer = mock(ExoPlayer::class.java)
+        `when`(enginePlayer.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("recent").build())
+        player.engine.installForTest(player = enginePlayer)
+        player.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
+        player.playbackAttempt.recordTrackEndHandled("recent", 0L)
+        try {
+            PlayerManagerPlaybackPlayerErrorPort.handleTrackEndedIfNeeded("error_port_test")
+            verify(enginePlayer).getCurrentMediaItem()
+            assertEquals("recent", player.playbackAttempt.lastHandledTrackEndKey)
+        } finally {
+            player.playbackAttempt.restoreForTest(previousAttempt)
+            player.nowPlaying.updateRepeatModeSetting(previousSetting)
+            player.engine.installForTest(player = previousPlayer)
         }
     }
 

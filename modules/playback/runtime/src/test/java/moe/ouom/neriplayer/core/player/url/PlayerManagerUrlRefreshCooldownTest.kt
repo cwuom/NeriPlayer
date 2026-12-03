@@ -48,12 +48,12 @@ class PlayerManagerUrlRefreshCooldownTest {
             val biliSong = song(518L).copy(album = "${PlayerManager.BILI_SOURCE_TAG}|BV1Test")
             manager.currentMedia.publishAudioInfo(null)
 
-            assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
-            assertFalse(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
+            assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
+            assertFalse(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
 
             manager.playbackAttempt.advanceRequestToken()
 
-            assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
+            assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
         }
     }
 
@@ -63,13 +63,13 @@ class PlayerManagerUrlRefreshCooldownTest {
             val neteaseSong = song(518L)
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.BILIBILI))
 
-            assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
-            assertFalse(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
-            assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = true))
+            assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
+            assertFalse(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
+            assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = true))
 
             manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.NETEASE))
 
-            assertTrue(manager.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
+            assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, neteaseSong, isOfflineCache = false))
         }
     }
 
@@ -207,7 +207,7 @@ class PlayerManagerUrlRefreshCooldownTest {
             manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
             manager.rememberPendingSeekPosition(12_000L)
             try {
-                manager.refreshCurrentSongUrlImpl(
+                manager.urlRefresher.refreshCurrentSongUrlImpl(
                     resumePositionMs = 12_000L,
                     allowFallback = false,
                     reason = "paused_seek_failed",
@@ -233,7 +233,7 @@ class PlayerManagerUrlRefreshCooldownTest {
     }
 
     private fun requestCooldownFallback(resume: Boolean = false) {
-        manager.refreshCurrentSongUrlImpl(
+        manager.urlRefresher.refreshCurrentSongUrlImpl(
             resumePositionMs = 12_000L,
             allowFallback = true,
             reason = "cooldown_test",
@@ -243,7 +243,7 @@ class PlayerManagerUrlRefreshCooldownTest {
     }
 
     private fun requestCooldownFailure() {
-        manager.refreshCurrentSongUrlImpl(
+        manager.urlRefresher.refreshCurrentSongUrlImpl(
             resumePositionMs = 12_000L,
             allowFallback = false,
             reason = "cooldown_test"

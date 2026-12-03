@@ -31,7 +31,6 @@ import org.robolectric.shadows.ShadowStatFs
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.url.cachedPlaybackDescriptorFromAudioInfo
-import moe.ouom.neriplayer.core.player.url.tryReadVerifiedOfflineCacheResult
 import moe.ouom.neriplayer.core.player.url.writeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -386,7 +385,7 @@ class PlaybackMediaCacheOwnerTest {
             owner.updateMaxCacheSize(0L)
             val song = SongItem(1L, "song", "artist", "album", 0, 1000L, null)
 
-            assertNull(runBlocking { PlayerManager.tryReadVerifiedOfflineCacheResult("one", song) })
+            assertNull(runBlocking { PlayerManager.playbackUrlCache.tryReadVerifiedOfflineCacheResult("one", song) })
             assertEquals(32L, cache.cacheSpace)
         } finally {
             PlayerManager.engine.installForTest(

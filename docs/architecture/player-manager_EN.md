@@ -20,6 +20,12 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `playbackProgressTicker` | `PlaybackProgressTicker` (`watchdog`) | The progress polling job |
 | `urlRefresh` | `PlaybackUrlRefreshState` (`url/refresh`) | The in-flight refresh, cooldown, Bilibili HTTP error dedup, the one-shot server retry position |
 | `currentMedia` | `CurrentPlaybackMediaOwner` (`url/refresh`) | The resolved media URL, audio info and resolve time |
+| `songUrlResolver` | `SongUrlResolver` (`url/resolve`) | Source selection across local files, cache, servers, and streaming platforms |
+| `platformPlaybackUrls` / `shareablePlaybackStreams` | `NeteasePlaybackUrls` / `BiliPlaybackUrls` / `YouTubePlaybackUrls` / `ShareablePlaybackStreams` | Platform URLs and shareable streams for LAN and Listen Together |
+| Local resolver used by `songUrlResolver` | `LocalPlaybackUrls` | Managed local and downloaded audio lookups, permission checks, and retries |
+| `playbackMediaItems` / `playbackUrlCache` | `PlaybackMediaItems` / `PlaybackUrlCache` | Media items and cache keys, offline cache verification and invalidation |
+| `urlRefresher` | `PlaybackUrlRefresher` | Start URL refreshes, apply results, and resume playback |
+| Created at engine initialization | `PlaybackPlayerListener` / `PlaybackPlayerErrorHandling` | Synchronous Media3 callbacks and ordered playback error recovery |
 | `playbackDemand`, `mediaPrefetcher`, `youtubePrefetch`, `genericUrlPrefetch` | `prefetch` package | Playback demand priority, writing into the playback cache, the YouTube window and warm-up, next-track prefetch |
 | `externalLyricOutput` | `ExternalLyricOutputOwner` (`lyrics/output`) | Bluetooth/Dynamic Island/floating lyric lines, the ColorOS timeline, Xiaomi Super Island and Live Update, Lyricon |
 | `lyricsCaches` | `PlayerLyricsCaches` (`metadata`) | NetEase and YouTube Music lyric LRU caches |

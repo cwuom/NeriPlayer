@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
-import moe.ouom.neriplayer.core.player.url.OFFLINE_CACHE_URL_PREFIX
+import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.readCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs

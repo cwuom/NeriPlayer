@@ -12,7 +12,7 @@ import moe.ouom.neriplayer.core.player.runtime.prefetch.resolveGenericMediaPrefe
 import moe.ouom.neriplayer.core.player.runtime.prefetch.resolveGenericMediaPrefetchCacheKey
 import moe.ouom.neriplayer.core.player.runtime.prefetch.resolveGenericUrlPrefetchTtlMs
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
-import moe.ouom.neriplayer.core.player.url.OFFLINE_CACHE_URL_PREFIX
+import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem

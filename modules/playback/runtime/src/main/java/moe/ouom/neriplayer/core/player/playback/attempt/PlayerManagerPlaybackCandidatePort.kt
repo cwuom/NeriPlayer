@@ -13,9 +13,6 @@ import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
 import moe.ouom.neriplayer.core.player.policy.command.resolvePlaybackStartPlan
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
-import moe.ouom.neriplayer.core.player.url.invalidateCachedResourceForPlaybackRecovery
-import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
 import moe.ouom.neriplayer.core.player.url.resolvePlaybackAudioInfoForListenTogetherStreamCandidate
 import moe.ouom.neriplayer.core.player.watchdog.shouldInvalidateStalePlaybackCache
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -45,7 +42,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
         cacheKeyToInvalidateBeforeResolve: String?,
         failedNeteaseAutoBiliCandidateId: String
     ) {
-        PlayerManager.refreshCurrentSongUrlImpl(
+        PlayerManager.urlRefresher.refreshCurrentSongUrlImpl(
             resumePositionMs = resumePositionMs,
             allowFallback = false,
             reason = reason,

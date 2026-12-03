@@ -25,7 +25,7 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoverySt
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
-import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSeek
+import moe.ouom.neriplayer.core.player.url.refresh.youtubePlaybackRecoveryStrategyForSeek
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager

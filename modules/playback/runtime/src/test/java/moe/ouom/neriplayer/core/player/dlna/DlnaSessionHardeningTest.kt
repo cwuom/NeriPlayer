@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.core.player.dlna.session.resolveRemotePlayingForHando
 import moe.ouom.neriplayer.core.player.dlna.session.shouldAdoptExternalResume
 import moe.ouom.neriplayer.core.player.dlna.session.shouldSendGaplessNextUriToRenderer
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
-import moe.ouom.neriplayer.core.player.url.resolveYouTubeRequireDirect
+import moe.ouom.neriplayer.core.player.url.resolve.resolveYouTubeRequireDirect
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaTransportState
 import org.junit.Assert.assertEquals

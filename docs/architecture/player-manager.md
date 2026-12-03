@@ -20,6 +20,12 @@
 | `playbackProgressTicker` | `PlaybackProgressTicker`（`watchdog`） | 进度轮询任务 |
 | `urlRefresh` | `PlaybackUrlRefreshState`（`url/refresh`） | 在途刷新、冷却、B 站 HTTP 错误去重、服务端曲目的一次性恢复位置 |
 | `currentMedia` | `CurrentPlaybackMediaOwner`（`url/refresh`） | 当前解析出的媒体地址、音频信息与解析时间 |
+| `songUrlResolver` | `SongUrlResolver`（`url/resolve`） | 在本地文件、缓存、服务端及各平台音源之间选择播放地址 |
+| `platformPlaybackUrls` / `shareablePlaybackStreams` | `NeteasePlaybackUrls` / `BiliPlaybackUrls` / `YouTubePlaybackUrls` / `ShareablePlaybackStreams` | 平台音源解析与局域网、一起听可共享地址 |
+| `songUrlResolver` 的本地解析协作者 | `LocalPlaybackUrls` | 受管理的本地文件与下载地址查询、权限检查和重试 |
+| `playbackMediaItems` / `playbackUrlCache` | `PlaybackMediaItems` / `PlaybackUrlCache` | 媒体项和缓存键、离线缓存校验与失效处理 |
+| `urlRefresher` | `PlaybackUrlRefresher` | 发起地址刷新、应用结果和恢复播放 |
+| 每次引擎初始化时装配 | `PlaybackPlayerListener` / `PlaybackPlayerErrorHandling` | 同步处理 Media3 回调并按顺序尝试播放错误恢复 |
 | `playbackDemand`、`mediaPrefetcher`、`youtubePrefetch`、`genericUrlPrefetch` | `prefetch` 包 | 播放需求优先、写入播放缓存、YouTube 窗口与预热、下一首通用预取 |
 | `externalLyricOutput` | `ExternalLyricOutputOwner`（`lyrics/output`） | 蓝牙/灵动岛/悬浮歌词行、ColorOS 时间轴、小米超级岛与实况通知、Lyricon |
 | `lyricsCaches` | `PlayerLyricsCaches`（`metadata`） | 网易云与 YouTube Music 歌词 LRU |

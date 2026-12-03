@@ -2,9 +2,9 @@ package moe.ouom.neriplayer.core.player.prefetch
 
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.url.resolve.isDirectStreamUrl as isDirectPlaybackStreamUrl
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
-import moe.ouom.neriplayer.core.player.url.resolveSongUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
@@ -25,11 +25,11 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
 
     override fun isYouTubeTrack(song: SongItem): Boolean = PlayerManager.isYouTubeMusicTrack(song)
 
-    override fun isDirectStreamUrl(url: String?): Boolean = PlayerManager.isDirectStreamUrl(url)
+    override fun isDirectStreamUrl(url: String?): Boolean = isDirectPlaybackStreamUrl(url)
 
     override fun cacheKey(song: SongItem): String = PlayerManager.computeCacheKey(song)
 
-    override suspend fun resolveForPrefetch(song: SongItem): SongUrlResult = PlayerManager.resolveSongUrl(
+    override suspend fun resolveForPrefetch(song: SongItem): SongUrlResult = PlayerManager.songUrlResolver.resolveSongUrl(
         song = song,
         allowGenericPrefetchCache = false,
         sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),

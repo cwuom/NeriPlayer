@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
-import moe.ouom.neriplayer.core.player.url.offlineCacheKeyFromUrl
+import moe.ouom.neriplayer.core.player.url.cache.offlineCacheKeyFromUrl
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

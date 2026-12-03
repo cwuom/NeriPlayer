@@ -60,7 +60,6 @@ import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackDecoderDiagnosticsListener
-import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackPlayerListener
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 
@@ -255,7 +254,7 @@ private fun PlayerManager.initializePlaybackEngine(app: Application, effectiveMa
     observeAudioOffloadPreferences()
 
     player.repeatMode = Player.REPEAT_MODE_OFF
-    player.addListener(PlaybackPlayerListener(this))
+    player.addListener(createPlaybackPlayerListener())
     player.playWhenReady = false
 }
 
