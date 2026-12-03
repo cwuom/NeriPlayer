@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadInterruptionRequest
@@ -25,8 +24,9 @@ internal class DownloadNetworkPolicyState {
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
+    // 不用 asSharedFlow()：设备测试 MainActivityTrafficRiskDownloadTest 向这个真实事件流注入请求
     val trafficRiskDownloadRequests: SharedFlow<TrafficRiskDownloadRequest> =
-        trafficRiskRequests.asSharedFlow()
+        trafficRiskRequests
     private val trafficRiskRequestIds = AtomicLong(0L)
 
     private val interruptionRequest =
