@@ -1,13 +1,18 @@
 package moe.ouom.neriplayer.ui.screen.history.stats.report
 
 import android.content.res.Resources
+import android.icu.text.ListFormatter
+import java.time.DayOfWeek
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 
-internal data class ReportSection(val title: String, val lines: List<String>)
+internal data class ReportSection(val title: String, val lines: List<String>, val ranked: Boolean = true)
 
 internal data class ListeningReportDocument(
     val title: String,
@@ -22,7 +27,10 @@ internal data class ListeningReportDocument(
             appendLine()
             appendLine("## " + section.title.markdownText())
             appendLine()
-            section.lines.forEachIndexed { i, line -> appendLine("${i + 1}. " + line.markdownText()) }
+            section.lines.forEachIndexed { i, line ->
+                val marker = if (section.ranked) "${i + 1}. " else "- "
+                appendLine(marker + line.markdownText())
+            }
         }
     }
 }
@@ -76,10 +84,35 @@ internal fun ListeningReport.document(res: Resources): ListeningReportDocument {
             } else if (!missingBreakdown) add(res.getString(R.string.stats_period_empty))
         },
         buildList {
+            val rhythmLines = rhythmLines(res)
+            if (rhythmLines.isNotEmpty()) add(ReportSection(res.getString(R.string.stats_rhythm), rhythmLines, ranked = false))
             if (tracks.isNotEmpty()) add(ReportSection(res.getString(R.string.report_tracks), rows(tracks)))
             if (artists.isNotEmpty()) add(ReportSection(res.getString(R.string.report_artists), rows(artists)))
         }
     )
+}
+
+private fun ListeningReport.rhythmLines(res: Resources): List<String> = buildList {
+    if (trackCount == 0L) return@buildList
+    val locale = res.configuration.locales[0]
+    if (activeDays > 0) add(res.getString(R.string.report_active_day_average, res.duration(rhythm.averagePerActiveDayMs)))
+    if (playCount > 0) add(res.getString(R.string.report_play_average, res.duration(rhythm.averagePerPlayMs)))
+    fun peak(values: List<Long>, label: Int, format: (Int) -> String) {
+        val highest = values.maxOrNull() ?: return
+        if (highest == 0L) return
+        val names = values.indices.filter { values[it] == highest }.map(format)
+        add(res.getString(label, ListFormatter.getInstance(locale).format(names)))
+    }
+    val dates = window.dates
+    if (dates == null || dates.start != dates.endInclusive) peak(rhythm.weekdayListenMs, R.string.report_peak_weekdays) {
+        DayOfWeek.of(it + 1).getDisplayName(TextStyle.FULL, locale)
+    }
+    val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
+    peak(rhythm.hourlyListenMs, R.string.report_peak_hours) {
+        val start = LocalTime.of(it, 0)
+        "${start.format(clock)}–${start.plusHours(1).format(clock)}"
+    }
+    rhythm.earliestTrackListenDate?.let { add(res.getString(R.string.report_first_track_listen, it)) }
 }
 
 private fun Resources.duration(ms: Long): String {

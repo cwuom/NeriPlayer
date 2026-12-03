@@ -22,4 +22,9 @@
     <string name="report_all">全部时间听歌报告</string>
     <string name="stats_custom_days">自选天数</string>
     <string name="stats_days_count">天数（1 至 %1$d）</string>
+    <string name="report_active_day_average">每个收听日平均 %1$s</string>
+    <string name="report_play_average">每次播放平均 %1$s</string>
+    <string name="report_peak_weekdays">听得最多的是%1$s</string>
+    <string name="report_peak_hours">收听高峰时段：%1$s</string>
+    <string name="report_first_track_listen">入选歌曲的最早收听记录：%1$s</string>
 </resources>

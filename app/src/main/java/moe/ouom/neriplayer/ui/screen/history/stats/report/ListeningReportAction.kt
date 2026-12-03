@@ -159,7 +159,9 @@ internal fun ListeningReportAction(range: ListeningReportWindow) {
                         document.paragraphs.forEach { Text(it) }
                         document.sections.forEach { section ->
                             Text(section.title, style = MaterialTheme.typography.titleSmall)
-                            section.lines.forEachIndexed { index, line -> Text("${index + 1}. $line") }
+                            section.lines.forEachIndexed { index, line ->
+                                Text(if (section.ranked) "${index + 1}. $line" else line)
+                            }
                         }
                     }
                 }

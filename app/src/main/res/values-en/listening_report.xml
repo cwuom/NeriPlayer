@@ -23,4 +23,9 @@
     <string name="report_all">All-time listening report</string>
     <string name="stats_custom_days">Custom number of days</string>
     <string name="stats_days_count">Number of days (1–%1$d)</string>
+    <string name="report_active_day_average">Average per active day: %1$s</string>
+    <string name="report_play_average">Average per play: %1$s</string>
+    <string name="report_peak_weekdays">Peak listening days: %1$s</string>
+    <string name="report_peak_hours">Peak listening hours: %1$s</string>
+    <string name="report_first_track_listen">Earliest recorded listen for a matching track: %1$s</string>
 </resources>

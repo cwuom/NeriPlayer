@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.data.local.database.store.stats
 
+import java.time.Instant
 import androidx.room.withTransaction
 import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
 import moe.ouom.neriplayer.data.stats.PlaybackStatsSort
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
+import moe.ouom.neriplayer.data.stats.report.ListeningReportRhythm
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
@@ -24,7 +26,14 @@ internal suspend fun PlaybackStatsRoomStore.readListeningReport(
                 ListeningReportRank(it.customName?.takeIf(String::isNotBlank) ?: it.name, it.totalListenMs,
                     it.playCount.toLong(), it.customArtist?.takeIf(String::isNotBlank) ?: it.artist)
             },
-            artists = insights.artists.map { ListeningReportRank(it.name, it.totalListenMs, it.totalPlayCount) }
+            artists = insights.artists.map { ListeningReportRank(it.name, it.totalListenMs, it.totalPlayCount) },
+            rhythm = ListeningReportRhythm(
+                averagePerActiveDayMs = insights.averageDailyListenMs,
+                averagePerPlayMs = insights.averageListenMsPerPlay,
+                weekdayListenMs = insights.weekdayListenMs,
+                hourlyListenMs = readHourlyListening(query),
+                earliestTrackListenDate = insights.earliestListenAt?.let { Instant.ofEpochMilli(it).atZone(window.zone).toLocalDate() }
+            )
         )
     }
 }

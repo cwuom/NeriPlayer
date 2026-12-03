@@ -45,6 +45,14 @@ data class ListeningReportRank(
     val artist: String? = null
 )
 
+data class ListeningReportRhythm(
+    val averagePerActiveDayMs: Long,
+    val averagePerPlayMs: Long,
+    val weekdayListenMs: List<Long>,
+    val hourlyListenMs: List<Long>,
+    val earliestTrackListenDate: LocalDate?
+)
+
 data class ListeningReport(
     val window: ListeningReportWindow,
     val listenMs: Long,
@@ -53,5 +61,6 @@ data class ListeningReport(
     val activeDays: Long,
     val missingBreakdown: Boolean,
     val tracks: List<ListeningReportRank>,
-    val artists: List<ListeningReportRank>
+    val artists: List<ListeningReportRank>,
+    val rhythm: ListeningReportRhythm
 )
