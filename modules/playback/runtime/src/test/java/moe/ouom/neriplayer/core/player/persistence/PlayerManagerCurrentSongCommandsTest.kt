@@ -18,7 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
-import moe.ouom.neriplayer.core.player.playback.playBiliVideoAsAudioImpl
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerManagerCurrentSongCommandsTest {
@@ -75,11 +74,11 @@ class PlayerManagerCurrentSongCommandsTest {
     @Test
     fun `bili audio playback requires initialization and ignores an empty selection`() {
         assertThrows(IllegalStateException::class.java) {
-            manager.playBiliVideoAsAudioImpl(emptyList(), startIndex = 0)
+            manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
         }
 
         manager.engine.installForTest(initialized = true)
-        manager.playBiliVideoAsAudioImpl(emptyList(), startIndex = 0)
+        manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
 
         assertEquals(0, launchedJobs())
     }

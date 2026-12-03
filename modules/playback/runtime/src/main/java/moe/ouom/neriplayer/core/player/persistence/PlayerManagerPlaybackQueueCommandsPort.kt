@@ -3,7 +3,6 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
@@ -31,7 +30,7 @@ internal object PlayerManagerPlaybackQueueCommandsPort : PlaybackQueueCommandsPo
         PlayerManager.debugStackHint(skipFrames = 2, maxFrames = 6)
 
     override fun playAtIndex(index: Int, resumePositionMs: Long, commandSource: PlaybackCommandSource, forceStartupProtectionFade: Boolean, startPaused: Boolean, allowRememberedLongFormPosition: Boolean) =
-        PlayerManager.playAtIndex(index, resumePositionMs, commandSource = commandSource, forceStartupProtectionFade = forceStartupProtectionFade, startPaused = startPaused, allowRememberedLongFormPosition = allowRememberedLongFormPosition)
+        PlayerManager.songPlaybackStart.playAtIndex(index, resumePositionMs, commandSource = commandSource, forceStartupProtectionFade = forceStartupProtectionFade, startPaused = startPaused, allowRememberedLongFormPosition = allowRememberedLongFormPosition)
 
     override fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>?, currentIndex: Int?, positionMs: Long?, shouldPlay: Boolean?) =
         PlayerManager.emitPlaybackCommand(type, source, queue, currentIndex, positionMs, shouldPlay)
@@ -43,7 +42,7 @@ internal object PlayerManagerPlaybackQueueCommandsPort : PlaybackQueueCommandsPo
         PlayerManager.setCurrentSongForPlayback(song, syncLyricon)
 
     override fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean) =
-        PlayerManager.stopPlaybackPreservingQueue(clearMediaUrl)
+        PlayerManager.playbackTransport.stopPlaybackPreservingQueueImpl(clearMediaUrl)
 
     override fun publishCurrentQueue(playlist: List<SongItem>, currentIndex: Int, bumpDisplayRevision: Boolean) =
         PlayerManager.publishCurrentQueue(playlist, currentIndex, bumpDisplayRevision)

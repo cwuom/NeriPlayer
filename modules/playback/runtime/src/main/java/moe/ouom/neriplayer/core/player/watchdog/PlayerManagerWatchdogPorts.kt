@@ -8,8 +8,6 @@ import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.lifecycle.recoverUsbExclusivePlaybackIfUnhealthy
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.playback.advanceAfterPlaybackFailure
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController

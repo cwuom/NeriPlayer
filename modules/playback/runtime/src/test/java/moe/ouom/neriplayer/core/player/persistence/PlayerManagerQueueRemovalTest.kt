@@ -15,8 +15,6 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
-import moe.ouom.neriplayer.core.player.playback.cycleRepeatModeImpl
-import moe.ouom.neriplayer.core.player.playback.setShuffleImpl
 import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
@@ -57,8 +55,8 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
 
             manager.queueCommands.replaceCurrentInQueueAndPlayImpl(song(4))
-            manager.cycleRepeatModeImpl()
-            manager.setShuffleImpl(true)
+            manager.cycleRepeatMode()
+            manager.setShuffle(true)
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertSame(songs[1], manager.currentSongFlow.value)
@@ -105,8 +103,8 @@ class PlayerManagerQueueRemovalTest {
 
             assertTrue(manager.queueCommands.reorderQueueImpl(reordered, 1))
             assertEquals(reordered, manager.currentPlaylist)
-            manager.cycleRepeatModeImpl()
-            manager.setShuffleImpl(true)
+            manager.cycleRepeatMode()
+            manager.setShuffle(true)
 
             assertSame(songs[1], manager.currentSongFlow.value)
             assertSame(songs[1], manager.currentPlaylist[manager.currentIndex])
@@ -129,8 +127,8 @@ class PlayerManagerQueueRemovalTest {
 
             manager.queueCommands.replaceCurrentInQueueAndPlayImpl(song(4))
             assertFalse(manager.queueCommands.reorderQueueImpl(songs.reversed(), 1))
-            manager.cycleRepeatModeImpl()
-            manager.setShuffleImpl(true)
+            manager.cycleRepeatMode()
+            manager.setShuffle(true)
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertSame(songs[1], manager.currentSongFlow.value)
@@ -167,8 +165,8 @@ class PlayerManagerQueueRemovalTest {
             val reordered = songs.reversed()
 
             assertTrue(manager.queueCommands.reorderQueueImpl(reordered, 1, PlaybackCommandSource.REMOTE_SYNC))
-            manager.cycleRepeatModeImpl(PlaybackCommandSource.REMOTE_SYNC)
-            manager.setShuffleImpl(true, PlaybackCommandSource.REMOTE_SYNC)
+            manager.cycleRepeatMode(PlaybackCommandSource.REMOTE_SYNC)
+            manager.setShuffle(true, PlaybackCommandSource.REMOTE_SYNC)
 
             assertEquals(reordered, manager.currentPlaylist)
             assertSame(songs[1], manager.currentSongFlow.value)

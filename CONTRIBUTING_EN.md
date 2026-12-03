@@ -386,7 +386,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 - PCM channel balance, loudness normalization, and audio visualization live in `audio/processing` and `audio/reactive`. `audio/processing` depends only on `media3.common`; the per-track loudness cache, ReplayGain / R128 tag reading, and the `AudioSink` wrapper that reads the tags live in `audio/loudness` of `:playback:runtime`. The cache stores measurements keyed by stable track identity plus the actual playing source, not gains, so old entries follow later changes to the boost limit or source offsets.
 - `runtime/stats`, `runtime/progress`, `runtime/transport`, and `runtime/quality` handle stat collection, playback progress, transport, and quality control. The host provides side effects through the matching Ports.
-- Playback commands and queue advancement live in `playback/PlayerManagerPlaybackExtensions.kt`.
+- Playback commands and song startup live in `playback/start/PlaybackStartCommands.kt` and `playback/start/SongPlaybackStart.kt`. Transport and queue advancement live in `playback/PlaybackTransport.kt` and `playback/PlaybackQueueNavigation.kt`.
 
 **Queue state (`queue/state` and `queue/policy` in `:playback:logic`)**
 

@@ -2,8 +2,8 @@
 
 package moe.ouom.neriplayer.core.player.persistence
 
+import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 
@@ -29,6 +29,20 @@ internal object PlayerManagerStatePersistencePort : PlayerStatePersistencePort {
     override fun isReadableLocalMediaUri(mediaUri: String?): Boolean =
         PlayerManager.isReadableLocalMediaUri(mediaUri)
 
-    override fun playAtIndex(index: Int, resumePositionMs: Long, forceStartupProtectionFade: Boolean) =
-        PlayerManager.playAtIndex(index, resumePositionMs = resumePositionMs, forceStartupProtectionFade = forceStartupProtectionFade)
+    private var playbackStartForTest: ((Int, Long, Boolean) -> Unit)? = null
+
+    @VisibleForTesting
+    fun replacePlaybackStartForTest(start: ((Int, Long, Boolean) -> Unit)?): ((Int, Long, Boolean) -> Unit)? =
+        playbackStartForTest.also { playbackStartForTest = start }
+
+    override fun playAtIndex(index: Int, resumePositionMs: Long, forceStartupProtectionFade: Boolean) {
+        val start = playbackStartForTest
+        if (start != null) {
+            start(index, resumePositionMs, forceStartupProtectionFade)
+            return
+        }
+        PlayerManager.songPlaybackStart.playAtIndex(
+            index, resumePositionMs = resumePositionMs, forceStartupProtectionFade = forceStartupProtectionFade
+        )
+    }
 }

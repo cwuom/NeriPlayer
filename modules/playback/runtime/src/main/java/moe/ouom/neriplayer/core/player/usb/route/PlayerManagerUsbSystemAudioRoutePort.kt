@@ -172,7 +172,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
         PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
-        PlayerManager.stopProgressUpdates()
+        PlayerManager.progressUpdates.stopProgressUpdatesImpl()
         PlayerManager.statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = false)
     }
 

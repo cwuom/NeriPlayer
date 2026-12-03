@@ -34,7 +34,6 @@ import moe.ouom.neriplayer.core.player.host.PlayerEnvironment
 import moe.ouom.neriplayer.core.player.host.PlayerListenTogetherAccess
 import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
@@ -52,7 +51,6 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
 import org.mockito.Answers
 import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
@@ -753,41 +751,39 @@ class PlayerRestoredPlaybackResumeAdmissionTest {
             val previousToken = manager.playbackRequestToken
             val previousPersistTime = manager.statePersistClock.lastPersistAtMs
             val fixture = ResumeFixture(this)
-            val playbackClass = Class.forName("moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt")
-            mockStatic(playbackClass).use { playback ->
-                playback.`when`<Unit> {
-                    manager.playAtIndex(0, resumePositionMs = PositionMs, forceStartupProtectionFade = true)
-                }.thenAnswer {
-                    fixture.playbackThreads += Looper.myLooper() == Looper.getMainLooper()
-                    null
-                }
-                val previousSchedule = manager.statePersistence.replaceScheduleForTest { position, resume, debounce ->
-                    if (position == PositionMs && !resume && debounce == 0L) fixture.persistedResumeIntent += false
-                }
-                val previousEnvironment = PlayerDependencies.replaceForTest(null)
-                try {
-                    PlayerDependencies.install(fixture.environment())
-                    manager.engine.installForTest(application = fixture.application, initialized = true)
-                    manager.publishCurrentQueue(listOf(fixture.song), 0)
-                    manager.nowPlaying.publishCurrentSong(fixture.song)
-                    manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
-                    manager.playbackResume.setRestored(PositionMs, true)
-                    fixture.block()
-                } finally {
-                    manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-                    manager.nowPlaying.publishCurrentSong(previousSong)
-                    manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                    manager.playbackAttempt.overrideForTest { copy(requestToken = previousToken) }
-                    manager.statePersistClock.markPersisted(previousPersistTime)
-                    manager.engine.installForTest(initialized = previousInitialized)
-                    manager.engine.installForTest(application = previousApplication)
-                    PlayerDependencies.replaceForTest(previousEnvironment)
-                    manager.statePersistence.replaceScheduleForTest(previousSchedule)
-                    when (previousRestore) {
-                        RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
-                        is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
-                        is RestoredPlaybackState.ResumePending -> manager.playbackResume.setRestored(previousRestore.positionMs, true)
-                    }
+            val previousStart = PlayerManagerStatePersistencePort.replacePlaybackStartForTest { index, position, forceFade ->
+                assertEquals(0, index)
+                assertEquals(PositionMs, position)
+                assertTrue(forceFade)
+                fixture.playbackThreads += Looper.myLooper() == Looper.getMainLooper()
+            }
+            val previousSchedule = manager.statePersistence.replaceScheduleForTest { position, resume, debounce ->
+                if (position == PositionMs && !resume && debounce == 0L) fixture.persistedResumeIntent += false
+            }
+            val previousEnvironment = PlayerDependencies.replaceForTest(null)
+            try {
+                PlayerDependencies.install(fixture.environment())
+                manager.engine.installForTest(application = fixture.application, initialized = true)
+                manager.publishCurrentQueue(listOf(fixture.song), 0)
+                manager.nowPlaying.publishCurrentSong(fixture.song)
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, PositionMs)
+                manager.playbackResume.setRestored(PositionMs, true)
+                fixture.block()
+            } finally {
+                manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
+                manager.nowPlaying.publishCurrentSong(previousSong)
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+                manager.playbackAttempt.overrideForTest { copy(requestToken = previousToken) }
+                manager.statePersistClock.markPersisted(previousPersistTime)
+                manager.engine.installForTest(initialized = previousInitialized)
+                manager.engine.installForTest(application = previousApplication)
+                PlayerDependencies.replaceForTest(previousEnvironment)
+                PlayerManagerStatePersistencePort.replacePlaybackStartForTest(previousStart)
+                manager.statePersistence.replaceScheduleForTest(previousSchedule)
+                when (previousRestore) {
+                    RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
+                    is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
+                    is RestoredPlaybackState.ResumePending -> manager.playbackResume.setRestored(previousRestore.positionMs, true)
                 }
             }
         } finally {

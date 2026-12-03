@@ -319,11 +319,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }))
         Dispatchers.setMain(main)
         try {
-            val playback = Class.forName("moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt")
-            playback.getDeclaredMethod(
-                "maybeHydrateSongForPlayback", PlayerManager::class.java,
-                Int::class.javaPrimitiveType, SongItem::class.java, Long::class.javaPrimitiveType
-            ).apply { isAccessible = true }.invoke(null, manager, 0, song, manager.playbackRequestToken)
+            manager.songPlaybackStart.maybeHydrateSongForPlayback(0, song, manager.playbackRequestToken)
             main.publicationQueued.await()
             val hydration = hydrationLifetime.children.single()
 
@@ -523,10 +519,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }))
         Dispatchers.setMain(main)
         try {
-            Class.forName("moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt")
-                .getDeclaredMethod("maybeHydrateSongForPlayback", PlayerManager::class.java,
-                    Int::class.javaPrimitiveType, SongItem::class.java, Long::class.javaPrimitiveType)
-                .apply { isAccessible = true }.invoke(null, manager, 0, song, manager.playbackRequestToken)
+            manager.songPlaybackStart.maybeHydrateSongForPlayback(0, song, manager.playbackRequestToken)
             main.publicationQueued.await()
             block(main, lifetime.children.single())
         } finally {

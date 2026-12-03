@@ -7,9 +7,6 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.playback.preparePlayerForManagedStart
-import moe.ouom.neriplayer.core.player.playback.startPlayerPlaybackWithFade
-import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
 import moe.ouom.neriplayer.core.player.policy.command.resolvePlaybackStartPlan
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
@@ -102,7 +99,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
                 mimeType = candidate.mimeType,
                 allowCustomCacheKey = cacheSynchronization.allowsCustomCacheKey()
             )
-            preparePlayerForManagedStart(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
+            managedStart.preparePlayerForManagedStart(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
             playbackAttempt.resetTrackEndDeduplication()
             applyWakeModeForPlaybackUrl(candidate.url)
             player.setMediaItem(mediaItem)
@@ -119,8 +116,8 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
             clearPendingSeekPosition()
             currentMedia.publishResolvedMediaUrl(candidate.url, SystemClock.elapsedRealtime())
             player.prepare()
-            startPlayerPlaybackWithFade(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
-            startProgressUpdates()
+            managedStart.startPlayerPlaybackWithFade(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
+            progressUpdates.startProgressUpdates()
             statePersistence.scheduleStatePersist(positionMs = resumePositionMs, shouldResumePlayback = true)
             playbackStartupWatchdog.schedule(reason = "candidate_switch")
         }

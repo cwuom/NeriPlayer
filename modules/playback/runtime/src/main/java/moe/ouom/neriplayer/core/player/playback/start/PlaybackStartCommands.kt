@@ -1,0 +1,221 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package moe.ouom.neriplayer.core.player.playback.start
+
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
+import moe.ouom.neriplayer.core.player.debug.debugStackHint
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
+import moe.ouom.neriplayer.core.player.playback.PlaybackQueueNavigation
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
+import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
+import moe.ouom.neriplayer.core.player.source.toSongItem
+import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
+import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliPartSong
+import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
+
+internal class PlaybackStartCommands(
+    private val engine: PlayerEngineHandles,
+    private val nowPlaying: NowPlayingStateOwner,
+    private val queueStore: PlayerQueueStateStore,
+    private val playbackStatus: PlaybackStatusOwner,
+    private val playbackAttempt: PlaybackAttemptOwner,
+    private val statePersistence: PlayerStatePersistence,
+    private val playbackResume: PlaybackResumeOwner,
+    private val queueSessionBindings: PlayerQueueSessionBindings,
+    private val heartbeat: PlaybackHeartbeat,
+    private val songPlaybackStart: SongPlaybackStart,
+    private val queueNavigation: PlaybackQueueNavigation,
+    private val eventChannels: PlayerEventChannels,
+    private val lifecycle: PlaybackLifecyclePort,
+    private val commandGuard: PlaybackCommandGuardPort
+) {
+    private val currentPlaylist get() = queueStore.snapshot().playlist
+    private val currentIndex get() = queueStore.snapshot().currentIndex
+    private val playbackPositionFlow get() = playbackStatus.positionMs
+    private val initialized get() = engine.initialized
+
+    fun playPlaylistImpl(
+        songs: List<SongItem>,
+        startIndex: Int,
+        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
+        bypassLoudVolumeWarning: Boolean = false,
+        localPlaylistId: Long? = null
+    ) {
+        lifecycle.ensureInitialized()
+        check(initialized) { "Call PlayerManager.initialize(application) first." }
+        if (songs.isEmpty()) {
+            NPLogger.w("NERI-Player", "playPlaylist called with EMPTY list")
+            return
+        }
+        if (LanPlaybackBinding.playlist(songs, startIndex.coerceIn(0, songs.lastIndex), commandSource)) return
+        val targetSong = songs.getOrNull(startIndex.coerceIn(0, songs.lastIndex)) ?: songs.first()
+        if (commandGuard.shouldBlockLocalRoomControl(commandSource) ||
+            commandGuard.shouldBlockLocalSongSwitch(targetSong, commandSource)
+        ) {
+            return
+        }
+        if (commandGuard.requestUsbExclusiveLoudPlaybackConfirmation(
+                commandSource = commandSource,
+                bypassWarning = bypassLoudVolumeWarning,
+                continuePlayback = {
+                    playPlaylistImpl(
+                        songs = songs,
+                        startIndex = startIndex,
+                        commandSource = commandSource,
+                        bypassLoudVolumeWarning = true,
+                        localPlaylistId = localPlaylistId
+                    )
+                }
+            )
+        ) {
+            return
+        }
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "playPlaylist: size=${songs.size}, requestedStart=$startIndex, resolvedStart=${startIndex.coerceIn(0, songs.lastIndex)}, source=$commandSource, target=${targetSong.name}, stack=[${debugStackHint()}]"
+        )
+        playbackResume.allowAutoResumeForSession()
+        playbackAttempt.resetPlayFailures()
+        nowPlaying.bindLocalPlaylistSource(localPlaylistId?.let { playlistId ->
+            LocalPlaylistPlaybackSource(
+                playlistId = playlistId,
+                songKeys = songs.mapTo(LinkedHashSet(songs.size)) { song -> song.stableKey() }
+            )
+        })
+        // 换了一整张歌单，新队列里的歌都不是心动插的，关闭心动时不能把它们当心动歌删掉
+        heartbeat.clearHeartbeatInsertedSongs()
+        queueNavigation.publishShuffledCurrentSong(queueSessionBindings.startPlaylist(songs, startIndex, commandSource))
+
+        songPlaybackStart.playAtIndex(currentIndex, commandSource = commandSource)
+        eventChannels.emitPlaybackCommand(
+            type = "PLAY_PLAYLIST",
+            source = commandSource,
+            queue = currentPlaylist.toList(),
+            currentIndex = currentIndex,
+            positionMs = playbackPositionFlow.value
+        )
+        statePersistence.scheduleStatePersist()
+    }
+
+    fun playBiliVideoPartsImpl(
+        videoInfo: VideoBasicInfo,
+        startIndex: Int,
+        coverUrl: String
+    ) {
+        lifecycle.ensureInitialized()
+        check(initialized) { "Call PlayerManager.initialize(application) first." }
+        val songs = videoInfo.pages.map { page -> buildBiliPartSong(page, videoInfo, coverUrl) }
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "playBiliVideoParts: bvid=${videoInfo.bvid}, pages=${songs.size}, requestedStart=$startIndex, title=${videoInfo.title}"
+        )
+        playPlaylistImpl(songs, startIndex)
+    }
+
+    fun playBiliVideoAsAudioImpl(videos: List<BiliVideoItem>, startIndex: Int) {
+        lifecycle.ensureInitialized()
+        check(initialized) { "Call PlayerManager.initialize(application) first." }
+        if (videos.isEmpty()) {
+            NPLogger.w("NERI-Player", "playBiliVideoAsAudio called with EMPTY list")
+            return
+        }
+        val songs = videos.map { it.toSongItem() }
+        playPlaylistImpl(songs, startIndex)
+    }
+
+    fun playFromQueueImpl(
+        index: Int,
+        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
+        bypassLoudVolumeWarning: Boolean = false
+    ) {
+        lifecycle.ensureInitialized()
+        if (!initialized) return
+        if (currentPlaylist.isEmpty()) return
+        if (index !in currentPlaylist.indices) return
+        val targetSong = currentPlaylist[index]
+        if (LanPlaybackBinding.playlist(currentPlaylist, index, commandSource, fromCurrentQueue = true)) return
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "playFromQueue(): index=$index, source=$commandSource, currentIndex=$currentIndex, queueSize=${currentPlaylist.size}, target=${targetSong.name}/${targetSong.id}, stack=[${debugStackHint()}]"
+        )
+        if (commandGuard.shouldBlockLocalRoomControl(commandSource) ||
+            commandGuard.shouldBlockLocalSongSwitch(targetSong, commandSource)
+        ) {
+            return
+        }
+        if (commandGuard.requestUsbExclusiveLoudPlaybackConfirmation(
+                commandSource = commandSource,
+                bypassWarning = bypassLoudVolumeWarning,
+                continuePlayback = {
+                    playFromQueueImpl(
+                        index = index,
+                        commandSource = commandSource,
+                        bypassLoudVolumeWarning = true
+                    )
+                }
+            )
+        ) {
+            return
+        }
+
+        queueStore.select(index)
+        songPlaybackStart.playAtIndex(index, commandSource = commandSource)
+        eventChannels.emitPlaybackCommand(
+            type = "PLAY_FROM_QUEUE",
+            source = commandSource,
+            queue = currentPlaylist.toList(),
+            currentIndex = currentIndex,
+            positionMs = playbackPositionFlow.value
+        )
+    }
+}
+
+internal interface PlaybackCommandGuardPort {
+    fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
+    fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean
+    fun requestUsbExclusiveLoudPlaybackConfirmation(
+        commandSource: PlaybackCommandSource,
+        bypassWarning: Boolean,
+        continuePlayback: () -> Unit
+    ): Boolean
+}
+
+internal fun PlayerEventChannels.emitPlaybackCommand(
+    type: String,
+    source: PlaybackCommandSource,
+    queue: List<SongItem>? = null,
+    currentIndex: Int? = null,
+    positionMs: Long? = null,
+    shouldPlay: Boolean? = null,
+    repeatMode: Int? = null,
+    shuffleEnabled: Boolean? = null,
+    force: Boolean = false
+) {
+    if (source != PlaybackCommandSource.LOCAL) return
+    tryEmitPlaybackCommand(
+        PlaybackCommand(
+            type = type,
+            source = source,
+            queue = queue,
+            currentIndex = currentIndex,
+            positionMs = positionMs,
+            shouldPlay = shouldPlay,
+            repeatMode = repeatMode,
+            shuffleEnabled = shuffleEnabled,
+            force = force
+        )
+    )
+}
