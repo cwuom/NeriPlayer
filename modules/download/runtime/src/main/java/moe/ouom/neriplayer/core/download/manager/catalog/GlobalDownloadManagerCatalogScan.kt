@@ -179,8 +179,8 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
     isRefreshingMutable.value = true
     try {
         val scanStartedAtNs = System.nanoTime()
-        val metadataRevisionAtScanStart = downloadedSongMetadataRevision.get()
-        val catalogRevisionAtScanStart = downloadedSongCatalogPersistenceRevision.get()
+        val metadataRevisionAtScanStart = downloadedSongCatalog.metadataRevision()
+        val catalogRevisionAtScanStart = downloadedSongCatalog.persistenceRevision()
         val fastIndexRebuildToken = runCatching {
             ManagedDownloadStorage.captureFastIndexRebuildToken(context)
         }.onFailure { error ->
@@ -252,19 +252,19 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
             ManagedLibraryRefreshOutcome.Preserved(
                 ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_METADATA_CHANGE
             )
-        downloadedSongMetadataSyncMutex.withLock {
+        downloadedSongCatalog.metadataSyncMutex.withLock {
             if (isDownloadedSongDeletionActive()) {
                 NPLogger.d(TAG, "下载删除进行中，拒绝发布过期目录扫描")
                 retryAfterDeletion = true
                 return@withLock
             }
-            if (metadataRevisionAtScanStart != downloadedSongMetadataRevision.get()) {
+            if (metadataRevisionAtScanStart != downloadedSongCatalog.metadataRevision()) {
                 NPLogger.d(TAG, "跳过过期下载目录扫描结果: metadata changed during scan")
                 scheduleCatalogReconcile(context, forceRefresh = true)
                 return@withLock
             }
 
-            val existingSongs = downloadedSongsMutable.value
+            val existingSongs = downloadedSongCatalog.songs.value
             // 记录本次扫描的存储根标识，用于和已有 catalog 的根目录比对
             val scanRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
             // 同一根目录的扫描突然变空时先保留旧 catalog，因为 DocumentsProvider
@@ -272,7 +272,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
             // 只有完整扫描确认目录确实为空，或者应用内删除已经发布空结果时才清空旧 catalog
             if (songs.isEmpty() && existingSongs.isNotEmpty()) {
                 val storageRootResolvable = ManagedDownloadStorage.isStorageRootResolvable(context)
-                val scanMatchesCatalogRoot = downloadedSongCatalogRootKey == scanRootKey
+                val scanMatchesCatalogRoot = downloadedSongCatalog.rootKey == scanRootKey
                 val confidence = if (storageRootResolvable) {
                     ScanConfidence.COMPLETE
                 } else {
@@ -357,12 +357,12 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                     )
                     return@withLock
                 }
-            } else if (!downloadedSongCatalogReady) {
-                synchronized(downloadedSongCatalogMutationLock) {
+            } else if (!downloadedSongCatalog.ready) {
+                synchronized(downloadedSongCatalog.mutationLock) {
                     if (
                         catalogRevisionAtScanStart !=
-                            downloadedSongCatalogPersistenceRevision.get() ||
-                            metadataRevisionAtScanStart != downloadedSongMetadataRevision.get()
+                            downloadedSongCatalog.persistenceRevision() ||
+                            metadataRevisionAtScanStart != downloadedSongCatalog.metadataRevision()
                     ) {
                         NPLogger.d(
                             TAG,
@@ -375,9 +375,9 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                         )
                         return@withLock
                     }
-                    downloadedSongCatalogIndex = buildDownloadedSongCatalogIndex(songs)
-                    downloadedSongCatalogReady = true
-                    downloadedSongCatalogRootKey = scanRootKey
+                    downloadedSongCatalog.updateIndex(buildDownloadedSongCatalogIndex(songs))
+                    downloadedSongCatalog.markReady()
+                    downloadedSongCatalog.updateRootKey(scanRootKey)
                 }
             }
             refreshOutcome = ManagedLibraryRefreshOutcome.Published(
@@ -434,12 +434,12 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
                 return preserved
             }
             val fenceEpoch = PersistentDownloadClearFenceStore.currentEpoch(context)
-            val (existingSongs, catalogRevision, metadataRevision) = synchronized(downloadedSongCatalogMutationLock) {
-                if (downloadedSongCatalogRootKey != rootKey) return preserved
+            val (existingSongs, catalogRevision, metadataRevision) = synchronized(downloadedSongCatalog.mutationLock) {
+                if (downloadedSongCatalog.rootKey != rootKey) return preserved
                 Triple(
-                    downloadedSongsMutable.value,
-                    downloadedSongCatalogPersistenceRevision.get(),
-                    downloadedSongMetadataRevision.get()
+                    downloadedSongCatalog.songs.value,
+                    downloadedSongCatalog.persistenceRevision(),
+                    downloadedSongCatalog.metadataRevision()
                 )
             }
             // 未决侧载不代表音频仍存在，但不完整枚举或不可读 receipt 仍需保留
@@ -463,19 +463,19 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
             }
             val missingSongs = findConfirmedMissingDownloadedSongs(context, existingSongs).toHashSet()
             val visibleSongs = existingSongs.filterNot(missingSongs::contains)
-            return downloadedSongMetadataSyncMutex.withLock {
+            return downloadedSongCatalog.metadataSyncMutex.withLock {
                 if (!isFullLibraryDeleteCancellationSettled(context)) return@withLock preserved
                 val currentIntent = PersistentDownloadedSongDeleteIntentStore.read(context)
-                synchronized(downloadedSongCatalogMutationLock) {
+                synchronized(downloadedSongCatalog.mutationLock) {
                     if (isDownloadedSongDeletionActive() ||
                         PersistentDownloadClearFenceStore.currentEpoch(context) != fenceEpoch ||
                         currentIntent == null ||
                         currentIntent.requestedAtMs != intent.requestedAtMs ||
                         currentIntent.rootKey != rootKey ||
                         ManagedDownloadStorage.currentSnapshotCacheKey(context) != rootKey ||
-                        downloadedSongCatalogRootKey != rootKey ||
-                        downloadedSongCatalogPersistenceRevision.get() != catalogRevision ||
-                        downloadedSongMetadataRevision.get() != metadataRevision
+                        downloadedSongCatalog.rootKey != rootKey ||
+                        downloadedSongCatalog.persistenceRevision() != catalogRevision ||
+                        downloadedSongCatalog.metadataRevision() != metadataRevision
                     ) {
                         return@synchronized ManagedLibraryRefreshOutcome.Preserved(
                             ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_METADATA_CHANGE
@@ -567,7 +567,7 @@ internal suspend fun GlobalDownloadManager.publishDownloadedSongMetadataFallback
         ?: return false
     val refreshedSongs = upsertDownloadedSongCatalog(currentSongs, projectedSong)
     publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
-    downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+    downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     NPLogger.w(
         TAG,
         "下载元数据目录使用已验证标签更新: file=${projectedSong.filePath}, reason=$reason"

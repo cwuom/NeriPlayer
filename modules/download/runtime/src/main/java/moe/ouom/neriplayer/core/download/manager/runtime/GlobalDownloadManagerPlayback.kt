@@ -84,7 +84,7 @@ internal suspend fun GlobalDownloadManager.findExistingDownloadedAudio(
 internal fun GlobalDownloadManager.findFastCachedDownloadedSong(
     context: Context,
     song: SongItem,
-    catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalogIndex,
+    catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalog.index,
     observeReference: (String) -> ManagedDownloadReferenceLookup.Observation? = { reference ->
         ManagedDownloadReferenceLookup.inspectWithSize(context, reference)
     }

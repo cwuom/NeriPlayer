@@ -407,12 +407,12 @@ internal fun GlobalDownloadManager.publishOptimisticDownloadedSongs(
         return
     }
 
-    synchronized(downloadedSongCatalogMutationLock) {
-        var mergedSongs = downloadedSongsMutable.value
+    synchronized(downloadedSongCatalog.mutationLock) {
+        var mergedSongs = downloadedSongCatalog.songs.value
         songs.forEach { song ->
             mergedSongs = upsertDownloadedSongCatalog(mergedSongs, song)
         }
-        if (mergedSongs != downloadedSongsMutable.value) {
+        if (mergedSongs != downloadedSongCatalog.songs.value) {
             publishDownloadedSongs(
                 context = context,
                 songs = mergedSongs,

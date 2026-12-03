@@ -40,16 +40,16 @@ internal suspend fun GlobalDownloadManager.publishConfirmedDeleteRecoveryCatalog
     deletedReferences: Set<String>
 ) {
     if (!isDeleteRecoveryIntentCurrent(context, intent)) return
-    val (songs, catalogRevision, metadataRevision) = synchronized(downloadedSongCatalogMutationLock) {
+    val (songs, catalogRevision, metadataRevision) = synchronized(downloadedSongCatalog.mutationLock) {
         Triple(
-            downloadedSongsMutable.value,
-            downloadedSongCatalogPersistenceRevision.get(),
-            downloadedSongMetadataRevision.get()
+            downloadedSongCatalog.songs.value,
+            downloadedSongCatalog.persistenceRevision(),
+            downloadedSongCatalog.metadataRevision()
         )
     }
     val remainingSongs = remainingDeleteRecoverySongs(context, songs, intent, deletedReferences)
     if (remainingSongs.size == songs.size) return
-    downloadedSongMetadataSyncMutex.withLock {
+    downloadedSongCatalog.metadataSyncMutex.withLock {
         if (isDeleteRecoveryIntentCurrent(context, intent)) {
             publishScannedDownloadedSongsIfCurrent(
                 context = context,

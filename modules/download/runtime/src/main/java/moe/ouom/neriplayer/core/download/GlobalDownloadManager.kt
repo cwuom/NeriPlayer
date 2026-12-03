@@ -522,13 +522,11 @@ object GlobalDownloadManager {
     val downloadClearProgress: StateFlow<DownloadClearVisibility.ClearProgress?> =
         downloadClearVisibility.progress
 
-    internal val downloadedSongsMutable = MutableStateFlow<List<DownloadedSong>>(emptyList())
-    val downloadedSongs: StateFlow<List<DownloadedSong>> = downloadedSongsMutable.asStateFlow()
-    internal val legacyPreviewClipsMutable = MutableStateFlow<Map<String, Long>>(emptyMap())
+    internal val downloadedSongCatalog = DownloadedSongCatalogState()
+    val downloadedSongs: StateFlow<List<DownloadedSong>> = downloadedSongCatalog.songs
     /** 旧版保存的试听片段：音频引用到文件大小，大小不一致说明已重新下载 */
-    val legacyPreviewClips: StateFlow<Map<String, Long>> = legacyPreviewClipsMutable.asStateFlow()
-    internal val downloadPresenceVersionMutable = MutableStateFlow(0)
-    val downloadPresenceVersion: StateFlow<Int> = downloadPresenceVersionMutable.asStateFlow()
+    val legacyPreviewClips: StateFlow<Map<String, Long>> = downloadedSongCatalog.legacyPreviewClips
+    val downloadPresenceVersion: StateFlow<Int> = downloadedSongCatalog.presenceVersion
 
     internal val isRefreshingMutable = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = isRefreshingMutable.asStateFlow()
@@ -550,8 +548,6 @@ object GlobalDownloadManager {
     internal val cancellationForceNewSongKeys = ConcurrentHashMap.newKeySet<String>()
     internal val catalogPersistenceLock = Any()
     internal val catalogPersistenceMutex = Mutex()
-    internal val downloadedSongCatalogMutationLock = Any()
-    internal val downloadedSongMetadataSyncMutex = Mutex()
     internal val downloadedSongDeleteMutex = Mutex()
     internal val terminalTemporaryWriteCleanup = TerminalTemporaryWriteCleanupState()
     internal val downloadedSongDeletionCounts = ConcurrentHashMap<String, AtomicInteger>()
@@ -566,7 +562,7 @@ object GlobalDownloadManager {
         downloadedSongDeleteFailureDismissedMutable.asStateFlow()
 
     fun dismissDownloadedSongDeleteFailure(context: Context, deleteId: Long) {
-        synchronized(downloadedSongCatalogMutationLock) {
+        synchronized(downloadedSongCatalog.mutationLock) {
             val progress = downloadedSongDeleteProgressMutable.value
             if (progress == null || progress.deleteId != deleteId ||
                 progress.phase != DownloadedSongDeletePhase.FAILED
@@ -584,14 +580,12 @@ object GlobalDownloadManager {
     }
 
     internal fun resetDownloadedSongDeleteFailureDismissal(context: Context) {
-        synchronized(downloadedSongCatalogMutationLock) {
+        synchronized(downloadedSongCatalog.mutationLock) {
             downloadedSongDeleteFailureDismissedMutable.value = false
             DownloadedSongDeleteFailureDismissalStore.write(context, false)
         }
     }
 
-    internal val downloadedSongCatalogPersistenceRevision = AtomicLong(0L)
-    internal val downloadedSongMetadataRevision = AtomicLong(0L)
     internal val emptyScanSequence = AtomicLong(0L)
     internal var refreshJob: Job? = null
     internal val refreshWaiters =
@@ -606,18 +600,6 @@ object GlobalDownloadManager {
     internal var catalogReconcileJob: Job? = null
     internal var pendingCatalogReconcileForceRefresh = false
     internal val downloadedPlayback = DownloadedPlaybackRequestState()
-
-    @Volatile
-    internal var downloadedSongCatalogIndex = DownloadedSongCatalogIndex.EMPTY
-
-    @Volatile
-    internal var downloadedSongCatalogReady = false
-
-    // 当前内存 catalog 所属的存储 root 标识 (restore/扫描发布时更新)
-    // 用于把"切换/重置目录后扫描新目录得到的真空"与"同目录 SAF 瞬时空列举失败"区分开:
-    // 前者 scanRootKey != catalogRootKey, 应放行清空; 后者相等, 才启用 #D4 可疑空保护
-    @Volatile
-    internal var downloadedSongCatalogRootKey: String? = null
 
     @Volatile
     internal var pendingRefresh = false
@@ -1099,7 +1081,7 @@ object GlobalDownloadManager {
             useCachedSnapshotOnly = false
         )
 
-        val currentSongs = downloadedSongsMutable.value
+        val currentSongs = downloadedSongCatalog.songs.value
         val updatedSongs = currentSongs.filterNot { downloaded ->
             (audioForRemoval != null && downloaded.filePath == audioForRemoval.reference) ||
                 matchesDownloadedSong(song, downloaded)
@@ -1130,11 +1112,11 @@ object GlobalDownloadManager {
     }
 
     fun findDownloadedSongCached(song: SongItem): DownloadedSong? {
-        return downloadedSongCatalogIndex.find(song)
+        return downloadedSongCatalog.index.find(song)
     }
 
     fun isDownloadedSongCatalogReady(): Boolean {
-        return downloadedSongCatalogReady
+        return downloadedSongCatalog.ready
     }
 
     fun findAccessibleDownloadedSongPlaybackUri(context: Context, song: SongItem): String? {

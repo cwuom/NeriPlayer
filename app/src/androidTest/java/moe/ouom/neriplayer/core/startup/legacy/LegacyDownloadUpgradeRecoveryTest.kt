@@ -483,7 +483,7 @@ class LegacyDownloadUpgradeRecoveryTest {
         val published = GlobalDownloadManager.scanLocalFilesAwait(fixture.context, forceRefresh = true)
         assertTrue("scan=$published", published is ManagedLibraryRefreshOutcome.Published)
         assertEquals(expectedSongCount, (published as ManagedLibraryRefreshOutcome.Published).songCount)
-        assertEquals(expectedSongCount, GlobalDownloadManager.downloadedSongsMutable.value.size)
+        assertEquals(expectedSongCount, GlobalDownloadManager.downloadedSongCatalog.songs.value.size)
         assertProcessingStateAfterUpgrade(fixture.context, operationId, expectRebuild = false)
     }
 
@@ -493,15 +493,18 @@ class LegacyDownloadUpgradeRecoveryTest {
         block: suspend () -> Unit
     ) {
         awaitGlobalCatalogWork()
-        val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-        val previousPresenceVersion = GlobalDownloadManager.downloadPresenceVersionMutable.value
-        val previousCatalogRevision = GlobalDownloadManager.downloadedSongCatalogPersistenceRevision.get()
-        val previousMetadataRevision = GlobalDownloadManager.downloadedSongMetadataRevision.get()
+        val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+        val previousPresenceVersion = GlobalDownloadManager.downloadedSongCatalog.presenceVersion.value
+        val previousCatalogRevision = GlobalDownloadManager.downloadedSongCatalog.persistenceRevision()
+        val previousMetadataRevision = GlobalDownloadManager.downloadedSongCatalog.metadataRevision()
         val previousEmptySequence = GlobalDownloadManager.emptyScanSequence.get()
         val previousCatalogGeneration = GlobalDownloadManager.catalogPersistGeneration.get()
+        val previousCatalog = capturePrivateState(
+            GlobalDownloadManager.downloadedSongCatalog,
+            "index", "ready", "rootKey"
+        )
         val previousManager = capturePrivateState(
             GlobalDownloadManager,
-            "downloadedSongCatalogIndex", "downloadedSongCatalogReady", "downloadedSongCatalogRootKey",
             "refreshJob", "catalogPersistJob", "catalogReconcileJob", "fastIndexPersistenceJob",
             "pendingRefresh", "pendingForceRefresh", "activeRefreshForceRefresh",
             "pendingCatalogReconcileForceRefresh", "pendingFastIndexPersistence"
@@ -534,8 +537,9 @@ class LegacyDownloadUpgradeRecoveryTest {
         )
         fixture.databaseInstanceField.set(null, database)
         GlobalDownloadManager.publishDownloadedSongs(fixture.context, emptyList(), persistCatalog = false)
-        GlobalDownloadManager.downloadedSongCatalogRootKey =
+        GlobalDownloadManager.downloadedSongCatalog.updateRootKey(
             ManagedDownloadStorage.currentSnapshotCacheKey(fixture.context)
+        )
         GlobalDownloadManager.managedLibraryReconciler.reset()
         try {
             block()
@@ -549,13 +553,16 @@ class LegacyDownloadUpgradeRecoveryTest {
                 fixturePersistJob?.join()
                 awaitSnapshotPersistence()
                 GlobalDownloadManager.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
+                previousCatalog.restore()
                 previousManager.restore()
                 previousReconciler.restore()
-                GlobalDownloadManager.downloadedSongCatalogPersistenceRevision.set(previousCatalogRevision)
-                GlobalDownloadManager.downloadedSongMetadataRevision.set(previousMetadataRevision)
+                GlobalDownloadManager.downloadedSongCatalog.restoreCountersForTest(
+                    persistenceRevision = previousCatalogRevision,
+                    metadataRevision = previousMetadataRevision,
+                    presenceVersion = previousPresenceVersion
+                )
                 GlobalDownloadManager.emptyScanSequence.set(previousEmptySequence)
                 GlobalDownloadManager.catalogPersistGeneration.set(previousCatalogGeneration)
-                GlobalDownloadManager.downloadPresenceVersionMutable.value = previousPresenceVersion
                 DownloadHosts.install(previousHosts)
             }
         }

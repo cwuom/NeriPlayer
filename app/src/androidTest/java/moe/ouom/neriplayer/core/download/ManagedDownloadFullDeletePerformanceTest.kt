@@ -86,7 +86,7 @@ class ManagedDownloadFullDeletePerformanceTest {
         GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 val fixture = seedLibrary()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
                 val previousReconcile = GlobalDownloadManager.catalogReconcileJob
                 try {
@@ -104,7 +104,7 @@ class ManagedDownloadFullDeletePerformanceTest {
                     assertTrue(result.failedSongs.isEmpty())
                     assertFalse(result.physicalCleanupPending)
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                    assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertPhysicalDeletion(fixture)
                     assertTrue(
                         "public full deletion exceeded ${publicFullDeleteBudgetMs()} ms: $report",

@@ -182,12 +182,12 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                 }
                 ManagedDownloadStorage.snapshotCacheStore.invalidate()
                 ManagedDownloadStorage.treeChildRegistry.clear()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
                 val previousReconcile = GlobalDownloadManager.catalogReconcileJob
                 try {
                     GlobalDownloadManager.publishDownloadedSongs(context, songs, persistCatalog = false)
-                    assertEquals(1_000, GlobalDownloadManager.downloadedSongsMutable.value.size)
+                    assertEquals(1_000, GlobalDownloadManager.downloadedSongCatalog.songs.value.size)
                     val startedAt = SystemClock.elapsedRealtime()
                     val deletion = async(Dispatchers.IO) {
                         withTimeout(60_000.milliseconds) {
@@ -195,7 +195,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                         }
                     }
                     withTimeout(5_000.milliseconds) {
-                        GlobalDownloadManager.downloadedSongsMutable.first { it.isEmpty() }
+                        GlobalDownloadManager.downloadedSongCatalog.songs.first { it.isEmpty() }
                     }
                     val hiddenMs = SystemClock.elapsedRealtime() - startedAt
                     val result = deletion.await()
@@ -207,7 +207,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     assertTrue(result.failedSongs.isEmpty())
                     assertFalse(result.physicalCleanupPending)
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                    assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertTrue(childNames(root).none { it.endsWith(".mp3") || it.endsWith(".npmeta.json") })
                     assertEquals(listOf("foreign.jpg"), childNames(covers))
                     assertEquals(1_000, findConfirmedMissingDownloadedSongs(context, songs).size)
@@ -231,8 +231,8 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
         GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 configureFixtureRoot()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-                val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalogRootKey
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+                val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalog.rootKey
                 val previousReconcile = GlobalDownloadManager.catalogReconcileJob
                 val previousPersist = GlobalDownloadManager.catalogPersistJob
                 val previousFastIndex = GlobalDownloadManager.fastIndexPersistenceJob
@@ -260,7 +260,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     val song = DownloadedSong(1, "external-refresh", "artist", "album", audio.toString(),
                         13, 1, stableKey = "external-refresh")
                     GlobalDownloadManager.publishDownloadedSongs(context, listOf(song), persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
+                    GlobalDownloadManager.downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotCacheKey(context))
                     GlobalDownloadManager.managedLibraryReconciler.reset()
                     assertTrue(DocumentsContract.deleteDocument(context.contentResolver, audio))
                     assertTrue(DocumentsContract.deleteDocument(context.contentResolver, metadata))
@@ -273,7 +273,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
 
                     assertTrue(result.toString(), result is ManagedLibraryRefreshOutcome.Published)
                     assertEquals(0, (result as ManagedLibraryRefreshOutcome.Published).songCount)
-                    assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                     val scanCount = GlobalDownloadManager.emptyScanSequence.get() - initialScanId
                     assertTrue("confirmation must use bounded independent scans: $scanCount", scanCount in 2L..3L)
@@ -292,7 +292,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                         fixturePersist?.join()
                     }
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongCatalogRootKey = previousCatalogRoot
+                    GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)
                     ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
                     GlobalDownloadManager.managedLibraryReconciler.reset()
                     assertTrue(GlobalDownloadManager.downloadedSongCatalogStore.persist(context, previousSongs))
@@ -317,7 +317,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
         while (true) {
             val observedJobs = pendingJobs()
             observedJobs.joinAll()
-            GlobalDownloadManager.downloadedSongMetadataSyncMutex.withLock { }
+            GlobalDownloadManager.downloadedSongCatalog.metadataSyncMutex.withLock { }
             // storage cleanup 可在结束时派生对账任务，重新取任务集合确认也已完成
             yield()
             val currentJobs = pendingJobs()

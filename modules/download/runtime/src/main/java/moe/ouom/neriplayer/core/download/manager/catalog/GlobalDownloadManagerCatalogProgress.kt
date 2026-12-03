@@ -84,9 +84,9 @@ internal fun GlobalDownloadManager.publishDownloadedSongs(
     persistCatalog: Boolean,
     catalogPublishMode: CatalogPublishMode = CatalogPublishMode.FULL
 ) {
-    synchronized(downloadedSongCatalogMutationLock) {
+    synchronized(downloadedSongCatalog.mutationLock) {
         val visibleSongs = downloadedSongDeleteVisibility.filterVisible(songs)
-        val previousSongs = downloadedSongsMutable.value
+        val previousSongs = downloadedSongCatalog.songs.value
         val changedSongKeys = changedDownloadedSongKeys(
             previousSongs = previousSongs,
             currentSongs = visibleSongs
@@ -103,22 +103,22 @@ internal fun GlobalDownloadManager.publishDownloadedSongs(
             null
         }
         // 先发布索引再通知列表, 避免界面首帧看到歌曲时索引仍为空
-        downloadedSongCatalogIndex = if (
-            catalogDelta != null && downloadedSongCatalogReady
-        ) {
-            applyDownloadedSongCatalogDelta(
-                previousIndex = downloadedSongCatalogIndex,
-                previousSongs = previousSongs,
-                currentSongs = visibleSongs
-            )
-        } else {
-            buildDownloadedSongCatalogIndex(visibleSongs)
-        }
-        downloadedSongCatalogReady = true
-        downloadedSongsMutable.value = visibleSongs
-        downloadedSongCatalogPersistenceRevision.incrementAndGet()
+        downloadedSongCatalog.updateIndex(
+            if (catalogDelta != null && downloadedSongCatalog.ready) {
+                applyDownloadedSongCatalogDelta(
+                    previousIndex = downloadedSongCatalog.index,
+                    previousSongs = previousSongs,
+                    currentSongs = visibleSongs
+                )
+            } else {
+                buildDownloadedSongCatalogIndex(visibleSongs)
+            }
+        )
+        downloadedSongCatalog.markReady()
+        downloadedSongCatalog.publishSongs(visibleSongs)
+        downloadedSongCatalog.advancePersistenceRevision()
         LocalAssetInvalidationBus.bumpSongs(changedSongKeys)
-        downloadPresenceVersionMutable.value += 1
+        downloadedSongCatalog.bumpPresenceVersion()
         if (
             persistCatalog && visibleSongs == songs &&
                 (catalogDelta == null || !catalogDelta.isEmpty)
@@ -138,15 +138,15 @@ internal fun GlobalDownloadManager.publishScannedDownloadedSongsIfCurrent(
     expectedCatalogRevision: Long,
     expectedMetadataRevision: Long
 ): Boolean {
-    synchronized(downloadedSongCatalogMutationLock) {
+    synchronized(downloadedSongCatalog.mutationLock) {
         if (
-            downloadedSongCatalogPersistenceRevision.get() != expectedCatalogRevision ||
-                downloadedSongMetadataRevision.get() != expectedMetadataRevision
+            downloadedSongCatalog.persistenceRevision() != expectedCatalogRevision ||
+                downloadedSongCatalog.metadataRevision() != expectedMetadataRevision
         ) {
             return false
         }
         publishDownloadedSongs(context, songs, persistCatalog = true)
-        downloadedSongCatalogRootKey = scanRootKey
+        downloadedSongCatalog.updateRootKey(scanRootKey)
         return true
     }
 }
@@ -168,7 +168,7 @@ internal fun GlobalDownloadManager.changedDownloadedSongKeys(
 }
 
 internal fun GlobalDownloadManager.notifyDownloadPresenceChanged() {
-    downloadPresenceVersionMutable.value += 1
+    downloadedSongCatalog.bumpPresenceVersion()
 }
 
 internal fun GlobalDownloadManager.scheduleDownloadedSongsCatalogPersist(
@@ -176,7 +176,7 @@ internal fun GlobalDownloadManager.scheduleDownloadedSongsCatalogPersist(
     delta: DownloadedSongCatalogDelta? = null
 ) {
     val appContext = context.applicationContext
-    val expectedRevision = downloadedSongCatalogPersistenceRevision.get()
+    val expectedRevision = downloadedSongCatalog.persistenceRevision()
     synchronized(catalogPersistenceLock) {
         if (delta == null || delta.requiresFullPersistence) {
             pendingCatalogPersistRequiresFull = true
@@ -230,9 +230,9 @@ internal fun GlobalDownloadManager.scheduleDownloadedSongsCatalogPersist(
                 }
             } ?: return@launch
             catalogPersistenceMutex.withLock {
-                val songs = synchronized(downloadedSongCatalogMutationLock) {
-                    downloadedSongsMutable.value.takeIf {
-                        downloadedSongCatalogPersistenceRevision.get() ==
+                val songs = synchronized(downloadedSongCatalog.mutationLock) {
+                    downloadedSongCatalog.songs.value.takeIf {
+                        downloadedSongCatalog.persistenceRevision() ==
                             request.expectedRevision
                     }
                 } ?: return@withLock

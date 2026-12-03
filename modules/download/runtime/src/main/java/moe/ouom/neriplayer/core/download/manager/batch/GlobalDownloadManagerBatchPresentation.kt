@@ -522,7 +522,7 @@ internal suspend fun GlobalDownloadManager.findFastCompletedBatchSongKeys(
     context: Context,
     songs: Collection<SongItem>,
     alreadyCompletedSongKeys: Set<String> = emptySet(),
-    catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalogIndex,
+    catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalog.index,
     preflightProbe: BatchDownloadPreflightProbe = BatchDownloadPreflightProbe { reference ->
         ManagedDownloadReferenceLookup.inspectWithSize(context, reference)
     }

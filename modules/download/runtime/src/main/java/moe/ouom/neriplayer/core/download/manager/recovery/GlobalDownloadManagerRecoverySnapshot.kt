@@ -51,7 +51,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
     runCatching { resolveStoredAudio(context, song) }
         .getOrNull()
         ?.let(::addCandidate)
-    downloadedSongCatalogIndex.find(song)?.let { catalogSong ->
+    downloadedSongCatalog.index.find(song)?.let { catalogSong ->
         listOfNotNull(
             catalogSong.mediaUri,
             catalogSong.filePath

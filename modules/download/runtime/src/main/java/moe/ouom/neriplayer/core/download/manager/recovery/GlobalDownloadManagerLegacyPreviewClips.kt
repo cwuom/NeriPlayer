@@ -52,7 +52,7 @@ private suspend fun GlobalDownloadManager.checkLegacyPreviewClips(context: Conte
     val stored = LegacyPreviewClipCheckCodec.decode(
         dao.getMigrationMetadata(LegacyPreviewClipCheckCodec.METADATA_KEY)?.value
     )
-    legacyPreviewClipsMutable.value = legacyPreviewClipSizes(stored)
+    downloadedSongCatalog.updateLegacyPreviewClips(legacyPreviewClipSizes(stored))
     val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(
         context = context,
         forceRefresh = false
@@ -79,7 +79,7 @@ private suspend fun GlobalDownloadManager.checkLegacyPreviewClips(context: Conte
         )
     }
     val previewClips = legacyPreviewClipSizes(result.checks)
-    legacyPreviewClipsMutable.value = previewClips
+    downloadedSongCatalog.updateLegacyPreviewClips(previewClips)
     NPLogger.d(
         TAG,
         "旧版下载试听片段检查: probed=${result.probedCount}, previewClips=${previewClips.size}, " +

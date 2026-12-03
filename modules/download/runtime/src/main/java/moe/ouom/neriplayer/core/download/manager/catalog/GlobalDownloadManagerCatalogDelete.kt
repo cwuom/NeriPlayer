@@ -137,8 +137,8 @@ internal fun GlobalDownloadManager.beginDownloadedSongDeleteSession(
     var visibilityToken: DownloadedSongDeleteVisibility.Token? = null
     var deleteIntentDurable = true
     return try {
-        synchronized(downloadedSongCatalogMutationLock) {
-            val previousSongs = downloadedSongsMutable.value
+        synchronized(downloadedSongCatalog.mutationLock) {
+            val previousSongs = downloadedSongCatalog.songs.value
             val currentVisibilityToken = downloadedSongDeleteVisibility.begin(targetSongs)
             visibilityToken = currentVisibilityToken
             val currentRootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
@@ -653,7 +653,7 @@ internal fun GlobalDownloadManager.settleDownloadedSongDeleteSession(
     restoredSongs: List<DownloadedSong>
 ): List<DownloadedSong> {
     var shouldPersistCatalog = false
-    val settledSongs = synchronized(downloadedSongCatalogMutationLock) {
+    val settledSongs = synchronized(downloadedSongCatalog.mutationLock) {
         downloadedSongDeleteVisibility.recordDeleted(
             token = session.visibilityToken,
             songs = deletedSongs
@@ -668,7 +668,7 @@ internal fun GlobalDownloadManager.settleDownloadedSongDeleteSession(
                     song
                 )
         }
-        val currentSongs = downloadedSongsMutable.value
+        val currentSongs = downloadedSongCatalog.songs.value
         val restorationSourceSongs = (
             session.previousSongs +
                 session.visibilityToken.baselineSongsByIdentity.values
@@ -865,7 +865,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
         NPLogger.d(
             TAG,
             "批量删除下载开始: songs=${targetSongs.size}, references=${requestedReferences.size}, " +
-                "visible=${downloadedSongsMutable.value.size}"
+                "visible=${downloadedSongCatalog.songs.value.size}"
         )
         updateDownloadedSongDeleteProgress(
             session = session,
@@ -1548,7 +1548,7 @@ internal fun GlobalDownloadManager.removeMissingDownloadedSongEntry(
     context: Context,
     song: DownloadedSong
 ) {
-    val previousSongs = downloadedSongsMutable.value
+    val previousSongs = downloadedSongCatalog.songs.value
     val updatedSongs = previousSongs.filterNot { candidate ->
         matchesDownloadedSongCatalogEntry(candidate, song)
     }
@@ -1655,7 +1655,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadedSongs(conte
         NPLogger.w(TAG, "回填下载 artifact 索引失败: ${error.message}")
     }
     // Room 恢复会拒绝其他根目录的 catalog，因此访问 SAF 前先发布当前 catalog
-    downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+    downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     return true
 }
 
@@ -1674,7 +1674,7 @@ internal suspend fun GlobalDownloadManager.restoreFastIndexPreview(context: Cont
     ))
     if (songs.isEmpty()) return false
     publishDownloadedSongs(context, songs, persistCatalog = false)
-    downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+    downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     NPLogger.d(TAG, "从 Managed SAF fast index 恢复预览: songs=${songs.size}")
     return true
 }

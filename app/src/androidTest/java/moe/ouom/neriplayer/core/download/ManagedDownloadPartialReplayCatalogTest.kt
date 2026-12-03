@@ -39,7 +39,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertTrue(fixture.pending.exists())
             assertTrue(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
             assertTrue("successful audio deletion must update the visible catalog before residual cleanup",
-                GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
 
@@ -50,7 +50,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertFalse(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
             assertTrue(fixture.pending.exists())
             assertTrue("an empty execution plan must not restore already missing audio",
-                GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
 
@@ -67,7 +67,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertTrue(fixture.pending.exists())
             assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
             assertFalse(GlobalDownloadManager.isDownloadClearFenceActive(context))
-            assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+            assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
 
@@ -84,9 +84,9 @@ class ManagedDownloadPartialReplayCatalogTest {
                 check(!PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                 GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
                 val previousRoot = ManagedDownloadStorage.configuredDirectoryUri()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-                val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalogRootKey
+                val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalog.rootKey
                 context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 ManagedDownloadStorage.updateCustomDirectoryUri(treeUri.toString())
                 val root = requireNotNull(DocumentFile.fromTreeUri(context, treeUri))
@@ -129,7 +129,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                     GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
                     GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongCatalogRootKey = previousCatalogRoot
+                    GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)
                     GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
                     ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
                     context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)

@@ -496,9 +496,9 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
     clearRestorableOverrides: RestorableMetadataClearPolicy =
         RestorableMetadataClearPolicy()
 ): DownloadedSongMetadataSyncOutcome = withContext(Dispatchers.IO) {
-    downloadedSongMetadataSyncMutex.withLock {
+    downloadedSongCatalog.metadataSyncMutex.withLock {
         val context = DownloadHosts.environment.applicationContext
-        val currentSongs = downloadedSongsMutable.value
+        val currentSongs = downloadedSongCatalog.songs.value
         val catalogSong = findDownloadedSongCatalogMatch(song, currentSongs)
         val metadataSong = catalogSong
             ?.let { existing -> projectDownloadedSongMetadata(existing, song) }
@@ -578,7 +578,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
             return@withLock DownloadedSongMetadataSyncOutcome.FAILED
         }
 
-        downloadedSongMetadataRevision.incrementAndGet()
+        downloadedSongCatalog.advanceMetadataRevision()
         val snapshot = ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
             context = context,
             restorePersisted = false
@@ -657,7 +657,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
         }
         val refreshedSongs = upsertDownloadedSongCatalog(currentSongs, refreshedSong)
         publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
-        downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+        downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
         updateFastIndexAfterMetadataEdit(
             context = context,
             song = metadataSong,

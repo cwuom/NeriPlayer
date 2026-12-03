@@ -1285,8 +1285,8 @@ internal suspend fun GlobalDownloadManager.buildBatchDownloadLibrarySnapshot(
 internal fun GlobalDownloadManager.loadBatchCompletionCatalogIndex(
     context: Context
 ): DownloadedSongCatalogIndex {
-    if (downloadedSongCatalogReady) {
-        return downloadedSongCatalogIndex
+    if (downloadedSongCatalog.ready) {
+        return downloadedSongCatalog.index
     }
     val restoredSongs = runCatching {
         downloadedSongCatalogStore.restore(context.applicationContext)
@@ -1298,5 +1298,5 @@ internal fun GlobalDownloadManager.loadBatchCompletionCatalogIndex(
         )
     }.getOrNull()
     return restoredSongs?.let(::buildDownloadedSongCatalogIndex)
-        ?: downloadedSongCatalogIndex
+        ?: downloadedSongCatalog.index
 }
