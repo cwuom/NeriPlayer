@@ -60,7 +60,8 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | Third `PlayerManager` slice: URL resolution (per-source resolvers, cache, refresh and recovery policy) and the Media3 engine callbacks turned into classes with constructor dependencies (#828) | 72.44 | 77.3 | 63.0 | 85.1 | 87.2 | 31.5 |
 | Unit tests in app, local, platform, ltwlan and sync use compile-checked test seams instead of reflecting into private members by name (#829) | 75.76 | 77.3 | 63.0 | 85.1 | 87.2 | 64.7 |
 | Fourth `PlayerManager` slice: starting a song, transport, progress updates, queue navigation and playback start commands turned into classes with constructor dependencies (#830) | 78.37 | 83.4 | 63.0 | 85.4 | 87.4 | 65.5 |
-| Second `GlobalDownloadManager` slice: clearing, catalog deletion and scanning, and core commit and enrichment publication turned into classes with constructor dependencies; `AudioDownloadManager` collaborators come from its own wiring file | 82.25 | 90.2 | 67.5 | 86.4 | 88.3 | 65.5 |
+| Second `GlobalDownloadManager` slice: clearing, catalog deletion and scanning, and core commit and enrichment publication turned into classes with constructor dependencies; `AudioDownloadManager` collaborators come from its own wiring file (#831) | 82.25 | 90.2 | 67.5 | 86.4 | 88.3 | 65.5 |
+| Fifth `PlayerManager` slice: initialization, rollback, cache clearing, audio offload, USB exclusive control and release turned into classes; `PlayerManager` has no extension members left | 83.33 | 92.9 | 67.5 | 86.4 | 88.3 | 65.5 |
 
 ## Split conventions
 
