@@ -111,7 +111,7 @@ Architecture, startup flow, and tests are covered in [docs/implementation_EN.md]
 3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
 4. Switching categories keeps your query; searching inside an album filters only that album.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
-6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint.
+6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
 7. Long-press a song or select several, then choose Download to local. If the server allows it, files keep their original format, with progress and retries in the download manager.
 8. Finished downloads appear under Local music → Downloaded and stay playable offline or after you remove the profile.
 

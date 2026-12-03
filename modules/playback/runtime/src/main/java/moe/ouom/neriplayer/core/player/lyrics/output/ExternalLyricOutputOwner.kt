@@ -90,6 +90,9 @@ internal interface ExternalLyricOutputPort {
     ): PreferredLyricSourceResult?
     suspend fun lyrics(song: SongItem, skipPreferredSource: Boolean): List<LyricEntry>
     suspend fun translatedLyrics(song: SongItem, skipPreferredSource: Boolean): List<LyricEntry>
+
+    /** 服务器歌曲自动匹配到的在线歌词来源，用于套用该来源的默认偏移 */
+    fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference?
 }
 
 /**
@@ -116,6 +119,9 @@ internal class ExternalLyricOutputOwner(
         private set
     @Volatile
     private var preferredLyricSource: LyricSourcePreference? = null
+    /** 只有偏好来源请求真正命中时，翻译才走偏好来源；服务器回退的来源只用于偏移 */
+    @Volatile
+    private var lyricsFromPreferredResult = false
     @Volatile
     var lyrics: List<LyricEntry> = emptyList()
         private set
@@ -148,6 +154,7 @@ internal class ExternalLyricOutputOwner(
         translationLoadJob = null
         lyrics = emptyList()
         preferredLyricSource = null
+        lyricsFromPreferredResult = false
         translatedLyrics = emptyList()
         translationMatchesByIndex = emptyMap()
         lyricsSongKey = song?.stableKey()
@@ -160,7 +167,7 @@ internal class ExternalLyricOutputOwner(
 
         val songKey = song.stableKey()
         lyricsLoadJob = port.ioScope.launch {
-            val (loadedLyrics, preferredSource) = loadLyrics(song)
+            val (loadedLyrics, preferredSource, fromPreferredResult) = loadLyrics(song)
             val sortedLyrics = loadedLyrics.sortedBy { it.startTimeMs }
             currentCoroutineContext().ensureActive()
 
@@ -173,6 +180,7 @@ internal class ExternalLyricOutputOwner(
                 lyricsSongKey = songKey
                 lyrics = sortedLyrics
                 preferredLyricSource = preferredSource
+                lyricsFromPreferredResult = fromPreferredResult
                 publishColorOsLyricTimeline(song)
                 updateLine(port.playbackPositionMs())
                 if (shouldProvideTranslatedLyricLine()) {
@@ -217,7 +225,7 @@ internal class ExternalLyricOutputOwner(
         translationLoadJob?.cancel()
         val requestId = ++translationRequestId
         val request = lyricRequest
-        val skipPreferredSource = preferredLyricSource == null
+        val skipPreferredSource = !lyricsFromPreferredResult
         translationLoadJob = port.ioScope.launch {
             val loadedTranslations = loadTranslatedLyrics(
                 song,
@@ -247,11 +255,15 @@ internal class ExternalLyricOutputOwner(
         }
     }
 
-    private suspend fun loadLyrics(song: SongItem): Pair<List<LyricEntry>, LyricSourcePreference?> {
-        LanSharedPresentationStore.forSong(song)?.let { return it.lyrics.map(::restoreLanLyricLine) to null }
+    private suspend fun loadLyrics(song: SongItem): Triple<List<LyricEntry>, LyricSourcePreference?, Boolean> {
+        LanSharedPresentationStore.forSong(song)?.let {
+            return Triple(it.lyrics.map(::restoreLanLyricLine), null, false)
+        }
         return try {
             val preferred = port.preferredLyricSourceResult(song, port.defaultLyricSource)
-            (preferred?.lyrics ?: port.lyrics(song, skipPreferredSource = true)) to preferred?.source
+            if (preferred != null) return Triple(preferred.lyrics, preferred.source, true)
+            val lyrics = port.lyrics(song, skipPreferredSource = true)
+            Triple(lyrics, port.resolvedServerLyricSource(song), false)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {
@@ -260,7 +272,7 @@ internal class ExternalLyricOutputOwner(
                 "external lyrics load failed: song=${song.name}/${song.id}",
                 error
             )
-            emptyList<LyricEntry>() to null
+            Triple(emptyList(), null, false)
         }
     }
 
@@ -455,6 +467,7 @@ internal class ExternalLyricOutputOwner(
         translationLoadJob = null
         lyrics = emptyList()
         preferredLyricSource = null
+        lyricsFromPreferredResult = false
         translatedLyrics = emptyList()
         translationMatchesByIndex = emptyMap()
         lyricsSongKey = null

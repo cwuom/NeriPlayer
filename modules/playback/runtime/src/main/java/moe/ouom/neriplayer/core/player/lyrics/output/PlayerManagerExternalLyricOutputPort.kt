@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsets
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
+import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.service.lyrics.LiveLyricNotificationBridge
 import moe.ouom.neriplayer.core.player.service.lyrics.XiaomiSuperIslandLyricBridge
 import moe.ouom.neriplayer.data.model.SongItem
@@ -101,4 +102,7 @@ internal object PlayerManagerExternalLyricOutputPort : ExternalLyricOutputPort {
 
     override suspend fun translatedLyrics(song: SongItem, skipPreferredSource: Boolean): List<LyricEntry> =
         PlayerManager.getTranslatedLyrics(song, skipPreferredSource)
+
+    override fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference? =
+        peekResolvedServerLyricSource(song, PlayerManager.preferWordTimedLyrics)
 }

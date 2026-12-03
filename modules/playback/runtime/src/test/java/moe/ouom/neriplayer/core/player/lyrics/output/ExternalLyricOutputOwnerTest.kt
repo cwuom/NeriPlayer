@@ -113,6 +113,43 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `a server song matched online uses that source offset and keeps automatic translations`() {
+        port.song = song
+        port.positionMs = 1_500L
+        port.externalBluetoothTranslationEnabled = true
+        port.lyricDefaultOffsets = port.lyricDefaultOffsets.copy(kugouMs = 1_000L)
+        port.serverLyricSource = LyricSourcePreference.Kugou
+        port.lyricsResult = lyrics
+        port.translationsResult = listOf(LyricEntry(text = "第二句", startTimeMs = 2_000L, endTimeMs = 4_000L))
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(song to true), port.lyricRequests)
+        // 在线匹配来源不是用户选的偏好来源，翻译仍走自动链路
+        assertEquals(listOf(song to true), port.translationRequests)
+        assertEquals("second", owner.lyricLine.value)
+        assertEquals("第二句", owner.translatedLyricLine.value)
+    }
+
+    @Test
+    fun `a server fallback on the preferred provider still reuses the fallback bundle for translations`() {
+        port.song = song
+        port.externalBluetoothTranslationEnabled = true
+        port.defaultLyricSource = LyricSourcePreference.Kugou
+        port.serverLyricSource = LyricSourcePreference.Kugou
+        port.lyricsResult = lyrics
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(song to LyricSourcePreference.Kugou), port.preferredRequests)
+        assertEquals(listOf(song to true), port.lyricRequests)
+        // 偏好来源请求失败，原文来自服务器回退；翻译若重跑偏好来源可能接到另一个候选
+        assertEquals(listOf(song to true), port.translationRequests)
+    }
+
+    @Test
     fun `lyrics that finish after the song changed are dropped`() {
         port.song = song
         port.externalBluetoothLyricsEnabled = true
@@ -563,7 +600,7 @@ class ExternalLyricOutputOwnerTest {
         override var floatingLyricsShowTranslation = true
         override var lyriconEnabled = false
         override var defaultLyricSource = LyricSourcePreference.Automatic
-        override val lyricDefaultOffsets = LyricSourceDefaultOffsets(
+        override var lyricDefaultOffsets = LyricSourceDefaultOffsets(
             cloudMusicMs = 0L, qqMusicMs = 0L, kugouMs = 0L, lrclibMs = 0L, amllTtmlMs = 0L, biliCcSubtitleMs = 0L,
         )
 
@@ -575,6 +612,7 @@ class ExternalLyricOutputOwnerTest {
         val liveUpdate: LiveLyricNotificationBridge = mock(LiveLyricNotificationBridge::class.java)
 
         var preferredResult: PreferredLyricSourceResult? = null
+        var serverLyricSource: LyricSourcePreference? = null
         var lyricsResult: List<LyricEntry> = emptyList()
         var translationsResult: List<LyricEntry> = emptyList()
         var lyricsGate: CompletableDeferred<Unit>? = null
@@ -616,6 +654,8 @@ class ExternalLyricOutputOwnerTest {
             translationsGate?.await()
             return translationsResult
         }
+
+        override fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference? = serverLyricSource
     }
 
     private val lyrics = listOf(
