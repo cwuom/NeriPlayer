@@ -967,9 +967,7 @@ object PlayerLyricsProvider {
             }
 
             if (song.isServerSong()) return@withContext resolveServerTranslatedLyrics(song, preferWordTimedLyrics, editableLyricsMatcher)
-            if (!shouldLoadRemoteLyrics(song)) {
-                return@withContext emptyList()
-            }
+            if (!shouldLoadRemoteLyrics(song)) return@withContext emptyList()
             if (isYouTubeMusicTrack) {
                 val storedLyric = resolveStoredLyricText(
                     currentLyric = song.matchedLyric,
