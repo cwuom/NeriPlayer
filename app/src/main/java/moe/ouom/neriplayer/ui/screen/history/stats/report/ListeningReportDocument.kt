@@ -67,19 +67,17 @@ internal fun ListeningReport.document(res: Resources): ListeningReportDocument {
         dates.start == dates.endInclusive -> "-${dates.start}"
         else -> "-${dates.start}_${dates.endInclusive}"
     }
-    fun count(id: Int, value: Long) = res.getQuantityString(id, value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), value)
     fun rows(ranks: List<ListeningReportRank>) = ranks.map {
         val name = listOfNotNull(it.name, it.artist?.takeIf(String::isNotBlank)).joinToString(" — ")
-        res.getString(R.string.report_rank_line, name, res.duration(it.listenMs), count(R.plurals.stats_play_count_value, it.playCount))
+        res.getString(R.string.report_rank_line, name, res.duration(it.listenMs), res.count(R.plurals.stats_play_count_value, it.playCount))
     }
     return ListeningReportDocument(
         title, "NeriPlayer-$title$date.md",
         buildList {
             add(if (dates == null) res.getString(R.string.stats_all_time) else res.getString(R.string.report_period, dates.start, dates.endInclusive))
-            if (missingBreakdown) add(res.getString(R.string.report_old))
+            if (missingBreakdown) add(res.getString(if (dates == null) R.string.report_old_all else R.string.report_old))
             if (trackCount > 0) {
-                add(res.getString(R.string.report_summary, res.duration(listenMs), count(R.plurals.stats_play_count_value, playCount),
-                    count(R.plurals.nowplaying_song_count_format, trackCount), count(R.plurals.report_active_days, activeDays)))
+                add(summaryText(res))
                 tracks.firstOrNull()?.let { add(res.getString(R.string.report_favorite, it.name)) }
             } else if (!missingBreakdown) add(res.getString(R.string.stats_period_empty))
         },
@@ -90,6 +88,19 @@ internal fun ListeningReport.document(res: Resources): ListeningReportDocument {
             if (artists.isNotEmpty()) add(ReportSection(res.getString(R.string.report_artists), rows(artists)))
         }
     )
+}
+
+private fun Resources.count(id: Int, value: Long): String =
+    getQuantityString(id, value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), value)
+
+private fun ListeningReport.summaryText(res: Resources): String {
+    val duration = res.duration(listenMs)
+    val plays = res.count(R.plurals.stats_play_count_value, playCount)
+    val tracks = res.count(R.plurals.nowplaying_song_count_format, trackCount)
+    if (missingBreakdown && activeDays == 0L) return res.getString(R.string.report_summary_without_days, duration, plays, tracks)
+    val days = res.count(R.plurals.report_active_days, activeDays)
+    val knownDays = if (missingBreakdown) res.getString(R.string.report_at_least, days) else days
+    return res.getString(R.string.report_summary, duration, plays, tracks, knownDays)
 }
 
 private fun ListeningReport.rhythmLines(res: Resources): List<String> = buildList {

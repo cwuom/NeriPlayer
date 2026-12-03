@@ -22,5 +22,6 @@ data class PlaybackStatsInsights(
     val activeDays: Long = 0,
     val weekdayListenMs: List<Long> = List(7) { 0L },
     val averageDailyListenMs: Long = 0,
-    val averageListenMsPerPlay: Long = 0
+    val averageListenMsPerPlay: Long = 0,
+    val hasUndatedActivity: Boolean = false
 )

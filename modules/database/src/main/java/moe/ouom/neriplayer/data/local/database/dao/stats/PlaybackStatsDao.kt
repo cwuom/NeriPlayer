@@ -39,7 +39,7 @@ data class PlaybackStatsRankRow(
 )
 
 data class PlaybackStatsWeekdayRow(
-    val weekday: Int, val activeDays: Long, val totalListenMs: Long
+    val weekday: Int, val activeDays: Long, val totalListenMs: Long, val playCount: Long
 )
 
 @Dao

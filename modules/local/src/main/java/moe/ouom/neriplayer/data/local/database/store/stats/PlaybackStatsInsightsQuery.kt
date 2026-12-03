@@ -42,6 +42,7 @@ internal suspend fun PlaybackStatsRoomStore.readInsights(query: PlaybackStatsQue
             albumCount = albums.firstOrNull()?.groupCount ?: 0,
             weekdayListenMs = daySlots,
             activeDays = activeDays,
+            hasUndatedActivity = recordedMs < totals.totalListenMs || weekdays.sumOf { it.playCount } < totals.totalPlayCount,
             averageDailyListenMs = if (activeDays > 0) recordedMs / activeDays else 0,
             averageListenMsPerPlay = if (totals.totalPlayCount > 0) totals.totalListenMs / totals.totalPlayCount else 0
         )
@@ -129,11 +130,11 @@ private fun weekdayQuery(filtered: String, args: List<Any>, bounds: List<Any>): 
         ),
         slots AS (
             SELECT (CAST(strftime('%w', day) AS INTEGER) + 6) % 7 AS weekday,
-                COUNT(DISTINCT day) AS activeDays,
+                COUNT(DISTINCT day) AS activeDays, SUM(MAX(play_count, 0)) AS playCount,
                 SUM(MAX(total_listen_ms, 0) >> 32) AS hi, SUM(MAX(total_listen_ms, 0) & 4294967295) AS lo
             FROM events WHERE day IS NOT NULL AND (total_listen_ms > 0 OR play_count > 0) GROUP BY weekday
         )
-        SELECT weekday, activeDays, ${saturatedSum()} AS totalListenMs FROM slots
+        SELECT weekday, activeDays, playCount, ${saturatedSum()} AS totalListenMs FROM slots
     """.trimIndent()
     return SimpleSQLiteQuery(query, (args + bounds).toTypedArray())
 }

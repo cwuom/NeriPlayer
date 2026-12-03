@@ -9,6 +9,9 @@
     <string name="report_tracks">歌曲排行（按收听时长）</string>
     <string name="report_artists">歌手排行（按收听时长）</string>
     <string name="report_rank_line">%1$s　%2$s，播放 %3$s</string>
+    <string name="report_old_all">部分旧记录只有累计数据。总量已计入，收听天数只能按有日期的记录统计。</string>
+    <string name="report_summary_without_days">听了 %1$s，共播放 %2$s，听过 %3$s歌。</string>
+    <string name="report_at_least">至少 %1$s</string>
     <string name="report_old">部分旧记录缺少日期明细，本期只包含能确定归属的数据。</string>
     <string name="report_export">导出 Markdown</string>
     <string name="report_saved">报告已保存</string>

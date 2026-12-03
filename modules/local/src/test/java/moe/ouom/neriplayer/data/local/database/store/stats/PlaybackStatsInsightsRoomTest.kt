@@ -173,6 +173,28 @@ class PlaybackStatsInsightsRoomTest {
         }
     }
 
+    @Test
+    fun allTimeReportsDistinguishUndatedPlaysFromKnownActiveDays() = runTest {
+        val all = ListeningReportWindow(PlaybackStatsPeriod.ALL, null, java.time.ZoneId.systemDefault())
+        withRoom { db, store ->
+            val known = track(1, "Artist", "Album", 100, monday)
+            val undated = track(2, "Other", "Album", 0, monday).copy(firstPlayedAt = monday - 2 * day)
+            val dao = db.playbackStatsDao()
+            dao.upsertStats(listOf(undated.toEntity()))
+            val legacyOnly = store.readListeningReport(all)
+            assertEquals(1L, legacyOnly.playCount)
+            assertEquals(0L, legacyOnly.activeDays)
+            assertEquals(true, legacyOnly.missingBreakdown)
+            dao.upsertStats(listOf(known.toEntity()))
+            val mixed = store.readListeningReport(all)
+            assertEquals(2L, mixed.playCount)
+            assertEquals(1L, mixed.activeDays)
+            assertEquals(true, mixed.missingBreakdown)
+            dao.upsertStats(listOf(undated.copy(firstPlayedAt = monday).toEntity()))
+            assertEquals(false, store.readListeningReport(all).missingBreakdown)
+        }
+    }
+
     private suspend fun withRoom(block: suspend (NeriUserDataDatabase, PlaybackStatsRoomStore) -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java).build()

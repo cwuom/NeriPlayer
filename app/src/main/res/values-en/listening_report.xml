@@ -9,6 +9,9 @@
     <string name="report_tracks">Tracks by listening time</string>
     <string name="report_artists">Artists by listening time</string>
     <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Totals include older records with incomplete dates. Active days only count dated records.</string>
+    <string name="report_summary_without_days">You listened for %1$s across %2$s and %3$s.</string>
+    <string name="report_at_least">at least %1$s</string>
     <string name="report_old">Some older records lack dates. Only listening attributable to this period is included.</string>
     <string name="report_export">Export Markdown</string>
     <string name="report_saved">Report saved</string>

@@ -21,7 +21,7 @@ internal suspend fun PlaybackStatsRoomStore.readListeningReport(
             window = window,
             listenMs = insights.summary.totalListenMs, playCount = insights.summary.totalPlayCount,
             trackCount = insights.summary.trackCount, activeDays = insights.activeDays,
-            missingBreakdown = insights.summary.usesLegacyBreakdown,
+            missingBreakdown = insights.summary.usesLegacyBreakdown || insights.hasUndatedActivity,
             tracks = tracks.map {
                 ListeningReportRank(it.customName?.takeIf(String::isNotBlank) ?: it.name, it.totalListenMs,
                     it.playCount.toLong(), it.customArtist?.takeIf(String::isNotBlank) ?: it.artist)
