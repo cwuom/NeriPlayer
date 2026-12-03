@@ -644,6 +644,44 @@ class PlaylistOrderImportTest {
         assertEquals(1, checks)
     }
 
+    @Test
+    fun `one tab row does not turn other comma rows into plain titles`() {
+        val songs = listOf(
+            song(id = 1, name = "Intro", artist = "Bob"),
+            song(id = 2, name = "Intro", artist = "Alice"),
+            song(id = 3, name = "Outro", artist = "Bob")
+        )
+
+        val parse = parsePlaylistOrderText("Intro,Alice\nOutro,\tBob")
+        val match = matchPlaylistOrder(songs, parse.entries)
+
+        assertEquals(listOf("Intro" to "Alice", "Outro," to "Bob"), parse.entries.map { it.fields() })
+        assertEquals(listOf(2L, 3L, 1L), match.orderedSongs.map { it.id })
+    }
+
+    @Test
+    fun `comma inside a tab separated title is not a second split`() {
+        val entry = parsePlaylistOrderText("Hello, Goodbye\tAdele").entries.single()
+
+        assertEquals("Hello, Goodbye" to "Adele", entry.fields())
+        assertTrue(entry.alternativeSplits.isEmpty())
+    }
+
+    @Test(timeout = 10_000)
+    fun `very long comma line is parsed without splitting every field`() {
+        val parse = parsePlaylistOrderText("a,".repeat(1_000_000))
+
+        assertEquals(listOf("a" to "a"), parse.entries.map { it.fields() })
+    }
+
+    @Test(timeout = 10_000)
+    fun `very long dash line is parsed without splitting every segment`() {
+        val entry = parsePlaylistOrderText("a - ".repeat(500_000)).entries.single()
+
+        assertEquals("a", entry.primary)
+        assertTrue(entry.alternativeSplits.isEmpty())
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

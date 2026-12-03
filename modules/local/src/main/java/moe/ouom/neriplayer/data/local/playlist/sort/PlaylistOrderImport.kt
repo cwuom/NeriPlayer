@@ -91,9 +91,7 @@ fun parsePlaylistOrderText(raw: String): PlaylistOrderParseResult {
         lines.isEmpty() -> PlaylistOrderParseResult(emptyList(), 0)
         lines.size > MAX_PLAYLIST_ORDER_ENTRIES ->
             PlaylistOrderParseResult(emptyList(), 0, tooManyEntries = true)
-        // 表头最明确，先于 tab 判断：带表头的 csv 里引号内出现 tab 不能让整份文件变成 tsv
         isCsvHeader(lines.first()) -> parseCsvLines(lines.drop(1), hasHeader = true)
-        lines.take(5).any(::hasUnquotedTab) -> parseTextLines(lines)
         else -> parseCsvLines(lines, hasHeader = false)
     }
 }
@@ -245,18 +243,20 @@ private fun isCsvHeader(line: String): Boolean {
  *
  * 没有表头时逐行判断，不按整份文件猜格式：带逗号的行按「歌名,歌手」两列读（只有一行 `Hello,Adele`
  * 或夹在纯歌名行之间的 `Intro,Alice` 都不能丢掉歌手），`Hello, Goodbye` 这类带逗号的歌名再按整行
- * 精确匹配一次；没有逗号或带 `-` 分隔符的行按 txt 规则解析。
+ * 精确匹配一次；没有逗号、带 `-` 分隔符或引号外有 tab 的行按 txt 规则解析（tab 也只看本行）。
  */
 private fun parseCsvLines(rows: List<String>, hasHeader: Boolean): PlaylistOrderParseResult {
     val entries = ArrayList<PlaylistOrderEntry>(rows.size)
     var skipped = 0
     rows.forEach { line ->
         val fields = splitCsvLine(line).map { it.trim() }
-        if (!hasHeader && (fields.size < 2 || DASH_SEPARATOR.containsMatchIn(line))) {
-            // 按逗号猜出来的 csv 里，没有逗号或带 `-` 分隔符的行按 txt 解析，
-            // 否则 `The Beatles - Hello, Goodbye` 会被逗号切成「The Beatles - Hello」和「Goodbye」
+        val tabSeparated = hasUnquotedTab(line)
+        if (!hasHeader && (tabSeparated || fields.size < 2 || DASH_SEPARATOR.containsMatchIn(line))) {
+            // 按逗号猜出来的 csv 里，没有逗号、带 `-` 分隔符或 tab 分隔的行按 txt 解析：
+            // `The Beatles - Hello, Goodbye` 不能被逗号切成「The Beatles - Hello」和「Goodbye」。
+            // tab 行的逗号属于歌名，不再留逗号切法
             val entry = parseTextLine(line)
-            if (entry == null) skipped++ else entries += entry.withCsvSplit(fields)
+            if (entry == null) skipped++ else entries += if (tabSeparated) entry else entry.withCsvSplit(fields)
             return@forEach
         }
         val title = fields.first()
@@ -283,27 +283,18 @@ private fun PlaylistOrderEntry.withCsvSplit(fields: List<String>): PlaylistOrder
     return copy(alternativeSplits = alternativeSplits + (title to artist))
 }
 
-private fun parseTextLines(lines: List<String>): PlaylistOrderParseResult {
-    val entries = ArrayList<PlaylistOrderEntry>(lines.size)
-    var skipped = 0
-    lines.forEach { line ->
-        val entry = parseTextLine(line)
-        if (entry == null) skipped++ else entries += entry
-    }
-    return PlaylistOrderParseResult(entries, skipped)
-}
-
 private fun parseTextLine(line: String): PlaylistOrderEntry? {
     val whole = trimQuotes(line)
     val stripped = trimQuotes(stripIndexPrefix(line))
     if (stripped.isEmpty()) return null
-    val tabFields = stripped.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
+    // 切分都限定段数：只用前几段，病态长行不能拆出海量字符串
+    val tabFields = stripped.split('\t', limit = 3).map { it.trim() }.filter { it.isNotEmpty() }
     // tab 分隔的两列是用户明确给出的字段，不再拿整行去猜歌名
     val explicitColumns = tabFields.size >= 2
     val fields = if (explicitColumns) {
         tabFields
     } else {
-        stripped.split(DASH_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
+        stripped.split(DASH_SEPARATOR, limit = MAX_SPLIT_FIELDS + 1).map { it.trim() }.filter { it.isNotEmpty() }
     }
     val primary = fields.firstOrNull() ?: return null
     // tab 列多出来的通常是专辑之类的附加列，只取前两列；分隔符切出来的多段要保留，不能丢掉歌手
@@ -340,7 +331,10 @@ private fun stripIndexPrefix(line: String): String {
     return if (DASH_SEPARATOR.containsMatchIn(remainder)) remainder else line
 }
 
-/** 支持双引号包裹字段和 `""` 转义，逗号在引号内不切分。 */
+/** csv 只用得到前两列，多切一列用来判断「至少两列」；其余丢弃，超长的 `a,a,a,…` 行不会拆出海量字符串。 */
+private const val MAX_CSV_FIELDS = 3
+
+/** 支持双引号包裹字段和 `""` 转义，逗号在引号内不切分；最多切出 [MAX_CSV_FIELDS] 列。 */
 private fun splitCsvLine(line: String): List<String> {
     val fields = ArrayList<String>(2)
     val current = StringBuilder()
@@ -357,6 +351,7 @@ private fun splitCsvLine(line: String): List<String> {
             char == ',' && !inQuotes -> {
                 fields += current.toString()
                 current.clear()
+                if (fields.size == MAX_CSV_FIELDS) return fields
             }
             else -> current.append(char)
         }
