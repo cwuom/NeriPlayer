@@ -538,6 +538,31 @@ class PlaylistOrderImportTest {
         assertEquals(2, match.matchedCount)
     }
 
+    @Test
+    fun `dash rows in a guessed csv keep their txt fields`() {
+        val songs = listOf(
+            song(id = 1, name = "Hello", artist = "Other"),
+            song(id = 2, name = "Hello, Goodbye", artist = "The Beatles")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("The Beatles - Hello, Goodbye").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+        assertEquals(1, match.matchedCount)
+    }
+
+    @Test
+    fun `dash inside a guessed csv title still matches by its columns`() {
+        val songs = listOf(
+            song(id = 1, name = "晴天", artist = "周杰伦"),
+            song(id = 2, name = "晴天 - Live", artist = "周杰伦")
+        )
+
+        val match = matchPlaylistOrder(songs, parsePlaylistOrderText("晴天 - Live,周杰伦").entries)
+
+        assertEquals(listOf(2L, 1L), match.orderedSongs.map { it.id })
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

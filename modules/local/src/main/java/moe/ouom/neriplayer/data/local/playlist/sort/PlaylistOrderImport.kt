@@ -242,10 +242,11 @@ private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
     var skipped = 0
     rows.forEach { line ->
         val fields = splitCsvLine(line).map { it.trim() }
-        if (!hasHeader && fields.size < 2) {
-            // 按逗号猜出来的 csv 里没有逗号的行，按 txt 解析才不会丢掉 `歌名 - 歌手` 里的歌手
+        if (!hasHeader && (fields.size < 2 || DASH_SEPARATOR.containsMatchIn(line))) {
+            // 按逗号猜出来的 csv 里，没有逗号或带 `-` 分隔符的行按 txt 解析，
+            // 否则 `The Beatles - Hello, Goodbye` 会被逗号切成「The Beatles - Hello」和「Goodbye」
             val entry = parseTextLine(line)
-            if (entry == null) skipped++ else entries += entry
+            if (entry == null) skipped++ else entries += entry.withCsvSplit(fields)
             return@forEach
         }
         val title = fields.first()
@@ -261,6 +262,14 @@ private fun parseCsvLines(lines: List<String>): PlaylistOrderParseResult {
         }
     }
     return PlaylistOrderParseResult(entries, skipped)
+}
+
+/** 逗号切出的两列也留作一种切法：`晴天 - Live,周杰伦` 的歌名本身带分隔符，按 txt 切会切坏。 */
+private fun PlaylistOrderEntry.withCsvSplit(fields: List<String>): PlaylistOrderEntry {
+    val title = fields.getOrNull(0).orEmpty()
+    val artist = fields.getOrNull(1).orEmpty()
+    if (title.isEmpty() || artist.isEmpty()) return this
+    return copy(alternativeSplits = alternativeSplits + (title to artist))
 }
 
 private fun parseTextLines(lines: List<String>): PlaylistOrderParseResult {
