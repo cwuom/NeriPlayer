@@ -2,6 +2,9 @@
 
 package moe.ouom.neriplayer.core.player.playback
 
+import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
+import moe.ouom.neriplayer.core.player.MEDIA_URL_STALE_MS
+import moe.ouom.neriplayer.core.player.STATE_PERSIST_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
@@ -73,7 +76,6 @@ import moe.ouom.neriplayer.core.player.url.listenTogetherPreferredQualityKey
 import moe.ouom.neriplayer.core.player.url.mergeListenTogetherFallbackResult
 import moe.ouom.neriplayer.core.player.url.resolveSongUrl
 import moe.ouom.neriplayer.core.player.url.resolvePlaybackAudioInfoForListenTogetherStreamCandidate
-import moe.ouom.neriplayer.core.player.url.synchronizeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.youtubePlaybackRecoveryStrategyForSeek
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -359,7 +361,7 @@ internal fun PlayerManager.playAtIndex(
     genericUrlPrefetch.cancelUnlessReusableFor(song, reason = "play_at_index")
     playbackAttempt.advanceRequestToken()
     val requestToken = playbackRequestToken
-    resumeLongFormWhenHistoryLoads(song, allowRememberedLongFormPosition, requestToken)
+    lateLongFormResume.resumeLongFormWhenHistoryLoads(song, allowRememberedLongFormPosition, requestToken)
     BiliSponsorBlockPlaybackController.onPlaybackRequestStarted(song, requestToken)
     BiliVideoSkipPlaybackController.onPlaybackRequestStarted(song, requestToken)
     if (isBiliTrack(song) && !isListenTogetherActive()) {
@@ -495,7 +497,7 @@ internal fun PlayerManager.playAtIndex(
                         "NERI-PlayerManager",
                         "Using custom cache key: $cacheKey for song: ${song.name}"
                     )
-                    val cacheSynchronization = synchronizeCachedPlaybackDescriptor(
+                    val cacheSynchronization = playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                         cacheKey = cacheKey,
                         ownerSong = song,
                         audioInfo = selectedAudioInfo,

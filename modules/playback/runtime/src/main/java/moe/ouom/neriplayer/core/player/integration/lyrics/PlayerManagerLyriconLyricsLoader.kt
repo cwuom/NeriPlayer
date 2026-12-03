@@ -17,9 +17,9 @@ internal object PlayerManagerLyriconLyricsLoader : LyriconLyricsLoader {
         preferredSource: LyricSourcePreference,
         publish: (List<LyricEntry>, List<LyricEntry>, LyricSourcePreference?) -> Unit,
     ) {
-        val preferred = PlayerManager.getPreferredLyricSourceResult(song, preferredSource)
+        val preferred = PlayerManager.lyricsLoader.getPreferredLyricSourceResult(song, preferredSource)
         val lyrics = try {
-            preferred?.lyrics ?: PlayerManager.getLyrics(song, skipPreferredSource = true)
+            preferred?.lyrics ?: PlayerManager.lyricsLoader.getLyrics(song, skipPreferredSource = true)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -31,7 +31,7 @@ internal object PlayerManagerLyriconLyricsLoader : LyriconLyricsLoader {
             ?: peekResolvedServerLyricSource(song, PlayerManager.preferWordTimedLyrics)
         currentCoroutineContext().ensureActive()
         val translatedLyrics = preferred?.translatedLyrics
-            ?: PlayerManager.getTranslatedLyrics(song, skipPreferredSource = true)
+            ?: PlayerManager.lyricsLoader.getTranslatedLyrics(song, skipPreferredSource = true)
         currentCoroutineContext().ensureActive()
         publish(lyrics, translatedLyrics, resolvedSource)
     }

@@ -2,12 +2,21 @@
 
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_BUFFERING_GRACE_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_LOCAL_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_POSITION_TOLERANCE_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_READY_EARLY_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_REMOTE_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_USB_EARLY_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_YOUTUBE_TIMEOUT_MS
 import androidx.media3.common.Player
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.currentPositionMsOr
 import moe.ouom.neriplayer.core.player.debug.playbackStateName
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
@@ -34,13 +43,13 @@ internal fun shouldRecoverFromEarlyStartupStall(
     advancedMs: Long,
     bufferedDurationMs: Long
 ): Boolean {
-    if (!playWhenReady || advancedMs > PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS) {
+    if (!playWhenReady || advancedMs > STARTUP_STALL_POSITION_TOLERANCE_MS) {
         return false
     }
     return when (playbackState) {
         Player.STATE_READY -> true
         Player.STATE_BUFFERING ->
-            bufferedDurationMs < PlayerManager.STARTUP_STALL_BUFFERING_GRACE_MS
+            bufferedDurationMs < STARTUP_STALL_BUFFERING_GRACE_MS
         else -> false
     }
 }
@@ -54,7 +63,7 @@ internal fun shouldTryAudioOffloadStallFallback(
     return offloadEnabled &&
         !alreadyTried &&
         playbackState == Player.STATE_BUFFERING &&
-        positionMs <= PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
+        positionMs <= STARTUP_STALL_POSITION_TOLERANCE_MS
 }
 
 internal fun shouldInvalidateStalePlaybackCache(
@@ -198,26 +207,26 @@ internal class PlaybackStartupWatchdog(
     }
 
     private fun timeoutMs(): Long {
-        val song = port.currentSong() ?: return PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS
-        if (port.isLocalSong(song)) return PlayerManager.STARTUP_STALL_LOCAL_TIMEOUT_MS
+        val song = port.currentSong() ?: return STARTUP_STALL_REMOTE_TIMEOUT_MS
+        if (port.isLocalSong(song)) return STARTUP_STALL_LOCAL_TIMEOUT_MS
         if (port.isYouTubeMusicTrack(song)) {
             return if (
                 port.isExpeditedYouTubeSeekRecoveryPending() && port.pendingSeekPositionOrNull() != null
             ) {
-                PlayerManager.STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS
+                STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS
             } else {
-                PlayerManager.STARTUP_STALL_YOUTUBE_TIMEOUT_MS
+                STARTUP_STALL_YOUTUBE_TIMEOUT_MS
             }
         }
-        return PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS
+        return STARTUP_STALL_REMOTE_TIMEOUT_MS
     }
 
     private fun earlyTimeoutMs(timeoutMs: Long): Long {
         val earlyTimeoutMs = when {
-            port.isUsbExclusivePlaybackEnabled() -> PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS
+            port.isUsbExclusivePlaybackEnabled() -> STARTUP_STALL_USB_EARLY_TIMEOUT_MS
             player.playbackState == Player.STATE_BUFFERING ->
-                PlayerManager.STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS
-            else -> PlayerManager.STARTUP_STALL_READY_EARLY_TIMEOUT_MS
+                STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS
+            else -> STARTUP_STALL_READY_EARLY_TIMEOUT_MS
         }
         return earlyTimeoutMs.coerceAtMost(timeoutMs)
     }
@@ -226,7 +235,7 @@ internal class PlaybackStartupWatchdog(
         if (!shouldWatch()) return false
         val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
         val advancedMs = currentPositionMs - startPositionMs.coerceAtLeast(0L)
-        if (advancedMs > PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS) return false
+        if (advancedMs > STARTUP_STALL_POSITION_TOLERANCE_MS) return false
         if (port.isUsbExclusivePlaybackEnabled() && isUsbOutputPathActive()) return true
         return shouldRecoverFromEarlyStartupStall(
             playbackState = player.playbackState,
@@ -264,7 +273,7 @@ internal class PlaybackStartupWatchdog(
         if (!shouldWatch()) return false
         val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
         val advancedMs = currentPositionMs - startPositionMs.coerceAtLeast(0L)
-        return advancedMs <= PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
+        return advancedMs <= STARTUP_STALL_POSITION_TOLERANCE_MS
     }
 
     private fun recoverStall(requestToken: Long) {
@@ -273,7 +282,7 @@ internal class PlaybackStartupWatchdog(
 
         if (tryRecoverInPlace(requestToken)) return
 
-        if (recoveryAttempts > PlayerManager.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) {
+        if (recoveryAttempts > STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) {
             attempt.recordPlayFailure()
             port.advanceAfterPlaybackFailure(source = "startup_stall")
             return
@@ -354,7 +363,7 @@ internal class PlaybackStartupWatchdog(
     private fun tryRecoverUsbExclusive(requestToken: Long): Boolean {
         if (!port.isUsbExclusivePlaybackEnabled() || port.isMixedPlaybackAllowed()) return false
         if (!port.isPlayerInitialized() || requestToken != attempt.requestToken) return false
-        if (recoveryAttempts > PlayerManager.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) return false
+        if (recoveryAttempts > STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) return false
         val positionMs = player.currentPosition.coerceAtLeast(0L)
         runtimeWatchdog.reset(reason = "usb_startup_recovery")
         attempt.resetProgressBaseline(positionMs)
@@ -433,7 +442,7 @@ internal class PlaybackStartupWatchdog(
         if (!port.isPlayerInitialized()) return false
         if (player.playbackState != Player.STATE_READY) return false
         if (!player.playWhenReady || player.isPlaying) return false
-        return player.currentPosition.coerceAtLeast(0L) <= PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
+        return player.currentPosition.coerceAtLeast(0L) <= STARTUP_STALL_POSITION_TOLERANCE_MS
     }
 
     fun isPlaybackActuallyAdvancing(): Boolean {
@@ -442,7 +451,7 @@ internal class PlaybackStartupWatchdog(
         return hasPlaybackProgressAdvancedSinceBaseline(
             currentPositionMs = player.currentPosition,
             baselinePositionMs = attempt.progressBaselinePositionMs,
-            toleranceMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
+            toleranceMs = STARTUP_STALL_POSITION_TOLERANCE_MS
         )
     }
 

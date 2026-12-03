@@ -25,6 +25,18 @@ package moe.ouom.neriplayer.core.player
  * Updated: 2025/8/16
  */
 
+import moe.ouom.neriplayer.core.player.host.settingsRepo
+import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
+import moe.ouom.neriplayer.core.player.lifecycle.settings.CacheAndQualitySettingsObservers
+import moe.ouom.neriplayer.core.player.lifecycle.settings.LyricSettingsObservers
+import moe.ouom.neriplayer.core.player.lifecycle.settings.SoundSettingsObservers
+import moe.ouom.neriplayer.core.player.persistence.LocalMetadataBaseline
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalMetadataBaselinePort
+import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
+import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
+import moe.ouom.neriplayer.core.player.url.PlayerManagerStoragePermissionEventsPort
+import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
+import moe.ouom.neriplayer.core.player.usb.route.UsbRoutePlayerSnapshots
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.presentation.command.errorResId
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
@@ -41,7 +53,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -59,8 +70,6 @@ import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
 import moe.ouom.neriplayer.core.player.runtime.transport.PlaybackTransportOwner
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lifecycle.clearCacheImpl
-import moe.ouom.neriplayer.core.player.lifecycle.clearStorageCachesImpl
-import moe.ouom.neriplayer.core.player.lifecycle.estimateStorageCacheClearImpl
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearOutcome
@@ -121,9 +130,6 @@ import moe.ouom.neriplayer.core.player.playback.cycleRepeatModeImpl
 import moe.ouom.neriplayer.core.player.playback.handleTrackEndedIfNeededImpl
 import moe.ouom.neriplayer.core.player.playback.nextImpl
 import moe.ouom.neriplayer.core.player.playback.pauseImpl
-import moe.ouom.neriplayer.core.player.quality.effectiveBiliQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveNeteaseQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackProgressPort
@@ -141,20 +147,9 @@ import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
 import moe.ouom.neriplayer.core.player.persistence.embedLocalSongAssetsImpl
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import moe.ouom.neriplayer.core.player.playlist.addCurrentToFavoritesImpl
-import moe.ouom.neriplayer.core.player.playlist.addCurrentToPlaylistImpl
 import moe.ouom.neriplayer.core.player.persistence.addToQueueEndImpl
 import moe.ouom.neriplayer.core.player.persistence.addToQueueNextImpl
 import moe.ouom.neriplayer.core.player.persistence.applyRemoteQueueUpdateImpl
-import moe.ouom.neriplayer.core.player.lyrics.getLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getPreferredLyricSourceResultImpl
-import moe.ouom.neriplayer.core.player.lyrics.getNeteaseLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getNeteaseRomanizedLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getNeteaseTranslatedLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getPreferredNeteaseLyricContentImpl
-import moe.ouom.neriplayer.core.player.lyrics.getPreferredNeteaseRomanizedLyricContentImpl
-import moe.ouom.neriplayer.core.player.lyrics.getRomanizedLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getTranslatedLyricsImpl
 import moe.ouom.neriplayer.core.player.persistence.hasItemsImpl
 import moe.ouom.neriplayer.core.player.persistence.hydrateSongMetadataImpl
 import moe.ouom.neriplayer.core.player.persistence.persistStateImpl
@@ -164,8 +159,6 @@ import moe.ouom.neriplayer.core.player.persistence.PlaybackStateWriter
 import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.playBiliVideoAsAudioImpl
 import moe.ouom.neriplayer.core.player.playback.playFromQueueImpl
-import moe.ouom.neriplayer.core.player.lyrics.rebaseUserLyricOffsetsForSourceImpl
-import moe.ouom.neriplayer.core.player.playlist.removeCurrentFromFavoritesImpl
 import moe.ouom.neriplayer.core.player.persistence.removeQueueItemImpl
 import moe.ouom.neriplayer.core.player.persistence.removeQueueItemsImpl
 import moe.ouom.neriplayer.core.player.persistence.replaceCurrentInQueueAndPlayImpl
@@ -177,17 +170,14 @@ import moe.ouom.neriplayer.core.player.persistence.moveQueueItemImpl
 import moe.ouom.neriplayer.core.player.persistence.moveRoomQueueEntryImpl
 import moe.ouom.neriplayer.core.player.persistence.reorderQueueImpl
 import moe.ouom.neriplayer.core.player.persistence.suppressFutureAutoResumeForCurrentSessionImpl
-import moe.ouom.neriplayer.core.player.playlist.toggleCurrentFavoriteImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongCustomInfoImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongLyricsAndTranslationImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongLyricsImpl
 import moe.ouom.neriplayer.core.player.persistence.updateSongTranslatedLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.updateUserLyricOffsetImpl
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.core.player.url.YOUTUBE_PLAYBACK_PREFER_M4A
 import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
-import moe.ouom.neriplayer.core.player.url.safeCustomPlaybackCacheKey
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.usb.confirmation.UsbExclusiveLoudPlaybackConfirmation
@@ -210,7 +200,6 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
-import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -239,17 +228,6 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackStatePersistClock
 import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
-
-internal const val PLAYBACK_PROGRESS_UPDATE_INTERVAL_MS = 80L
-
-internal data class LocalPlaylistPlaybackSource(
-    val playlistId: Long,
-    val songKeys: Set<String>
-) {
-    fun contains(song: SongItem?): Boolean {
-        return song?.stableKey() in songKeys
-    }
-}
 
 internal fun previousSongForLongFormProgress(previousSong: SongItem?, nextSong: SongItem?): SongItem? {
     if (previousSong == null) return null
@@ -407,21 +385,6 @@ object PlayerManager {
     internal val shuffleRestorePlaylistReference: List<SongItem>?
         get() = queueStore.sessionSnapshot().shuffleRestore?.playlist
 
-    internal const val MAX_CONSECUTIVE_FAILURES = 10
-    internal const val MEDIA_URL_STALE_MS = 10 * 60 * 1000L
-    internal const val URL_REFRESH_COOLDOWN_MS = 10 * 1000L
-    internal const val STATE_PERSIST_INTERVAL_MS = 15 * 1000L
-    internal const val STATE_PERSIST_DEBOUNCE_MS = 250L
-    internal const val STARTUP_STALL_POSITION_TOLERANCE_MS = 500L
-    internal const val STARTUP_STALL_LOCAL_TIMEOUT_MS = 5_000L
-    internal const val STARTUP_STALL_REMOTE_TIMEOUT_MS = 10_000L
-    internal const val STARTUP_STALL_YOUTUBE_TIMEOUT_MS = 25_000L
-    internal const val STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS = 5_000L
-    internal const val STARTUP_STALL_READY_EARLY_TIMEOUT_MS = 5_000L
-    internal const val STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS = 5_000L
-    internal const val STARTUP_STALL_BUFFERING_GRACE_MS = 2_000L
-    internal const val STARTUP_STALL_USB_EARLY_TIMEOUT_MS = 4_000L
-    internal const val STARTUP_STALL_MAX_RECOVERY_ATTEMPTS = 3
     internal val urlRefresh = PlaybackUrlRefreshState(URL_REFRESH_COOLDOWN_MS) { ioScope }
     internal val expeditedYouTubeSeekRecoveryPending: Boolean
         get() = playbackProgressOwner.expeditedYouTubeSeekRecoveryPending
@@ -523,7 +486,7 @@ object PlayerManager {
         playbackDemand,
         SystemClock::elapsedRealtime
     )
-    internal val storageCachePlaybackLock = Any()
+    private val storageCachePlaybackLock = Any()
     internal val playbackAttempt = PlaybackAttemptOwner(storageCachePlaybackLock, SystemClock::elapsedRealtime)
     internal val playbackRequestToken: Long
         get() = playbackAttempt.requestToken
@@ -561,6 +524,39 @@ object PlayerManager {
     val amllTtmlClient by lazy { PlayerDependencies.repositories.amllTtmlClient }
 
     internal val lyricsCaches = PlayerLyricsCaches()
+
+    internal val lyricsLoader get() = lyricsLoaderInstance
+    private val lyricsLoaderInstance = PlayerManagerLeafWiring.createLyricsLoader(engine, playerPreferences, lyricsCaches)
+    private val lyricOffsetEditor = PlayerManagerLeafWiring.createLyricOffsetEditor(queueStore, nowPlaying, externalLyricOutput)
+    internal val currentSongFavorites get() = currentSongFavoritesInstance
+    private val currentSongFavoritesInstance = PlayerManagerLeafWiring.createCurrentSongFavorites(
+        engine, runtimeSession, nowPlaying, localPlaylists
+    )
+    internal val trafficAwarePlaybackQuality = TrafficAwarePlaybackQuality(engine, playerPreferences, playbackQualityOwner)
+    internal val storagePermissionEvents = StoragePermissionEvents(PlayerManagerStoragePermissionEventsPort)
+    internal val serverPlayback = PlayerManagerLeafWiring.createServerPlayback(engine, nowPlaying, urlRefresh)
+    internal val neteaseInputFormat = NeteaseInputFormat(engine, currentMedia, playbackAttempt)
+    internal val playbackCacheDescriptors get() = playbackCacheDescriptorOwner
+    private val playbackCacheDescriptorOwner = PlaybackCacheDescriptors(engine)
+    private val storageCacheMaintenance = PlayerManagerLeafWiring.createStorageCacheMaintenance(
+        engine, nowPlaying, currentMedia, playbackAttempt, storageCachePlaybackLock
+    )
+    internal val usbRoutePlayerSnapshots = UsbRoutePlayerSnapshots(engine, nowPlaying, playbackStatus)
+    internal val lateLongFormResume = PlayerManagerLeafWiring.createLateLongFormResume(runtimeSession, playbackAttempt, playbackStatus, nowPlaying)
+    internal val platformPlayHistoryObserver = PlayerManagerLeafWiring.createPlatformPlayHistoryObserver(runtimeSession, nowPlaying, playbackStatus)
+    internal val localMetadataBaseline = LocalMetadataBaseline(engine, PlayerManagerLocalMetadataBaselinePort)
+    internal val cacheAndQualitySettingsObservers = CacheAndQualitySettingsObservers(
+        runtimeSession, engine, playerPreferences, { settingsRepo }
+    )
+    internal val playbackBehaviorSettingsObservers = PlayerManagerLeafWiring.createPlaybackBehaviorSettingsObservers(
+        runtimeSession, engine, playerPreferences, queueStore, localPlaylists
+    )
+    internal val soundSettingsObservers = SoundSettingsObservers(runtimeSession, playbackFade, audioEffectsOwner, { settingsRepo })
+    internal val lyricSettingsObservers = LyricSettingsObservers(
+        runtimeSession, engine, playerPreferences, nowPlaying, playbackStatus,
+        externalLyricOutput, lyricsCaches, lyricDefaultOffsets, { settingsRepo }
+    )
+    internal val neteaseFallbackResolver = PlayerManagerLeafWiring.createNeteaseFallbackResolver(playerPreferences, engine)
 
     /** 清空网易云、YouTube Music 歌词缓存以及按来源派生的歌词缓存 */
     fun clearLyricsCaches() {
@@ -1158,9 +1154,9 @@ object PlayerManager {
             val quality = playerPreferences.quality
             quality.neteaseAutoSourceSwitchEnabled || quality.neteaseLocalSourceFallbackEnabled
         },
-        youtubeQuality = ::effectiveYouTubeQuality,
-        biliQuality = ::effectiveBiliQuality,
-        neteaseQuality = ::effectiveNeteaseQuality
+        youtubeQuality = trafficAwarePlaybackQuality::effectiveYouTubeQuality,
+        biliQuality = trafficAwarePlaybackQuality::effectiveBiliQuality,
+        neteaseQuality = trafficAwarePlaybackQuality::effectiveNeteaseQuality
     )
 
     internal fun buildNeteasePlaybackCacheKey(
@@ -1184,7 +1180,7 @@ object PlayerManager {
      */
     internal fun computeYouTubeCacheKey(
         videoId: String,
-        preferredQuality: String = effectiveYouTubeQuality(),
+        preferredQuality: String = trafficAwarePlaybackQuality.effectiveYouTubeQuality(),
         preferM4a: Boolean = YOUTUBE_PLAYBACK_PREFER_M4A
     ): String = PlaybackMediaItemFactory.youtubeCacheKey(videoId, preferredQuality, preferM4a)
 
@@ -1199,7 +1195,7 @@ object PlayerManager {
         url,
         cacheKey,
         mimeType,
-        { if (allowCustomCacheKey) safeCustomPlaybackCacheKey(cacheKey) else null }
+        { if (allowCustomCacheKey) playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey) else null }
     )
 
     internal fun applyWakeModeForPlaybackUrl(url: String?) {
@@ -1241,12 +1237,11 @@ object PlayerManager {
         clearImage: Boolean = true
     ): Pair<Boolean, String> = clearCacheImpl(clearAudio, clearImage)
 
-    suspend fun clearStorageCaches(
-        options: StorageCacheClearOptions
-    ): PlayerCacheClearOutcome = clearStorageCachesImpl(options)
+    suspend fun clearStorageCaches(options: StorageCacheClearOptions): PlayerCacheClearOutcome =
+        storageCacheMaintenance.clearStorageCaches(options)
 
     suspend fun estimateStorageCacheClear(retainRecentSongs: Int): PlayerCacheClearEstimate =
-        estimateStorageCacheClearImpl(retainRecentSongs)
+        storageCacheMaintenance.estimateStorageCacheClear(retainRecentSongs)
 
     internal fun ensureInitialized() = ensureInitializedImpl()
 
@@ -1379,11 +1374,11 @@ object PlayerManager {
 
     fun hasItems(): Boolean = hasItemsImpl()
 
-    fun addCurrentToFavorites() = addCurrentToFavoritesImpl()
+    fun addCurrentToFavorites() = currentSongFavorites.addCurrentToFavorites()
 
-    fun removeCurrentFromFavorites() = removeCurrentFromFavoritesImpl()
+    fun removeCurrentFromFavorites() = currentSongFavorites.removeCurrentFromFavorites()
 
-    fun toggleCurrentFavorite() = toggleCurrentFavoriteImpl()
+    fun toggleCurrentFavorite() = currentSongFavorites.toggleCurrentFavorite()
 
     internal suspend fun persistState(
         positionMs: Long = playbackPositionFlow.value.coerceAtLeast(0L),
@@ -1391,46 +1386,46 @@ object PlayerManager {
             currentPlaylist.isNotEmpty() && shouldResumePlaybackSnapshot()
     ) = persistStateImpl(positionMs, shouldResumePlayback)
 
-    fun addCurrentToPlaylist(playlistId: Long) = addCurrentToPlaylistImpl(playlistId)
+    fun addCurrentToPlaylist(playlistId: Long) = currentSongFavorites.addCurrentToPlaylist(playlistId)
 
     fun playBiliVideoAsAudio(videos: List<BiliVideoItem>, startIndex: Int) =
         playBiliVideoAsAudioImpl(videos, startIndex)
 
     @Suppress("unused")
     suspend fun getNeteaseLyrics(songId: Long): List<LyricEntry> =
-        getNeteaseLyricsImpl(songId)
+        lyricsLoader.getNeteaseLyrics(songId)
 
     @Suppress("unused")
     suspend fun getNeteaseTranslatedLyrics(songId: Long): List<LyricEntry> =
-        getNeteaseTranslatedLyricsImpl(songId)
+        lyricsLoader.getNeteaseTranslatedLyrics(songId)
 
     @Suppress("unused")
     suspend fun getNeteaseRomanizedLyrics(songId: Long): List<LyricEntry> =
-        getNeteaseRomanizedLyricsImpl(songId)
+        lyricsLoader.getNeteaseRomanizedLyrics(songId)
 
     suspend fun getPreferredNeteaseLyricContent(songId: Long): String =
-        getPreferredNeteaseLyricContentImpl(songId)
+        lyricsLoader.getPreferredNeteaseLyricContent(songId)
 
     suspend fun getPreferredNeteaseRomanizedLyricContent(songId: Long): String =
-        getPreferredNeteaseRomanizedLyricContentImpl(songId)
+        lyricsLoader.getPreferredNeteaseRomanizedLyricContent(songId)
 
     suspend fun getTranslatedLyrics(
         song: SongItem,
         skipPreferredSource: Boolean = false
-    ): List<LyricEntry> = getTranslatedLyricsImpl(song, skipPreferredSource)
+    ): List<LyricEntry> = lyricsLoader.getTranslatedLyrics(song, skipPreferredSource)
 
     suspend fun getRomanizedLyrics(song: SongItem): List<LyricEntry> =
-        getRomanizedLyricsImpl(song)
+        lyricsLoader.getRomanizedLyrics(song)
 
     suspend fun getLyrics(
         song: SongItem,
         skipPreferredSource: Boolean = false
-    ): List<LyricEntry> = getLyricsImpl(song, skipPreferredSource)
+    ): List<LyricEntry> = lyricsLoader.getLyrics(song, skipPreferredSource)
 
     suspend fun getPreferredLyricSourceResult(
         song: SongItem,
         preference: LyricSourcePreference
-    ): PreferredLyricSourceResult? = getPreferredLyricSourceResultImpl(song, preference)
+    ): PreferredLyricSourceResult? = lyricsLoader.getPreferredLyricSourceResult(song, preference)
 
     fun getCachedOriginalLyrics(song: SongItem): List<LyricEntry>? {
         if (song.channelId != moe.ouom.neriplayer.data.model.server.ServerSongRef.CHANNEL &&
@@ -1524,17 +1519,13 @@ object PlayerManager {
         hydrateSongMetadataImpl(originalSong, updatedSong)
 
     suspend fun updateUserLyricOffset(songToUpdate: SongItem, newOffset: Long) =
-        updateUserLyricOffsetImpl(songToUpdate, newOffset)
+        lyricOffsetEditor.updateUserLyricOffset(songToUpdate, newOffset)
 
     suspend fun rebaseUserLyricOffsetsForSource(
         targetSource: MusicPlatform,
         previousDefaultOffsetMs: Long,
         newDefaultOffsetMs: Long
-    ) = rebaseUserLyricOffsetsForSourceImpl(
-        targetSource = targetSource,
-        previousDefaultOffsetMs = previousDefaultOffsetMs,
-        newDefaultOffsetMs = newDefaultOffsetMs
-    )
+    ) = lyricOffsetEditor.rebaseUserLyricOffsetsForSource(targetSource, previousDefaultOffsetMs, newDefaultOffsetMs)
 
     @Suppress("unused")
     suspend fun updateSongLyrics(songToUpdate: SongItem, newLyrics: String?): Boolean =

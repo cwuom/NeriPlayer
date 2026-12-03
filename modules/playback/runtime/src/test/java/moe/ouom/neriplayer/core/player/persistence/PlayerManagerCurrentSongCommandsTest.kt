@@ -18,10 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
-import moe.ouom.neriplayer.core.player.playlist.addCurrentToFavoritesImpl
-import moe.ouom.neriplayer.core.player.playlist.removeCurrentFromFavoritesImpl
-import moe.ouom.neriplayer.core.player.playlist.toggleCurrentFavoriteImpl
-import moe.ouom.neriplayer.core.player.playlist.addCurrentToPlaylistImpl
 import moe.ouom.neriplayer.core.player.playback.playBiliVideoAsAudioImpl
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -127,10 +123,10 @@ class PlayerManagerCurrentSongCommandsTest {
     }
 
     private fun runCurrentSongCommands() {
-        manager.addCurrentToFavoritesImpl()
-        manager.removeCurrentFromFavoritesImpl()
-        manager.toggleCurrentFavoriteImpl()
-        manager.addCurrentToPlaylistImpl(playlistId = 7L)
+        manager.currentSongFavorites.addCurrentToFavorites()
+        manager.currentSongFavorites.removeCurrentFromFavorites()
+        manager.currentSongFavorites.toggleCurrentFavorite()
+        manager.currentSongFavorites.addCurrentToPlaylist(playlistId = 7L)
     }
 
     private fun launchedJobs(): Int = requireNotNull(pausedScope.coroutineContext[Job]).children.count()

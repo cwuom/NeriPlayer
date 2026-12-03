@@ -4,8 +4,6 @@ import android.os.SystemClock
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpControlClient
-import moe.ouom.neriplayer.core.player.quality.effectiveBiliQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveNeteaseQuality
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDeviceOptions
@@ -62,8 +60,8 @@ internal fun dlnaPollIntervalMs(userPausedOrStopped: Boolean, desiredRemotePlayi
 
 internal fun isRequestedLosslessForSong(song: SongItem): Boolean = when {
     PlayerManager.isYouTubeMusicTrack(song) -> false
-    PlayerManager.isBiliTrack(song) -> PlayerManager.effectiveBiliQuality() in setOf("lossless", "hires")
-    else -> PlayerManager.effectiveNeteaseQuality() in setOf("lossless", "hires", "jyeffect", "sky", "jymaster")
+    PlayerManager.isBiliTrack(song) -> PlayerManager.trafficAwarePlaybackQuality.effectiveBiliQuality() in setOf("lossless", "hires")
+    else -> PlayerManager.trafficAwarePlaybackQuality.effectiveNeteaseQuality() in setOf("lossless", "hires", "jyeffect", "sky", "jymaster")
 }
 
 internal fun isStartupPauseGraceActive(

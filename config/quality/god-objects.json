@@ -4,9 +4,9 @@
     "budget": {
       "mutableProperties": 0,
       "exposedMutableState": 0,
-      "extensionFiles": 46,
-      "extensionMembers": 407,
-      "lines": 1574
+      "extensionFiles": 23,
+      "extensionMembers": 342,
+      "lines": 1565
     }
   },
   "GlobalDownloadManager": {

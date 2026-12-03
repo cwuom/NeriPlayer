@@ -9,7 +9,7 @@ internal object PlayerManagerUsbSinkRoutePort : UsbSinkRoutePort {
     override fun routeGeneration(): Long = PlayerManager.usbRouteTransitionOwner.generation
 
     override fun snapshot(): UsbSinkRouteSnapshot {
-        val media = PlayerManager.usbRoutePlayerSnapshot()
+        val media = PlayerManager.usbRoutePlayerSnapshots.usbRoutePlayerSnapshot()
         return UsbSinkRouteSnapshot(
             routeGeneration = PlayerManager.usbRouteTransitionOwner.generation,
             enabled = PlayerManager.usbExclusivePlaybackEnabled,

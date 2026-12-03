@@ -376,7 +376,7 @@ internal fun PlayerManager.replaceMetadataFromSearchImpl(
                             coverUrl
                         }
                     }
-                    val preparedOriginalSong = preserveLocalSongMetadataOriginals(
+                    val preparedOriginalSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(
                         song = latestOriginalSong,
                         preserveCover = true
                     )
@@ -615,7 +615,7 @@ internal suspend fun PlayerManager.updateSongCustomInfoImpl(
             val latestSong = currentPlaylist.firstOrNull { it.sameIdentityAs(originalSong) }
                 ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) }
                 ?: originalSong
-            val currentSong = preserveLocalSongMetadataOriginals(latestSong, preserveLyrics = writeLyrics)
+            val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestSong, preserveLyrics = writeLyrics)
             val isLocalSong = LocalSongSupport.isLocalSong(currentSong, application)
 
             val baseName = currentSong.name
@@ -703,7 +703,7 @@ internal suspend fun PlayerManager.updateSongCustomInfoImpl(
                 if (restoreBaseCover) {
                     existingOriginalCoverUrl
                 } else {
-                    confirmLocalCoverBaseline(
+                    localMetadataBaseline.confirmLocalCoverBaseline(
                         currentSong,
                         legacyOriginalCoverUrl ?: CustomSongCoverStorage.persistOriginalCover(
                             context = application,
@@ -920,7 +920,7 @@ internal suspend fun PlayerManager.updateSongLyricsImpl(
     val latestQueueSong = currentQueueSnapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
         ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         ?: songToUpdate
-    val currentSong = preserveLocalSongMetadataOriginals(latestQueueSong)
+    val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
     val captureMatchedOriginals = !LocalSongSupport.isLocalSong(currentSong, application)
     recordUserLyricEditThenPublish(
         prepare = {
@@ -986,7 +986,7 @@ internal suspend fun PlayerManager.updateSongTranslatedLyricsImpl(
     val latestQueueSong = currentQueueSnapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
         ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         ?: songToUpdate
-    val currentSong = preserveLocalSongMetadataOriginals(latestQueueSong)
+    val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
     val captureMatchedOriginals = !LocalSongSupport.isLocalSong(currentSong, application)
     recordUserLyricEditThenPublish(
         prepare = {
@@ -1055,7 +1055,7 @@ internal suspend fun PlayerManager.updateSongLyricsAndTranslationImpl(
         ?: currentSongFlow.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         ?: songToUpdate
     val currentQueueSong = if (userEdited) {
-        preserveLocalSongMetadataOriginals(latestQueueSong)
+        localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
     } else {
         latestQueueSong
     }

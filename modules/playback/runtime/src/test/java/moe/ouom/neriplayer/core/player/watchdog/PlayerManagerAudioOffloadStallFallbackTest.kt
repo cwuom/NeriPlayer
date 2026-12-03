@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_POSITION_TOLERANCE_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_REMOTE_TIMEOUT_MS
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,12 +49,12 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     @Test
     fun `offload fallback only triggers once for an offloaded track buffering at the start`() {
         assertTrue(fallback())
-        assertTrue(fallback(positionMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS))
+        assertTrue(fallback(positionMs = STARTUP_STALL_POSITION_TOLERANCE_MS))
         assertFalse(fallback(offloadEnabled = false))
         assertFalse(fallback(alreadyTried = true))
         assertFalse(fallback(playbackState = Player.STATE_READY))
         assertFalse(fallback(playbackState = Player.STATE_IDLE))
-        assertFalse(fallback(positionMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS + 1L))
+        assertFalse(fallback(positionMs = STARTUP_STALL_POSITION_TOLERANCE_MS + 1L))
     }
 
     @Test
@@ -76,7 +78,7 @@ class PlayerManagerAudioOffloadStallFallbackTest {
             val failuresBefore = manager.playbackAttempt.consecutivePlayFailures
 
             manager.playbackStartupWatchdog.schedule(reason = "test")
-            testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+            testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
             testScheduler.runCurrent()
 
             assertTrue(manager.audioOffloadStallFallbackActive)

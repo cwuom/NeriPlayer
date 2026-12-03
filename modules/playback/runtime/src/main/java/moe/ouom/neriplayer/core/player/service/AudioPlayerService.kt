@@ -767,7 +767,7 @@ class AudioPlayerService : Service() {
         when (action) {
             ACTION_TOGGLE_FAV -> {
                 if (canToggleFavoriteFromExternalSurface(PlayerManager.currentSongFlow.value)) {
-                    PlayerManager.toggleCurrentFavorite()
+                    PlayerManager.currentSongFavorites.toggleCurrentFavorite()
                 }
             }
             ACTION_TOGGLE_FLOATING_LYRICS -> applyFloatingLyricsExternalAction(legacyHideAction = false)
@@ -1401,7 +1401,7 @@ class AudioPlayerService : Service() {
 
             ACTION_TOGGLE_FAV -> {
                 if (canToggleFavoriteFromExternalSurface(PlayerManager.currentSongFlow.value)) {
-                    PlayerManager.toggleCurrentFavorite()
+                    PlayerManager.currentSongFavorites.toggleCurrentFavorite()
                 }
                 updateNotification()
                 updatePlaybackWidget(force = true)

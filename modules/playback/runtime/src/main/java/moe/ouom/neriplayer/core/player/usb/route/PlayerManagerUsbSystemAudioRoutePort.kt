@@ -17,7 +17,7 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     override fun snapshot(): UsbSystemAudioSnapshot {
-        val media = PlayerManager.usbRoutePlayerSnapshot(includeTransportState = true)
+        val media = PlayerManager.usbRoutePlayerSnapshots.usbRoutePlayerSnapshot(includeTransportState = true)
         return UsbSystemAudioSnapshot(
             usbEnabled = PlayerManager.usbExclusivePlaybackEnabled,
             playerInitialized = media.initialized,

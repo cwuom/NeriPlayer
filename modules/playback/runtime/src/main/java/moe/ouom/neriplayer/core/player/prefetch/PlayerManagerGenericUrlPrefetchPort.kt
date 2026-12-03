@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.prefetch
 
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.url.resolveSongUrl
@@ -47,5 +46,5 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
     override fun isReadableLocalMediaUri(url: String): Boolean = PlayerManager.isReadableLocalMediaUri(url)
 
     override suspend fun resolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult? =
-        PlayerManager.tryResolveNeteaseMatchedLocalSource(song)
+        PlayerManager.neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)
 }

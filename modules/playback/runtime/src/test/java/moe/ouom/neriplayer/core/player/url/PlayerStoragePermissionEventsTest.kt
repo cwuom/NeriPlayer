@@ -50,10 +50,10 @@ class PlayerStoragePermissionEventsTest {
         val localBranch = urlSource.substringAfter("if (isLocalSong(song)) {")
             .substringBefore("val localResult = checkLocalCache")
 
-        assertTrue(permissionLostBranch.contains("return reportIndexedPermissionLost("))
+        assertTrue(permissionLostBranch.contains("return storagePermissionEvents.reportIndexedPermissionLost("))
         assertTrue(temporaryBranch.contains("return SongUrlResult.Failure"))
         assertTrue(localBranch.contains("localResolution.isPermissionLost()"))
-        assertTrue(localBranch.contains("reportLocalPermissionLostFallback(localResolution"))
-        assertTrue(localBranch.contains("return reportLocalPlaybackFailure("))
+        assertTrue(localBranch.contains("storagePermissionEvents.reportLocalPermissionLostFallback(localResolution"))
+        assertTrue(localBranch.contains("return storagePermissionEvents.reportLocalPlaybackFailure("))
     }
 }
