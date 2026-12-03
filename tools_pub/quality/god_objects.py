@@ -32,19 +32,34 @@ class Measurement:
     lines: int
 
 
+def body_open(masked, start):
+    """Return the offset of the first '{' outside parentheses, so a constructor's default lambdas are skipped."""
+    parentheses = 0
+    for index in range(start, len(masked)):
+        char = masked[index]
+        if char == "(":
+            parentheses += 1
+        elif char == ")":
+            parentheses -= 1
+        elif char == "{" and parentheses == 0:
+            return index
+    return None
+
+
 def object_body(masked, name):
-    """Return (start, end) offsets of the object's braces, or None when it is not declared."""
-    declaration = re.search(rf'\bobject\s+{re.escape(name)}\b[^{{\n]*(?:\n[^{{\n]*)*?\{{', masked)
-    if declaration is None:
+    """Return (start, end) offsets of the object's or class's braces, or None when it is not declared."""
+    declaration = re.search(rf'\b(?:object|class)\s+{re.escape(name)}\b', masked)
+    opening = None if declaration is None else body_open(masked, declaration.end())
+    if opening is None:
         return None
-    depth, index = 0, declaration.end() - 1
-    for index in range(index, len(masked)):
+    depth = 0
+    for index in range(opening, len(masked)):
         if masked[index] == "{":
             depth += 1
         elif masked[index] == "}":
             depth -= 1
             if depth == 0:
-                return declaration.end() - 1, index
+                return opening, index
     raise ValueError(f"object {name} has unbalanced braces")
 
 
@@ -81,7 +96,7 @@ def count_state(text, name):
     masked = mask(text)
     body = object_body(masked, name)
     if body is None:
-        raise ValueError(f"object {name} not found")
+        raise ValueError(f"object or class {name} not found")
     mutable = exposed = 0
     for line, offset in member_lines(masked, *body):
         match = PROPERTY.match(line)
