@@ -48,13 +48,7 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
         if (pendingRequiresFull) {
             return
         }
-        delta.upserts.forEach { song ->
-            pendingDeltaByKey[downloadedSongCatalogEntryKey(song)] = song
-            song.stableKey
-                ?.trim()
-                ?.takeIf(String::isNotBlank)
-                ?.let(pendingRemovedStableKeys::remove)
-        }
+        delta.upserts.forEach(::mergePendingUpsert)
         delta.removedStableKeys.forEach { stableKey ->
             pendingDeltaByKey.remove("stable:$stableKey")
             pendingRemovedStableKeys += stableKey
@@ -62,6 +56,14 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
         if (pendingDeltaByKey.size + pendingRemovedStableKeys.size > maxEntries) {
             requireFullPersist()
         }
+    }
+
+    private fun mergePendingUpsert(song: DownloadedSong) {
+        pendingDeltaByKey[downloadedSongCatalogEntryKey(song)] = song
+        song.stableKey
+            ?.trim()
+            ?.takeIf(String::isNotBlank)
+            ?.let(pendingRemovedStableKeys::remove)
     }
 
     private fun requireFullPersist() {
@@ -144,6 +146,22 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
     fun releaseFastIndexJob(job: Job) {
         if (fastIndexJob === job) {
             fastIndexJob = null
+        }
+    }
+
+    @VisibleForTesting
+    fun captureScheduledWorkForTest(): () -> Unit {
+        val previousPersistJob = persistJob
+        val previousReconcileJob = reconcileJob
+        val previousFastIndexJob = fastIndexJob
+        val previousForceRefresh = pendingReconcileForceRefresh
+        val previousFastIndexRequest = pendingFastIndexRequest
+        return {
+            persistJob = previousPersistJob
+            reconcileJob = previousReconcileJob
+            fastIndexJob = previousFastIndexJob
+            pendingReconcileForceRefresh = previousForceRefresh
+            pendingFastIndexRequest = previousFastIndexRequest
         }
     }
 

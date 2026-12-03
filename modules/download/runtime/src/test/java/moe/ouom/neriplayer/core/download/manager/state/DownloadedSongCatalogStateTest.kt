@@ -86,6 +86,24 @@ class DownloadedSongCatalogStateTest {
     }
 
     @Test
+    fun `test fixture restores the previous index, readiness and root`() {
+        val state = DownloadedSongCatalogState()
+        val previousIndex = buildDownloadedSongCatalogIndex(listOf(song))
+        state.updateIndex(previousIndex)
+        state.updateRootKey("previous-root")
+        val restore = state.captureIndexStateForTest()
+
+        state.updateIndex(DownloadedSongCatalogIndex.EMPTY)
+        state.markReady()
+        state.updateRootKey("fixture-root")
+        restore()
+
+        assertSame(previousIndex, state.index)
+        assertFalse(state.ready)
+        assertEquals("previous-root", state.rootKey)
+    }
+
+    @Test
     fun `metadata sync mutex is shared and unlocked initially`() {
         val state = DownloadedSongCatalogState()
 

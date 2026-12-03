@@ -77,6 +77,18 @@ internal class DownloadedSongCatalogState {
     fun advanceMetadataRevision(): Long = metadataRevisionCounter.incrementAndGet()
 
     @VisibleForTesting
+    fun captureIndexStateForTest(): () -> Unit {
+        val previousIndex = index
+        val previousReady = ready
+        val previousRootKey = rootKey
+        return {
+            index = previousIndex
+            ready = previousReady
+            rootKey = previousRootKey
+        }
+    }
+
+    @VisibleForTesting
     fun restoreCountersForTest(
         persistenceRevision: Long,
         metadataRevision: Long,

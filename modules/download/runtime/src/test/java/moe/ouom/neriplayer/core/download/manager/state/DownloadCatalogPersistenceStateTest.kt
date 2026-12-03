@@ -44,6 +44,21 @@ class DownloadCatalogPersistenceStateTest {
     }
 
     @Test
+    fun `upserts clear removals by trimmed stable key and retain songs with blank keys`() {
+        val state = DownloadCatalogPersistenceState<String>()
+        val trimmedKey = song(" restored ")
+        val blankKey = song(" ", "/music/no-stable-key.flac")
+        state.accumulateDelta(delta(removed = setOf("restored", "still-removed")), maxEntries = 10)
+
+        state.accumulateDelta(delta(upserts = listOf(trimmedKey, blankKey)), maxEntries = 10)
+        val drained = state.drainPendingDelta()
+
+        assertFalse(drained.full)
+        assertEquals(listOf(trimmedKey, blankKey), drained.delta.upserts)
+        assertEquals(setOf("still-removed"), drained.delta.removedStableKeys)
+    }
+
+    @Test
     fun `removal drops a pending upsert with the same stable key`() {
         val state = DownloadCatalogPersistenceState<String>()
 
@@ -137,6 +152,39 @@ class DownloadCatalogPersistenceStateTest {
         assertNull(state.takeFastIndexRequest())
         assertNull(state.fastIndexJob)
         job.cancel()
+    }
+
+    @Test
+    fun `test fixture restores the previous jobs and queued work`() {
+        val state = DownloadCatalogPersistenceState<String>()
+        val persist = Job()
+        val reconcile = Job()
+        val fastIndex = Job()
+        try {
+            state.attachPersistJob(persist)
+            state.attachReconcileJob(reconcile)
+            state.attachFastIndexJob(fastIndex)
+            state.requestReconcile(forceRefresh = true)
+            state.offerFastIndexRequest("previous")
+            val restore = state.captureScheduledWorkForTest()
+
+            assertTrue(state.takeReconcileForceRefresh())
+            state.clearPersistJob()
+            state.clearReconcileJob()
+            state.releaseFastIndexJob(fastIndex)
+            state.offerFastIndexRequest("fixture")
+            restore()
+
+            assertSame(persist, state.persistJob)
+            assertSame(reconcile, state.reconcileJob)
+            assertSame(fastIndex, state.fastIndexJob)
+            assertTrue(state.takeReconcileForceRefresh())
+            assertEquals("previous", state.pendingFastIndexRequest)
+        } finally {
+            persist.cancel()
+            reconcile.cancel()
+            fastIndex.cancel()
+        }
     }
 
     @Test

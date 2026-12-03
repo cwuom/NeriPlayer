@@ -499,19 +499,12 @@ class LegacyDownloadUpgradeRecoveryTest {
         val previousMetadataRevision = GlobalDownloadManager.downloadedSongCatalog.metadataRevision()
         val previousEmptySequence = GlobalDownloadManager.catalogRefresh.scanSequence()
         val previousCatalogGeneration = GlobalDownloadManager.catalogPersistence.persistGeneration()
-        val previousCatalog = capturePrivateState(
-            GlobalDownloadManager.downloadedSongCatalog,
-            "index", "ready", "rootKey"
-        )
-        val previousRefresh = capturePrivateState(
-            GlobalDownloadManager.catalogRefresh,
-            "refreshJob", "pendingRefresh", "pendingForceRefresh", "activeForceRefresh"
-        )
-        val previousPersistence = capturePrivateState(
-            GlobalDownloadManager.catalogPersistence,
-            "persistJob", "reconcileJob", "fastIndexJob",
-            "pendingReconcileForceRefresh", "pendingFastIndexRequest"
-        )
+        val restoreCatalog = GlobalDownloadManager.downloadedSongCatalog.captureIndexStateForTest()
+        val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
+        val previousPendingRefresh = GlobalDownloadManager.catalogRefresh.pendingRefresh
+        val previousPendingForceRefresh = GlobalDownloadManager.catalogRefresh.pendingForceRefresh
+        val previousActiveForceRefresh = GlobalDownloadManager.catalogRefresh.activeForceRefresh
+        val restorePersistence = GlobalDownloadManager.catalogPersistence.captureScheduledWorkForTest()
         val previousReconciler = capturePrivateState(
             GlobalDownloadManager.managedLibraryReconciler,
             "pendingEmpty", "lastCompleteEmpty"
@@ -556,9 +549,14 @@ class LegacyDownloadUpgradeRecoveryTest {
                 fixturePersistJob?.join()
                 awaitSnapshotPersistence()
                 GlobalDownloadManager.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
-                previousCatalog.restore()
-                previousRefresh.restore()
-                previousPersistence.restore()
+                restoreCatalog()
+                GlobalDownloadManager.catalogRefresh.overrideForTest(
+                    refreshJob = previousRefreshJob,
+                    activeForceRefresh = previousActiveForceRefresh,
+                    pendingRefresh = previousPendingRefresh,
+                    pendingForceRefresh = previousPendingForceRefresh
+                )
+                restorePersistence()
                 previousReconciler.restore()
                 GlobalDownloadManager.downloadedSongCatalog.restoreCountersForTest(
                     persistenceRevision = previousCatalogRevision,

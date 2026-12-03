@@ -129,6 +129,24 @@ class DownloadCancellationStateTest {
     }
 
     @Test
+    fun `different operation ids replace convergence within the same generation`() {
+        val state = DownloadCancellationState()
+        val previous = Job()
+        val replacement = Job()
+
+        assertTrue(state.installConvergence("a", 1L, setOf("op1"), previous))
+        assertTrue(state.installConvergence("a", 1L, setOf("op2"), replacement))
+
+        assertTrue(previous.isCancelled)
+        assertFalse(replacement.isCancelled)
+        state.releaseConvergence("a", previous)
+        assertTrue(state.hasConvergence("a"))
+        state.releaseConvergence("a", replacement)
+        assertFalse(state.hasConvergence("a"))
+        replacement.cancel()
+    }
+
+    @Test
     fun `finished convergence with the same identity is replaced`() {
         val state = DownloadCancellationState()
         val finished = Job().apply { cancel() }
