@@ -123,12 +123,7 @@ class BatchMemberStallSettlementTest {
         manager.taskStore.ensureDownloadTasks(listOf(live))
         installPresentation(identity, listOf(stalled, live, queued))
 
-        val settlement = BatchMemberSettlement(
-            currentTasks = manager.taskStore::currentTasks,
-            presentations = manager.batchDownloadPresentationsMutable,
-            scheduleRemoval = manager::scheduleCompletedBatchDownloadPresentationRemoval
-        )
-        val applied = settlement.settle(fixture.context)
+        val applied = BatchMemberStallSettlement(manager).settleStalled(fixture.context)
 
         assertEquals(1, applied)
         val terminals = presentation().terminalStates
