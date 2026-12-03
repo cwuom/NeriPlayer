@@ -9,11 +9,6 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.shouldRunInitialDownloadScan
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
 import moe.ouom.neriplayer.core.download.manager.batch.requestAllDownloadTaskCancellation
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleDeferredFullLibraryDeleteRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleDeferredTaskClearRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleTaskClearHardDeadline
-import moe.ouom.neriplayer.core.download.manager.catalog.restorePersistedDownloadedSongs
-import moe.ouom.neriplayer.core.download.manager.commit.schedulePersistedTerminalTemporaryWriteCleanup
 import moe.ouom.neriplayer.core.download.manager.recovery.observeStorageStartupRecovery
 import moe.ouom.neriplayer.core.download.manager.recovery.recoverPendingAudioWritesFromRoot
 import moe.ouom.neriplayer.core.download.manager.recovery.recoverPendingDownloadsForStartup
@@ -423,19 +418,19 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
                 ) {
                     // 全选删除必须先恢复旧 catalog，再按持久意图回放
                     // 否则进程在隐藏 catalog 后死亡会只剩一条无目标的清空栅栏
-                    restorePersistedDownloadedSongs(appContext)
-                    scheduleDeferredFullLibraryDeleteRecovery(appContext)
+                    catalogScan.restorePersistedDownloadedSongs(appContext)
+                    clearRecovery.scheduleDeferredFullLibraryDeleteRecovery(appContext)
                 } else {
                     // 清空的是任务展示，不是已经提交的音频，先恢复 catalog
                     // 防止进程死亡后的瞬时空扫描把可播放歌曲变成白色条目
-                    restorePersistedDownloadedSongs(appContext)
-                    scheduleTaskClearHardDeadline(appContext)
+                    catalogScan.restorePersistedDownloadedSongs(appContext)
+                    clearRecovery.scheduleTaskClearHardDeadline(appContext)
                     requestAllDownloadTaskCancellation(
                         purpose = clearPurpose,
                         forceConvergence = true
                     )
                     // 进程重启不能让栅栏一直等到下一次启动，持久栅栏存在时做一次有界重试
-                    scheduleDeferredTaskClearRecovery(
+                    clearRecovery.scheduleDeferredTaskClearRecovery(
                         context = appContext,
                         purpose = clearPurpose
                     )
@@ -607,9 +602,9 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
                     "启动存储恢复存在未确认项，安排持久临时写入清理复查: " +
                         "failed=${startupRecovery.failedCount}"
                 )
-                schedulePersistedTerminalTemporaryWriteCleanup(appContext)
+                commitArtifacts.schedulePersistedTerminalTemporaryWriteCleanup(appContext)
             }
-            val restoredCatalog = restorePersistedDownloadedSongs(appContext)
+            val restoredCatalog = catalogScan.restorePersistedDownloadedSongs(appContext)
             DownloadExecutionRoomStore.createOperationStore().pruneTerminalOperations(
                 context = appContext,
                 cutoffMs = System.currentTimeMillis() -
@@ -643,7 +638,7 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
             // 让首屏协程先获得一次调度机会，避免为目录扫描固定空等
             yield()
             val refreshOutcome = withTimeoutOrNull(STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS.milliseconds) {
-                scanLocalFilesAwait(
+                catalogScan.scanLocalFilesAwaitImpl(
                     appContext,
                     forceRefresh = true
                 )
@@ -737,7 +732,7 @@ internal suspend fun GlobalDownloadManager.reconcileMaterializedLegacyDownloadsI
         if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
             return@withLock ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS)
         }
-        scanLocalFilesAwait(appContext, forceRefresh = true).also {
+        catalogScan.scanLocalFilesAwaitImpl(appContext, forceRefresh = true).also {
             legacyPreviewClipRecovery.markLegacyPreviewClipsFromRoot(
                 context = appContext,
                 admissionTicket = admissionTicket

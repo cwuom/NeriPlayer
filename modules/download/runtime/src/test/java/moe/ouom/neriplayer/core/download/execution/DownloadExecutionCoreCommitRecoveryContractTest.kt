@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.downloadManagerWorkflowBody
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,7 +35,7 @@ class DownloadExecutionCoreCommitRecoveryContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val body = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
 
         assertTrue(body.contains("stableKey = songKey"))
         assertTrue(body.contains("expectedAttemptId = expectedAttemptId"))

@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloa
 import moe.ouom.neriplayer.core.download.policy.shouldRepairDownloadedCover
 import moe.ouom.neriplayer.core.download.policy.shouldRepairMetadataLessManagedDownload
 import moe.ouom.neriplayer.core.download.policy.shouldTrustFastDownloadedSongCatalogHit
-import moe.ouom.neriplayer.core.download.manager.catalog.scheduleDownloadedSongReferenceReconcile
 import moe.ouom.neriplayer.core.download.manager.commit.inspectFinalizedDownloadedAudio
 import moe.ouom.neriplayer.core.download.policy.hasDownloadedAudioDurationMismatch
 import moe.ouom.neriplayer.core.download.policy.expectedDownloadedAudioDurationMs
@@ -215,7 +214,7 @@ internal fun GlobalDownloadManager.findFastCachedDownloadedSong(
             )
             catalogPublication.scheduleCatalogReconcile(context, forceRefresh = false)
         }
-        sawMissing -> scheduleDownloadedSongReferenceReconcile(
+        sawMissing -> catalogPlayback.scheduleDownloadedSongReferenceReconcile(
             context = context,
             song = downloadedSong,
             probe = DownloadedSongReferenceProbe(

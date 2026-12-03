@@ -13,10 +13,6 @@ import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceA
 import moe.ouom.neriplayer.core.download.manager.batch.findPendingAudioForFinalization
 import moe.ouom.neriplayer.core.download.manager.batch.maybeRequestTrafficRiskDownloadConfirmation
 import moe.ouom.neriplayer.core.download.manager.batch.recoverInFlightDownloadOperations
-import moe.ouom.neriplayer.core.download.manager.catalog.awaitDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.deferDownloadForDeleteCleanup
-import moe.ouom.neriplayer.core.download.manager.catalog.scheduleDeleteCleanupRetry
-import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownload
 import moe.ouom.neriplayer.core.download.manager.recovery.invalidCoreAudioReason
 import moe.ouom.neriplayer.core.download.manager.recovery.requeueInvalidCoreAudio
 import moe.ouom.neriplayer.core.download.manager.recovery.requeueConfirmedMissingCoreAudio
@@ -68,9 +64,9 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
             stableKey = songKey
         )
     scope.launch {
-        val deletionSettled = awaitDownloadedSongDeletion(setOf(songKey))
+        val deletionSettled = catalogDeletion.awaitDownloadedSongDeletion(setOf(songKey))
         if (!deletionSettled) {
-            val deferred = deferDownloadForDeleteCleanup(
+            val deferred = deleteWaitingTasks.deferDownloadForDeleteCleanup(
                 context = appContext,
                 songs = listOf(song),
                 userInitiated = true,
@@ -82,7 +78,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
                     "删除清理等待意图已过期，放弃单曲下载请求: song=${song.name}"
                 )
             } else {
-                scheduleDeleteCleanupRetry(
+                deleteWaitingTasks.scheduleDeleteCleanupRetry(
                     context = appContext,
                     songKeys = setOf(songKey),
                     admissionTicket = capturedAdmissionTicket
@@ -631,7 +627,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
         } else {
             val finalizationAttemptId = restoredAttemptId
             try {
-                finalizeCompletedDownload(
+                finalization.finalizeCompletedDownload(
                     context = context,
                     song = song,
                     expectedAttemptId = finalizationAttemptId,

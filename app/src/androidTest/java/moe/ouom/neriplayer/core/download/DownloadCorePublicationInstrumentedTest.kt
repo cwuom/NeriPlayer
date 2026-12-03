@@ -38,7 +38,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.persistence.METADATA_EMBEDDING_UNSUPPORTED_CONTAINER_ERROR
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadOperation
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadsForWorkerImpl
-import moe.ouom.neriplayer.core.download.manager.commit.runDownloadedAudioMetadataPostProcessing
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
@@ -343,7 +342,7 @@ class DownloadCorePublicationInstrumentedTest {
                 lyricContent = lyrics[0], translatedLyricContent = lyrics[1], romanizedLyricContent = lyrics[2]
             )
             assertEquals(MetadataPostProcessingResult.UNSUPPORTED_CONTAINER,
-                GlobalDownloadManager.runDownloadedAudioMetadataPostProcessing(context, pending, song, sidecars))
+                GlobalDownloadManager.enrichment.runDownloadedAudioMetadataPostProcessing(context, pending, song, sidecars))
             assertArrayEquals(original, read(pending.reference))
             assertTrue(DownloadedAudioMetadataStore(1, 0L, "PublicationTest").persist(
                 context, pending, song, sidecars, downloadFinalized = true,

@@ -12,8 +12,6 @@ import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteI
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongDeleteIntent
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.catalog.reloadDownloadedSongs
-import moe.ouom.neriplayer.core.download.manager.catalog.restorePersistedDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshPreserveReason
@@ -57,7 +55,7 @@ class ManagedDownloadFencedRefreshTest {
             assertTrue(formal.exists())
             assertTrue(pending.exists())
             GlobalDownloadManager.catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
-            assertTrue(GlobalDownloadManager.restorePersistedDownloadedSongs(context))
+            assertTrue(GlobalDownloadManager.catalogScan.restorePersistedDownloadedSongs(context))
             assertTrue("startup must not republish missing recovery rows",
                 GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
             assertTrue(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
@@ -112,12 +110,12 @@ class ManagedDownloadFencedRefreshTest {
             context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.METADATA_READ_FAULT,
                 receipt.uri.toString(), Bundle().apply { putString("fault", "permission"); putInt("remaining", 1) })
 
-            val unavailable = GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+            val unavailable = GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
 
             assertFalse(unavailable.toString(), unavailable is ManagedLibraryRefreshOutcome.Published)
             assertEquals(songs, GlobalDownloadManager.downloadedSongCatalog.songs.value)
             assertEquals(1, counts().getInt("metadataReadFaults"))
-            val recovered = GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+            val recovered = GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
             assertTrue(recovered.toString(), recovered is ManagedLibraryRefreshOutcome.Published)
             assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
@@ -130,13 +128,13 @@ class ManagedDownloadFencedRefreshTest {
             beginIntent(songs)
             assertTrue(file.delete())
             GlobalDownloadManager.downloadedSongDeletes.mutex.withLock {
-                val result = GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+                val result = GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
                 assertFalse(result.toString(), result is ManagedLibraryRefreshOutcome.Published)
                 assertEquals(songs, GlobalDownloadManager.downloadedSongCatalog.songs.value)
             }
             val mutation = ManagedDownloadDirectoryMutationFence.closeAndDrain()
             try {
-                val result = GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+                val result = GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
                 assertFalse(result.toString(), result is ManagedLibraryRefreshOutcome.Published)
                 assertEquals(songs, GlobalDownloadManager.downloadedSongCatalog.songs.value)
             } finally {

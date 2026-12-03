@@ -41,7 +41,7 @@ class DownloadTaskBatchCancellationPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val deletionBody = methodBody(source, "deleteDownloadedSongsOnIo")
+        val deletionBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
         val batchEntryBody = methodBody(source, "requestDownloadTaskCancellation")
         val durableBatchBody = methodBody(source, "cancelDownloadTasksDurably")
 

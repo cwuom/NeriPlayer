@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerCatalogWiring
+import moe.ouom.neriplayer.core.download.manager.catalog.delete.removeManagedDownloadArtifacts
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DOWNLOADED_SONG_BUILD_PARALLELISM
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DOWNLOAD_LIBRARY_SCAN_TARGET_MS
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.resolveDurableMetadataPlaybackReferenceImpl
 import moe.ouom.neriplayer.core.download.manager.batch.presentation.GlobalDownloadManagerBatchPresentationPort
 import moe.ouom.neriplayer.core.download.manager.batch.network.GlobalDownloadManagerNetworkPolicyPausePort
 import moe.ouom.neriplayer.core.download.manager.batch.cancellation.DownloadCancellationRecovery
@@ -119,39 +124,15 @@ object GlobalDownloadManager {
     internal const val DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE = "NETWORK_UNAVAILABLE"
     internal const val DOWNLOAD_TRANSIENT_FAILURE_ERROR_CODE = "DOWNLOAD_TRANSIENT_FAILURE"
     internal const val DOWNLOAD_CATALOG_CACHE_FILE_NAME = "downloaded_song_catalog_v4.json"
-    internal const val DOWNLOAD_CANCEL_FAST_SETTLE_TIMEOUT_MS = 1_200L
-    /** 任务展示应在这个预算内消失，Provider 清理转到后台 */
-    internal const val DOWNLOAD_CLEAR_PRESENTATION_BUDGET_MS = 500L
-    /** 逻辑清空不能超过任务展示的交互预算 */
-    internal const val DOWNLOAD_CLEAR_INTERACTIVE_BUDGET_MS =
-        DOWNLOAD_CLEAR_PRESENTATION_BUDGET_MS
-    internal const val DOWNLOAD_CLEAR_FAST_DB_WAIT_MS =
-        DOWNLOAD_CLEAR_PRESENTATION_BUDGET_MS / 2L
-    internal const val DOWNLOAD_CANCEL_JOURNAL_MAX_ATTEMPTS = 3
-    internal const val DOWNLOAD_CANCEL_JOURNAL_RETRY_DELAY_MS = 150L
-    internal const val DOWNLOAD_CANCEL_DURABLE_RETRY_DELAY_MS = 1_000L
     internal const val DOWNLOAD_CANCEL_CONVERGENCE_MAX_ATTEMPTS = 8
-    internal const val DOWNLOAD_CLEAR_FENCE_WAIT_POLL_MS = 100L
-    internal const val DOWNLOAD_CLEAR_FENCE_WAIT_TIMEOUT_MS = 2_000L
-    /** 单轮 Provider 清理只等待有限时间，未结束的工作继续持有目录 lease */
-    internal const val DOWNLOAD_CLEAR_PROVIDER_CLEANUP_WAIT_TIMEOUT_MS = 1_500L
     internal const val DOWNLOAD_CANCEL_CLEANUP_PARALLELISM = 4
-    /** 删除屏障只允许短暂等待，超时由持久恢复流程重试 */
-    internal const val DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS = 1_500L
-    internal const val DOWNLOADED_SONG_BUILD_PARALLELISM = 4
-    internal const val DOWNLOAD_LIBRARY_SCAN_TARGET_MS = 3_000L
     internal const val STARTUP_RECOVERY_MAX_ATTEMPTS = 3
     internal const val STARTUP_RECOVERY_RETRY_DELAY_MS = 350L
     internal const val STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS =
         DOWNLOAD_LIBRARY_SCAN_TARGET_MS
     internal const val STARTUP_ARTIFACT_RECOVERY_YIELD_BATCH_SIZE = 16
-    internal const val DOWNLOADED_PLAYBACK_RESOLUTION_ATTEMPTS = 6
-    internal const val DOWNLOADED_PLAYBACK_RETRY_BASE_DELAY_MS = 50L
-    internal const val DOWNLOADED_PLAYBACK_RETRY_MAX_DELAY_MS = 250L
     internal const val METADATA_WRITE_MAX_ATTEMPTS = 3
     internal const val METADATA_WRITE_RETRY_DELAY_MS = 200L
-    internal const val METADATA_POST_PROCESSING_MAX_ATTEMPTS = 3
-    internal const val METADATA_POST_PROCESSING_RETRY_DELAY_MS = 350L
     internal const val DOWNLOAD_TASK_PROGRESS_EMIT_INTERVAL_NS = 450_000_000L
     internal const val METADATA_POST_PROCESSING_PARALLELISM = 2
     internal const val ASSET_ENRICHMENT_PARALLELISM = moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
@@ -168,7 +149,6 @@ object GlobalDownloadManager {
     internal const val ORPHANED_TRANSFER_LEASE_MIN_AGE_MS = 2_000L
     internal const val MANUAL_RETRY_TRANSFER_BOOST_TTL_NS = 5L * 60L * 1_000_000_000L
     internal const val SONG_EXECUTION_LOCK_STRIPES = 256
-    internal const val TERMINAL_TEMPORARY_WRITE_CLEANUP_COALESCE_MS = 750L
     internal const val PLAYBACK_METADATA_HYDRATION_DELAY_MS = 1_500L
     internal const val LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS = 4_000L
 
@@ -480,6 +460,25 @@ object GlobalDownloadManager {
         catalogPublication = catalogPublication
     )
 
+    private val catalogWiring = GlobalDownloadManagerCatalogWiring()
+    internal val catalogPlayback = catalogWiring.catalogPlayback
+    internal val catalogScan = catalogWiring.catalogScan
+    private val catalogMetadata = catalogWiring.catalogMetadata
+    internal val catalogArtifacts = catalogWiring.catalogArtifacts
+    internal val corePublicationRecovery = catalogWiring.corePublicationRecovery
+    internal val commitArtifacts = catalogWiring.commitArtifacts
+    internal val clearArtifacts = catalogWiring.clearArtifacts
+    internal val finalizedPublication = catalogWiring.finalizedPublication
+    internal val clearCoordinator = catalogWiring.clearCoordinator
+    internal val enrichment = catalogWiring.enrichment
+    internal val clearFence = catalogWiring.clearFence
+    internal val coreCommit = catalogWiring.coreCommit
+    internal val clearRecovery = catalogWiring.clearRecovery
+    internal val finalization = catalogWiring.finalization
+    internal val catalogDeletion = catalogWiring.catalogDeletion
+    internal val deleteWaitingTasks = catalogWiring.deleteWaitingTasks
+    internal val catalogDeleteFiles = catalogWiring.catalogDeleteFiles
+
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
         reason: String,
@@ -631,12 +630,8 @@ object GlobalDownloadManager {
         return moe.ouom.neriplayer.core.download.catalog.buildDownloadedSongCatalogIndex(songs)
     }
 
-    fun scanLocalFiles(context: Context, forceRefresh: Boolean = false) {
-        val appContext = context.applicationContext
-        synchronized(this) {
-            requestLocalScanLocked(appContext, forceRefresh)
-        }
-    }
+    fun scanLocalFiles(context: Context, forceRefresh: Boolean = false) =
+        catalogScan.scanLocalFiles(context, forceRefresh)
 
     /**
      * 请求一次最终扫描并等待列表发布完成，迁移等需要强一致结果的流程使用此接口
@@ -644,60 +639,43 @@ object GlobalDownloadManager {
     suspend fun scanLocalFilesAwait(
         context: Context,
         forceRefresh: Boolean = false
-    ): ManagedLibraryRefreshOutcome {
-        return this.scanLocalFilesAwaitImpl(context, forceRefresh)
-    }
+    ): ManagedLibraryRefreshOutcome =
+        catalogScan.scanLocalFilesAwaitImpl(context, forceRefresh)
 
     fun refreshDownloadDirectory(
         context: Context,
         operationId: String,
         onResult: suspend (ManagedLibraryRefreshOutcome) -> Unit
-    ): Deferred<Unit> {
-        return this.refreshDownloadDirectoryImpl(context, operationId, onResult)
-    }
+    ): Deferred<Unit> =
+        catalogScan.refreshDownloadDirectoryImpl(context, operationId, onResult)
 
     internal fun shouldCompleteProcessingAfterCatalogPublish(
         state: ManagedLibraryProcessingState,
         migrationRequestActive: Boolean
-    ): Boolean {
-        return this.shouldCompleteProcessingAfterCatalogPublishImpl(state, migrationRequestActive)
-    }
+    ): Boolean =
+        catalogScan.shouldCompleteProcessingAfterCatalogPublishImpl(state, migrationRequestActive)
 
     fun refreshDownloadedSongsForManager(
         context: Context,
         forceRefresh: Boolean = false
     ) {
         val appContext = context.applicationContext
-        scanLocalFiles(appContext, forceRefresh = forceRefresh)
-    }
-
-    internal fun consumePendingRefreshRequest(): Boolean? = synchronized(this) {
-        val shouldRefreshAgain = catalogRefresh.pendingRefresh
-        val shouldForceRefresh = catalogRefresh.pendingForceRefresh
-        catalogRefresh.clearPendingRefresh()
-        if (!shouldRefreshAgain) {
-            catalogRefresh.updateActiveForceRefresh(false)
-            return null
-        }
-        catalogRefresh.updateActiveForceRefresh(shouldForceRefresh)
-        shouldForceRefresh
+        catalogScan.scanLocalFiles(appContext, forceRefresh = forceRefresh)
     }
 
     /** 当前快照的音频引用优先于旧 metadata，避免迁移后恢复 app-private URI */
     internal fun resolveDurableMetadataPlaybackReference(
         audio: StoredEntry,
         metadata: DownloadedAudioMetadata?
-    ): String? {
-        return this.resolveDurableMetadataPlaybackReferenceImpl(audio, metadata)
-    }
+    ): String? =
+        resolveDurableMetadataPlaybackReferenceImpl(audio, metadata)
 
     fun syncDownloadedSongMetadata(
         song: SongItem,
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
-    ) {
-        return this.syncDownloadedSongMetadataImpl(song, clearRestorableOverrides)
-    }
+    ) =
+        catalogMetadata.syncDownloadedSongMetadataImpl(song, clearRestorableOverrides)
 
     /**
      * 从 Managed root 读取恢复基线，避免把当前 Room 或 filesDir 状态当作权威
@@ -745,10 +723,8 @@ object GlobalDownloadManager {
         song: SongItem,
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
-    ): DownloadedSongMetadataSyncOutcome = this.syncDownloadedSongMetadataNowImpl(
-        song = song,
-        clearRestorableOverrides = clearRestorableOverrides
-    )
+    ): DownloadedSongMetadataSyncOutcome =
+        catalogMetadata.syncDownloadedSongMetadataNowImpl(song, clearRestorableOverrides)
 
     internal suspend fun buildDownloadedSong(
         context: Context,
@@ -899,13 +875,11 @@ object GlobalDownloadManager {
         context: Context,
         songs: List<DownloadedSong>,
         deleteEntireLibrary: Boolean = false
-    ): DownloadedSongDeleteResult {
-        return this.deleteDownloadedSongsWithResultImpl(context, songs, deleteEntireLibrary)
-    }
+    ): DownloadedSongDeleteResult =
+        catalogDeletion.deleteDownloadedSongsWithResultImpl(context, songs, deleteEntireLibrary)
 
-    fun playDownloadedSong(context: Context, song: DownloadedSong) {
-        return this.playDownloadedSongImpl(context, song)
-    }
+    fun playDownloadedSong(context: Context, song: DownloadedSong) =
+        catalogPlayback.playDownloadedSongImpl(context, song)
 
     fun hasDownloadedSongCached(song: SongItem): Boolean {
         return findDownloadedSongCached(song) != null
@@ -919,13 +893,11 @@ object GlobalDownloadManager {
         return downloadedSongCatalog.ready
     }
 
-    fun findAccessibleDownloadedSongPlaybackUri(context: Context, song: SongItem): String? {
-        return this.findAccessibleDownloadedSongPlaybackUriImpl(context, song)
-    }
+    fun findAccessibleDownloadedSongPlaybackUri(context: Context, song: SongItem): String? =
+        catalogPlayback.findAccessibleDownloadedSongPlaybackUriImpl(context, song)
 
-    fun findFastCachedDownloadedSongPlaybackUri(context: Context, song: SongItem): String? {
-        return this.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
-    }
+    fun findFastCachedDownloadedSongPlaybackUri(context: Context, song: SongItem): String? =
+        catalogPlayback.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
 
     fun startDownload(context: Context, song: SongItem) {
         scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)

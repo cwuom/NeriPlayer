@@ -7,7 +7,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedArtifactIntegrityIssue
 import moe.ouom.neriplayer.data.model.download.DownloadedArtifactReferenceState
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.core.download.policy.verifyDownloadedArtifactIntegrity
-import moe.ouom.neriplayer.core.download.manager.catalog.buildSongFromDurableMetadata
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.buildSongFromDurableMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,7 +38,7 @@ class DownloadedArtifactIntegrityTest {
         )
 
         val recovered = requireNotNull(
-            GlobalDownloadManager.buildSongFromDurableMetadata(audio, metadata)
+            buildSongFromDurableMetadata(audio, metadata)
         )
         val result = verifyDownloadedArtifactIntegrity(
             song = recovered,

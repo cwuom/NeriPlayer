@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.manager.batch.DOWNLOAD_CANCEL_FAST_SETTLE_TIMEOUT_MS
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -17,15 +18,6 @@ import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceA
 import moe.ouom.neriplayer.core.download.manager.batch.findPendingAudioForFinalization
 import moe.ouom.neriplayer.core.download.manager.batch.request.forgetPendingDownloadQueueEntriesForOperation
 import moe.ouom.neriplayer.core.download.manager.batch.requestAllDownloadTaskCancellation
-import moe.ouom.neriplayer.core.download.manager.catalog.handOffDownloadArtifactLeaseToTaskClear
-import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactFinalized
-import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRetryable
-import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactWaitingForStorage
-import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactAfterExecutionOwnershipLoss
-import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactClaim
-import moe.ouom.neriplayer.core.download.manager.commit.cleanupDownloadArtifactsBeforeFreshStart
-import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownload
-import moe.ouom.neriplayer.core.download.manager.commit.recoverCorePublicationAfterExecutionCancellation
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
 import moe.ouom.neriplayer.core.download.policy.shouldForceFreshStartStorageScan
@@ -120,7 +112,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
                 )
             } catch (cancellation: CancellationException) {
                 durableArtifactLeaseOwnerId?.let { leaseId ->
-                    releaseDownloadArtifactClaim(appContext, song, leaseId)
+                    catalogArtifacts.releaseDownloadArtifactClaim(appContext, song, leaseId)
                 }
                 throw cancellation
             } catch (error: Exception) {
@@ -289,7 +281,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
 
             val attemptId = preparedAttemptId ?: taskStore.prepareDownloadTask(song) ?: run {
                 if (artifactClaim is ManagedDownloadArtifactClaim.Acquired) {
-                    markDownloadArtifactRetryable(
+                    catalogArtifacts.markDownloadArtifactRetryable(
                         context = appContext,
                         song = song,
                         leaseId = artifactClaim.artifact.leaseId,
@@ -311,7 +303,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
                     )
             ) {
                 acquiredLeaseId?.let { leaseId ->
-                    releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                    catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                         context = appContext,
                         song = song,
                         operationId = operationId,
@@ -347,14 +339,14 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
             withContext(NonCancellable) {
                 runCatching {
                     if (operationId != null) {
-                        releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                        catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                             context = appContext,
                             song = song,
                             operationId = operationId,
                             expectedLeaseId = leaseId
                         )
                     } else {
-                        releaseDownloadArtifactClaim(
+                        catalogArtifacts.releaseDownloadArtifactClaim(
                             context = appContext,
                             song = song,
                             expectedLeaseId = leaseId
@@ -487,7 +479,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     )
             ) {
                 acquiredLeaseId?.let { leaseId ->
-                    releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                    catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                         context = appContext,
                         song = song,
                         operationId = operationId,
@@ -516,7 +508,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     )
                     return@withSongExecutionLock
                 }
-                finalizeCompletedDownload(
+                finalization.finalizeCompletedDownload(
                     context = appContext,
                     song = song,
                     expectedAttemptId = attemptId,
@@ -536,7 +528,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 (artifactClaim as? ManagedDownloadArtifactClaim.Acquired)
                     ?.preservesExistingReference == true
             if (cleanupBeforeStart && !preserveArtifactForRepair) {
-                cleanupDownloadArtifactsBeforeFreshStart(
+                commitArtifacts.cleanupDownloadArtifactsBeforeFreshStart(
                     context = appContext,
                     song = song,
                     forceStorageRefresh = shouldForceFreshStartStorageScan(
@@ -558,7 +550,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             }
             if (shouldSkipDownload(appContext, song)) {
                 acquiredLeaseId?.let { leaseId ->
-                    releaseDownloadArtifactClaim(appContext, song, leaseId)
+                    catalogArtifacts.releaseDownloadArtifactClaim(appContext, song, leaseId)
                 }
                 val durableSettled = settleAlreadyDownloadedOperation(
                     context = appContext,
@@ -603,7 +595,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         )
                         return@withSongExecutionLock
                     }
-                if (!markDownloadArtifactFinalized(
+                if (!catalogArtifacts.markDownloadArtifactFinalized(
                         context = appContext,
                         song = song,
                         storedAudio = storedAudio,
@@ -679,7 +671,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     return@withSongExecutionLock
                 }
                 if (existingAudioAction == PreExistingDownloadedAudioAction.FINALIZE_EXISTING) {
-                    finalizeCompletedDownload(
+                    finalization.finalizeCompletedDownload(
                         context = appContext,
                         song = song,
                         expectedAttemptId = attemptId,
@@ -699,7 +691,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                             storedAudio = existingAudio
                         )
                     )
-                    if (!markDownloadArtifactFinalized(
+                    if (!catalogArtifacts.markDownloadArtifactFinalized(
                             context = appContext,
                             song = song,
                             storedAudio = existingAudio,
@@ -772,7 +764,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     )
             ) {
                 acquiredLeaseId?.let { leaseId ->
-                    releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                    catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                         context = appContext,
                         song = song,
                         operationId = operationId,
@@ -806,14 +798,14 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             if (!transferAdmitted) {
                 acquiredLeaseId?.let { leaseId ->
                     if (operationId != null) {
-                        releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                        catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                             context = appContext,
                             song = song,
                             operationId = operationId,
                             expectedLeaseId = leaseId
                         )
                     } else {
-                        releaseDownloadArtifactClaim(
+                        catalogArtifacts.releaseDownloadArtifactClaim(
                             context = appContext,
                             song = song,
                             expectedLeaseId = leaseId
@@ -887,14 +879,14 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     if (!transferStartStillCurrent) {
                         acquiredLeaseId?.let { leaseId ->
                             if (operationId != null) {
-                                releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                                catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                                     context = appContext,
                                     song = song,
                                     operationId = operationId,
                                     expectedLeaseId = leaseId
                                 )
                             } else {
-                                releaseDownloadArtifactClaim(
+                                catalogArtifacts.releaseDownloadArtifactClaim(
                                     context = appContext,
                                     song = song,
                                     expectedLeaseId = leaseId
@@ -937,7 +929,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 }
                 if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
                     NPLogger.d(TAG, "单曲下载完成后已过期，转入过期结果回滚: song=${song.name}, generation=$requestGeneration")
-                    finalizeCompletedDownload(
+                    finalization.finalizeCompletedDownload(
                         context = appContext,
                         song = song,
                         expectedAttemptId = attemptId,
@@ -948,7 +940,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     )
                     return@withSongExecutionLock
                 }
-                finalizeCompletedDownload(
+                finalization.finalizeCompletedDownload(
                     context = appContext,
                     song = song,
                     expectedAttemptId = attemptId,
@@ -962,7 +954,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             }
         }
     } catch (error: DownloadStorageMutationDeferredException) {
-        markDownloadArtifactRetryable(
+        catalogArtifacts.markDownloadArtifactRetryable(
             context = appContext,
             song = song,
             leaseId = acquiredLeaseId,
@@ -978,7 +970,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 "song=${song.name}, operationId=$operationId"
         )
     } catch (error: DownloadTransferAdmissionDeferredException) {
-        markDownloadArtifactRetryable(
+        catalogArtifacts.markDownloadArtifactRetryable(
             context = appContext,
             song = song,
             leaseId = acquiredLeaseId,
@@ -1027,7 +1019,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             false
         }
         if (operationMarked) {
-            markDownloadArtifactWaitingForStorage(
+            catalogArtifacts.markDownloadArtifactWaitingForStorage(
                 context = appContext,
                 song = song,
                 leaseId = acquiredLeaseId,
@@ -1052,7 +1044,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             )
         }
     } catch (_: CancellationException) {
-        val coreRecoveryScheduled = recoverCorePublicationAfterExecutionCancellation(
+        val coreRecoveryScheduled = corePublicationRecovery.recoverCorePublicationAfterExecutionCancellation(
             context = appContext,
             song = song,
             operationId = operationId,
@@ -1073,14 +1065,14 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 ) == true
         if (!pausedForNetworkPolicy) {
             acquiredLeaseId?.let { leaseId ->
-                if (!handOffDownloadArtifactLeaseToTaskClear(
+                if (!catalogArtifacts.handOffDownloadArtifactLeaseToTaskClear(
                         context = appContext,
                         songKey = songKey,
                         operationId = operationId,
                         expectedLeaseId = leaseId
                     )
                 ) {
-                    releaseDownloadArtifactClaim(appContext, song, leaseId)
+                    catalogArtifacts.releaseDownloadArtifactClaim(appContext, song, leaseId)
                 }
             }
         }
@@ -1104,7 +1096,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
         }
     } catch (error: RetryableDownloadFailureException) {
         if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
-            markDownloadArtifactRetryable(
+            catalogArtifacts.markDownloadArtifactRetryable(
                 context = appContext,
                 song = song,
                 leaseId = acquiredLeaseId,
@@ -1128,7 +1120,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
         }
     } catch (error: DownloadSourceUnavailableException) {
         if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
-            markDownloadArtifactRetryable(
+            catalogArtifacts.markDownloadArtifactRetryable(
                 context = appContext,
                 song = song,
                 leaseId = acquiredLeaseId,
@@ -1164,7 +1156,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
         }
     } catch (error: Exception) {
         if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
-            markDownloadArtifactRetryable(
+            catalogArtifacts.markDownloadArtifactRetryable(
                 context = appContext,
                 song = song,
                 leaseId = acquiredLeaseId,
@@ -1276,7 +1268,7 @@ internal suspend fun GlobalDownloadManager.deferRetryableDownloadFailure(
         DownloadExecutionRoomStore.state(appContext, it) == "INVALID"
     } ?: true
     if (retryExhausted) {
-        markDownloadArtifactRetryable(context, song, expectedLeaseId, errorCode)
+        catalogArtifacts.markDownloadArtifactRetryable(context, song, expectedLeaseId, errorCode)
         expectedLeaseId?.let { executionState.releaseArtifactLease(songKey, it) }
         // 共享泵接管的批次成员没有在展示中绑定 operation，终态必须携带 operation 才能收口
         updateTaskStatus(songKey, DownloadStatus.FAILED, expectedAttemptId, operationId = operationId)
@@ -1319,7 +1311,7 @@ internal suspend fun GlobalDownloadManager.deferRetryableDownloadFailure(
         bytesRead = retryProgress.bytesRead,
         totalBytes = retryProgress.totalBytes
     )
-    markDownloadArtifactRetryable(
+    catalogArtifacts.markDownloadArtifactRetryable(
         context = appContext,
         song = song,
         leaseId = expectedLeaseId,
@@ -1553,7 +1545,7 @@ internal suspend fun GlobalDownloadManager.settleUnfinishedDownloadArtifactLease
 ) {
     val leaseId = expectedLeaseId?.trim()?.takeIf(String::isNotBlank) ?: return
     val songKey = song.stableKey()
-    if (handOffDownloadArtifactLeaseToTaskClear(
+    if (catalogArtifacts.handOffDownloadArtifactLeaseToTaskClear(
             context = context,
             songKey = songKey,
             operationId = operationId,
@@ -1577,7 +1569,7 @@ internal suspend fun GlobalDownloadManager.settleUnfinishedDownloadArtifactLease
         operationState == "CANCELLED" ||
         operationState == "STOPPED"
     if (cancellationRequested) {
-        releaseDownloadArtifactClaim(context, song, leaseId)
+        catalogArtifacts.releaseDownloadArtifactClaim(context, song, leaseId)
         return
     }
     if (artifactState == ManagedDownloadArtifactState.FAILED_RETRYABLE) {
@@ -1599,7 +1591,7 @@ internal suspend fun GlobalDownloadManager.settleUnfinishedDownloadArtifactLease
         }
         return
     }
-    markDownloadArtifactRetryable(
+    catalogArtifacts.markDownloadArtifactRetryable(
         context = context,
         song = song,
         leaseId = leaseId,

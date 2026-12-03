@@ -10,10 +10,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactFinalized
-import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRetryable
-import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactAfterExecutionOwnershipLoss
-import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactClaim
 import moe.ouom.neriplayer.core.download.manager.recovery.resolveCoreRecoveryAudioCandidate
 import moe.ouom.neriplayer.core.download.manager.runtime.publishDownloadStage
 import moe.ouom.neriplayer.core.download.manager.runtime.reclaimOrphanedTransferLeaseIfSafe
@@ -267,7 +263,7 @@ internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
             )
     ) {
         acquiredLeaseId?.let { leaseId ->
-            releaseDownloadArtifactAfterExecutionOwnershipLoss(
+            catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                 context = session.context,
                 song = song,
                 operationId = operationId,
@@ -331,7 +327,7 @@ internal suspend fun GlobalDownloadManager.settleFastCachedBatchDownload(
             )
             return false
         }
-    if (!markDownloadArtifactFinalized(
+    if (!catalogArtifacts.markDownloadArtifactFinalized(
             context = session.context,
             song = song,
             storedAudio = storedAudio,
@@ -403,7 +399,7 @@ internal suspend fun GlobalDownloadManager.settleExistingBatchDownload(
         NPLogger.w(TAG, "批量已有音频命中但缺少 operation 身份: song=${song.name}")
         return false
     }
-    if (!markDownloadArtifactFinalized(
+    if (!catalogArtifacts.markDownloadArtifactFinalized(
             context = session.context,
             song = song,
             storedAudio = storedAudio,
@@ -485,7 +481,7 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadPreparationFailure
         return
     }
     batchArtifactLeaseId(session, songKey)?.let { leaseId ->
-        releaseDownloadArtifactClaim(session.context, song, leaseId)
+        catalogArtifacts.releaseDownloadArtifactClaim(session.context, song, leaseId)
     }
 }
 
@@ -516,7 +512,7 @@ internal suspend fun GlobalDownloadManager.cancelPreparedBatchDownloadSessionAdm
             handedOff = songKey in session.handedOffSongKeys,
             capturedLeaseId = batchArtifactLeaseId(session, songKey)
         )?.let { leaseId ->
-            releaseDownloadArtifactClaim(session.context, song, leaseId)
+            catalogArtifacts.releaseDownloadArtifactClaim(session.context, song, leaseId)
         }
         if (songKey in session.handedOffSongKeys) {
             return@forEach
@@ -668,7 +664,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
 
                 BatchOperationScheduleAction.RELEASE -> {
                     batchArtifactLeaseId(session, songKey)?.let { leaseId ->
-                        releaseDownloadArtifactClaim(session.context, song, leaseId)
+                        catalogArtifacts.releaseDownloadArtifactClaim(session.context, song, leaseId)
                     }
                     NPLogger.d(
                         TAG,
@@ -788,7 +784,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
         }
         if (!admitted) {
             batchArtifactLeaseId(session, songKey)?.let { leaseId ->
-                releaseDownloadArtifactAfterExecutionOwnershipLoss(
+                catalogArtifacts.releaseDownloadArtifactAfterExecutionOwnershipLoss(
                     context = session.context,
                     song = song,
                     operationId = request.operationId,
@@ -1032,7 +1028,7 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadScheduleFailure(
         expectedArtifactLeaseId?.let { leaseId ->
             executionState.releaseArtifactLease(songKey, leaseId)
         }
-        markDownloadArtifactRetryable(
+        catalogArtifacts.markDownloadArtifactRetryable(
             context = context,
             song = request.song,
             leaseId = expectedArtifactLeaseId,

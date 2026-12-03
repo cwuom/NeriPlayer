@@ -232,7 +232,7 @@ class FinalizedDownloadedAudioProbeTest {
                 file.outputStream().use { output -> input.copyTo(output) }
             }
         }
-        return GlobalDownloadManager.inspectFinalizedDownloadedAudio(context, entry(file))
+        return inspectFinalizedDownloadedAudio(context, entry(file))
     }
 
     private fun entry(file: File) = StoredEntry(

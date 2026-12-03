@@ -105,7 +105,7 @@ class GlobalDownloadManagerCatalogRaceTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "publishFinalizedDownload")
+        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
 
         assertTrue(body.contains("publishCompletedDownloadOptimistically"))
         assertTrue(!body.contains("scheduleCatalogReconcile(context, forceRefresh = false)"))
@@ -116,7 +116,7 @@ class GlobalDownloadManagerCatalogRaceTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "publishFinalizedDownload")
+        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
         val reconcileIndex = body.indexOf("corePublicationCoordinator.promoteBeforePublication(")
         val promotionIndex = body.indexOf("ManagedDownloadStorage.promoteFinalizedPendingAudio(")
 
@@ -130,7 +130,7 @@ class GlobalDownloadManagerCatalogRaceTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val reloadBody = methodBody(source, "reloadDownloadedSongs")
+        val reloadBody = downloadManagerWorkflowBody(source, "reloadDownloadedSongs")
         val helperBody = methodBody(source, "publishScannedDownloadedSongsIfCurrent")
 
         assertTrue(reloadBody.contains("catalogRevisionAtScanStart"))
@@ -154,7 +154,7 @@ class GlobalDownloadManagerCatalogRaceTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/" +
                 "GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "playDownloadedSong")
+        val body = downloadManagerWorkflowBody(source, "playDownloadedSong")
 
         assertTrue(body.contains("downloadedPlayback.nextRequestGeneration()"))
         assertTrue(body.contains("downloadedPlayback.replaceJob {"))

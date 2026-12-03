@@ -18,11 +18,6 @@ import moe.ouom.neriplayer.core.download.policy.resolvePreExistingDownloadedAudi
 import moe.ouom.neriplayer.core.download.policy.shouldDeferQueuedDownloadStartForNetwork
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
 import moe.ouom.neriplayer.core.download.manager.admission.resolveOperationRequestsForBatchBinding
-import moe.ouom.neriplayer.core.download.manager.catalog.awaitDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.deferDownloadForDeleteCleanup
-import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactClaim
-import moe.ouom.neriplayer.core.download.manager.catalog.scheduleDeleteCleanupRetry
-import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownload
 import moe.ouom.neriplayer.core.download.manager.runtime.deferQueuedDownloadStartForNetworkPolicyIfNeeded
 import moe.ouom.neriplayer.core.download.manager.runtime.findExistingDownloadedAudio
 import moe.ouom.neriplayer.core.download.manager.runtime.findFastCachedDownloadedSong
@@ -106,7 +101,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 isDownloadClearFenceActive(appContext, stableKey = song.stableKey())
             }
             val deletionSettled = if (clearBlockedSongs.isEmpty()) {
-                awaitDownloadedSongDeletion(requestedSongKeys)
+                catalogDeletion.awaitDownloadedSongDeletion(requestedSongKeys)
             } else {
                 true
             }
@@ -127,7 +122,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 ) {
                     return@admission null
                 }
-                val deferred = deferDownloadForDeleteCleanup(
+                val deferred = deleteWaitingTasks.deferDownloadForDeleteCleanup(
                     context = appContext,
                     songs = requestedSongs,
                     userInitiated = userInitiated,
@@ -146,7 +141,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                             "requested=${requestedSongs.size}"
                     )
                 } else {
-                    scheduleDeleteCleanupRetry(
+                    deleteWaitingTasks.scheduleDeleteCleanupRetry(
                         context = appContext,
                         songKeys = requestedSongKeys,
                         admissionTicket = capturedAdmissionTicket
@@ -1307,7 +1302,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
         val attemptId = preparedArtifact.attemptId
         if (attemptId == null) {
             preparedArtifact.acquiredLeaseId?.let { leaseId ->
-                releaseDownloadArtifactClaim(session.context, song, leaseId)
+                catalogArtifacts.releaseDownloadArtifactClaim(session.context, song, leaseId)
             }
             return
         }
@@ -1318,7 +1313,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
         if (shouldSkipDownload(session.context, song)) {
             session.skippedLocalSongs++
             preparedArtifact.acquiredLeaseId?.let { leaseId ->
-                releaseDownloadArtifactClaim(session.context, song, leaseId)
+                catalogArtifacts.releaseDownloadArtifactClaim(session.context, song, leaseId)
             }
             val durableSettled = settleAlreadyDownloadedOperation(
                 context = session.context,
@@ -1406,7 +1401,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
         val operationId = session.operationIdsBySongKey[songKey]
         if (operationId == null) {
             preparedArtifact.acquiredLeaseId?.let { leaseId ->
-                releaseDownloadArtifactClaim(session.context, song, leaseId)
+                catalogArtifacts.releaseDownloadArtifactClaim(session.context, song, leaseId)
             }
             session.settledSongKeys += songKey
             session.settledAttemptIds[songKey] = attemptId
@@ -1460,7 +1455,7 @@ internal suspend fun GlobalDownloadManager.tryFinalizePreparedBatchArtifact(
     }
     val expectedLeaseId = preparedArtifact.acquiredLeaseId ?: artifact.leaseId
     try {
-        finalizeCompletedDownload(
+        finalization.finalizeCompletedDownload(
             context = session.context,
             song = song,
             expectedAttemptId = attemptId,

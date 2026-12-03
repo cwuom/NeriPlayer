@@ -17,7 +17,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val initializeBody = methodBody(source, "initialize")
-        val scanIndex = initializeBody.indexOf("scanLocalFilesAwait(")
+        val scanIndex = initializeBody.indexOf("catalogScan.scanLocalFilesAwaitImpl(")
         val publishedBranchIndex = initializeBody.indexOf(
             "if (refreshOutcome is ManagedLibraryRefreshOutcome.Published)"
         )
@@ -25,7 +25,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             "admission.scheduleStartupArtifactRecovery(appContext)",
             startIndex = publishedBranchIndex
         )
-        val preScanBody = initializeBody.substringBefore("scanLocalFilesAwait(")
+        val preScanBody = initializeBody.substringBefore("catalogScan.scanLocalFilesAwaitImpl(")
 
         assertTrue(scanIndex >= 0)
         assertTrue(publishedBranchIndex > scanIndex)
@@ -61,7 +61,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         )
         val pendingRecovery = initializeBody.indexOf("recoverPendingDownloadsForStartup(")
         val coverRepair = initializeBody.indexOf("repairFinalizedDownloadedCoversFromRoot(")
-        val initialScan = initializeBody.indexOf("scanLocalFilesAwait(")
+        val initialScan = initializeBody.indexOf("catalogScan.scanLocalFilesAwaitImpl(")
 
         assertTrue(migrationProbe >= 0)
         assertTrue(migrationResume > migrationProbe)
@@ -179,7 +179,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val resumeBody = methodBody(source, "resumePostCoreDownloadsAfterProgressRestore")
-        val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val repairBody = methodBody(source, "repairPersistedPostCoreBatchCompletions")
         val inFlightRecoveryBody = methodBody(source, "recoverInFlightDownloadOperations")
         val workerSource = sourceFamilyFile(
@@ -258,9 +258,9 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         ).readText()
         val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
         val publishedBody = methodBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
-        val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val coreDeclarationStart = source.indexOf(
-            "internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichment("
+            "internal suspend fun completeCoreDownloadAndEnqueueEnrichment("
         )
         val coreDeclarationEnd = source.indexOf('{', startIndex = coreDeclarationStart)
         assertTrue(coreDeclarationStart >= 0)
@@ -282,7 +282,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val activeTaskIndex = coreBody.indexOf("status = DownloadStatus.DOWNLOADING")
         val finalAdmissionCheckIndex = coreBody.indexOf(
             "core 发布后清空代次已失效，跳过资产增强 operation 登记",
@@ -297,7 +297,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             startIndex = ensureOperationIndex
         )
         val memoryOwnerIndex = coreBody.indexOf(
-            "AudioDownloadManager.cancellation.markCoreCommittedOperation(enrichmentOperationId)",
+            "audioCancellation.markCoreCommittedOperation(enrichmentOperationId)",
             startIndex = statePersistIndex
         )
         val enqueueIndex = coreBody.indexOf(
@@ -406,7 +406,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val failureIndex = coreBody.indexOf("if (!artifactCommitted)")
 
         assertTrue(failureIndex >= 0)
