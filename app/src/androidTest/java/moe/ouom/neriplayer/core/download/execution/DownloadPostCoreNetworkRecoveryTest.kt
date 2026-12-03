@@ -22,7 +22,6 @@ import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecove
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadOperation
 import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecoveryResult
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadsForWorkerImpl
-import moe.ouom.neriplayer.core.download.manager.runtime.resumePostCoreDownloadsAfterProgressRestore
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -68,7 +67,7 @@ class DownloadPostCoreNetworkRecoveryTest {
                 val parent = requireNotNull(GlobalDownloadManager.scope.coroutineContext[Job])
                 val existingJobs = parent.children.toSet()
                 try {
-                    GlobalDownloadManager.resumePostCoreDownloadsAfterProgressRestore(
+                    GlobalDownloadManager.scheduling.resumePostCoreDownloadsAfterProgressRestore(
                         context, requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
                     )
                     withTimeout(5_000.milliseconds) {

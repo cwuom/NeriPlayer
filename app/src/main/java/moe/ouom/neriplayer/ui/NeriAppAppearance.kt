@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -148,9 +149,9 @@ internal fun rememberAppThemePalette(prefs: NeriAppPreferences): AppThemePalette
 
 /** 下载管理器发出的流量风险确认请求；确认或取消后由弹窗清空 */
 @Composable
-internal fun rememberTrafficRiskDownloadRequestState(): MutableState<GlobalDownloadManager.TrafficRiskDownloadRequest?> {
+internal fun rememberTrafficRiskDownloadRequestState(): MutableState<TrafficRiskDownloadRequest?> {
     val pendingTrafficRiskDownloadRequest = remember {
-        mutableStateOf<GlobalDownloadManager.TrafficRiskDownloadRequest?>(null)
+        mutableStateOf<TrafficRiskDownloadRequest?>(null)
     }
     LaunchedEffect(Unit) {
         GlobalDownloadManager.trafficRiskDownloadRequests.collect { request ->

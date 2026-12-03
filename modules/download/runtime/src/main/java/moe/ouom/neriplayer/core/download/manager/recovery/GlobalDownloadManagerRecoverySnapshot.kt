@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -7,10 +8,9 @@ import moe.ouom.neriplayer.core.download.manager.batch.isUsableFinalizationAudio
 import moe.ouom.neriplayer.core.download.manager.batch.matchesFinalizationCandidateName
 import moe.ouom.neriplayer.core.download.manager.batch.matchesFinalizationStoredName
 import moe.ouom.neriplayer.core.download.manager.runtime.isRecoveryMetadataOwnedBySong
-import moe.ouom.neriplayer.core.download.manager.runtime.loadFinalizationRecoverySnapshot
 import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
 import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.CoreRecoveryAudioCandidate
+import moe.ouom.neriplayer.core.download.CoreRecoveryAudioCandidate
 import android.content.Context
 import moe.ouom.neriplayer.data.model.SongItem
 import java.util.Locale
@@ -38,7 +38,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
             restorePersisted = false
         )
     }
-    val snapshot = cachedSnapshot ?: loadFinalizationRecoverySnapshot(
+    val snapshot = cachedSnapshot ?: scheduling.loadFinalizationRecoverySnapshot(
         context = context,
         forceRefresh = true
     )
@@ -50,7 +50,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
     }
 
     addCandidate(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(song))
-    runCatching { resolveStoredAudio(context, song) }
+    runCatching { downloadRuntime.resolveStoredAudio(context, song) }
         .getOrNull()
         ?.let(::addCandidate)
     downloadedSongCatalog.index.find(song)?.let { catalogSong ->

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
@@ -9,14 +10,9 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.runNonCancellableDownloadRollback
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.scheduleStartupArtifactRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.forgetPendingDownloadQueueEntriesForOperation
-import moe.ouom.neriplayer.core.download.manager.batch.isCancellationCleanupStillCurrent
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCompletedTaskRemoval
+import moe.ouom.neriplayer.core.download.manager.batch.request.forgetPendingDownloadQueueEntriesForOperation
 import moe.ouom.neriplayer.core.download.manager.runtime.cleanupUnfinalizedDownloadForRetry
-import moe.ouom.neriplayer.core.download.manager.runtime.publishCompletedDownloadOptimistically
 import moe.ouom.neriplayer.core.download.manager.recovery.invalidCoreAudioReason
 import moe.ouom.neriplayer.core.download.manager.recovery.requeueInvalidCoreAudio
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -36,9 +32,9 @@ import moe.ouom.neriplayer.core.download.policy.commit.shouldPreserveAudioForCan
 import moe.ouom.neriplayer.core.download.policy.shouldPurgeCancelledDownloadOperation
 import moe.ouom.neriplayer.core.download.policy.shouldSchedulePostCoreEnrichmentRetry
 import moe.ouom.neriplayer.core.download.policy.clear.withDownloadClearRoomTimeout
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.CancelledPendingCleanupOutcome
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MetadataPostProcessingResult
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.FinalizedDownloadedAudioProbe
+import moe.ouom.neriplayer.core.download.CancelledPendingCleanupOutcome
+import moe.ouom.neriplayer.core.download.MetadataPostProcessingResult
+import moe.ouom.neriplayer.core.download.FinalizedDownloadedAudioProbe
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -99,7 +95,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
     if (!DownloadExecutionRoomStore.isArtifactRecoveryAllowed(context, operationId)) return
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -123,7 +119,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
     }
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -166,7 +162,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
             operationId = operationId
         ) ||
             admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -196,7 +192,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         )
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = context,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -229,7 +225,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         )
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = context,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -254,7 +250,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         ) { "COVER_SIDECAR_MISSING" }
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = context,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -302,7 +298,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
             }
             if (
                 admissionTicket != null &&
-                    !isDownloadAdmissionTicketCurrent(
+                    !admission.isDownloadAdmissionTicketCurrent(
                         context = context,
                         admissionTicket = admissionTicket,
                         stableKey = song.stableKey(),
@@ -332,7 +328,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         }
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = context,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -437,7 +433,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
                     }
                     // ASSETS_ENRICHING 不是共享泵的可调度状态。直接触发 artifact
                     // 恢复扫描，既能提升 pending 音频，也能重新建立增强任务
-                    scheduleStartupArtifactRecovery(context)
+                    admission.scheduleStartupArtifactRecovery(context)
                     schedulePostCoreEnrichmentRetry(
                         context = context,
                         song = song,
@@ -496,7 +492,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
         )
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = context,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -816,7 +812,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     ) return FinalizedDownloadPublicationResult.STALE
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -890,7 +886,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     }
     if (!DownloadExecutionRoomStore.isArtifactRecoveryAllowed(
             context, operationId, respectRetryDeadline = false
-        ) || admissionTicket != null && !isDownloadAdmissionTicketCurrent(
+        ) || admissionTicket != null && !admission.isDownloadAdmissionTicketCurrent(
             context, admissionTicket, stableKey = songKey, operationId = operationId
         )
     ) return FinalizedDownloadPublicationResult.STALE
@@ -925,7 +921,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
             expectedAudio = finalizedAudio,
             retainForPlayback = true
         )
-        scheduleStartupArtifactRecovery(context)
+        admission.scheduleStartupArtifactRecovery(context)
         NPLogger.w(
             TAG,
             "最终发布 artifact 未确认，跳过 catalog/task/operation 收口: " +
@@ -934,7 +930,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
         )
         return FinalizedDownloadPublicationResult.RECOVERY_REQUIRED
     }
-    publishCompletedDownloadOptimistically(
+    downloadRuntime.publishCompletedDownloadOptimistically(
         context = context,
         song = song,
         storedAudio = finalizedAudio,
@@ -960,7 +956,7 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
         songKey = songKey,
         operationId = operationId
     )
-    scheduleCompletedTaskRemoval(
+    batchRequests.scheduleCompletedTaskRemoval(
         context = context,
         songKey = songKey,
         expectedAttemptId = expectedAttemptId,
@@ -1614,7 +1610,7 @@ internal suspend fun GlobalDownloadManager.cleanupCancelledPendingDownloadArtifa
         .distinctBy(DownloadExecutionRequest::operationId)
         .mapNotNull { request ->
             val songKey = request.song.stableKey()
-            if (!isCancellationCleanupStillCurrent(songKey, cancellationGenerations[songKey])) {
+            if (!cancellationRecovery.isCancellationCleanupStillCurrent(songKey, cancellationGenerations[songKey])) {
                 return@mapNotNull null
             }
             val state = if (boundedRoomWait) {

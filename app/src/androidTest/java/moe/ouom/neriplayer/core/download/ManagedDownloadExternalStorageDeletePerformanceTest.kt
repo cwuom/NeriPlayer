@@ -21,8 +21,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.download.manager.catalog.cancelScheduledDownloadedSongsCatalogPersist
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.manager.catalog.findConfirmedMissingDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
@@ -186,7 +184,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                 val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
                 val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
-                    GlobalDownloadManager.publishDownloadedSongs(context, songs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, songs, persistCatalog = false)
                     assertEquals(1_000, GlobalDownloadManager.downloadedSongCatalog.songs.value.size)
                     val startedAt = SystemClock.elapsedRealtime()
                     val deletion = async(Dispatchers.IO) {
@@ -216,7 +214,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
                         GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
-                    GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                     if (!PersistentDownloadedSongDeleteIntentStore.hasPending(context)) {
                         ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
@@ -259,7 +257,7 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     assertEquals(1, snapshot.coverEntriesByName.size)
                     val song = DownloadedSong(1, "external-refresh", "artist", "album", audio.toString(),
                         13, 1, stableKey = "external-refresh")
-                    GlobalDownloadManager.publishDownloadedSongs(context, listOf(song), persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, listOf(song), persistCatalog = false)
                     GlobalDownloadManager.downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotCacheKey(context))
                     GlobalDownloadManager.managedLibraryReconciler.reset()
                     assertTrue(DocumentsContract.deleteDocument(context.contentResolver, audio))
@@ -288,10 +286,10 @@ class ManagedDownloadExternalStorageDeletePerformanceTest {
                     }
                     if (GlobalDownloadManager.catalogPersistence.persistJob !== previousPersist) {
                         val fixturePersist = GlobalDownloadManager.catalogPersistence.persistJob
-                        GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
+                        GlobalDownloadManager.catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
                         fixturePersist?.join()
                     }
-                    GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)
                     ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
                     GlobalDownloadManager.managedLibraryReconciler.reset()

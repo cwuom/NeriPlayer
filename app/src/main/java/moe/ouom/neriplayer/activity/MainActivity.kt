@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.activity
  * Created: 2025/8/8
  */
 
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.content.ClipboardManager
 import android.content.Context
@@ -791,7 +792,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     /** 启动期挂在阶段之上的弹窗：移动数据下载中断、GitHub 同步配置警告和上次的崩溃报告 */
     @Composable
     private fun StartupRootDialogs(
-        mobileDataRequest: GlobalDownloadManager.MobileDataDownloadInterruptionRequest?,
+        mobileDataRequest: MobileDataDownloadInterruptionRequest?,
         showTokenWarningDialog: Boolean,
         onTokenWarningDialogClosed: () -> Unit,
         pendingStartupCrashReport: CrashReportStore.PendingCrashReport?,

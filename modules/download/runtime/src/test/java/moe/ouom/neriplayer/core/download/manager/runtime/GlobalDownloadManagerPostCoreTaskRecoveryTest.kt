@@ -23,7 +23,6 @@ import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
-import moe.ouom.neriplayer.core.download.manager.batch.markSongCancelled
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -263,7 +262,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
         manager.taskStore.ensureDownloadTasks(listOf(song), status = DownloadStatus.FAILED,
             durableAttemptIds = mapOf(song.stableKey() to 71L))
         val cancellingContext = onNetworkRead {
-            manager.markSongCancelled(song.stableKey())
+            manager.downloadCancellation.markCancelled(song.stableKey())
             manager.taskStore.removeDownloadTask(song.stableKey(), 71L)
         }
 

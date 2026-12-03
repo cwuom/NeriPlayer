@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecoveryResult
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
@@ -146,7 +145,7 @@ class PostCoreDownloadRecoveryWorker(
                         while (true) {
                             result = runImmediateRecovery(isCurrent = {
                                 scheduleCoordinator.isImmediateOwner(generation) &&
-                                    GlobalDownloadManager.isDownloadAdmissionTicketCurrent(
+                                    GlobalDownloadManager.admission.isDownloadAdmissionTicketCurrent(
                                         appContext, admissionTicket
                                     )
                             }) {

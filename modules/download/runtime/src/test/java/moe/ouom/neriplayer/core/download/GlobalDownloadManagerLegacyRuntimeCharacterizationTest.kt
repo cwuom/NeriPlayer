@@ -480,7 +480,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
     @Test
     fun `song execution lock does not derive ownership from a 32 bit hash`() {
         val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/state/DownloadExecutionState.kt"
         ).readText()
         val body = methodBody(source, "songExecutionMutex")
 
@@ -590,14 +590,19 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "stageAndPromotePendingDownloadQueuePage")
+        val deferredBody = methodBody(source, "deferPageForDirectoryMutation")
         val lookupIndex = body.indexOf("existingReusableOperationIds")
-        val deferIndex = body.indexOf("markWaitingForStorageMutation")
-        val returnedIdsIndex = body.indexOf("allWaitingOperationIds")
+        val deferIndex = body.indexOf("return deferPageForDirectoryMutation(")
+        val markWaitingIndex = deferredBody.indexOf("markWaitingForStorageMutation")
+        val returnedIdsIndex = deferredBody.indexOf("operationIds = allWaitingOperationIds")
 
         assertTrue(
             "storage mutation must include existing retryable operations",
-            lookupIndex >= 0 && deferIndex > lookupIndex && returnedIdsIndex > deferIndex
+            lookupIndex >= 0 && deferIndex > lookupIndex && markWaitingIndex >= 0 &&
+                returnedIdsIndex > markWaitingIndex
         )
+        assertTrue(body.substring(deferIndex).substringBefore("val waitingOperationMetadata")
+            .contains("waitingOperationIds, existingReusableOperationIds"))
     }
 
     private fun indexOfOperationCall(source: String, methodName: String): Int {

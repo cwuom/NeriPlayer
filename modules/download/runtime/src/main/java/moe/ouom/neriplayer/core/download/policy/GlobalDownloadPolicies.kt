@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.policy
 
+import moe.ouom.neriplayer.core.download.DownloadedSongMetadataSyncOutcome
 import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
@@ -337,9 +338,9 @@ internal fun shouldSchedulePostCoreEnrichmentRetry(
  * 把后台元数据旁路的异常收敛在任务边界，避免影响核心音频生命周期
  */
 internal suspend fun runDownloadedSongMetadataSyncSafely(
-    block: suspend () -> GlobalDownloadManager.DownloadedSongMetadataSyncOutcome,
+    block: suspend () -> DownloadedSongMetadataSyncOutcome,
     onFailure: (Throwable) -> Unit
-): GlobalDownloadManager.DownloadedSongMetadataSyncOutcome? {
+): DownloadedSongMetadataSyncOutcome? {
     return try {
         block()
     } catch (error: CancellationException) {

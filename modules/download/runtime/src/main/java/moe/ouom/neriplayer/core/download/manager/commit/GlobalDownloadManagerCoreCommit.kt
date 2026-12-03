@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.CoreCommitJournalRecovery
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -7,13 +8,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.scheduleStartupArtifactRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.isDownloadRequestGenerationCurrent
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCompletedTaskRemoval
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRepairRequired
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRetryable
 import moe.ouom.neriplayer.core.download.manager.recovery.resolveCoreRecoveryAudioCandidate
@@ -63,7 +58,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
 ) {
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -397,7 +392,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
     )
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = songKey,
@@ -442,7 +437,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
     val artifactCommitted = artifactCommitResult?.isApplied == true
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = songKey,
@@ -498,7 +493,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
         artifactLeaseForCommit?.let { leaseId ->
             executionState.releaseArtifactLease(songKey, leaseId)
         }
-        scheduleStartupArtifactRecovery(context)
+        admission.scheduleStartupArtifactRecovery(context)
         return
     }
 
@@ -529,7 +524,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
 
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = songKey,
@@ -557,7 +552,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
 
     fun isEnrichmentAdmissionCurrent(): Boolean {
         return admissionTicket == null ||
-            isDownloadAdmissionTicketCurrent(
+            admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = songKey,
@@ -645,7 +640,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
             traceToken = traceToken,
             block = {
                 val admitted = admissionTicket?.let { ticket ->
-                    admitDownloadMutation(
+                    admission.admitDownloadMutation(
                         context = context,
                         admissionTicket = ticket,
                         stableKey = songKey,
@@ -681,7 +676,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
             },
             onTimeout = { error ->
                 val admitted = admissionTicket?.let { ticket ->
-                    admitDownloadMutation(
+                    admission.admitDownloadMutation(
                         context = context,
                         admissionTicket = ticket,
                         stableKey = songKey,
@@ -759,7 +754,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
                                     error = error,
                                     admissionTicket = ticket
                                 )
-                                scheduleCatalogReconcile(context, forceRefresh = true)
+                                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                             }
                         } finally {
                             timeoutCommitLease.close()
@@ -842,7 +837,7 @@ internal suspend fun GlobalDownloadManager.recoverCorePublicationAfterExecutionC
         val knownCoreCommitted = AudioDownloadManager.operationRegistry.isCoreCommitted(
             normalizedOperationId
         ) || isPostCoreDownloadOperationState(normalizedOperationState)
-        if (!isDownloadRequestGenerationCurrent(song.stableKey(), requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(song.stableKey(), requestGeneration)) {
             return@withContext false
         }
         val userStopped = runCatching {
@@ -863,7 +858,7 @@ internal suspend fun GlobalDownloadManager.recoverCorePublicationAfterExecutionC
                     operationId = normalizedOperationId
                 ) ||
                 admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = appContext,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -1008,7 +1003,7 @@ internal suspend fun GlobalDownloadManager.recoverCorePublicationAfterExecutionC
             }
         }
         // 即使当前 Provider 暂时无法读取，也要让统一扫描在本进程继续接管
-        scheduleStartupArtifactRecovery(appContext)
+        admission.scheduleStartupArtifactRecovery(appContext)
         val taskStatus = if (publishedAudio != null && !publishedAudio.isPendingAudioWrite) {
             DownloadStatus.DOWNLOADING
         } else {
@@ -1062,7 +1057,7 @@ internal suspend fun GlobalDownloadManager.deferPendingCorePublication(
             ) ||
                 songCancelled ||
                 admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = appContext,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),
@@ -1212,7 +1207,7 @@ internal suspend fun GlobalDownloadManager.deferPendingCorePublication(
         }
         // 即使旧 operation 已经进入终态，也要让下一次有界扫描重新确认物理文件
         // 不能依赖一个可能已经被旧版本错误结算的 Room 状态
-        scheduleStartupArtifactRecovery(appContext)
+        admission.scheduleStartupArtifactRecovery(appContext)
         NPLogger.w(
             TAG,
             "pending core 发布未确认，跳过完成态和资产增强: " +
@@ -1236,7 +1231,7 @@ internal suspend fun GlobalDownloadManager.settlePostCoreEnrichmentFailure(
     val appContext = context.applicationContext
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = appContext,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -1281,7 +1276,7 @@ internal suspend fun GlobalDownloadManager.settlePostCoreEnrichmentFailure(
     }
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = appContext,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -1349,7 +1344,7 @@ internal suspend fun GlobalDownloadManager.settlePostCoreEnrichmentFailure(
             attemptId = expectedAttemptId
         )
     } else if (taskStatus == DownloadStatus.COMPLETED) {
-        scheduleCompletedTaskRemoval(
+        batchRequests.scheduleCompletedTaskRemoval(
             context = appContext,
             songKey = song.stableKey(),
             expectedAttemptId = expectedAttemptId,
@@ -1390,7 +1385,7 @@ internal suspend fun GlobalDownloadManager.schedulePostCoreEnrichmentRetry(
     val appContext = context.applicationContext
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = appContext,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -1489,7 +1484,7 @@ internal suspend fun GlobalDownloadManager.schedulePostCoreEnrichmentRetry(
     ) {
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(
+                !admission.isDownloadAdmissionTicketCurrent(
                     context = appContext,
                     admissionTicket = admissionTicket,
                     stableKey = song.stableKey(),

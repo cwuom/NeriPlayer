@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
@@ -12,35 +13,24 @@ import moe.ouom.neriplayer.core.download.policy.downloadSourceUnavailableErrorCo
 import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.resolvePreExistingDownloadedAudioAction
 import moe.ouom.neriplayer.core.download.policy.shouldClearNetworkPolicyPauseAfterCancellationSettled
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.openDownloadAdmissionTicketOrNull
-import moe.ouom.neriplayer.core.download.manager.batch.clearInitialBatchDownloadPresentationOnTransferStart
 import moe.ouom.neriplayer.core.download.manager.batch.findPendingAudioForFinalization
-import moe.ouom.neriplayer.core.download.manager.batch.forgetPendingDownloadQueueEntriesForOperation
-import moe.ouom.neriplayer.core.download.manager.batch.forgetPendingDownloadQueueEntriesIfCurrent
-import moe.ouom.neriplayer.core.download.manager.batch.isDownloadRequestGenerationCurrent
+import moe.ouom.neriplayer.core.download.manager.batch.request.forgetPendingDownloadQueueEntriesForOperation
 import moe.ouom.neriplayer.core.download.manager.batch.requestAllDownloadTaskCancellation
-import moe.ouom.neriplayer.core.download.manager.batch.resumeBatchDownloadPresentationOnRetry
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
-import moe.ouom.neriplayer.core.download.manager.catalog.clearLatestProgressForOperation
 import moe.ouom.neriplayer.core.download.manager.catalog.handOffDownloadArtifactLeaseToTaskClear
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactFinalized
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRetryable
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactWaitingForStorage
-import moe.ouom.neriplayer.core.download.manager.catalog.persistLatestProgressCheckpointNow
 import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactAfterExecutionOwnershipLoss
 import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactClaim
-import moe.ouom.neriplayer.core.download.manager.catalog.restoreTaskProgressCheckpoint
-import moe.ouom.neriplayer.core.download.manager.catalog.updateDownloadProgress
 import moe.ouom.neriplayer.core.download.manager.commit.cleanupDownloadArtifactsBeforeFreshStart
 import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownload
 import moe.ouom.neriplayer.core.download.manager.commit.recoverCorePublicationAfterExecutionCancellation
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
 import moe.ouom.neriplayer.core.download.policy.shouldForceFreshStartStorageScan
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.ActiveProgressCheckpointBinding
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PreparedConfirmedDownload
+import moe.ouom.neriplayer.core.download.ActiveProgressCheckpointBinding
+import moe.ouom.neriplayer.core.download.PreparedConfirmedDownload
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -84,13 +74,13 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
     var unhandedLeaseId: String? = null
     var artifactLeaseContentionDeferred = false
     try {
-        val admitted = admitDownloadMutation(
+        val admitted = admission.admitDownloadMutation(
             context = appContext,
             admissionTicket = admissionTicket,
             stableKey = songKey,
             operationId = operationId
         ) admission@{
-            if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+            if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
                 return@admission
             }
             if (
@@ -242,7 +232,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
                             expectedAttemptId = preparedAttemptId,
                             operationId = operationId
                         )
-                        forgetPendingDownloadQueueEntriesIfCurrent(
+                        batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
                             appContext,
                             setOf(songKey),
                             requestGeneration
@@ -345,7 +335,7 @@ internal suspend fun GlobalDownloadManager.prepareConfirmedDownload(
             unhandedLeaseId = null
         }
         if (admitted && artifactLeaseContentionDeferred) {
-            wakeDownloadExecutionPump(
+            scheduling.wakeDownloadExecutionPump(
                 context = appContext,
                 reason = "artifact_lease_contended"
             )
@@ -414,12 +404,12 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
         )
         return
     }
-    if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+    if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
         NPLogger.d(TAG, "忽略过期单曲下载启动: song=${song.name}, generation=$requestGeneration")
         return
     }
     val effectiveAdmissionTicket = admissionTicket
-        ?: openDownloadAdmissionTicketOrNull(appContext)
+        ?: admission.openDownloadAdmissionTicketOrNull(appContext)
         ?: return
     val prepared = prepareConfirmedDownload(
         context = appContext,
@@ -440,9 +430,9 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
     val acquiredLeaseId = prepared.acquiredLeaseId
     val attemptId = prepared.attemptId
     try {
-        withSongExecutionLock(songKey, releasable = true) {
+        downloadRuntime.withSongExecutionLock(songKey, releasable = true) {
             val cancellationSettled = withoutSongExecutionLock {
-                awaitSongCancellationSettled(
+                downloadRuntime.awaitSongCancellationSettled(
                     songKey = songKey,
                     timeoutMs = DOWNLOAD_CANCEL_FAST_SETTLE_TIMEOUT_MS
                 )
@@ -483,7 +473,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 return@withSongExecutionLock
             }
             AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(songKey))
-            if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+            if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
                 NPLogger.d(TAG, "单曲下载等待取消收敛后已过期: song=${song.name}, generation=$requestGeneration")
                 removeDownloadTask(songKey, expectedAttemptId = attemptId)
                 return@withSongExecutionLock
@@ -586,7 +576,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     return@withSongExecutionLock
                 }
                 removeDownloadTask(songKey, expectedAttemptId = attemptId)
-                forgetPendingDownloadQueueEntriesIfCurrent(
+                batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
                     appContext,
                     setOf(songKey),
                     requestGeneration
@@ -602,7 +592,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             if (fastCachedSong != null) {
                 // 快索引可能先于 SAF 全量快照恢复；远端 SongItem 没有本地路径时，
                 // 必须回退到 catalog 已验证的正式引用，否则缓存命中会被误判为 Retry
-                val storedAudio = resolveStoredAudio(appContext, song)
+                val storedAudio = downloadRuntime.resolveStoredAudio(appContext, song)
                     ?: resolveStoredAudio(appContext, fastCachedSong.filePath)
                     ?: resolveStoredAudio(appContext, fastCachedSong.mediaUri)
                     ?: run {
@@ -636,7 +626,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     downloadedSong = fastCachedSong
                 )
                 if (repairedSong != fastCachedSong) {
-                    publishOptimisticDownloadedSongs(appContext, listOf(repairedSong))
+                    downloadRuntime.publishOptimisticDownloadedSongs(appContext, listOf(repairedSong))
                 }
                 NPLogger.d(TAG, "单曲下载命中下载目录缓存并直接完成: song=${song.name}, songKey=$songKey")
                 val durableSettled = settleAlreadyDownloadedOperation(
@@ -655,7 +645,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                     return@withSongExecutionLock
                 }
                 removeDownloadTask(songKey, expectedAttemptId = attemptId)
-                forgetPendingDownloadQueueEntriesIfCurrent(
+                batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
                     appContext,
                     setOf(songKey),
                     requestGeneration
@@ -683,7 +673,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 needsFinalization = needsFinalization
             )
             if (existingAudio != null) {
-                if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+                if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
                     NPLogger.d(TAG, "单曲下载命中已存在文件时已过期: song=${song.name}, generation=$requestGeneration")
                     removeDownloadTask(songKey, expectedAttemptId = attemptId)
                     return@withSongExecutionLock
@@ -723,7 +713,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         )
                         return@withSongExecutionLock
                     }
-                    publishOptimisticDownloadedSongs(
+                    downloadRuntime.publishOptimisticDownloadedSongs(
                         appContext,
                         listOf(optimisticSong)
                     )
@@ -746,12 +736,12 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         return@withSongExecutionLock
                     }
                     removeDownloadTask(songKey, expectedAttemptId = attemptId)
-                    forgetPendingDownloadQueueEntriesIfCurrent(
+                    batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
                         appContext,
                         setOf(songKey),
                         requestGeneration
                     )
-                    scheduleCatalogReconcile(appContext, forceRefresh = false)
+                    catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = false)
                     NPLogger.d(
                         TAG,
                         "单曲下载命中已存在音频并直接完成: song=${song.name}, songKey=$songKey, file=${existingAudio.name}"
@@ -842,12 +832,12 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 return@withSongExecutionLock
             }
             try {
-                clearInitialBatchDownloadPresentationOnTransferStart(
+                batchPresentation.clearInitialBatchDownloadPresentationOnTransferStart(
                     songKey = songKey,
                     attemptId = attemptId,
                     operationId = operationId
                 )
-                resumeBatchDownloadPresentationOnRetry(
+                batchPresentation.resumeBatchDownloadPresentationOnRetry(
                     songKey = songKey,
                     attemptId = attemptId
                 )
@@ -865,9 +855,9 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         attemptId = binding.attemptId,
                         operationId = binding.operationId
                     )?.let { latestProgress ->
-                        updateDownloadProgress(latestProgress)
+                        progressController.updateDownloadProgress(latestProgress)
                     }
-                    restoreTaskProgressCheckpoint(
+                    progressController.restoreTaskProgressCheckpoint(
                         context = appContext,
                         song = song,
                         binding = binding
@@ -882,7 +872,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                         ) &&
                             (admissionTicket == null ||
                                 downloadAdmissionGate.openTicketOrNull() == admissionTicket) &&
-                            isDownloadRequestGenerationCurrent(
+                            requestGenerationTracker.isCurrent(
                                 songKey,
                                 requestGeneration
                             ) &&
@@ -935,17 +925,17 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 } finally {
                     progressCheckpointBinding?.let { binding ->
                         withContext(NonCancellable) {
-                            persistLatestProgressCheckpointNow(
+                            progressController.persistLatestProgressCheckpointNow(
                                 context = appContext,
                                 songKey = songKey,
                                 binding = binding
                             )
                         }
                         progressCheckpoints.unbind(songKey, binding)
-                        clearLatestProgressForOperation(binding.operationId)
+                        progressCheckpoints.latestProgressStore.remove(binding.operationId)
                     }
                 }
-                if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+                if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
                     NPLogger.d(TAG, "单曲下载完成后已过期，转入过期结果回滚: song=${song.name}, generation=$requestGeneration")
                     finalizeCompletedDownload(
                         context = appContext,
@@ -1094,7 +1084,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 }
             }
         }
-        if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
             return
         }
         if (pausedForNetworkPolicy) {
@@ -1106,14 +1096,14 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
         } else {
             clearSongCancelled(songKey)
             updateTaskStatus(songKey, DownloadStatus.CANCELLED, attemptId, operationId = operationId)
-            forgetPendingDownloadQueueEntriesIfCurrent(
+            batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
                 appContext,
                 setOf(songKey),
                 requestGeneration
             )
         }
     } catch (error: RetryableDownloadFailureException) {
-        if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
             markDownloadArtifactRetryable(
                 context = appContext,
                 song = song,
@@ -1137,7 +1127,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             )
         }
     } catch (error: DownloadSourceUnavailableException) {
-        if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
             markDownloadArtifactRetryable(
                 context = appContext,
                 song = song,
@@ -1173,7 +1163,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             throw error
         }
     } catch (error: Exception) {
-        if (!isDownloadRequestGenerationCurrent(songKey, requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(songKey, requestGeneration)) {
             markDownloadArtifactRetryable(
                 context = appContext,
                 song = song,
@@ -1485,13 +1475,13 @@ internal suspend fun GlobalDownloadManager.settleUnavailableDownloadSourceFailur
         failureReason = failureReason
     )
     if (normalizedOperationId == null) {
-        forgetPendingDownloadQueueEntriesIfCurrent(
+        batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
             context = appContext,
             songKeys = setOf(songKey),
             generation = requestGeneration
         )
     }
-    wakeDownloadExecutionPump(
+    scheduling.wakeDownloadExecutionPump(
         context = appContext,
         reason = "download_source_unavailable"
     )

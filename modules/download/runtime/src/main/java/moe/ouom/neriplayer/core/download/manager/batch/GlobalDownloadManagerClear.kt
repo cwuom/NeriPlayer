@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.manager.runtime.DOWNLOAD_CANCEL_SETTLE_TIMEOUT_MS
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import java.io.File
@@ -8,7 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.DownloadClearSettlement
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
@@ -125,7 +127,7 @@ internal suspend fun GlobalDownloadManager.runDownloadClearSettlement(
 internal fun GlobalDownloadManager.isDownloadClearCleanupCurrent(
     request: DownloadClearSettlementRequest,
     songKey: String
-): Boolean = isCancellationCleanupStillCurrent(songKey, request.cancellationGenerations[songKey])
+): Boolean = cancellationRecovery.isCancellationCleanupStillCurrent(songKey, request.cancellationGenerations[songKey])
 
 internal fun settledDownloadClear(): DownloadClearSettlement = DownloadClearSettlement(
     activeSongKeys = emptySet(),
@@ -186,7 +188,7 @@ private suspend fun GlobalDownloadManager.awaitDownloadClearExecutionSettled(
     val currentCancellationKeys = activeKeys
         .filter { songKey -> isDownloadClearCleanupCurrent(request, songKey) }
         .toSet()
-    currentCancellationKeys.forEach(::markSongCancelled)
+    currentCancellationKeys.forEach(downloadCancellation::markCancelled)
     val activeDownloadTaskKeys = request.tasks.mapNotNullTo(linkedSetOf()) { task ->
         val songKey = task.song.stableKey()
         when {

@@ -7,7 +7,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.DownloadClearSettlement
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearPhase
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearProgress
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
@@ -188,9 +188,9 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
                 completedItemCount = 1,
                 totalItemCount = 3
             )
-            manager.persistDownloadClearProgress(context, follower)
+            manager.clearProgress.persistDownloadClearProgress(context, follower)
             assertNull("非 owner 不能覆盖持久进度", progressStore.read(context))
-            manager.persistDownloadClearProgress(context, owner)
+            manager.clearProgress.persistDownloadClearProgress(context, owner)
             visibility.progress.value.also { progress ->
                 assertEquals(progress, progressStore.read(context))
             }
@@ -203,9 +203,9 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         val restarted = gate.beginClear()
         try {
             visibility.begin(restarted)
-            manager.restoreDownloadClearProgress(context, restarted)
+            manager.clearProgress.restoreDownloadClearProgress(context, restarted)
             assertEquals(saved, visibility.progress.value)
-            manager.clearPersistedDownloadClearProgress(context)
+            clearPersistedDownloadClearProgress(context)
             assertNull(progressStore.read(context))
         } finally {
             visibility.finish(restarted)
@@ -219,7 +219,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         try {
             visibility.begin(token, affectedItemCount = 10, totalItemCount = 10)
 
-            manager.updateDownloadClearSettlementProgress(
+            manager.clearProgress.updateDownloadClearSettlementProgress(
                 context = context,
                 token = token,
                 affectedItemCount = 4,
@@ -255,7 +255,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         val token = gate.beginClear()
         try {
             visibility.begin(token, affectedItemCount = 20)
-            val report = manager.createDownloadClearProgressReporter(token, affectedItemCount = 20)
+            val report = manager.clearProgress.createDownloadClearProgressReporter(token, affectedItemCount = 20)
 
             report(1, 20)
             assertEquals(1, visibility.progress.value?.completedItemCount)

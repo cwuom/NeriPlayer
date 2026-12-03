@@ -12,6 +12,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 | Gate definitions and commands | [Quality checks](../../tools_pub/quality/README_EN.md) |
 | Clear-downloads stages and invariants | [Download runtime README](../../modules/download/runtime/README.md) |
 | `PlayerManager` owner map and conventions | [PlayerManager and its owners](./player-manager_EN.md) |
+| `GlobalDownloadManager` owner map and conventions | [GlobalDownloadManager and its owners](./global-download-manager_EN.md) |
 | Maintainability score, audit findings and split roadmap | [Maintainability score](./maintainability_EN.md) |
 
 ## 1. Where changes go

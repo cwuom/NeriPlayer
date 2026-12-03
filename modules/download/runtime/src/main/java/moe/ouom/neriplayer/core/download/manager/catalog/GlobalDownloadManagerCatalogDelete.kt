@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.manager.admission.DOWNLOADED_SONG_DELETE_BARRIER_POLL_MS
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.getLyricsBundleFastImpl
@@ -12,23 +14,15 @@ import moe.ouom.neriplayer.core.download.catalog.downloadedSongPlaybackReference
 import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSongCatalogEntry
 import moe.ouom.neriplayer.core.download.cleanup.mergeManagedRequestedReferences
 import moe.ouom.neriplayer.core.download.catalog.resolveDownloadedSongPlaybackReference
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutationForStableKeys
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrentForStableKeys
 import moe.ouom.neriplayer.core.download.manager.batch.awaitDownloadCancellationsSettled
 import moe.ouom.neriplayer.core.download.manager.batch.cancelAllDownloadTasksAndWait
-import moe.ouom.neriplayer.core.download.manager.batch.cancellationOperationIdsForSong
 import moe.ouom.neriplayer.core.download.manager.batch.clearPersistedDownloadClearProgress
-import moe.ouom.neriplayer.core.download.manager.batch.clearSongCancellationForFreshStart
 import moe.ouom.neriplayer.core.download.manager.batch.finishReleasedTaskClearState
 import moe.ouom.neriplayer.core.download.manager.batch.isFullLibraryDeleteCancellationSettled
 import moe.ouom.neriplayer.core.download.manager.batch.finishUnconfirmedFullLibraryDelete
 import moe.ouom.neriplayer.core.download.manager.batch.requestAllDownloadTaskCancellation
 import moe.ouom.neriplayer.core.download.manager.batch.requestDownloadTaskCancellation
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
 import moe.ouom.neriplayer.core.download.manager.batch.scheduleDeferredFullLibraryDeleteRecovery
-import moe.ouom.neriplayer.core.download.manager.admission.promoteWaitingStorageMutationsForRecovery
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.core.download.execution.worker.DownloadStorageRecoveryWorker
 import moe.ouom.neriplayer.core.download.manager.runtime.publishDownloadStage
 import moe.ouom.neriplayer.core.download.manager.runtime.resolvePlayableManagedAudioSnapshot
@@ -48,9 +42,9 @@ import moe.ouom.neriplayer.core.download.policy.shouldAllowPendingCatalogPlaybac
 import moe.ouom.neriplayer.core.download.policy.shouldApplyDownloadedPlaybackRequest
 import moe.ouom.neriplayer.core.download.policy.shouldDeleteEntireDownloadedLibrary
 import moe.ouom.neriplayer.core.download.policy.shouldEvictMissingDownloadedSongCatalogEntry
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadedPlaybackResolution
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadedSongReferenceProbe
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadedSongDeleteSession
+import moe.ouom.neriplayer.core.download.DownloadedPlaybackResolution
+import moe.ouom.neriplayer.core.download.DownloadedSongReferenceProbe
+import moe.ouom.neriplayer.core.download.DownloadedSongDeleteSession
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -74,8 +68,6 @@ import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
-import moe.ouom.neriplayer.core.download.manager.batch.beginBatchDownloadPresentation
-import moe.ouom.neriplayer.core.download.manager.batch.bindBatchDownloadPresentationAttempts
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -120,7 +112,7 @@ internal fun GlobalDownloadManager.restoreDeferredDownloadedSongDeleteSession(
         deletedSongs = emptyList(),
         restoredSongs = session.targetSongs
     )
-    scheduleCatalogReconcile(context, forceRefresh = true)
+    catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
     return DownloadedSongDeleteResult(
         deletedSongs = emptyList(),
         failedSongs = session.targetSongs,
@@ -181,7 +173,7 @@ internal fun GlobalDownloadManager.beginDownloadedSongDeleteSession(
             }
             val visibleSongs = downloadedSongDeletes.visibility.filterVisible(previousSongs)
             if (visibleSongs != previousSongs) {
-                publishDownloadedSongs(context, visibleSongs, persistCatalog = false)
+                catalogPublication.publishDownloadedSongs(context, visibleSongs, persistCatalog = false)
             }
             val clearJob = if (
                 deletesEntireCatalog && deleteIntentDurable
@@ -262,7 +254,7 @@ internal fun GlobalDownloadManager.endDownloadedSongDeletion(
         if (!downloadedSongDeletes.hasDeletions() &&
             !PersistentDownloadClearFenceStore.isActive(context)
         ) {
-            wakeDownloadExecutionPump(context, "download_deletion_settled")
+            scheduling.wakeDownloadExecutionPump(context, "download_deletion_settled")
         }
     }
 }
@@ -326,7 +318,7 @@ internal suspend fun GlobalDownloadManager.deferDownloadForDeleteCleanup(
 ): Boolean {
     val ticket = admissionTicket ?: return false
     var deferred = false
-    val admitted = admitDownloadMutationForStableKeys(
+    val admitted = admission.admitDownloadMutationForStableKeys(
         context, ticket, songs.map(SongItem::stableKey)
     ) {
         deferred = persistDownloadWaitingForDeleteCleanup(
@@ -349,7 +341,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
     val songKeys = distinctSongs.map(SongItem::stableKey)
     if (
         distinctSongs.isEmpty() ||
-            !isDownloadAdmissionTicketCurrentForStableKeys(
+            !admission.isDownloadAdmissionTicketCurrentForStableKeys(
                 context = appContext,
                 admissionTicket = admissionTicket,
                 stableKeys = songKeys
@@ -358,7 +350,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
         return false
     }
     if (userInitiated) {
-        if (!clearSongCancellationForFreshStart(
+        if (!cancellationRecovery.clearSongCancellationForFreshStart(
             context = appContext,
             songKeys = distinctSongs.map(SongItem::stableKey)
         )) {
@@ -370,7 +362,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             return false
         }
     }
-    if (!isDownloadAdmissionTicketCurrentForStableKeys(
+    if (!admission.isDownloadAdmissionTicketCurrentForStableKeys(
             context = appContext,
             admissionTicket = admissionTicket,
             stableKeys = songKeys
@@ -391,7 +383,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
     var batchIdentity: DownloadBatchIdentity? = null
     val operationIds = try {
         val excludedOperationIds = distinctSongs
-            .flatMap { song -> cancellationOperationIdsForSong(song.stableKey()) }
+            .flatMap { song -> downloadCancellation.operationIdsOrEmpty(song.stableKey()) }
             .toSet()
         val forceNewOperationForStableKeys = distinctSongs
             .map(SongItem::stableKey)
@@ -442,7 +434,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
     }
     // 卡片恢复失败也不能丢失已经落盘的唤醒
     DownloadStorageRecoveryWorker.schedule(appContext)
-    if (!isDownloadAdmissionTicketCurrentForStableKeys(
+    if (!admission.isDownloadAdmissionTicketCurrentForStableKeys(
             context = appContext,
             admissionTicket = admissionTicket,
             stableKeys = songKeys
@@ -474,11 +466,11 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             if (batchPresentationId != null) {
                 batchIdentity?.let { identity ->
                     batchPresentations.bindDurableIdentity(batchPresentationId, identity)
-                    beginBatchDownloadPresentation(
+                    batchPresentation.beginBatchDownloadPresentation(
                         songs = snapshots.values.map { it.request.song },
                         batchId = batchPresentationId
                     )
-                    bindBatchDownloadPresentationAttempts(
+                    batchPresentation.bindBatchDownloadPresentationAttempts(
                         batchId = batchPresentationId,
                         attemptIdsBySongKey = attempts,
                         operationIdsBySongKey = snapshots.values.associate {
@@ -541,7 +533,7 @@ internal suspend fun GlobalDownloadManager.markDownloadWaitingForDeleteCleanup(
 ) {
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = context,
                 admissionTicket = admissionTicket,
                 stableKey = songKey,
@@ -629,18 +621,18 @@ internal fun GlobalDownloadManager.scheduleDeleteCleanupRetry(
             return@launch
         }
         val ticket = admissionTicket?.takeIf {
-            isDownloadAdmissionTicketCurrentForStableKeys(
+            admission.isDownloadAdmissionTicketCurrentForStableKeys(
                 context = appContext,
                 admissionTicket = it,
                 stableKeys = keys
             )
         } ?: return@launch
-        val promoted = promoteWaitingStorageMutationsForRecovery(
+        val promoted = admission.promoteWaitingStorageMutationsForRecovery(
             context = appContext,
             admissionTicket = ticket
         )
         if (promoted > 0) {
-            wakeDownloadExecutionPump(appContext, reason = "delete_cleanup_released")
+            scheduling.wakeDownloadExecutionPump(appContext, reason = "delete_cleanup_released")
         }
     }
 }
@@ -688,12 +680,12 @@ internal fun GlobalDownloadManager.settleDownloadedSongDeleteSession(
             }
         downloadedSongDeletes.visibility.finish(session.visibilityToken)
         if (mergedSongs != currentSongs) {
-            publishDownloadedSongs(context, mergedSongs, persistCatalog = false)
+            catalogPublication.publishDownloadedSongs(context, mergedSongs, persistCatalog = false)
         }
         mergedSongs
     }
     if (shouldPersistCatalog) {
-        scheduleDownloadedSongsCatalogPersist(context)
+        catalogPublication.scheduleDownloadedSongsCatalogPersist(context)
     }
     return settledSongs
 }
@@ -729,7 +721,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
                 deletedSongs = emptyList(),
                 restoredSongs = targetSongs
             )
-            scheduleCatalogReconcile(appContext, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
             NPLogger.e(
                 TAG,
                 "全选删除因恢复意图未落盘而延后，避免无凭据物理删除"
@@ -818,7 +810,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
                     deletedSongs = emptyList(),
                     restoredSongs = targetSongs
                 )
-                scheduleCatalogReconcile(appContext, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
                 return DownloadedSongDeleteResult(
                     deletedSongs = emptyList(),
                     failedSongs = targetSongs
@@ -1169,7 +1161,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
         ) {
             // settle 阶段只合并 catalog 写入，先确认新 catalog 已落盘
             // 再清理删除意图，避免进程在两者之间死亡后恢复出白色歌曲
-            cancelScheduledDownloadedSongsCatalogPersist()
+            catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
             val catalogPersisted = catalogPersistence.mutex.withLock {
                 persistConfirmedEmptyDownloadedSongsCatalog(appContext)
             }
@@ -1226,7 +1218,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
                     "fastIndexFailed=$fastIndexFailureCount"
             )
         }
-        scheduleCatalogReconcile(
+        catalogPublication.scheduleCatalogReconcile(
             appContext,
             forceRefresh = deletionResult.failedSongs.isNotEmpty() ||
                 remainingReferences.isNotEmpty() ||
@@ -1274,7 +1266,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
             deletedSongs = result.deletedSongs,
             restoredSongs = result.failedSongs
         )
-        scheduleCatalogReconcile(appContext, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
         throw error
     } catch (error: Exception) {
         val result = interruptedResult()
@@ -1289,7 +1281,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
             deletedSongs = result.deletedSongs,
             restoredSongs = result.failedSongs
         )
-        scheduleCatalogReconcile(appContext, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
         NPLogger.e(TAG, "删除下载文件失败: ${error.message}", error)
         return result
     }
@@ -1379,7 +1371,7 @@ internal fun GlobalDownloadManager.scheduleDownloadedSongReferenceReconcile(
         return
     }
     // 只有所有候选都给出 Missing 证据时才允许强制对账
-    scheduleCatalogReconcile(
+    catalogPublication.scheduleCatalogReconcile(
         context = context,
         forceRefresh = !probe.sawUncertain
     )
@@ -1461,7 +1453,7 @@ internal suspend fun GlobalDownloadManager.resolveDownloadedPlaybackWithRetry(
                     "$DOWNLOADED_PLAYBACK_RESOLUTION_ATTEMPTS, delayMs=$delayMs"
             )
             if (attemptIndex == 0) {
-                scheduleCatalogReconcile(context, forceRefresh = false)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = false)
             }
             delay(delayMs.milliseconds)
             yield()
@@ -1528,7 +1520,7 @@ internal fun GlobalDownloadManager.scheduleDownloadedPlaybackReferenceValidation
                     "下载文件后台校验确认缺失: " +
                         "${song.name}, reference=$playbackReference"
                 )
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             }
             is ManagedDownloadReferenceLookup.Result.PermissionLost,
             is ManagedDownloadReferenceLookup.Result.ProviderFailure,
@@ -1552,14 +1544,14 @@ internal fun GlobalDownloadManager.removeMissingDownloadedSongEntry(
         matchesDownloadedSongCatalogEntry(candidate, song)
     }
     if (updatedSongs != previousSongs) {
-        publishDownloadedSongs(context, updatedSongs, persistCatalog = true)
+        catalogPublication.publishDownloadedSongs(context, updatedSongs, persistCatalog = true)
         NPLogger.w(
             TAG,
             "移除已确认缺失的下载目录条目: song=${song.name}, " +
                 "reference=${resolveDownloadedSongPlaybackReference(song)}"
         )
     }
-    scheduleCatalogReconcile(context, forceRefresh = true)
+    catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
 }
 
 internal fun GlobalDownloadManager.resolveAudioDuration(context: Context, location: String): Long {
@@ -1647,7 +1639,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadedSongs(conte
         return false
     }
     val restoredSongs = filterMissingDeleteRecoveryPreview(context, persistedSongs)
-    publishDownloadedSongs(context, restoredSongs, persistCatalog = false)
+    catalogPublication.publishDownloadedSongs(context, restoredSongs, persistCatalog = false)
     runCatching {
         managedDownloadArtifactCoordinator.reconcileCatalog(context, restoredSongs)
     }.onFailure { error ->
@@ -1672,7 +1664,7 @@ internal suspend fun GlobalDownloadManager.restoreFastIndexPreview(context: Cont
         verifySnapshotReferences = false
     ))
     if (songs.isEmpty()) return false
-    publishDownloadedSongs(context, songs, persistCatalog = false)
+    catalogPublication.publishDownloadedSongs(context, songs, persistCatalog = false)
     downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     NPLogger.d(TAG, "从 Managed SAF fast index 恢复预览: songs=${songs.size}")
     return true
@@ -1684,7 +1676,7 @@ internal fun GlobalDownloadManager.persistDownloadedSongsCatalog(
 ): Boolean {
     val persisted = downloadedSongCatalogStore.persist(context, songs)
     if (!persisted) {
-        scheduleCatalogReconcile(context, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
     }
     return persisted
 }
@@ -1692,7 +1684,7 @@ internal fun GlobalDownloadManager.persistDownloadedSongsCatalog(
 internal fun GlobalDownloadManager.persistConfirmedEmptyDownloadedSongsCatalog(context: Context): Boolean {
     val persisted = downloadedSongCatalogStore.persistConfirmedEmpty(context)
     if (!persisted) {
-        scheduleCatalogReconcile(context, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
     }
     return persisted
 }

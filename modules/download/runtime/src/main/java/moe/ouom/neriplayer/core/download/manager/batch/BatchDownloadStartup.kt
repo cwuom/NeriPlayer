@@ -15,10 +15,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutationForStableKeys
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.admission.promoteUserInitiatedInFlightRequests
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.data.model.stableKey
 
 // 只串行批次建队和首窗准备，传输宿主与取消路径不获取这把锁
@@ -42,15 +38,15 @@ internal suspend fun GlobalDownloadManager.resumeOwnedBatchDownloadRequests(
 ) {
     if (requests.isEmpty()) return
     var inFlightRequests = emptyList<DownloadExecutionRequest>()
-    val admitted = admitDownloadMutationForStableKeys(
+    val admitted = admission.admitDownloadMutationForStableKeys(
         context, admissionTicket, requests.map { it.song.stableKey() }
     ) { admittedKeys ->
         val currentRequests = requests.filter { request ->
-            request.song.stableKey() in admittedKeys && isDownloadAdmissionTicketCurrent(
+            request.song.stableKey() in admittedKeys && admission.isDownloadAdmissionTicketCurrent(
                 context, admissionTicket, request.song.stableKey(), request.operationId
-            ) && request.operationId !in cancellationOperationIdsForSong(request.song.stableKey())
+            ) && request.operationId !in downloadCancellation.operationIdsOrEmpty(request.song.stableKey())
         }
-        val promoted = promoteUserInitiatedInFlightRequests(context, currentRequests, userInitiated)
+        val promoted = admission.promoteUserInitiatedInFlightRequests(context, currentRequests, userInitiated)
         val operationIds = promoted.map(DownloadExecutionRequest::operationId)
         if (!ManagedDownloadDirectoryMutationFence.isActive(context)) {
             operationIds.chunked(SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
@@ -59,7 +55,7 @@ internal suspend fun GlobalDownloadManager.resumeOwnedBatchDownloadRequests(
         }
         val headers = DownloadExecutionRoomStore.readOperationHeaders(context, operationIds)
         if (headers.values.any { it.state in REUSABLE_OPERATION_STATES }) {
-            wakeDownloadExecutionPump(context, reason = "existing_batch_selected")
+            scheduling.wakeDownloadExecutionPump(context, reason = "existing_batch_selected")
         }
         inFlightRequests = promoted.filter { request ->
             headers[request.operationId]?.state in IN_FLIGHT_OPERATION_STATES

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -9,7 +11,6 @@ import moe.ouom.neriplayer.core.download.catalog.findDownloadedSongCatalogMatch
 import moe.ouom.neriplayer.core.download.policy.resolveDownloadedPlaybackHydrationDelayMs
 import moe.ouom.neriplayer.core.download.catalog.resolveDownloadedSongPlaybackReference
 import moe.ouom.neriplayer.core.download.catalog.upsertDownloadedSongCatalog
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
 import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeleteSession
 import moe.ouom.neriplayer.core.download.manager.catalog.deleteDownloadedSongsOnIo
 import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
@@ -18,7 +19,6 @@ import moe.ouom.neriplayer.core.download.manager.catalog.hydrateDownloadedSideca
 import moe.ouom.neriplayer.core.download.manager.catalog.isLatestDownloadedPlaybackRequest
 import moe.ouom.neriplayer.core.download.manager.catalog.probeDownloadedSongReferences
 import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongMetadataFallback
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.manager.catalog.removeMissingDownloadedSongEntry
 import moe.ouom.neriplayer.core.download.manager.catalog.requestLocalScanLocked
 import moe.ouom.neriplayer.core.download.manager.catalog.resolveAudioDuration
@@ -31,7 +31,6 @@ import moe.ouom.neriplayer.core.download.manager.runtime.findFastCachedDownloade
 import moe.ouom.neriplayer.core.download.manager.runtime.resolveFinalizedManagedAudioSnapshot
 import moe.ouom.neriplayer.core.download.manager.runtime.resolvePlayableManagedAudioSnapshot
 import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
-import moe.ouom.neriplayer.core.download.manager.runtime.updateFastIndexAfterMetadataEdit
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
@@ -43,7 +42,7 @@ import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.core.download.policy.toPlaybackSongItem
 import moe.ouom.neriplayer.core.download.policy.runDownloadedSongMetadataSyncSafely
 import moe.ouom.neriplayer.core.download.policy.shouldApplyDownloadedPlaybackHydration
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadedSongMetadataSyncOutcome
+import moe.ouom.neriplayer.core.download.DownloadedSongMetadataSyncOutcome
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -178,7 +177,7 @@ internal fun GlobalDownloadManager.deleteDownloadedSongsImpl(context: Context, s
         beginDownloadedSongDeleteSession(appContext, targetSongs)
     } catch (error: Exception) {
         NPLogger.e(TAG, "建立下载删除会话失败: ${error.message}", error)
-        scheduleCatalogReconcile(appContext, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
         return
     }
     scope.launch {
@@ -239,7 +238,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
             )
         )
         NPLogger.e(TAG, "建立下载删除会话失败: ${error.message}", error)
-        scheduleCatalogReconcile(appContext, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
         return DownloadedSongDeleteResult(
             deletedSongs = emptyList(),
             failedSongs = targetSongs
@@ -307,7 +306,7 @@ internal fun GlobalDownloadManager.playDownloadedSongImpl(context: Context, song
                     "播放下载歌曲暂未取得可读本地引用，保留等待收尾: " +
                         "song=${song.name}, reference=$playbackReference"
                 )
-                scheduleCatalogReconcile(appContext, forceRefresh = false)
+                catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = false)
                 return@launch
             }
             if (!isLatestDownloadedPlaybackRequest(requestGeneration)) {
@@ -508,7 +507,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
             ?.let { existing -> projectDownloadedSongMetadata(existing, song) }
             ?.toMetadataPersistenceSong(song)
             ?: song
-        val resolvedStoredAudio = resolveStoredAudio(context, song)
+        val resolvedStoredAudio = downloadRuntime.resolveStoredAudio(context, song)
             ?: catalogSong?.let { downloaded ->
                 resolveStoredAudio(context, downloaded.filePath)
                     ?: resolveStoredAudio(context, downloaded.mediaUri)
@@ -543,7 +542,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
                 "同步下载歌曲元数据前无法确认目录快照，拒绝发布: " +
                     "file=${resolvedStoredAudio.name}, error=${error.message}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             return@withLock DownloadedSongMetadataSyncOutcome.FAILED
         }
         val finalizedStoredAudio = resolveFinalizedManagedAudioSnapshot(
@@ -555,7 +554,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
                 "同步下载歌曲元数据命中未完成或未确认音频，拒绝写回完成状态: " +
                     "file=${resolvedStoredAudio.name}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             return@withLock DownloadedSongMetadataSyncOutcome.NOT_DOWNLOADED
         }
         val storedAudio = finalizedStoredAudio.audio
@@ -605,7 +604,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
                     reason = "snapshot refresh failed"
                 )
             ) {
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                 return@withLock DownloadedSongMetadataSyncOutcome.SUCCESS
             }
             return@withLock DownloadedSongMetadataSyncOutcome.FAILED
@@ -619,7 +618,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
                 "同步下载歌曲元数据后目录快照未提供严格完成凭据，拒绝发布: " +
                     "file=${storedAudio.name}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             return@withLock DownloadedSongMetadataSyncOutcome.FAILED
         }
         val refreshedSong = runCatching {
@@ -641,7 +640,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
                     reason = "catalog rebuild failed"
                 )
             ) {
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                 return@withLock DownloadedSongMetadataSyncOutcome.SUCCESS
             }
             return@withLock DownloadedSongMetadataSyncOutcome.FAILED
@@ -656,13 +655,13 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
                 song = metadataSong,
                 reason = "catalog metadata stale"
             )
-            scheduleCatalogReconcile(context, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             return@withLock DownloadedSongMetadataSyncOutcome.SUCCESS
         }
         val refreshedSongs = upsertDownloadedSongCatalog(currentSongs, refreshedSong)
-        publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
+        catalogPublication.publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
         downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
-        updateFastIndexAfterMetadataEdit(
+        downloadRuntime.updateFastIndexAfterMetadataEdit(
             context = context,
             song = metadataSong,
             storedAudio = refreshedStoredAudio.audio,

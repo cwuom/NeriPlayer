@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.toRoomBatchIdentity
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -11,25 +13,15 @@ import moe.ouom.neriplayer.core.download.policy.resolveMobileDataDownloadInterru
 import moe.ouom.neriplayer.core.download.policy.shouldDeferPendingDownloadRecoveryForNetwork
 import moe.ouom.neriplayer.core.download.policy.shouldDeferQueuedDownloadStartForNetwork
 import moe.ouom.neriplayer.core.download.policy.shouldPauseDownloadForWifiDisconnect
-import moe.ouom.neriplayer.core.download.manager.admission.admitArtifactRecoveryMutation
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.dismissMobileDataDownloadInterruptionRequest
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.isWifiBoundNetworkPolicyStillRequired
-import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
-import moe.ouom.neriplayer.core.download.manager.admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired
-import moe.ouom.neriplayer.core.download.manager.batch.isDownloadRequestGenerationCurrent
-import moe.ouom.neriplayer.core.download.manager.batch.pauseDownloadTasksForNetworkPolicy
-import moe.ouom.neriplayer.core.download.manager.batch.purgeSettledRecoveryEntries
-import moe.ouom.neriplayer.core.download.manager.batch.settlePendingDownloadRecoveryDirectHits
+import moe.ouom.neriplayer.core.download.manager.batch.request.purgeSettledRecoveryEntries
 import moe.ouom.neriplayer.core.download.manager.recovery.resolvePendingDownloadRecoveryPlan
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadBatchIdentity
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.WifiBoundNetworkPolicySnapshot
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadInterruptionRequest
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.RecoveryDirectSettlementResult
+import moe.ouom.neriplayer.core.download.MobileDataDownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.WifiBoundNetworkPolicySnapshot
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
+import moe.ouom.neriplayer.core.download.RecoveryDirectSettlementResult
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
@@ -49,7 +41,7 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
     reason: String,
     admissionTicket: Long
 ): Set<String> {
-    if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+    if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
         return emptySet()
     }
     if (ManagedDownloadDirectoryMutationFence.isActive(context)) {
@@ -70,20 +62,20 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
     val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
     val networkGeneration = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
 
-    val rehomeAdmitted = admitDownloadMutation(context, admissionTicket) {
+    val rehomeAdmitted = admission.admitDownloadMutation(context, admissionTicket) {
         DownloadExecutionRoomStore.rehomeActiveOperationsToCurrentLibrary(context)
     }
     if (!rehomeAdmitted || ManagedDownloadDirectoryMutationFence.isActive(context)) {
         return emptySet()
     }
     val recoveryPlan = resolvePendingDownloadRecoveryPlan(context)
-    if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+    if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
         return emptySet()
     }
     val waitingTaskSongs = currentWaitingNetworkTaskSongs()
     val recoverableWaitingKeys = recoveryPlan.recoveryCandidateKeys +
         waitingTaskSongs.mapTo(linkedSetOf()) { song -> song.stableKey() }
-    if (!admitDownloadMutation(context, admissionTicket) {
+    if (!admission.admitDownloadMutation(context, admissionTicket) {
             removeObsoleteWaitingNetworkTasks(recoverableWaitingKeys)
         }
     ) {
@@ -94,8 +86,8 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
         settledOperationIds = emptySet(),
         failedSongKeys = emptySet()
     )
-    val settledEntriesPurged = admitDownloadMutation(context, admissionTicket) {
-        directSettlementResult = settlePendingDownloadRecoveryDirectHits(
+    val settledEntriesPurged = admission.admitDownloadMutation(context, admissionTicket) {
+        directSettlementResult = batchRequests.settlePendingDownloadRecoveryDirectHits(
             context = context,
             settlements = recoveryPlan.directSettlements
         )
@@ -115,7 +107,7 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
     }
     if (recoveryPlan.recoveryCandidates.isEmpty() && waitingTaskSongs.isEmpty()) {
         if (recoveryPlan.pendingQueuedDownloads.isEmpty() && recoveryPlan.pendingDownloads.isEmpty()) {
-            if (!admitDownloadMutation(context, admissionTicket) {
+            if (!admission.admitDownloadMutation(context, admissionTicket) {
                     DownloadExecutionRoomStore.purgeAllCancelled(context)
                 }
             ) {
@@ -157,8 +149,8 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
         stableKeys = waitingSongKeys
     )
     var waitingStateCommitted = false
-    val waitingStateAdmitted = admitDownloadMutation(context, admissionTicket) {
-        waitingStateCommitted = mutateWifiBoundNetworkPolicyIfStillRequired(
+    val waitingStateAdmitted = admission.admitDownloadMutation(context, admissionTicket) {
+        waitingStateCommitted = admission.mutateWifiBoundNetworkPolicyIfStillRequired(
             context = context,
             snapshotEpoch = networkPolicyEpoch
         ) {
@@ -193,10 +185,10 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
             )
         }
     }
-    if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+    if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
         return emptySet()
     }
-    if (!admitDownloadMutation(context, admissionTicket) {
+    if (!admission.admitDownloadMutation(context, admissionTicket) {
             scheduleWifiBoundDownloadWakeTasks(context, waitingSongKeys)
         }
     ) {
@@ -208,7 +200,7 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
             "networkType=${networkType ?: "UNKNOWN"}, count=${waitingSongs.size}"
     )
     networkType?.let { confirmedNetworkType ->
-        if (!admitDownloadMutation(context, admissionTicket) {
+        if (!admission.admitDownloadMutation(context, admissionTicket) {
                 publishMobileDataDownloadInterruptionRequestIfNeeded(
                     context = context,
                     networkType = confirmedNetworkType,
@@ -223,8 +215,8 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
             return emptySet()
         }
     }
-    if (!admitDownloadMutation(context, admissionTicket) {
-            recoverWifiBoundDownloadsIfNetworkPolicyExpired(
+    if (!admission.admitDownloadMutation(context, admissionTicket) {
+            admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired(
                 context = context,
                 snapshotEpoch = networkPolicyEpoch,
                 reason = "startup_network_policy_stale_$reason"
@@ -440,7 +432,7 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForNetworkPolicyI
 ): Boolean {
     if (admissionTicket != null) {
         var paused = false
-        val admitted = admitArtifactRecoveryMutation(context, admissionTicket) {
+        val admitted = admission.admitArtifactRecoveryMutation(context, admissionTicket) {
             paused = pauseActiveDownloadsForNetworkPolicyIfNeeded(
                 context = context,
                 networkType = networkType,
@@ -469,7 +461,7 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForNetworkPolicyI
     ) {
         return false
     }
-    if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
+    if (!admission.isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
         NPLogger.d(TAG, "活动下载网络策略已过期，保留 WIFI 恢复路径: reason=$reason")
         return false
     }
@@ -482,7 +474,7 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForNetworkPolicyI
             "waiting=${policySnapshot.waitingSongs.size}, " +
             "affected=${policySnapshot.taskCount}"
     )
-    val paused = pauseDownloadTasksForNetworkPolicy(
+    val paused = networkPolicyPause.pauseDownloadTasksForNetworkPolicy(
         context = context,
         policySnapshot = policySnapshot,
         networkPolicyEpoch = networkPolicyEpoch,
@@ -501,7 +493,7 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForNetworkPolicyI
         )
     }
     if (!paused) {
-        recoverWifiBoundDownloadsIfNetworkPolicyExpired(
+        admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired(
             context = context,
             snapshotEpoch = networkPolicyEpoch,
             reason = "active_network_policy_stale_$reason"
@@ -517,7 +509,7 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForUnknownNetwork
 ): Boolean {
     if (admissionTicket != null) {
         var paused = false
-        val admitted = admitArtifactRecoveryMutation(context, admissionTicket) {
+        val admitted = admission.admitArtifactRecoveryMutation(context, admissionTicket) {
             paused = pauseActiveDownloadsForUnknownNetwork(
                 context = context,
                 reason = reason
@@ -526,14 +518,14 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForUnknownNetwork
         return admitted && paused
     }
     val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
-    if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
+    if (!admission.isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
         return false
     }
     val policySnapshot = captureWifiBoundNetworkPolicySnapshot(
         context = context,
         candidateTasks = currentActiveNetworkPolicyTasks()
     )
-    val paused = pauseDownloadTasksForNetworkPolicy(
+    val paused = networkPolicyPause.pauseDownloadTasksForNetworkPolicy(
         context = context,
         policySnapshot = policySnapshot,
         networkPolicyEpoch = networkPolicyEpoch
@@ -573,7 +565,7 @@ internal suspend fun GlobalDownloadManager.deferQueuedDownloadStartForNetworkPol
         .filter { song ->
             val songKey = song.stableKey()
             attemptIdsBySongKey.containsKey(songKey) &&
-                isDownloadRequestGenerationCurrent(songKey, requestGeneration)
+                requestGenerationTracker.isCurrent(songKey, requestGeneration)
         }
     val waitingSongs = wifiBoundSongsForNetworkPolicy(
         context = context,
@@ -588,7 +580,7 @@ internal suspend fun GlobalDownloadManager.deferQueuedDownloadStartForNetworkPol
         context = context,
         stableKeys = waitingKeys
     )
-    val waitingStateCommitted = mutateWifiBoundNetworkPolicyIfStillRequired(
+    val waitingStateCommitted = admission.mutateWifiBoundNetworkPolicyIfStillRequired(
         context = context,
         snapshotEpoch = networkPolicyEpoch
     ) {
@@ -640,7 +632,7 @@ internal suspend fun GlobalDownloadManager.deferQueuedDownloadStartForNetworkPol
         )
     }
     scheduleWifiBoundDownloadWakeTasks(context, waitingKeys)
-    recoverWifiBoundDownloadsIfNetworkPolicyExpired(
+    admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired(
         context = context,
         snapshotEpoch = networkPolicyEpoch,
         reason = "queued_network_policy_stale_$reason"
@@ -740,7 +732,7 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
         )
         if (normalizedTaskCount == 0) {
             if (existingRequest != null) {
-                dismissMobileDataDownloadInterruptionRequest()
+                networkPolicy.dismissInterruptionRequest()
             }
             NPLogger.d(
                 TAG,

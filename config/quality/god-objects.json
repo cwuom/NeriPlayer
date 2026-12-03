@@ -14,9 +14,9 @@
     "budget": {
       "mutableProperties": 0,
       "exposedMutableState": 0,
-      "extensionFiles": 39,
-      "extensionMembers": 377,
-      "lines": 1402
+      "extensionFiles": 28,
+      "extensionMembers": 264,
+      "lines": 1167
     }
   },
   "ManagedDownloadStorage": {

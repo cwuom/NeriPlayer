@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -9,7 +10,6 @@ import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadSongDeletePlan
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.upsertDownloadedSongCatalog
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
 import moe.ouom.neriplayer.core.download.manager.batch.isFullLibraryDeleteCancellationSettled
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
@@ -22,7 +22,7 @@ import moe.ouom.neriplayer.core.download.policy.resolvedLocalFileName
 import moe.ouom.neriplayer.core.download.policy.observeDownloadedSongReferencesFromSnapshot
 import moe.ouom.neriplayer.core.download.policy.partitionForBoundedParallelism
 import moe.ouom.neriplayer.core.download.policy.clear.withDownloadClearRoomTimeout
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.FastIndexPersistenceRequest
+import moe.ouom.neriplayer.core.download.FastIndexPersistenceRequest
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadUnavailableException
 import android.content.Context
 import kotlinx.coroutines.CancellationException
@@ -169,7 +169,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
     if (isDownloadedSongDeletionActive()) {
         NPLogger.d(TAG, "下载删除进行中，延后目录扫描")
         if (!awaitAllDownloadedSongDeletions()) {
-            scheduleCatalogReconcile(context, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             return ManagedLibraryRefreshOutcome.Preserved(
                 ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS
             )
@@ -198,7 +198,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
         if (isDownloadedSongDeletionActive()) {
             NPLogger.d(TAG, "下载删除进行中，丢弃已完成的目录扫描")
             if (!awaitAllDownloadedSongDeletions()) {
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                 return ManagedLibraryRefreshOutcome.Preserved(
                     ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS
                 )
@@ -237,7 +237,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                     "observed=${songs.size}, forceRefresh=$forceRefresh"
             )
             if (!forceRefresh) {
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
             }
             return ManagedLibraryRefreshOutcome.Preserved(
                 if (snapshot.rootEmptyConfirmationPending) {
@@ -260,7 +260,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
             }
             if (metadataRevisionAtScanStart != downloadedSongCatalog.metadataRevision()) {
                 NPLogger.d(TAG, "跳过过期下载目录扫描结果: metadata changed during scan")
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                 return@withLock
             }
 
@@ -313,7 +313,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                     // 仅在本次使用了缓存 (非强制刷新) 时安排一次强制重扫尝试恢复
                     // 若本次已是强制刷新仍为空, 则不再重排, 避免瞬时失败演化成无限重扫循环
                     if (!forceRefresh) {
-                        scheduleCatalogReconcile(context, forceRefresh = true)
+                        catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                     }
                     refreshOutcome = ManagedLibraryRefreshOutcome.Preserved(
                         ManagedLibraryRefreshPreserveReason.SUSPICIOUS_EMPTY_RESULT
@@ -338,7 +338,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
             }
             if (existingSongs != songs) {
                 if (
-                    !publishScannedDownloadedSongsIfCurrent(
+                    !catalogPublication.publishScannedDownloadedSongsIfCurrent(
                         context = context,
                         songs = songs,
                         scanRootKey = scanRootKey,
@@ -351,7 +351,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                         "跳过与 core/catalog 增量发布冲突的下载目录扫描: " +
                             "scanRoot=$scanRootKey"
                     )
-                    scheduleCatalogReconcile(context, forceRefresh = true)
+                    catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                     refreshOutcome = ManagedLibraryRefreshOutcome.Preserved(
                         ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_METADATA_CHANGE
                     )
@@ -369,7 +369,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
                             "跳过与 core/catalog 增量发布冲突的下载目录就绪标记: " +
                                 "scanRoot=$scanRootKey"
                         )
-                        scheduleCatalogReconcile(context, forceRefresh = true)
+                        catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                         refreshOutcome = ManagedLibraryRefreshOutcome.Preserved(
                             ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_METADATA_CHANGE
                         )
@@ -388,7 +388,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
         }
         if (retryAfterDeletion) {
             if (!awaitAllDownloadedSongDeletions()) {
-                scheduleCatalogReconcile(context, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                 return ManagedLibraryRefreshOutcome.Preserved(
                     ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS
                 )
@@ -400,7 +400,7 @@ internal suspend fun GlobalDownloadManager.reloadDownloadedSongs(
         throw error
     } catch (error: ManagedMetadataReadUnavailableException) {
         NPLogger.w(TAG, "下载 metadata 暂不可读，保留现有 catalog: count=${error.references.size}")
-        if (!forceRefresh) scheduleCatalogReconcile(context, forceRefresh = true)
+        if (!forceRefresh) catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
         return ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.INCOMPLETE_METADATA_READ)
     } catch (error: Exception) {
         NPLogger.e(TAG, "扫描已下载文件失败: ${error.message}", error)
@@ -483,7 +483,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
                     }
                     if (visibleSongs != existingSongs) {
                         // 这里只更新可见目录，未决 core 的 Room 恢复材料和删除意图继续保留
-                        publishDownloadedSongs(context, visibleSongs, persistCatalog = true)
+                        catalogPublication.publishDownloadedSongs(context, visibleSongs, persistCatalog = true)
                     }
                     NPLogger.d(
                         TAG,
@@ -566,7 +566,7 @@ internal suspend fun GlobalDownloadManager.publishDownloadedSongMetadataFallback
         ?: storedAudio?.let { audio -> buildOptimisticDownloadedSong(song, audio) }
         ?: return false
     val refreshedSongs = upsertDownloadedSongCatalog(currentSongs, projectedSong)
-    publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
+    catalogPublication.publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
     downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     NPLogger.w(
         TAG,

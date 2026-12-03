@@ -223,7 +223,7 @@ class FinalizedDownloadedAudioProbeTest {
         inspect()
     }
 
-    private suspend fun inspect(fixture: String? = null): GlobalDownloadManager.FinalizedDownloadedAudioProbe {
+    private suspend fun inspect(fixture: String? = null): FinalizedDownloadedAudioProbe {
         val file = temporaryFolder.newFile("probe-${temporaryFolder.root.list().orEmpty().size}.m4a")
         if (fixture == null) {
             file.writeBytes(byteArrayOf(1, 2, 3))

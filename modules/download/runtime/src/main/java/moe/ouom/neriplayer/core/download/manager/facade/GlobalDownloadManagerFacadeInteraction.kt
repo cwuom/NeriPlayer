@@ -1,21 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.toRoomBatchIdentity
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.policy.shouldPauseDownloadsForWifiDisconnect
 import moe.ouom.neriplayer.core.download.policy.shouldRevokeMobileDataDownloadOverrideForWifiDisconnect
-import moe.ouom.neriplayer.core.download.manager.admission.admitArtifactRecoveryMutation
-import moe.ouom.neriplayer.core.download.manager.admission.dismissMobileDataDownloadInterruptionRequest
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.admission.promoteWaitingStorageMutationsForRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.markBatchDownloadPresentationTerminal
-import moe.ouom.neriplayer.core.download.manager.batch.pauseDownloadTasksForNetworkPolicy
-import moe.ouom.neriplayer.core.download.manager.batch.recoverPendingDownloadsOnCurrentNetwork
 import moe.ouom.neriplayer.core.download.manager.batch.startBatchDownload
-import moe.ouom.neriplayer.core.download.manager.catalog.hasBlockingActiveDownloadOperationsForRecovery
-import moe.ouom.neriplayer.core.download.manager.catalog.waitForActiveDownloadJobsToSettle
-import moe.ouom.neriplayer.core.download.manager.catalog.waitForQueuedTasksToAttachToBatch
 import moe.ouom.neriplayer.core.download.manager.recovery.reconcilePendingDownloadArtifacts
 import moe.ouom.neriplayer.core.download.manager.recovery.recoverPendingResumableDownloads
 import moe.ouom.neriplayer.core.download.manager.recovery.repairFinalizedDownloadedCoversFromRoot
@@ -25,13 +17,12 @@ import moe.ouom.neriplayer.core.download.manager.runtime.currentActiveNetworkPol
 import moe.ouom.neriplayer.core.download.manager.runtime.pauseActiveDownloadsForNetworkPolicyIfNeeded
 import moe.ouom.neriplayer.core.download.manager.runtime.pauseActiveDownloadsForUnknownNetwork
 import moe.ouom.neriplayer.core.download.manager.runtime.scheduleUserDownload
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.data.model.download.BatchDownloadTerminalState
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.presentation.shouldHandoffBlockedWifiRecoveryToSharedPump
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TrafficRiskDownloadRequest
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadInterruptionRequest
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -77,21 +68,21 @@ internal fun GlobalDownloadManager.updateTaskStatusImpl(
     val terminalOperationId = operationId?.takeIf(String::isNotBlank)
         ?: batchOperationIdForAttempt(songKey, expectedAttemptId)
     when (status) {
-        DownloadStatus.COMPLETED -> markBatchDownloadPresentationTerminal(
+        DownloadStatus.COMPLETED -> batchPresentation.markBatchDownloadPresentationTerminal(
             songKey = songKey,
             attemptId = expectedAttemptId,
             terminalState = BatchDownloadTerminalState.COMPLETED,
             operationId = terminalOperationId
         )
 
-        DownloadStatus.FAILED -> markBatchDownloadPresentationTerminal(
+        DownloadStatus.FAILED -> batchPresentation.markBatchDownloadPresentationTerminal(
             songKey = songKey,
             attemptId = expectedAttemptId,
             terminalState = BatchDownloadTerminalState.FAILED,
             operationId = terminalOperationId
         )
 
-        DownloadStatus.CANCELLED -> markBatchDownloadPresentationTerminal(
+        DownloadStatus.CANCELLED -> batchPresentation.markBatchDownloadPresentationTerminal(
             songKey = songKey,
             attemptId = expectedAttemptId,
             terminalState = BatchDownloadTerminalState.CANCELLED,
@@ -249,7 +240,7 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
                 ) {
                     networkPolicy.advanceWifiBoundPolicyEpoch()
                     networkPolicy.allowMobileDataOverride()
-                    dismissMobileDataDownloadInterruptionRequest()
+                    networkPolicy.dismissInterruptionRequest()
                     accepted = true
                 }
             }
@@ -260,7 +251,7 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
                 if (currentRequest?.id == request.id ||
                     currentRequest?.batchIdentities == request.batchIdentities
                 ) {
-                    dismissMobileDataDownloadInterruptionRequest()
+                    networkPolicy.dismissInterruptionRequest()
                 }
             }
             // 批次许可已经落盘，之后发生的网络边沿只影响执行时机
@@ -275,7 +266,7 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
         NPLogger.w(TAG, "用户继续下载后清除退避失败，保留持久恢复: ${error.message}", error)
     }
     PostCoreDownloadRecoveryWorker.schedule(appContext)
-    recoverPendingDownloadsOnCurrentNetwork(appContext)
+    networkPolicyPause.recoverPendingDownloadsOnCurrentNetwork(appContext)
     return true
 }
 
@@ -283,7 +274,7 @@ internal fun GlobalDownloadManager.waitDownloadsForWifiImpl(request: MobileDataD
     if (networkPolicy.currentInterruptionRequest?.id != request.id) {
         return
     }
-    dismissMobileDataDownloadInterruptionRequest()
+    networkPolicy.dismissInterruptionRequest()
     networkPolicy.revokeMobileDataOverride()
     scope.launch {
         val appContext = DownloadHosts.environment.applicationContext
@@ -291,7 +282,7 @@ internal fun GlobalDownloadManager.waitDownloadsForWifiImpl(request: MobileDataD
             context = appContext,
             candidateTasks = currentActiveNetworkPolicyTasks()
         )
-        val paused = pauseDownloadTasksForNetworkPolicy(
+        val paused = networkPolicyPause.pauseDownloadTasksForNetworkPolicy(
             context = appContext,
             policySnapshot = policySnapshot
         )
@@ -314,7 +305,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingDownloadsFromWifiWakeIm
     return try {
         withPendingDownloadRecoverySlot("wifi_wake") {
         if (admissionTicket == null ||
-            !isDownloadAdmissionTicketCurrent(appContext, admissionTicket)
+            !admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)
         ) {
             return@withPendingDownloadRecoverySlot true
         }
@@ -324,14 +315,14 @@ internal suspend fun GlobalDownloadManager.recoverPendingDownloadsFromWifiWakeIm
         if (!onWifiBoundDownloadNetworkRestored(appContext, "wifi_wake")) {
             return@withPendingDownloadRecoverySlot false
         }
-        promoteWaitingStorageMutationsForRecovery(
+        admission.promoteWaitingStorageMutationsForRecovery(
             context = appContext,
             admissionTicket = admissionTicket
         )
-        if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
             return@withPendingDownloadRecoverySlot true
         }
-        if (!admitArtifactRecoveryMutation(appContext, admissionTicket) {
+        if (!admission.admitArtifactRecoveryMutation(appContext, admissionTicket) {
                 repairFinalizedDownloadedCoversFromRoot(appContext)
             }
         ) {
@@ -344,18 +335,18 @@ internal suspend fun GlobalDownloadManager.recoverPendingDownloadsFromWifiWakeIm
                 context = appContext,
                 admissionTicket = admissionTicket
             )
-            if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
+            if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
                 return@withPendingDownloadRecoverySlot true
             }
-            waitForActiveDownloadJobsToSettle()
-            waitForQueuedTasksToAttachToBatch()
-            val hasBlockingActiveOperations = hasBlockingActiveDownloadOperationsForRecovery()
+            batchPresentation.waitForActiveDownloadJobsToSettle()
+            batchPresentation.waitForQueuedTasksToAttachToBatch()
+            val hasBlockingActiveOperations = batchPresentation.hasBlockingActiveDownloadOperationsForRecovery()
             if (shouldHandoffBlockedWifiRecoveryToSharedPump(
                     hasPendingCandidates = true,
                     hasBlockingActiveOperations = hasBlockingActiveOperations
                 )
             ) {
-                val pumpScheduled = wakeDownloadExecutionPump(
+                val pumpScheduled = scheduling.wakeDownloadExecutionPump(
                     context = appContext,
                     reason = "wifi_wake_active_handoff"
                 )

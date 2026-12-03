@@ -22,7 +22,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             "if (refreshOutcome is ManagedLibraryRefreshOutcome.Published)"
         )
         val handoffIndex = initializeBody.indexOf(
-            "scheduleStartupArtifactRecovery(appContext)",
+            "admission.scheduleStartupArtifactRecovery(appContext)",
             startIndex = publishedBranchIndex
         )
         val preScanBody = initializeBody.substringBefore("scanLocalFilesAwait(")
@@ -128,9 +128,9 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         ).readText()
         val schedulerBody = methodBody(source, "scheduleStartupArtifactRecovery")
         val schedulerLeaseIndex = schedulerBody.indexOf("acquireRecoveryLeaseOrNull(")
-        val pendingIndex = schedulerBody.indexOf("recoverPendingAudioWritesFromRoot(")
+        val pendingIndex = schedulerBody.indexOf("port.recoverPendingAudioWritesFromRoot(")
         val publishedIndex = schedulerBody.indexOf(
-            "recoverUnfinalizedPublishedAudioFromRoot(",
+            "port.recoverUnfinalizedPublishedAudioFromRoot(",
             startIndex = pendingIndex
         )
         val schedulerCloseIndex = schedulerBody.lastIndexOf("directoryMutationLease.close()")

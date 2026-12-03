@@ -9,18 +9,11 @@
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/ForegroundDownloadWorker.kt": {
     "ForegroundDownloadWorker.doWork()": 135
   },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/admission/GlobalDownloadManagerAdmission.kt": {
-    "GlobalDownloadManager.stageAndPromotePendingDownloadQueue(Context,List<SongItem>,Boolean,DownloadBatchIdentity?,Boolean?,suspend(pageIndex:Int,page:StagedPendingDownloadQueue)->Unit)": 146,
-    "GlobalDownloadManager.stageAndPromotePendingDownloadQueuePage(Context,List<SongItem>,Boolean,DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult)": 196
-  },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/batch/GlobalDownloadManagerBatchPrepare.kt": {
     "GlobalDownloadManager.prepareAndScheduleBatchDownloadSession(BatchDownloadSession)": 232,
     "GlobalDownloadManager.prepareBatchDownloadSongAdmitted(BatchDownloadSession,SongItem,DownloadLibrarySnapshot?)": 233,
     "GlobalDownloadManager.startBatchDownload(Context,List<SongItem>,Boolean,Boolean,Boolean,Boolean,Long?,Boolean)": 632,
     "GlobalDownloadManager.tryFinalizePreparedBatchArtifact(BatchDownloadSession,SongItem,PreparedBatchArtifact)": 122
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/batch/GlobalDownloadManagerBatchPresentation.kt": {
-    "GlobalDownloadManager.clearSongCancellationForFreshStart(Context,Collection<String>)": 143
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/batch/GlobalDownloadManagerBatchRecovery.kt": {
     "GlobalDownloadManager.claimAndPrepareBatchArtifact(BatchDownloadSession,SongItem)": 231,

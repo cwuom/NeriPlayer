@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.dialog
 
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +20,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -31,7 +32,7 @@ internal fun trafficRiskNetworkLabelResource(networkType: TrafficNetworkType): I
 }
 
 internal fun formatTrafficRiskDownloadMessage(
-    request: GlobalDownloadManager.TrafficRiskDownloadRequest,
+    request: TrafficRiskDownloadRequest,
     networkLabel: String,
     singleMessage: (networkLabel: String, songName: String) -> String,
     batchMessage: (songCount: Int, networkLabel: String) -> String
@@ -43,7 +44,7 @@ internal fun formatTrafficRiskDownloadMessage(
 
 @Composable
 private fun trafficRiskDownloadMessage(
-    request: GlobalDownloadManager.TrafficRiskDownloadRequest,
+    request: TrafficRiskDownloadRequest,
     networkLabel: String
 ): String {
     val resources = LocalResources.current
@@ -63,7 +64,7 @@ private fun trafficRiskDownloadMessage(
 
 @Composable
 internal fun TrafficRiskDownloadDialog(
-    request: GlobalDownloadManager.TrafficRiskDownloadRequest,
+    request: TrafficRiskDownloadRequest,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -90,7 +91,7 @@ internal fun TrafficRiskDownloadDialog(
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun MobileDataDownloadInterruptionDialog(
-    request: GlobalDownloadManager.MobileDataDownloadInterruptionRequest,
+    request: MobileDataDownloadInterruptionRequest,
     onContinue: () -> Unit,
     onWaitWifi: () -> Unit,
     onCancelAll: () -> Unit

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.CancellationSnapshot
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
@@ -8,7 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadClearOwnershipCapture
+import moe.ouom.neriplayer.core.download.DownloadClearOwnershipCapture
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearFenceReleaseResult
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore

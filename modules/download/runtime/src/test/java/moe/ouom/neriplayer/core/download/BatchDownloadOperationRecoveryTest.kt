@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.core.download.presentation.BatchOperationScheduleAction
@@ -346,7 +347,7 @@ class BatchDownloadOperationRecoveryTest {
 
         val durableSnapshotIndex = startBody.indexOf("ensureDurableBatchSnapshot(")
         val beginPresentationIndex = startBody.indexOf("beginBatchDownloadPresentation(")
-        val batchAdmissionIndex = startBody.indexOf("val batchCreated = admitDownloadMutationForStableKeys")
+        val batchAdmissionIndex = startBody.indexOf("val batchCreated = admission.admitDownloadMutationForStableKeys")
 
         assertTrue(durableSnapshotIndex >= 0)
         assertTrue(beginPresentationIndex > durableSnapshotIndex)
@@ -726,7 +727,7 @@ class BatchDownloadOperationRecoveryTest {
         ).readText()
         val batchBody = methodBody(source, "startBatchDownload")
         val stagingIndex = batchBody.indexOf(
-            "val stagedQueue = stageAndPromotePendingDownloadQueue("
+            "val stagedQueue = admission.stageAndPromotePendingDownloadQueue("
         )
         val callbackIndex = batchBody.indexOf(
             "onPageReady = { _, page ->",
@@ -761,7 +762,7 @@ class BatchDownloadOperationRecoveryTest {
         val snapshotIndex = batchBody.indexOf("val initialDownloadLibrarySnapshot =")
         val preflightIndex = batchBody.indexOf("val preflightCompletedSongKeys =")
         val stagingIndex = batchBody.indexOf(
-            "val stagedQueue = stageAndPromotePendingDownloadQueue("
+            "val stagedQueue = admission.stageAndPromotePendingDownloadQueue("
         )
 
         assertTrue(snapshotIndex >= 0)
@@ -779,7 +780,7 @@ class BatchDownloadOperationRecoveryTest {
             strictCompletionBody.contains("findDownloadedAudioIncludingMetadataLess")
         )
         assertTrue(strictCompletionBody.contains("isFinalizedDownloadedAudioEntry("))
-        assertTrue(strictCompletionBody.contains("isMetadataOwnedBySong(metadata, song)"))
+        assertTrue(strictCompletionBody.contains("port.isMetadataOwnedBySong(metadata, song)"))
     }
 
     @Test
@@ -908,9 +909,9 @@ class BatchDownloadOperationRecoveryTest {
 
     @Test
     fun `stale batch ticket cannot recreate a task after clear all`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val sourceDirectory = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download"
+        val source = sourceFamilyFile("$sourceDirectory/GlobalDownloadManager.kt").readText()
+        val session = projectFile("$sourceDirectory/DownloadRequestModels.kt").readText().substringAfter("class BatchDownloadSession(")
         val prepareTasksBody = methodBody(source, "prepareBatchDownloadTasks")
         val artifactBody = methodBody(source, "claimAndPrepareBatchArtifact")
         val startBatchBody = methodBody(source, "startBatchDownload")
@@ -919,7 +920,7 @@ class BatchDownloadOperationRecoveryTest {
         assertTrue(startBatchBody.contains("val capturedAdmissionTicket = requestedAdmissionTicket"))
         assertTrue(recoveryBody.contains("requestedAdmissionTicket = admissionTicket"))
         assertTrue(recoveryBody.contains("awaitAdmissionWhenUnavailable = false"))
-        assertTrue(source.contains("val admissionTicket: Long,"))
+        assertTrue(session.substringBefore(") {").contains("val admissionTicket: Long,"))
         assertTrue(
             prepareTasksBody.contains("admitDownloadMutationForStableKeys(") &&
                 prepareTasksBody.contains("context = session.context") &&

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -15,9 +16,7 @@ import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloa
 import moe.ouom.neriplayer.core.download.policy.shouldRepairDownloadedCover
 import moe.ouom.neriplayer.core.download.policy.shouldRepairMetadataLessManagedDownload
 import moe.ouom.neriplayer.core.download.policy.shouldTrustFastDownloadedSongCatalogHit
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
 import moe.ouom.neriplayer.core.download.manager.catalog.scheduleDownloadedSongReferenceReconcile
-import moe.ouom.neriplayer.core.download.manager.catalog.updateDownloadProgress
 import moe.ouom.neriplayer.core.download.manager.commit.inspectFinalizedDownloadedAudio
 import moe.ouom.neriplayer.core.download.policy.hasDownloadedAudioDurationMismatch
 import moe.ouom.neriplayer.core.download.policy.expectedDownloadedAudioDurationMs
@@ -25,7 +24,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
 import moe.ouom.neriplayer.core.download.policy.matchesDownloadedCatalogFileSize
 import moe.ouom.neriplayer.core.download.policy.shouldTrustDirectPresentDownloadedSongReference
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadedSongReferenceProbe
+import moe.ouom.neriplayer.core.download.DownloadedSongReferenceProbe
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogIndex
@@ -156,7 +155,7 @@ internal fun GlobalDownloadManager.findFastCachedDownloadedSong(
                         "song=${song.name}, reference=$reference, " +
                         "rootEntriesComplete=${snapshot?.rootEntriesComplete}"
                 )
-                scheduleCatalogReconcile(context, forceRefresh = snapshot != null)
+                catalogPublication.scheduleCatalogReconcile(context, forceRefresh = snapshot != null)
                 return downloadedSong
             }
             sawUncertain = true
@@ -193,28 +192,28 @@ internal fun GlobalDownloadManager.findFastCachedDownloadedSong(
                 TAG,
                 "下载快索引缺少当前目录快照，拒绝把缓存条目视为完成: song=${song.name}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = false)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = false)
         }
         !snapshot.rootEntriesComplete -> {
             NPLogger.d(
                 TAG,
                 "下载目录快照不完整，拒绝把缓存条目视为完成: song=${song.name}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = !sawUncertain)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = !sawUncertain)
         }
         sawIncompleteAudio -> {
             NPLogger.d(
                 TAG,
                 "下载快索引命中未完成音频，等待 core 或元信息收尾: song=${song.name}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = false)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = false)
         }
         sawIndexMismatch -> {
             NPLogger.w(
                 TAG,
                 "下载目录缓存与索引不一致，后台刷新: song=${song.name}"
             )
-            scheduleCatalogReconcile(context, forceRefresh = false)
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = false)
         }
         sawMissing -> scheduleDownloadedSongReferenceReconcile(
             context = context,
@@ -262,7 +261,7 @@ internal suspend fun GlobalDownloadManager.repairDownloadedCoverIfMissing(
         return downloadedSong
     }
 
-    val storedAudio = resolveStoredAudio(context, song)
+    val storedAudio = downloadRuntime.resolveStoredAudio(context, song)
         ?: resolveStoredAudio(context, downloadedSong.filePath)
     if (storedAudio == null) {
         NPLogger.w(TAG, "缺少封面但无法定位已下载音频，跳过侧载修复: ${song.name}")
@@ -308,7 +307,7 @@ internal suspend fun GlobalDownloadManager.repairDownloadedCoverIfMissing(
     )
     if (!metadataWritten) {
         NPLogger.w(TAG, "封面侧载已生成但元数据回写失败: ${song.name}")
-        scheduleCatalogReconcile(context, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
     }
     return downloadedSong.copy(coverPath = repairedCover)
 }
@@ -646,7 +645,7 @@ internal fun GlobalDownloadManager.publishDownloadStage(
 ) {
     // 宿主入队尚未进入 AudioDownloadManager 的 operation 生命周期。队列阶段
     // 必须由已持有 durable task 身份的全局投影发布，不能被音频引用租约误判为旧回调
-    updateDownloadProgress(
+    progressController.updateDownloadProgress(
         DownloadProgress(
             songKey = song.stableKey(),
             songId = song.id,

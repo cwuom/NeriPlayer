@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.os.SystemClock
@@ -18,7 +19,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactAfterExecutionOwnershipLoss
 import moe.ouom.neriplayer.core.download.manager.commit.cleanupCancelledDownloadArtifacts
-import moe.ouom.neriplayer.core.download.manager.runtime.awaitSongCancellationSettled
 import moe.ouom.neriplayer.core.download.policy.shouldRetainUnresolvedCancellationSnapshot
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
@@ -39,7 +39,7 @@ internal suspend fun GlobalDownloadManager.runFastTaskClearPhase(
         .map { task -> task.song.stableKey() } + ownedSongKeys)
         .filter(String::isNotBlank)
         .toSet()
-    songKeys.forEach(::markSongCancelled)
+    songKeys.forEach(downloadCancellation::markCancelled)
     clearBatchDownloadPresentation()
     runDownloadClearStopAction("取消共享下载泵") {
         DownloadExecutionHosts.cancelAllOwned(context)
@@ -124,7 +124,7 @@ internal suspend fun GlobalDownloadManager.runFastTaskClearPhase(
         totalItemCount = songKeys.size
     )
     if (persistProgress) {
-        persistDownloadClearProgress(context, token)
+        clearProgress.persistDownloadClearProgress(context, token)
     }
     NPLogger.i(
         TAG,
@@ -256,15 +256,15 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskInBackground(
 ) {
     val appContext = DownloadHosts.environment.applicationContext
     val songKey = task.song.stableKey()
-    if (isCancellationCleanupStillCurrent(songKey, cancellationGeneration)) {
-        requestOperationCancellation(setOf(songKey))
+    if (cancellationRecovery.isCancellationCleanupStillCurrent(songKey, cancellationGeneration)) {
+        cancellationRecovery.requestOperationCancellation(setOf(songKey))
     }
     if (operationIds.isNotEmpty()) {
         AudioDownloadManager.cancellation.cancelOperationDownload(songKey, operationIds)
-    } else if (!hasCancellationSnapshotBoundary(songKey)) {
+    } else if (!cancellationRecovery.hasCancellationSnapshotBoundary(songKey)) {
         AudioDownloadManager.cancellation.cancelSongDownload(songKey)
     }
-    val settled = awaitSongCancellationSettled(
+    val settled = downloadRuntime.awaitSongCancellationSettled(
         songKey = songKey,
         timeoutMs = DOWNLOAD_CANCEL_FAST_SETTLE_TIMEOUT_MS,
         clearCancellationWhenSettled = false,
@@ -281,7 +281,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskInBackground(
         return
     }
     withSongExecutionLock(songKey) {
-        if (!isCancellationCleanupStillCurrent(songKey, cancellationGeneration)) {
+        if (!cancellationRecovery.isCancellationCleanupStillCurrent(songKey, cancellationGeneration)) {
             if (logSettlement) {
                 NPLogger.d(
                     TAG,
@@ -306,7 +306,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskInBackground(
                     operationId = request.operationId
                 )
             }
-            operationIds.isEmpty() && !hasCancellationSnapshotBoundary(songKey) ->
+            operationIds.isEmpty() && !cancellationRecovery.hasCancellationSnapshotBoundary(songKey) ->
                 cleanupCancelledDownloadArtifacts(
                     context = appContext,
                     song = task.song,
@@ -316,12 +316,12 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskInBackground(
         }
         if (cleanupSucceeded) {
             clearSongCancelled(songKey)
-            val trackedOperationIds = cancellationOperationIdsForSong(songKey)
+            val trackedOperationIds = downloadCancellation.operationIdsOrEmpty(songKey)
             if (
                 trackedOperationIds.isEmpty() &&
                     shouldRetainUnresolvedCancellationSnapshot(
-                        snapshotBoundary = hasCancellationSnapshotBoundary(songKey),
-                        snapshotResolved = isCancellationSnapshotResolved(songKey),
+                        snapshotBoundary = cancellationRecovery.hasCancellationSnapshotBoundary(songKey),
+                        snapshotResolved = downloadCancellation.isSnapshotResolved(songKey),
                         operationIds = trackedOperationIds
                     )
             ) {
@@ -332,7 +332,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskInBackground(
                     operationIds = trackedOperationIds
                 )
             } else if (trackedOperationIds.isEmpty()) {
-                clearCancellationTracking(songKey)
+                cancellationRecovery.clearCancellationTracking(songKey)
             } else {
                 scheduleCancellationConvergence(
                     context = appContext,

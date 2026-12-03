@@ -1,14 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRetryRecord
 import moe.ouom.neriplayer.core.download.execution.persistence.StateEntry
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.admission.openDownloadAdmissionTicketOrNull
-import moe.ouom.neriplayer.core.download.manager.batch.forgetPendingDownloadQueueEntriesForOperation
+import moe.ouom.neriplayer.core.download.manager.batch.request.forgetPendingDownloadQueueEntriesForOperation
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import android.content.Context
 import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRecoveryReadStore
@@ -130,9 +129,9 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
     expectedAdmissionTicket: Long?
 ): PostCoreDownloadRecoveryResult {
     val appContext = context.applicationContext
-    val admissionTicket = expectedAdmissionTicket ?: openDownloadAdmissionTicketOrNull(appContext)
+    val admissionTicket = expectedAdmissionTicket ?: admission.openDownloadAdmissionTicketOrNull(appContext)
         ?: return PostCoreDownloadRecoveryResult.BLOCKED
-    if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
+    if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
         return PostCoreDownloadRecoveryResult.BLOCKED
     }
     val attemptedOperationIds = linkedSetOf<String>()
@@ -178,7 +177,7 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
         completedWindows < POST_CORE_RECOVERY_MAX_WINDOWS &&
             attemptedOperationIds.size < POST_CORE_RECOVERY_MAX_OPERATIONS
     ) {
-        if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
             return PostCoreDownloadRecoveryResult.BLOCKED
         }
         // 先让旧恢复任务使用空位，持续进入的新歌不能成为整个恢复窗口的屏障
@@ -212,7 +211,7 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
         val dispatchedEntries = mutableListOf<StateEntry>()
         selectedCandidates.forEach { candidate ->
             attemptedOperationIds += candidate.operationId
-            if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
+            if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
                 return PostCoreDownloadRecoveryResult.BLOCKED
             }
             val entry = entriesByOperationId[candidate.operationId] ?: return@forEach
@@ -296,7 +295,7 @@ private suspend fun GlobalDownloadManager.settlePostCoreRecoveryAttempts(
     val currentEntries = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, entries.map { it.request.operationId })
         .associateBy { entry -> entry.request.operationId }
     entries.forEach { attemptedEntry ->
-        if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) return
+        if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) return
         val operationId = attemptedEntry.request.operationId
         val currentEntry = currentEntries[operationId] ?: return@forEach
         if (currentEntry.request.attemptId != attemptedEntry.request.attemptId ||
@@ -355,7 +354,7 @@ private suspend fun GlobalDownloadManager.settleExhaustedPostCoreRecovery(
     retryRecord: PostCoreRetryRecord,
     admissionTicket: Long
 ) {
-    if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) return
+    if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) return
     val request = entry.request
     val song = request.song
     val songKey = song.stableKey()

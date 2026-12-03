@@ -12,7 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.json.JSONObject
 import org.junit.After
@@ -88,7 +87,7 @@ class ManagedDownloadFullDeletePerformanceTest {
                 val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
                 val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
-                    GlobalDownloadManager.publishDownloadedSongs(context, fixture.songs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, fixture.songs, persistCatalog = false)
                     val startedAt = SystemClock.elapsedRealtime()
                     val result = withTimeout(30_000.milliseconds) {
                         GlobalDownloadManager.deleteDownloadedSongsWithResult(context, fixture.songs, true)
@@ -112,7 +111,7 @@ class ManagedDownloadFullDeletePerformanceTest {
                     if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
                         GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
-                    GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                 }
             }

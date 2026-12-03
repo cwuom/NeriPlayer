@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.FinalizationRecoverySnapshotCache
+import moe.ouom.neriplayer.core.download.FinalizationRecoverySnapshotCache
 
 /**
  * 启动与恢复的串行化状态：初始化一次性门、启动进度恢复就绪信号、首发看门狗、
