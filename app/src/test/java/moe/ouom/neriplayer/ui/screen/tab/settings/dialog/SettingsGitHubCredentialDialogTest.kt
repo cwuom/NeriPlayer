@@ -106,9 +106,8 @@ class SettingsGitHubCredentialDialogTest {
         `when`(storage.getRepoName()).thenReturn(if (configured) "backup" else "")
         `when`(storage.observeLastCompletedSyncTime()).thenReturn(MutableStateFlow(0L))
         doAnswer { savedToken = it.getArgument(0); null }.`when`(storage).saveToken(org.mockito.ArgumentMatchers.anyString())
-        github = GitHubSyncViewModel().also {
+        github = GitHubSyncViewModel(storage).also {
             it.ioDispatcher = Dispatchers.Main.immediate
-            GitHubSyncViewModel::class.java.getDeclaredField("storage").apply { isAccessible = true }.set(it, storage)
         }
         val upgrades = SyncProtocolUpgradeViewModel(
             pendingFlow = flowOf(emptyList()), saveConfirmation = { _, _ -> }

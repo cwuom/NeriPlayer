@@ -155,10 +155,10 @@ class SyncViewModelCompletionTimeTest {
     // 初始化的 IO 块若跑在真实线程上，测试结束后才切回 Main 会撞上 resetMain，并让下一个测试失败
     private fun fixtures(scheduler: TestCoroutineScheduler): List<Fixture> {
         val context = mock(Context::class.java).also { `when`(it.applicationContext).thenReturn(it) }
-        val github = GitHubSyncViewModel().also(viewModels::add)
-        github.ioDispatcher = StandardTestDispatcher(scheduler)
         val githubStorage = mock(SecureTokenStorage::class.java)
         `when`(githubStorage.isPersistent).thenReturn(true)
+        val github = GitHubSyncViewModel(githubStorage).also(viewModels::add)
+        github.ioDispatcher = StandardTestDispatcher(scheduler)
         val githubFixture = Fixture({ github.initialize(context) },
             { github.uiState.value.lastSyncTime }, { github.uiState.value.isSyncing },
             { github.uiState.value.successMessage },
@@ -166,7 +166,6 @@ class SyncViewModelCompletionTimeTest {
             { requested -> if (requested) github.performSyncForTarget(context, target) else github.performSync(context) },
             { github.clearConfiguration(context) },
             { github.uiState.first { it.lastSyncTime > 0L } })
-        injectStorage(github, githubStorage)
         `when`(githubStorage.getLastSyncTime()).thenReturn(40L)
         `when`(githubStorage.getLastCompletedSyncTime()).thenAnswer {
             githubFixture.completedTimeReads.update { it + 1 }
@@ -179,10 +178,10 @@ class SyncViewModelCompletionTimeTest {
             null
         }.`when`(githubStorage).clearAll()
 
-        val webDav = WebDavSyncViewModel().also(viewModels::add)
-        webDav.ioDispatcher = StandardTestDispatcher(scheduler)
         val webDavStorage = mock(WebDavStorage::class.java)
         `when`(webDavStorage.isPersistent).thenReturn(true)
+        val webDav = WebDavSyncViewModel(webDavStorage).also(viewModels::add)
+        webDav.ioDispatcher = StandardTestDispatcher(scheduler)
         val webDavFixture = Fixture({ webDav.initialize(context) },
             { webDav.uiState.value.lastSyncTime }, { webDav.uiState.value.isSyncing },
             { webDav.uiState.value.successMessage },
@@ -190,7 +189,6 @@ class SyncViewModelCompletionTimeTest {
             { requested -> if (requested) webDav.performSyncForTarget(context, target) else webDav.performSync(context) },
             { webDav.clearConfiguration(context) },
             { webDav.uiState.first { it.lastSyncTime > 0L } })
-        injectStorage(webDav, webDavStorage)
         `when`(webDavStorage.getBasePath()).thenReturn("")
         `when`(webDavStorage.getLastSyncTime()).thenReturn(40L)
         `when`(webDavStorage.getLastCompletedSyncTime()).thenAnswer {
@@ -204,10 +202,6 @@ class SyncViewModelCompletionTimeTest {
             null
         }.`when`(webDavStorage).clearAll()
         return listOf(githubFixture, webDavFixture)
-    }
-
-    private fun injectStorage(viewModel: ViewModel, storage: Any) {
-        viewModel.javaClass.getDeclaredField("storage").apply { isAccessible = true }.set(viewModel, storage)
     }
 
     private class Fixture(

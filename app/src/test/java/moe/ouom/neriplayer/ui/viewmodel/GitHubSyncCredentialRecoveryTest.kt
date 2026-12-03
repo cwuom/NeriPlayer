@@ -538,13 +538,9 @@ class GitHubSyncCredentialRecoveryTest {
     }
 
     private fun viewModel(storage: SecureTokenStorage? = null): GitHubSyncViewModel =
-        GitHubSyncViewModel().also { viewModel ->
+        (if (storage != null) GitHubSyncViewModel(storage) else GitHubSyncViewModel()).also { viewModel ->
             viewModels += viewModel
             viewModel.ioDispatcher = Dispatchers.Main
-            if (storage != null) {
-                GitHubSyncViewModel::class.java.getDeclaredField("storage")
-                    .apply { isAccessible = true }.set(viewModel, storage)
-            }
         }
 
     private fun storage(): SecureTokenStorage = mock(SecureTokenStorage::class.java).also {
