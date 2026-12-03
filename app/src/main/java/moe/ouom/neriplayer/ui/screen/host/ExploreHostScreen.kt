@@ -76,8 +76,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
-import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
-import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
@@ -108,12 +106,21 @@ internal sealed class ExploreSelectedItem {
         val creator: YouTubeMusicCreatorSummary,
         val section: YouTubeMusicCreatorSection
     ) : ExploreSelectedItem()
-    data class ServerAlbumDetail(val album: ServerAlbum) : ExploreSelectedItem()
-    data class ServerArtistDetail(val artist: ServerArtist) : ExploreSelectedItem()
-    data class ServerArtistAlbumDetail(
-        val artist: ServerArtist,
-        val album: ServerAlbum
-    ) : ExploreSelectedItem()
+    sealed class Server : ExploreSelectedItem() {
+        abstract val contentKey: String
+
+        data class Album(val album: ServerAlbum) : Server() {
+            override val contentKey: String get() = "server_album_${album.profileId}_${album.id}"
+        }
+
+        data class Artist(val artist: ServerArtist) : Server() {
+            override val contentKey: String get() = serverArtistDetailKey(artist)
+        }
+
+        data class ArtistAlbum(val artist: ServerArtist, val album: ServerAlbum) : Server() {
+            override val contentKey: String get() = "server_artist_album_${album.profileId}_${album.id}"
+        }
+    }
 }
 
 internal fun youtubeMusicCreatorDetailStateKey(
@@ -127,7 +134,7 @@ private val ExploreSelectedItem?.navigationDepth: Int
         null -> 0
         is ExploreSelectedItem.NeteaseArtistAlbum -> 2
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> 2
-        is ExploreSelectedItem.ServerArtistAlbumDetail -> 2
+        is ExploreSelectedItem.Server.ArtistAlbum -> 2
         is ExploreSelectedItem.YouTubeMusic -> if (parentCreator == null) 1 else 2
         is ExploreSelectedItem.YouTubeMusicCreator -> if (parentCreator == null) 1 else 2
         else -> 1
@@ -140,8 +147,8 @@ internal fun resolveExploreSelectedDetailBackTarget(
         is ExploreSelectedItem.NeteaseArtistAlbum -> {
             ExploreSelectedItem.NeteaseArtist(selected.artist)
         }
-        is ExploreSelectedItem.ServerArtistAlbumDetail -> {
-            ExploreSelectedItem.ServerArtistDetail(selected.artist)
+        is ExploreSelectedItem.Server.ArtistAlbum -> {
+            ExploreSelectedItem.Server.Artist(selected.artist)
         }
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> {
             ExploreSelectedItem.YouTubeMusicCreator(selected.creator)
@@ -277,9 +284,7 @@ internal fun ExploreHostScreen(
                 when (item) {
                     is ExploreSelectedItem.NeteaseArtist -> "netease_artist_${item.artist.id}"
                     is ExploreSelectedItem.YouTubeMusicCreator -> youtubeMusicCreatorDetailStateKey(item.creator)
-                    is ExploreSelectedItem.ServerAlbumDetail -> "server_album_${item.album.profileId}_${item.album.id}"
-                    is ExploreSelectedItem.ServerArtistDetail -> serverArtistDetailKey(item.artist)
-                    is ExploreSelectedItem.ServerArtistAlbumDetail -> "server_artist_album_${item.album.profileId}_${item.album.id}"
+                    is ExploreSelectedItem.Server -> item.contentKey
                     else -> item
                 }
             },
@@ -346,49 +351,17 @@ internal fun ExploreHostScreen(
                                 onPlay = { pl ->
                                     if (selected != null) return@ExploreScreen
                                     captureExploreScrollPosition()
-                                    AppContainer.launchBackgroundIo {
-                                        AppContainer.playlistUsageRepo.recordOpen(
-                                            id = pl.id,
-                                            name = pl.name,
-                                            picUrl = pl.picUrl,
-                                            trackCount = pl.trackCount,
-                                            source = "netease"
-                                        )
-                                    }
+                                    recordExplorePlaylistOpen(pl)
                                     openExploreSelectedItem(ExploreSelectedItem.Netease(pl))
                                 },
                                 onBiliPlaylistClick = { playlist ->
                                     captureExploreScrollPosition()
-                                    AppContainer.launchBackgroundIo {
-                                        AppContainer.playlistUsageRepo.recordOpen(
-                                            id = playlist.mediaId,
-                                            name = playlist.title,
-                                            picUrl = playlist.coverUrl,
-                                            trackCount = playlist.count,
-                                            source = "bili",
-                                            fid = playlist.fid,
-                                            mid = playlist.mid,
-                                            subtype = playlist.kind.name,
-                                            subtitle = playlist.subtitle
-                                        )
-                                    }
+                                    recordExplorePlaylistOpen(playlist)
                                     openExploreSelectedItem(ExploreSelectedItem.Bilibili(playlist))
                                 },
                                 onYouTubeMusicPlaylistClick = { pl ->
                                     captureExploreScrollPosition()
-                                    AppContainer.launchBackgroundIo {
-                                        AppContainer.playlistUsageRepo.recordOpen(
-                                            id = stableYouTubeMusicId(
-                                                pl.playlistId.ifBlank { pl.browseId }
-                                            ),
-                                            name = pl.title,
-                                            picUrl = pl.coverUrl,
-                                            trackCount = pl.trackCount,
-                                            source = "youtubeMusic",
-                                            browseId = pl.browseId,
-                                            playlistId = pl.playlistId
-                                        )
-                                    }
+                                    recordExplorePlaylistOpen(pl)
                                     openExploreSelectedItem(ExploreSelectedItem.YouTubeMusic(pl))
                                 },
                                 onYouTubeCreatorClick = { creator ->
@@ -409,11 +382,11 @@ internal fun ExploreHostScreen(
                                 onPlayParts = onPlayParts,
                                 onServerAlbumClick = { album ->
                                     captureExploreScrollPosition()
-                                    openExploreSelectedItem(ExploreSelectedItem.ServerAlbumDetail(album))
+                                    openExploreSelectedItem(ExploreSelectedItem.Server.Album(album))
                                 },
                                 onServerArtistClick = { artist ->
                                     captureExploreScrollPosition()
-                                    openExploreSelectedItem(ExploreSelectedItem.ServerArtistDetail(artist))
+                                    openExploreSelectedItem(ExploreSelectedItem.Server.Artist(artist))
                                 }
                             )
                         }
@@ -539,49 +512,61 @@ internal fun ExploreHostScreen(
                                 )
                             }
 
-                            is ExploreSelectedItem.ServerAlbumDetail -> {
-                                ServerAlbumDetailScreen(
-                                    album = current.album,
-                                    onBack = ::closeSelectedDetail,
-                                    onSongClick = onSongClick,
-                                    offlineMode = offlineMode
-                                )
-                            }
-
-                            is ExploreSelectedItem.ServerArtistDetail -> {
-                                detailStateHolder.SaveableStateProvider(
-                                    key = serverArtistDetailKey(current.artist)
-                                ) {
-                                    ServerArtistDetailScreen(
-                                        artist = current.artist,
-                                        onBack = ::closeSelectedDetail,
-                                        onAlbumClick = { album ->
-                                            if (selected != current) return@ServerArtistDetailScreen
-                                            openExploreSelectedItem(
-                                                ExploreSelectedItem.ServerArtistAlbumDetail(
-                                                    artist = current.artist,
-                                                    album = album
-                                                )
-                                            )
-                                        },
-                                        offlineMode = offlineMode
-                                    )
-                                }
-                            }
-
-                            is ExploreSelectedItem.ServerArtistAlbumDetail -> {
-                                ServerAlbumDetailScreen(
-                                    album = current.album,
-                                    onBack = ::closeSelectedDetail,
-                                    onSongClick = onSongClick,
-                                    offlineMode = offlineMode
-                                )
-                            }
+                            is ExploreSelectedItem.Server -> ExploreServerDetail(
+                                detail = current,
+                                stateHolder = detailStateHolder,
+                                onOpen = { item -> if (selected == current) openExploreSelectedItem(item) },
+                                onBack = ::closeSelectedDetail,
+                                onSongClick = onSongClick,
+                                offlineMode = offlineMode
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private fun recordExplorePlaylistOpen(playlist: PlaylistSummary) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = playlist.id,
+            name = playlist.name,
+            picUrl = playlist.picUrl,
+            trackCount = playlist.trackCount,
+            source = "netease"
+        )
+    }
+}
+
+private fun recordExplorePlaylistOpen(playlist: BiliPlaylist) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = playlist.mediaId,
+            name = playlist.title,
+            picUrl = playlist.coverUrl,
+            trackCount = playlist.count,
+            source = "bili",
+            fid = playlist.fid,
+            mid = playlist.mid,
+            subtype = playlist.kind.name,
+            subtitle = playlist.subtitle
+        )
+    }
+}
+
+private fun recordExplorePlaylistOpen(playlist: YouTubeMusicPlaylist) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = stableYouTubeMusicId(playlist.playlistId.ifBlank { playlist.browseId }),
+            name = playlist.title,
+            picUrl = playlist.coverUrl,
+            trackCount = playlist.trackCount,
+            source = "youtubeMusic",
+            browseId = playlist.browseId,
+            playlistId = playlist.playlistId
+        )
     }
 }
 

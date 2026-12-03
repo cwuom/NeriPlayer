@@ -36,14 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,32 +53,28 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
-import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongSections
+import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbumDiscovery
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.server.ServerAlbumRow
 import moe.ouom.neriplayer.ui.screen.server.ServerArtistRow
 import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreSection
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreState
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreViewModel
@@ -95,6 +88,21 @@ internal fun shouldResetServerExploreScroll(
     currentContextKey: String
 ): Boolean = previousContextKey != null && previousContextKey != currentContextKey
 
+/** 只读账号存储，探索页首帧不必构造服务器仓库和浏览缓存 */
+@Composable
+internal fun rememberMusicServerSearchEnabled(
+    accounts: SubsonicAccounts = AppContainer.subsonicAccounts
+): Boolean {
+    val profiles by accounts.profiles.collectAsStateWithLifecycle()
+    LaunchedEffect(accounts) {
+        // 读取失败时只隐藏入口，具体错误由服务器设置页展示
+        try { accounts.load() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
+    }
+    return remember(profiles) { profiles.any { it.enabled } }
+}
+
 @Composable
 internal fun ServerExploreTab(
     query: String,
@@ -102,7 +110,7 @@ internal fun ServerExploreTab(
     repo: LocalPlaylistRepository,
     favoriteSongLookup: FavoriteSongLookup,
     localPlaylistsReady: Boolean,
-    snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    songActionHandlers: ExploreSongActionHandlers,
     offlineMode: Boolean,
     listState: LazyListState,
     scrollContextKey: String? = null,
@@ -114,10 +122,6 @@ internal fun ServerExploreTab(
     onAlbumClick: (ServerAlbum) -> Unit,
     onArtistClick: (ServerArtist) -> Unit
 ) {
-    val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val playlists by repo.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
     val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
@@ -149,31 +153,9 @@ internal fun ServerExploreTab(
                 onPlayNow = { onSongPlayPreservingQueue(song) },
                 onPlayNext = { onSongPlayNext(song) },
                 onAddToQueueEnd = { onSongAddToQueueEnd(song) },
-                onDownload = {
-                    GlobalDownloadManager.startDownload(context, song)
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.download_starting, song.displayName())
-                        )
-                    }
-                },
-                onToggleFavorite = {
-                    if (localPlaylistsReady) {
-                        scope.launchLocalPlaylistMutation("toggleServerFavoriteFromExplore") {
-                            val favorite = FavoritesPlaylist.firstOrNull(repo.playlists.value, context)
-                                ?.songs?.any { FavoritesPlaylist.matchesSong(it, song) } == true
-                            if (favorite) repo.removeFromFavorites(song) else repo.addToFavorites(song)
-                        }
-                    }
-                },
-                onCopyInfo = {
-                    scope.launch {
-                        val result = clipboard.copyPlainTextSafely("text", buildExploreSongInfo(song))
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(exploreClipboardMessageRes(result))
-                        )
-                    }
-                }
+                onDownload = { songActionHandlers.download(song) },
+                onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
+                onCopyInfo = { songActionHandlers.copyInfo(song) }
             )
         },
         onPlaySongs = onSongClick,

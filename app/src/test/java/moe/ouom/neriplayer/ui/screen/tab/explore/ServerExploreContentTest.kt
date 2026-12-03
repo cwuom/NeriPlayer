@@ -360,4 +360,26 @@ class ServerExploreContentTest {
         assertEquals(0, listState.firstVisibleItemIndex)
         assertEquals("|SONGS|RANDOM|", savedContextKey)
     }
+
+    @Test fun `music server tab follows enabled profiles and stays hidden when the account store fails`() {
+        val profiles = MutableStateFlow(listOf(first.copy(enabled = false)))
+        var loads = 0
+        val accounts = Mockito.mock(SubsonicAccounts::class.java) { call ->
+            when (call.method.name) {
+                "getProfiles" -> profiles
+                "load" -> { loads++; throw IllegalStateException("keystore unavailable") }
+                else -> null
+            }
+        }
+        var enabled: Boolean? = null
+        compose.setContent { enabled = rememberMusicServerSearchEnabled(accounts) }
+        compose.runOnIdle {
+            assertEquals(1, loads)
+            assertEquals(false, enabled)
+        }
+        compose.runOnIdle { profiles.value = listOf(first.copy(enabled = false), second) }
+        compose.runOnIdle { assertEquals(true, enabled) }
+        compose.runOnIdle { profiles.value = emptyList() }
+        compose.runOnIdle { assertEquals(false, enabled) }
+    }
 }
