@@ -3,8 +3,7 @@
   "modules/download/runtime": 3,
   "modules/local": 37,
   "modules/ltwlan": 7,
-  "modules/lyrics": 1,
   "modules/platform": 21,
-  "modules/playback/runtime": 38,
+  "modules/playback/runtime": 37,
   "modules/sync": 2
 }

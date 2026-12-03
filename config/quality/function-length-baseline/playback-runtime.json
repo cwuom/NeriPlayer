@@ -11,11 +11,6 @@
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/audio/PcmSampleConverter.kt": {
     "PcmSampleConverter.convertToTargetLePcm(ByteBuffer,Int,Int)": 163
   },
-  "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastManager.kt": {
-    "DlnaCastManager.castSongInternal(SongItem,Long,Boolean,Long?,Long)": 310,
-    "DlnaCastManager.selectDevice(DlnaDevice)": 208,
-    "DlnaCastManager.startPollingLoop(DlnaDevice,Long)": 163
-  },
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/PlayerLyricsProvider.kt": {
     "PlayerLyricsProvider.getLyrics(SongItem,Application,NeteaseClient,LruCache<Long,NeteaseLyricsCacheEntry>,YouTubeMusicClient,LrcLibLyricsRepository,EditableLyricsMatcher,AmllLyricsRepository,Boolean,Boolean,LyricSourcePreference,LruCache<String,YouTubeMusicLyricsCacheEntry>,String,BiliClient,BiliSubtitleLyricsOptions)": 176,
     "PlayerLyricsProvider.getTranslatedLyrics(SongItem,Application,NeteaseClient,LruCache<Long,NeteaseLyricsCacheEntry>,EditableLyricsMatcher,Boolean,LyricSourcePreference,LruCache<String,YouTubeMusicLyricsCacheEntry>,String,BiliClient,BiliSubtitleLyricsOptions)": 162,

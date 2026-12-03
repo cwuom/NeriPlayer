@@ -1,0 +1,111 @@
+package moe.ouom.neriplayer.core.player.dlna.session
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaTransportState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DlnaCastStateOwnersTest {
+    @Test
+    fun `facade reads casting state from the installed controller`() {
+        val state = MutableStateFlow(DlnaCastState())
+        val previous = DlnaCastManager.replaceForTest(DlnaCastController(state))
+        try {
+            assertFalse(DlnaCastManager.isCastingActive())
+            state.value = DlnaCastState(
+                activeDevice = DlnaDevice("uuid:test", "Renderer", "http://127.0.0.1/desc.xml", "127.0.0.1"),
+                connectionStatus = DlnaConnectionStatus.CONNECTED
+            )
+            assertTrue(DlnaCastManager.isCastingActive())
+        } finally {
+            DlnaCastManager.replaceForTest(previous)
+        }
+    }
+
+    @Test
+    fun `connection and track generations advance independently`() {
+        val session = DlnaCastSession()
+
+        assertEquals(1L, session.nextConnectionGeneration())
+        assertEquals(0L, session.trackGeneration)
+        assertEquals(1L, session.nextTrackGeneration())
+        assertEquals(2L, session.nextTrackGeneration())
+        assertEquals(1L, session.connectionGeneration)
+
+        val handoff = LocalHandoffSnapshot(5_000L, wasPlaying = true)
+        session.saveHandoffSnapshot(handoff)
+        assertEquals(handoff, session.pendingHandoffSnapshot)
+        session.updateDesiredRemotePlaying(false)
+        session.markRendererMediaConfirmed(true)
+        session.saveHandoffSnapshot(null)
+        session.updateCastState { it.copy(connectionStatus = DlnaConnectionStatus.CONNECTED) }
+
+        assertFalse(session.desiredRemotePlaying)
+        assertTrue(session.rendererMediaConfirmed)
+        assertNull(session.pendingHandoffSnapshot)
+        assertEquals(DlnaConnectionStatus.CONNECTED, session.castStateFlow.value.connectionStatus)
+        assertEquals(0L, DlnaCastSession().connectionGeneration)
+    }
+
+    @Test
+    fun `transport sample and play confirmation clear at track end`() {
+        val progress = DlnaTransportProgress()
+
+        progress.confirmPlayCommandGeneration(5L)
+        progress.recordPlayCommandTime(2_000L)
+        progress.recordPlayCommandStart(600L)
+        progress.recordLastPlayingSample(700L, 2_100L)
+        progress.recordStoppedPoll(true)
+        progress.recordStoppedPoll(true)
+        progress.recordEndPausedPoll()
+        progress.observeTransportState(DlnaTransportState.STOPPED)
+        assertEquals(2, progress.consecutiveStoppedPolls)
+        assertEquals(1, progress.consecutiveEndPausedPolls)
+
+        progress.recordStoppedPoll(false)
+        progress.resetEndPausedPolls()
+        progress.clearLastPlayingSample()
+        progress.clearPlayCommand()
+
+        assertEquals(0, progress.consecutiveStoppedPolls)
+        assertEquals(0, progress.consecutiveEndPausedPolls)
+        assertEquals(-1L, progress.playCommandConfirmedGen)
+        assertEquals(0L, progress.playCommandSentBootMs)
+        assertEquals(0L, progress.playCommandStartPosMs)
+        assertEquals(0L, progress.lastPlayingPositionMs)
+        assertEquals(0L, progress.lastPlayingSampleMonoMs)
+        assertEquals(DlnaTransportState.STOPPED, progress.lastObservedTransportState)
+    }
+
+    @Test
+    fun `pending seek consumption keeps the latest requested seek intact`() {
+        val seek = DlnaSeekState()
+
+        seek.nextSeekSequence()
+        seek.recordLatestRequest(4_000L, 1L)
+        seek.deferTrackSeek(4_000L, 1L)
+        seek.deferPausedSeek(6_000L)
+
+        assertEquals(4_000L, seek.pendingTrackSeekMs)
+        assertEquals(1L, seek.pendingTrackSeekGen)
+        seek.clearPendingTrackSeek()
+        assertNull(seek.pendingTrackSeekMs)
+        assertEquals(-1L, seek.pendingTrackSeekGen)
+        assertEquals(4_000L, seek.latestRequestedSeekMs)
+        assertEquals(1L, seek.latestRequestedSeekGen)
+        assertEquals(6_000L, seek.pendingPausedSeekMs)
+        assertEquals(1L, seek.seekSequence)
+
+        seek.clearLatestRequest()
+        seek.deferPausedSeek(null)
+        assertNull(seek.latestRequestedSeekMs)
+        assertEquals(-1L, seek.latestRequestedSeekGen)
+        assertNull(seek.pendingPausedSeekMs)
+    }
+}

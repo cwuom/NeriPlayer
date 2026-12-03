@@ -1,0 +1,233 @@
+package moe.ouom.neriplayer.core.player.dlna.session
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaTransportState
+import java.util.concurrent.atomic.AtomicLong
+
+internal class DlnaCastSession(
+    private val _castStateFlow: MutableStateFlow<DlnaCastState> = MutableStateFlow(DlnaCastState())
+) {
+    val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    val sessionStateLock = Any()
+    val transportMutex = Mutex()
+
+    val castStateFlow: StateFlow<DlnaCastState> = _castStateFlow
+    val castState: DlnaCastState get() = _castStateFlow.value
+
+    // Separate device-connection generation from per-track cast generation
+    private val connectionGenerationCounter = AtomicLong(0L)
+    private val trackGenerationCounter = AtomicLong(0L)
+    val connectionGeneration: Long get() = connectionGenerationCounter.get()
+    val trackGeneration: Long get() = trackGenerationCounter.get()
+
+    @Volatile
+    var desiredRemotePlaying = true
+        private set
+    @Volatile
+    var pendingHandoffSnapshot: LocalHandoffSnapshot? = null
+        private set
+    @Volatile
+    var rendererMediaConfirmed = false
+        private set
+    @Volatile
+    var pendingConnectCastRequest: PendingCastRequest? = null
+        private set
+    @Volatile
+    var userPausedOrStopped = false
+        private set
+    @Volatile
+    var playerHost: PlayerSyncHost? = null
+        private set
+
+    fun updateCastState(transform: (DlnaCastState) -> DlnaCastState) = _castStateFlow.update(transform)
+
+    fun nextConnectionGeneration(): Long = connectionGenerationCounter.incrementAndGet()
+
+    fun nextTrackGeneration(): Long = trackGenerationCounter.incrementAndGet()
+
+    fun isCurrentSessionAndTrack(expectedConnGen: Long, expectedTrackGen: Long, expectedUdn: String): Boolean =
+        connectionGeneration == expectedConnGen &&
+            trackGeneration == expectedTrackGen &&
+            castState.activeDevice?.udn == expectedUdn
+
+    fun isCastingActive(): Boolean = castState.isCastingActive
+
+    fun updateDesiredRemotePlaying(playing: Boolean) {
+        desiredRemotePlaying = playing
+    }
+
+    fun saveHandoffSnapshot(snapshot: LocalHandoffSnapshot?) {
+        pendingHandoffSnapshot = snapshot
+    }
+
+    fun markRendererMediaConfirmed(confirmed: Boolean) {
+        rendererMediaConfirmed = confirmed
+    }
+
+    fun deferConnectCast(request: PendingCastRequest?) {
+        pendingConnectCastRequest = request
+    }
+
+    fun markUserPausedOrStopped(pausedOrStopped: Boolean) {
+        userPausedOrStopped = pausedOrStopped
+    }
+
+    fun bindPlayerHost(host: PlayerSyncHost?) {
+        playerHost = host
+    }
+}
+
+internal class DlnaTransportProgress {
+    @Volatile
+    var currentTrackUriLoadedGen = -1L
+        private set
+    @Volatile
+    var lastUserPauseAtMs = 0L
+        private set
+    @Volatile
+    var hasStartedPlayingInGeneration = false
+        private set
+    @Volatile
+    var consecutiveStoppedPolls = 0
+        private set
+    @Volatile
+    var consecutiveEndPausedPolls = 0
+        private set
+    @Volatile
+    var lastPlayingSampleMonoMs = 0L
+        private set
+    @Volatile
+    var lastPlayingPositionMs = 0L
+        private set
+    @Volatile
+    var playCommandConfirmedGen = -1L
+        private set
+    @Volatile
+    var playCommandSentBootMs = 0L
+        private set
+    @Volatile
+    var playCommandStartPosMs = 0L
+        private set
+    @Volatile
+    var lastObservedTransportState = DlnaTransportState.UNKNOWN
+        private set
+
+    fun markTrackUriLoaded(generation: Long) {
+        currentTrackUriLoadedGen = generation
+    }
+
+    fun recordUserPause(atMs: Long) {
+        lastUserPauseAtMs = atMs
+    }
+
+    fun markStartedPlaying(started: Boolean) {
+        hasStartedPlayingInGeneration = started
+    }
+
+    fun recordStoppedPoll(stopped: Boolean) {
+        if (stopped) consecutiveStoppedPolls++ else consecutiveStoppedPolls = 0
+    }
+
+    fun resetStoppedPolls() {
+        consecutiveStoppedPolls = 0
+    }
+
+    fun recordEndPausedPoll() {
+        consecutiveEndPausedPolls++
+    }
+
+    fun resetEndPausedPolls() {
+        consecutiveEndPausedPolls = 0
+    }
+
+    fun recordLastPlayingSample(positionMs: Long, sampleMonoMs: Long) {
+        lastPlayingPositionMs = positionMs
+        lastPlayingSampleMonoMs = sampleMonoMs
+    }
+
+    fun recordLastPlayingPosition(positionMs: Long) {
+        lastPlayingPositionMs = positionMs
+    }
+
+    fun recordLastPlayingSampleTime(sampleMonoMs: Long) {
+        lastPlayingSampleMonoMs = sampleMonoMs
+    }
+
+    fun clearLastPlayingSample() = recordLastPlayingSample(0L, 0L)
+
+    fun confirmPlayCommandGeneration(generation: Long) {
+        playCommandConfirmedGen = generation
+    }
+
+    fun recordPlayCommandTime(sentBootMs: Long) {
+        playCommandSentBootMs = sentBootMs
+    }
+
+    fun recordPlayCommandStart(positionMs: Long) {
+        playCommandStartPosMs = positionMs
+    }
+
+    fun clearPlayCommand() {
+        playCommandConfirmedGen = -1L
+        playCommandSentBootMs = 0L
+        playCommandStartPosMs = 0L
+    }
+
+    fun observeTransportState(state: DlnaTransportState) {
+        lastObservedTransportState = state
+    }
+}
+
+internal class DlnaSeekState {
+    private val seekSequenceCounter = AtomicLong(0L)
+    val seekSequence: Long get() = seekSequenceCounter.get()
+
+    @Volatile
+    var pendingTrackSeekMs: Long? = null
+        private set
+    @Volatile
+    var pendingTrackSeekGen = -1L
+        private set
+    @Volatile
+    var latestRequestedSeekMs: Long? = null
+        private set
+    @Volatile
+    var latestRequestedSeekGen = -1L
+        private set
+    @Volatile
+    var pendingPausedSeekMs: Long? = null
+        private set
+
+    fun nextSeekSequence(): Long = seekSequenceCounter.incrementAndGet()
+
+    fun deferTrackSeek(positionMs: Long, generation: Long) {
+        pendingTrackSeekMs = positionMs
+        pendingTrackSeekGen = generation
+    }
+
+    fun clearPendingTrackSeek() {
+        pendingTrackSeekMs = null
+        pendingTrackSeekGen = -1L
+    }
+
+    fun recordLatestRequest(positionMs: Long, generation: Long) {
+        latestRequestedSeekMs = positionMs
+        latestRequestedSeekGen = generation
+    }
+
+    fun clearLatestRequest() {
+        latestRequestedSeekMs = null
+        latestRequestedSeekGen = -1L
+    }
+
+    fun deferPausedSeek(positionMs: Long?) {
+        pendingPausedSeekMs = positionMs
+    }
+}
