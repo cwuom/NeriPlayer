@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -30,6 +29,8 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 internal fun managedLibraryProcessingTitleId(reason: ManagedLibraryProcessingReason?): Int = when (reason) {
     ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE -> CoreCommonR.string.managed_library_processing_upgrade_title
@@ -38,17 +39,17 @@ internal fun managedLibraryProcessingTitleId(reason: ManagedLibraryProcessingRea
 }
 
 internal fun managedLibraryProcessingStageId(
-    stage: ManagedDownloadStorage.MigrationStage?,
+    stage: MigrationStage?,
     phase: ManagedLibraryProcessingPhase?
 ): Int = if (stage == null) managedLibraryProcessingPhaseId(phase) else migrationStageLabelId(stage)
 
-internal fun migrationStageLabelId(stage: ManagedDownloadStorage.MigrationStage): Int = when (stage) {
-    ManagedDownloadStorage.MigrationStage.PREPARING -> CoreCommonR.string.settings_download_directory_migrating_stage_preparing
-    ManagedDownloadStorage.MigrationStage.COPYING -> CoreCommonR.string.settings_download_directory_migrating_stage_copying
-    ManagedDownloadStorage.MigrationStage.REWRITING_METADATA -> CoreCommonR.string.settings_download_directory_migrating_stage_rewriting
-    ManagedDownloadStorage.MigrationStage.VERIFYING -> CoreCommonR.string.settings_download_directory_migrating_stage_verifying
-    ManagedDownloadStorage.MigrationStage.CLEANING_UP -> CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
-    ManagedDownloadStorage.MigrationStage.FINALIZING -> CoreCommonR.string.settings_download_directory_migrating
+internal fun migrationStageLabelId(stage: MigrationStage): Int = when (stage) {
+    MigrationStage.PREPARING -> CoreCommonR.string.settings_download_directory_migrating_stage_preparing
+    MigrationStage.COPYING -> CoreCommonR.string.settings_download_directory_migrating_stage_copying
+    MigrationStage.REWRITING_METADATA -> CoreCommonR.string.settings_download_directory_migrating_stage_rewriting
+    MigrationStage.VERIFYING -> CoreCommonR.string.settings_download_directory_migrating_stage_verifying
+    MigrationStage.CLEANING_UP -> CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
+    MigrationStage.FINALIZING -> CoreCommonR.string.settings_download_directory_migrating
 }
 
 private fun managedLibraryProcessingPhaseId(phase: ManagedLibraryProcessingPhase?): Int = when (phase) {
@@ -60,7 +61,7 @@ private fun managedLibraryProcessingPhaseId(phase: ManagedLibraryProcessingPhase
 
 internal fun managedLibraryProcessingCount(
     state: ManagedLibraryProcessingState,
-    progress: ManagedDownloadStorage.MigrationProgress?
+    progress: MigrationProgress?
 ): Pair<Int, Int>? {
     val stageCount = progress?.let(::migrationFileCount)
     if (stageCount != null) return stageCount.first.coerceAtLeast(0) to stageCount.second
@@ -69,7 +70,7 @@ internal fun managedLibraryProcessingCount(
     return processed.coerceAtLeast(0) to total
 }
 
-private fun migrationFileCount(progress: ManagedDownloadStorage.MigrationProgress): Pair<Int, Int>? =
+private fun migrationFileCount(progress: MigrationProgress): Pair<Int, Int>? =
     when {
         progress.stageTotal > 0 -> progress.stageProcessed to progress.stageTotal
         progress.totalFiles > 0 -> progress.processedFiles to progress.totalFiles
@@ -77,7 +78,7 @@ private fun migrationFileCount(progress: ManagedDownloadStorage.MigrationProgres
     }
 
 internal fun managedLibraryProcessingFraction(
-    progress: ManagedDownloadStorage.MigrationProgress?,
+    progress: MigrationProgress?,
     count: Pair<Int, Int>?
 ): Float? = progress?.fraction?.coerceIn(0f, 1f)
     ?: count?.let { (processed, total) -> (processed.toFloat() / total.toFloat()).coerceIn(0f, 1f) }
@@ -94,7 +95,7 @@ internal data class ManagedLibraryProcessingCardPresentation(
 
 internal fun managedLibraryProcessingCardPresentation(
     state: ManagedLibraryProcessingState,
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): ManagedLibraryProcessingCardPresentation {
     val waitingForRetry = state is ManagedLibraryProcessingState.WaitingForRetry
     val count = managedLibraryProcessingCount(state, migrationProgress)
@@ -112,7 +113,7 @@ internal fun managedLibraryProcessingCardPresentation(
 @Composable
 internal fun ManagedLibraryProcessingDetailsCard(
     state: ManagedLibraryProcessingState,
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ) {
     val presentation = managedLibraryProcessingCardPresentation(state, migrationProgress)
     MiuixSettingsSectionCard {
@@ -367,15 +368,15 @@ internal data class DownloadDirectoryMigrationBytes(
 )
 
 internal fun downloadDirectoryMigrationBytes(
-    progress: ManagedDownloadStorage.MigrationProgress?
+    progress: MigrationProgress?
 ): DownloadDirectoryMigrationBytes? {
     if (progress == null) return null
-    return if (progress.stage == ManagedDownloadStorage.MigrationStage.VERIFYING)
+    return if (progress.stage == MigrationStage.VERIFYING)
         verificationMigrationBytes(progress) else copiedMigrationBytes(progress)
 }
 
 private fun verificationMigrationBytes(
-    progress: ManagedDownloadStorage.MigrationProgress
+    progress: MigrationProgress
 ): DownloadDirectoryMigrationBytes? = progress.takeIf { it.verificationBytesTotal > 0L }?.let {
     DownloadDirectoryMigrationBytes(
         CoreCommonR.string.settings_download_directory_migrating_verification_progress_bytes,
@@ -385,7 +386,7 @@ private fun verificationMigrationBytes(
 }
 
 private fun copiedMigrationBytes(
-    progress: ManagedDownloadStorage.MigrationProgress
+    progress: MigrationProgress
 ): DownloadDirectoryMigrationBytes? = progress.takeIf { it.totalBytes > 0L }?.let {
     DownloadDirectoryMigrationBytes(
         CoreCommonR.string.settings_download_directory_migrating_progress_bytes,
@@ -394,7 +395,7 @@ private fun copiedMigrationBytes(
     )
 }
 
-internal fun downloadDirectoryMigrationStageId(stage: ManagedDownloadStorage.MigrationStage?): Int =
+internal fun downloadDirectoryMigrationStageId(stage: MigrationStage?): Int =
     if (stage == null) CoreCommonR.string.settings_download_directory_migrating_desc
     else migrationStageLabelId(stage)
 
@@ -411,14 +412,14 @@ private fun DownloadDirectoryMigrationDialog(controller: DownloadDirectorySettin
 }
 
 internal data class DownloadDirectoryMigrationDialogPresentation(
-    val stage: ManagedDownloadStorage.MigrationStage?,
+    val stage: MigrationStage?,
     val fraction: Float,
-    val progress: ManagedDownloadStorage.MigrationProgress?,
+    val progress: MigrationProgress?,
     val currentFileName: String?
 )
 
 internal fun downloadDirectoryMigrationDialogPresentation(
-    progress: ManagedDownloadStorage.MigrationProgress?
+    progress: MigrationProgress?
 ): DownloadDirectoryMigrationDialogPresentation = DownloadDirectoryMigrationDialogPresentation(
     stage = progress?.stage,
     fraction = progress?.fraction?.coerceIn(0f, 1f) ?: 0f,
@@ -438,7 +439,7 @@ private fun DownloadDirectoryMigrationDialogContent(presentation: DownloadDirect
 }
 
 @Composable
-private fun DownloadDirectoryMigrationStageLine(stage: ManagedDownloadStorage.MigrationStage?) {
+private fun DownloadDirectoryMigrationStageLine(stage: MigrationStage?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         CircularProgressIndicator(modifier = Modifier.size(24.dp))
         Text(stringResource(downloadDirectoryMigrationStageId(stage)))
@@ -451,7 +452,7 @@ private fun DownloadDirectoryMigrationProgressBar(fraction: Float) {
 }
 
 @Composable
-private fun DownloadDirectoryMigrationFileCount(progress: ManagedDownloadStorage.MigrationProgress?) {
+private fun DownloadDirectoryMigrationFileCount(progress: MigrationProgress?) {
     if (progress == null) return
     val resources = LocalResources.current
     Text(
@@ -466,7 +467,7 @@ private fun DownloadDirectoryMigrationFileCount(progress: ManagedDownloadStorage
 }
 
 @Composable
-private fun DownloadDirectoryMigrationByteCount(progress: ManagedDownloadStorage.MigrationProgress?) {
+private fun DownloadDirectoryMigrationByteCount(progress: MigrationProgress?) {
     val bytes = downloadDirectoryMigrationBytes(progress) ?: return
     val context = LocalContext.current
     val resources = LocalResources.current

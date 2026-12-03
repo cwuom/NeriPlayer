@@ -10,8 +10,8 @@
   },
   "app/src/main/java/moe/ouom/neriplayer/core/startup/legacy/LegacyDownloadUpgradeCoordinator.kt": {
     "LegacyDownloadUpgradeCoordinator.execute(suspend(processed:Int,total:Int)->Unit)": 231,
-    "LegacyDownloadUpgradeCoordinator.materializeLegacyCoverAssets(JSONObject,ManagedDownloadStorage.DownloadLibrarySnapshot,LegacyManagedRootLookup)": 134,
-    "LegacyDownloadUpgradeCoordinator.processRow(PayloadRow,JSONObject,ManagedDownloadStorage.DownloadLibrarySnapshot?,LegacyManagedRootLookup?,Boolean)": 216
+    "LegacyDownloadUpgradeCoordinator.materializeLegacyCoverAssets(JSONObject,DownloadLibrarySnapshot,LegacyManagedRootLookup)": 134,
+    "LegacyDownloadUpgradeCoordinator.processRow(PayloadRow,JSONObject,DownloadLibrarySnapshot?,LegacyManagedRootLookup?,Boolean)": 216
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/component/comment/CommentItem.kt": {
     "CommentItem(SongComment,Int,Boolean,Boolean,Boolean,()->Unit,(CommentReplyTarget)->Unit,()->Unit,Boolean,Boolean,Boolean,Modifier,Set<String>,(String)->Unit,Boolean,(Long)->Unit)": 217

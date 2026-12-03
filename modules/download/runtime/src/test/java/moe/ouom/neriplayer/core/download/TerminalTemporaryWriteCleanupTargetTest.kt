@@ -90,14 +90,14 @@ class TerminalTemporaryWriteCleanupTargetTest {
         )
         assertEquals(
             0,
-            ManagedDownloadStorage.StartupRecoveryResult(
+            StartupRecoveryResult(
                 failedCount = 3,
                 externalSignalRequiredCount = 3
             ).immediatelyRetryableFailedCount
         )
         assertEquals(
             1,
-            ManagedDownloadStorage.StartupRecoveryResult(
+            StartupRecoveryResult(
                 failedCount = 2,
                 externalSignalRequiredCount = 1
             ).immediatelyRetryableFailedCount
@@ -137,7 +137,7 @@ class TerminalTemporaryWriteCleanupTargetTest {
         )
     }
 
-    private fun storedEntry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String) = StoredEntry(
         name = name,
         reference = "file:///downloads/$name",
         mediaUri = "",

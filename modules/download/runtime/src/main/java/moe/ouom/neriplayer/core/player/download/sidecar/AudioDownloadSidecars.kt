@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPo
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal suspend fun <T> observeSidecarStage(
     stage: DownloadedSidecarStage,
@@ -49,7 +50,7 @@ internal class AudioDownloadSidecars(
         song: SongItem,
         songKey: String,
         baseName: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         batchSessionId: Long? = null,
         attemptId: Long? = null,
         requireActiveAttempt: Boolean = true,
@@ -210,7 +211,7 @@ internal class AudioDownloadSidecars(
     internal suspend fun downloadSidecarsForCompletedAudio(
         context: Context,
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         operationId: String? = null,
         stageObserver: ((DownloadedSidecarStage, Boolean) -> Unit)? = null
     ): DownloadedSidecarReferences = withContext(Dispatchers.IO) {
@@ -275,7 +276,7 @@ internal class AudioDownloadSidecars(
     internal suspend fun repairCoverForCompletedAudio(
         context: Context,
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ): DownloadedSidecarReferences = withContext(Dispatchers.IO) {
         val songKey = song.stableKey()
         references.clearPartialSidecarReferences(songKey)

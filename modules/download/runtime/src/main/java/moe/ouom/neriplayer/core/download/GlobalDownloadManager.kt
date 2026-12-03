@@ -216,7 +216,7 @@ object GlobalDownloadManager {
         Dispatchers.IO.limitedParallelism(DOWNLOADED_SONG_BUILD_PARALLELISM)
 
     internal data class FastIndexPersistenceRequest(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        val snapshot: DownloadLibrarySnapshot,
         val rebuildToken: ManagedLibraryFastIndexRebuildToken
     )
 
@@ -254,7 +254,7 @@ object GlobalDownloadManager {
 
     internal data class DownloadClearOwnershipCapture(
         val operationIdentities: List<DownloadExecutionRoomStore.OperationIdentity>,
-        val pendingWorkingDownloads: List<ManagedDownloadStorage.PendingResumableDownload>
+        val pendingWorkingDownloads: List<PendingResumableDownload>
     ) {
         val operationIds: Set<String>
             get() = operationIdentities.mapTo(linkedSetOf()) { it.operationId }
@@ -283,13 +283,13 @@ object GlobalDownloadManager {
     )
 
     internal data class FinalizedManagedAudioSnapshot(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        val audio: ManagedDownloadStorage.StoredEntry,
+        val snapshot: DownloadLibrarySnapshot,
+        val audio: StoredEntry,
         val metadata: DownloadedAudioMetadata
     )
 
     internal data class CoreRecoveryAudioCandidate(
-        val audio: ManagedDownloadStorage.StoredEntry,
+        val audio: StoredEntry,
         val metadata: DownloadedAudioMetadata?,
         val operationMatches: Boolean,
         val identityMatches: Boolean
@@ -297,14 +297,14 @@ object GlobalDownloadManager {
 
     internal data class FinalizationRecoverySnapshotCache(
         val cacheKey: String,
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+        val snapshot: DownloadLibrarySnapshot?,
         val loadedAtElapsedMs: Long,
         val forceRefreshed: Boolean
     )
 
     internal data class PlayableManagedAudioSnapshot(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        val audio: ManagedDownloadStorage.StoredEntry,
+        val snapshot: DownloadLibrarySnapshot,
+        val audio: StoredEntry,
         val metadata: DownloadedAudioMetadata?
     ) {
         val reference: String?
@@ -315,8 +315,8 @@ object GlobalDownloadManager {
     }
 
     internal data class DownloadedPlaybackResolution(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-        val audio: ManagedDownloadStorage.StoredEntry?,
+        val snapshot: DownloadLibrarySnapshot?,
+        val audio: StoredEntry?,
         val reference: String
     )
 
@@ -691,8 +691,8 @@ object GlobalDownloadManager {
     internal const val TERMINAL_OPERATION_PRUNE_LIMIT = 64
 
     internal data class PendingDownloadRecoveryPlan(
-        val pendingQueuedDownloads: List<ManagedDownloadStorage.PendingDownloadQueueEntry>,
-        val pendingDownloads: List<ManagedDownloadStorage.PendingResumableDownload>,
+        val pendingQueuedDownloads: List<PendingDownloadQueueEntry>,
+        val pendingDownloads: List<PendingResumableDownload>,
         val recoveryCandidates: List<PendingDownloadRecoveryCandidate>,
         val recoveryCandidateKeys: Set<String>,
         val resumableSongs: List<SongItem>,
@@ -818,7 +818,7 @@ object GlobalDownloadManager {
 
     /** 当前快照的音频引用优先于旧 metadata，避免迁移后恢复 app-private URI */
     internal fun resolveDurableMetadataPlaybackReference(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         metadata: DownloadedAudioMetadata?
     ): String? {
         return this.resolveDurableMetadataPlaybackReferenceImpl(audio, metadata)
@@ -885,8 +885,8 @@ object GlobalDownloadManager {
 
     internal suspend fun buildDownloadedSong(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot? = null,
+        storedAudio: StoredEntry,
+        snapshot: DownloadLibrarySnapshot? = null,
         existingDownloadTime: Long? = null,
         loadLyricContents: Boolean = false,
         resolveLyricFallbacks: Boolean = false,
@@ -905,7 +905,7 @@ object GlobalDownloadManager {
 
     internal suspend fun persistDownloadedMetadata(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences? = null,
         downloadFinalized: Boolean = true,
@@ -932,8 +932,8 @@ object GlobalDownloadManager {
 
     internal suspend fun readDownloadedMetadata(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
-        metadataEntry: ManagedDownloadStorage.StoredEntry? = null
+        audio: StoredEntry,
+        metadataEntry: StoredEntry? = null
     ): DownloadedAudioMetadata? = downloadedAudioMetadataStore.read(
         context = context,
         audio = audio,
@@ -942,7 +942,7 @@ object GlobalDownloadManager {
 
     internal fun trustedManagedMetadataReference(
         reference: String?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         return ManagedDownloadArtifactPlanner.trustedMetadataReference(reference, snapshot)
     }
@@ -950,7 +950,7 @@ object GlobalDownloadManager {
     internal suspend fun rollbackCancelledDownload(
         context: Context,
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry?,
+        storedAudio: StoredEntry?,
         sidecarReferences: DownloadedSidecarReferences? = null,
         operationId: String? = null
     ) = runNonCancellableDownloadRollback {
@@ -1138,7 +1138,7 @@ object GlobalDownloadManager {
         val batchPresentationId: Long,
         val durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
         val initialDownloadLibrarySnapshot:
-            ManagedDownloadStorage.DownloadLibrarySnapshot? = null
+            DownloadLibrarySnapshot? = null
     ) {
         val pendingSongs = mutableListOf<QueuedDownloadRequest>()
         val handedOffSongKeys = mutableSetOf<String>()
@@ -1378,7 +1378,7 @@ object GlobalDownloadManager {
 
     internal fun buildOptimisticDownloadedSong(
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         sidecarReferences: DownloadedSidecarReferences? = null
     ): DownloadedSong {
         return this.buildOptimisticDownloadedSongImpl(song, storedAudio, sidecarReferences)
@@ -1390,12 +1390,12 @@ object GlobalDownloadManager {
 
     internal fun inspectDownloadedAudioDetails(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) = downloadedSongBuilder.inspectAudioDetails(context, storedAudio)
 
     internal fun matchesExpectedDownloadFileName(
         song: SongItem,
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): Boolean {
         return this.matchesExpectedDownloadFileNameImpl(song, audio)
     }

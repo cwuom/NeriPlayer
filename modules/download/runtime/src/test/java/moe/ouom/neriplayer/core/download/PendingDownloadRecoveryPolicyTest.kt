@@ -45,7 +45,7 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `metadata only pending evidence does not keep migration recovery open`() {
-        val scan = ManagedDownloadStorage.PendingArtifactScanResult(
+        val scan = PendingArtifactScanResult(
             count = 1,
             isComplete = true,
             migrationBlockingArtifactCount = 0,

@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class GlobalDownloadPolicyBoundaryTest {
 
@@ -40,7 +41,7 @@ class GlobalDownloadPolicyBoundaryTest {
     fun `catalog references are observed through any snapshot reference form`() {
         val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(
-                ManagedDownloadStorage.StoredEntry(
+                StoredEntry(
                     name = "a.mp3",
                     reference = "content://tree/a",
                     mediaUri = "content://media/a",
@@ -50,7 +51,7 @@ class GlobalDownloadPolicyBoundaryTest {
                 )
             ),
             pendingAudioEntries = listOf(
-                ManagedDownloadStorage.StoredEntry(
+                StoredEntry(
                     name = "p.mp3.npdl_pending.op.pending",
                     reference = "content://tree/p",
                     mediaUri = "content://tree/p",

@@ -2,11 +2,11 @@ package moe.ouom.neriplayer.core.download.manager.batch
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class GlobalDownloadManagerBatchEntryRulesTest {

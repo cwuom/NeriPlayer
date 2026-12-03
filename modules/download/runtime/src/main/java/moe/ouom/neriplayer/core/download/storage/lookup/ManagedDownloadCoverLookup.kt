@@ -5,11 +5,13 @@ import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseName
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadCoverLookup {
     fun findCoverReference(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        audio: ManagedDownloadStorage.StoredEntry
+        snapshot: DownloadLibrarySnapshot,
+        audio: StoredEntry
     ): String? {
         ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)?.let { metadata ->
             return resolveMetadataCoverReference(
@@ -22,7 +24,7 @@ internal object ManagedDownloadCoverLookup {
     }
 
     fun resolveMetadataCoverReference(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         audioName: String,
         metadata: DownloadedAudioMetadata
     ): String? {
@@ -46,7 +48,7 @@ internal object ManagedDownloadCoverLookup {
     }
 
     private fun findCoverByAudioBaseName(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         baseName: String,
         allowNumberedNameFallback: Boolean = true
     ): String? {
@@ -65,8 +67,8 @@ internal object ManagedDownloadCoverLookup {
 
     private fun findIndexedEntryByNames(
         names: List<String>,
-        entriesByName: Map<String, ManagedDownloadStorage.StoredEntry>
-    ): ManagedDownloadStorage.StoredEntry? {
+        entriesByName: Map<String, StoredEntry>
+    ): StoredEntry? {
         return ManagedDownloadStorageLookup.findIndexedEntryByNames(names, entriesByName)
     }
 }

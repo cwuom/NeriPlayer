@@ -2,11 +2,11 @@ package moe.ouom.neriplayer.core.download.cleanup
 
 import java.io.IOException
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongDeleteTarget
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadResult
 import org.junit.Assert.*
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadFullDeleteOwnershipTest {
     @Test fun `new execution and original pending receipt share physical publication ownership`() {

@@ -38,6 +38,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -228,7 +229,7 @@ class GlobalDownloadManagerServerFailureTest {
             val coverSong = song.copy(coverUrl = "https://example.test/server-cover.png")
             val failure = runCatching {
                 coordinator.cacheCover(fixture.context, coverSong, coverSong.stableKey(), "server-cover",
-                    ManagedDownloadStorage.StoredEntry("server-cover.flac", "missing-audio", "", null, 1L, 1L),
+                    StoredEntry("server-cover.flac", "missing-audio", "", null, 1L, 1L),
                     allowIndexedLookup = false, operationId = "server-cover")
             }.exceptionOrNull()
             assertSame(error, failure)
@@ -246,7 +247,7 @@ class GlobalDownloadManagerServerFailureTest {
             rememberPartial = { _, _, _ -> })
         val ordinary = SongItem(19L, "ordinary", "artist", "album", 0L, 1000L, "https://example.test/cover.png")
         assertNull(coordinator.cacheCover(fixture.context, ordinary, ordinary.stableKey(), "ordinary-cover",
-            ManagedDownloadStorage.StoredEntry("ordinary.flac", "missing-ordinary-audio", "", null, 1L, 1L),
+            StoredEntry("ordinary.flac", "missing-ordinary-audio", "", null, 1L, 1L),
             allowIndexedLookup = false, operationId = "ordinary-cover"))
         assertEquals(3, requests)
     }

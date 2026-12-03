@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class TerminalTemporaryWriteOwnerIdentityTest {
     @Test
@@ -84,7 +85,7 @@ class TerminalTemporaryWriteOwnerIdentityTest {
             generationId = "generation-1"
         )
 
-    private fun storedEntry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String) = StoredEntry(
         name = name,
         reference = "file:///downloads/$name",
         mediaUri = "",

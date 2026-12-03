@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.identity.remoteSourceIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun GlobalDownloadManager.isDownloadAttemptActiveImpl(
     songKey: String,
@@ -78,7 +79,7 @@ internal fun GlobalDownloadManager.resumeDownloadTaskImpl(context: Context, song
 
 internal fun GlobalDownloadManager.buildOptimisticDownloadedSongImpl(
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     sidecarReferences: DownloadedSidecarReferences? = null
 ): DownloadedSong {
     val remoteSource = song.remoteDownloadIdentityOrNull()
@@ -161,7 +162,7 @@ internal fun GlobalDownloadManager.resolveSongLocationImpl(song: SongItem): Stri
 
 internal fun GlobalDownloadManager.matchesExpectedDownloadFileNameImpl(
     song: SongItem,
-    audio: ManagedDownloadStorage.StoredEntry
+    audio: StoredEntry
 ): Boolean {
     val baseNames = ManagedDownloadStorage.buildCandidateBaseNames(song)
     val audioBaseName = audio.nameWithoutExtension

@@ -580,8 +580,8 @@ class ManagedDownloadStorageLookupTest {
         name: String,
         reference: String,
         mediaUri: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = mediaUri,

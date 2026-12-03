@@ -54,6 +54,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.common.time.elapsedMillisSince
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val MAX_AUTOMATIC_EMPTY_CONFIRMATIONS = 2
 
@@ -513,7 +515,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
 }
 
 internal fun GlobalDownloadManager.buildSongFromDurableMetadata(
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     metadata: DownloadedAudioMetadata?
 ): SongItem? {
     val stableKey = metadata?.stableKey?.takeIf(String::isNotBlank) ?: return null
@@ -555,7 +557,7 @@ internal suspend fun GlobalDownloadManager.publishDownloadedSongMetadataFallback
     context: Context,
     currentSongs: List<DownloadedSong>,
     catalogSong: DownloadedSong?,
-    storedAudio: ManagedDownloadStorage.StoredEntry?,
+    storedAudio: StoredEntry?,
     song: SongItem,
     reason: String
 ): Boolean {
@@ -593,7 +595,7 @@ internal fun GlobalDownloadManager.hasExpectedDownloadedSongMetadata(
 }
 
 internal fun GlobalDownloadManager.scheduleFastIndexPersistence(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     rebuildToken: ManagedLibraryFastIndexRebuildToken
 ) {
     val request = FastIndexPersistenceRequest(
@@ -644,7 +646,7 @@ internal fun GlobalDownloadManager.scheduleFastIndexPersistence(
 
 internal suspend fun GlobalDownloadManager.rebuildDownloadedSongs(
     context: Context,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     rebuildPlan: List<ManagedLibraryRebuildItem>,
     failureLogPrefix: String,
     verifySnapshotReferences: Boolean
@@ -688,7 +690,7 @@ internal suspend fun GlobalDownloadManager.rebuildDownloadedSongs(
 internal suspend fun GlobalDownloadManager.markDownloadArtifactFinalized(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     leaseId: String?
 ): Boolean {
     return runCatching {
@@ -910,7 +912,7 @@ internal suspend fun GlobalDownloadManager.releaseDownloadArtifactAfterExecution
 internal suspend fun GlobalDownloadManager.removeManagedDownloadArtifacts(
     context: Context,
     songName: String,
-    storedAudio: ManagedDownloadStorage.StoredEntry?,
+    storedAudio: StoredEntry?,
     explicitReferences: List<String> = emptyList(),
     useCachedSnapshotOnly: Boolean = false
 ): ManagedDownloadArtifactRemovalResult {

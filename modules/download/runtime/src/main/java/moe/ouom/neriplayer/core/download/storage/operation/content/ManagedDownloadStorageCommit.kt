@@ -9,8 +9,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readTempora
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.resolveTemporaryRoot
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.SnapshotEntryBucket
 import moe.ouom.neriplayer.core.download.policy.publication.publicationOwnerId
 import android.content.Context
 import android.net.Uri
@@ -58,6 +56,9 @@ import java.util.UUID
 import org.json.JSONObject
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 private val audioCommitLocks = Array(64) { Mutex() }
 private val audioPublicationLocks = Array(64) { Mutex() }
@@ -395,7 +396,7 @@ internal suspend fun ManagedDownloadStorage.saveAudioFromTempBlocking(
 private fun ManagedDownloadStorage.completeSnapshotForAudioCommit(
     context: Context,
     root: RootHandle
-): ManagedDownloadStorage.DownloadLibrarySnapshot {
+): DownloadLibrarySnapshot {
     val expectedRootKey = rootKeyForResolvedRoot(root)
     repeat(AUDIO_COMMIT_SNAPSHOT_ATTEMPTS) { attempt ->
         if (snapshotCacheStore.currentKey(context) != expectedRootKey) {
@@ -439,7 +440,7 @@ private fun ManagedDownloadStorage.inheritPendingPublicationOwner(
 
 private fun ManagedDownloadStorage.findExistingAudioForCommit(
     context: Context,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     expected: DownloadedAudioMetadata?,
     tempFile: File
 ): StoredEntry? {
@@ -467,7 +468,7 @@ private fun ManagedDownloadStorage.findExistingAudioForCommit(
 private fun ManagedDownloadStorage.prepareAudioNameAndMetadata(
     context: Context,
     root: RootHandle,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     desiredName: String,
     pendingMetadataJson: String?
 ): String {
@@ -535,7 +536,7 @@ private fun ManagedDownloadStorage.prepareAudioNameAndMetadata(
 private fun ManagedDownloadStorage.reclaimEmptyPublicationTargetForRetry(
     context: Context,
     root: RootHandle,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     temporaryEntries: List<StoredEntry>,
     desiredName: String,
     stableKey: String?

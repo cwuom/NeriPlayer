@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 
 /**
  * reads the v15 files kept only for one-time bootstrap
@@ -16,7 +16,7 @@ internal object ManagedDownloadQueueStore {
 
     fun readPendingDownloadQueueFile(
         queueFile: File
-    ): List<ManagedDownloadStorage.PendingDownloadQueueEntry>? {
+    ): List<PendingDownloadQueueEntry>? {
         if (!queueFile.isFile) return null
         val rawPayload = runCatching {
             queueFile.readText(Charsets.UTF_8).takeIf(String::isNotBlank)

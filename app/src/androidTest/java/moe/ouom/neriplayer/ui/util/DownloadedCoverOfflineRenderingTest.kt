@@ -70,6 +70,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class DownloadedCoverOfflineRenderingTest {
@@ -413,7 +414,7 @@ class DownloadedCoverOfflineRenderingTest {
         (persistField.get(store) as? Job)?.cancelAndJoin()
     }
 
-    private fun File.toStoredEntry() = ManagedDownloadStorage.StoredEntry(
+    private fun File.toStoredEntry() = StoredEntry(
         name = name,
         reference = absolutePath,
         mediaUri = toURI().toString(),

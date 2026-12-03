@@ -47,6 +47,7 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -837,7 +838,7 @@ class AudioDownloadExternalScannedPlaybackTest {
         val reference = uri.toString()
         completedReferences.rememberCompletedAudioReference(
             song,
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = DocumentsContract.getDocumentId(uri).substringAfterLast('/'),
                 reference = reference,
                 mediaUri = reference,

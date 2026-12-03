@@ -14,9 +14,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.resolveStar
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.restorePersistedMigrationProgress
 import moe.ouom.neriplayer.core.download.storage.operation.requireCompleteMigrationDirectoryScan
 import moe.ouom.neriplayer.core.download.storage.operation.shouldIndexMetadataLessAudio
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StartupRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadLibraryEntry
 import android.content.Context
@@ -33,6 +30,9 @@ import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.local.storage.LocalStorageRootGeneration
 import moe.ouom.neriplayer.common.time.elapsedMillisSince
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun ManagedDownloadStorage.initializeImpl(context: Context) {
     val appContext = context.applicationContext

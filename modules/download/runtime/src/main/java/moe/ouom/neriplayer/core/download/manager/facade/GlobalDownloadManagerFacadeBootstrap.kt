@@ -77,6 +77,7 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 
 internal fun GlobalDownloadManager.onWifiBoundDownloadNetworkRestoredImpl(
     context: Context,
@@ -218,7 +219,7 @@ internal fun GlobalDownloadManager.recoverPendingDownloadsAfterStorageMutationIm
                 return@withPendingDownloadRecoverySlot
             }
             val artifactRecovery = runCatching {
-                var recovery = ManagedDownloadStorage.StartupRecoveryResult(
+                var recovery = StartupRecoveryResult(
                     failedCount = 1
                 )
                 val admitted = admitArtifactRecoveryMutation(
@@ -230,7 +231,7 @@ internal fun GlobalDownloadManager.recoverPendingDownloadsAfterStorageMutationIm
                             appContext
                         )
                 }
-                if (admitted) recovery else ManagedDownloadStorage.StartupRecoveryResult(
+                if (admitted) recovery else StartupRecoveryResult(
                     failedCount = 1
                 )
             }.getOrElse { error ->
@@ -240,7 +241,7 @@ internal fun GlobalDownloadManager.recoverPendingDownloadsAfterStorageMutationIm
                         error.message,
                     error
                 )
-                ManagedDownloadStorage.StartupRecoveryResult(failedCount = 1)
+                StartupRecoveryResult(failedCount = 1)
             }
             if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
                 return@withPendingDownloadRecoverySlot

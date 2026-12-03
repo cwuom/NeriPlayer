@@ -34,6 +34,7 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import org.json.JSONObject
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
@@ -1019,7 +1020,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `stale SAF document URI rebinds by file name only after finalization`() {
-        val reboundAudio = ManagedDownloadStorage.StoredEntry(
+        val reboundAudio = StoredEntry(
             name = "Artist - Rebound.flac",
             reference = "content://provider/current-root/Artist%20-%20Rebound.flac",
             mediaUri = "content://provider/current-root/Artist%20-%20Rebound.flac",
@@ -1059,7 +1060,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `only strictly finalized managed audio is exposed for local playback`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "content://downloads/Artist%20-%20Song.mp3",
             mediaUri = "content://downloads/Artist%20-%20Song.mp3",

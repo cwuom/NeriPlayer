@@ -56,6 +56,8 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
@@ -392,7 +394,7 @@ internal suspend fun GlobalDownloadManager.settleExistingBatchDownload(
     song: SongItem,
     attemptId: Long,
     acquiredLeaseId: String?,
-    storedAudio: ManagedDownloadStorage.StoredEntry
+    storedAudio: StoredEntry
 ): Boolean {
     val songKey = song.stableKey()
     val operationId = session.operationIdsBySongKey[songKey] ?: run {
@@ -1079,7 +1081,7 @@ internal suspend fun GlobalDownloadManager.findPendingAudioForFinalization(
     operationId: String?,
     preferredAudioName: String?,
     preferredAudioReference: String? = null
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     val normalizedOperationId = operationId
         ?.trim()
         ?.takeIf(String::isNotBlank)
@@ -1112,8 +1114,8 @@ internal suspend fun GlobalDownloadManager.findPendingAudioForFinalization(
         context = context,
         forceRefresh = true
     ) ?: return null
-    val candidates = linkedMapOf<String, ManagedDownloadStorage.StoredEntry>()
-    fun addCandidate(audio: ManagedDownloadStorage.StoredEntry?) {
+    val candidates = linkedMapOf<String, StoredEntry>()
+    fun addCandidate(audio: StoredEntry?) {
         if (audio == null || audio.reference.isBlank()) {
             return
         }
@@ -1216,7 +1218,7 @@ internal suspend fun GlobalDownloadManager.findPendingAudioForFinalization(
 }
 
 internal fun GlobalDownloadManager.isUsableFinalizationAudioEntry(
-    audio: ManagedDownloadStorage.StoredEntry
+    audio: StoredEntry
 ): Boolean {
     return !audio.isDirectory &&
         (audio.sizeBytes > 0L || !audio.sizeKnown) &&
@@ -1227,7 +1229,7 @@ internal fun GlobalDownloadManager.isUsableFinalizationAudioEntry(
 }
 
 internal fun GlobalDownloadManager.matchesFinalizationCandidateName(
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     candidateBaseNames: Collection<String>
 ): Boolean {
     val actualName = ManagedDownloadTreeNaming.logicalAudioName(audio.name)
@@ -1260,7 +1262,7 @@ internal fun GlobalDownloadManager.matchesFinalizationStoredName(
 
 internal suspend fun GlobalDownloadManager.buildBatchDownloadLibrarySnapshot(
     context: Context
-): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+): DownloadLibrarySnapshot? {
     val refreshedSnapshot = withTimeoutOrNull(
         STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS.milliseconds
     ) {

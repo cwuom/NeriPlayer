@@ -43,7 +43,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration pending artifact detector accepts legacy root and tmp names`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/downloads/$name",
             mediaUri = "file:///downloads/$name",
@@ -80,7 +80,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration pending artifact detector ignores ordinary names containing marker`() {
-        val ordinary = ManagedDownloadStorage.StoredEntry(
+        val ordinary = StoredEntry(
             name = "marker.npdl_pending.mp3",
             reference = "/downloads/marker.npdl_pending.mp3",
             mediaUri = "file:///downloads/marker.npdl_pending.mp3",
@@ -94,7 +94,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration blocks a pending pair but preserves metadata only evidence`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/downloads/$name",
             mediaUri = "file:///downloads/$name",
@@ -151,7 +151,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         val names = ManagedDownloadPendingAudioWriteNames()
         val finalName = "Artist - Song.mp3"
         val pendingName = names.buildPendingAudioWriteName(finalName)
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = pendingName,
             reference = "/downloads/$pendingName",
             mediaUri = "file:///downloads/$pendingName",
@@ -190,7 +190,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         assertFalse(names.isPendingAudioWriteName(title))
         assertEquals(title, names.logicalAudioName(title))
         assertFalse(
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = title,
                 reference = "/downloads/$title",
                 mediaUri = "file:///downloads/$title",
@@ -263,7 +263,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `snapshot indexes numbered metadata before json extension by audio name`() {
         val audioName = "言って。 - Neri - 言って。 - netease.mp3"
-        val metadata = ManagedDownloadStorage.StoredEntry(
+        val metadata = StoredEntry(
             name = "$audioName.npmeta (1).json",
             reference = "/downloads/$audioName.npmeta (1).json",
             mediaUri = "file:///downloads/$audioName.npmeta%20(1).json",
@@ -286,7 +286,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `migration plan reuses numbered metadata residue`() {
         val audioName = "言って。 - Neri - 言って。 - netease.mp3"
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "$audioName.npmeta.json",
             reference = "/source/$audioName.npmeta.json",
             mediaUri = "file:///source/$audioName.npmeta.json",
@@ -317,7 +317,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration plan reserves deterministic names for colliding sidecars`() {
-        fun cover(reference: String) = ManagedDownloadStorage.StoredEntry(
+        fun cover(reference: String) = StoredEntry(
             name = "cover.jpg",
             reference = reference,
             mediaUri = reference,
@@ -347,7 +347,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration plan treats case variants as the same SAF target name`() {
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "cover.jpg",
             reference = "/source/cover.jpg",
             mediaUri = "file:///source/cover.jpg",
@@ -377,7 +377,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `persisted migration name restores the exact target as a hash candidate`() {
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "cover.jpg",
             reference = "/source/cover.jpg",
             mediaUri = "file:///source/cover.jpg",
@@ -426,7 +426,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `tree migration target resolver reuses numbered metadata`() {
         val audioName = "言って。 - Neri - 言って。 - netease.mp3"
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "$audioName.npmeta.json",
             reference = "/source/$audioName.npmeta.json",
             mediaUri = "file:///source/$audioName.npmeta.json",
@@ -458,7 +458,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration marks same stable key with different audio size for replacement`() {
-        val sourceAudio = ManagedDownloadStorage.StoredEntry(
+        val sourceAudio = StoredEntry(
             name = "track.mp3",
             reference = "/source/track.mp3",
             mediaUri = "file:///source/track.mp3",
@@ -497,7 +497,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration collector keeps metadata residue when audio was already cleaned`() {
-        val metadata = ManagedDownloadStorage.StoredEntry(
+        val metadata = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/old/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///old/Artist - Song.mp3.npmeta.json",
@@ -519,7 +519,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration collector keeps sidecars linked to metadata residue`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/old/$name",
             mediaUri = "file:///old/$name",
@@ -547,7 +547,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration collector keeps short legacy digest java hash and pure sha covers`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/old/Covers/$name",
             mediaUri = "file:///old/Covers/$name",
@@ -555,7 +555,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sizeBytes = 1L,
             lastModifiedMs = 100L
         )
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "/old/Artist - Song.mp3",
             mediaUri = "file:///old/Artist%20-%20Song.mp3",
@@ -563,7 +563,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sizeBytes = 10L,
             lastModifiedMs = 100L
         )
-        val metadata = ManagedDownloadStorage.StoredEntry(
+        val metadata = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/old/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///old/Artist%20-%20Song.mp3.npmeta.json",
@@ -1015,7 +1015,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             ManagedDownloadStorage.buildLyricCandidateNames(
                 songId = 42L,
                 candidateBaseNames = listOf("Artist - Song"),
-                kind = ManagedDownloadStorage.LyricKind.ROMANIZED
+                kind = LyricKind.ROMANIZED
             )
         )
     }

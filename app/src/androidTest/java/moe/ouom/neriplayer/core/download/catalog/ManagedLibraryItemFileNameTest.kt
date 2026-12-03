@@ -23,6 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class ManagedLibraryItemFileNameTest {
@@ -147,7 +148,7 @@ class ManagedLibraryItemFileNameTest {
                 audioId = "example", youtubeContentLabel = YouTubeContentLabel.EXPLICIT
             )
             val reference = "/music/song.mp3"
-            val audio = ManagedDownloadStorage.StoredEntry("song.mp3", reference, reference, reference, 8L, 1L)
+            val audio = StoredEntry("song.mp3", reference, reference, reference, 8L, 1L)
             val song = GlobalDownloadManager.buildOptimisticDownloadedSong(source, audio)
             assertEquals(YouTubeContentLabel.EXPLICIT, song.toPlaybackSongItem().youtubeContentLabel)
             ManagedLibraryItemRoomStore.replacePreviews(context, listOf(song), database, metadataRevision = 10L)

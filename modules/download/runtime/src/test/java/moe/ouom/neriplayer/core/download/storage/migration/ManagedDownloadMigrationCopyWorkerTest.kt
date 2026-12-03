@@ -28,7 +28,6 @@ import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_IO_MAX_ATTEMPTS
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
@@ -43,6 +42,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationCopyWorkerTest {
     private val context: Context = mock(Context::class.java)
@@ -125,7 +127,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
             reference = "target-audio",
             sizeBytes = bytes.size.toLong()
         )
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val worker = copyWorker(
             openInput = { ByteArrayInputStream(bytes) }
         )
@@ -376,7 +378,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
             reference = "source-deleted",
             sizeBytes = 4L
         )
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val progressReporter = ManagedMigrationProgressReporter(
             totalFiles = 1,
             totalBytes = source.sizeBytes,
@@ -581,7 +583,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
             target = target,
             sourceDigest = sha256MigrationContent(ByteArrayInputStream(bytes))
         )
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val progressReporter = ManagedMigrationProgressReporter(
             totalFiles = 1,
             totalBytes = bytes.size.toLong(),
@@ -601,7 +603,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
         assertEquals(0, result.failedFiles)
         assertNull(result.error)
         assertTrue(updates.all { progress ->
-            progress.stage == ManagedDownloadStorage.MigrationStage.VERIFYING
+            progress.stage == MigrationStage.VERIFYING
         })
         assertEquals(1, updates.last().verificationFilesProcessed)
         assertEquals(1, updates.last().verificationFilesTotal)
@@ -817,7 +819,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
     }
 
     private fun copyWorker(
-        openInput: (ManagedDownloadStorage.StoredEntry) -> InputStream?,
+        openInput: (StoredEntry) -> InputStream?,
         writeRoot: ((InputStream, ((Long) -> Unit)?) -> StoredWriteResult)? = null
     ): ManagedDownloadMigrationCopyWorker {
         return ManagedDownloadMigrationCopyWorker(
@@ -840,7 +842,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
 
     private fun migrationFinalizer(
         readText: (String) -> String? = { "{}" },
-        openInput: (ManagedDownloadStorage.StoredEntry) -> InputStream? = {
+        openInput: (StoredEntry) -> InputStream? = {
             ByteArrayInputStream(byteArrayOf(1, 2, 3, 4))
         },
         deleteReference: () -> StorageMutationResult = { StorageMutationResult.Deleted }
@@ -873,7 +875,7 @@ class ManagedDownloadMigrationCopyWorkerTest {
     }
 
     private fun targetIndex(
-        vararg rootEntries: ManagedDownloadStorage.StoredEntry
+        vararg rootEntries: StoredEntry
     ): ManagedMigrationTargetIndex {
         return ManagedMigrationTargetIndex(
             rootEntriesByName = rootEntries.associateBy { it.name },
@@ -883,8 +885,8 @@ class ManagedDownloadMigrationCopyWorkerTest {
     }
 
     private fun copiedEntry(
-        source: ManagedDownloadStorage.StoredEntry,
-        target: ManagedDownloadStorage.StoredEntry,
+        source: StoredEntry,
+        target: StoredEntry,
         sourceDigest: String? = null
     ): CopiedMigrationEntry {
         return CopiedMigrationEntry(
@@ -899,8 +901,8 @@ class ManagedDownloadMigrationCopyWorkerTest {
         name: String,
         reference: String,
         sizeBytes: Long
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

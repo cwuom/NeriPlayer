@@ -18,6 +18,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class SettingsDownloadDirectoryFlowContractTest {
     @Test
@@ -515,8 +517,8 @@ class SettingsDownloadDirectoryFlowContractTest {
 
     @Test
     fun `durable migration progress suppresses preparation before shared processing starts`() {
-        val progress = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+        val progress = MigrationProgress(
+            stage = MigrationStage.COPYING,
             totalFiles = 1,
             processedFiles = 0,
             copiedFiles = 0,
@@ -553,8 +555,8 @@ class SettingsDownloadDirectoryFlowContractTest {
             isPreparing = false,
             isMigrating = false,
             processingState = ManagedLibraryProcessingState.Idle,
-            migrationProgress = ManagedDownloadStorage.MigrationProgress(
-                stage = ManagedDownloadStorage.MigrationStage.COPYING,
+            migrationProgress = MigrationProgress(
+                stage = MigrationStage.COPYING,
                 totalFiles = 1,
                 processedFiles = 0,
                 copiedFiles = 0,

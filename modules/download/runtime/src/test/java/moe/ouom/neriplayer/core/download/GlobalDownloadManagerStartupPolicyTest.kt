@@ -493,7 +493,7 @@ class GlobalDownloadManagerStartupPolicyTest : GlobalDownloadManagerStartupPolic
 
     @Test
     fun `empty scan coverage reuses snapshot references instead of probing each song`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "song.mp3",
             reference = "content://downloads/song.mp3",
             mediaUri = "content://downloads/song.mp3",

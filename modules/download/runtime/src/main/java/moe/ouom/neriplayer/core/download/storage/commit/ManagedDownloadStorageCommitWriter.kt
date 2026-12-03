@@ -11,7 +11,6 @@ import java.io.OutputStream
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.STREAM_COPY_BUFFER_SIZE_BYTES
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.migration.plan.StoredWriteResult
@@ -36,6 +35,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CopiedMigrationEntry
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementPlan
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal class ManagedDownloadStorageCommitWriter(
     private val treeChildRegistry: ManagedDownloadTreeChildRegistry,
@@ -211,7 +211,7 @@ internal class ManagedDownloadStorageCommitWriter(
         context: Context,
         root: ManagedDownloadRootHandle.TreeRoot,
         copied: CopiedMigrationEntry,
-        backup: ManagedDownloadStorage.StoredEntry
+        backup: StoredEntry
     ): Boolean? {
         val backupUri = safDocumentUri(backup) ?: return null
         if (!isSafReferenceBoundToRoot(root.tree.uri, backupUri)) return null
@@ -314,7 +314,7 @@ internal class ManagedDownloadStorageCommitWriter(
         }
     }
 
-    private fun safDocumentUri(entry: ManagedDownloadStorage.StoredEntry): android.net.Uri? {
+    private fun safDocumentUri(entry: StoredEntry): android.net.Uri? {
         return sequenceOf(entry.reference, entry.mediaUri)
             .mapNotNull { raw -> runCatching { raw.trim().toUri() }.getOrNull() }
             .firstOrNull { uri ->
@@ -361,9 +361,9 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         mimeType: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry? = null,
+        targetEntry: StoredEntry? = null,
         onProgress: ((Long) -> Unit)? = null,
         replacementPlan: ManagedMigrationReplacementPlan? = null
     ): StoredWriteResult {
@@ -401,7 +401,7 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         bytes: ByteArray,
         mimeType: String
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 val dir = resolveManagedFileSubdirectory(root.dir, subdirectory)
@@ -450,7 +450,7 @@ internal class ManagedDownloadStorageCommitWriter(
         mimeType: String,
         input: InputStream,
         expectedSizeBytes: Long? = null
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 val dir = resolveManagedFileSubdirectory(root.dir, subdirectory)
@@ -521,9 +521,9 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         mimeType: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry? = null,
+        targetEntry: StoredEntry? = null,
         onProgress: ((Long) -> Unit)? = null,
         replacementPlan: ManagedMigrationReplacementPlan? = null
     ): StoredWriteResult {
@@ -562,8 +562,8 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         content: String,
         expectedAbsent: Boolean = false,
-        knownTargetEntry: ManagedDownloadStorage.StoredEntry? = null
-    ): ManagedDownloadStorage.StoredEntry? {
+        knownTargetEntry: StoredEntry? = null
+    ): StoredEntry? {
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 val target = File(root.dir, displayName)
@@ -652,8 +652,8 @@ internal class ManagedDownloadStorageCommitWriter(
         root: File,
         displayName: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        expectedTargetEntry: ManagedDownloadStorage.StoredEntry?,
+        sourceEntry: StoredEntry,
+        expectedTargetEntry: StoredEntry?,
         plan: ManagedMigrationReplacementPlan,
         onProgress: ((Long) -> Unit)?
     ): StoredWriteResult {
@@ -765,8 +765,8 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         mimeType: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        expectedTargetEntry: ManagedDownloadStorage.StoredEntry?,
+        sourceEntry: StoredEntry,
+        expectedTargetEntry: StoredEntry?,
         plan: ManagedMigrationReplacementPlan,
         onProgress: ((Long) -> Unit)?
     ): StoredWriteResult {
@@ -961,9 +961,9 @@ internal class ManagedDownloadStorageCommitWriter(
         root: ManagedDownloadRootHandle.FileRoot,
         displayName: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
+        targetEntry: StoredEntry?,
         onProgress: ((Long) -> Unit)?,
         replacementPlan: ManagedMigrationReplacementPlan?
     ): StoredWriteResult {
@@ -1025,7 +1025,7 @@ internal class ManagedDownloadStorageCommitWriter(
         knownExistingReference: String? = null,
         fallbackOnOptimisticCommitFailure: Boolean = false,
         writer: suspend (java.io.OutputStream) -> Unit
-    ): ManagedDownloadStorage.StoredEntry {
+    ): StoredEntry {
         val backend = moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend(
             context,
             parentDocumentCache = safParentDocumentCache
@@ -1194,13 +1194,13 @@ internal class ManagedDownloadStorageCommitWriter(
             (targetChanged || renameUnsupported)
     }
 
-    private fun StorageStat.toStoredEntry(): ManagedDownloadStorage.StoredEntry {
+    private fun StorageStat.toStoredEntry(): StoredEntry {
         val externalReference = when (val storageReference = reference) {
             is StorageReference.FileRef -> storageReference.logicalPath
             is StorageReference.SafRef -> storageReference.uri.toString()
         }
         val localPath = (reference as? StorageReference.FileRef)?.logicalPath
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = displayName,
             reference = externalReference,
             mediaUri = externalReference,
@@ -1218,9 +1218,9 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         mimeType: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
+        targetEntry: StoredEntry?,
         onProgress: ((Long) -> Unit)?,
         replacementPlan: ManagedMigrationReplacementPlan?
     ): StoredWriteResult {
@@ -1265,9 +1265,9 @@ internal class ManagedDownloadStorageCommitWriter(
         subdirectory: String,
         displayName: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
+        targetEntry: StoredEntry?,
         onProgress: ((Long) -> Unit)?,
         replacementPlan: ManagedMigrationReplacementPlan?
     ): StoredWriteResult {
@@ -1330,9 +1330,9 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         mimeType: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
+        targetEntry: StoredEntry?,
         onProgress: ((Long) -> Unit)?,
         replacementPlan: ManagedMigrationReplacementPlan?
     ): StoredWriteResult {
@@ -1381,7 +1381,7 @@ internal class ManagedDownloadStorageCommitWriter(
         finalName: String,
         mimeType: String,
         input: InputStream,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         onProgress: ((Long) -> Unit)?,
         description: String
     ): StoredWriteResult {
@@ -1517,8 +1517,8 @@ internal fun isSafWriteTargetKnownAbsent(
 }
 
 internal fun sameManagedMigrationStoredEntryIdentity(
-    expected: ManagedDownloadStorage.StoredEntry,
-    actual: ManagedDownloadStorage.StoredEntry
+    expected: StoredEntry,
+    actual: StoredEntry
 ): Boolean {
     if (expected.reference.isNotBlank() && expected.reference == actual.reference) return true
     if (expected.mediaUri.isNotBlank() && expected.mediaUri == actual.mediaUri) return true
@@ -1541,8 +1541,8 @@ internal fun sameManagedMigrationStoredEntryIdentity(
 }
 
 internal fun sameMigrationReplacementBackupIdentity(
-    expectedTarget: ManagedDownloadStorage.StoredEntry,
-    actualBackup: ManagedDownloadStorage.StoredEntry,
+    expectedTarget: StoredEntry,
+    actualBackup: StoredEntry,
     expectedBackupName: String? = null
 ): Boolean {
     if (expectedTarget.isDirectory || actualBackup.isDirectory) return false
@@ -1598,8 +1598,8 @@ internal fun sameMigrationReplacementBackupIdentity(
 }
 
 internal fun isSafeReplacementTargetIdentity(
-    expectedTarget: ManagedDownloadStorage.StoredEntry,
-    actualTarget: ManagedDownloadStorage.StoredEntry,
+    expectedTarget: StoredEntry,
+    actualTarget: StoredEntry,
     requireStableFingerprint: Boolean
 ): Boolean {
     if (!sameManagedMigrationStoredEntryIdentity(expectedTarget, actualTarget)) {
@@ -1624,9 +1624,9 @@ internal fun isSafeReplacementTargetIdentity(
 }
 
 internal fun isRestoredMigrationReplacementTarget(
-    expectedTarget: ManagedDownloadStorage.StoredEntry,
-    replacementBackup: ManagedDownloadStorage.StoredEntry?,
-    actualTarget: ManagedDownloadStorage.StoredEntry?
+    expectedTarget: StoredEntry,
+    replacementBackup: StoredEntry?,
+    actualTarget: StoredEntry?
 ): Boolean {
     val backup = replacementBackup ?: return false
     val actual = actualTarget ?: return false

@@ -1,12 +1,14 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadSnapshotHotPathIncrementalTest {
     @Test
@@ -20,7 +22,7 @@ class ManagedDownloadSnapshotHotPathIncrementalTest {
         val updated = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(
             snapshot = snapshot,
             storedEntry = pending,
-            bucket = ManagedDownloadStorage.SnapshotEntryBucket.AUDIO
+            bucket = SnapshotEntryBucket.AUDIO
         )
 
         assertSame(snapshot.audioEntries, updated.audioEntries)
@@ -97,7 +99,7 @@ class ManagedDownloadSnapshotHotPathIncrementalTest {
         assertFalse(audio.reference in updated.knownReferences)
     }
 
-    private fun populatedSnapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    private fun populatedSnapshot(): DownloadLibrarySnapshot {
         val audioEntries = (0 until 256).map { index ->
             entry("song-$index.mp3", "content://provider/audio/$index")
         }
@@ -124,7 +126,7 @@ class ManagedDownloadSnapshotHotPathIncrementalTest {
     private fun entry(
         name: String,
         reference: String
-    ) = ManagedDownloadStorage.StoredEntry(
+    ) = StoredEntry(
         name = name,
         reference = reference,
         mediaUri = reference,

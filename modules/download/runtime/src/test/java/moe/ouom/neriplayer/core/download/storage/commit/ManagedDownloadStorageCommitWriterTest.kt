@@ -6,7 +6,6 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.ByteArrayInputStream
 import java.io.File
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementPlan
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
@@ -23,6 +22,7 @@ import org.mockito.Answers.CALLS_REAL_METHODS
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.verifyNoInteractions
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadStorageCommitWriterTest {
 
@@ -72,7 +72,7 @@ class ManagedDownloadStorageCommitWriterTest {
             treeChildRegistry = registry,
             tag = "ManagedDownloadStorageCommitWriterTest"
         )
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "song.mp3",
             reference = "/source/song.mp3",
             mediaUri = "file:///source/song.mp3",
@@ -102,7 +102,7 @@ class ManagedDownloadStorageCommitWriterTest {
             treeChildRegistry = registry,
             tag = "ManagedDownloadStorageCommitWriterTest"
         )
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "song.mp3",
             reference = "content://source/song.mp3",
             mediaUri = "content://source/song.mp3",
@@ -257,7 +257,7 @@ class ManagedDownloadStorageCommitWriterTest {
 
     @Test
     fun `file replacement backup keeps the original target fingerprint after rename`() {
-        val expectedTarget = ManagedDownloadStorage.StoredEntry(
+        val expectedTarget = StoredEntry(
             name = "song.mp3",
             reference = "/target/song.mp3",
             mediaUri = "file:///target/song.mp3",
@@ -277,7 +277,7 @@ class ManagedDownloadStorageCommitWriterTest {
 
     @Test
     fun `file replacement backup rejects changed fingerprint after rename`() {
-        val expectedTarget = ManagedDownloadStorage.StoredEntry(
+        val expectedTarget = StoredEntry(
             name = "song.mp3",
             reference = "/target/song.mp3",
             mediaUri = "file:///target/song.mp3",
@@ -323,7 +323,7 @@ class ManagedDownloadStorageCommitWriterTest {
             writeBytes("old".toByteArray())
             setLastModified(7L)
         }
-        val originalTarget = ManagedDownloadStorage.StoredEntry(
+        val originalTarget = StoredEntry(
             name = targetFile.name,
             reference = targetFile.absolutePath,
             mediaUri = "file://${targetFile.absolutePath}",
@@ -342,7 +342,7 @@ class ManagedDownloadStorageCommitWriterTest {
         val backupFile = File(root, replacementPlan.backupName)
         val targetUri = Uri.parse("file://${targetFile.absolutePath}")
         val backupUri = Uri.parse("file://${backupFile.absolutePath}")
-        val sourceEntry = ManagedDownloadStorage.StoredEntry(
+        val sourceEntry = StoredEntry(
             name = targetFile.name,
             reference = "/source/song.mp3",
             mediaUri = "file:///source/song.mp3",
@@ -374,7 +374,7 @@ class ManagedDownloadStorageCommitWriterTest {
                 replacementPlan = replacementPlan
             )
 
-            val currentTarget = ManagedDownloadStorage.StoredEntry(
+            val currentTarget = StoredEntry(
                 name = targetFile.name,
                 reference = targetFile.absolutePath,
                 mediaUri = "file://${targetFile.absolutePath}",
@@ -448,13 +448,13 @@ class ManagedDownloadStorageCommitWriterTest {
         sizeBytes: Long = 42L,
         lastModifiedMs: Long = 7L,
         treeUri: Boolean = true
-    ): ManagedDownloadStorage.StoredEntry {
+    ): StoredEntry {
         val reference = if (treeUri) {
             "content://provider/tree/root/document/$documentId"
         } else {
             "content://provider/document/$documentId"
         }
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

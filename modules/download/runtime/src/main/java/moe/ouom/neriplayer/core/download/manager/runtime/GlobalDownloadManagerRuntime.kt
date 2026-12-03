@@ -33,6 +33,8 @@ import moe.ouom.neriplayer.data.identity.remoteSourceIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun <T> GlobalDownloadManager.withSongExecutionLock(
@@ -128,14 +130,14 @@ internal fun GlobalDownloadManager.songExecutionMutex(songKey: String): Mutex =
 internal suspend fun GlobalDownloadManager.resolveStoredAudio(
     context: Context,
     song: SongItem
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     resolveStoredAudio(context, resolveSongLocation(song))?.let { return it }
     return ManagedDownloadStorage.findDownloadedAudio(context, song)
 }
 
 internal fun GlobalDownloadManager.resolveFinalizedManagedAudioSnapshot(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-    candidate: ManagedDownloadStorage.StoredEntry
+    snapshot: DownloadLibrarySnapshot,
+    candidate: StoredEntry
 ): FinalizedManagedAudioSnapshot? {
     val currentAudio = listOfNotNull(
         candidate.reference,
@@ -162,8 +164,8 @@ internal fun GlobalDownloadManager.resolveFinalizedManagedAudioSnapshot(
 
 internal fun GlobalDownloadManager.resolvePlayableManagedAudioSnapshot(
     context: Context,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-    candidate: ManagedDownloadStorage.StoredEntry,
+    snapshot: DownloadLibrarySnapshot,
+    candidate: StoredEntry,
     song: SongItem
 ): PlayableManagedAudioSnapshot? {
     val references = listOfNotNull(
@@ -182,7 +184,7 @@ internal fun GlobalDownloadManager.resolvePlayableManagedAudioSnapshot(
         }
         ManagedDownloadStorage.findDownloadedAudio(snapshot, song)?.let { yield(it) }
         ManagedDownloadStorage.findPendingDownloadedAudio(snapshot, song)?.let { yield(it) }
-    }.distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+    }.distinctBy(StoredEntry::reference)
     val currentAudio = candidateEntries.firstOrNull { audio ->
         val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
         metadata == null || isDownloadedMetadataIdentityCompatible(song, metadata)
@@ -255,7 +257,7 @@ internal fun GlobalDownloadManager.isDownloadedMetadataIdentityCompatible(
 internal suspend fun GlobalDownloadManager.resolveStoredAudio(
     context: Context,
     reference: String?
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     val normalized = reference?.takeIf { it.isNotBlank() } ?: return null
     return ManagedDownloadStorage.queryStoredEntry(context, normalized)
 }
@@ -263,7 +265,7 @@ internal suspend fun GlobalDownloadManager.resolveStoredAudio(
 internal fun GlobalDownloadManager.publishCompletedDownloadOptimistically(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     sidecarReferences: DownloadedSidecarReferences? = null,
     state: String = "FINALIZED"
 ) {
@@ -302,7 +304,7 @@ internal fun GlobalDownloadManager.publishCompletedDownloadOptimistically(
 internal suspend fun GlobalDownloadManager.updateFastIndexAfterMetadataEdit(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     state: String,
     coverPath: String?
 ) {
@@ -363,7 +365,7 @@ internal suspend fun GlobalDownloadManager.updateFastIndexAfterMetadataEdit(
 internal suspend fun GlobalDownloadManager.upsertCompletedFastIndexEntry(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     state: String,
     coverPath: String?
 ) {

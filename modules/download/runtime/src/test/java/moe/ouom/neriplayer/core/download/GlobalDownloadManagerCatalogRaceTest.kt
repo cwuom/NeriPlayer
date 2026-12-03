@@ -14,7 +14,7 @@ class GlobalDownloadManagerCatalogRaceTest {
     @Test
     fun `formal present audio remains usable while snapshot is incomplete`() {
         val reference = "content://provider/downloads/Song.flac"
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Song.flac",
             reference = reference,
             mediaUri = reference,

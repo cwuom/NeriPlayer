@@ -81,6 +81,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class NavidromeDownloadIntegrationTest {
@@ -456,9 +457,9 @@ class NavidromeDownloadIntegrationTest {
         }
     }
 
-    private fun storedEntry(downloaded: DownloadedSong): ManagedDownloadStorage.StoredEntry {
+    private fun storedEntry(downloaded: DownloadedSong): StoredEntry {
         val local = downloaded.toPlaybackSongItem()
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             downloaded.localFileName ?: File(downloaded.filePath).name,
             downloaded.filePath, local.mediaUri ?: downloaded.filePath, local.localFilePath,
             downloaded.fileSize, downloaded.downloadTime)

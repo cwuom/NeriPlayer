@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationPolicyDecisionTest {
 
@@ -118,7 +118,7 @@ class ManagedDownloadMigrationPolicyDecisionTest {
     private fun ref(subdirectory: String?, name: String): ManagedMigrationEntryRef {
         return ManagedMigrationEntryRef(
             subdirectory = subdirectory,
-            entry = ManagedDownloadStorage.StoredEntry(
+            entry = StoredEntry(
                 name = name,
                 reference = "content://source/$name",
                 mediaUri = "content://source/$name",

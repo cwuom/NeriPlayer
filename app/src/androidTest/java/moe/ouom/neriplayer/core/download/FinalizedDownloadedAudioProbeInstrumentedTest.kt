@@ -57,7 +57,7 @@ class FinalizedDownloadedAudioProbeInstrumentedTest {
         }
     }
 
-    private fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(file: File) = StoredEntry(
         name = file.name,
         reference = file.absolutePath,
         mediaUri = Uri.fromFile(file).toString(),

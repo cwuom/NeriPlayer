@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.working
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import java.io.File
@@ -12,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 
 class ManagedDownloadWorkingStoreTest {
 
@@ -89,14 +89,14 @@ class ManagedDownloadWorkingStoreTest {
         val directoryOnly = tempFolder.newFolder("directory-only", "download_staging")
         val emptyOperation = File(directoryOnly, "operation-b").apply { mkdirs() }
 
-        assertEquals(ManagedDownloadStorage.StartupRecoveryResult(), ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(missing))
-        assertEquals(ManagedDownloadStorage.StartupRecoveryResult(), ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(empty))
+        assertEquals(StartupRecoveryResult(), ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(missing))
+        assertEquals(StartupRecoveryResult(), ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(empty))
         assertEquals(
-            ManagedDownloadStorage.StartupRecoveryResult(),
+            StartupRecoveryResult(),
             ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(unknownOnly)
         )
         assertEquals(
-            ManagedDownloadStorage.StartupRecoveryResult(),
+            StartupRecoveryResult(),
             ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(directoryOnly)
         )
         assertFalse(missing.exists())

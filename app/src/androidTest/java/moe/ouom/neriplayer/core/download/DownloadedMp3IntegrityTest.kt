@@ -394,7 +394,7 @@ class DownloadedMp3IntegrityTest {
             .joinToString("") { "%02x".format(it) }
     )
 
-    private fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(file: File) = StoredEntry(
         name = file.name, reference = file.toURI().toString(), mediaUri = file.toURI().toString(),
         localFilePath = file.absolutePath, sizeBytes = file.length(), lastModifiedMs = file.lastModified()
     )

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen
 
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.ManagedLyricVariant
@@ -18,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingLyricsLoadPolicyTest {
     private val song = SongItem(61L, "Song", "Artist", "Album", 1L, 60_000L, null)
@@ -81,7 +81,7 @@ class NowPlayingLyricsLoadPolicyTest {
             lyric = "local", translatedLyric = "local translation", romanizedLyric = "local phonetic",
             hasOriginalSidecar = true, hasTranslatedSidecar = true
         )
-        val indexed = ManagedDownloadStorage.DownloadedLyricsBundle(
+        val indexed = DownloadedLyricsBundle(
             lyric = "", translatedLyric = null, romanizedLyric = null,
             hasOriginalSidecar = true
         )

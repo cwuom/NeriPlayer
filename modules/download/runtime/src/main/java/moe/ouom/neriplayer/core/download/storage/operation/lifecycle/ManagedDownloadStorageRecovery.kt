@@ -11,8 +11,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.updateSnapsho
 import moe.ouom.neriplayer.core.download.storage.operation.content.writeRootText
 import moe.ouom.neriplayer.core.download.storage.operation.content.writeTextThroughBackend
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StartupRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import android.content.Context
 import androidx.core.net.toUri
@@ -41,6 +39,8 @@ import java.io.File
 import java.util.UUID
 import org.json.JSONObject
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun ManagedDownloadStorage.cleanupPersistedTerminalTemporaryWriteEntry(

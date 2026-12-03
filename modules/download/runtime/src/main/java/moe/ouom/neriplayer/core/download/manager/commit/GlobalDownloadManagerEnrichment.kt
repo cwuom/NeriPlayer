@@ -78,12 +78,15 @@ import moe.ouom.neriplayer.data.settings.autoSettingFlow
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.CancelledPendingDownloadOperation
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     existingMetadataHint: DownloadedAudioMetadata?,
     operationId: String,
     artifactLeaseId: String?,
@@ -577,7 +580,7 @@ internal suspend fun GlobalDownloadManager.enrichCoreCommittedDownload(
 internal suspend fun GlobalDownloadManager.verifyFinalizedDownloadedArtifactForPublication(
     context: Context,
     song: SongItem,
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     sidecarReferences: DownloadedSidecarReferences?
 ): DownloadedArtifactIntegrityResult {
     val metadata = readDownloadedMetadata(context, audio)
@@ -639,7 +642,7 @@ internal suspend fun GlobalDownloadManager.verifyFinalizedDownloadedArtifactForP
 
 internal suspend fun GlobalDownloadManager.inspectFinalizedDownloadedAudio(
     context: Context,
-    audio: ManagedDownloadStorage.StoredEntry
+    audio: StoredEntry
 ): FinalizedDownloadedAudioProbe {
     if (!ManagedDownloadStorage.hasReadableContent(context, audio)) {
         return FinalizedDownloadedAudioProbe(readable = false, durationMs = null)
@@ -754,7 +757,7 @@ internal fun GlobalDownloadManager.isReadableManagedDownloadReference(
 internal suspend fun GlobalDownloadManager.demoteFinalizedMetadataForIntegrityRecovery(
     context: Context,
     song: SongItem,
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     sidecarReferences: DownloadedSidecarReferences?,
     operationId: String?
 ) {
@@ -799,7 +802,7 @@ internal suspend fun GlobalDownloadManager.demoteFinalizedMetadataForIntegrityRe
 internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     sidecarReferences: DownloadedSidecarReferences?,
     expectedAttemptId: Long?,
     operationId: String?,
@@ -988,8 +991,8 @@ internal suspend fun GlobalDownloadManager.publishFinalizedDownload(
 
 internal suspend fun GlobalDownloadManager.cleanupFinalizedPendingArtifacts(
     context: Context,
-    pendingAudio: ManagedDownloadStorage.StoredEntry,
-    finalizedAudio: ManagedDownloadStorage.StoredEntry,
+    pendingAudio: StoredEntry,
+    finalizedAudio: StoredEntry,
     operationId: String?,
     terminalTemporaryWriteTargets: Collection<String>,
     terminalTemporaryWriteCleanupRecorded: Boolean
@@ -1102,7 +1105,7 @@ internal fun GlobalDownloadManager.schedulePersistedTerminalTemporaryWriteCleanu
                                     "targets=${targets.size}, error=${error.message}",
                                 error
                             )
-                            ManagedDownloadStorage.StartupRecoveryResult(
+                            StartupRecoveryResult(
                                 failedCount = targets.size.coerceAtLeast(1)
                             )
                         }
@@ -1264,7 +1267,7 @@ internal suspend fun GlobalDownloadManager.cleanupOrphanedCompletedSidecars(
 
 internal suspend fun GlobalDownloadManager.runDownloadedAudioMetadataPostProcessing(
     context: Context,
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     song: SongItem,
     sidecarReferences: DownloadedSidecarReferences?,
     traceToken: DownloadOperationTraceToken? = null
@@ -1365,7 +1368,7 @@ internal suspend fun GlobalDownloadManager.handleCancelledCompletedDownload(
     context: Context,
     song: SongItem,
     songKey: String,
-    storedAudio: ManagedDownloadStorage.StoredEntry?,
+    storedAudio: StoredEntry?,
     sidecarReferences: DownloadedSidecarReferences?,
     expectedAttemptId: Long? = null,
     operationId: String? = null,
@@ -1464,7 +1467,7 @@ internal suspend fun GlobalDownloadManager.handleCancelledCompletedDownload(
 internal suspend fun GlobalDownloadManager.rollbackStaleCompletedDownload(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry?,
+    storedAudio: StoredEntry?,
     sidecarReferences: DownloadedSidecarReferences?,
     operationId: String? = null
 ) {
@@ -1641,7 +1644,7 @@ internal suspend fun GlobalDownloadManager.cleanupCancelledPendingDownloadArtifa
             if (!shouldCleanupCancelledPendingArtifacts(state, stopRequestedByUser)) {
                 return@mapNotNull null
             }
-            ManagedDownloadStorage.CancelledPendingDownloadOperation(
+            CancelledPendingDownloadOperation(
                 stableKey = songKey,
                 operationId = request.operationId
             )

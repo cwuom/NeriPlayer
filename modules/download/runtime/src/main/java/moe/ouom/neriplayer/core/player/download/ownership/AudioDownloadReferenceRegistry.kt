@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.local.storage.LocalStorageRootGeneration
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /**
  * 管理 core 提交后的短期播放桥接和未完成 sidecar
@@ -24,7 +25,7 @@ internal class AudioDownloadReferenceRegistry(
     private val maxEntries: Int
 ) {
     private data class CompletedAudioReference(
-        val audio: ManagedDownloadStorage.StoredEntry,
+        val audio: StoredEntry,
         val committedAtMs: Long,
         val songLookupKeys: Set<String>,
         val rootGeneration: Long
@@ -42,7 +43,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun consumeCompletedAudioReference(
         songKey: String
-    ): ManagedDownloadStorage.StoredEntry? = synchronized(mutationLock) {
+    ): StoredEntry? = synchronized(mutationLock) {
         val current = completedAudioReferencesBySongKey[songKey] ?: return@synchronized null
         if (isExpired(songKey, current)) {
             return@synchronized null
@@ -53,7 +54,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun releaseCompletedAudioReference(
         songKey: String,
-        expectedAudio: ManagedDownloadStorage.StoredEntry? = null,
+        expectedAudio: StoredEntry? = null,
         retainForPlayback: Boolean = false
     ) {
         synchronized(mutationLock) {
@@ -86,7 +87,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun peekCompletedAudioReference(
         songKey: String
-    ): ManagedDownloadStorage.StoredEntry? = synchronized(mutationLock) {
+    ): StoredEntry? = synchronized(mutationLock) {
         completedAudioReferencesBySongKey[songKey]
             ?.takeUnless { isExpired(songKey, it) }
             ?.audio
@@ -94,7 +95,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun peekCompletedAudioReferenceByRawReference(
         reference: String?
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val candidates = listOfNotNull(
             reference?.trim()?.takeIf(String::isNotBlank),
             safeToPlayableUri(reference)
@@ -114,7 +115,7 @@ internal class AudioDownloadReferenceRegistry(
     /** 允许播放列表使用刚提交的 URI，即使歌曲身份字段尚未同步 */
     fun peekCompletedAudioReference(
         song: SongItem
-    ): ManagedDownloadStorage.StoredEntry? = synchronized(mutationLock) {
+    ): StoredEntry? = synchronized(mutationLock) {
         songLookupKeys(song).forEach { key ->
             completedAudioReferencesBySongKey[key]?.let { current ->
                 if (!isExpired(key, current)) {
@@ -149,7 +150,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun rememberCompletedAudioReference(
         songKey: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) {
         rememberCompletedAudioReference(setOf(songKey), storedAudio)
     }
@@ -157,7 +158,7 @@ internal class AudioDownloadReferenceRegistry(
     /** 下载回调与播放队列可能使用不同版本的歌曲身份，同时保存兼容别名 */
     fun rememberCompletedAudioReference(
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) {
         rememberCompletedAudioReference(songLookupKeys(song), storedAudio)
     }
@@ -190,7 +191,7 @@ internal class AudioDownloadReferenceRegistry(
 
     private fun rememberCompletedAudioReference(
         songLookupKeys: Set<String>,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) {
         val normalizedKeys = songLookupKeys
             .map(String::trim)
@@ -258,7 +259,7 @@ internal class AudioDownloadReferenceRegistry(
     }
 
     private fun referenceKeys(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): Set<String> {
         return listOfNotNull(
             audio.reference,
@@ -349,7 +350,7 @@ internal class AudioDownloadReferences(
 
     internal fun rememberCompletedAudioReference(
         songKey: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         operationId: String? = null
     ) = operationRegistry.withMutationLock {
         if (!operationRegistry.allowsReference(songKey, operationId)) {
@@ -361,7 +362,7 @@ internal class AudioDownloadReferences(
     /** 下载回调与播放队列可能使用不同版本的歌曲身份, 同时保存兼容别名 */
     internal fun rememberCompletedAudioReference(
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         operationId: String? = null
     ) = operationRegistry.withMutationLock {
         if (!operationRegistry.allowsReference(song.stableKey(), operationId)) {

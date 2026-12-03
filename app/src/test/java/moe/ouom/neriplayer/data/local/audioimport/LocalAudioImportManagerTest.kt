@@ -37,6 +37,7 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class LocalAudioImportManagerTest {
     @Before
@@ -360,7 +361,7 @@ class LocalAudioImportManagerTest {
         fun gate(
             metadata: DownloadedAudioMetadata?,
             rootEntriesComplete: Boolean = true,
-            audio: ManagedDownloadStorage.StoredEntry = completedAudio
+            audio: StoredEntry = completedAudio
         ): ManagedDownloadCandidatePublicationGate {
             val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
                 audioEntries = listOf(audio),
@@ -379,7 +380,7 @@ class LocalAudioImportManagerTest {
         fun publication(
             metadata: DownloadedAudioMetadata?,
             rootEntriesComplete: Boolean = true,
-            audio: ManagedDownloadStorage.StoredEntry = completedAudio
+            audio: StoredEntry = completedAudio
         ): ManagedDownloadCandidatePublication {
             return gate(metadata, rootEntriesComplete, audio).evaluateRelativePath(
                 relativePath = "neriplayer-download/",
@@ -1777,8 +1778,8 @@ class LocalAudioImportManagerTest {
 
     private fun managedAudioEntry(
         name: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = "/storage/emulated/0/neriplayer-download/$name",
             mediaUri = "file:///storage/emulated/0/neriplayer-download/$name",

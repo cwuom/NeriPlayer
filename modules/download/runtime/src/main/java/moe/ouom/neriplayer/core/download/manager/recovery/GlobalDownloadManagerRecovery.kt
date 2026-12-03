@@ -85,6 +85,11 @@ import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import moe.ouom.neriplayer.core.download.CancelledPendingDownloadOperation
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
+import moe.ouom.neriplayer.core.download.PendingResumableDownload
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val PENDING_AUDIO_RECOVERY_PARALLELISM = 8
 
@@ -111,7 +116,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                 context = context,
                 states = listOf("CANCEL_REQUESTED", "CANCELLED")
             ).map { entry ->
-                ManagedDownloadStorage.CancelledPendingDownloadOperation(
+                CancelledPendingDownloadOperation(
                     stableKey = entry.request.song.stableKey(),
                     operationId = entry.request.operationId
                 )
@@ -127,7 +132,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
             emptyList()
         }
         if (cancelledOperations.isNotEmpty()) {
-            var cleanup = ManagedDownloadStorage.StartupRecoveryResult(
+            var cleanup = StartupRecoveryResult(
                 failedCount = cancelledOperations.size
             )
             val cleanupAdmitted = admitArtifactRecoveryMutation(
@@ -148,7 +153,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                         "迁移前源目录取消 pending 清理失败，保留凭据: ${error.message}",
                         error
                     )
-                    ManagedDownloadStorage.StartupRecoveryResult(
+                    StartupRecoveryResult(
                         failedCount = cancelledOperations.size
                     )
                 }
@@ -526,7 +531,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
     }
     val recoverableAudioEntries = (
         snapshot.audioEntries + snapshot.audioEntriesWithoutMetadata
-        ).distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+        ).distinctBy(StoredEntry::reference)
     for ((index, audio) in recoverableAudioEntries.withIndex()) {
         if (
             admissionTicket != null &&
@@ -1323,11 +1328,11 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadArtifacts(
     val songs = buildList {
         addAll(
             ManagedDownloadStorage.listPendingQueuedDownloads(context)
-                .map(ManagedDownloadStorage.PendingDownloadQueueEntry::song)
+                .map(PendingDownloadQueueEntry::song)
         )
         addAll(
             ManagedDownloadStorage.listPendingResumableDownloads(context)
-                .map(ManagedDownloadStorage.PendingResumableDownload::song)
+                .map(PendingResumableDownload::song)
         )
         addAll(durableSongs)
         addAll(currentWaitingNetworkTaskSongs())
@@ -1637,7 +1642,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
         )
         .mapIndexed { index, entry ->
             val request = entry.request
-            ManagedDownloadStorage.PendingDownloadQueueEntry(
+            PendingDownloadQueueEntry(
                 stableKey = request.song.stableKey(),
                 song = request.song,
                 order = pendingQueuedDownloads.size + index,

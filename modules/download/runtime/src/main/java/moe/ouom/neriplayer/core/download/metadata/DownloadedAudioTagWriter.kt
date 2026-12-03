@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.lyrics.embedded.standardLyricsMetadataKeys
 import moe.ouom.neriplayer.lyrics.embedded.translatedLyricsMetadataKeys
 import org.json.JSONObject
 import java.util.Locale
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /** 音频内嵌标签写入结果, 用于区分"可重试的失败"与"容器天生不支持标签" */
 internal enum class DownloadedAudioTagWriteOutcome {
@@ -69,7 +70,7 @@ internal object DownloadedAudioTagWriter {
     /** 通过持久恢复记录和暂存副本写入，避免进程退出截断成品音频 */
     suspend fun write(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences?,
         standardizedLyricEmbeddingEnabled: Boolean
@@ -97,7 +98,7 @@ internal object DownloadedAudioTagWriter {
     /** 对普通文件和只支持顺序写入的 DocumentsProvider 使用同一套可恢复替换事务 */
     private suspend fun tryTransactionalStagedWrite(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences?,
         standardizedLyricEmbeddingEnabled: Boolean
@@ -220,7 +221,7 @@ internal object DownloadedAudioTagWriter {
     }
 
     private fun buildPropertyMap(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         existingPropertyMap: PropertyMap?,
         song: SongItem,
         standardizedLyricEmbeddingEnabled: Boolean
@@ -609,7 +610,7 @@ internal object DownloadedAudioTagWriter {
     }
 
     internal fun writableDescriptorReference(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): String? {
         return audio.mediaUri.trim().takeIf(String::isNotBlank)
             ?: audio.reference.trim().takeIf(String::isNotBlank)

@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /**
  * 核心音频保留恢复凭据，元信息完成后才对正式目录发布
@@ -25,8 +26,8 @@ internal class DownloadCorePublicationCoordinator {
     suspend fun promoteBeforePublication(
         context: Context,
         song: SongItem,
-        audio: ManagedDownloadStorage.StoredEntry
-    ): ManagedDownloadStorage.StoredEntry {
+        audio: StoredEntry
+    ): StoredEntry {
         if (!audio.isPendingAudioWrite) {
             return audio
         }
@@ -96,8 +97,8 @@ internal class DownloadCorePublicationCoordinator {
     private suspend fun tryPromote(
         context: Context,
         song: SongItem,
-        audio: ManagedDownloadStorage.StoredEntry
-    ): ManagedDownloadStorage.StoredEntry? {
+        audio: StoredEntry
+    ): StoredEntry? {
         return try {
             withContext(NonCancellable) {
                 ManagedDownloadStorage.promoteFinalizedPendingAudio(
@@ -121,7 +122,7 @@ internal class DownloadCorePublicationCoordinator {
 
     private suspend fun readMetadata(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): DownloadedAudioMetadata? {
         val entry = ManagedDownloadStorage.findMetadataForAudio(context, audio) ?: return null
         return ManagedDownloadStorage.readText(context, entry.reference)

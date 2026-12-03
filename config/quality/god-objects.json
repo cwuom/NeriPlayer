@@ -24,9 +24,9 @@
     "budget": {
       "mutableProperties": 6,
       "exposedMutableState": 3,
-      "extensionFiles": 22,
-      "extensionMembers": 331,
-      "lines": 1945
+      "extensionFiles": 15,
+      "extensionMembers": 317,
+      "lines": 1589
     }
   },
   "AudioDownloadManager": {

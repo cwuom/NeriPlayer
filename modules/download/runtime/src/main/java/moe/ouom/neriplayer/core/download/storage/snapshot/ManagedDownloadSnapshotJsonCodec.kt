@@ -5,17 +5,18 @@ import com.google.gson.stream.JsonToken
 import com.google.gson.stream.JsonWriter
 import java.io.Reader
 import java.io.Writer
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.core.download.storage.readJsonObject
 import moe.ouom.neriplayer.core.download.storage.writeJsonValue
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadSnapshotJsonCodec {
     fun write(
         output: Writer,
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ) {
         // 快照可能包含整库歌词，逐条写入以避免分配整份 JSON 和 UTF-8 字节数组
         with(JsonWriter(output)) {
@@ -37,16 +38,16 @@ internal object ManagedDownloadSnapshotJsonCodec {
     fun read(
         input: Reader,
         expectedKey: String?
-    ): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? {
+    ): Pair<String, DownloadLibrarySnapshot>? {
         val reader = JsonReader(input)
         var cacheKey: String? = null
-        var audio = emptyList<ManagedDownloadStorage.StoredEntry>()
-        var pendingAudio = emptyList<ManagedDownloadStorage.StoredEntry>()
-        var metadataEntries = emptyList<ManagedDownloadStorage.StoredEntry>()
+        var audio = emptyList<StoredEntry>()
+        var pendingAudio = emptyList<StoredEntry>()
+        var metadataEntries = emptyList<StoredEntry>()
         var metadata = emptyMap<String, DownloadedAudioMetadata>()
         var pendingMetadata = emptyMap<String, DownloadedAudioMetadata>()
-        var covers = emptyList<ManagedDownloadStorage.StoredEntry>()
-        var lyrics = emptyList<ManagedDownloadStorage.StoredEntry>()
+        var covers = emptyList<StoredEntry>()
+        var lyrics = emptyList<StoredEntry>()
         var rootComplete = true
         var sidecarComplete = true
         reader.beginObject()
@@ -86,7 +87,7 @@ internal object ManagedDownloadSnapshotJsonCodec {
         )
     }
 
-    private fun JsonWriter.writeEntries(entries: Collection<ManagedDownloadStorage.StoredEntry>) {
+    private fun JsonWriter.writeEntries(entries: Collection<StoredEntry>) {
         beginArray()
         entries.forEach { entry -> writeJsonValue(ManagedDownloadStorageJsonCodec.storedEntryToJson(entry)) }
         endArray()
@@ -101,7 +102,7 @@ internal object ManagedDownloadSnapshotJsonCodec {
         endObject()
     }
 
-    private fun JsonReader.readEntries(): List<ManagedDownloadStorage.StoredEntry> {
+    private fun JsonReader.readEntries(): List<StoredEntry> {
         if (peek() != JsonToken.BEGIN_ARRAY) {
             skipValue()
             return emptyList()

@@ -25,11 +25,12 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal suspend fun GlobalDownloadManager.invalidCoreAudioReason(
     context: Context,
     song: SongItem,
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     operationId: String
 ): String? {
     val metadata = readDownloadedMetadata(context, audio)

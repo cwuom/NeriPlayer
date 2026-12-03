@@ -13,14 +13,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.trustedManage
 import moe.ouom.neriplayer.core.download.storage.operation.content.trustedReferencesFromMigrationRefresh
 import moe.ouom.neriplayer.core.download.storage.operation.isMigrationReferenceBoundToRoot
 import moe.ouom.neriplayer.core.download.storage.operation.shouldIndexMetadataLessAudio
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StartupRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.TemporaryDirectoryEntries
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationProgress
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.OrphanMigrationReplacementRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationReplacementBackupCandidate
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationRecoveryTargetResolution
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.ValidatedMigrationReplacementBackup
 import android.content.Context
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
@@ -72,6 +64,14 @@ import java.io.IOException
 import java.util.Locale
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationRecoveryTargetResolution
+import moe.ouom.neriplayer.core.download.MigrationReplacementBackupCandidate
+import moe.ouom.neriplayer.core.download.OrphanMigrationReplacementRecoveryResult
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.TemporaryDirectoryEntries
+import moe.ouom.neriplayer.core.download.ValidatedMigrationReplacementBackup
 
 
 internal fun ManagedDownloadStorage.restorePersistedMigrationProgress(

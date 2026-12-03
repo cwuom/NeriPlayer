@@ -31,6 +31,7 @@ import org.json.JSONObject
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /**
  * 以固定并发度读取独立侧载, 保持返回顺序并避免阻塞下一首歌曲
@@ -163,7 +164,7 @@ internal class DownloadedAudioMetadataStore(
 
     suspend fun persist(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences? = null,
         downloadFinalized: Boolean = true,
@@ -419,8 +420,8 @@ internal class DownloadedAudioMetadataStore(
 
     suspend fun read(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
-        metadataEntry: ManagedDownloadStorage.StoredEntry? = null
+        audio: StoredEntry,
+        metadataEntry: StoredEntry? = null
     ): DownloadedAudioMetadata? {
         val resolvedMetadataEntry = metadataEntry
             ?: ManagedDownloadStorage.findMetadataForAudio(context, audio)
@@ -431,7 +432,7 @@ internal class DownloadedAudioMetadataStore(
 
     suspend fun persistCoverReference(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         coverReference: String
     ): Boolean {
         val metadataEntry = retryMetadataPreparation(phase = "READ_COVER_BASELINE") {
@@ -502,7 +503,7 @@ internal class DownloadedAudioMetadataStore(
 
     private suspend fun resolveSidecarReferences(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences?,
         existingMetadata: DownloadedAudioMetadata?,

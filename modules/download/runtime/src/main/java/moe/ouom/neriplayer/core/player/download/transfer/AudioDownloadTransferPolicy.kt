@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
 import okhttp3.Request
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 internal class DownloadRangeRestartRequiredException(
     cause: Throwable? = null
@@ -112,7 +113,7 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun resolveResumeValidatorHeader(
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): String? {
         return fingerprint?.etag?.trim()?.takeIf(::isStrongEtag)
     }
@@ -139,7 +140,7 @@ internal object AudioDownloadTransferPolicy {
 
     internal fun shouldDiscardWorkingFileForResume(
         requestUrl: String,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): Boolean {
         val recordedUrl = fingerprint?.sourceUrl
             ?.trim()
@@ -191,7 +192,7 @@ internal object AudioDownloadTransferPolicy {
     internal fun buildResumeRequest(
         request: Request,
         completedBytes: Long,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): Request {
         val resumeRangeHeader = buildResumeRangeHeader(completedBytes) ?: return request
         val validator = resolveResumeValidatorHeader(fingerprint)
@@ -211,7 +212,7 @@ internal object AudioDownloadTransferPolicy {
         request: Request,
         start: Long,
         length: Long,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): Request {
         val validator = resolveResumeValidatorHeader(fingerprint)
         return YouTubeGoogleVideoRangeSupport.buildChunkedRequest(
@@ -230,9 +231,9 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun resolveLatestResumeFingerprint(
-        fallback: ManagedDownloadStorage.WorkingResumeFingerprint?,
-        latest: ManagedDownloadStorage.WorkingResumeFingerprint?
-    ): ManagedDownloadStorage.WorkingResumeFingerprint? {
+        fallback: WorkingResumeFingerprint?,
+        latest: WorkingResumeFingerprint?
+    ): WorkingResumeFingerprint? {
         return latest ?: fallback
     }
 
@@ -284,7 +285,7 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun isResumeResponseCompatible(
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
+        fingerprint: WorkingResumeFingerprint?,
         headers: Map<String, List<String>>,
         totalBytes: Long
     ): Boolean {
@@ -318,7 +319,7 @@ internal object AudioDownloadTransferPolicy {
         return runCatching {
             ManagedDownloadStorage.updateWorkingResumeFingerprint(
                 workingFile = destFile,
-                fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+                fingerprint = WorkingResumeFingerprint(
                     sourceUrl = requestUrl,
                     etag = responseHeaderValue(headers, "ETag"),
                     lastModified = responseHeaderValue(headers, "Last-Modified"),

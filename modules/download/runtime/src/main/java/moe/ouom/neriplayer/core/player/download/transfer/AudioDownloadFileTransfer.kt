@@ -21,6 +21,7 @@ import okio.BufferedSink
 import okio.BufferedSource
 import okio.buffer
 import okio.sink
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 /**
  * 直链和 Range 分块传输引擎
@@ -198,7 +199,7 @@ internal class AudioDownloadFileTransfer(
         operationId: String?,
         transferGeneration: Long?,
         resumedBytes: Long,
-        resumeFingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
+        resumeFingerprint: WorkingResumeFingerprint?,
         startNs: Long,
         requireCompleteResponse: Boolean = false
     ): DownloadedPayloadSummary {
@@ -689,7 +690,7 @@ internal class AudioDownloadFileTransfer(
         request: Request,
         start: Long,
         requestedChunkLength: Long,
-        resumeFingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
+        resumeFingerprint: WorkingResumeFingerprint?,
         sink: BufferedSink,
         displayFileName: String,
         songId: Long,

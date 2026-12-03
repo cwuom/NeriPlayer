@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirector
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
@@ -35,7 +36,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
     expectedAttemptId: Long? = null,
     operationId: String? = null,
     expectedArtifactLeaseId: String? = null,
-    storedAudioHint: ManagedDownloadStorage.StoredEntry? = null,
+    storedAudioHint: StoredEntry? = null,
     allowMissingTask: Boolean = false,
     directoryMutationLeaseOwned: Boolean = false,
     directoryUri: String? = null,

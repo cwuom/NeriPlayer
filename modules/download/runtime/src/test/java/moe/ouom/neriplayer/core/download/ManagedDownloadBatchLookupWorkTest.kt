@@ -21,7 +21,7 @@ class ManagedDownloadBatchLookupWorkTest {
             )
         }
         val audio = songs.map { song ->
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = "${song.id}.flac", reference = "/music/${song.id}.flac",
                 mediaUri = "/music/${song.id}.flac", localFilePath = "/music/${song.id}.flac",
                 sizeBytes = 1L, lastModifiedMs = 1L
@@ -60,7 +60,7 @@ class ManagedDownloadBatchLookupWorkTest {
             albumId = 0L, durationMs = 1_000L, coverUrl = null,
             channelId = "netease", audioId = "42"
         )
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = "foreign.flac", reference = "/music/foreign.flac",
             mediaUri = "/music/foreign.flac", localFilePath = "/music/foreign.flac",
             sizeBytes = 1L, lastModifiedMs = 1L
@@ -81,7 +81,7 @@ class ManagedDownloadBatchLookupWorkTest {
             albumId = 0L, durationMs = 1_000L, coverUrl = null
         )
         val baseName = candidateManagedDownloadBaseNames(song).first()
-        val canonical = ManagedDownloadStorage.StoredEntry(
+        val canonical = StoredEntry(
             name = "$baseName.flac", reference = "/music/canonical.flac",
             mediaUri = "/music/canonical.flac", localFilePath = "/music/canonical.flac",
             sizeBytes = 1L, lastModifiedMs = 1L

@@ -4,10 +4,6 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.refreshDownloadSidecarSnapshotBlocking
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadLibrarySnapshot
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadedLyricsBundle
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.LyricKind
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import android.content.Context
 import android.net.Uri
@@ -30,6 +26,10 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.time.elapsedMillisSince
 import java.io.File
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
+import moe.ouom.neriplayer.core.download.LyricKind
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal fun ManagedDownloadStorage.resolveSnapshotForIndexedLookup(context: Context): DownloadLibrarySnapshot? {

@@ -417,7 +417,7 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
         }
 
         var failure: ManagedDownloadMigrationException? = null
-        var migrationResult: ManagedDownloadStorage.MigrationResult? = null
+        var migrationResult: MigrationResult? = null
         try {
             migrationResult = ManagedDownloadStorage.migrateManagedDownloads(
                 context = context,
@@ -612,7 +612,7 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
 
         val promoted = ManagedDownloadStorage.promoteFinalizedPendingAudio(
             context = appContext,
-            audio = ManagedDownloadStorage.StoredEntry(
+            audio = StoredEntry(
                 name = pendingName,
                 reference = missingReference.toString(),
                 mediaUri = missingReference.toString(),

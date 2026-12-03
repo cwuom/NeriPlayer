@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import moe.ouom.neriplayer.platform.lyrics.matching.hasCollapsedTimedLyricTimeline
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.metadata.resolveKnownNeteaseLyricSongId
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.resolveLyricTextForPlayback
@@ -14,6 +13,7 @@ import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal fun resolvePreferredNeteaseLyricSongId(song: SongItem?): Long? {
     return song?.let(::resolveKnownNeteaseLyricSongId)
@@ -44,9 +44,9 @@ internal data class LoadedLyricsState(
 
 internal enum class ManagedLyricVariant(
     val localText: (LocalLyricsScanMetadata) -> String?,
-    val downloadedText: (ManagedDownloadStorage.DownloadedLyricsBundle) -> String?,
+    val downloadedText: (DownloadedLyricsBundle) -> String?,
     val localSidecar: (LocalLyricsScanMetadata) -> Boolean,
-    val downloadedSidecar: (ManagedDownloadStorage.DownloadedLyricsBundle) -> Boolean,
+    val downloadedSidecar: (DownloadedLyricsBundle) -> Boolean,
     val matchedText: (SongItem) -> String?,
     val legacyText: (SongItem) -> String?
 ) {
@@ -68,7 +68,7 @@ internal enum class ManagedLyricVariant(
 
 internal fun resolveManagedDownloadFastLyricText(
     localLyrics: LocalLyricsScanMetadata?,
-    downloadedLyrics: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    downloadedLyrics: DownloadedLyricsBundle?,
     storedLyric: String?,
     variant: ManagedLyricVariant
 ): String? {
@@ -102,7 +102,7 @@ private fun fallbackManagedLyricText(
 internal fun resolveNowPlayingLyricText(
     isManagedLocalDownload: Boolean,
     localLyrics: LocalLyricsScanMetadata?,
-    downloadedLyrics: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    downloadedLyrics: DownloadedLyricsBundle?,
     localLyric: String?,
     storedLyric: String?,
     downloadedLyric: String?,
@@ -246,7 +246,7 @@ internal fun shouldReplaceLyricsAfterRefresh(
 internal fun shouldBackfillDownloadedLyricsAfterFastMiss(
     isManagedLocalDownload: Boolean,
     canReadManagedDownloadLyrics: Boolean,
-    fastLyrics: ManagedDownloadStorage.DownloadedLyricsBundle?
+    fastLyrics: DownloadedLyricsBundle?
 ): Boolean {
     if (!isManagedLocalDownload || !canReadManagedDownloadLyrics) {
         return false

@@ -29,6 +29,8 @@ import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.model.SongItem
 import org.json.JSONArray
 import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal enum class LegacyDownloadUpgradeRowStatus {
     COMPLETED,
@@ -72,8 +74,8 @@ internal data class LegacyDownloadUpgradeResult(
 internal fun resolveLegacyManagedCoverEntry(
     reference: String?,
     persistedFileName: String?,
-    coverEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry>
-): ManagedDownloadStorage.StoredEntry? {
+    coverEntriesByName: Map<String, StoredEntry>
+): StoredEntry? {
     return LegacyManagedRootLookup(
         audioEntries = emptyList(),
         coverEntriesByName = coverEntriesByName
@@ -104,10 +106,10 @@ internal fun legacyManagedCoverFileNameHint(reference: String?): String? {
 }
 
 internal class LegacyManagedRootLookup(
-    audioEntries: List<ManagedDownloadStorage.StoredEntry>,
-    coverEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry>
+    audioEntries: List<StoredEntry>,
+    coverEntriesByName: Map<String, StoredEntry>
 ) {
-    constructor(snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot) : this(
+    constructor(snapshot: DownloadLibrarySnapshot) : this(
         audioEntries = snapshot.audioEntries,
         coverEntriesByName = snapshot.coverEntriesByName
     )
@@ -137,7 +139,7 @@ internal class LegacyManagedRootLookup(
         coverEntriesByName.values.map { entry -> canonicalLegacyName(entry.name) to entry }
     )
 
-    fun resolveAudio(payload: JSONObject): ManagedDownloadStorage.StoredEntry? {
+    fun resolveAudio(payload: JSONObject): StoredEntry? {
         resolveAudioByReference(payload)?.let { return it }
         val hints = legacyAudioLookupHints(payload)
         hints.names.forEach { name ->
@@ -146,7 +148,7 @@ internal class LegacyManagedRootLookup(
         return null
     }
 
-    fun resolveAudioByReference(payload: JSONObject): ManagedDownloadStorage.StoredEntry? {
+    fun resolveAudioByReference(payload: JSONObject): StoredEntry? {
         legacyAudioLookupHints(payload).references.forEach { reference ->
             audioByReference[legacyManagedReferenceKey(reference) ?: reference]
                 ?.let { return it }
@@ -157,7 +159,7 @@ internal class LegacyManagedRootLookup(
     fun resolveCover(
         reference: String?,
         persistedFileName: String?
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         reference?.trim()?.takeIf(String::isNotBlank)?.let { normalizedReference ->
             coverByReference[normalizedReference]?.let { return it }
         }
@@ -250,9 +252,9 @@ private fun canonicalLegacyName(name: String): String {
 }
 
 private fun uniqueEntryIndex(
-    entries: List<Pair<String, ManagedDownloadStorage.StoredEntry>>
-): Map<String, ManagedDownloadStorage.StoredEntry> {
-    val unique = mutableMapOf<String, ManagedDownloadStorage.StoredEntry>()
+    entries: List<Pair<String, StoredEntry>>
+): Map<String, StoredEntry> {
+    val unique = mutableMapOf<String, StoredEntry>()
     val ambiguous = mutableSetOf<String>()
     entries.forEach { (key, entry) ->
         if (key in ambiguous) return@forEach
@@ -389,7 +391,7 @@ internal class LegacyDownloadUpgradeCoordinator(
         var rowsSeen = 0
         val rowResults = mutableListOf<LegacyDownloadUpgradeRowResult>()
         var afterStableKey: String? = null
-        var managedSnapshot: ManagedDownloadStorage.DownloadLibrarySnapshot? = null
+        var managedSnapshot: DownloadLibrarySnapshot? = null
         var managedLookup: LegacyManagedRootLookup? = null
         var snapshotFailure: Throwable? = null
         val providerFailures = readProviderFailureRecords(sqliteDatabase)
@@ -581,7 +583,7 @@ internal class LegacyDownloadUpgradeCoordinator(
     private suspend fun processPreparedRow(
         prepared: PreparedPayloadRow,
         needsSnapshot: Boolean,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+        snapshot: DownloadLibrarySnapshot?,
         lookup: LegacyManagedRootLookup?,
         snapshotFailure: Throwable?,
         relaxedCovers: Boolean = false
@@ -629,7 +631,7 @@ internal class LegacyDownloadUpgradeCoordinator(
     }
 
     suspend fun requeueResolvableQuarantinedRows(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): Int = withContext(Dispatchers.IO) {
         val sqliteDatabase = database.openHelper.writableDatabase
         if (!tableExists(sqliteDatabase, QUARANTINE_TABLE)) return@withContext 0
@@ -762,7 +764,7 @@ internal class LegacyDownloadUpgradeCoordinator(
     private suspend fun processRow(
         row: PayloadRow,
         payload: JSONObject,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+        snapshot: DownloadLibrarySnapshot?,
         lookup: LegacyManagedRootLookup?,
         relaxedCovers: Boolean = false
     ): LegacyDownloadUpgradeRowResult {
@@ -983,9 +985,9 @@ internal class LegacyDownloadUpgradeCoordinator(
     private suspend fun buildUpgradedMetadata(
         payload: JSONObject,
         existing: JSONObject?,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         stableKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         lookup: LegacyManagedRootLookup,
         relaxedCovers: Boolean = false
     ): LegacyCoverMaterializationResult {
@@ -1168,7 +1170,7 @@ internal class LegacyDownloadUpgradeCoordinator(
 
     private suspend fun materializeLegacyCoverAssets(
         metadata: JSONObject,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         lookup: LegacyManagedRootLookup
     ): LegacyCoverMaterializationResult {
         rebindLegacyManagedCoverReferences(metadata, lookup)
@@ -1329,7 +1331,7 @@ internal class LegacyDownloadUpgradeCoordinator(
     }
 
     private suspend fun fingerprintFirstAvailable(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         lookup: LegacyManagedRootLookup,
         expectedHash: String,
         references: List<String?>
@@ -1344,7 +1346,7 @@ internal class LegacyDownloadUpgradeCoordinator(
                         .equals(expectedHash, ignoreCase = true)
                 }
             )
-            .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+            .distinctBy(StoredEntry::reference)
         val managedCover = fingerprintFirstMatchingManagedCover(
             managedEntries = managedEntries,
             expectedHash = expectedHash
@@ -1851,10 +1853,10 @@ internal class LegacyDownloadUpgradeCoordinator(
 }
 
 internal suspend fun fingerprintFirstMatchingManagedCover(
-    managedEntries: Sequence<ManagedDownloadStorage.StoredEntry>,
+    managedEntries: Sequence<StoredEntry>,
     expectedHash: String,
     fingerprint: suspend (
-        ManagedDownloadStorage.StoredEntry
+        StoredEntry
     ) -> ManagedDownloadCoverAssetStore.MaterializedCover?
 ): ManagedDownloadCoverAssetStore.MaterializedCover? {
     managedEntries.forEach { managedEntry ->

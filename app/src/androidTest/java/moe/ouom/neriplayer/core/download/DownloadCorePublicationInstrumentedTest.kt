@@ -927,7 +927,7 @@ class DownloadCorePublicationInstrumentedTest {
             val gate = ManagedDownloadMigrationTestDocumentProvider.PUBLICATION_WRITE_GATE
             context.contentResolver.call(provider, gate, "arm", Bundle().apply { putString("name", fileName) })
             val executor = Executors.newFixedThreadPool(2)
-            val publication = executor.submit<ManagedDownloadStorage.StoredEntry?> {
+            val publication = executor.submit<StoredEntry?> {
                 runBlocking { ManagedDownloadStorage.promotePendingAudio(context, root, pending) }
             }
             try {
@@ -1021,7 +1021,7 @@ class DownloadCorePublicationInstrumentedTest {
         }
         try {
             assertTrue(locked.await(5, TimeUnit.SECONDS))
-            val lookup = executor.submit<ManagedDownloadStorage.DownloadLibrarySnapshot> {
+            val lookup = executor.submit<DownloadLibrarySnapshot> {
                 runBlocking { ManagedDownloadStorage.buildDownloadLibrarySnapshot(context) }
             }
             assertTrue(before === lookup.get(2, TimeUnit.SECONDS))
@@ -1429,8 +1429,8 @@ class DownloadCorePublicationInstrumentedTest {
     }
 
     private suspend fun Fixture.assertFormalRecoveryAfterReceiptReadFault(
-        pending: ManagedDownloadStorage.StoredEntry,
-        promoted: ManagedDownloadStorage.StoredEntry
+        pending: StoredEntry,
+        promoted: StoredEntry
     ) {
         val recovered = requireNotNull(ManagedDownloadStorage.promoteFinalizedPendingAudio(context, promoted)).audio
         assertTrue(ManagedDownloadStorage.deletePendingAudioMetadata(context, fileName))
@@ -1616,7 +1616,7 @@ class DownloadCorePublicationInstrumentedTest {
         assertEquals(listOf(referenceIdentity(first.reference)), snapshot.pendingAudioEntries.map { referenceIdentity(it.reference) })
     }
 
-    private suspend fun Fixture.assertTaggedPublication(existing: ManagedDownloadStorage.StoredEntry? = null) {
+    private suspend fun Fixture.assertTaggedPublication(existing: StoredEntry? = null) {
         val pending = existing ?: commit()
         prepareTaggedAudio(pending)
         val promoted = requireNotNull(ManagedDownloadStorage.promoteFinalizedPendingAudio(context, pending)).audio
@@ -1639,7 +1639,7 @@ class DownloadCorePublicationInstrumentedTest {
     }
 
     private suspend fun Fixture.prepareTaggedAudio(
-        pending: ManagedDownloadStorage.StoredEntry,
+        pending: StoredEntry,
         checkFinalName: Boolean = true
     ) {
         assertEquals(
@@ -1779,7 +1779,7 @@ class DownloadCorePublicationInstrumentedTest {
             ownerOperationId: String = operationId,
             ownerStableKey: String = song.stableKey(),
             mimeType: String = "audio/mpeg"
-        ): ManagedDownloadStorage.StoredEntry {
+        ): StoredEntry {
             val working = File.createTempFile("core-", ".mp3", context.cacheDir).apply { writeBytes(bytes) }
             val pendingMetadata = JSONObject()
                 .put("stableKey", ownerStableKey)

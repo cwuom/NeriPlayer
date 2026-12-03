@@ -4,11 +4,11 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntryRef
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationNamePlan
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationTargetIndex
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationNamePlannerResumeTest {
     @Test
@@ -101,8 +101,8 @@ class ManagedDownloadMigrationNamePlannerResumeTest {
         name: String,
         reference: String,
         sizeBytes: Long
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

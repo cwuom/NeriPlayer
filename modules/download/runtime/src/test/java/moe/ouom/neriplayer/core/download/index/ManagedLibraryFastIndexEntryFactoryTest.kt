@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download.index
 
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedLibraryFastIndexEntryFactoryTest {
     @Test
@@ -25,7 +25,7 @@ class ManagedLibraryFastIndexEntryFactoryTest {
             playlistContextId = "playlist",
             sourceStableKey = "900|remote|https://example.test/identity"
         )
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "track.flac",
             reference = "content://provider/audio",
             mediaUri = "content://provider/audio",
@@ -84,7 +84,7 @@ class ManagedLibraryFastIndexEntryFactoryTest {
             coverUrl = null,
             sourceStableKey = "901|remote|"
         )
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "track.m4a",
             reference = "/downloads/track.m4a",
             mediaUri = "file:///downloads/track.m4a",

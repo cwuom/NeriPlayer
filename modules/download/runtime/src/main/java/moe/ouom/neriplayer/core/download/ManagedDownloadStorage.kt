@@ -374,23 +374,6 @@ object ManagedDownloadStorage {
     fun scheduleLyricsRefresh(context: Context) {
         scheduleSnapshotWarmup(context, refreshSidecars = true)
     }
-    data class StartupRecoveryResult(
-        val cleanedCount: Int = 0,
-        val failedCount: Int = 0,
-        /** 权限或作用域恢复前立即重试没有意义，但持久记录仍必须保留 */
-        val externalSignalRequiredCount: Int = 0,
-        /** 已跨过核心提交边界的 pending，不属于清空失败或待重试项 */
-        val protectedCount: Int = 0,
-        /** 本轮已确认属于持久核心的引用，供清空快照复用，避免再次读取 SAF 元数据 */
-        val protectedReferences: Set<String> = emptySet(),
-        /** 仅返回实际删除失败所对应的歌曲，不能用所有输入 operation 代替 */
-        val failedStableKeys: Set<String> = emptySet()
-    ) {
-        val hasRecoveredEntries: Boolean
-            get() = cleanedCount > 0 || failedCount > 0
-        val immediatelyRetryableFailedCount: Int
-            get() = (failedCount - externalSignalRequiredCount).coerceAtLeast(0)
-    }
     /** 只把实际删除失败的引用归属到歌曲，避免把整批 operation 误报成残留 */
     internal fun resolveFailedStableKeys(
         referencesByStableKey: Map<String, Set<String>>,
@@ -409,294 +392,11 @@ object ManagedDownloadStorage {
     ): Set<String> {
         return this.resolveUnreadablePendingArtifactReferencesImpl(pendingEntries, metadataEntries, unreadableMetadataReferences)
     }
-    data class PendingResumableDownload(
-        val song: SongItem,
-        val workingFile: File,
-        val operationId: String? = null
-    )
-    internal data class CancelledPendingDownloadOperation(
-        val stableKey: String,
-        val operationId: String
-    )
-    internal data class WorkingResumeFingerprint(
-        val sourceUrl: String? = null,
-        val etag: String? = null,
-        val lastModified: String? = null,
-        val expectedContentLength: Long? = null
-    ) {
-        val validator: String?
-            get() = etag?.trim()?.takeIf { value ->
-                value.length >= 2 &&
-                    !value.startsWith("W/", ignoreCase = true) &&
-                    value.startsWith('"') &&
-                    value.endsWith('"')
-            }
-    }
-    internal data class PendingDownloadQueueEntry(
-        val stableKey: String,
-        val song: SongItem,
-        val order: Int,
-        val queuedAtMs: Long,
-        val operationId: String? = null,
-        val requiresWifiNetwork: Boolean = true
-    )
-    data class StoredEntry(
-        override val name: String,
-        override val reference: String,
-        override val mediaUri: String,
-        override val localFilePath: String?,
-        override val sizeBytes: Long,
-        override val lastModifiedMs: Long,
-        /** Provider 没有返回可信大小时为 false */
-        override val sizeKnown: Boolean = true,
-        override val isDirectory: Boolean = false
-    ) : DownloadLibraryEntry {
-        override val isPendingAudioWrite: Boolean
-            get() = ManagedDownloadPendingAudioWriteNames.isArtifactName(name)
-        override val logicalName: String
-            get() = pendingAudioWriteNames.logicalAudioName(name)
-        override val extension: String
-            get() = if (isPendingAudioWrite) {
-                ""
-            } else {
-                name.substringAfterLast('.', "").lowercase()
-            }
-        override val nameWithoutExtension: String
-            get() = logicalName.substringBeforeLast('.', logicalName)
-        override val playbackUri: String
-            get() = mediaUri.takeUnless { isPendingAudioWrite }.orEmpty()
-        override val displayName: String
-            get() = logicalName
-    }
-    internal data class TemporaryDirectoryEntries(
-        val entries: List<StoredEntry>,
-        val isComplete: Boolean,
-        val exists: Boolean
-    )
-
-    data class FinalizedPendingAudioPromotion(
-        val audio: StoredEntry,
-        val terminalTemporaryWriteCleanupRecorded: Boolean
-    )
-    data class MigrationResult(
-        val movedFiles: Int,
-        val skippedFiles: Int,
-        val cleanupFailedFiles: Int = 0,
-        val cleanupRetryableFailedFiles: Int = 0
-    ) {
-        val canSwitchDirectory: Boolean
-            get() = skippedFiles == 0
-        val canReleasePreviousPermission: Boolean
-            get() = canSwitchDirectory && cleanupFailedFiles == 0
-        val hasOnlyRetryableCleanupFailures: Boolean
-            get() = cleanupFailedFiles > 0 &&
-                cleanupRetryableFailedFiles == cleanupFailedFiles
-    }
-    enum class MigrationStage {
-        PREPARING,
-        COPYING,
-        REWRITING_METADATA,
-        VERIFYING,
-        CLEANING_UP,
-        FINALIZING
-    }
-    data class MigrationProgress(
-        val stage: MigrationStage,
-        val totalFiles: Int,
-        val processedFiles: Int,
-        val copiedFiles: Int,
-        val copiedBytes: Long,
-        val totalBytes: Long,
-        val metadataFilesProcessed: Int,
-        val metadataFilesTotal: Int,
-        val cleanupFilesProcessed: Int,
-        val cleanupFilesTotal: Int,
-        val currentFileName: String? = null,
-        val verificationFilesProcessed: Int = 0,
-        val verificationFilesTotal: Int = 0,
-        val verifiedBytes: Long = 0L,
-        val verificationBytesTotal: Long = 0L
-    ) {
-        val stageProcessed: Int
-            get() = when (stage) {
-                MigrationStage.PREPARING -> 0
-                MigrationStage.COPYING -> copiedFiles
-                MigrationStage.REWRITING_METADATA -> metadataFilesProcessed
-                MigrationStage.VERIFYING -> verificationFilesProcessed
-                MigrationStage.CLEANING_UP -> cleanupFilesProcessed
-                MigrationStage.FINALIZING -> totalFiles
-            }
-        val stageTotal: Int
-            get() = when (stage) {
-                MigrationStage.PREPARING -> totalFiles
-                MigrationStage.COPYING -> totalFiles
-                MigrationStage.REWRITING_METADATA -> metadataFilesTotal
-                MigrationStage.VERIFYING -> verificationFilesTotal
-                MigrationStage.CLEANING_UP -> cleanupFilesTotal
-                MigrationStage.FINALIZING -> totalFiles
-            }
-        val fraction: Float
-            get() {
-                val copyProgress = when {
-                    totalFiles <= 0 -> 1f
-                    totalBytes > 0L -> (copiedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
-                    else -> (copiedFiles.toFloat() / totalFiles.toFloat()).coerceIn(0f, 1f)
-                }
-                val rewriteProgress = when {
-                    metadataFilesTotal <= 0 -> 1f
-                    else -> (metadataFilesProcessed.toFloat() / metadataFilesTotal.toFloat()).coerceIn(0f, 1f)
-                }
-                val verificationProgress = when {
-                    verificationBytesTotal > 0L -> {
-                        (verifiedBytes.toDouble() / verificationBytesTotal.toDouble())
-                            .toFloat()
-                            .coerceIn(0f, 1f)
-                    }
-                    verificationFilesTotal <= 0 -> 1f
-                    else -> {
-                        (verificationFilesProcessed.toFloat() / verificationFilesTotal.toFloat())
-                            .coerceIn(0f, 1f)
-                    }
-                }
-                val cleanupProgress = when {
-                    cleanupFilesTotal <= 0 -> 1f
-                    else -> (cleanupFilesProcessed.toFloat() / cleanupFilesTotal.toFloat()).coerceIn(0f, 1f)
-                }
-                return when (stage) {
-                    MigrationStage.PREPARING -> 0.02f
-                    MigrationStage.COPYING -> 0.02f + copyProgress * 0.83f
-                    MigrationStage.REWRITING_METADATA -> 0.85f + rewriteProgress * 0.07f
-                    MigrationStage.VERIFYING -> 0.92f + verificationProgress * 0.05f
-                    MigrationStage.CLEANING_UP -> 0.97f + cleanupProgress * 0.02f
-                    MigrationStage.FINALIZING -> 1f
-                }.coerceIn(0f, 1f)
-            }
-    }
-    internal data class TreeChildNameRefresh(
-        val names: Set<String>,
-        val isComplete: Boolean
-    )
-    data class DownloadLibrarySnapshot(
-        override val audioEntries: List<StoredEntry>,
-        override val audioEntriesByLookupKey: Map<String, StoredEntry>,
-        override val metadataEntriesByAudioName: Map<String, StoredEntry>,
-        override val metadataByAudioName: Map<String, DownloadedAudioMetadata>,
-        val audioEntriesWithoutMetadata: List<StoredEntry>,
-        val audioEntriesByStableKey: Map<String, List<StoredEntry>>,
-        val audioEntriesBySongId: Map<Long, List<StoredEntry>>,
-        val audioEntriesByMediaUri: Map<String, List<StoredEntry>>,
-        val audioEntriesByRemoteTrackKey: Map<String, List<StoredEntry>>,
-        override val coverEntriesByName: Map<String, StoredEntry>,
-        override val lyricEntriesByName: Map<String, StoredEntry>,
-        override val knownReferences: Set<String>,
-        /** root 子项查询是否完整，false 时不能把空结果当成目录事实 */
-        override val rootEntriesComplete: Boolean = true,
-        /** Covers/Lyrics 子项查询是否完整，false 时沿用旧侧载索引 */
-        override val sidecarEntriesComplete: Boolean = true,
-        /** 已完成核心写入但尚未提升为正式文件名的音频 */
-        override val pendingAudioEntries: List<StoredEntry> = emptyList(),
-        /** pending metadata 与正式 metadata 同名时, 为 pending 音频保留独立凭据 */
-        override val pendingMetadataByAudioName: Map<String, DownloadedAudioMetadata> = emptyMap(),
-        /** 本轮根目录已完整返回空，仅等待防瞬时空结果的第二次确认 */
-        override val rootEmptyConfirmationPending: Boolean = false
-    ) : DownloadLibrarySnapshotView {
-        internal val referenceIdentityIndex by lazy {
-            ManagedDownloadDeleteReferenceIndex(buildSet {
-                addAll(knownReferences)
-                (coverEntriesByName.values + lyricEntriesByName.values).forEach { entry ->
-                    add(entry.reference)
-                    add(entry.mediaUri)
-                }
-            })
-        }
-        override val metadataEntriesByCanonicalAudioName: Map<String, StoredEntry> by lazy {
-            buildMap {
-                metadataEntriesByAudioName.forEach { (audioName, entry) ->
-                    val key = ManagedDownloadTreeNaming.canonicalLookupName(audioName)
-                    if (key !in this) put(key, entry)
-                }
-            }
-        }
-        override val metadataByCanonicalAudioName: Map<String, DownloadedAudioMetadata> by lazy {
-            buildMap {
-                metadataByAudioName.forEach { (audioName, metadata) ->
-                    val key = ManagedDownloadTreeNaming.canonicalLookupName(audioName)
-                    if (key !in this) put(key, metadata)
-                }
-            }
-        }
-        override val pendingMetadataByCanonicalAudioName: Map<String, DownloadedAudioMetadata> by lazy {
-            buildMap {
-                pendingMetadataByAudioName.forEach { (audioName, metadata) ->
-                    val key = ManagedDownloadTreeNaming.canonicalLookupName(audioName)
-                    if (key !in this) put(key, metadata)
-                }
-            }
-        }
-        override val metadataByDeclaredAudioName: Map<String, DownloadedAudioMetadata> by lazy {
-            buildMap {
-                metadataByAudioName.values.forEach { metadata ->
-                    val key = metadata.audioFileName
-                        ?.trim()
-                        ?.takeIf(String::isNotBlank)
-                        ?.let(ManagedDownloadTreeNaming::canonicalLookupName)
-                        ?: return@forEach
-                    if (key !in this) put(key, metadata)
-                }
-            }
-        }
-        internal val metadataByStoredReference: Map<String, DownloadedAudioMetadata> by lazy {
-            buildMap {
-                metadataByAudioName.values.forEach { metadata ->
-                    val reference = metadata.mediaUri
-                        ?.trim()
-                        ?.takeIf(String::isNotBlank)
-                        ?: return@forEach
-                    if (reference !in this) put(reference, metadata)
-                }
-            }
-        }
-        internal val artifactOwnerAudioNamesByReference: Map<String, Set<String>> by lazy {
-            buildMap<String, MutableSet<String>> {
-                metadataByAudioName.forEach { (audioName, metadata) ->
-                    listOfNotNull(
-                        metadata.coverPath,
-                        metadata.lyricPath,
-                        metadata.translatedLyricPath,
-                        metadata.romanizedLyricPath
-                    ).forEach { reference ->
-                        getOrPut(reference) { linkedSetOf() }.add(audioName)
-                    }
-                }
-            }
-        }
-        override fun metadataForAudioEntry(audio: DownloadLibraryEntry): DownloadedAudioMetadata? {
-            return ManagedDownloadStorage.metadataForAudioEntryImpl(this, audio)
-        }
-    }
     internal fun metadataForAudioEntry(
         snapshot: DownloadLibrarySnapshot?,
         audio: StoredEntry
     ): DownloadedAudioMetadata? {
         return this.metadataForAudioEntryImpl(snapshot, audio)
-    }
-    data class DownloadedLyricsBundle(
-        val lyric: String?,
-        val translatedLyric: String?,
-        val romanizedLyric: String?,
-        val hasOriginalSidecar: Boolean = false,
-        val hasTranslatedSidecar: Boolean = false,
-        val hasRomanizedSidecar: Boolean = false
-    )
-    internal enum class SnapshotEntryBucket {
-        AUDIO,
-        COVER,
-        LYRIC
-    }
-    internal enum class LyricKind {
-        ORIGINAL,
-        TRANSLATED,
-        ROMANIZED
     }
     fun primeSettings(directoryUri: String?, directoryLabel: String?, fileNameTemplate: String? = null) {
         return this.primeSettingsImpl(directoryUri, directoryLabel, fileNameTemplate)
@@ -803,11 +503,6 @@ object ManagedDownloadStorage {
         targetPreviouslyCommitted = targetPreviouslyCommitted,
         onSourceAudioCountResolved = onSourceAudioCountResolved
     )
-
-    internal data class OrphanMigrationReplacementRecoveryResult(
-        val resolvedReferences: Set<String>,
-        val unresolvedReferences: Set<String>
-    )
     /**
      * 恢复替换凭据尚未落盘时被终止的目标文件
      *
@@ -842,17 +537,6 @@ object ManagedDownloadStorage {
             else -> null
         }
     }
-    internal data class MigrationReplacementBackupCandidate(
-        val backup: StoredEntry,
-        val subdirectory: String?
-    )
-    internal data class MigrationRecoveryTargetResolution(
-        val entry: StoredEntry?,
-        val alreadyRestored: Boolean
-    )
-    internal data class ValidatedMigrationReplacementBackup(
-        val actual: StoredEntry
-    )
     fun releasePersistedDirectoryPermission(context: Context, uriString: String?) {
         return this.releasePersistedDirectoryPermissionImpl(context, uriString)
     }
@@ -1093,10 +777,6 @@ object ManagedDownloadStorage {
     ): StoredEntry? = withContext(Dispatchers.IO) {
         findDownloadedAudioBlocking(context, song, forceRefresh)
     }
-    internal data class PendingAudioWriteScanResult(
-        val entries: List<StoredEntry>,
-        val isComplete: Boolean
-    )
     internal suspend fun listPendingAudioWrites(
         context: Context,
         forceRefresh: Boolean = false,
@@ -1114,19 +794,6 @@ object ManagedDownloadStorage {
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
     ): PendingAudioWriteScanResult = this.scanPendingAudioWritesImpl(context, forceRefresh, directoryUri, useDefaultRootWhenDirectoryUriMissing)
-    internal data class PendingArtifactScanResult(
-        val count: Int,
-        val isComplete: Boolean,
-        /** 已确认属于核心音频的 pending 项，不应阻塞清空收敛 */
-        val protectedCount: Int = 0,
-        /** 迁移时会阻断复制的 pending 音频及其 metadata 配对 */
-        val migrationBlockingArtifactCount: Int = count,
-        /** 没有同名 pending 音频的 metadata 凭据，迁移会保留但不反复重试 */
-        val migrationMetadataOnlyArtifactCount: Int = 0
-    ) {
-        val blockingCount: Int
-            get() = (count - protectedCount.coerceAtLeast(0)).coerceAtLeast(0)
-    }
     /** 清空前使用一次完整快照确认没有遗留 pending，避免无凭据时误放行栅栏 */
     internal suspend fun scanPendingDownloadArtifacts(
         context: Context,
@@ -1220,10 +887,6 @@ object ManagedDownloadStorage {
     internal suspend fun restoreFastIndexPreview(
         context: Context
     ): DownloadLibrarySnapshot? = this.restoreFastIndexPreviewImpl(context)
-    internal data class FastIndexReadResult(
-        val entries: List<ManagedLibraryIndexEntry>,
-        val rootEntries: List<ManagedLibraryFastIndex.RootEntry>
-    )
     internal suspend fun refreshDownloadSidecarSnapshot(
         context: Context,
         snapshot: DownloadLibrarySnapshot,
@@ -1344,10 +1007,6 @@ object ManagedDownloadStorage {
     ): String? {
         return this.rewritePendingMetadataAudioFileNameImpl(rawMetadata, finalAudioName)
     }
-    internal data class ExactRootEntryLookup(
-        val entry: StoredEntry?,
-        val complete: Boolean
-    )
     /**
      * 将旧流程过早公开的普通音频退回 pending 名称，避免未完成标签写入的文件进入目录索引
      */
@@ -1685,17 +1344,6 @@ object ManagedDownloadStorage {
             ?: buildDownloadLibrarySnapshotBlocking(context)
         ManagedDownloadCoverLookup.findCoverReference(snapshot, audio)
     }
-    /**
-     * 进程重启后的活动迁移优先复用已持久化的源清单，避免再次枚举整个 SAF
-     * 树。每个条目仍会在复制阶段通过后端读取，源删除和权限变化不会被静默吞掉
-     */
-    internal data class RestoredMigrationManifest(
-        val entries: List<ManagedMigrationEntry>
-    )
-    internal data class ValidatedMigrationCopyReceipts(
-        val receipts: Map<String, ManagedMigrationCopyReceipt>,
-        val sourceEntriesByReference: Map<String, StoredEntry>
-    )
     internal fun ManagedDownloadTreeDirectories.ManagedMigrationEntriesRefresh.entryFor(
         subdirectory: String?,
         expected: StoredEntry
@@ -1862,10 +1510,6 @@ object ManagedDownloadStorage {
     internal fun createUniqueName(existingNames: Set<String>, desiredName: String): String {
         return ManagedDownloadStorageNaming.createUniqueName(existingNames, desiredName)
     }
-    internal data class BackendReference(
-        val backend: StorageBackend,
-        val reference: StorageReference
-    )
     internal suspend fun deleteEnumeratedMigrationReferences(
         context: Context,
         references: Collection<TrustedManagedRef>,

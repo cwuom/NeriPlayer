@@ -4,7 +4,6 @@ import android.content.Context
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadUnavailableException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadStorageMetadataReadTest {
     @get:Rule

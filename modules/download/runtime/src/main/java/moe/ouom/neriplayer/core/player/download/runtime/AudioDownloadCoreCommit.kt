@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.execution.DownloadCoreCommitPhase
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal suspend fun buildCorePendingMetadata(
     context: Context,
@@ -165,7 +166,7 @@ internal class AudioDownloadCoreCommit(
         effectiveOperationId: String,
         attemptId: Long?,
         coreCommitTracker: DownloadCoreCommitTracker,
-        committedAudio: ManagedDownloadStorage.StoredEntry,
+        committedAudio: StoredEntry,
         transferredBytes: Long
     ): CoreCommittedAudio {
         coreCommitTracker.phase = DownloadCoreCommitPhase.CORE_COMMITTED

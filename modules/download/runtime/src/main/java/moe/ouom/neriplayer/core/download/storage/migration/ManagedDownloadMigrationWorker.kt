@@ -67,9 +67,11 @@ import moe.ouom.neriplayer.core.download.storage.MIGRATION_PENDING_ARTIFACT_BLOC
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 internal fun migrationProgressToWorkData(
-    progress: ManagedDownloadStorage.MigrationProgress
+    progress: MigrationProgress
 ): Data {
     return workDataOf(
         ManagedDownloadMigrationWorker.KEY_PROGRESS_STAGE to progress.stage.name,
@@ -103,10 +105,10 @@ internal fun migrationProgressToWorkData(
 
 fun migrationProgressFromWorkData(
     data: Data
-): ManagedDownloadStorage.MigrationProgress? {
+): MigrationProgress? {
     val stage = data.getString(ManagedDownloadMigrationWorker.KEY_PROGRESS_STAGE)
         ?.let { name ->
-            ManagedDownloadStorage.MigrationStage.entries.firstOrNull { stage ->
+            MigrationStage.entries.firstOrNull { stage ->
                 stage.name == name
             }
         }
@@ -121,14 +123,14 @@ fun migrationProgressFromWorkData(
     ).coerceAtLeast(0)
     val legacyStageProcessed = inferLegacyStageProcessed(data, stage, totalFiles)
     val legacyCopiedFiles = when (stage) {
-        ManagedDownloadStorage.MigrationStage.PREPARING -> 0
-        ManagedDownloadStorage.MigrationStage.COPYING -> processedFiles.coerceAtMost(totalFiles)
-        ManagedDownloadStorage.MigrationStage.REWRITING_METADATA,
-        ManagedDownloadStorage.MigrationStage.VERIFYING,
-        ManagedDownloadStorage.MigrationStage.CLEANING_UP,
-        ManagedDownloadStorage.MigrationStage.FINALIZING -> totalFiles
+        MigrationStage.PREPARING -> 0
+        MigrationStage.COPYING -> processedFiles.coerceAtMost(totalFiles)
+        MigrationStage.REWRITING_METADATA,
+        MigrationStage.VERIFYING,
+        MigrationStage.CLEANING_UP,
+        MigrationStage.FINALIZING -> totalFiles
     }
-    return ManagedDownloadStorage.MigrationProgress(
+    return MigrationProgress(
         stage = stage,
         totalFiles = totalFiles,
         processedFiles = processedFiles,
@@ -146,7 +148,7 @@ fun migrationProgressFromWorkData(
         ),
         metadataFilesProcessed = data.getInt(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_METADATA_FILES_PROCESSED,
-            if (stage == ManagedDownloadStorage.MigrationStage.REWRITING_METADATA) {
+            if (stage == MigrationStage.REWRITING_METADATA) {
                 legacyStageProcessed
             } else {
                 0
@@ -154,7 +156,7 @@ fun migrationProgressFromWorkData(
         ),
         metadataFilesTotal = data.getInt(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_METADATA_FILES_TOTAL,
-            if (stage == ManagedDownloadStorage.MigrationStage.REWRITING_METADATA) {
+            if (stage == MigrationStage.REWRITING_METADATA) {
                 totalFiles
             } else {
                 0
@@ -162,7 +164,7 @@ fun migrationProgressFromWorkData(
         ),
         cleanupFilesProcessed = data.getInt(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_FILES_PROCESSED,
-            if (stage == ManagedDownloadStorage.MigrationStage.CLEANING_UP) {
+            if (stage == MigrationStage.CLEANING_UP) {
                 legacyStageProcessed
             } else {
                 0
@@ -170,7 +172,7 @@ fun migrationProgressFromWorkData(
         ),
         cleanupFilesTotal = data.getInt(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_FILES_TOTAL,
-            if (stage == ManagedDownloadStorage.MigrationStage.CLEANING_UP) {
+            if (stage == MigrationStage.CLEANING_UP) {
                 totalFiles
             } else {
                 0
@@ -194,7 +196,7 @@ fun migrationProgressFromWorkData(
         },
         verificationFilesProcessed = data.getInt(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_VERIFICATION_FILES_PROCESSED,
-            if (stage == ManagedDownloadStorage.MigrationStage.VERIFYING) {
+            if (stage == MigrationStage.VERIFYING) {
                 legacyStageProcessed
             } else {
                 0
@@ -202,7 +204,7 @@ fun migrationProgressFromWorkData(
         ),
         verificationFilesTotal = data.getInt(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_VERIFICATION_FILES_TOTAL,
-            if (stage == ManagedDownloadStorage.MigrationStage.VERIFYING) {
+            if (stage == MigrationStage.VERIFYING) {
                 totalFiles
             } else {
                 0
@@ -221,7 +223,7 @@ fun migrationProgressFromWorkData(
 
 private fun inferLegacyStageProcessed(
     data: Data,
-    stage: ManagedDownloadStorage.MigrationStage,
+    stage: MigrationStage,
     totalFiles: Int
 ): Int {
     if (totalFiles <= 0) return 0
@@ -230,12 +232,12 @@ private fun inferLegacyStageProcessed(
         0f
     ).coerceIn(0f, 1f)
     val stageFraction = when (stage) {
-        ManagedDownloadStorage.MigrationStage.PREPARING -> 0f
-        ManagedDownloadStorage.MigrationStage.COPYING -> (fraction - 0.02f) / 0.83f
-        ManagedDownloadStorage.MigrationStage.REWRITING_METADATA -> (fraction - 0.85f) / 0.10f
-        ManagedDownloadStorage.MigrationStage.VERIFYING -> (fraction - 0.92f) / 0.05f
-        ManagedDownloadStorage.MigrationStage.CLEANING_UP -> (fraction - 0.95f) / 0.04f
-        ManagedDownloadStorage.MigrationStage.FINALIZING -> 1f
+        MigrationStage.PREPARING -> 0f
+        MigrationStage.COPYING -> (fraction - 0.02f) / 0.83f
+        MigrationStage.REWRITING_METADATA -> (fraction - 0.85f) / 0.10f
+        MigrationStage.VERIFYING -> (fraction - 0.92f) / 0.05f
+        MigrationStage.CLEANING_UP -> (fraction - 0.95f) / 0.04f
+        MigrationStage.FINALIZING -> 1f
     }.coerceIn(0f, 1f)
     return (stageFraction * totalFiles).roundToInt().coerceIn(0, totalFiles)
 }
@@ -1391,7 +1393,7 @@ class ManagedDownloadMigrationWorker(
     }
 
     private fun createForegroundInfo(
-        progress: ManagedDownloadStorage.MigrationProgress? = null
+        progress: MigrationProgress? = null
     ): ForegroundInfo {
         val localizedContext = LanguageManager.applyLanguage(applicationContext)
         val notificationManager =

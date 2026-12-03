@@ -8,7 +8,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadCommitIo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationSourceAuthorityTest {
 
@@ -308,9 +308,9 @@ class ManagedDownloadMigrationSourceAuthorityTest {
     }
 
     private fun plan(
-        sourceAudio: ManagedDownloadStorage.StoredEntry,
+        sourceAudio: StoredEntry,
         sourceMetadata: DownloadedAudioMetadata,
-        targetAudio: ManagedDownloadStorage.StoredEntry,
+        targetAudio: StoredEntry,
         targetMetadata: DownloadedAudioMetadata
     ): ManagedMigrationNamePlan {
         val sourceRef = ManagedMigrationEntryRef(null, sourceAudio)
@@ -326,8 +326,8 @@ class ManagedDownloadMigrationSourceAuthorityTest {
         )
     }
 
-    private fun entry(name: String, reference: String, sizeBytes: Long): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, reference: String, sizeBytes: Long): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = File(reference).toURI().toString(),

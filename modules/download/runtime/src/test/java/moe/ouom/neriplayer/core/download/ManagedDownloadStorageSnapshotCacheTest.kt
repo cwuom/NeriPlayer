@@ -56,7 +56,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
     @Test
     fun `core metadata replaces pending credentials before immediate playback`() {
         val audioName = "Artist - Song.mp3"
-        val pendingAudio = ManagedDownloadStorage.StoredEntry(
+        val pendingAudio = StoredEntry(
             name = "$audioName.npdl_pending.operation.pending",
             reference = "content://provider/pending/audio",
             mediaUri = "content://provider/pending/audio",
@@ -64,7 +64,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 128L,
             lastModifiedMs = 1L
         )
-        val pendingMetadataEntry = ManagedDownloadStorage.StoredEntry(
+        val pendingMetadataEntry = StoredEntry(
             name = "$audioName.npmeta.pending.json",
             reference = "content://provider/pending/metadata",
             mediaUri = "content://provider/pending/metadata",
@@ -112,7 +112,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         val afterPromotion = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(
             snapshot = afterCore,
             storedEntry = promotedAudio,
-            bucket = ManagedDownloadStorage.SnapshotEntryBucket.AUDIO
+            bucket = SnapshotEntryBucket.AUDIO
         )
         assertTrue(afterPromotion.pendingMetadataByAudioName.isEmpty())
     }
@@ -120,7 +120,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
     @Test
     fun `pending metadata does not overwrite an existing formal song`() {
         val audioName = "Artist - Song.mp3"
-        val formalMetadataEntry = ManagedDownloadStorage.StoredEntry(
+        val formalMetadataEntry = StoredEntry(
             name = "$audioName.npmeta.json",
             reference = "content://provider/formal-metadata",
             mediaUri = "content://provider/formal-metadata",
@@ -132,7 +132,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             name = "$audioName.npmeta.pending.json",
             reference = "content://provider/pending-metadata"
         )
-        val pendingAudio = ManagedDownloadStorage.StoredEntry(
+        val pendingAudio = StoredEntry(
             name = "$audioName.npdl_pending.other.pending",
             reference = "content://provider/pending-audio",
             mediaUri = "content://provider/pending-audio",
@@ -172,7 +172,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
     @Test
     fun `orphan pending metadata cannot hide formal metadata during compose`() {
         val audioName = "Artist - Song.mp3"
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = audioName,
             reference = "content://provider/audio",
             mediaUri = "content://provider/audio",
@@ -180,7 +180,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 128L,
             lastModifiedMs = 1L
         )
-        val formalMetadataEntry = ManagedDownloadStorage.StoredEntry(
+        val formalMetadataEntry = StoredEntry(
             name = "$audioName.npmeta.json",
             reference = "content://provider/formal-metadata",
             mediaUri = "content://provider/formal-metadata",
@@ -256,7 +256,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `unchanged metadata entry reuses its parsed snapshot value`() {
-        val cachedEntry = ManagedDownloadStorage.StoredEntry(
+        val cachedEntry = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/music/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.mp3.npmeta.json",
@@ -276,7 +276,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `force refresh can reuse metadata when the entry fingerprint is unchanged`() {
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/music/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.mp3.npmeta.json",
@@ -296,7 +296,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `legacy upgrade snapshot reuses only unchanged cached metadata`() {
-        val unchangedEntry = ManagedDownloadStorage.StoredEntry(
+        val unchangedEntry = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/music/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.mp3.npmeta.json",
@@ -338,7 +338,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `legacy upgrade snapshot does not trust a missing cache`() {
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/music/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.mp3.npmeta.json",
@@ -384,7 +384,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `metadata refresh reparses entries without a stable fingerprint`() {
-        val cachedEntry = ManagedDownloadStorage.StoredEntry(
+        val cachedEntry = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/music/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.mp3.npmeta.json",
@@ -411,7 +411,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `snapshot cache payload round trips entries and metadata`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "/music/Artist - Song.mp3",
             mediaUri = "file:///music/Artist%20-%20Song.mp3",
@@ -419,7 +419,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 4096L,
             lastModifiedMs = 9999L
         )
-        val metadataEntry = ManagedDownloadStorage.StoredEntry(
+        val metadataEntry = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/music/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.mp3.npmeta.json",
@@ -427,7 +427,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 256L,
             lastModifiedMs = 9999L
         )
-        val coverEntry = ManagedDownloadStorage.StoredEntry(
+        val coverEntry = StoredEntry(
             name = "Artist - Song.jpg",
             reference = "/music/Covers/Artist - Song.jpg",
             mediaUri = "file:///music/Covers/Artist%20-%20Song.jpg",
@@ -435,7 +435,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 128L,
             lastModifiedMs = 9999L
         )
-        val lyricEntry = ManagedDownloadStorage.StoredEntry(
+        val lyricEntry = StoredEntry(
             name = "Artist - Song.lrc",
             reference = "/music/Lyrics/Artist - Song.lrc",
             mediaUri = "file:///music/Lyrics/Artist%20-%20Song.lrc",
@@ -472,7 +472,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             durationMs = 5000L,
             downloadFinalized = false
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(
                 audioEntry.reference to audioEntry,
@@ -517,7 +517,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `room snapshot mapper round trips entries and indexes`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Room Song.flac",
             reference = "/music/Artist - Room Song.flac",
             mediaUri = "file:///music/Artist%20-%20Room%20Song.flac",
@@ -525,7 +525,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 8192L,
             lastModifiedMs = 123L
         )
-        val metadataEntry = ManagedDownloadStorage.StoredEntry(
+        val metadataEntry = StoredEntry(
             name = "Artist - Room Song.flac.npmeta.json",
             reference = "/music/Artist - Room Song.flac.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Room%20Song.flac.npmeta.json",
@@ -548,7 +548,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             durationMs = 240_000L,
             downloadFinalized = true
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(audioEntry.reference to audioEntry),
             metadataEntriesByAudioName = mapOf(audioEntry.name to metadataEntry),
@@ -601,7 +601,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         val invalidationExecutor = Executors.newSingleThreadExecutor()
 
         try {
-            val restoreFuture = restoreExecutor.submit<ManagedDownloadStorage.DownloadLibrarySnapshot?> {
+            val restoreFuture = restoreExecutor.submit<DownloadLibrarySnapshot?> {
                 cacheStore.restorePersisted(context, expectedKey = "root")
             }
             assertTrue(persistenceStore.restoreStarted.await(5, TimeUnit.SECONDS))
@@ -677,7 +677,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         val release = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
         val entries = listOf(
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = "first-12345678.jpg",
                 reference = "/music/Covers/first-12345678.jpg",
                 mediaUri = "file:///music/Covers/first-12345678.jpg",
@@ -685,7 +685,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
                 sizeBytes = 1L,
                 lastModifiedMs = 1L
             ),
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = "second-87654321.jpg",
                 reference = "/music/Covers/second-87654321.jpg",
                 mediaUri = "file:///music/Covers/second-87654321.jpg",
@@ -703,7 +703,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
                     cacheStore.updateAfterStoredEntryWrite(
                         context = context,
                         storedEntry = entry,
-                        bucket = ManagedDownloadStorage.SnapshotEntryBucket.COVER
+                        bucket = SnapshotEntryBucket.COVER
                     )
                 }
             }
@@ -712,7 +712,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             writes.forEach { write -> assertTrue(write.get(5, TimeUnit.SECONDS)) }
 
             assertEquals(
-                entries.mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::name),
+                entries.mapTo(linkedSetOf(), StoredEntry::name),
                 cacheStore.peekSnapshot()?.coverEntriesByName?.keys
             )
         } finally {
@@ -748,7 +748,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `metadata reference is derived from stored audio reference without scanning`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.flac",
             reference = "/music/Artist - Song.flac",
             mediaUri = "file:///music/Artist%20-%20Song.flac",
@@ -892,7 +892,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `reference delete updates snapshot without dropping unrelated SAF indexes`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.flac",
             reference = "content://downloads/tree/root/document/audio",
             mediaUri = "content://downloads/tree/root/document/audio",
@@ -900,7 +900,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 4096L,
             lastModifiedMs = 100L
         )
-        val metadataEntry = ManagedDownloadStorage.StoredEntry(
+        val metadataEntry = StoredEntry(
             name = "Artist - Song.flac.npmeta.json",
             reference = "content://downloads/tree/root/document/meta",
             mediaUri = "content://downloads/tree/root/document/meta",
@@ -908,7 +908,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 128L,
             lastModifiedMs = 101L
         )
-        val coverEntry = ManagedDownloadStorage.StoredEntry(
+        val coverEntry = StoredEntry(
             name = "Artist - Song.jpg",
             reference = "content://downloads/tree/root/document/cover",
             mediaUri = "content://downloads/tree/root/document/cover",
@@ -916,7 +916,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 64L,
             lastModifiedMs = 102L
         )
-        val lyricEntry = ManagedDownloadStorage.StoredEntry(
+        val lyricEntry = StoredEntry(
             name = "Artist - Song.lrc",
             reference = "content://downloads/tree/root/document/lyric",
             mediaUri = "content://downloads/tree/root/document/lyric",
@@ -932,7 +932,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             coverPath = coverEntry.reference,
             lyricPath = lyricEntry.reference
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(audioEntry.reference to audioEntry),
             metadataEntriesByAudioName = mapOf(audioEntry.name to metadataEntry),
@@ -970,7 +970,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `metadata write updates snapshot without rebuilding audio index`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.flac",
             reference = "/music/Artist - Song.flac",
             mediaUri = "file:///music/Artist%20-%20Song.flac",
@@ -978,7 +978,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 1024L,
             lastModifiedMs = 99L
         )
-        val staleMetadataEntry = ManagedDownloadStorage.StoredEntry(
+        val staleMetadataEntry = StoredEntry(
             name = "Artist - Song.flac.npmeta.json",
             reference = "/music/Artist - Song.flac.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.flac.npmeta.json",
@@ -992,7 +992,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             name = "Old Song",
             artist = "Artist"
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(
                 audioEntry.reference to audioEntry,
@@ -1037,7 +1037,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `stored entry write updates snapshot bucket without disturbing other indexes`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.flac",
             reference = "/music/Artist - Song.flac",
             mediaUri = "file:///music/Artist%20-%20Song.flac",
@@ -1051,7 +1051,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             name = "Song",
             artist = "Artist"
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(
                 audioEntry.reference to audioEntry,
@@ -1069,7 +1069,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             lyricEntriesByName = emptyMap(),
             knownReferences = setOf(audioEntry.reference)
         )
-        val coverEntry = ManagedDownloadStorage.StoredEntry(
+        val coverEntry = StoredEntry(
             name = "Artist - Song.jpg",
             reference = "/music/Covers/Artist - Song.jpg",
             mediaUri = "file:///music/Covers/Artist%20-%20Song.jpg",
@@ -1081,7 +1081,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         val updatedSnapshot = ManagedDownloadStorage.applyStoredEntryWriteToSnapshot(
             snapshot = snapshot,
             storedEntry = coverEntry,
-            bucket = ManagedDownloadStorage.SnapshotEntryBucket.COVER
+            bucket = SnapshotEntryBucket.COVER
         )
 
         assertEquals(audioEntry, updatedSnapshot.audioEntries.single())
@@ -1092,7 +1092,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `sidecar refresh replaces external lyric and cover changes without rebuilding audio indexes`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.flac",
             reference = "/music/Artist - Song.flac",
             mediaUri = "file:///music/Artist%20-%20Song.flac",
@@ -1100,7 +1100,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 1024L,
             lastModifiedMs = 99L
         )
-        val metadataEntry = ManagedDownloadStorage.StoredEntry(
+        val metadataEntry = StoredEntry(
             name = "Artist - Song.flac.npmeta.json",
             reference = "/music/Artist - Song.flac.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Song.flac.npmeta.json",
@@ -1114,7 +1114,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             name = "Song",
             artist = "Artist"
         )
-        val oldCover = ManagedDownloadStorage.StoredEntry(
+        val oldCover = StoredEntry(
             name = "Artist - Song.jpg",
             reference = "/music/Covers/Artist - Song.jpg",
             mediaUri = "file:///music/Covers/Artist%20-%20Song.jpg",
@@ -1122,7 +1122,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 64L,
             lastModifiedMs = 101L
         )
-        val oldLyric = ManagedDownloadStorage.StoredEntry(
+        val oldLyric = StoredEntry(
             name = "Artist - Song.lrc",
             reference = "/music/Lyrics/Artist - Song.lrc",
             mediaUri = "file:///music/Lyrics/Artist%20-%20Song.lrc",
@@ -1146,7 +1146,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             sizeBytes = 96L,
             lastModifiedMs = 104L
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(
                 audioEntry.reference to audioEntry,
@@ -1190,7 +1190,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `lyrics bundle resolves original translated and romanized sidecars from one snapshot`() {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+        val audioEntry = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "/music/Artist - Song.mp3",
             mediaUri = "file:///music/Artist%20-%20Song.mp3",
@@ -1201,7 +1201,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         val originalEntry = audioEntry.lyricEntry("Artist - Song.lrc")
         val translatedEntry = audioEntry.lyricEntry("Artist - Song_trans.lrc")
         val romanizedEntry = audioEntry.lyricEntry("Artist - Song_roma.lrc")
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audioEntry),
             audioEntriesByLookupKey = mapOf(audioEntry.reference to audioEntry),
             metadataEntriesByAudioName = emptyMap(),
@@ -1389,8 +1389,8 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
     }
 
-    private fun ManagedDownloadStorage.StoredEntry.lyricEntry(name: String):
-        ManagedDownloadStorage.StoredEntry {
+    private fun StoredEntry.lyricEntry(name: String):
+        StoredEntry {
         return copy(
             name = name,
             reference = "/music/Lyrics/$name",
@@ -1401,8 +1401,8 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
     }
 
-    private fun fastLyricEntry(name: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun fastLyricEntry(name: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = "/music/Lyrics/$name",
             mediaUri = "file:///music/Lyrics/${name.replace(" ", "%20")}",
@@ -1412,8 +1412,8 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
     }
 
-    private fun emptySnapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+    private fun emptySnapshot(): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = emptyList(),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),
@@ -1431,7 +1431,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     private class BlockingSnapshotPersistenceStore(
         private val restoredSnapshot:
-            Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>
+            Pair<String, DownloadLibrarySnapshot>
     ) : ManagedDownloadSnapshotPersistenceStore {
         val restoreStarted = CountDownLatch(1)
         val releaseRestore = CountDownLatch(1)
@@ -1441,7 +1441,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
         override suspend fun restore(
             expectedKey: String?
-        ): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? {
+        ): Pair<String, DownloadLibrarySnapshot>? {
             restoreStarted.countDown()
             assertTrue(releaseRestore.await(5, TimeUnit.SECONDS))
             return restoredSnapshot.takeIf { expectedKey == null || it.first == expectedKey }
@@ -1449,7 +1449,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
         override suspend fun persist(
             cacheKey: String,
-            snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+            snapshot: DownloadLibrarySnapshot
         ): Boolean = true
 
         override suspend fun clear() {
@@ -1472,11 +1472,11 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
         override suspend fun restore(
             expectedKey: String?
-        ): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? = null
+        ): Pair<String, DownloadLibrarySnapshot>? = null
 
         override suspend fun persist(
             cacheKey: String,
-            snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+            snapshot: DownloadLibrarySnapshot
         ): Boolean {
             events += "persist-start"
             persistStarted.countDown()
@@ -1500,11 +1500,11 @@ class ManagedDownloadStorageSnapshotCacheTest {
     private data object NoOpSnapshotPersistenceStore : ManagedDownloadSnapshotPersistenceStore {
         override suspend fun restore(
             expectedKey: String?
-        ): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? = null
+        ): Pair<String, DownloadLibrarySnapshot>? = null
 
         override suspend fun persist(
             cacheKey: String,
-            snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+            snapshot: DownloadLibrarySnapshot
         ): Boolean = true
 
         override suspend fun clear() = Unit

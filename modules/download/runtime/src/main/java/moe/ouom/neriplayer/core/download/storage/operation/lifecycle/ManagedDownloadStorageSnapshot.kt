@@ -16,10 +16,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.writeRootText
 import moe.ouom.neriplayer.core.download.storage.operation.findAudioEntry
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.operation.shouldIndexMetadataLessAudio
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.ExactRootEntryLookup
 import android.content.Context
 import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
@@ -49,6 +46,9 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import java.io.File
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.ExactRootEntryLookup
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal fun ManagedDownloadStorage.refreshDownloadSidecarSnapshotBlocking(

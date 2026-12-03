@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecove
 import moe.ouom.neriplayer.core.download.observability.DownloadStartupTrace
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 
 
 internal fun GlobalDownloadManager.wakeDownloadExecutionPump(
@@ -232,7 +233,7 @@ internal suspend fun GlobalDownloadManager.loadFinalizationRecoverySnapshot(
     context: Context,
     forceRefresh: Boolean,
     allowFreshCacheReuse: Boolean = true
-): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+): DownloadLibrarySnapshot? {
     val appContext = context.applicationContext
     val cacheKey = ManagedDownloadStorage.currentSnapshotCacheKey(appContext)
     fun isFresh(cache: FinalizationRecoverySnapshotCache, nowMs: Long): Boolean {

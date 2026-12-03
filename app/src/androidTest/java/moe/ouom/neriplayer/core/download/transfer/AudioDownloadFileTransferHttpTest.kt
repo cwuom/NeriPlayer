@@ -32,6 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 @RunWith(AndroidJUnit4::class)
 class AudioDownloadFileTransferHttpTest {
@@ -182,7 +183,7 @@ class AudioDownloadFileTransferHttpTest {
             working.writeBytes(prefix)
             assertTrue(ManagedDownloadStorage.updateWorkingResumeFingerprint(
                 working,
-                ManagedDownloadStorage.WorkingResumeFingerprint(
+                WorkingResumeFingerprint(
                     sourceUrl = request.url.toString(),
                     etag = etag,
                     lastModified = "Wed, 15 Jul 2026 12:00:00 GMT",

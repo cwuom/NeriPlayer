@@ -1,20 +1,21 @@
 package moe.ouom.neriplayer.core.download.storage.migration.progress
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class ManagedDownloadMigrationProgressSessionTest {
     private val session = ManagedDownloadMigrationProgressSession()
 
     @Test
     fun `ensure keeps the current owner and refuses a different worker`() {
-        val preparing = progress(ManagedDownloadStorage.MigrationStage.PREPARING)
-        val copying = progress(ManagedDownloadStorage.MigrationStage.COPYING)
+        val preparing = progress(MigrationStage.PREPARING)
+        val copying = progress(MigrationStage.COPYING)
 
         assertTrue(session.ensure("work-1", preparing))
         assertTrue(session.ensure(" work-1 ", copying))
@@ -30,8 +31,8 @@ class ManagedDownloadMigrationProgressSessionTest {
 
     @Test
     fun `blank or missing owners only match an unowned session`() {
-        val verifying = progress(ManagedDownloadStorage.MigrationStage.VERIFYING)
-        val finalizing = progress(ManagedDownloadStorage.MigrationStage.FINALIZING)
+        val verifying = progress(MigrationStage.VERIFYING)
+        val finalizing = progress(MigrationStage.FINALIZING)
 
         assertFalse(session.isOwner("  "))
         assertTrue(session.publish(null, verifying))
@@ -46,7 +47,7 @@ class ManagedDownloadMigrationProgressSessionTest {
         assertTrue(session.finish(null))
     }
 
-    private fun progress(stage: ManagedDownloadStorage.MigrationStage) = ManagedDownloadStorage.MigrationProgress(
+    private fun progress(stage: MigrationStage) = MigrationProgress(
         stage = stage,
         totalFiles = 2,
         processedFiles = 1,

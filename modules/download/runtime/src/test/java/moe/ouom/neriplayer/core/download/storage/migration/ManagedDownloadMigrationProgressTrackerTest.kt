@@ -2,14 +2,14 @@ package moe.ouom.neriplayer.core.download.storage.migration
 
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressTracker
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedMigrationProgressEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
 
 class ManagedDownloadMigrationProgressTrackerTest {
     @Test
     fun `durable copy seeds are not counted twice when resumed`() {
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val tracker = ManagedDownloadMigrationProgressTracker(
             totalFiles = 3,
             totalBytes = 30L,
@@ -38,7 +38,7 @@ class ManagedDownloadMigrationProgressTrackerTest {
 
     @Test
     fun `durable verification seeds are not counted twice when resumed`() {
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val tracker = ManagedDownloadMigrationProgressTracker(
             totalFiles = 2,
             totalBytes = 20L,
@@ -65,7 +65,7 @@ class ManagedDownloadMigrationProgressTrackerTest {
 
     @Test
     fun `new cleanup batch resets processed count even when totals match`() {
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val tracker = ManagedDownloadMigrationProgressTracker(
             totalFiles = 4,
             totalBytes = 40L,
@@ -91,7 +91,7 @@ class ManagedDownloadMigrationProgressTrackerTest {
 
     @Test
     fun `processed files does not double count metadata across later stages`() {
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         var nowMs = 0L
         val tracker = ManagedDownloadMigrationProgressTracker(
             totalFiles = 4,

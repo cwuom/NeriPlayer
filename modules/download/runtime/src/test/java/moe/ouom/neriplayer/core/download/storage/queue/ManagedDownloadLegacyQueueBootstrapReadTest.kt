@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.PendingDownloadQueueEntry
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -10,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 
 class ManagedDownloadLegacyQueueBootstrapReadTest {
     @get:Rule

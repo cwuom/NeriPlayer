@@ -11,6 +11,8 @@ import moe.ouom.neriplayer.core.download.catalog.resolveDownloadedSongPlaybackRe
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readTemporaryDirectoryEntries
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal enum class ManagedDownloadFullDeleteBlockReason {
     INCOMPLETE_ENUMERATION,
@@ -130,7 +132,7 @@ internal class ManagedDownloadDeletePlanner {
     suspend fun removeArtifacts(
         context: Context,
         songName: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry?,
+        storedAudio: StoredEntry?,
         explicitReferences: List<String> = emptyList(),
         useCachedSnapshotOnly: Boolean = false,
         logger: (String) -> Unit = {}
@@ -197,7 +199,7 @@ internal class ManagedDownloadDeletePlanner {
 }
 
 internal fun requiresManagedDownloadDeleteSnapshotRefresh(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     songs: List<DownloadedSong>
 ): Boolean {
     return songs.any { song ->

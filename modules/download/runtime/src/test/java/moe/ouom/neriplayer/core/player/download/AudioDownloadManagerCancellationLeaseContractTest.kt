@@ -73,7 +73,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
         )
         assertTrue(
             source.contains(
-                "): ManagedDownloadStorage.StartupRecoveryResult = withContext(NonCancellable)"
+                "): StartupRecoveryResult = withContext(NonCancellable)"
             )
         )
         assertTrue(leaseIndex >= 0)
