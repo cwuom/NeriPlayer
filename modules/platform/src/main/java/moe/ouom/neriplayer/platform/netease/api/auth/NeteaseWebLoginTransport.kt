@@ -190,7 +190,11 @@ internal class NeteaseWebLoginTransport(baseClient: OkHttpClient? = null) {
         }.getOrDefault(emptyMap())
     }
 
-    internal fun verifyConfirmedLogin(refreshToken: String): Map<String, String> {
+    /**
+     * 扫码登录在账号接口确认失败时仍保留凭据（沿用原行为）；
+     * 手机号登录传 requireAccount，只保存账号接口确认过的 Cookie
+     */
+    internal fun verifyConfirmedLogin(refreshToken: String, requireAccount: Boolean = false): Map<String, String> {
         NPLogger.d(
             NETEASE_QR_LOG_TAG,
             "Verify confirmed login start refreshTokenLength=${refreshToken.length} " +
@@ -216,6 +220,10 @@ internal class NeteaseWebLoginTransport(baseClient: OkHttpClient? = null) {
         if (refreshedCookies.isNotEmpty()) {
             NPLogger.d(NETEASE_QR_LOG_TAG, "Verify confirmed login succeeded after refresh token fallback")
             return refreshedCookies
+        }
+        if (requireAccount) {
+            NPLogger.w(NETEASE_QR_LOG_TAG, "Verify confirmed login drops credentials because the account check failed")
+            return emptyMap()
         }
         NPLogger.d(
             NETEASE_QR_LOG_TAG,

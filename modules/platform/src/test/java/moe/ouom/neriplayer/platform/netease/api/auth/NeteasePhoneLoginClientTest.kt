@@ -100,6 +100,26 @@ class NeteasePhoneLoginClientTest {
     }
 
     @Test
+    fun `a login the account check cannot confirm is not saved`() = runBlocking<Unit> {
+        lateinit var transport: NeteaseWebLoginTransport
+        val server = FakeNeteaseServer(
+            "/weapi/login/cellphone" to Reply("""{"code":200,"account":{"id":1}}""") {
+                transport.seedCookieStoreFromSnapshot(mapOf("MUSIC_U" to "unconfirmed"))
+            },
+            "/weapi/w/nuser/account/get" to Reply("""{"code":301}""")
+        )
+        transport = NeteaseWebLoginTransport(server.client)
+        val client = NeteasePhoneLoginClient(transport) { NeteaseYdDeviceSnapshot() }
+
+        val result = client.loginWithSmsCode(NeteasePhoneNumber("86", "13800138000"), "1234")
+
+        assertEquals(NeteasePhoneLoginResult.Rejected(200, null), result)
+        // 直接校验和带凭据重试各一次，都没确认账号
+        assertEquals(2, server.paths.count { it == "/weapi/w/nuser/account/get" })
+        assertTrue(transport.currentCookies().isEmpty())
+    }
+
+    @Test
     fun `risk control and broken responses do not count as success`() = runBlocking<Unit> {
         val server = FakeNeteaseServer(
             "/weapi/w/login/cellphone" to Reply(

@@ -131,10 +131,12 @@ class NeteasePhoneLoginClient internal constructor(
         val code = response.json.optInt("code", -1)
         NPLogger.d(NETEASE_PHONE_LOG_TAG, "login path=$path phone=${phone.masked} code=$code")
         if (code != NETEASE_SUCCESS_CODE) return@withLock classifyNeteasePhoneLoginFailure(response.json)
-        val cookies = withContext(Dispatchers.IO) { transport.verifyConfirmedLogin(response.refreshToken) }
+        val cookies = withContext(Dispatchers.IO) {
+            transport.verifyConfirmedLogin(response.refreshToken, requireAccount = true)
+        }
         transport.reset()
         if (cookies["MUSIC_U"].isNullOrBlank()) {
-            NPLogger.w(NETEASE_PHONE_LOG_TAG, "login succeeded without MUSIC_U, cookieKeys=${cookies.keys}")
+            NPLogger.w(NETEASE_PHONE_LOG_TAG, "login not confirmed by the account check, cookieKeys=${cookies.keys}")
             NeteasePhoneLoginResult.Rejected(code, null)
         } else {
             NeteasePhoneLoginResult.Success(cookies)
