@@ -73,7 +73,7 @@ class FullLibraryDeleteFenceReleaseTest {
     }
 
     private suspend fun runFullLibraryDeleteRecovery() {
-        harness.manager.scheduleDeferredFullLibraryDeleteRecovery(harness.context)
+        harness.manager.clearRecovery.scheduleDeferredFullLibraryDeleteRecovery(harness.context)
         withTimeoutOrNull(RELEASE_TIMEOUT_MS) {
             while (harness.manager.downloadClear.isDeferredFullDeleteRecoveryScheduled()) delay(POLL_MS)
         }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.downloadManagerWorkflowBody
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,11 +132,10 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val finalizationBody = methodBody(source, "finalizeCompletedDownload")
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
-        val enqueueBody = source.substringAfter(
-            "val enrichmentJob = assetEnrichmentCoordinator.tryEnqueue("
-        ).substringBefore("private suspend fun settlePostCoreEnrichmentFailure(")
+        val finalizationBody = downloadManagerWorkflowBody(source, "finalizeCompletedDownload")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
+        val enqueueBody = downloadManagerWorkflowBody(source, "enqueueCoreEnrichment")
+        assertTrue(enqueueBody.contains("val enrichmentJob = assetEnrichmentCoordinator.tryEnqueue("))
 
         assertTrue(finalizationBody.contains("if (directoryMutationLeaseOwned)"))
         assertTrue(enrichmentBody.contains("if (directoryMutationLeaseOwned)"))
@@ -165,8 +165,8 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val finalizationBody = methodBody(source, "finalizeCompletedDownload")
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
+        val finalizationBody = downloadManagerWorkflowBody(source, "finalizeCompletedDownload")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
 
         assertTrue(
             finalizationBody.indexOf("acquireCommitLeaseOrNull(") in
@@ -215,7 +215,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val managerSource = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val completionBody = methodBody(managerSource, "completeCoreDownloadAndEnqueueEnrichment")
+        val completionBody = downloadManagerWorkflowBody(managerSource, "completeCoreDownloadAndEnqueueEnrichment")
         val promotion = completionBody.substringAfter(
             "val committedAudio = if (directoryMutationLeaseOwned"
         ).substringBefore("val artifactCommitted")
@@ -237,7 +237,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val completionBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val completionBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val promotionIndex = completionBody.indexOf(
             "val publishedAudio = corePublicationCoordinator.promoteBeforePublication("
         )
@@ -257,7 +257,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val completionBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val completionBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val coreResultIndex = completionBody.indexOf("val coreCommitResult =")
         val promotionIndex = completionBody.indexOf(
             "val publishedAudio = corePublicationCoordinator.promoteBeforePublication("
@@ -276,7 +276,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val completionBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val completionBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val clearFenceIndex = completionBody.indexOf(
             "isDownloadClearFenceActive(context, stableKey = songKey, operationId = operationId)"
         )
@@ -293,7 +293,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val completionBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val completionBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val migrationPromotionIndex = completionBody.indexOf(
             "迁移持有目录栅栏时先把 core 音频移出 .tmp"
         )
@@ -314,7 +314,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val recoveryBody = methodBody(source, "deferPendingCorePublication")
+        val recoveryBody = downloadManagerWorkflowBody(source, "deferPendingCorePublication")
         assertTrue(recoveryBody.contains("managedDownloadArtifactCoordinator.markCoreCommitted("))
         assertTrue(recoveryBody.contains("markStagingPrepared("))
     }
@@ -324,7 +324,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
         val cancellationIndex = enrichmentBody.indexOf(
             "catch (error: CancellationException)"
         )

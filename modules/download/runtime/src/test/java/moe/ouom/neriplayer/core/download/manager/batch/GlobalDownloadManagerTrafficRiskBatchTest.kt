@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.manager.catalog.delete.DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
@@ -28,8 +29,6 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
-import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.recovery.restorePersistedBatchDownloadPresentations
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -249,14 +248,14 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         useNetwork(TrafficNetworkType.MOBILE)
         val songs = listOf(testSong(91_001L), testSong(91_002L))
         val keys = songs.map(SongItem::stableKey)
-        manager.beginDownloadedSongDeletion(keys)
+        manager.catalogDeletion.beginDownloadedSongDeletion(keys)
         try {
-            val timeoutMs = GlobalDownloadManager.DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS + 5_000L
+            val timeoutMs = DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS + 5_000L
             assertEquals(songs, awaitBatchConfirmation(songs, timeoutMs).songs)
             assertNoPersistedWork()
             verifyNoInteractions(sources)
         } finally {
-            manager.endDownloadedSongDeletion(keys)
+            manager.catalogDeletion.endDownloadedSongDeletion(keys)
         }
     }
 

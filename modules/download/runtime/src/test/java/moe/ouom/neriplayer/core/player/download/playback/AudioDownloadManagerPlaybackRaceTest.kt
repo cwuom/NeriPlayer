@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.downloadManagerWorkflowBody
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
@@ -179,7 +180,7 @@ class AudioDownloadManagerPlaybackRaceTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "finalizeCompletedDownload")
+        val body = downloadManagerWorkflowBody(source, "finalizeCompletedDownload")
 
         assertTrue(body.contains("peekCompletedAudioReference(song)"))
     }

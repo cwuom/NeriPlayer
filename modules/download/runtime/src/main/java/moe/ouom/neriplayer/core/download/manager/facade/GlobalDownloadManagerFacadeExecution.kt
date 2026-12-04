@@ -6,9 +6,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
 import moe.ouom.neriplayer.core.download.manager.batch.request.rememberPendingDownloadQueue
-import moe.ouom.neriplayer.core.download.manager.catalog.awaitDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadWaitingForDeleteCleanup
-import moe.ouom.neriplayer.core.download.manager.catalog.scheduleDeleteCleanupRetry
 import moe.ouom.neriplayer.core.download.manager.runtime.deferDownloadOperationExecutionForNetworkPolicyIfNeeded
 import moe.ouom.neriplayer.core.download.manager.runtime.executionResultForOperation
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadOperation
@@ -155,7 +152,7 @@ internal suspend fun GlobalDownloadManager.executeDownloadOperationImpl(
         )
     }
     downloadAdmissionGate.awaitOpen()
-    if (!awaitDownloadedSongDeletion(setOf(songKey))) {
+    if (!catalogDeletion.awaitDownloadedSongDeletion(setOf(songKey))) {
         if (!admission.isDownloadAdmissionTicketCurrent(
                 context = appContext,
                 admissionTicket = capturedAdmissionTicket,
@@ -165,14 +162,14 @@ internal suspend fun GlobalDownloadManager.executeDownloadOperationImpl(
         ) {
             return DownloadExecutionResult.Cancelled
         }
-        markDownloadWaitingForDeleteCleanup(
+        deleteWaitingTasks.markDownloadWaitingForDeleteCleanup(
             context = appContext,
             songKey = songKey,
             operationId = operationId,
             expectedAttemptId = preparedAttemptId,
             admissionTicket = capturedAdmissionTicket
         )
-        scheduleDeleteCleanupRetry(
+        deleteWaitingTasks.scheduleDeleteCleanupRetry(
             context = appContext,
             songKeys = setOf(songKey),
             admissionTicket = capturedAdmissionTicket

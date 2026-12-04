@@ -8,7 +8,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRecoveryReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.request
-import moe.ouom.neriplayer.core.download.manager.commit.settlePostCoreEnrichmentFailure
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
@@ -175,7 +174,7 @@ class GlobalDownloadManagerServerFailureTest {
         val operationId = "server-post-core-backoff"
         fixture.upsert(request(song, operationId = operationId, attemptId = attempt), "DEGRADED_COMPLETE")
 
-        manager.settlePostCoreEnrichmentFailure(fixture.context, song, operationId, attempt,
+        manager.corePublicationRecovery.settlePostCoreEnrichmentFailure(fixture.context, song, operationId, attempt,
             "ASSET_ENRICHMENT_FAILED", SubsonicException.http(429, "120"), scheduleRetry = false)
 
         val row = fixture.row(operationId)
@@ -197,7 +196,7 @@ class GlobalDownloadManagerServerFailureTest {
         assertEquals(listOf(operationId), PostCoreRecoveryReadStore.select(fixture.database, 1, emptySet(), true,
             isExecuting = { false }, nowMs = deadline).map { it.operationId })
 
-        manager.settlePostCoreEnrichmentFailure(fixture.context, song, operationId, attempt,
+        manager.corePublicationRecovery.settlePostCoreEnrichmentFailure(fixture.context, song, operationId, attempt,
             "ASSET_ENRICHMENT_FAILED", SubsonicException.http(429, "120"), scheduleRetry = false)
         assertEquals(2, fixture.row(operationId).retryCount)
     }
@@ -207,7 +206,7 @@ class GlobalDownloadManagerServerFailureTest {
         val oldAttempt = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId
         fixture.upsert(request(song, operationId = "server-post-core-new", attemptId = oldAttempt + 1L), "DEGRADED_COMPLETE")
 
-        manager.settlePostCoreEnrichmentFailure(fixture.context, song, "server-post-core-new", oldAttempt,
+        manager.corePublicationRecovery.settlePostCoreEnrichmentFailure(fixture.context, song, "server-post-core-new", oldAttempt,
             "ASSET_ENRICHMENT_FAILED", SubsonicException.http(429, "120"), scheduleRetry = false)
 
         val row = fixture.row("server-post-core-new")

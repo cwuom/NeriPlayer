@@ -11,7 +11,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val beginBody = methodBody(source, "beginDownloadedSongDeleteSession")
-        val deleteBody = methodBody(source, "deleteDownloadedSongsOnIo")
+        val deleteBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
 
         val intentIndex = beginBody.indexOf("PersistentDownloadedSongDeleteIntentStore.begin(")
         val publishIndex = beginBody.indexOf("publishDownloadedSongs(")
@@ -47,7 +47,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         assertTrue(replayIndex > fenceCheckIndex)
         assertTrue(
             source.contains(
-                "internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery"
+                "internal fun scheduleDeferredFullLibraryDeleteRecovery"
             )
         )
         assertTrue(source.contains("ManagedDownloadStorage.currentSnapshotCacheKey(appContext)"))
@@ -68,7 +68,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         assertTrue(cancellationBody.contains("if (hadPersistedClearFence && !forceConvergence)"))
         assertTrue(
             source.contains(
-                "internal suspend fun GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog"
+                "internal suspend fun replayFullLibraryDeleteWithoutCatalog"
             )
         )
         assertTrue(replayBody.contains("buildFullLibraryDeletePlan(appContext"))
@@ -80,11 +80,11 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val deleteBody = methodBody(source, "deleteDownloadedSongsOnIo")
+        val deleteBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
 
         assertTrue(deleteBody.contains("buildFullLibraryDeletePlan(appContext"))
         val remainingIndex = deleteBody.indexOf(
-            "val remainingReferences = verifiedRemainingReferences"
+            "val remainingReferences = deletion.verifiedRemainingReferences"
         )
         val clearIndex = deleteBody.indexOf(
             "PersistentDownloadedSongDeleteIntentStore.clear(appContext)"
@@ -99,10 +99,10 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
         assertTrue(enrichmentBody.contains("val clearBlocked = isDownloadClearFenceActive"))
         assertTrue(enrichmentBody.contains("val canRetry = !clearBlocked"))
-        assertTrue(!enrichmentBody.contains("AudioDownloadManager.cancellation.isAllDownloadsCancelled()"))
+        assertTrue(!enrichmentBody.contains("isAllDownloadsCancelled()"))
         assertTrue(!source.contains("allDownloadsCancelled = AudioDownloadManager.cancellation.isAllDownloadsCancelled()"))
     }
 
@@ -161,12 +161,12 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         ).readText()
         assertTrue(!plannerSource.contains("compactedDirectoryReferences"))
         for (method in listOf("deleteDownloadedSongsOnIo", "replayFullLibraryDeleteWithoutCatalog")) {
-            val body = methodBody(managerSource, method)
+            val body = downloadManagerWorkflowBody(managerSource, method)
             val persist = body.indexOf("PersistentDownloadedSongDeleteIntentStore.mergeOwnedReferences(")
             val delete = body.indexOf("ManagedDownloadStorage.deleteFullLibraryReferences(")
             assertTrue("$method must persist before physical deletion", persist >= 0 && persist < delete)
         }
-        val normal = methodBody(managerSource, "deleteDownloadedSongsOnIo")
+        val normal = downloadManagerWorkflowBody(managerSource, "deleteDownloadedSongsOnIo")
         assertTrue(normal.lastIndexOf("PersistentDownloadedSongDeleteIntentStore.mergeOwnedReferences(") <
             normal.lastIndexOf("ManagedDownloadStorage.deleteFullLibraryReferences("))
     }

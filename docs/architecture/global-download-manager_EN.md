@@ -37,10 +37,17 @@ These types live in `manager/state/`.
 | `DownloadProgressController`, `DownloadProgressProjection` | Transfer progress, checkpoint writes and recovery, and attempt-aware progress overlays for the task list |
 | `DownloadClearProgress`, `DownloadNetworkPolicyPause` | Clear progress persistence and restoration, plus pausing and waking Wi-Fi-bound tasks |
 | `LegacyPreviewClips`, `DownloadRecoveryLease` | Legacy preview detection and transactional artifact claim and operation lease rebinding |
+| `DownloadClearCoordinator`, `DownloadClearFence`, `DownloadClearArtifacts`, `DownloadClearRecovery` | Stop execution, settle clear requests, manage fences and temporary artifacts, and recover interrupted clears and full-library deletes |
+| `DownloadCatalogDeletion`, `DownloadCatalogDeleteFiles`, `DownloadDeleteWaitingTasks` | Manage delete sessions and progress, verify and remove physical references, and persist downloads waiting for cleanup |
+| `DownloadCatalogScan`, `DownloadCatalogMetadata`, `DownloadCatalogPlayback`, `DownloadCatalogArtifacts` | Refresh the catalog and fast index, sync metadata, resolve playback references, and manage artifact leases |
+| `DownloadCoreCommit`, `DownloadCorePublicationRecovery`, `DownloadFinalization` | Commit audio and durable records, recover pending core publication, and finalize completed transfers under the directory lease |
+| `DownloadEnrichment`, `DownloadFinalizedPublication`, `DownloadCommitArtifacts` | Add cover art and lyrics, validate and publish finalized downloads, and remove temporary writes and cancelled artifacts |
 
 ## Conventions
 
 - The facade creates and shares state owners. Pass owners through constructors and reuse their locks, scopes, and flow instances.
+- `GlobalDownloadManagerCatalogWiring` assembles the clear, catalog, and commit collaborators. `AudioDownloadManagerCollaboratorsWiring.kt` supplies the audio owners and initializes the playback coordinator on first use.
+- Catalog deletion, playback, and metadata live under `manager/catalog/delete/`, `playback/`, and `metadata/`. Scans and metadata publication share the catalog state.
 - Give a collaborator a small interface for calls back to the facade or to behavior that still lives in an extension. The corresponding `GlobalDownloadManager*Port.kt` implements it.
 - Remaining extensions call the collaborators through internal references on the facade. Put stateless rules in top-level functions and write state through owner methods.
 - Preserve operation order across catalog publication, Room transactions, download cancellation, and the clear fence. See the [download runtime README](../../modules/download/runtime/README.md#english) for the clear stages.

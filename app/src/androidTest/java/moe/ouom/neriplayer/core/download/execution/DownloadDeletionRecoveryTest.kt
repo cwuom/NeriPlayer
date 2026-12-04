@@ -11,8 +11,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
-import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.recovery.resetInvalidCoreDownloadForTransfer
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -43,7 +41,7 @@ class DownloadDeletionRecoveryTest {
             )
             val before = waiting.operationIds.map { db.downloadOperationDao().find(it)!! }
             val deletingKey = songs.first().stableKey()
-            GlobalDownloadManager.beginDownloadedSongDeletion(listOf(deletingKey))
+            GlobalDownloadManager.catalogDeletion.beginDownloadedSongDeletion(listOf(deletingKey))
             try {
                 assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
                 assertEquals(WAITING_STORAGE_MUTATION_OPERATION_STATE,
@@ -51,7 +49,7 @@ class DownloadDeletionRecoveryTest {
                 assertEquals("QUEUED", db.downloadOperationDao().find(before.last().operationId)!!.state)
                 assertEquals(0, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             } finally {
-                GlobalDownloadManager.endDownloadedSongDeletion(listOf(deletingKey))
+                GlobalDownloadManager.catalogDeletion.endDownloadedSongDeletion(listOf(deletingKey))
             }
             assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             assertTrue(store.listWaitingStorageMutations().isEmpty())

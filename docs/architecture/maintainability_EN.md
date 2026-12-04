@@ -58,8 +58,9 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | Second `PlayerManager` slice: persistence, queue, seek, network resume, heartbeat mode, DLNA hand-off, Listen Together streams and song metadata turned into classes with constructor dependencies (#826) | 67.51 | 69.0 | 55.9 | 84.4 | 87.0 | 31.5 |
 | First `GlobalDownloadManager` slice: the admission and batch presentation hubs and eight small files turned into classes with constructor dependencies (#827) | 71.39 | 74.9 | 63.0 | 84.8 | 87.1 | 31.5 |
 | Third `PlayerManager` slice: URL resolution (per-source resolvers, cache, refresh and recovery policy) and the Media3 engine callbacks turned into classes with constructor dependencies (#828) | 72.44 | 77.3 | 63.0 | 85.1 | 87.2 | 31.5 |
-| Unit tests in app, local, platform, ltwlan and sync use compile-checked test seams instead of reflecting into private members by name | 75.76 | 77.3 | 63.0 | 85.1 | 87.2 | 64.7 |
-| Fourth `PlayerManager` slice: starting a song, transport, progress updates, queue navigation and playback start commands turned into classes with constructor dependencies | 78.37 | 83.4 | 63.0 | 85.4 | 87.4 | 65.5 |
+| Unit tests in app, local, platform, ltwlan and sync use compile-checked test seams instead of reflecting into private members by name (#829) | 75.76 | 77.3 | 63.0 | 85.1 | 87.2 | 64.7 |
+| Fourth `PlayerManager` slice: starting a song, transport, progress updates, queue navigation and playback start commands turned into classes with constructor dependencies (#830) | 78.37 | 83.4 | 63.0 | 85.4 | 87.4 | 65.5 |
+| Second `GlobalDownloadManager` slice: clearing, catalog deletion and scanning, and core commit and enrichment publication turned into classes with constructor dependencies; `AudioDownloadManager` collaborators come from its own wiring file | 82.25 | 90.2 | 67.5 | 86.4 | 88.3 | 65.5 |
 
 ## Split conventions
 

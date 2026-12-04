@@ -37,10 +37,17 @@
 | `DownloadProgressController`、`DownloadProgressProjection` | 接收传输进度、写入与恢复检查点，并向任务列表合并同一 attempt 的进度 |
 | `DownloadClearProgress`、`DownloadNetworkPolicyPause` | 清空进度的持久化与恢复，以及受 Wi‑Fi 策略约束的任务暂停与唤醒 |
 | `LegacyPreviewClips`、`DownloadRecoveryLease` | 旧版试听识别，以及 artifact 接管与 operation lease 的事务写入 |
+| `DownloadClearCoordinator`、`DownloadClearFence`、`DownloadClearArtifacts`、`DownloadClearRecovery` | 停止执行、收敛清空、管理栅栏和临时产物，以及恢复中断的任务清空和全库删除 |
+| `DownloadCatalogDeletion`、`DownloadCatalogDeleteFiles`、`DownloadDeleteWaitingTasks` | 管理删除会话和进度，核验并删除物理引用，持久化等待清理的下载 |
+| `DownloadCatalogScan`、`DownloadCatalogMetadata`、`DownloadCatalogPlayback`、`DownloadCatalogArtifacts` | 刷新目录和快速索引，同步元数据，解析播放引用，管理 artifact 租约 |
+| `DownloadCoreCommit`、`DownloadCorePublicationRecovery`、`DownloadFinalization` | 提交音频和持久记录，恢复待发布的 core 音频，受目录租约保护的完成回调 |
+| `DownloadEnrichment`、`DownloadFinalizedPublication`、`DownloadCommitArtifacts` | 补齐封面和歌词，校验并发布成品，清理临时写入和取消残留 |
 
 ## 约定
 
 - 门面创建并共享状态 owner。新增行为通过构造参数接收 owner，并沿用 owner 的锁、作用域和 Flow 实例。
+- `GlobalDownloadManagerCatalogWiring` 组装清空、目录和提交职责类。音频 owner 由 `AudioDownloadManagerCollaboratorsWiring.kt` 提供，播放协调器在首次使用时初始化。
+- 目录删除、播放和元数据职责分别位于 `manager/catalog/delete/`、`playback/` 和 `metadata/`。扫描与元数据发布共用目录状态。
 - 依赖现有门面或尚未迁移的行为时，通过职责类旁的小接口调用，实现在对应的 `GlobalDownloadManager*Port.kt` 中。
 - 尚未迁移的扩展通过门面上的内部引用调用这些职责类。无状态规则使用顶层函数，状态写入通过 owner 的方法。
 - 保持目录发布、Room 事务、下载取消和清空栅栏的操作次序。清空流程的阶段见 [下载执行 README](../../modules/download/runtime/README.md)。

@@ -52,7 +52,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         val key = songKey(93_001L)
         val workingFile = harness.workingFile("inactive")
 
-        val settlement = manager.cancelDownloadTasksInBackground(
+        val settlement = manager.clearCoordinator.cancelDownloadTasksInBackground(
             context = harness.context,
             tasks = emptyList(),
             batchJobs = emptyList(),
@@ -80,7 +80,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         val newRequestFile = harness.workingFile("new-request")
 
         val settlement = withTimeout(10_000L) {
-            manager.cancelDownloadTasksInBackground(
+            manager.clearCoordinator.cancelDownloadTasksInBackground(
                 context = harness.context,
                 tasks = emptyList(),
                 batchJobs = emptyList(),
@@ -108,7 +108,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         val workingFile = harness.workingFile("full-delete")
 
         val settlement = withTimeout(10_000L) {
-            manager.cancelDownloadTasksInBackground(
+            manager.clearCoordinator.cancelDownloadTasksInBackground(
                 context = harness.context,
                 tasks = emptyList(),
                 batchJobs = emptyList(),
@@ -138,7 +138,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
             settled()
         }
 
-        val deferred = manager.cancelDownloadTasksInBackground(
+        val deferred = manager.clearCoordinator.cancelDownloadTasksInBackground(
             context = harness.context,
             tasks = emptyList(),
             batchJobs = emptyList(),
@@ -158,7 +158,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         release.complete(Unit)
         earlier.operation.await()
         val settlement = withTimeout(10_000L) {
-            manager.cancelDownloadTasksInBackground(
+            manager.clearCoordinator.cancelDownloadTasksInBackground(
                 context = harness.context,
                 tasks = emptyList(),
                 batchJobs = emptyList(),
@@ -189,7 +189,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
             residual
         }
 
-        val overBudget = manager.cancelDownloadTasksInBackground(
+        val overBudget = manager.clearCoordinator.cancelDownloadTasksInBackground(
             context = harness.context,
             tasks = emptyList(),
             batchJobs = emptyList(),
@@ -202,7 +202,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         assertTrue("超时只解除调用方，清理协程继续运行", running.operation.isActive)
 
         release.complete(Unit)
-        val collected = manager.cancelDownloadTasksInBackground(
+        val collected = manager.clearCoordinator.cancelDownloadTasksInBackground(
             context = harness.context,
             tasks = emptyList(),
             batchJobs = emptyList(),
@@ -220,7 +220,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         val workingFile = harness.workingFile("directory-mutation")
         val mutation = ManagedDownloadDirectoryMutationFence.closeAndDrain()
         val settlement = try {
-            manager.cancelDownloadTasksInBackground(
+            manager.clearCoordinator.cancelDownloadTasksInBackground(
                 context = harness.context,
                 tasks = emptyList(),
                 batchJobs = emptyList(),
@@ -254,7 +254,7 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         val batchJob = Job()
 
         val settlement = try {
-            manager.cancelDownloadTasksInBackground(
+            manager.clearCoordinator.cancelDownloadTasksInBackground(
                 context = harness.context,
                 tasks = emptyList(),
                 batchJobs = listOf(batchJob),

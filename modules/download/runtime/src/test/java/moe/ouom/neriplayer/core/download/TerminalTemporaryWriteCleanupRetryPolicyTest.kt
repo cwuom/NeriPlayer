@@ -92,15 +92,15 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
         ).readText()
         val singleCleanupBody = methodBodyFromSignature(
             source,
-            "internal suspend fun GlobalDownloadManager.cleanupCancelledPendingDownloadArtifacts(\n" +
-                "    context: Context,\n" +
-                "    song: SongItem,"
+            "internal suspend fun cleanupCancelledPendingDownloadArtifacts(\n" +
+                "        context: Context,\n" +
+                "        song: SongItem,"
         )
         val batchCleanupBody = methodBodyFromSignature(
             source,
-            "internal suspend fun GlobalDownloadManager.cleanupCancelledPendingDownloadArtifacts(\n" +
-                "    context: Context,\n" +
-                "    operationRequests: Collection<DownloadExecutionRequest>,"
+            "internal suspend fun cleanupCancelledPendingDownloadArtifacts(\n" +
+                "        context: Context,\n" +
+                "        operationRequests: Collection<DownloadExecutionRequest>,"
         )
 
         assertTrue(singleCleanupBody.contains("if (result.failedCount > 0)"))

@@ -25,10 +25,7 @@ import moe.ouom.neriplayer.core.download.manager.batch.request.purgeSettledRecov
 import moe.ouom.neriplayer.core.download.manager.batch.recoverInFlightDownloadOperations
 import moe.ouom.neriplayer.core.download.manager.batch.BatchMemberStallSettlement
 import moe.ouom.neriplayer.core.download.manager.batch.startBatchDownload
-import moe.ouom.neriplayer.core.download.manager.catalog.buildSongFromDurableMetadata
-import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownload
-import moe.ouom.neriplayer.core.download.manager.commit.publishFinalizedDownload
-import moe.ouom.neriplayer.core.download.manager.commit.schedulePersistedTerminalTemporaryWriteCleanup
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.buildSongFromDurableMetadata
 import moe.ouom.neriplayer.core.download.manager.runtime.POST_CORE_DOWNLOAD_OPERATION_STATES
 import moe.ouom.neriplayer.core.download.manager.runtime.currentWaitingNetworkTaskSongs
 import moe.ouom.neriplayer.core.download.manager.runtime.deferPendingDownloadRecoveryForNetworkPolicyIfNeeded
@@ -402,7 +399,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                                             song = song,
                                             operationId = currentMetadata.operationId
                                         ) ?: return@withSongExecutionLock
-                                    val publicationResult = publishFinalizedDownload(
+                                    val publicationResult = finalizedPublication.publishFinalizedDownload(
                                         context = context,
                                         song = song,
                                         storedAudio = pendingAudio,
@@ -448,7 +445,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                                     "从 pending 音频恢复元信息收尾: " +
                                         "song=${song.name}, file=${pendingAudio.name}"
                                 )
-                                finalizeCompletedDownload(
+                                finalization.finalizeCompletedDownload(
                                     context = context,
                                     song = song,
                                     operationId = currentMetadata.operationId,
@@ -590,7 +587,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
                         song = song,
                         operationId = currentMetadata.operationId
                     ) ?: return@withSongExecutionLock
-                    val publicationResult = publishFinalizedDownload(
+                    val publicationResult = finalizedPublication.publishFinalizedDownload(
                         context = context,
                         song = song,
                         storedAudio = audio,
@@ -618,7 +615,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
                         DownloadExecutionRoomStore.read(context, operationId)?.artifactLeaseId
                     }
                     ?: managedDownloadArtifactCoordinator.currentLeaseId(context, song)
-                finalizeCompletedDownload(
+                finalization.finalizeCompletedDownload(
                     context = context,
                     song = song,
                     operationId = currentMetadata.operationId,
@@ -819,7 +816,7 @@ internal fun GlobalDownloadManager.observeStorageStartupRecovery(context: Contex
                     "后台下载启动清理存在未确认项，安排持久临时写入清理复查: " +
                         "failed=${result.failedCount}"
                 )
-                schedulePersistedTerminalTemporaryWriteCleanup(appContext)
+                commitArtifacts.schedulePersistedTerminalTemporaryWriteCleanup(appContext)
             }
             NPLogger.d(
                 TAG,

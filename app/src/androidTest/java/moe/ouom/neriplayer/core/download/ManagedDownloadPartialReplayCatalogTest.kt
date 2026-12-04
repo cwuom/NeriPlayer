@@ -12,9 +12,7 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.batch.replayFullLibraryDeleteWithoutCatalog
 import moe.ouom.neriplayer.core.download.manager.batch.clearPersistedDownloadClearProgress
-import moe.ouom.neriplayer.core.download.manager.batch.finishReleasedTaskClearState
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -32,7 +30,7 @@ class ManagedDownloadPartialReplayCatalogTest {
 
     @Test fun partialStartupReplayImmediatelyRemovesConfirmedAudioFromCatalog() = runBlocking {
         withFixture { fixture ->
-            assertFalse(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
+            assertFalse(GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
             assertFalse(fixture.audio.exists())
             assertTrue(fixture.pending.exists())
             assertTrue(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
@@ -45,7 +43,7 @@ class ManagedDownloadPartialReplayCatalogTest {
         withFixture { fixture ->
             assertTrue(fixture.audio.delete())
             assertTrue(fixture.receipt.delete())
-            assertFalse(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
+            assertFalse(GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
             assertTrue(fixture.pending.exists())
             assertTrue("an empty execution plan must not restore already missing audio",
                 GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
@@ -122,7 +120,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                         while (GlobalDownloadManager.downloadClear.isDeferredFullDeleteRecoveryScheduled()) delay(25.milliseconds)
                     }
                     clearPersistedDownloadClearProgress(context)
-                    GlobalDownloadManager.finishReleasedTaskClearState(context)
+                    GlobalDownloadManager.clearFence.finishReleasedTaskClearState(context)
                     assertNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
                     GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     GlobalDownloadManager.catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
