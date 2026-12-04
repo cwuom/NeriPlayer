@@ -207,6 +207,6 @@ Tightening and regeneration:
 - `maintainability_score.py --tighten`: raises `floor` in `config/quality/maintainability.json` to the current score after it rises; never lowers it. The check fails only when the score falls more than `tolerance` (0.2 points) below the floor, so small drift from feature work does not block; tighten once before merging a refactoring pull request
 - `module_graph.py --write`: regenerates the module graph
 
-CI runs these six ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix.
+CI runs these six ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix. When the maintainability score is below the floor on both sides, a pull request score lower than the base score also counts as worse.
 
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.
