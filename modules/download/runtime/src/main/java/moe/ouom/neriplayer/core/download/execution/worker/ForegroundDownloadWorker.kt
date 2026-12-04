@@ -58,7 +58,7 @@ class ForegroundDownloadWorker(
         }
         currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
             if (cause is CancellationException) {
-                operationId?.let(AudioDownloadManagerExecutionHostPort::pauseOperation)
+                operationId?.let(AudioDownloadManagerExecutionHostPort::pauseOperationDownloadForExecutionHost)
             }
         }
         if (

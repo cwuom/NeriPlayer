@@ -24,14 +24,14 @@ class AudioDownloadManagerExecutionHostPortTest {
     fun `worker cancellation pauses the operation in the shared audio download registry`() {
         registry.beginSongDownloadOperation(SONG_KEY, OPERATION_ID, attemptId = 1L)
 
-        assertTrue(AudioDownloadManagerExecutionHostPort.pauseOperation(" $OPERATION_ID "))
+        assertTrue(AudioDownloadManagerExecutionHostPort.pauseOperationDownloadForExecutionHost(" $OPERATION_ID "))
         assertTrue(registry.isExecutionHostPaused(OPERATION_ID))
     }
 
     @Test
     fun `blank and unknown operations are left alone`() {
-        assertFalse(AudioDownloadManagerExecutionHostPort.pauseOperation(" "))
-        assertFalse(AudioDownloadManagerExecutionHostPort.pauseOperation(OPERATION_ID))
+        assertFalse(AudioDownloadManagerExecutionHostPort.pauseOperationDownloadForExecutionHost(" "))
+        assertFalse(AudioDownloadManagerExecutionHostPort.pauseOperationDownloadForExecutionHost(OPERATION_ID))
         assertFalse(registry.isExecutionHostPaused(OPERATION_ID))
     }
 
