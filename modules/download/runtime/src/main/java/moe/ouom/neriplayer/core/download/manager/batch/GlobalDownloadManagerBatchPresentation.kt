@@ -58,7 +58,7 @@ import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySele
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
-import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.clearPendingDownloadQueue
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.clearPendingDownloadQueue as clearStoredPendingDownloadQueue
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.removePendingDownloadQueueEntries
@@ -1137,7 +1137,8 @@ internal fun GlobalDownloadManager.clearPendingDownloadQueue(
     stableKeys: Collection<String>? = null
 ) {
     if (stableKeys == null) {
-        clearPendingDownloadQueue(context)
+        // 使用导入别名调用存储实现，避免回调到带默认参数的同名函数
+        clearStoredPendingDownloadQueue(context)
     } else {
         removePendingDownloadQueueEntries(context, stableKeys)
     }
