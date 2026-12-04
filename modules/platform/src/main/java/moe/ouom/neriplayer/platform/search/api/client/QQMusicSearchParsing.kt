@@ -56,9 +56,10 @@ internal fun parseQQMusicuSearchSongs(root: JSONObject): List<SongSearchInfo> {
     request.requireQQMusicSuccess("musicu.req")
     val body = request.optJSONObject("data")?.optJSONObject("body")
         ?: throw QQMusicResponseException("QQ 音乐搜索响应缺少 body")
+    // 真没结果时接口也会给出空数组；连列表都没有说明响应不完整，不能当成“没有结果”
     val items = body.songArrayOrNull("item_song")
         ?: body.optJSONObject("song")?.songArrayOrNull("list")
-        ?: return emptyList()
+        ?: throw QQMusicResponseException("QQ 音乐搜索响应缺少歌曲列表")
     return items.mapObjectsNotNull { item ->
         val album = item.optJSONObject("album")
         qqMusicSong(
@@ -75,7 +76,8 @@ internal fun parseQQMusicuSearchSongs(root: JSONObject): List<SongSearchInfo> {
 @Throws(QQMusicResponseException::class)
 internal fun parseQQMusicLegacySearchSongs(root: JSONObject): List<SongSearchInfo> {
     root.requireQQMusicSuccess("client_search_cp")
-    val items = root.optJSONObject("data")?.optJSONObject("song")?.songArrayOrNull("list") ?: return emptyList()
+    val items = root.optJSONObject("data")?.optJSONObject("song")?.songArrayOrNull("list")
+        ?: throw QQMusicResponseException("QQ 音乐旧版搜索响应缺少歌曲列表")
     return items.mapObjectsNotNull { item ->
         qqMusicSong(
             mid = item.optCleanString("songmid"),

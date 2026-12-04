@@ -35,10 +35,12 @@ class QQMusicSearchParsingTest {
 
         assertTrue(failure.message!!.contains("subcode=4000"))
         assertTrue(failure.message!!.contains("check privacy error!"))
-        assertTrue(parseQQMusicLegacySearchSongs(JSONObject("""{"code":0,"data":null}""")).isEmpty())
+        assertTrue(parseQQMusicLegacySearchSongs(JSONObject("""{"code":0,"data":{"song":{"list":[]}}}""")).isEmpty())
         listOf(
             """{}""",
             """{"code":null}""",
+            """{"code":0,"data":null}""",
+            """{"code":0,"data":{"song":{}}}""",
             """{"code":0,"data":{"song":{"list":{}}}}"""
         ).forEach { raw ->
             assertThrows(raw, QQMusicResponseException::class.java) { parseQQMusicLegacySearchSongs(JSONObject(raw)) }
@@ -55,11 +57,15 @@ class QQMusicSearchParsingTest {
             listOf(SongSearchInfo("m", "N <Live>", "", "0:00", MusicPlatform.QQ_MUSIC, null, null)),
             parseQQMusicuSearchSongs(nested)
         )
-        assertTrue(parseQQMusicuSearchSongs(JSONObject("""{"code":0,"req":{"code":0,"data":{"body":{}}}}""")).isEmpty())
+        assertTrue(
+            parseQQMusicuSearchSongs(JSONObject("""{"code":0,"req":{"code":0,"data":{"body":{"item_song":[]}}}}""")).isEmpty()
+        )
         listOf(
             """{"code":2000}""",
             """{"code":0}""",
             """{"code":0,"req":{"code":0,"data":{}}}""",
+            """{"code":0,"req":{"code":0,"data":{"body":{}}}}""",
+            """{"code":0,"req":{"code":0,"data":{"body":{"song":{}}}}}""",
             """{"code":0,"req":{"code":0,"data":{"body":{"item_song":{}}}}}"""
         ).forEach { raw ->
             assertThrows(raw, QQMusicResponseException::class.java) { parseQQMusicuSearchSongs(JSONObject(raw)) }
