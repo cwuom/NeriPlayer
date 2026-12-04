@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -33,9 +34,12 @@ private const val NETEASE_YD_READY_TIMEOUT_MS = 12_000L
 private const val NETEASE_YD_TOKEN_TIMEOUT_MS = 12_000L
 private const val NETEASE_YD_READY_POLL_MS = 400L
 
-class NeteaseYdDeviceTokenProvider(
-    private val context: Context
+class NeteaseYdDeviceTokenProvider internal constructor(
+    private val context: Context,
+    private val webViewFactory: (Context) -> WebView
 ) {
+
+    constructor(context: Context) : this(context, { WebView(it) })
 
     suspend fun getCommentToken(): String = getSnapshot(watchmanBusinessId = COMMENT_WATCHMAN_BUSINESS_ID).token
 
@@ -45,26 +49,29 @@ class NeteaseYdDeviceTokenProvider(
 
     internal suspend fun getSnapshot(watchmanBusinessId: String? = null): NeteaseYdDeviceSnapshot {
         NPLogger.d(NETEASE_YD_TOKEN_TAG, "getToken start")
-        val pageLoaded = CompletableDeferred<Unit>()
-        val tokenResult = CompletableDeferred<NeteaseYdDeviceSnapshot>()
-        val webView = createWebView(pageLoaded, tokenResult) ?: return NeteaseYdDeviceSnapshot()
-
+        val page = TokenPage()
         return try {
-            val pageReady = waitPageReady(webView, pageLoaded)
+            if (!openTokenPage(page)) {
+                return NeteaseYdDeviceSnapshot()
+            }
+            val pageReady = waitPageReady(page)
             if (!pageReady) {
                 NPLogger.w(NETEASE_YD_TOKEN_TAG, "getToken aborted because page did not finish loading")
                 return NeteaseYdDeviceSnapshot()
             }
 
-            val apiReady = waitFingerprintApiReady(webView, useWatchman = watchmanBusinessId != null)
+            val apiReady = waitFingerprintApiReady(page, useWatchman = watchmanBusinessId != null)
             if (!apiReady) {
-                NPLogger.w(NETEASE_YD_TOKEN_TAG, "getToken aborted because createNEFingerprint is unavailable")
+                NPLogger.w(
+                    NETEASE_YD_TOKEN_TAG,
+                    "getToken aborted because createNEFingerprint is unavailable rendererGone=${page.rendererGone}"
+                )
                 return NeteaseYdDeviceSnapshot(cookies = readCookieMap())
             }
 
-            requestToken(webView, watchmanBusinessId)
+            requestToken(page, watchmanBusinessId)
             val snapshot = withTimeoutOrNull(NETEASE_YD_TOKEN_TIMEOUT_MS.milliseconds) {
-                tokenResult.await()
+                page.tokenResult.await()
             } ?: NeteaseYdDeviceSnapshot(cookies = readCookieMap())
             NPLogger.d(
                 NETEASE_YD_TOKEN_TAG,
@@ -72,29 +79,24 @@ class NeteaseYdDeviceTokenProvider(
             )
             snapshot
         } finally {
-            withContext(NonCancellable) { destroyWebView(webView) }
+            withContext(NonCancellable) { destroyWebView(page) }
         }
     }
 
-    private suspend fun createWebView(
-        pageLoaded: CompletableDeferred<Unit>,
-        tokenResult: CompletableDeferred<NeteaseYdDeviceSnapshot>
-    ): WebView? = withContext(Dispatchers.Main) {
+    private suspend fun openTokenPage(page: TokenPage): Boolean = withContext(Dispatchers.Main) {
         // 没有可用的 WebView 提供方或提供方正在更新时构造会抛出运行时异常，令牌直接降级为空
         try {
-            buildTokenWebView(pageLoaded, tokenResult)
+            page.webView = buildTokenWebView(page)
+            true
         } catch (error: RuntimeException) {
             NPLogger.w(NETEASE_YD_TOKEN_TAG, "getToken skipped because WebView is unavailable: ${error.message}")
-            null
+            false
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    private fun buildTokenWebView(
-        pageLoaded: CompletableDeferred<Unit>,
-        tokenResult: CompletableDeferred<NeteaseYdDeviceSnapshot>
-    ): WebView {
-        return WebView(context).apply {
+    private fun buildTokenWebView(page: TokenPage): WebView {
+        return webViewFactory(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.userAgentString = NETEASE_YD_TOKEN_UA
@@ -104,9 +106,15 @@ class NeteaseYdDeviceTokenProvider(
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     NPLogger.d(NETEASE_YD_TOKEN_TAG, "pageFinished url=$url")
-                    if (!pageLoaded.isCompleted) {
-                        pageLoaded.complete(Unit)
-                    }
+                    page.loaded.complete(Unit)
+                }
+
+                // 应用内的 WebView 共用渲染进程，这里返回 false 时渲染进程被回收或崩溃会连带结束整个应用
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    NPLogger.w(NETEASE_YD_TOKEN_TAG, "renderer gone didCrash=${detail.didCrash()}, dropping token page")
+                    page.markRendererGone()
+                    releaseWebView(page)
+                    return true
                 }
             }
             addJavascriptInterface(
@@ -125,22 +133,16 @@ class NeteaseYdDeviceTokenProvider(
                                 "bridge onToken tokenLength=${token.length} error=${error.ifBlank { "<none>" }} " +
                                     "sDeviceIdLength=${sDeviceId.length} cookieKeys=${cookieMap.keys}"
                             )
-                            if (!tokenResult.isCompleted) {
-                                tokenResult.complete(
-                                    NeteaseYdDeviceSnapshot(
-                                        token = token.takeIf { it.isNotBlank() }.orEmpty(),
-                                        sDeviceId = sDeviceId,
-                                        cookies = cookieMap
-                                    )
+                            page.tokenResult.complete(
+                                NeteaseYdDeviceSnapshot(
+                                    token = token.takeIf { it.isNotBlank() }.orEmpty(),
+                                    sDeviceId = sDeviceId,
+                                    cookies = cookieMap
                                 )
-                            }
+                            )
                         }.onFailure {
                             NPLogger.w(NETEASE_YD_TOKEN_TAG, "bridge parse failed")
-                            if (!tokenResult.isCompleted) {
-                                tokenResult.complete(
-                                    NeteaseYdDeviceSnapshot(cookies = readCookieMap())
-                                )
-                            }
+                            page.tokenResult.complete(NeteaseYdDeviceSnapshot(cookies = readCookieMap()))
                         }
                     }
                 },
@@ -150,18 +152,15 @@ class NeteaseYdDeviceTokenProvider(
         }
     }
 
-    private suspend fun waitPageReady(
-        webView: WebView,
-        pageLoaded: CompletableDeferred<Unit>
-    ): Boolean {
+    private suspend fun waitPageReady(page: TokenPage): Boolean {
         val loaded = withTimeoutOrNull(NETEASE_YD_PAGE_TIMEOUT_MS.milliseconds) {
-            pageLoaded.await()
-        } != null
+            page.loaded.await()
+        } != null && !page.rendererGone
         val cookieMap = readCookieMap()
         val sDeviceIdLength = cookieMap["sDeviceId"]?.length ?: 0
         NPLogger.d(
             NETEASE_YD_TOKEN_TAG,
-            "waitPageReady loaded=$loaded currentUrl=${withContext(Dispatchers.Main) { webView.url.orEmpty() }}"
+            "waitPageReady loaded=$loaded currentUrl=${withContext(Dispatchers.Main) { page.webView?.url.orEmpty() }}"
         )
         NPLogger.d(
             NETEASE_YD_TOKEN_TAG,
@@ -170,26 +169,30 @@ class NeteaseYdDeviceTokenProvider(
         return loaded
     }
 
-    private suspend fun waitFingerprintApiReady(webView: WebView, useWatchman: Boolean): Boolean {
+    private suspend fun waitFingerprintApiReady(page: TokenPage, useWatchman: Boolean): Boolean {
         val deadline = System.currentTimeMillis() + NETEASE_YD_READY_TIMEOUT_MS
         var attempt = 0
         while (System.currentTimeMillis() < deadline) {
             attempt += 1
             val script = if (useWatchman) WATCHMAN_READY_SCRIPT else READY_CHECK_SCRIPT
-            val ready = evaluateJson(webView, script)?.optBoolean("ready") == true
+            val ready = evaluateJson(page, script)?.optBoolean("ready") == true
             NPLogger.d(NETEASE_YD_TOKEN_TAG, "waitFingerprintApiReady attempt=$attempt ready=$ready")
             if (ready) {
                 return true
+            }
+            // 渲染进程退出后脚本不会再有结果，继续轮询只会白等到超时
+            if (page.rendererGone) {
+                return false
             }
             delay(NETEASE_YD_READY_POLL_MS.milliseconds)
         }
         return false
     }
 
-    private suspend fun requestToken(webView: WebView, watchmanBusinessId: String?) {
+    private suspend fun requestToken(page: TokenPage, watchmanBusinessId: String?) {
         NPLogger.d(NETEASE_YD_TOKEN_TAG, "requestToken start")
         val script = watchmanBusinessId?.let { buildWatchmanTokenScript(it) } ?: buildRequestTokenScript()
-        evaluateRaw(webView, script)
+        evaluateRaw(page, script)
     }
 
     private fun readCookieMap(): Map<String, String> {
@@ -210,8 +213,8 @@ class NeteaseYdDeviceTokenProvider(
         return result
     }
 
-    private suspend fun evaluateJson(webView: WebView, script: String): JSONObject? {
-        val raw = evaluateRaw(webView, script) ?: return null
+    private suspend fun evaluateJson(page: TokenPage, script: String): JSONObject? {
+        val raw = evaluateRaw(page, script) ?: return null
         val normalized = raw.decodeJsStringLiteral()
         return runCatching { JSONObject(normalized) }
             .onFailure { error ->
@@ -220,27 +223,41 @@ class NeteaseYdDeviceTokenProvider(
             .getOrNull()
     }
 
-    private suspend fun evaluateRaw(webView: WebView, script: String): String? {
+    private suspend fun evaluateRaw(page: TokenPage, script: String): String? {
         return withContext(Dispatchers.Main) {
+            val webView = page.webView ?: return@withContext null
             val deferred = CompletableDeferred<String?>()
+            // 渲染进程退出后回调永远不会到来，登记后由 markRendererGone 放行
+            page.pendingEvaluation = deferred
             webView.evaluateJavascript(script, ValueCallback { value ->
-                if (!deferred.isCompleted) {
-                    deferred.complete(value)
-                }
+                deferred.complete(value)
             })
             deferred.await()
         }
     }
 
-    private suspend fun destroyWebView(webView: WebView) = withContext(Dispatchers.Main) {
+    private suspend fun destroyWebView(page: TokenPage) = withContext(Dispatchers.Main) {
+        releaseWebView(page)
+    }
+
+    private fun releaseWebView(page: TokenPage) {
+        val webView = page.webView ?: return
+        page.webView = null
         runCatching {
             webView.removeJavascriptInterface(NETEASE_YD_TOKEN_BRIDGE)
-            webView.stopLoading()
+            // 渲染进程已退出的实例不能再加载页面，只能直接销毁
+            if (!page.rendererGone) {
+                webView.stopLoading()
+            }
             webView.webChromeClient = null
             webView.webViewClient = WebViewClient()
-            webView.loadUrl("about:blank")
-            webView.destroy()
+            if (!page.rendererGone) {
+                webView.loadUrl("about:blank")
+            }
         }.onFailure { error ->
+            NPLogger.w(NETEASE_YD_TOKEN_TAG, "releaseWebView failed", error)
+        }
+        runCatching { webView.destroy() }.onFailure { error ->
             NPLogger.w(NETEASE_YD_TOKEN_TAG, "destroyWebView failed", error)
         }
     }
@@ -280,6 +297,27 @@ class NeteaseYdDeviceTokenProvider(
             return trimmed
         }
         return runCatching { JSONObject("{\"v\":$trimmed}").optString("v") }.getOrDefault(trimmed)
+    }
+
+    /** 单次取令牌用到的页面；渲染进程退出后放行所有等待点，调用方立即降级而不是挂到超时或一直挂起 */
+    private class TokenPage {
+        val loaded = CompletableDeferred<Unit>()
+        val tokenResult = CompletableDeferred<NeteaseYdDeviceSnapshot?>()
+
+        @Volatile
+        var rendererGone = false
+            private set
+
+        // 以下两个字段只在主线程读写
+        var webView: WebView? = null
+        var pendingEvaluation: CompletableDeferred<String?>? = null
+
+        fun markRendererGone() {
+            rendererGone = true
+            loaded.complete(Unit)
+            tokenResult.complete(null)
+            pendingEvaluation?.complete(null)
+        }
     }
 
     private companion object {

@@ -99,6 +99,17 @@ class QQMusicSearchApiTest {
     }
 
     @Test
+    fun `responses without a song list are failures, not empty results`() {
+        replies += 200 to """{"code":0,"req":{"code":0,"data":{"body":{}}}}"""
+        replies += 200 to """{"code":0,"data":null}"""
+
+        assertThrows(QQMusicResponseException::class.java) {
+            runBlocking { api.search("Signal", page = 1) }
+        }
+        assertEquals(2, requests.size)
+    }
+
+    @Test
     fun `search surfaces a hijacked network instead of an empty list`() {
         replies += 200 to "<html>portal</html>"
         replies += 403 to "forbidden"

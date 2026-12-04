@@ -126,6 +126,7 @@
     <string name="settings_account_sign_in_again">Sign in again</string>
     <string name="settings_account_avatar">%1$s account avatar</string>
     <string name="web_login_webview_unavailable">System WebView is unavailable, so web sign-in cannot open. Enable or update Android System WebView in system settings and try again</string>
+    <string name="web_login_renderer_gone">The web sign-in page stopped unexpectedly and was closed. Open web sign-in again</string>
     <string name="auth_storage_checking">Checking account storage…</string>
     <string name="auth_storage_compatibility_title">Reduced account storage protection</string>
     <string name="auth_storage_compatibility_message">System secure storage is unavailable on this device. If you continue, account credentials will use software encryption in private app storage and remain available after a restart, but without system Keystore or hardware-backed key protection. Continue only if you trust this device.</string>
