@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -256,10 +257,15 @@ private fun libraryTabDefaultOrder(
     return if (youtubeEnabled) orderedTabs else orderedTabs - LibraryTab.YTMUSIC
 }
 
-private class LibraryTabOrder(val tabs: List<LibraryTab>, val loaded: Boolean)
+private class LibraryTabOrder(
+    val tabs: List<LibraryTab>,
+    val loaded: Boolean,
+    val save: (List<LibraryTab>) -> Unit
+)
 
 @Composable
 private fun rememberLibraryTabOrder(): LibraryTabOrder {
+    val scope = rememberCoroutineScope()
     val isInternational by AppContainer.settingsRepo.internationalizationEnabledFlow
         .collectAsStateWithLifecycle(initialValue = false)
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
@@ -269,8 +275,69 @@ private fun rememberLibraryTabOrder(): LibraryTabOrder {
     return remember(isInternational, youtubeEnabled, customOrder) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(isInternational, youtubeEnabled, customOrder.orEmpty()),
-            loaded = customOrder != null
+            loaded = customOrder != null,
+            save = { reordered ->
+                val order = libraryTabOrderAfterReorder(isInternational, customOrder.orEmpty(), reordered)
+                scope.launch { AppContainer.settingsRepo.setLibraryTabOrder(order) }
+            }
         )
+    }
+}
+
+/**
+ * 顺序变化（拖动排序保存、国际化切换）时，在同一次组合里把分页挪到原来那个标签上，
+ * 否则旧页码会先对上别的标签，闪一下错误的页面和选中态。返回当前显示的标签。
+ * 还没选过标签（[holdTab] 为 false）时不保持：启动时顺序陆续读出来，应该停在新的第一个标签上。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun keepPagerOnTabAcrossReorder(
+    pagerState: PagerState,
+    orderedTabs: List<LibraryTab>,
+    holdTab: Boolean
+): LibraryTab? {
+    val previousOrder = remember { arrayOf(orderedTabs) }
+    if (previousOrder[0] == orderedTabs) return orderedTabs.getOrNull(pagerState.currentPage)
+    val shownTab = previousOrder[0].getOrNull(pagerState.currentPage)
+    previousOrder[0] = orderedTabs
+    if (!holdTab) return orderedTabs.getOrNull(pagerState.currentPage)
+    val targetPage = orderedTabs.indexOf(shownTab)
+    if (targetPage >= 0 && targetPage != pagerState.currentPage) pagerState.requestScrollToPage(targetPage)
+    return shownTab?.takeIf { targetPage >= 0 } ?: orderedTabs.getOrNull(pagerState.currentPage)
+}
+
+/**
+ * 让分页跟着选中的标签走，并把用户切到的标签回报给宿主。
+ * 顺序刚变化时分页还停在旧下标，那一轮不回报，否则会把旧下标上的别的标签当成用户选择；
+ * 分页挪到原标签后页码变化会再触发一次回报。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibraryPagerTabSync(
+    pagerState: PagerState,
+    tabOrder: LibraryTabOrder,
+    initialTab: LibraryTab?,
+    onTabChange: (LibraryTab) -> Unit
+) {
+    val orderedTabs = tabOrder.tabs
+    LaunchedEffect(initialTab, orderedTabs) {
+        val targetPage = libraryTabPageOf(orderedTabs, initialTab)
+        if (pagerState.currentPage != targetPage) {
+            pagerState.scrollToPage(targetPage)
+        }
+    }
+    var reportedTabs by remember { mutableStateOf(orderedTabs) }
+    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded) {
+        // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
+        if (initialTab == null && !tabOrder.loaded) return@LaunchedEffect
+        if (reportedTabs != orderedTabs) {
+            reportedTabs = orderedTabs
+            if (initialTab != null) return@LaunchedEffect
+        }
+        val currentTab = orderedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+        if (currentTab != initialTab) {
+            onTabChange(currentTab)
+        }
     }
 }
 
@@ -350,6 +417,7 @@ fun LibraryScreen(
         initialPage = initialPage,
         pageCount = { orderedTabs.size }
     )
+    val shownTab = keepPagerOnTabAcrossReorder(pagerState, orderedTabs, holdTab = initialTab != null)
     var selectedNeteaseCategory by rememberSaveable {
         mutableIntStateOf(NETEASE_CATEGORY_PLAYLIST)
     }
@@ -397,21 +465,7 @@ fun LibraryScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 0.dp
 
-    LaunchedEffect(initialTab, orderedTabs) {
-        val targetPage = libraryTabPageOf(orderedTabs, initialTab)
-        if (pagerState.currentPage != targetPage) {
-            pagerState.scrollToPage(targetPage)
-        }
-    }
-
-    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded) {
-        // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
-        if (initialTab == null && !tabOrder.loaded) return@LaunchedEffect
-        val currentTab = orderedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
-        if (currentTab != initialTab) {
-            onTabChange(currentTab)
-        }
-    }
+    LibraryPagerTabSync(pagerState, tabOrder, initialTab, onTabChange)
 
     CompositionLocalProvider(LocalLibraryPullGate provides pullGate) {
     Column(
@@ -460,12 +514,13 @@ fun LibraryScreen(
                 val currentTab = orderedTabs.getOrNull(pagerState.currentPage)
                 LibraryMainTabs(
                     tabs = orderedTabs,
-                    selectedTabIndex = pagerState.currentPage,
+                    selectedTabIndex = orderedTabs.indexOf(shownTab),
                     onTabSelected = { index ->
                         scope.launch {
                             pagerState.animateScrollToPage(index)
                         }
-                    }
+                    },
+                    onReorder = tabOrder.save
                 )
 
                 HorizontalPager(

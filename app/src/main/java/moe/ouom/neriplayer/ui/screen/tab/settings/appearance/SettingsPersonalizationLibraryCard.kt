@@ -104,14 +104,16 @@ internal fun SettingsLibraryTabOrderCard(
                 onHighlightFinished = onHighlightFinished
             )
         )
-        HomeReorderableColumn(items = keys, onReorder = reorderKeys) { index, key, _ ->
+        HomeReorderableColumn(items = keys, onReorder = reorderKeys) { index, key, isDragging ->
             val title = stringResource(tabs.first { it.storageKey == key }.labelResId)
             ReorderableItem {
-                ListItem(
-                    leadingContent = { HomeReorderHandleIcon(title, keys, index, reorderKeys) },
-                    headlineContent = { Text(title) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
+                ReorderDragLift(isDragging) {
+                    ListItem(
+                        leadingContent = { HomeReorderHandleIcon(title, keys, index, reorderKeys) },
+                        headlineContent = { Text(title) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    )
+                }
             }
         }
         if (customized) {

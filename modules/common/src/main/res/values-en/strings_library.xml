@@ -43,6 +43,8 @@
     <string name="library_favorite_search_empty">No matching favorites found</string>
     <string name="library_favorite_search_empty_hint">Try a name, source, artist, or song name</string>
     <string name="library_tab_local">Local</string>
+    <string name="library_tab_move_earlier">Move earlier</string>
+    <string name="library_tab_move_later">Move later</string>
     <string name="library_tab_favorite">Favorites</string>
     <string name="library_tab_netease">Netease</string>
     <string name="library_tab_netease_album">Netease - Albums</string>

@@ -97,12 +97,37 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
+import androidx.compose.ui.graphics.graphicsLayer
+import moe.ouom.neriplayer.ui.theme.NeriMotion
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.runtime.key
+import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
+import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
+
+/**
+ * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 交出新顺序；
+ * 选中状态按标签身份跟随，拖动中不会切走当前页。
+ */
 @Composable
 internal fun LibraryMainTabs(
     tabs: List<LibraryTab>,
     selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit
+    onTabSelected: (Int) -> Unit,
+    onReorder: (List<LibraryTab>) -> Unit = {}
 ) {
+    val reorder = rememberTabReorderState(
+        source = tabs,
+        moveEarlierLabel = stringResource(CoreCommonR.string.library_tab_move_earlier),
+        moveLaterLabel = stringResource(CoreCommonR.string.library_tab_move_later),
+        onSettle = { order -> onReorder(order.filterIsInstance<LibraryTab>()) }
+    )
+    val shownTabs = reorder.order.filterIsInstance<LibraryTab>()
+    val shownSelectedIndex = shownTabs.indexOf(tabs.getOrNull(selectedTabIndex)).coerceAtLeast(0)
+    val selectShownTab: (Int) -> Unit = { index ->
+        tabs.indexOf(shownTabs.getOrNull(index)).takeIf { it >= 0 }?.let(onTabSelected)
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -111,10 +136,11 @@ internal fun LibraryMainTabs(
     ) {
         if (NeriDesign.isClean) {
             CleanSegmentedTabs(
-                labels = tabs.map { stringResource(it.labelResId) },
-                selectedIndex = selectedTabIndex,
-                onSelected = onTabSelected,
-                modifier = Modifier.weight(1f)
+                labels = shownTabs.map { stringResource(it.labelResId) },
+                selectedIndex = shownSelectedIndex,
+                onSelected = selectShownTab,
+                modifier = Modifier.weight(1f),
+                reorder = reorder
             )
         } else AdvancedGlassSurface(
             role = AdvancedGlassRole.ScreenTopTab,
@@ -123,21 +149,43 @@ internal fun LibraryMainTabs(
                 .clip(LibraryPrimaryTabShape),
             shape = LibraryPrimaryTabShape
         ) {
+            // 拖动中冻结标签栏的选中下标并淡出指示条：下标一变它会自动滚动，指示条也会指到别的标签上
+            val dragging = reorder.draggingKey != null
+            val frozenSelection = remember { intArrayOf(shownSelectedIndex) }
+            if (!dragging) frozenSelection[0] = shownSelectedIndex
+            val indicatorAlpha by animateFloatAsState(
+                targetValue = if (dragging) 0f else 1f,
+                animationSpec = NeriMotion.smooth(),
+                label = "library_tab_indicator_alpha"
+            )
             PrimaryScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
+                selectedTabIndex = frozenSelection[0],
                 edgePadding = 8.dp,
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    Tab(
-                        selected = selectedTabIndex == index,
-                        onClick = { onTabSelected(index) },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = { Text(stringResource(tab.labelResId)) }
+                modifier = Modifier.fillMaxWidth(),
+                indicator = {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier
+                            .tabIndicatorOffset(frozenSelection[0], matchContentSize = true)
+                            .graphicsLayer { alpha = indicatorAlpha },
+                        width = Dp.Unspecified
                     )
+                }
+            ) {
+                shownTabs.forEachIndexed { index, tab ->
+                    key(tab) {
+                        ReorderableTabSlot(state = reorder, key = tab) { accessibilityModifier ->
+                            Tab(
+                                selected = shownSelectedIndex == index,
+                                onClick = { selectShownTab(index) },
+                                modifier = accessibilityModifier,
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = { Text(stringResource(tab.labelResId)) }
+                            )
+                        }
+                    }
                 }
             }
         }

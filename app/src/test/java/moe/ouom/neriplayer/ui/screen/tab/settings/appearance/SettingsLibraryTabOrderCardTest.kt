@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
 import android.app.Application
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -32,14 +35,17 @@ class SettingsLibraryTabOrderCardTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val tabs = listOf(LOCAL, FAVORITE, NETEASE, BILI)
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
-    fun moveMenuReordersTabsAndFirstTabCannotMoveUp() {
+    fun accessibilityMoveReordersTabsAndFirstTabCannotMoveUp() {
         val reorders = mutableListOf<List<LibraryTab>>()
         render(customized = false, onReorder = { reorders += it })
 
-        openMoveMenu(LOCAL)
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_move_up)).assertIsNotEnabled()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_move_down)).performClick()
+        assertEquals(
+            listOf(context.getString(CoreCommonR.string.home_move_down)),
+            handle(LOCAL).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+        )
+        handle(LOCAL).performCustomAccessibilityActionWithLabel(context.getString(CoreCommonR.string.home_move_down))
         composeRule.waitForIdle()
 
         assertEquals(listOf(listOf(FAVORITE, LOCAL, NETEASE, BILI)), reorders)
@@ -64,9 +70,9 @@ class SettingsLibraryTabOrderCardTest {
         assertTrue(reset)
     }
 
-    private fun openMoveMenu(tab: LibraryTab) {
+    private fun handle(tab: LibraryTab): SemanticsNodeInteraction {
         val description = context.getString(CoreCommonR.string.home_reorder_section, context.getString(tab.labelResId))
-        composeRule.onNodeWithContentDescription(description).performClick()
+        return composeRule.onNodeWithContentDescription(description)
     }
 
     private fun render(

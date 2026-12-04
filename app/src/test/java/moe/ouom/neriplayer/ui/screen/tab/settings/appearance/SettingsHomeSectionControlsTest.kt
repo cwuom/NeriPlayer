@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -18,6 +17,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsActions
+import org.junit.Assert.assertEquals
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -119,9 +123,11 @@ class SettingsHomeSectionControlsTest {
         val ids = InternationalHomeSectionIds
         val saved = InternationalHomeLayout(order = listOf(ids.FEED, ids.SPOTLIGHT, ids.CONTINUE))
         render(initial.copy(internationalLayout = saved), international = true)
-        openReorderMenu(CoreCommonR.string.international_home_feed)
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_move_up)).assertIsNotEnabled()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_move_down)).performClick()
+        assertEquals(
+            listOf(context.getString(CoreCommonR.string.home_move_down)),
+            reorderActionLabels(CoreCommonR.string.international_home_feed)
+        )
+        move(CoreCommonR.string.international_home_feed, CoreCommonR.string.home_move_down)
         composeRule.waitForIdle()
         runBlocking {
             verify(repository).setInternationalHomeOrder(listOf(ids.SPOTLIGHT, ids.FEED, ids.CONTINUE))
@@ -209,14 +215,18 @@ class SettingsHomeSectionControlsTest {
         composeRule.onNodeWithContentDescription(description).performScrollTo().performClick()
     }
 
-    private fun openReorderMenu(titleRes: Int) {
+    private fun reorderHandle(titleRes: Int): SemanticsNodeInteraction {
         val description = context.getString(CoreCommonR.string.home_reorder_section, context.getString(titleRes))
-        composeRule.onNodeWithContentDescription(description).performScrollTo().performClick()
+        return composeRule.onNodeWithContentDescription(description).performScrollTo()
     }
 
+    private fun reorderActionLabels(titleRes: Int): List<String> =
+        reorderHandle(titleRes).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+
+    // 手柄本身是拖拽，上移和下移通过读屏的自定义操作触发
+    @OptIn(ExperimentalTestApi::class)
     private fun move(titleRes: Int, directionRes: Int) {
-        openReorderMenu(titleRes)
-        composeRule.onNodeWithText(context.getString(directionRes)).performClick()
+        reorderHandle(titleRes).performCustomAccessibilityActionWithLabel(context.getString(directionRes))
     }
 
     private fun render(

@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -68,6 +69,8 @@ private val SegmentedLabelVerticalPadding = 4.dp
 /**
  * Clean-style tab selector. Up to four labels render as an equal-width segmented control with
  * a sliding thumb; longer lists fall back to a scrollable capsule row.
+ * With [reorder] the capsule row is always used, and its tabs can be long-pressed and dragged;
+ * [labels] must then follow `reorder.order`.
  */
 @Composable
 fun CleanSegmentedTabs(
@@ -77,7 +80,8 @@ fun CleanSegmentedTabs(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     maxFixedItems: Int = SEGMENTED_MAX_FIXED_ITEMS,
-    badged: (Int) -> Boolean = { false }
+    badged: (Int) -> Boolean = { false },
+    reorder: TabReorderState? = null
 ) {
     if (labels.isEmpty()) return
     val density = LocalDensity.current
@@ -90,10 +94,10 @@ fun CleanSegmentedTabs(
         SegmentedHeight,
         with(density) { labelHeight.toDp() } + (SegmentedInset + SegmentedLabelVerticalPadding) * 2
     )
-    if (labels.size <= maxFixedItems) {
+    if (labels.size <= maxFixedItems && reorder == null) {
         FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged)
     } else {
-        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged)
+        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder)
     }
 }
 
@@ -262,13 +266,26 @@ private fun ScrollableCapsuleTabs(
     modifier: Modifier,
     contentPadding: PaddingValues,
     height: Dp,
-    badged: (Int) -> Boolean
+    badged: (Int) -> Boolean,
+    reorder: TabReorderState?
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    // 带 key 的 LazyRow 默认按首个可见项的 key 保持滚动位置，换位后整行会追着那个标签跑；
+    // 顺序变化时改成按下标保持
+    val shownOrder = reorder?.order
+    val anchoredOrder = remember { arrayOf<Any?>(shownOrder) }
+    SideEffect {
+        if (anchoredOrder[0] != shownOrder) {
+            anchoredOrder[0] = shownOrder
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
     LaunchedEffect(selectedIndex) {
         if (selectedIndex !in labels.indices) return@LaunchedEffect
+        // 拖动选中的标签时下标会变，此时自动滚动会让整行在手指下乱跑
+        if (reorder?.draggingKey != null) return@LaunchedEffect
         val layout = listState.layoutInfo
         val item = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
         val viewportStart = layout.viewportStartOffset
@@ -300,34 +317,53 @@ private fun ScrollableCapsuleTabs(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        itemsIndexed(labels) { index, label ->
+        // 可拖动时按标签身份做 key，换位后每个标签保留自己的动画状态
+        val itemKey: ((Int, String) -> Any)? = reorder?.let { state -> { index, _ -> state.order[index] } }
+        itemsIndexed(labels, key = itemKey) { index, label ->
             val selected = index == selectedIndex
             val content by animateColorAsState(
                 targetValue = if (selected) colors.surface else colors.onSurfaceVariant,
                 animationSpec = NeriMotion.smooth(),
                 label = "clean_capsule_content"
             )
-            CleanTabGlass(
-                modifier = Modifier.height(height),
-                selected = selected
-            ) {
-                Box(
-                    modifier = Modifier
-                        .height(height)
-                        .semantics { this.selected = selected }
-                        .clickable(role = Role.Tab) {
-                            if (!selected) {
-                                context.performHapticFeedback()
-                                onSelected(index)
-                            }
-                        }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
+            OptionalReorderableTab(reorder, index) { accessibilityModifier ->
+                CleanTabGlass(
+                    modifier = Modifier.height(height),
+                    selected = selected
                 ) {
-                    TabLabel(label = label, color = content, badge = badged(index), bounded = false)
+                    Box(
+                        modifier = Modifier
+                            .height(height)
+                            .semantics { this.selected = selected }
+                            .then(accessibilityModifier)
+                            .clickable(role = Role.Tab) {
+                                if (!selected) {
+                                    context.performHapticFeedback()
+                                    onSelected(index)
+                                }
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TabLabel(label = label, color = content, badge = badged(index), bounded = false)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OptionalReorderableTab(
+    reorder: TabReorderState?,
+    index: Int,
+    content: @Composable (accessibilityModifier: Modifier) -> Unit
+) {
+    if (reorder == null) {
+        content(Modifier)
+    } else {
+        // 胶囊本身占满整格，垫底也要占满，否则会露出一圈高度不同的轮廓
+        ReorderableTabSlot(state = reorder, key = reorder.order[index], liftPillInset = 0.dp, content = content)
     }
 }
 
