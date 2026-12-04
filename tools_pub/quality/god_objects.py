@@ -22,9 +22,9 @@ MUTABLE_HOLDER = re.compile(
 )
 ANNOTATION = r'@[\w.:]+(?:\((?:[^()]|\([^()]*\))*\))?'
 CONSTRUCTOR_KEYWORD = rf'(?:{ANNOTATION}\s*)*(?:(?:public|private|internal|protected)\s+)*constructor\b'
-# 声明头可以跨行：上一行以 , : . 或 by 结尾，或下一行以 : , { . ( < where by 或主构造函数开头时仍属于同一个声明；
+# 声明头可以跨行：上一行以 , : . by where 结尾，或下一行以 : , { . ( < where by 或主构造函数开头时仍属于同一个声明；
 # 单独的注解不算，它可能属于下一个声明
-LINE_CONTINUES = re.compile(r'(?:[,:.]|\bby)\s*$')
+LINE_CONTINUES = re.compile(r'(?:[,:.]|\b(?:by|where))\s*$')
 HEADER_CONTINUES = re.compile(rf'\s*(?:[:,{{.(<]|(?:where|by)\b|{CONSTRUCTOR_KEYWORD})')
 # 主构造函数里直接声明的 var 和类体里的 var 一样是实例状态，挪进构造函数不能绕过预算
 PRIMARY_CONSTRUCTOR = re.compile(rf'\s*(?:{CONSTRUCTOR_KEYWORD}\s*)?\(')

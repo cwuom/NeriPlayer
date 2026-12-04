@@ -17,12 +17,16 @@ CHECK = "tools_pub/quality/fake_ratchet.py"
 # score: 开头的行按扫描器自己的口径（SHIFT）打分，用来模拟换了版本的扫描器
 FAKE_RATCHET = """import argparse, pathlib, sys
 SHIFT = 0.0
+CRASH = False
 parser = argparse.ArgumentParser()
 parser.add_argument("--root", type=pathlib.Path)
 root = parser.parse_args().root
 text = (root / "violations.txt").read_text()
 if text.startswith("invalid"):
     print("inputs invalid", file=sys.stderr)
+    sys.exit(2)
+if CRASH and "stdout:base" in text:
+    print("cannot read the base tree", file=sys.stderr)
     sys.exit(2)
 lines = text.splitlines(keepends=True)
 errors = "".join(line for line in lines if not line.startswith(("stdout:", "score:")))
@@ -73,8 +77,9 @@ class BaseRelativeRatchetTest(unittest.TestCase):
     def git(self, *arguments):
         subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True)
 
-    def commit(self, violations, shift=0.0):
-        (self.root / CHECK).write_text(FAKE_RATCHET.replace("SHIFT = 0.0", f"SHIFT = {shift}"))
+    def commit(self, violations, shift=0.0, crash=False):
+        script = FAKE_RATCHET.replace("SHIFT = 0.0", f"SHIFT = {shift}").replace("CRASH = False", f"CRASH = {crash}")
+        (self.root / CHECK).write_text(script)
         (self.root / "violations.txt").write_text(violations)
         self.git("add", "-A")
         self.git("commit", "--quiet", "--allow-empty", "-m", "state")
@@ -132,6 +137,13 @@ class BaseRelativeRatchetTest(unittest.TestCase):
         self.commit(f"score:92.40\n{BELOW_FLOOR}", shift=0.02)
         self.assertEqual(self.run_main(), 1)
         self.assertIn("fell from 92.44 to 92.42", self.stdout.getvalue())
+
+    def test_failed_rescan_of_the_base_fails_instead_of_passing(self):
+        # 新工具读不了基线时拿不到分数，不能当成“分数没有下降”
+        self.commit(f"stdout:base\nscore:25.70\n{BELOW_FLOOR}")
+        self.commit(f"score:25.00\n{BELOW_FLOOR}", crash=True)
+        self.assertEqual(self.run_main(), 1)
+        self.assertIn("could not score the base branch", self.stdout.getvalue())
 
     def test_scores_above_the_floor_are_not_compared_for_other_inherited_violations(self):
         reexport = "app/Foo.kt:3: alias re-exports Manager.store\n"

@@ -153,6 +153,10 @@ class CountStateTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual((1, 0), count_state(source, "Manager"))
 
+    def test_type_constraints_may_wrap_after_where(self):
+        source = "class Manager<T> where\n    T : Any {\n    var state = 1\n}\n"
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
     def test_constructor_annotation_arguments_may_nest(self):
         source = 'class Manager\n@Ann(Nested("x")) constructor(var ctor: Int) {\n    var state = 1\n}\n'
         self.assertEqual((2, 0), count_state(source, "Manager"))

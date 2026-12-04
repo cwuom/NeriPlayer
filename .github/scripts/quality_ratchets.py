@@ -130,7 +130,16 @@ def main(argv=None, run=run_check) -> int:
                 # 换工具会影响后续检查，所以放在所有基线检查之后
                 use_pull_request_scale(args.root, base)
                 for check, head_stdout, new in rescored:
-                    result |= report(check, new | score_drops(head_stdout, run(base, check)[1]))
+                    code, base_stdout, base_stderr = run(base, check)
+                    # 重算失败就拿不到可比的分数，不能当成“分数没有下降”
+                    if code not in (0, 1) or not scores(base_stdout):
+                        print(f"::error::{check} could not score the base branch with this pull request's "
+                              f"quality tools (exit code {code}):", flush=True)
+                        for line in base_stderr.splitlines():
+                            print(f"  {line}", flush=True)
+                        result = 1
+                        continue
+                    result |= report(check, new | score_drops(head_stdout, base_stdout))
         finally:
             subprocess.run(["git", "-C", str(args.root), "worktree", "remove", "--force", str(base)],
                            capture_output=True)
