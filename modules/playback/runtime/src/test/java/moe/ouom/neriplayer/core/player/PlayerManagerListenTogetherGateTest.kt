@@ -4,6 +4,7 @@ import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.player.ltw.listenTogetherStableKeyOrNull
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.core.player.url.resolve.isDirectStreamUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
@@ -172,11 +173,11 @@ class PlayerManagerListenTogetherGateTest {
 
     @Test
     fun `direct stream urls are trimmed http or https addresses`() {
-        assertTrue(PlayerManager.isDirectStreamUrl("  HTTPS://cdn.example/a.flac "))
-        assertTrue(PlayerManager.isDirectStreamUrl("http://cdn.example/a.mp3"))
-        assertFalse(PlayerManager.isDirectStreamUrl("content://media/external/audio/1"))
-        assertFalse(PlayerManager.isDirectStreamUrl(""))
-        assertFalse(PlayerManager.isDirectStreamUrl(null))
+        assertTrue(isDirectStreamUrl("  HTTPS://cdn.example/a.flac "))
+        assertTrue(isDirectStreamUrl("http://cdn.example/a.mp3"))
+        assertFalse(isDirectStreamUrl("content://media/external/audio/1"))
+        assertFalse(isDirectStreamUrl(""))
+        assertFalse(isDirectStreamUrl(null))
     }
 
     private fun joinAsListener(room: ListenTogetherRoomState? = room()) {

@@ -13,6 +13,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.url.resolve.buildBiliListenTogetherStreamUrls
+import moe.ouom.neriplayer.core.player.url.resolve.selectBiliListenTogetherShareableStreams
 
 class ListenTogetherStreamResolutionTest {
 

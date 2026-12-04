@@ -35,6 +35,9 @@ import moe.ouom.neriplayer.core.player.persistence.LocalMetadataBaseline
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalMetadataBaselinePort
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
+import moe.ouom.neriplayer.core.player.debug.debugStackHint as formatPlaybackStackHint
+import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
+import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.core.player.url.PlayerManagerStoragePermissionEventsPort
 import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
 import moe.ouom.neriplayer.core.player.usb.route.UsbRoutePlayerSnapshots
@@ -153,8 +156,7 @@ import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyStage
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
-import moe.ouom.neriplayer.core.player.url.YOUTUBE_PLAYBACK_PREFER_M4A
-import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
+import moe.ouom.neriplayer.core.player.url.cache.YOUTUBE_PLAYBACK_PREFER_M4A
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.usb.confirmation.UsbExclusiveLoudPlaybackConfirmation
@@ -238,18 +240,9 @@ object PlayerManager {
         return context.getString(resId, *formatArgs)
     }
 
-    internal fun debugStackHint(
-        skipFrames: Int = 2,
-        maxFrames: Int = 6
-    ): String {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return "main"
-        }
-        return Throwable().stackTrace
-            .drop(skipFrames)
-            .take(maxFrames)
-            .joinToString(" <- ") { frame -> "${frame.fileName}:${frame.lineNumber}" }
-    }
+    // 使用别名避免同名门面调用自身，并保留原有栈帧偏移
+    internal fun debugStackHint(skipFrames: Int = 2, maxFrames: Int = 6): String =
+        formatPlaybackStackHint(skipFrames, maxFrames, forwardingFrames = 1)
 
     internal val runtimeSession = PlayerRuntimeSession(PlayerManagerRuntimeSessionPort)
     internal val ioScope: CoroutineScope get() = runtimeSession.ioScope
@@ -550,6 +543,58 @@ object PlayerManager {
     internal val serverRecovery get() = serverRecoveryOwner
     private val serviceRestart = PlayerManagerPersistenceWiring.createPlaybackServiceRestart(engine, nowPlaying, playbackStatus, playbackResume, playbackAttempt, playbackVolume, playbackStartupWatchdog, statePersistence)
 
+    private val playbackMediaItems = PlayerManagerUrlWiring.createPlaybackMediaItems(engine, playerPreferences, trafficAwarePlaybackQuality, playbackCacheDescriptors)
+    private val platformPlaybackUrls = PlayerManagerUrlWiring.createPlatformSources(
+        engine, runtimeSession, nowPlaying, playbackAttempt, playbackProgressOwner, listenTogetherGate,
+        trafficAwarePlaybackQuality, neteaseFallbackResolver, listenTogetherStreams
+    )
+    internal val playbackUrlCache get() = playbackUrlCacheOwner
+    private val playbackUrlCacheOwner = PlayerManagerUrlWiring.createUrlCache(
+        engine, playbackCacheDescriptors, playbackMediaItems, currentMedia, nowPlaying, playbackAttempt
+    )
+    internal val songUrlResolver get() = songUrlResolverOwner
+    private val songUrlResolverOwner = PlayerManagerUrlWiring.createSongUrlResolver(
+        engine, nowPlaying, currentMedia, playbackAttempt, listenTogetherGate, listenTogetherStreams,
+        playbackMediaItems, playbackUrlCache, genericUrlPrefetch, storagePermissionEvents, serverPlayback, platformPlaybackUrls
+    )
+    private val shareablePlaybackStreams = PlayerManagerUrlWiring.createShareableStreams(platformPlaybackUrls)
+    internal val urlRefresher get() = playbackUrlRefresher
+    private val playbackUrlRefresher = PlayerManagerUrlWiring.createUrlRefresher(
+        engine, runtimeSession, nowPlaying, currentMedia, playbackStatus, playbackResume, playbackAttempt,
+        playbackProgressOwner, urlRefresh, playbackMediaItems, playbackCacheDescriptors, playbackUrlCache,
+        songUrlResolver, playbackCandidates, playbackStartupWatchdog, neteaseFallbackResolver, networkResume,
+        statePersistence, queueStore
+    )
+
+    internal fun createPlaybackPlayerListener() = PlayerManagerUrlWiring.createPlaybackPlayerListener(
+        engine, runtimeSession, nowPlaying, playbackAttempt, playbackResume, playbackVolume, playbackStatus,
+        playbackProgressOwner, playbackStartupWatchdog, playbackRuntimeWatchdog, genericUrlPrefetch,
+        statePersistence, currentMedia, queueStore, listenTogetherGate, playbackCandidates, serverPlayback,
+        urlRefresher, playbackUrlCache
+    )
+
+    internal suspend fun resolveShareableListenTogetherStreamUrls(song: SongItem, progressiveRelay: Boolean = false, firstQualityOnly: Boolean = false, forceRefresh: Boolean = false, youtubeRecovery: YouTubePlaybackRecoveryStrategy? = null) =
+        shareablePlaybackStreams.resolveShareableListenTogetherStreamUrls(song, progressiveRelay, firstQualityOnly, forceRefresh, youtubeRecovery)
+
+    internal suspend fun tryReadVerifiedOfflineCacheResult(cacheKey: String, song: SongItem, forceRefresh: Boolean = false, shouldApplyCacheMutation: () -> Boolean = { true }): SongUrlResult.Success? =
+        playbackUrlCache.tryReadVerifiedOfflineCacheResult(cacheKey, song, forceRefresh, shouldApplyCacheMutation)
+
+    internal fun currentPlaybackCacheKeyForRecovery(): String? = playbackUrlCache.currentPlaybackCacheKeyForRecovery()
+
+    internal suspend fun resolveSongUrl(
+        song: SongItem, forceRefresh: Boolean = false, youtubeRecoveryStrategy: YouTubePlaybackRecoveryStrategy? = null,
+        sideEffects: RefreshResolverSideEffects = RefreshResolverSideEffects(),
+        allowGenericPrefetchCache: Boolean = true, playbackRequestTokenOverride: Long? = null,
+        deferNeteaseAutoBiliAlternates: Boolean = false, shouldApplyCacheMutation: () -> Boolean = { true },
+        preferYouTubeM4a: Boolean = false, requireYouTubeDirect: Boolean = false
+    ): SongUrlResult = songUrlResolver.resolveSongUrl(
+        song, forceRefresh, youtubeRecoveryStrategy, sideEffects, allowGenericPrefetchCache, playbackRequestTokenOverride,
+        deferNeteaseAutoBiliAlternates, shouldApplyCacheMutation, preferYouTubeM4a, requireYouTubeDirect
+    )
+
+    internal suspend fun invalidateCachedResourceForPlaybackRecovery(cacheKey: String, reason: String, shouldApplyMutation: () -> Boolean = { true }): Boolean =
+        playbackUrlCache.invalidateCachedResourceForPlaybackRecovery(cacheKey, reason, shouldApplyMutation)
+
     /** 清空网易云、YouTube Music 歌词缓存以及按来源派生的歌词缓存 */
     fun clearLyricsCaches() {
         lyricsCaches.clear()
@@ -759,12 +804,6 @@ object PlayerManager {
         playbackProgressOwner.resolveDisplayedPosition(actualPositionMs)
 
     internal fun isLocalSong(song: SongItem): Boolean = LocalSongSupport.isLocalSong(song, application)
-
-    internal fun isDirectStreamUrl(url: String?): Boolean {
-        val normalized = url?.trim().orEmpty()
-        return normalized.startsWith("https://", ignoreCase = true) ||
-            normalized.startsWith("http://", ignoreCase = true)
-    }
 
     internal fun isListenTogetherActive(): Boolean = listenTogetherGate.isActive()
 
@@ -1125,64 +1164,24 @@ object PlayerManager {
         }
     }
 
-    /**
-     */
-    internal fun computeCacheKey(
-        song: SongItem,
-        youtubeQualityOverride: String? = null,
-        youtubePreferM4aOverride: Boolean? = null
-    ): String = PlaybackMediaItemFactory.cacheKey(
-        song = song,
-        context = application,
-        youtubeQualityOverride = youtubeQualityOverride,
-        youtubePreferM4a = youtubePreferM4aOverride ?: YOUTUBE_PLAYBACK_PREFER_M4A,
-        neteaseFallbackEnabled = {
-            val quality = playerPreferences.quality
-            quality.neteaseAutoSourceSwitchEnabled || quality.neteaseLocalSourceFallbackEnabled
-        },
-        youtubeQuality = trafficAwarePlaybackQuality::effectiveYouTubeQuality,
-        biliQuality = trafficAwarePlaybackQuality::effectiveBiliQuality,
-        neteaseQuality = trafficAwarePlaybackQuality::effectiveNeteaseQuality
-    )
+    internal fun computeCacheKey(song: SongItem, youtubeQualityOverride: String? = null, youtubePreferM4aOverride: Boolean? = null): String =
+        playbackMediaItems.computeCacheKey(song, youtubeQualityOverride, youtubePreferM4aOverride)
 
-    internal fun buildNeteasePlaybackCacheKey(
-        songId: Long,
-        preferredQuality: String,
-        useFallbackNamespace: Boolean
-    ): String = PlaybackMediaItemFactory.neteaseCacheKey(
-        songId,
-        preferredQuality,
-        useFallbackNamespace
-    )
+    internal fun buildNeteasePlaybackCacheKey(songId: Long, preferredQuality: String, useFallbackNamespace: Boolean): String =
+        PlaybackMediaItemFactory.neteaseCacheKey(songId, preferredQuality, useFallbackNamespace)
 
-    internal fun buildNeteasePreviewCacheKey(
-        songId: Long,
-        preferredQuality: String
-    ): String = PlaybackMediaItemFactory.neteasePreviewCacheKey(songId, preferredQuality)
+    internal fun buildNeteasePreviewCacheKey(songId: Long, preferredQuality: String): String =
+        PlaybackMediaItemFactory.neteasePreviewCacheKey(songId, preferredQuality)
 
     /**
      * 键必须在解析前确定, 预取与播放才能对齐同一份缓存
      * 所以不能并入解析后才知道的 itag, 同键下的表示变化由缓存失效兜底
      */
-    internal fun computeYouTubeCacheKey(
-        videoId: String,
-        preferredQuality: String = trafficAwarePlaybackQuality.effectiveYouTubeQuality(),
-        preferM4a: Boolean = YOUTUBE_PLAYBACK_PREFER_M4A
-    ): String = PlaybackMediaItemFactory.youtubeCacheKey(videoId, preferredQuality, preferM4a)
+    internal fun computeYouTubeCacheKey(videoId: String, preferredQuality: String = trafficAwarePlaybackQuality.effectiveYouTubeQuality(), preferM4a: Boolean = YOUTUBE_PLAYBACK_PREFER_M4A): String =
+        PlaybackMediaItemFactory.youtubeCacheKey(videoId, preferredQuality, preferM4a)
 
-    internal fun buildMediaItem(
-        song: SongItem,
-        url: String,
-        cacheKey: String,
-        mimeType: String? = null,
-        allowCustomCacheKey: Boolean = true
-    ): MediaItem = PlaybackMediaItemFactory.mediaItem(
-        song,
-        url,
-        cacheKey,
-        mimeType,
-        { if (allowCustomCacheKey) playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey) else null }
-    )
+    internal fun buildMediaItem(song: SongItem, url: String, cacheKey: String, mimeType: String? = null, allowCustomCacheKey: Boolean = true): MediaItem =
+        playbackMediaItems.buildMediaItem(song, url, cacheKey, mimeType, allowCustomCacheKey)
 
     internal fun applyWakeModeForPlaybackUrl(url: String?) {
         playbackTransportOwner.applyWakeModeForUrl(url)
@@ -1263,7 +1262,7 @@ object PlayerManager {
         youtubeRecoveryStrategy: YouTubePlaybackRecoveryStrategy? = null,
         cacheKeyToInvalidateBeforeResolve: String? = null,
         allowLocalSongRecovery: Boolean = false
-    ) = refreshCurrentSongUrlImpl(
+    ) = urlRefresher.refreshCurrentSongUrlImpl(
         resumePositionMs = resumePositionMs,
         allowFallback = allowFallback,
         reason = reason,

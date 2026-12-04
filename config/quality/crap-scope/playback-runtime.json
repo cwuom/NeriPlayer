@@ -83,6 +83,7 @@
     "moe/ouom/neriplayer/core/player/state/PlaybackResumeOwner.kt",
     "moe/ouom/neriplayer/core/player/state/PlaybackStatePersistClock.kt",
     "moe/ouom/neriplayer/core/player/state/PlayerEventChannels.kt",
+    "moe/ouom/neriplayer/core/player/url/cache/PlaybackMediaItems.kt",
     "moe/ouom/neriplayer/core/player/url/refresh/CurrentPlaybackMediaOwner.kt",
     "moe/ouom/neriplayer/core/player/url/refresh/PlaybackUrlRefreshState.kt",
     "moe/ouom/neriplayer/core/player/watchdog/PlaybackProgressTicker.kt",

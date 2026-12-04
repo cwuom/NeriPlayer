@@ -28,10 +28,6 @@
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/lyrics/XiaomiSuperIslandLyricBridge.kt": {
     "XiaomiSuperIslandLyricBridge.buildNotification(SongItem,String,String,Int,Int,XiaomiSuperIslandArtwork?,XiaomiSuperIslandSettings)": 171
   },
-  "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/url/PlayerManagerUrlExtensions.kt": {
-    "PlayerManager.getNeteaseSongUrl(SongItem,Boolean,RefreshResolverSideEffects,Boolean,Boolean,Boolean,Boolean)": 144,
-    "PlayerManager.resolveSongUrl(SongItem,Boolean,YouTubePlaybackRecoveryStrategy?,RefreshResolverSideEffects,Boolean,Long?,Boolean,()->Boolean,Boolean,Boolean)": 232
-  },
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveAudioSink.kt": {
     "UsbExclusiveAudioSink.handleBuffer(ByteBuffer,Long,Int)": 202
   },

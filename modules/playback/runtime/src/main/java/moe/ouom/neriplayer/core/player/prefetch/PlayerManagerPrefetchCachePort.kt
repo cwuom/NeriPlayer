@@ -7,8 +7,6 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
-import moe.ouom.neriplayer.core.player.url.hasCompleteExoPlayerCache
-import moe.ouom.neriplayer.core.player.url.prepareExoPlayerCacheForPrefetch
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 
@@ -21,12 +19,12 @@ internal object PlayerManagerPrefetchCachePort : PrefetchCachePort {
 
     override fun upstreamFactory(): ConditionalHttpDataSourceFactory? = PlayerManager.conditionalHttpFactory
 
-    override fun hasCompleteCache(cacheKey: String): Boolean = PlayerManager.hasCompleteExoPlayerCache(cacheKey)
+    override fun hasCompleteCache(cacheKey: String): Boolean = PlayerManager.playbackUrlCache.inspectExoPlayerCache(cacheKey).isComplete
 
     override suspend fun prepareForPrefetch(
         cacheKey: String,
         shouldApplyMutation: () -> Boolean
-    ): CachePrefetchReadiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey, shouldApplyMutation)
+    ): CachePrefetchReadiness = PlayerManager.playbackUrlCache.prepareExoPlayerCacheForPrefetch(cacheKey, shouldApplyMutation)
 
     override suspend fun synchronizeDescriptor(
         cacheKey: String,

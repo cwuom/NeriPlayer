@@ -435,7 +435,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 **播放启动、兜底与兼容**
 
-- `watchdog/PlayerManagerStartupWatchdogExtensions.kt`、`lifecycle/PlayerManagerLifecycleExtensions.kt`：启动看门狗、前后台健康审计、失败恢复和 USB 独占异常回退。
+- `watchdog/PlaybackStartupWatchdog.kt`、`watchdog/PlaybackRuntimeWatchdog.kt`、`lifecycle/PlayerManagerLifecycleExtensions.kt`：启动看门狗、前后台健康审计、失败恢复和 USB 独占异常回退。
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`：网易云无权限、无可用播放结果或试听片段时，切换到 Bilibili 播放兜底。
 - YouTube Music 播放兼容策略：
   - `YouTubeGoogleVideoRangeSupport.kt` 位于 `:platform` 的 `platform/youtube/api/transport/range/`。
@@ -712,7 +712,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 #### 4. 修改网易云播放兜底
 
-1. 入口在 `core/player/url/PlayerManagerUrlExtensions.kt` 的网易云 URL 解析流程。
+1. 入口在 `core/player/url/resolve/NeteasePlaybackUrls.kt` 的网易云 URL 解析流程，各音源的尝试顺序在同目录的 `SongUrlResolver.kt`。
 2. 匹配与打分逻辑在 `core/player/resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`。
 3. 兜底只处理网易云无权限、无可用播放结果或试听片段，不扩展为跨平台聚合搜索。
 4. 调整匹配策略时，同时考虑歌名、歌手、分 P、时长误差和缓存 key 稳定性。
@@ -747,7 +747,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `core/player/usb/transport/`
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
-   - `core/player/watchdog/PlayerManagerStartupWatchdogExtensions.kt`
+   - `core/player/watchdog/PlaybackStartupWatchdog.kt`
    - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
    - 相关测试
 2. 当前实现覆盖 **UAC1.0** 和兼容 **UAC2.0 Type I PCM** 设备。扩展到更复杂的 UAC2.0 拓扑或非 Type I PCM 设备时，同步更新文档、能力边界、诊断和兼容性假设。
