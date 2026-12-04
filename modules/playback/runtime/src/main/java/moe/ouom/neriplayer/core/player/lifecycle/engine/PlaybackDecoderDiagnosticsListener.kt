@@ -7,7 +7,6 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.updateNeteaseInputFormat
 
 /** 解码器与音频输出的诊断日志；网易云的实际输入格式也在这里回填 */
 internal class PlaybackDecoderDiagnosticsListener(
@@ -25,7 +24,7 @@ internal class PlaybackDecoderDiagnosticsListener(
                 "sampleRate=${format.sampleRate}, channels=${format.channelCount}, " +
                 "pcmEncoding=${format.pcmEncoding}"
         )
-        manager.updateNeteaseInputFormat(eventTime, format)
+        manager.neteaseInputFormat.updateNeteaseInputFormat(eventTime, format)
     }
 
     override fun onAudioDecoderInitialized(

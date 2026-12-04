@@ -24,7 +24,7 @@ class LateLongFormResumeTest {
     @Test
     fun `manual seek to the start before history arrives keeps the user position`() = runTest {
         withLateHistoryResume { manager, fake, song ->
-            manager.resumeLongFormWhenHistoryLoads(song, true, 20L)
+            manager.lateLongFormResume.resumeLongFormWhenHistoryLoads(song, true, 20L)
             manager.seekTo(0L)
             assertEquals(11L, manager.playbackAttempt.positionGeneration)
             assertEquals(20L, manager.playbackRequestToken)
@@ -40,7 +40,7 @@ class LateLongFormResumeTest {
     @Test
     fun `late history restores the remembered position when the user has not sought`() = runTest {
         withLateHistoryResume { manager, fake, song ->
-            manager.resumeLongFormWhenHistoryLoads(song, true, 20L)
+            manager.lateLongFormResume.resumeLongFormWhenHistoryLoads(song, true, 20L)
 
             runCurrent()
 

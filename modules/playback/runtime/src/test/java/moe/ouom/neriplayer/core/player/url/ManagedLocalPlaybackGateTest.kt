@@ -15,7 +15,7 @@ class ManagedLocalPlaybackGateTest {
             .substringBefore("val localResult = checkLocalCache")
         val fallbackSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/resolver/netease/" +
-                "PlayerManagerNeteaseLocalFallback.kt"
+                "NeteaseFallbackResolver.kt"
         ).readText()
         val prefetchSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/prefetch/" +
@@ -39,11 +39,11 @@ class ManagedLocalPlaybackGateTest {
             urlSource.indexOf("val localResult = checkLocalCache(song, sideEffects)") <
                 urlSource.indexOf("shouldUseDirectStreamShortcut(")
         )
-        assertTrue(fallbackSource.contains("internal suspend fun PlayerManager.tryResolveNeteaseMatchedLocalSource"))
+        assertTrue(fallbackSource.contains("suspend fun tryResolveNeteaseMatchedLocalSource"))
         assertTrue(fallbackSource.contains("resolvePermittedLocalPlaybackUri("))
         assertTrue(urlSource.contains("genericUrlPrefetch.consume(cacheKey, song)"))
         assertTrue(prefetchSource.contains("port.resolveNeteaseMatchedLocalSource(song)"))
-        assertTrue(prefetchPortSource.contains("tryResolveNeteaseMatchedLocalSource(song)"))
+        assertTrue(prefetchPortSource.contains("neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)"))
 
         val referencesSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/download/ownership/" +

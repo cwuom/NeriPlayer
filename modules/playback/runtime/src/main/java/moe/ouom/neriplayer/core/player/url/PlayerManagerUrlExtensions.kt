@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.url
 
+import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
 import moe.ouom.neriplayer.data.model.server.isServerSong
 
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
@@ -56,12 +57,7 @@ import moe.ouom.neriplayer.core.player.playback.BiliSponsorBlockPlaybackControll
 import moe.ouom.neriplayer.core.player.playback.BiliVideoSkipPlaybackController
 import moe.ouom.neriplayer.core.player.playback.preparePlayerForManagedStart
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
-import moe.ouom.neriplayer.core.player.quality.effectiveBiliQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveNeteaseQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTarget
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
@@ -143,7 +139,7 @@ internal suspend fun PlayerManager.resolveSongUrl(
                     "Downloaded reference is not playable (${localResolution.javaClass.simpleName}), retry as Netease: " +
                         "id=${song.id}, song=${song.name}, stale=${playbackLogReference(rawLocalReference)}"
                 )
-                reportLocalPermissionLostFallback(localResolution, rawLocalReference, sideEffects)
+                storagePermissionEvents.reportLocalPermissionLostFallback(localResolution, rawLocalReference, sideEffects)
                 return resolveSongUrl(
                     song = recoveredSong,
                     forceRefresh = forceRefresh,
@@ -162,7 +158,7 @@ internal suspend fun PlayerManager.resolveSongUrl(
                     "id=${song.id}, song=${song.name}; see LocalPlaybackTrace for storage evidence"
             )
         }
-        return reportLocalPlaybackFailure(song, localResolution, rawLocalReference, sideEffects)
+        return storagePermissionEvents.reportLocalPlaybackFailure(song, localResolution, rawLocalReference, sideEffects)
     }
 
     val localResult = checkLocalCache(song, sideEffects)
@@ -243,8 +239,8 @@ internal suspend fun PlayerManager.resolveSongUrl(
         }
     }
     if (serverSong) {
-        if (!hasUsableServerProfile(song, sideEffects)) return SongUrlResult.Failure
-        return resolveServerSongUrl(song, forceRefresh, sideEffects)
+        if (!serverPlayback.hasUsableServerProfile(song, sideEffects)) return SongUrlResult.Failure
+        return serverPlayback.resolveServerSongUrl(song, forceRefresh, sideEffects)
     }
     val resolverSideEffects = if (
         initialListenTogetherFallback != null || suppressListenTogetherResolverErrors
@@ -341,7 +337,7 @@ internal suspend fun PlayerManager.tryReadVerifiedOfflineCacheResult(
     shouldApplyCacheMutation: () -> Boolean = { true }
 ): SongUrlResult.Success? {
     if (cacheKey.isBlank() || playbackMediaCacheOwner?.maxCacheSize == 0L) return null
-    val cacheKeyIsUnsafe = loadPlaybackCacheKeySafety(cacheKey)
+    val cacheKeyIsUnsafe = playbackCacheDescriptors.loadPlaybackCacheKeySafety(cacheKey)
     val cacheIntegrity = if (forceRefresh) {
         NPLogger.d(
             "NERI-PlayerManager",
@@ -455,7 +451,7 @@ private suspend fun PlayerManager.resolveNeteaseListenTogetherShareableStreams(
     val streamUrls = linkedSetOf<String>()
     val resolvedQualityKeys = linkedSetOf<String>()
     var previewOnly = false
-    val qualityGroups = buildListenTogetherNeteaseQualityGroups(effectiveNeteaseQuality())
+    val qualityGroups = buildListenTogetherNeteaseQualityGroups(trafficAwarePlaybackQuality.effectiveNeteaseQuality())
     for (qualityGroup in qualityGroups) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         for (requestedQuality in qualityGroup) {
@@ -515,13 +511,13 @@ private suspend fun PlayerManager.resolveBiliListenTogetherShareableStreams(
         biliRepo.getAudioWithDecision(
             bvid = resolvedSong.videoInfo.bvid,
             cid = resolvedSong.cid,
-            preferredKeyOverride = effectiveBiliQuality()
+            preferredKeyOverride = trafficAwarePlaybackQuality.effectiveBiliQuality()
         ).first
     }.getOrElse { emptyList() }
     val streamUrls = buildBiliListenTogetherStreamUrls(
         selectedStreams = selectBiliListenTogetherShareableStreams(
             availableStreams = availableStreams,
-            preferredQualityKey = effectiveBiliQuality()
+            preferredQualityKey = trafficAwarePlaybackQuality.effectiveBiliQuality()
         )
     )
     ShareableListenTogetherStreamResolution(
@@ -578,7 +574,7 @@ private suspend fun PlayerManager.resolveYouTubeListenTogetherShareableStreams(
 ): ShareableListenTogetherStreamResolution {
     val streamUrls = linkedSetOf<String>()
     val resolvedQualityKeys = linkedSetOf<String>()
-    val preferredQualityKey = recovery?.preferredQualityOverride ?: effectiveYouTubeQuality()
+    val preferredQualityKey = recovery?.preferredQualityOverride ?: trafficAwarePlaybackQuality.effectiveYouTubeQuality()
     for (requestedQuality in buildListenTogetherYouTubeQualityOrder(preferredQualityKey)) {
         if (streamUrls.size >= MAX_LISTEN_TOGETHER_YOUTUBE_STREAM_URL_CANDIDATES || (firstQualityOnly && streamUrls.isNotEmpty())) break
         val result = getYouTubeMusicAudioUrl(
@@ -985,7 +981,7 @@ private suspend fun PlayerManager.runRefreshOperation(
         }
         val failedBiliMatch = semantics.failedNeteaseAutoBiliCandidateId
         val result = if (failedBiliMatch != null) {
-            tryResolveNeteaseAutoBiliSource(song, failedCandidate = failedBiliMatch)
+            neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, failedCandidate = failedBiliMatch)
                 ?: SongUrlResult.Failure
         } else {
             resolveSongUrl(
@@ -1198,7 +1194,7 @@ private suspend fun PlayerManager.applyResolvedMediaItem(
         selectedCandidate?.expectedContentLength ?: expectedContentLength
     val selectedRepresentationIdentity =
         selectedCandidate?.representationIdentity ?: result.representationIdentity
-    val cacheSynchronization = synchronizeCachedPlaybackDescriptor(
+    val cacheSynchronization = playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
         cacheKey = cacheKey,
         ownerSong = song,
         audioInfo = selectedAudioInfo,
@@ -1328,7 +1324,7 @@ private suspend fun PlayerManager.checkLocalCache(
             return null
         }
         is LocalPlaybackReferenceResolution.PermissionLost ->
-            return reportIndexedPermissionLost(song, localResolution.evidence, sideEffects)
+            return storagePermissionEvents.reportIndexedPermissionLost(song, localResolution.evidence, sideEffects)
         is LocalPlaybackReferenceResolution.TemporarilyUnavailable -> {
             NPLogger.w(
                 "NERI-PlayerManager",
@@ -1468,7 +1464,7 @@ internal suspend fun PlayerManager.prepareExoPlayerCacheForPrefetch(
 ): CachePrefetchReadiness {
     val currentCache = cache ?: return CachePrefetchReadiness.UNAVAILABLE
 
-    if (loadPlaybackCacheKeySafety(cacheKey)) {
+    if (playbackCacheDescriptors.loadPlaybackCacheKeySafety(cacheKey)) {
         if (cache !== currentCache) return CachePrefetchReadiness.UNAVAILABLE
         return if (
             invalidateCachedResourceForPlaybackRecovery(
@@ -1563,7 +1559,7 @@ internal suspend fun PlayerManager.invalidateCachedResourceForPlaybackRecovery(
         mediaCache.removeResource(cacheKey)
         if (cache !== mediaCache) return@withContext false
         if (mediaCache.getCachedSpans(cacheKey).isNotEmpty()) {
-            markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+            playbackCacheDescriptors.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
             NPLogger.w(
                 "NERI-PlayerManager",
                 "异常播放缓存未完全移除: key=$cacheKey, reason=$reason"
@@ -1571,7 +1567,7 @@ internal suspend fun PlayerManager.invalidateCachedResourceForPlaybackRecovery(
             return@withContext false
         }
         if (cache !== mediaCache || !shouldApplyMutation()) return@withContext false
-        if (!clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey)) {
+        if (!playbackCacheDescriptors.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey)) {
             NPLogger.w(
                 "NERI-PlayerManager",
                 "异常播放缓存标记未清除，跳过缓存复用: key=$cacheKey, reason=$reason"
@@ -1585,7 +1581,7 @@ internal suspend fun PlayerManager.invalidateCachedResourceForPlaybackRecovery(
         true
     } catch (e: Exception) {
         if (cache === mediaCache) {
-            markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+            playbackCacheDescriptors.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
         }
         NPLogger.w(
             "NERI-PlayerManager",
@@ -1611,7 +1607,7 @@ private suspend fun PlayerManager.getNeteaseSongUrl(
     deferAutoBiliAlternates: Boolean = false
 ): SongUrlResult = withContext(Dispatchers.IO) {
     try {
-        val effectiveQuality = effectiveNeteaseQuality()
+        val effectiveQuality = trafficAwarePlaybackQuality.effectiveNeteaseQuality()
         val qualityCandidates = buildNeteaseQualityCandidates(effectiveQuality)
         var previewFallback: SongUrlResult.Success? = null
         var lastFailureReason: NeteasePlaybackResponseParser.FailureReason? = null
@@ -1704,12 +1700,12 @@ private suspend fun PlayerManager.getNeteaseSongUrl(
             lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
         ) {
             if (allowLocalFallback) {
-                tryResolveNeteaseMatchedLocalSource(song)?.let {
+                neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)?.let {
                     return@withContext it
                 }
             }
             if (allowAutoBiliFallback) {
-                tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)?.let {
+                neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)?.let {
                     return@withContext it
                 }
             }
@@ -1806,7 +1802,7 @@ private suspend fun PlayerManager.getBiliAudioUrl(
         val (availableStreams, audioStream) = biliRepo.getAudioWithDecision(
             resolved.videoInfo.bvid,
             resolved.cid,
-            preferredKeyOverride = effectiveBiliQuality()
+            preferredKeyOverride = trafficAwarePlaybackQuality.effectiveBiliQuality()
         )
 
         if (audioStream?.url != null) {
@@ -1871,7 +1867,7 @@ private suspend fun PlayerManager.getYouTubeMusicAudioUrl(
     val resolveStartedAtMs = System.currentTimeMillis()
     try {
         val preferredQuality = youtubeRecoveryStrategy?.preferredQualityOverride
-            ?: effectiveYouTubeQuality()
+            ?: trafficAwarePlaybackQuality.effectiveYouTubeQuality()
         val requireDirect = resolveYouTubeRequireDirect(youtubeRecoveryStrategy, requireDirectOverride)
         // 首播保留用户选择; 出错恢复或 DLNA 投送时切到兼容性更高的 m4a 直链
         val preferM4a = youtubeRecoveryStrategy?.preferM4a ?: preferM4aOverride

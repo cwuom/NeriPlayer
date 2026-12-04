@@ -59,7 +59,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         }
 
     override fun snapshot(): UsbPlaybackRouteSnapshot {
-        val media = PlayerManager.usbRoutePlayerSnapshot()
+        val media = PlayerManager.usbRoutePlayerSnapshots.usbRoutePlayerSnapshot()
         return UsbPlaybackRouteSnapshot(
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
             mixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,

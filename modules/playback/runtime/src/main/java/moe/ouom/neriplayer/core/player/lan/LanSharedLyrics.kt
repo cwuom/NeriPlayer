@@ -3,9 +3,6 @@ package moe.ouom.neriplayer.core.player.lan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lyrics.getLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getRomanizedLyricsImpl
-import moe.ouom.neriplayer.core.player.lyrics.getTranslatedLyricsImpl
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayAlbum
@@ -17,9 +14,9 @@ import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 /** Uses the normal local/user-edited/cloud lyric resolution; never reparses into plain LRC. */
 internal suspend fun resolveLanSharedLyrics(song: SongItem): LanSharedPresentation {
     // 房主沿正常来源查歌词，避免读取房间刚回传的封面或标题快照
-    val lyrics = PlayerManager.getLyricsImpl(song, useLanPresentation = false)
-    val translations = PlayerManager.getTranslatedLyricsImpl(song, useLanPresentation = false)
-    val romanized = PlayerManager.getRomanizedLyricsImpl(song, useLanPresentation = false)
+    val lyrics = PlayerManager.lyricsLoader.getLyrics(song, useLanPresentation = false)
+    val translations = PlayerManager.lyricsLoader.getTranslatedLyrics(song, useLanPresentation = false)
+    val romanized = PlayerManager.lyricsLoader.getRomanizedLyrics(song, useLanPresentation = false)
     return LanSharedPresentation(song.displayName(), song.displayArtist(), song.displayAlbum(PlayerManager.application),
         song.userLyricOffsetMs, lyrics.map(::shareLanLyricLine), translations.map(::shareLanLyricLine),
         romanized.map(::shareLanLyricLine))

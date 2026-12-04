@@ -27,11 +27,19 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `playbackResume` | `PlaybackResumeOwner` (`state`) | Resume intent, the per-session auto-resume suppression, the pending cold-start resume position |
 | `statePersistClock`, `eventChannels`, `localPlaylists` | `state` package | Persistence throttling, one-shot events and commands, the local playlist mirror |
 | `playbackStatus`, `playbackProgressOwner`, `listenTogetherGate`, `playbackFade`, `lyricDefaultOffsets`, `queueStore`, … | Existing owners | Position and playing state, duration, the Listen Together gate, fade preferences, lyric default offsets, the queue |
+| `lyricsLoader` / `lyricOffsetEditor` | `LyricsLoader` / `LyricOffsetEditor` | Lyric source selection and platform lyric loading, per-song offset edits and default-offset rebasing |
+| `cacheAndQualitySettingsObservers` / `playbackBehaviorSettingsObservers` | `CacheAndQualitySettingsObservers` / `PlaybackBehaviorSettingsObservers` | Cache, quality, playback behavior, and playlist subscriptions |
+| `soundSettingsObservers` / `lyricSettingsObservers` | `SoundSettingsObservers` / `LyricSettingsObservers` | Fade, sound, lyric source and output, and Bilibili subtitle preference subscriptions |
+| `storageCacheMaintenance` / `playbackCacheDescriptors` | `StorageCacheMaintenance` / `PlaybackCacheDescriptors` | Cache clearing and estimation with retention, playback cache descriptors and safety markers |
+| `trafficAwarePlaybackQuality` / `neteaseFallbackResolver` | `TrafficAwarePlaybackQuality` / `NeteaseFallbackResolver` | Network-aware quality selection and NetEase fallback to local audio or Bilibili |
+| `storagePermissionEvents` / `serverPlayback` / `neteaseInputFormat` | `StoragePermissionEvents` / `ServerPlayback` / `NeteaseInputFormat` | Local permission errors, server track URLs and recovery, NetEase input format |
+| `currentSongFavorites` / `localMetadataBaseline` | `CurrentSongFavorites` / `LocalMetadataBaseline` | Current-track favorites and playlist actions, preservation of original local metadata |
+| `usbRoutePlayerSnapshots` / `lateLongFormResume` / `platformPlayHistoryObserver` | `UsbRoutePlayerSnapshots` / `LateLongFormResume` / `PlatformPlayHistoryObserver` | USB playback snapshots, late resume for long audio, and platform play history reporting |
 
 ## Conventions
 
-- New state goes into a fitting owner or a new one; do not add fields to `PlayerManager.kt` or new files of `fun PlayerManager.xxx` extensions. The gate rejects growth in `var` properties, non-private mutable holders, extension files and lines.
+- Put new state in an owner. `PlayerManager.kt` provides the facade and assembles dependencies. The gate rejects growth in `var` properties, non-private mutable holders, extension files and lines.
 - Frequently read handles keep read-only getters on the facade (`player`, `ioScope`, `initialized`, …); writes always go through owner methods.
-- Orchestration across several owners (starting playback, switching tracks, URL resolution, lifecycle) stays in `PlayerManager` extension functions, but only through owner APIs.
+- Put new cross-owner orchestration in classes with explicit constructor dependencies. Use small ports for calls to the facade or to behavior that still needs to be migrated.
 - Tests change state through the owners' `@VisibleForTesting` hooks (`installForTest`, `overrideForTest`, `restoreForTest`, …), never by reflecting on `PlayerManager` fields.
 - Owner classes are in the CRAP scope (`config/quality/crap-scope/playback-runtime.json`); new methods need unit tests and CRAP ≤ 9.

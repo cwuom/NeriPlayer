@@ -62,24 +62,9 @@ import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotCached
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
-import moe.ouom.neriplayer.core.player.report.observePlatformPlayHistorySync
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackDecoderDiagnosticsListener
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackPlayerListener
 import moe.ouom.neriplayer.core.player.lifecycle.settings.observeAudioOutputSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeBiliSkipSegmentPromptSetting
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeCacheSizeSetting
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeExternalLyricSurfaceSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeFloatingLyricsSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeLocalPlaylists
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeLyricDefaultOffsetSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeLyricSourcePreferenceSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeLyriconSetting
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeMobileDataAudioQualitySettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeNeteaseSourceFallbackSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observePlaybackFadeSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observePlaybackProgressSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observePlaybackSoundSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observePreferredAudioQualitySettings
 import moe.ouom.neriplayer.core.player.lifecycle.settings.observeUsbKeepAliveSetting
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
@@ -415,24 +400,24 @@ private fun PlayerManager.createCachedPlaybackDataSourceFactory(
 
 private fun PlayerManager.observePlaybackSettings() {
     externalLyricOutput.attachLiveSurfaces()
-    observeBiliSubtitleLyricsSettings()
-    observePlatformPlayHistorySync()
-    observeCacheSizeSetting()
-    observePreferredAudioQualitySettings()
-    observeMobileDataAudioQualitySettings()
-    observeLyriconSetting()
-    observeLyricSourcePreferenceSettings()
-    observeExternalLyricSurfaceSettings()
-    observeBiliSkipSegmentPromptSetting()
-    observeFloatingLyricsSettings()
-    observeLyricDefaultOffsetSettings()
-    observePlaybackFadeSettings()
-    observePlaybackSoundSettings()
+    lyricSettingsObservers.observeBiliSubtitleLyricsSettings()
+    platformPlayHistoryObserver.observePlatformPlayHistorySync()
+    cacheAndQualitySettingsObservers.observeCacheSizeSetting()
+    cacheAndQualitySettingsObservers.observePreferredAudioQualitySettings()
+    cacheAndQualitySettingsObservers.observeMobileDataAudioQualitySettings()
+    lyricSettingsObservers.observeLyriconSetting()
+    lyricSettingsObservers.observeLyricSourcePreferenceSettings()
+    lyricSettingsObservers.observeExternalLyricSurfaceSettings()
+    playbackBehaviorSettingsObservers.observeBiliSkipSegmentPromptSetting()
+    lyricSettingsObservers.observeFloatingLyricsSettings()
+    lyricSettingsObservers.observeLyricDefaultOffsetSettings()
+    soundSettingsObservers.observePlaybackFadeSettings()
+    soundSettingsObservers.observePlaybackSoundSettings()
     observeUsbKeepAliveSetting()
-    observePlaybackProgressSettings()
-    observeNeteaseSourceFallbackSettings()
+    playbackBehaviorSettingsObservers.observePlaybackProgressSettings()
+    cacheAndQualitySettingsObservers.observeNeteaseSourceFallbackSettings()
     observeAudioOutputSettings()
-    observeLocalPlaylists()
+    playbackBehaviorSettingsObservers.observeLocalPlaylists()
 }
 
 private fun PlayerManager.observeCommittedLyricOverrides() {

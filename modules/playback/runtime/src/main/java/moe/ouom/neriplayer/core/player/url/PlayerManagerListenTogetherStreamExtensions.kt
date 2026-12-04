@@ -14,9 +14,6 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
-import moe.ouom.neriplayer.core.player.quality.effectiveBiliQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveNeteaseQuality
-import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -397,9 +394,9 @@ internal fun PlayerManager.listenTogetherFallbackResult(song: SongItem): SongUrl
     if (song.isServerSong()) return null
     val source = listenTogetherPlaybackSource(song)
     val preferredQualityKey = when (source) {
-        PlaybackAudioSource.NETEASE -> effectiveNeteaseQuality()
-        PlaybackAudioSource.BILIBILI -> effectiveBiliQuality()
-        PlaybackAudioSource.YOUTUBE_MUSIC -> effectiveYouTubeQuality()
+        PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
+        PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
+        PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> ""
     }
     val legacyAudioInfo = listenTogetherFallbackAudioInfo(song)
@@ -432,9 +429,9 @@ internal fun PlayerManager.listenTogetherFallbackResult(song: SongItem): SongUrl
 
 internal fun PlayerManager.listenTogetherPreferredQualityKey(song: SongItem): String? {
     return when (listenTogetherPlaybackSource(song)) {
-        PlaybackAudioSource.NETEASE -> effectiveNeteaseQuality()
-        PlaybackAudioSource.BILIBILI -> effectiveBiliQuality()
-        PlaybackAudioSource.YOUTUBE_MUSIC -> effectiveYouTubeQuality()
+        PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
+        PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
+        PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
     }
 }
@@ -448,17 +445,17 @@ private fun PlayerManager.listenTogetherFallbackAudioInfo(song: SongItem): Playb
     return when {
         isYouTubeMusicTrack(song) -> buildListenTogetherFallbackAudioInfo(
             source = PlaybackAudioSource.YOUTUBE_MUSIC,
-            preferredQualityKey = effectiveYouTubeQuality(),
+            preferredQualityKey = trafficAwarePlaybackQuality.effectiveYouTubeQuality(),
             getLocalizedString = { getLocalizedString(it) }
         )
         isBiliTrack(song) -> buildListenTogetherFallbackAudioInfo(
             source = PlaybackAudioSource.BILIBILI,
-            preferredQualityKey = effectiveBiliQuality(),
+            preferredQualityKey = trafficAwarePlaybackQuality.effectiveBiliQuality(),
             getLocalizedString = { getLocalizedString(it) }
         )
         else -> buildListenTogetherFallbackAudioInfo(
             source = PlaybackAudioSource.NETEASE,
-            preferredQualityKey = effectiveNeteaseQuality(),
+            preferredQualityKey = trafficAwarePlaybackQuality.effectiveNeteaseQuality(),
             getLocalizedString = { getLocalizedString(it) }
         )
     }

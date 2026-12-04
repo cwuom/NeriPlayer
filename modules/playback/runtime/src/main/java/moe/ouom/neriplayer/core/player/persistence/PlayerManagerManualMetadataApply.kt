@@ -73,7 +73,7 @@ internal suspend fun PlayerManager.applyManualMetadataSelection(
         } else reference
     }
     report(SongMetadataApplyStage.PREPARING_METADATA)
-    val prepared = preserveLocalSongMetadataOriginals(
+    val prepared = localMetadataBaseline.preserveLocalSongMetadataOriginals(
         song = base,
         preserveCover = cover != null,
         preserveLyrics = lyrics.hasUpdates

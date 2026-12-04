@@ -1,10 +1,18 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_LOCAL_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_POSITION_TOLERANCE_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_READY_EARLY_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_REMOTE_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_USB_EARLY_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_YOUTUBE_TIMEOUT_MS
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
@@ -59,7 +67,7 @@ class PlaybackStartupWatchdogTest {
         val h = harness()
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS)
         assertEquals("early check must not fire while the buffer covers the grace window", 0, h.watchdog.recoveryAttempts)
         assertTrue(h.port.calls.isEmpty())
 
@@ -97,7 +105,7 @@ class PlaybackStartupWatchdogTest {
         h.port.fake.playbackState = Player.STATE_READY
 
         h.watchdog.schedule("state_ready")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_READY_EARLY_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_READY_EARLY_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(1, h.watchdog.recoveryAttempts)
@@ -113,7 +121,7 @@ class PlaybackStartupWatchdogTest {
         h.port.fake.positionMs = 300L
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(
@@ -128,7 +136,7 @@ class PlaybackStartupWatchdogTest {
         h.port.youtubeTrack = true
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_YOUTUBE_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_YOUTUBE_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         val refresh = h.port.calls.last()
@@ -142,7 +150,7 @@ class PlaybackStartupWatchdogTest {
         h.port.localSong = true
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_LOCAL_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_LOCAL_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(
@@ -155,10 +163,10 @@ class PlaybackStartupWatchdogTest {
     @Test
     fun `too many recoveries count a failure and advance`() = runTest {
         val h = harness()
-        h.watchdog.overrideForTest { copy(recoveryAttempts = PlayerManager.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) }
+        h.watchdog.overrideForTest { copy(recoveryAttempts = STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) }
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(listOf("advance(startup_stall)"), h.port.calls)
@@ -176,7 +184,7 @@ class PlaybackStartupWatchdogTest {
         val runtimeToken = h.runtime.snapshotForTest().token
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_USB_EARLY_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(listOf("usb(startup_zero_progress,force=true)"), h.port.calls)
@@ -197,7 +205,7 @@ class PlaybackStartupWatchdogTest {
         h.port.usbNativeState = UsbExclusiveNativeState(queuedAudioFrames = 512L)
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_USB_EARLY_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(1, h.watchdog.recoveryAttempts)
@@ -214,7 +222,7 @@ class PlaybackStartupWatchdogTest {
         h.port.requiresPcm = false
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertTrue(h.port.offloadFallbackActive)
@@ -229,13 +237,13 @@ class PlaybackStartupWatchdogTest {
 
         h.watchdog.schedule("media_resolved")
         h.watchdog.cancel("user_pause")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
         assertFalse(h.watchdog.isRunning())
 
         h.watchdog.schedule("media_resolved")
         h.attempt.advanceRequestToken()
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
         testScheduler.runCurrent()
 
         assertEquals(0, h.watchdog.recoveryAttempts)
@@ -274,7 +282,7 @@ class PlaybackStartupWatchdogTest {
         assertFalse(h.watchdog.isReadyAtStartUnhealthy())
 
         h.attempt.resetProgressBaseline(1_000L)
-        h.port.fake.positionMs = 1_000L + PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
+        h.port.fake.positionMs = 1_000L + STARTUP_STALL_POSITION_TOLERANCE_MS
         assertFalse(h.watchdog.isPlaybackActuallyAdvancing())
         h.port.fake.positionMs += 1L
         assertTrue(h.watchdog.isPlaybackActuallyAdvancing())
@@ -290,7 +298,7 @@ class PlaybackStartupWatchdogTest {
         h.port.fake.playbackState = Player.STATE_READY
         assertTrue(h.watchdog.isReadyAtStartUnhealthy())
 
-        h.port.fake.positionMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS + 1L
+        h.port.fake.positionMs = STARTUP_STALL_POSITION_TOLERANCE_MS + 1L
         assertFalse("position past the start", h.watchdog.isReadyAtStartUnhealthy())
 
         h.port.fake.positionMs = 0L
@@ -325,7 +333,7 @@ class PlaybackStartupWatchdogTest {
         deepSeek.port.expeditedYouTubeSeek = true
         deepSeek.port.pendingSeekPositionMs = 90_000L
         deepSeek.watchdog.schedule("seek")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS)
+        testScheduler.advanceTimeBy(STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS)
         assertEquals(0, deepSeek.watchdog.recoveryAttempts)
         testScheduler.advanceTimeBy(1L)
         testScheduler.runCurrent()
@@ -335,7 +343,7 @@ class PlaybackStartupWatchdogTest {
         noTarget.port.youtubeTrack = true
         noTarget.port.expeditedYouTubeSeek = true
         noTarget.watchdog.schedule("seek")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_YOUTUBE_TIMEOUT_MS)
+        testScheduler.advanceTimeBy(STARTUP_STALL_YOUTUBE_TIMEOUT_MS)
         assertEquals(0, noTarget.watchdog.recoveryAttempts)
         testScheduler.advanceTimeBy(1L)
         testScheduler.runCurrent()
@@ -347,10 +355,10 @@ class PlaybackStartupWatchdogTest {
         val h = harness()
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS + 1L)
+        testScheduler.advanceTimeBy(STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS + 1L)
         assertTrue("early check passes while the buffer covers the grace window", h.watchdog.isRunning())
         h.attempt.advanceRequestToken()
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS)
 
         assertFalse(h.watchdog.isRunning())
         assertEquals(0, h.watchdog.recoveryAttempts)
@@ -362,9 +370,9 @@ class PlaybackStartupWatchdogTest {
         val h = harness()
 
         h.watchdog.schedule("media_resolved")
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS + 1L)
-        h.port.fake.positionMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS + 1L
-        testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        testScheduler.advanceTimeBy(STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS + 1L)
+        h.port.fake.positionMs = STARTUP_STALL_POSITION_TOLERANCE_MS + 1L
+        testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS)
 
         assertFalse(h.watchdog.isRunning())
         assertEquals(0, h.watchdog.recoveryAttempts)
@@ -413,7 +421,7 @@ class PlaybackStartupWatchdogTest {
             h.port.usbNativeState = usb.native
 
             h.watchdog.schedule("media_resolved")
-            stallAt(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
+            stallAt(STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
 
             assertEquals(usb.name, if (usb.earlyStall) 1 else 0, h.watchdog.recoveryAttempts)
             h.watchdog.cancel("case_done")
@@ -427,7 +435,7 @@ class PlaybackStartupWatchdogTest {
         h.watchdog.overrideForTest { copy(recoveryAttempts = 1) }
 
         h.watchdog.schedule("media_resolved")
-        stallAt(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
 
         assertEquals(
             listOf(
@@ -445,7 +453,7 @@ class PlaybackStartupWatchdogTest {
         h.port.localSong = true
 
         h.watchdog.schedule("media_resolved")
-        stallAt(PlayerManager.STARTUP_STALL_LOCAL_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_LOCAL_TIMEOUT_MS)
 
         assertEquals(
             listOf("switch(startup_stall,invalidate=false,token=${h.requestToken})", "advance(startup_stall)"),
@@ -459,7 +467,7 @@ class PlaybackStartupWatchdogTest {
         h.port.switchCandidateResult = true
 
         h.watchdog.schedule("media_resolved")
-        stallAt(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
 
         assertEquals(listOf("switch(startup_stall,invalidate=false,token=${h.requestToken})"), h.port.calls)
         assertEquals(0, h.attempt.consecutivePlayFailures)
@@ -471,10 +479,10 @@ class PlaybackStartupWatchdogTest {
         h.port.usbExclusiveEnabled = true
         h.port.usbRecoveryScheduled = true
         h.port.fake.bufferedDurationMs = 1_000L
-        h.watchdog.overrideForTest { copy(recoveryAttempts = PlayerManager.STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) }
+        h.watchdog.overrideForTest { copy(recoveryAttempts = STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) }
 
         h.watchdog.schedule("media_resolved")
-        stallAt(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
 
         assertEquals(listOf("advance(startup_stall)"), h.port.calls)
         assertEquals(1, h.attempt.consecutivePlayFailures)
@@ -487,7 +495,7 @@ class PlaybackStartupWatchdogTest {
         h.port.fake.bufferedDurationMs = 1_000L
 
         h.watchdog.schedule("media_resolved")
-        stallAt(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
 
         assertEquals(
             listOf(
@@ -514,7 +522,7 @@ class PlaybackStartupWatchdogTest {
             }
 
             h.watchdog.schedule("state_ready")
-            stallAt(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
+            stallAt(STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
 
             assertTrue("$name: commands=${h.port.fake.commands}", h.port.fake.commands.isEmpty())
             assertEquals(
@@ -544,7 +552,7 @@ class PlaybackStartupWatchdogTest {
             }
 
             h.watchdog.schedule("state_ready")
-            stallAt(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
+            stallAt(STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
 
             assertFalse(name, h.port.offloadFallbackActive)
             assertTrue("$name: commands=${h.port.fake.commands}", h.port.fake.commands.isEmpty())
@@ -569,7 +577,7 @@ class PlaybackStartupWatchdogTest {
         }
 
         h.watchdog.schedule("state_ready")
-        stallAt(PlayerManager.STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_USB_EARLY_TIMEOUT_MS)
 
         assertEquals(1, h.watchdog.recoveryAttempts)
         assertEquals(listOf("usb(startup_zero_progress,force=true)"), h.port.calls)
@@ -584,7 +592,7 @@ class PlaybackStartupWatchdogTest {
         doThrow(IllegalStateException("sink released")).`when`(h.port.fake.player).pause()
 
         h.watchdog.schedule("state_ready")
-        stallAt(PlayerManager.STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
 
         assertEquals(1, h.watchdog.recoveryAttempts)
         assertTrue("commands=${h.port.fake.commands}", h.port.fake.commands.isEmpty())
@@ -599,7 +607,7 @@ class PlaybackStartupWatchdogTest {
         h.watchdog.overrideForTest { copy(recoveryAttempts = 1) }
 
         h.watchdog.schedule("state_ready")
-        stallAt(PlayerManager.STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
 
         assertTrue("commands=${h.port.fake.commands}", h.port.fake.commands.isEmpty())
         assertEquals(
@@ -618,7 +626,7 @@ class PlaybackStartupWatchdogTest {
         doThrow(IllegalStateException("codec released")).`when`(h.port.fake.player).stop()
 
         h.watchdog.schedule("media_resolved")
-        stallAt(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
 
         assertTrue(h.port.offloadFallbackActive)
         assertEquals(

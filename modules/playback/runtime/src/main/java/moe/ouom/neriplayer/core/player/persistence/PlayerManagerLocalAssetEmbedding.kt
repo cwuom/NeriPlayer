@@ -48,7 +48,7 @@ internal suspend fun PlayerManager.embedLocalSongAssetsImpl(
     if (!embedding.writesLyrics && !embedding.writesCover) return LocalMediaMetadataWriteOutcome.SUCCESS
     val base = latestSongCopy(song)
     if (!LocalSongSupport.isLocalSong(base, application)) return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
-    val prepared = preserveLocalSongMetadataOriginals(base)
+    val prepared = localMetadataBaseline.preserveLocalSongMetadataOriginals(base)
     // 原封面必须在改写文件前备份，写入后再取就只能拿到新封面
     val originalCoverBackup = if (embedding.writesCover) backupOriginalCoverBeforeEmbedding(prepared) else null
     val target = prepared.copy(
@@ -179,7 +179,7 @@ private suspend fun PlayerManager.backupOriginalCoverBeforeEmbedding(song: SongI
                 !isMediaStoreCoverReference(reference)
         }
     }
-    return confirmLocalCoverBaseline(
+    return localMetadataBaseline.confirmLocalCoverBaseline(
         song,
         CustomSongCoverStorage.persistOriginalCover(application, song, discovered)
             ?.takeUnless(CustomSongCoverStorage::isRemoteReference)

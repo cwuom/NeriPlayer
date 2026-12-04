@@ -1114,7 +1114,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
 
         for (confirmed in listOf(false, true)) {
             withConfirmedCoverAbsence(confirmed) {
-                val prepared = manager.preserveLocalSongMetadataOriginals(song, preserveCover = true)
+                val prepared = manager.localMetadataBaseline.preserveLocalSongMetadataOriginals(song, preserveCover = true)
                 assertEquals(if (confirmed) "" else null, prepared.originalCoverUrl)
             }
         }
@@ -1141,7 +1141,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         assertEquals("edited translation", scanned.translatedLyric)
         assertEquals("edited romanization", scanned.romanizedLyric)
 
-        val prepared = manager.preserveLocalSongMetadataOriginals(song)
+        val prepared = manager.localMetadataBaseline.preserveLocalSongMetadataOriginals(song)
 
         assertNull(prepared.originalLyric)
         assertNull(prepared.originalTranslatedLyric)
@@ -1156,7 +1156,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             .toString())
         File(audio.parentFile, "sidecar.lrc").writeText("[00:01.00]local original lyric")
 
-        val prepared = manager.preserveLocalSongMetadataOriginals(localSong(audio.path))
+        val prepared = manager.localMetadataBaseline.preserveLocalSongMetadataOriginals(localSong(audio.path))
 
         assertEquals("[00:01.00]local original lyric", prepared.originalLyric)
     }
@@ -1354,7 +1354,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         lyricProbeFailure = SecurityException("local permission revoked")
         val song = localSong("content://unavailable.local/audio/7")
 
-        val prepared = manager.preserveLocalSongMetadataOriginals(song)
+        val prepared = manager.localMetadataBaseline.preserveLocalSongMetadataOriginals(song)
 
         assertTrue(lyricProbeCount > 0)
         assertEquals(song, prepared)
@@ -1366,7 +1366,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         lyricProbeFailure = cancelled
 
         val failure = runCatching {
-            manager.preserveLocalSongMetadataOriginals(localSong("content://unavailable.local/audio/8"))
+            manager.localMetadataBaseline.preserveLocalSongMetadataOriginals(localSong("content://unavailable.local/audio/8"))
         }.exceptionOrNull()
 
         assertTrue(lyricProbeCount > 0)

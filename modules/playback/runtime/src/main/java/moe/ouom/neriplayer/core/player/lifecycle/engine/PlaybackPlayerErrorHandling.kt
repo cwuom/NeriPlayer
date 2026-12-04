@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.core.player.lifecycle.engine
 
+import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
 import androidx.media3.common.PlaybackException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
-import moe.ouom.neriplayer.core.player.lifecycle.handleServerPlaybackError
 import moe.ouom.neriplayer.core.player.playback.playbackFailureRecoveryOwner
 import moe.ouom.neriplayer.core.player.resolver.youtube.YouTubeSeekRefreshPolicy
 import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
@@ -29,7 +29,7 @@ internal fun PlayerManager.handlePlayerError(error: PlaybackException) {
     playbackRuntimeWatchdog.reset(reason = "player_error")
 
     if (handlePlayerErrorAsTrackEnd(error)) return
-    if (handleServerPlaybackError(error)) return
+    if (serverPlayback.handleServerPlaybackError(error)) return
     val failure = capturePlayerErrorContext(error)
     if (trySwitchCandidateAfterPlayerError(error, failure)) return
     if (tryRefreshUrlAfterPlayerError(error, failure)) return

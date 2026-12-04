@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.url
 
+import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
 import android.app.Application
 import android.os.SystemClock
 import androidx.media3.common.PlaybackException
@@ -156,14 +157,14 @@ class PlayerManagerUrlRefreshCooldownTest {
     @Test
     fun `cooldown failure cannot stop a newer playback request`() = runTest {
         withPlaybackState {
-            manager.playbackAttempt.overrideForTest { copy(consecutivePlayFailures = manager.MAX_CONSECUTIVE_FAILURES - 1) }
+            manager.playbackAttempt.overrideForTest { copy(consecutivePlayFailures = MAX_CONSECUTIVE_FAILURES - 1) }
             requestCooldownFailure()
             manager.playbackAttempt.advanceRequestToken()
 
             runCurrent()
 
             assertTrue(commands.isEmpty())
-            assertEquals(manager.MAX_CONSECUTIVE_FAILURES - 1, manager.playbackAttempt.consecutivePlayFailures)
+            assertEquals(MAX_CONSECUTIVE_FAILURES - 1, manager.playbackAttempt.consecutivePlayFailures)
         }
     }
 

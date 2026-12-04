@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_REMOTE_TIMEOUT_MS
 import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,7 +61,7 @@ class PlaybackBufferingWatchdogTest {
                 testScheduler.runCurrent()
             }
             assertEquals(0, manager.playbackStartupWatchdog.recoveryAttempts)
-            testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+            testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
             assertTrue(manager.playbackStartupWatchdog.recoveryAttempts > 0)
         }
     }

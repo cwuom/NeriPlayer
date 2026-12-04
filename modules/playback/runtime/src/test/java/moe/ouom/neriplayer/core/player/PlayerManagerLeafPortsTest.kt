@@ -1,0 +1,151 @@
+package moe.ouom.neriplayer.core.player
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
+import moe.ouom.neriplayer.core.player.lan.LanGuestPlaybackSnapshot
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lifecycle.PlayerManagerStorageCacheMaintenancePort
+import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerPlaybackBehaviorSettingsPort
+import moe.ouom.neriplayer.core.player.lyrics.PlayerManagerLyricOffsetEditorPort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalMetadataBaselinePort
+import moe.ouom.neriplayer.core.player.playback.PlayerManagerLateLongFormResumePort
+import moe.ouom.neriplayer.core.player.playlist.PlayerManagerCurrentSongFavoritesPort
+import moe.ouom.neriplayer.core.player.report.AppPlatformPlayHistoryPort
+import moe.ouom.neriplayer.core.player.resolver.netease.PlayerManagerNeteaseFallbackResolverPort
+import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.core.player.url.OFFLINE_CACHE_URL_PREFIX
+import moe.ouom.neriplayer.core.player.url.PlayerManagerServerPlaybackPort
+import moe.ouom.neriplayer.core.player.url.PlayerManagerStoragePermissionEventsPort
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlayerEvent
+import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
+class PlayerManagerLeafPortsTest {
+    private val player = PlayerManager
+    private val song = SongItem(
+        id = 1L, name = "Song", artist = "Artist", album = "Album", albumId = 1L,
+        durationMs = 120_000L, coverUrl = null
+    )
+
+    @Test
+    fun `localized messages and favorite initialization reach the facade`() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val previousApp = player.engine.applicationForTest
+        val previousInitialization = player.engine.initializationInProgress
+        player.engine.installForTest(application = application, initializationInProgress = true)
+        try {
+            val resId = android.R.string.ok
+            val expected = player.getLocalizedString(resId)
+            PlayerManagerCurrentSongFavoritesPort.ensureInitialized()
+            assertTrue(PlayerManagerCurrentSongFavoritesPort.debugStackHint().isNotBlank())
+            assertEquals(expected, PlayerManagerCurrentSongFavoritesPort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerNeteaseFallbackResolverPort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerServerPlaybackPort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerStoragePermissionEventsPort.getLocalizedString(resId))
+        } finally {
+            player.engine.installForTest(application = previousApp, initializationInProgress = previousInitialization)
+        }
+    }
+
+    @Test
+    fun `source ports publish through the current session's event channel`() = runTest {
+        val previousScope = player.ioScope
+        player.runtimeSession.installForTest(ioScope = backgroundScope)
+        try {
+            val serverError = PlayerEvent.ShowError("server")
+            val serverEvent = async(start = CoroutineStart.UNDISPATCHED) { player.playerEventFlow.first() }
+            PlayerManagerServerPlaybackPort.postPlayerEvent(serverError)
+            assertEquals(serverError, serverEvent.await())
+
+            val storageError = PlayerEvent.ShowError("storage")
+            val storageEvent = async(start = CoroutineStart.UNDISPATCHED) { player.playerEventFlow.first() }
+            PlayerManagerStoragePermissionEventsPort.postPlayerEvent(storageError)
+            assertEquals(storageError, storageEvent.await())
+        } finally {
+            player.runtimeSession.installForTest(ioScope = previousScope)
+        }
+    }
+
+    @Test
+    fun `storage cache maintenance sees the effective offline media key`() {
+        val media = player.currentMedia
+        val previousUrl = media.mediaUrl.value
+        media.publishMediaUrl("${OFFLINE_CACHE_URL_PREFIX}recent-song")
+        try {
+            assertEquals("recent-song", PlayerManagerStorageCacheMaintenancePort.currentPlaybackCacheKeyForRecovery())
+        } finally {
+            media.publishMediaUrl(previousUrl)
+        }
+    }
+
+    @Test
+    fun `persistence ports respect the existing LAN guest guard`() = runTest {
+        val previous = LanPlaybackBinding.guestPlayback
+        LanPlaybackBinding.guestPlayback = LanGuestPlaybackSnapshot.capture()
+        try {
+            PlayerManagerLyricOffsetEditorPort.persistState()
+            PlayerManagerPlaybackBehaviorSettingsPort.persistState()
+            assertTrue(LanPlaybackBinding.guestPlayback != null)
+        } finally {
+            LanPlaybackBinding.guestPlayback = previous
+        }
+    }
+
+    @Test
+    fun `late resume carries the requested position through the playback policy`() {
+        assertEquals(
+            3_200L,
+            PlayerManagerLateLongFormResumePort.resolveRememberedLongFormPlaybackStartPosition(
+                song, requestedPositionMs = 3_200L, allowRememberedPosition = false
+            )
+        )
+    }
+
+    @Test
+    fun `metadata port resolves a downloaded sidecar target`() = runTest {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val previousApplication = player.engine.applicationForTest
+        val downloads = mock(PlayerDownloadAccess::class.java)
+        val uri = "content://test.media/download.flac"
+        `when`(downloads.getLocalPlaybackUri(application, song)).thenReturn(uri)
+        PlayerTestEnvironment.install(downloads = downloads)
+        player.engine.installForTest(application = application)
+        try {
+            val target = PlayerManagerLocalMetadataBaselinePort.resolveLocalSidecarWriteSong(song)
+            assertEquals(uri, target?.mediaUri)
+            assertEquals("download.flac", target?.localFileName)
+        } finally {
+            player.engine.installForTest(application = previousApplication)
+            PlayerTestEnvironment.reset()
+        }
+    }
+
+    @Test
+    fun `history authentication uses the injected platform clients`() = runTest {
+        val netease = mock(NeteaseClient::class.java)
+        val bili = mock(BiliClient::class.java)
+        `when`(netease.hasLogin()).thenReturn(true)
+        `when`(bili.hasPlayHistoryLogin()).thenReturn(false)
+        val port = AppPlatformPlayHistoryPort({ netease }, { bili })
+
+        assertTrue(port.neteaseSignedIn())
+        assertFalse(port.biliSignedIn())
+    }
+}

@@ -18,7 +18,6 @@ import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
 import moe.ouom.neriplayer.core.player.url.invalidateCachedResourceForPlaybackRecovery
 import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
 import moe.ouom.neriplayer.core.player.url.resolvePlaybackAudioInfoForListenTogetherStreamCandidate
-import moe.ouom.neriplayer.core.player.url.synchronizeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.watchdog.shouldInvalidateStalePlaybackCache
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
@@ -89,7 +88,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
                 resolvedAudioInfo = null,
                 existingAudioInfo = currentMedia.audioInfo.value
             )
-            val cacheSynchronization = synchronizeCachedPlaybackDescriptor(
+            val cacheSynchronization = playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 ownerSong = song,
                 audioInfo = selectedAudioInfo,

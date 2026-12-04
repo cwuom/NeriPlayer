@@ -30,11 +30,8 @@ import moe.ouom.neriplayer.core.player.lan.media.LanHostAudioPublication
 import moe.ouom.neriplayer.core.player.lan.relay.LanRelayOrigin
 import moe.ouom.neriplayer.core.player.lan.relay.LanPlaybackCacheSnapshot
 import moe.ouom.neriplayer.core.player.lan.relay.openLanNeteaseFallback
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
 import moe.ouom.neriplayer.core.player.url.currentListenTogetherShareableStreamUrls
 import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
-import moe.ouom.neriplayer.core.player.url.isPlaybackCacheKeyUnsafe
 import moe.ouom.neriplayer.core.player.url.listenTogetherQualityKeyFromStreamUrl
 import moe.ouom.neriplayer.core.player.url.lanPlayableStreamUrls
 import moe.ouom.neriplayer.core.player.url.listenTogetherYouTubeRecoveryForHttpStatus
@@ -157,7 +154,7 @@ internal class LanHostStreamPublisher {
         val key = initial?.takeIf { it.trackKey == track.stableKey }?.cacheKey ?: PlayerManager.computeCacheKey(song)
         if (key.startsWith("netease-preview-v1-")) return null
         val operation = currentCoroutineContext()
-        val current = { operation.isActive && host === server && PlayerManager.cache === cache && !PlayerManager.isPlaybackCacheKeyUnsafe(key) }
+        val current = { operation.isActive && host === server && PlayerManager.cache === cache && !PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(key) }
         val cached = try {
             withContext(Dispatchers.IO) {
                 PlayerManager.tryReadVerifiedOfflineCacheResult(key, song, shouldApplyCacheMutation = { false })
@@ -213,9 +210,9 @@ internal class LanHostStreamPublisher {
             tryUrls(alternatives.streamUrls)?.let { return quality(it) }
         }
         val fallback = openLanNeteaseFallback(track.channelId, {
-            withContext(Dispatchers.IO) { PlayerManager.tryResolveNeteaseMatchedLocalSource(song) }
+            withContext(Dispatchers.IO) { PlayerManager.neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song) }
         }, {
-            withContext(Dispatchers.IO) { PlayerManager.tryResolveNeteaseAutoBiliSource(song) }
+            withContext(Dispatchers.IO) { PlayerManager.neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song) }
         }, { candidate ->
             if (candidate.local) {
                 withContext(Dispatchers.IO) {

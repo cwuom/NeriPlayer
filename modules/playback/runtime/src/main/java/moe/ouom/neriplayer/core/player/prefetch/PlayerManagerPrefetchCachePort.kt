@@ -9,7 +9,6 @@ import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
 import moe.ouom.neriplayer.core.player.url.hasCompleteExoPlayerCache
 import moe.ouom.neriplayer.core.player.url.prepareExoPlayerCacheForPrefetch
-import moe.ouom.neriplayer.core.player.url.synchronizeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 
@@ -36,7 +35,7 @@ internal object PlayerManagerPrefetchCachePort : PrefetchCachePort {
         representationIdentity: String?,
         ownerSong: SongItem?,
         shouldApplyMutation: () -> Boolean
-    ): CachedPlaybackDescriptorSynchronizationResult = PlayerManager.synchronizeCachedPlaybackDescriptor(
+    ): CachedPlaybackDescriptorSynchronizationResult = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
         cacheKey = cacheKey,
         audioInfo = audioInfo,
         expectedContentLength = expectedContentLength,
