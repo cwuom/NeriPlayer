@@ -80,6 +80,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
+import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.data.stats.PlaybackStatsHotPlaylistPreview
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.stats.hotPlaybackStatsQuery
@@ -110,15 +111,16 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 
-enum class LibraryTab(val labelResId: Int) {
-    LOCAL(CoreCommonR.string.library_tab_local),
-    FAVORITE(CoreCommonR.string.library_tab_favorite),
-    MY_MUSIC(CoreCommonR.string.server_my_music),
-    YTMUSIC(CoreCommonR.string.library_tab_youtube_music),
-    NETEASE(CoreCommonR.string.library_tab_netease),
-    NETEASEALBUM(CoreCommonR.string.library_tab_netease_album),
-    BILI(CoreCommonR.string.library_tab_bilibili),
-    QQMUSIC(CoreCommonR.string.library_tab_qqmusic)
+/** [storageKey] 是持久化排序用的稳定标识，枚举改名时不能跟着改。 */
+enum class LibraryTab(val labelResId: Int, val storageKey: String) {
+    LOCAL(CoreCommonR.string.library_tab_local, "local"),
+    FAVORITE(CoreCommonR.string.library_tab_favorite, "favorite"),
+    MY_MUSIC(CoreCommonR.string.server_my_music, "my_music"),
+    YTMUSIC(CoreCommonR.string.library_tab_youtube_music, "youtube_music"),
+    NETEASE(CoreCommonR.string.library_tab_netease, "netease"),
+    NETEASEALBUM(CoreCommonR.string.library_tab_netease_album, "netease_album"),
+    BILI(CoreCommonR.string.library_tab_bilibili, "bilibili"),
+    QQMUSIC(CoreCommonR.string.library_tab_qqmusic, "qqmusic")
 }
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
@@ -198,9 +200,39 @@ internal fun rememberHotPlaylists(
     return hotPlaylists
 }
 
+/**
+ * 媒体库标签的展示顺序：[customOrder] 里认得的标签排在前面，其余按默认顺序补在后面，
+ * 这样以后新增的标签不会因为用户存过旧顺序而消失。
+ */
 internal fun libraryTabDisplayOrder(
     isInternational: Boolean,
-    youtubeEnabled: Boolean = true
+    youtubeEnabled: Boolean = true,
+    customOrder: List<String> = emptyList()
+): List<LibraryTab> {
+    val defaultTabs = libraryTabDefaultOrder(isInternational, youtubeEnabled)
+    val customTabs = customOrder
+        .mapNotNull { key -> defaultTabs.firstOrNull { it.storageKey == key } }
+        .distinct()
+    return customTabs + defaultTabs.filterNot { it in customTabs }
+}
+
+/**
+ * 把设置页里拖动后的可见顺序写回完整顺序。YouTube 关闭时它的标签不可见，
+ * 但要留在原位置，重新打开后用户的顺序不变。
+ */
+internal fun libraryTabOrderAfterReorder(
+    isInternational: Boolean,
+    customOrder: List<String>,
+    reorderedVisibleTabs: List<LibraryTab>
+): List<String> {
+    val fullOrder = libraryTabDisplayOrder(isInternational, youtubeEnabled = true, customOrder)
+        .map { it.storageKey }
+    return mergeVisibleHomeSectionOrder(fullOrder, reorderedVisibleTabs.map { it.storageKey })
+}
+
+private fun libraryTabDefaultOrder(
+    isInternational: Boolean,
+    youtubeEnabled: Boolean
 ): List<LibraryTab> {
     val orderedTabs = if (isInternational && youtubeEnabled) {
         listOf(
@@ -224,6 +256,29 @@ internal fun libraryTabDisplayOrder(
     return if (youtubeEnabled) orderedTabs else orderedTabs - LibraryTab.YTMUSIC
 }
 
+private class LibraryTabOrder(val tabs: List<LibraryTab>, val loaded: Boolean)
+
+@Composable
+private fun rememberLibraryTabOrder(): LibraryTabOrder {
+    val isInternational by AppContainer.settingsRepo.internationalizationEnabledFlow
+        .collectAsStateWithLifecycle(initialValue = false)
+    val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
+        .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
+    val customOrder by AppContainer.settingsRepo.libraryTabOrderFlow
+        .collectAsStateWithLifecycle(initialValue = null)
+    return remember(isInternational, youtubeEnabled, customOrder) {
+        LibraryTabOrder(
+            tabs = libraryTabDisplayOrder(isInternational, youtubeEnabled, customOrder.orEmpty()),
+            loaded = customOrder != null
+        )
+    }
+}
+
+internal fun libraryTabPageOf(orderedTabs: List<LibraryTab>, tab: LibraryTab?): Int {
+    if (tab == null) return 0
+    return orderedTabs.indexOf(tab.asVisibleLibraryTab()).takeIf { it >= 0 } ?: 0
+}
+
 internal fun LibraryTab.asVisibleLibraryTab(): LibraryTab {
     return if (this == LibraryTab.NETEASEALBUM) LibraryTab.NETEASE else this
 }
@@ -240,7 +295,8 @@ internal fun LibraryTab?.isRefreshable(): Boolean {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
-    initialTab: LibraryTab = LibraryTab.LOCAL,
+    // null 表示还没选过标签，进入时打开排序后的第一个
+    initialTab: LibraryTab? = null,
     onTabChange: (LibraryTab) -> Unit = {},
     localListState: LazyListState,
     favoriteListState: LazyListState,
@@ -284,15 +340,10 @@ fun LibraryScreen(
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)
     }
-    val isInternational by AppContainer.settingsRepo.internationalizationEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = false)
-    val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val orderedTabs = remember(isInternational, youtubeEnabled) {
-        libraryTabDisplayOrder(isInternational, youtubeEnabled)
-    }
+    val tabOrder = rememberLibraryTabOrder()
+    val orderedTabs = tabOrder.tabs
     val initialPage = remember(orderedTabs, initialTab) {
-        orderedTabs.indexOf(initialTab.asVisibleLibraryTab()).takeIf { it >= 0 } ?: 0
+        libraryTabPageOf(orderedTabs, initialTab)
     }
 
     val pagerState = rememberPagerState(
@@ -347,13 +398,15 @@ fun LibraryScreen(
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 0.dp
 
     LaunchedEffect(initialTab, orderedTabs) {
-        val targetPage = orderedTabs.indexOf(initialTab.asVisibleLibraryTab()).takeIf { it >= 0 } ?: 0
+        val targetPage = libraryTabPageOf(orderedTabs, initialTab)
         if (pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab) {
+    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded) {
+        // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
+        if (initialTab == null && !tabOrder.loaded) return@LaunchedEffect
         val currentTab = orderedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (currentTab != initialTab) {
             onTabChange(currentTab)

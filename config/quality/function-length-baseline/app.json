@@ -125,7 +125,7 @@
     "NeteaseHomeSongListScreen(NeteaseHomeSongSource,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 359
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreen.kt": {
-    "LibraryScreen(LibraryTab,(LibraryTab)->Unit,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,TopAppBarState,(LocalPlaylist)->Unit,(ServerAlbum)->Unit,(ServerArtist)->Unit,(LocalArtistSummary)->Unit,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,()->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliPlaylist)->Unit,(BiliPlaylist)->Unit,()->Unit,()->Unit,Boolean,MainTabReselectRequests?)": 275
+    "LibraryScreen(LibraryTab?,(LibraryTab)->Unit,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,TopAppBarState,(LocalPlaylist)->Unit,(ServerAlbum)->Unit,(ServerArtist)->Unit,(LocalArtistSummary)->Unit,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,()->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliPlaylist)->Unit,(BiliPlaylist)->Unit,()->Unit,()->Unit,Boolean,MainTabReselectRequests?)": 271
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenFavoriteContent.kt": {
     "FavoritePlaylistList(LazyListState,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliPlaylist)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,Boolean,FollowedArtistImportViewModel)": 585
@@ -137,7 +137,7 @@
     "YouTubeMusicPlaylistList(List<YouTubeMusicPlaylist>,String?,LazyListState,(YouTubeMusicPlaylist)->Unit,()->Unit,Boolean)": 228
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/SettingsScreen.kt": {
-    "SettingsScreen(LazyListState,AppSettingsHostBindings,Boolean,()->Unit,MainTabReselectRequests?)": 1066
+    "SettingsScreen(LazyListState,AppSettingsHostBindings,Boolean,()->Unit,MainTabReselectRequests?)": 1054
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/XiaomiSuperIslandLyricsSetting.kt": {
     "XiaomiSuperIslandSettingsBody(XiaomiSuperIslandSettings,(XiaomiSuperIslandSettings)->Unit,Boolean,Boolean,()->Unit)": 235

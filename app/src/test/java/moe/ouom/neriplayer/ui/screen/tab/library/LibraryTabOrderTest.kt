@@ -40,6 +40,59 @@ class LibraryTabOrderTest {
     }
 
     @Test
+    fun `saved order goes first and tabs it does not know keep their default order`() {
+        assertEquals(
+            listOf(FAVORITE, BILI, LOCAL, NETEASE, YTMUSIC, MY_MUSIC),
+            libraryTabDisplayOrder(
+                isInternational = false,
+                youtubeEnabled = true,
+                customOrder = listOf("favorite", "bilibili", "unknown", "favorite", "qqmusic")
+            )
+        )
+    }
+
+    @Test
+    fun `saved order drops YouTube Music while it is disabled`() {
+        assertEquals(
+            listOf(BILI, LOCAL, FAVORITE, NETEASE, MY_MUSIC),
+            libraryTabDisplayOrder(
+                isInternational = true,
+                youtubeEnabled = false,
+                customOrder = listOf("bilibili", "youtube_music")
+            )
+        )
+    }
+
+    @Test
+    fun `reordering with YouTube disabled keeps its saved slot`() {
+        val saved = listOf("youtube_music", "local", "favorite", "netease", "bilibili", "my_music")
+        val visible = libraryTabDisplayOrder(isInternational = false, youtubeEnabled = false, customOrder = saved)
+
+        val reordered = libraryTabOrderAfterReorder(
+            isInternational = false,
+            customOrder = saved,
+            reorderedVisibleTabs = listOf(FAVORITE) + (visible - FAVORITE)
+        )
+
+        assertEquals(listOf("youtube_music", "favorite", "local", "netease", "bilibili", "my_music"), reordered)
+    }
+
+    @Test
+    fun `library opens on the first ordered tab until the user picks one`() {
+        val tabs = listOf(FAVORITE, LOCAL, NETEASE, BILI)
+
+        assertEquals(0, libraryTabPageOf(tabs, null))
+        assertEquals(2, libraryTabPageOf(tabs, NETEASEALBUM))
+        assertEquals(0, libraryTabPageOf(tabs, YTMUSIC))
+    }
+
+    @Test
+    fun `storage keys are unique so saved orders cannot collide`() {
+        val keys = LibraryTab.entries.map { it.storageKey }
+        assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test
     fun `remote catalogue tabs are refreshable including the Netease album sub tab`() {
         listOf(BILI, YTMUSIC, NETEASE, NETEASEALBUM).forEach { tab ->
             assertTrue("$tab should be refreshable", tab.isRefreshable())

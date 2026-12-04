@@ -123,9 +123,10 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingBackgroun
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsLyricsAppearanceContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationBackgroundCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationControlsCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHighlight
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationRepositories
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationPlaybackInfoCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationStartCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.settingsPersonalizationPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeAutoModeListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeColorSpecSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeModeSelectorListItem
@@ -589,30 +590,18 @@ internal fun SettingsScreen(
                         },
 
                         SettingsPage.Personalization to {
-                            item(key = "${selectedPage.name}:card:0") {
-                                SettingsPersonalizationStartCard(
-                                    autoSettingsRepository = autoSettingsRepository,
-                                    scope = scope,
-                                    defaultStartDestinationLabel = defaultStartDestinationLabel,
-                                    onOpenDefaultStartDestination = {
-                                        showDefaultStartDestinationDialog = true
-                                    },
-                                    highlightTargetId = settingsHighlightTargetId,
-                                    highlightPulse = settingsHighlightPulse,
-                                    onHighlightFinished = onSettingsHighlightFinished
+                            settingsPersonalizationPageItems(
+                                repositories = SettingsPersonalizationRepositories(autoSettingsRepository, repository),
+                                scope = scope,
+                                otherState = otherState,
+                                homeStartAvailable = homeStartAvailable,
+                                defaultStartDestinationLabel = defaultStartDestinationLabel,
+                                onOpenDefaultStartDestination = { showDefaultStartDestinationDialog = true },
+                                homeActions = homeActions,
+                                highlight = SettingsPersonalizationHighlight(
+                                    settingsHighlightTargetId, settingsHighlightPulse, onSettingsHighlightFinished
                                 )
-                            }
-                            item(key = "${selectedPage.name}:card:1") {
-                                SettingsPersonalizationHomeCard(
-                                    internationalEnabled = otherState.internationalizationEnabled,
-                                    homeStartAvailable = homeStartAvailable,
-                                    state = otherState.homeCards,
-                                    actions = homeActions,
-                                    highlightTargetId = settingsHighlightTargetId,
-                                    highlightPulse = settingsHighlightPulse,
-                                    onHighlightFinished = onSettingsHighlightFinished
-                                )
-                            }
+                            )
                         },
 
                         SettingsPage.NowPlaying to {
