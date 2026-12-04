@@ -61,6 +61,20 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | Save the playback checkpoint and intent before service restart, and observe output and USB settings |
 | `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | Retry position after a server source failure, DLNA handoff, and cached media reads |
 
+## Feature hosts
+
+Features access the player through host interfaces. The adapters forward calls and return the original state flows. Feature code owns the decisions.
+
+| Feature | Interface | Adapter file |
+| --- | --- | --- |
+| LAN playback | `LanPlayerHost` | `lan/PlayerManagerLanHostPort.kt` |
+| USB exclusive | `UsbExclusivePlayerHost` | `usb/PlayerManagerUsbExclusiveHostPort.kt` |
+| Playback service | `PlaybackServicePlayerHost` | `service/PlayerManagerPlaybackServiceHostPort.kt` |
+| DLNA session | `DlnaSessionPlayerHost` | `dlna/session/PlayerManagerDlnaSessionHostPort.kt` |
+| Lyricon | `LyriconLyricsPlayerHost` | `integration/lyrics/PlayerManagerLyriconLyricsHostPort.kt` |
+| Listen Together | `ListenTogetherPlaybackHost`, `ListenTogetherStreamPlayerHost` | `ltw/PlayerManagerListenTogetherHostPort.kt` |
+| Playback watchdogs | `PlaybackWatchdogPort`, `PlaybackStartupWatchdogPort`, `PlaybackRuntimeWatchdogPort` | `watchdog/PlayerManagerWatchdogPort.kt` |
+
 ## Conventions
 
 - Put new state in an owner. `PlayerManager.kt` provides the facade and assembles dependencies. The gate rejects growth in `var` properties, non-private mutable holders, extension files and lines.

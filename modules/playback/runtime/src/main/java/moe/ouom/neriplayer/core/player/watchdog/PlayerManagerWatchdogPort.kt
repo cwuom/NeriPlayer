@@ -2,16 +2,15 @@ package moe.ouom.neriplayer.core.player.watchdog
 
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
+import moe.ouom.neriplayer.core.player.url.PlayerManagerPlaybackUrlEventsPort
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
-import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 
@@ -24,8 +23,7 @@ internal abstract class PlayerManagerWatchdogPort : PlaybackWatchdogPort {
 
     override fun player(): Player = PlayerManager.player
 
-    override fun bufferedDurationMs(): Long =
-        runCatching { PlayerManager.player.totalBufferedDuration.coerceAtLeast(0L) }.getOrDefault(0L)
+    override fun bufferedDurationMs(): Long = readWatchdogBufferedDurationMs(this)
 
     override fun currentSong(): SongItem? = PlayerManager.currentSongFlow.value
 
@@ -111,7 +109,7 @@ internal object PlayerManagerRuntimeWatchdogPort : PlayerManagerWatchdogPort(), 
 
     override fun isAudioRouteMuteSuppressed(): Boolean = PlayerManager.audioRouteMuteSuppressedFlow.value
 
-    override fun isPendingPauseActive(): Boolean = PlayerManager.playbackVolume.pendingPauseJobForTest?.isActive == true
+    override fun isPendingPauseActive(): Boolean = PlayerManager.playbackVolume.isPendingPauseActive()
 
     override fun applyAudioFocusPolicyOnMainThread() {
         PlayerManager.applyAudioFocusPolicyOnMainThread()
@@ -124,13 +122,8 @@ internal object PlayerManagerRuntimeWatchdogPort : PlayerManagerWatchdogPort(), 
     override fun holdPlaybackForNetworkIfOffline(reason: String): Boolean =
         PlayerManager.holdPlaybackForNetworkIfOffline(reason)
 
-    override fun postPlaybackFailedError(errorCode: String) {
-        PlayerManager.postPlayerEvent(
-            PlayerEvent.ShowError(
-                PlayerManager.getLocalizedString(CoreCommonR.string.player_playback_failed_with_code, errorCode)
-            )
-        )
-    }
+    override fun postPlaybackFailedError(errorCode: String) =
+        postWatchdogPlaybackFailedError(PlayerManagerPlaybackUrlEventsPort, errorCode)
 
     override fun pauseForSafety(debugReason: String) {
         PlayerManager.pauseImpl(

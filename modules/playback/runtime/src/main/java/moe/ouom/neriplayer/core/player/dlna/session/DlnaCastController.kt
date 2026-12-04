@@ -76,7 +76,8 @@ internal class DlnaCastController(
     )
     private val tracks: DlnaTrackCasting = DlnaTrackCasting(
         session, progress, seek, commands, controlClient, mediaServer, { sourceResolver }, { lockController },
-        { initialized }, { resId, args -> localized(resId, *args) }, DlnaPollNudge(::nudgePolling)
+        { initialized }, { resId, args -> localized(resId, *args) }, DlnaPollNudge(::nudgePolling),
+        PlayerManagerDlnaSessionHostPort
     )
     private val monitor: DlnaTransportMonitor = DlnaTransportMonitor(
         session, progress, tracks, controlClient, mediaServer, { lockController },

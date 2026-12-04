@@ -61,6 +61,20 @@
 | `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | 服务重启前保存播放位置与意图，订阅输出与 USB 设置 |
 | `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | 服务器音源失败后的重试位置、DLNA 播放衔接与缓存读取 |
 
+## 功能宿主接口
+
+功能代码通过宿主接口访问播放器。适配器转发调用并返回原有状态流，功能代码负责决策。
+
+| 功能 | 接口 | 适配器文件 |
+| --- | --- | --- |
+| 局域网播放 | `LanPlayerHost` | `lan/PlayerManagerLanHostPort.kt` |
+| USB 独占 | `UsbExclusivePlayerHost` | `usb/PlayerManagerUsbExclusiveHostPort.kt` |
+| 播放服务 | `PlaybackServicePlayerHost` | `service/PlayerManagerPlaybackServiceHostPort.kt` |
+| DLNA 会话 | `DlnaSessionPlayerHost` | `dlna/session/PlayerManagerDlnaSessionHostPort.kt` |
+| Lyricon | `LyriconLyricsPlayerHost` | `integration/lyrics/PlayerManagerLyriconLyricsHostPort.kt` |
+| 一起听 | `ListenTogetherPlaybackHost`、`ListenTogetherStreamPlayerHost` | `ltw/PlayerManagerListenTogetherHostPort.kt` |
+| 播放看门狗 | `PlaybackWatchdogPort`、`PlaybackStartupWatchdogPort`、`PlaybackRuntimeWatchdogPort` | `watchdog/PlayerManagerWatchdogPort.kt` |
+
 ## 约定
 
 - 新状态放进合适的 owner，或新建 owner。`PlayerManager.kt` 负责门面和依赖组装。门禁会拦下 `var`、非私有可变容器、扩展文件和行数的增长。

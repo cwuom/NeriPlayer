@@ -12,7 +12,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorSpec
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorTransferMode
 import moe.ouom.neriplayer.core.player.policy.usb.isUsbExclusiveBackgroundAudioAnchorBuiltInRoute
@@ -36,11 +35,12 @@ internal class DlnaServiceKeepAliveController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val host: UsbExclusiveKeepAliveServiceHost,
+    playerHost: DlnaSessionPlayerHost = PlayerManagerDlnaSessionHostPort,
     private val holdKeepAliveProvider: () -> Boolean = {
         DlnaCastManager.shouldHoldBackgroundKeepAlive() &&
-            !PlayerManager.isUsbExclusivePlaybackActiveForForegroundService()
+            !playerHost.isUsbPlaybackActiveForKeepAlive()
     },
-    private val appInForegroundProvider: () -> Boolean = { PlayerManager.usbExclusiveAppInForeground },
+    private val appInForegroundProvider: () -> Boolean = { playerHost.isAppInForeground() },
     private val renewLocksAction: (Boolean) -> Unit = { force -> DlnaCastManager.renewCastLocks(forceRenew = force) }
 ) {
     companion object {

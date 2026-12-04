@@ -34,7 +34,8 @@ internal class DlnaTrackCasting(
     private val lockController: () -> DlnaNetworkAndLockController,
     private val initialized: () -> Boolean,
     private val localize: (Int, Array<out Any>) -> String,
-    private val pollNudge: DlnaPollNudge
+    private val pollNudge: DlnaPollNudge,
+    private val playerHost: DlnaSessionPlayerHost
 ) {
     private var castJob: Job? = null
     private var nextPrequeueJob: Job? = null
@@ -294,7 +295,7 @@ internal class DlnaTrackCasting(
             }
 
             val options = session.castState.optionsFor(device.udn)
-            val requestedLossless = isRequestedLosslessForSong(song)
+            val requestedLossless = isRequestedLosslessForSong(song, playerHost)
             val outcome = sourceResolver().prepareForCast(
                 song = song,
                 generationId = gen,
@@ -618,7 +619,7 @@ internal class DlnaTrackCasting(
                 song = nextSong,
                 generationId = forTrackGen,
                 urlResult = urlResolution.result,
-                requestedLosslessQuality = isRequestedLosslessForSong(nextSong),
+                requestedLosslessQuality = isRequestedLosslessForSong(nextSong, playerHost),
                 device = device,
                 options = options,
                 isCancelled = jobCancelled,

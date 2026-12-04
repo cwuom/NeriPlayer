@@ -1,24 +1,16 @@
 package moe.ouom.neriplayer.core.player.ltw
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.url.hasUsableListenTogetherLocalDirectStream
-import moe.ouom.neriplayer.data.local.media.LocalSongSupport
-import moe.ouom.neriplayer.data.ltw.mapping.DefaultListenTogetherSongMapper
-import moe.ouom.neriplayer.data.ltw.mapping.ListenTogetherSongMapper
+import moe.ouom.neriplayer.core.player.url.resolve.ShareableListenTogetherStreamResolution
 import moe.ouom.neriplayer.data.ltw.playback.ListenTogetherPlaybackHost
-import moe.ouom.neriplayer.data.ltw.playback.normalizedDirectStreamUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherStreamResolution
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 
-object PlayerListenTogetherSongMapper : ListenTogetherSongMapper by DefaultListenTogetherSongMapper(
-    isLocalSong = { LocalSongSupport.isLocalSong(it, null) },
-    localAlbumIdentity = LocalSongSupport.LOCAL_ALBUM_IDENTITY,
-    resolvedStreamUrls = { PlayerManager.currentListenTogetherShareableStreamUrls() }
-)
-
 object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
+    private val streams = ListenTogetherStreamAccess(PlayerManagerListenTogetherStreamPort)
+
     override fun onListenTogetherSessionJoined() {
         PlayerManager.disableHeartbeatForListenTogetherRoom()
     }
@@ -59,20 +51,23 @@ object PlayerManagerListenTogetherHost : ListenTogetherPlaybackHost {
     override fun isTransportActive() = PlayerManager.isTransportActive()
     override fun isUsbExclusiveOutputEnabled() = PlayerManager.usbExclusivePlaybackEnabled
     override fun currentSong(): SongItem? = currentSongFlow.value
-    override fun stableKey(song: SongItem): String? = with(PlayerListenTogetherSongMapper) { song.toListenTogetherTrackOrNull()?.stableKey }
+    override fun stableKey(song: SongItem): String? = streams.stableKey(song)
     override fun playbackPositionMs(): Long = playbackPositionFlow.value
     override fun playbackResolutionPending(): Boolean = isPendingMediaLoadActive()
-    override suspend fun resolveShareableStreamUrls(song: SongItem): ListenTogetherStreamResolution {
-        val resolution = PlayerManager.resolveShareableListenTogetherStreamUrls(song)
-        return ListenTogetherStreamResolution(resolution.streamUrls, resolution.isPreviewOnly)
-    }
-    override fun hasUsableLocalDirectStream(track: ListenTogetherTrack): Boolean {
-        val song = currentSong() ?: return false
-        return hasUsableListenTogetherLocalDirectStream(
-            currentSongMatchesTarget = with(PlayerListenTogetherSongMapper) { song.sameTrackAs(track.toSongItem()) },
-            currentSongHasDirectStream = normalizedDirectStreamUrl(song.streamUrl) != null,
-            currentMediaHasDirectStream = normalizedDirectStreamUrl(currentMediaUrlFlow.value) != null,
-            currentPlaybackCandidateIsPreview = PlayerManager.playbackAttempt.currentCandidate()?.isPreviewClip ?: false
-        )
-    }
+    override suspend fun resolveShareableStreamUrls(song: SongItem): ListenTogetherStreamResolution =
+        streams.resolveShareableStreamUrls(song)
+
+    override fun hasUsableLocalDirectStream(track: ListenTogetherTrack): Boolean =
+        streams.hasUsableLocalDirectStream(track)
+}
+
+internal object PlayerManagerListenTogetherStreamPort : ListenTogetherStreamPlayerHost {
+    override fun currentSong(): SongItem? = PlayerManager.currentSongFlow.value
+
+    override fun currentMediaUrl(): String? = PlayerManager.currentMediaUrlFlow.value
+
+    override fun currentCandidateIsPreview(): Boolean? = PlayerManager.playbackAttempt.currentCandidate()?.isPreviewClip
+
+    override suspend fun resolveShareableStream(song: SongItem): ShareableListenTogetherStreamResolution =
+        PlayerManager.resolveShareableListenTogetherStreamUrls(song)
 }
