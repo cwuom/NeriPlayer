@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.io.IOException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
@@ -59,20 +61,30 @@ internal fun SettingsPersonalizationLibraryCard(
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
 ) {
-    val customOrder by settingsRepository.libraryTabOrderFlow
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    // null 表示已保存的顺序还没读出来，这时不能拖，否则会以默认顺序为基础覆盖它
+    val savedOrder by settingsRepository.libraryTabOrderFlow
+        .collectAsStateWithLifecycle(initialValue = null)
     val youtubeEnabled by settingsRepository.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
+    val saveOrder: (List<String>) -> Unit = { order ->
+        scope.launch {
+            try {
+                settingsRepository.setLibraryTabOrder(order)
+            } catch (error: IOException) {
+                NPLogger.e("SettingsLibraryTabOrder", "保存媒体库标签顺序失败", error)
+            }
+        }
+    }
     SettingsLibraryTabOrderCard(
-        tabs = remember(internationalEnabled, youtubeEnabled, customOrder) {
-            libraryTabDisplayOrder(internationalEnabled, youtubeEnabled, customOrder)
+        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder) {
+            libraryTabDisplayOrder(internationalEnabled, youtubeEnabled, savedOrder.orEmpty())
         },
-        customized = customOrder.isNotEmpty(),
+        customized = !savedOrder.isNullOrEmpty(),
+        reorderEnabled = savedOrder != null,
         onReorder = { reordered ->
-            val order = libraryTabOrderAfterReorder(internationalEnabled, customOrder, reordered)
-            scope.launch { settingsRepository.setLibraryTabOrder(order) }
+            libraryTabOrderAfterReorder(internationalEnabled, savedOrder, reordered)?.let(saveOrder)
         },
-        onReset = { scope.launch { settingsRepository.setLibraryTabOrder(emptyList()) } },
+        onReset = { saveOrder(emptyList()) },
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished
@@ -85,6 +97,7 @@ internal fun SettingsLibraryTabOrderCard(
     customized: Boolean,
     onReorder: (List<LibraryTab>) -> Unit,
     onReset: () -> Unit,
+    reorderEnabled: Boolean = true,
     highlightTargetId: String? = null,
     highlightPulse: Int = 0,
     onHighlightFinished: (() -> Unit)? = null
@@ -109,7 +122,9 @@ internal fun SettingsLibraryTabOrderCard(
             ReorderableItem {
                 ReorderDragLift(isDragging) {
                     ListItem(
-                        leadingContent = { HomeReorderHandleIcon(title, keys, index, reorderKeys) },
+                        leadingContent = {
+                            HomeReorderHandleIcon(title, keys, index, reorderKeys, enabled = reorderEnabled)
+                        },
                         headlineContent = { Text(title) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )

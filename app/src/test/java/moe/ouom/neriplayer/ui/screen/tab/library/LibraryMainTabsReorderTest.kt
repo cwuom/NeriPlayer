@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -55,11 +56,29 @@ class LibraryMainTabsReorderTest {
             context.getString(CoreCommonR.string.library_tab_move_earlier)
         )
         composeRule.waitForIdle()
-        label(NETEASE).performTouchInput { click() }
+        // 收藏已显示在第一位，但保存还没生效，源顺序里它仍是下标 1
+        label(FAVORITE).performTouchInput { click() }
         composeRule.waitForIdle()
 
         assertEquals(listOf(listOf(FAVORITE, LOCAL, NETEASE, BILI, MY_MUSIC)), reorders)
-        assertEquals("tapping Netease selects Netease's page in the source order", listOf(2), selections)
+        assertEquals("tapping the moved tab selects its page in the source order", listOf(1), selections)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun failedSaveRestoresTheOrderAndOffersOnlyPossibleMoves() {
+        render(UiStyle.Material, onReorder = {}, saveSucceeds = false)
+
+        label(FAVORITE).performCustomAccessibilityActionWithLabel(
+            context.getString(CoreCommonR.string.library_tab_move_earlier)
+        )
+        composeRule.waitForIdle()
+
+        // 保存失败后本地重新排回第一位：只能后移，不能前移
+        assertEquals(
+            listOf(context.getString(CoreCommonR.string.library_tab_move_later)),
+            label(LOCAL).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+        )
     }
 
     private fun assertLongPressDragMovesLocalAfterFavorite(style: UiStyle) {
@@ -84,7 +103,8 @@ class LibraryMainTabsReorderTest {
         style: UiStyle,
         onSelected: (Int) -> Unit = {},
         onReorder: (List<LibraryTab>) -> Unit,
-        applyReorder: Boolean = true
+        applyReorder: Boolean = true,
+        saveSucceeds: Boolean = true
     ) {
         composeRule.setContent {
             NeriTheme(
@@ -102,7 +122,8 @@ class LibraryMainTabsReorderTest {
                     onTabSelected = onSelected,
                     onReorder = { order ->
                         onReorder(order)
-                        if (applyReorder) shown = order
+                        if (applyReorder && saveSucceeds) shown = order
+                        saveSucceeds
                     }
                 )
             }

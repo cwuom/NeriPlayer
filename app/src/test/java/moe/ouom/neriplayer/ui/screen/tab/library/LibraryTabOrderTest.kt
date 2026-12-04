@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASEALBUM
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.QQMUSIC
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.YTMUSIC
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,17 @@ class LibraryTabOrderTest {
         )
 
         assertEquals(listOf("youtube_music", "favorite", "local", "netease", "bilibili", "my_music"), reordered)
+    }
+
+    @Test
+    fun `nothing is saved before the saved order has been read`() {
+        val reordered = libraryTabOrderAfterReorder(
+            isInternational = false,
+            customOrder = null,
+            reorderedVisibleTabs = listOf(FAVORITE, LOCAL)
+        )
+
+        assertNull("an unread order must not be replaced by the default one", reordered)
     }
 
     @Test

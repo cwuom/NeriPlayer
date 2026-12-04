@@ -107,7 +107,8 @@ import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
 
 /**
- * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 交出新顺序；
+ * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 保存新顺序，
+ * 它返回 false（没保存成功）时标签栏退回 [tabs] 的顺序；
  * 选中状态按标签身份跟随，拖动中不会切走当前页。
  */
 @Composable
@@ -115,7 +116,7 @@ internal fun LibraryMainTabs(
     tabs: List<LibraryTab>,
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
-    onReorder: (List<LibraryTab>) -> Unit = {}
+    onReorder: suspend (List<LibraryTab>) -> Boolean = { true }
 ) {
     val reorder = rememberTabReorderState(
         source = tabs,

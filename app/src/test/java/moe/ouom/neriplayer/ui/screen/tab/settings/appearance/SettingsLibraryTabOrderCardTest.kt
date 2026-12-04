@@ -4,7 +4,12 @@ import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -79,6 +84,42 @@ class SettingsLibraryTabOrderCardTest {
         assertEquals(listOf(listOf(LOCAL, FAVORITE, BILI, NETEASE)), reorders)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun ctrlArrowOnTheFocusedHandleMovesTheRow() {
+        val reorders = mutableListOf<List<LibraryTab>>()
+        render(customized = false, onReorder = { reorders += it })
+        val localHandle = handle(LOCAL, useUnmergedTree = true)
+        localHandle.requestFocus()
+
+        // 单独的方向键只切换焦点（落到收藏的手柄上），不移动
+        localHandle.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        assertTrue(reorders.isEmpty())
+        handle(FAVORITE, useUnmergedTree = true).performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.DirectionDown) }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(listOf(LOCAL, NETEASE, FAVORITE, BILI)), reorders)
+    }
+
+    @Test
+    fun handlesStayInertUntilTheSavedOrderIsRead() {
+        val reorders = mutableListOf<List<LibraryTab>>()
+        render(customized = false, reorderEnabled = false, onReorder = { reorders += it })
+
+        assertTrue(handle(LOCAL).fetchSemanticsNode().config[SemanticsActions.CustomActions].isEmpty())
+        handle(NETEASE, useUnmergedTree = true).performTouchInput {
+            down(center)
+            repeat(5) { moveBy(androidx.compose.ui.geometry.Offset(0f, 50f)) }
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(reorders.isEmpty())
+    }
+
     @Test
     fun resetIsOfferedOnlyForASavedOrder() {
         render(customized = false)
@@ -107,6 +148,7 @@ class SettingsLibraryTabOrderCardTest {
 
     private fun render(
         customized: Boolean,
+        reorderEnabled: Boolean = true,
         onReorder: (List<LibraryTab>) -> Unit = {},
         onReset: () -> Unit = {}
     ) {
@@ -122,7 +164,8 @@ class SettingsLibraryTabOrderCardTest {
                     tabs = tabs,
                     customized = customized,
                     onReorder = onReorder,
-                    onReset = onReset
+                    onReset = onReset,
+                    reorderEnabled = reorderEnabled
                 )
             }
         }

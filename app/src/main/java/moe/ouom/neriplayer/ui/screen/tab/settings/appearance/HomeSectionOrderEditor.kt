@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
  */
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,15 +35,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -80,6 +92,13 @@ private fun Modifier.trackEdges(edges: ReorderEdges) = onGloballyPositioned { co
 }
 
 private val LocalReorderColumnEdges = staticCompositionLocalOf<ReorderEdges?> { null }
+
+/** 键盘移动后要聚焦的那一项：新顺序存好、列表重组后，由它所在位置的手柄接回焦点。 */
+private class ReorderFocusTarget {
+    var pendingItem: Any? = null
+}
+
+private val LocalReorderFocusTarget = staticCompositionLocalOf<ReorderFocusTarget?> { null }
 private val LocalReorderDragRange = staticCompositionLocalOf { { UnboundedDragRange } }
 
 /**
@@ -95,7 +114,11 @@ internal fun <T> HomeReorderableColumn(
 ) {
     val context = LocalContext.current
     val columnEdges = remember { ReorderEdges() }
-    CompositionLocalProvider(LocalReorderColumnEdges provides columnEdges) {
+    val focusTarget = remember { ReorderFocusTarget() }
+    CompositionLocalProvider(
+        LocalReorderColumnEdges provides columnEdges,
+        LocalReorderFocusTarget provides focusTarget
+    ) {
         ReorderableColumn(
             list = items,
             onSettle = { fromIndex, toIndex ->
@@ -116,14 +139,17 @@ internal fun <T> HomeReorderableColumn(
 }
 
 /**
- * 拖拽手柄：按下即可拖动。上移和下移留给读屏的自定义操作，不再弹菜单。
+ * 拖拽手柄：按下即可拖动，不再弹菜单。
+ * 读屏有上移、下移操作；键盘或方向键聚焦手柄后按 Ctrl/Alt + ↑/↓ 移动，焦点跟着这一项走。
+ * [enabled] 为 false 时三种方式都不可用（例如已保存的顺序还没读出来）。
  */
 @Composable
 internal fun ReorderableListItemScope.HomeReorderHandleIcon(
     title: String,
     items: List<String>,
     index: Int,
-    onReorder: (List<String>) -> Unit
+    onReorder: (List<String>) -> Unit,
+    enabled: Boolean = true
 ) {
     val context = LocalContext.current
     val description = stringResource(CoreCommonR.string.home_reorder_section, title)
@@ -131,25 +157,41 @@ internal fun ReorderableListItemScope.HomeReorderHandleIcon(
     val moveDown = stringResource(CoreCommonR.string.home_move_down)
     val dragRange = LocalReorderDragRange.current
     val dragDetector = remember(dragRange) { BoundedDragGestureDetector(dragRange) }
+    val focusTarget = LocalReorderFocusTarget.current
+    val focusRequester = remember { FocusRequester() }
+    val move: (Int) -> Boolean = { step ->
+        val target = index + step
+        if (enabled && target in items.indices) {
+            focusTarget?.pendingItem = items[index]
+            onReorder(moveHomeSectionItem(items, index, target))
+            true
+        } else {
+            false
+        }
+    }
+    LaunchedEffect(items, index) {
+        if (focusTarget != null && focusTarget.pendingItem == items.getOrNull(index)) {
+            focusTarget.pendingItem = null
+            focusRequester.requestFocus()
+        }
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event -> reorderKeyStep(event)?.let(move) ?: false }
+            .focusable(enabled)
             .draggableHandle(
+                enabled = enabled,
                 onDragStarted = { context.performHapticFeedback(HapticFeedbackEffect.Click) },
                 dragGestureDetector = dragDetector
             )
             .semantics {
                 contentDescription = description
-                customActions = listOfNotNull(
-                    CustomAccessibilityAction(moveUp) {
-                        onReorder(moveHomeSectionItem(items, index, index - 1))
-                        true
-                    }.takeIf { index > 0 },
-                    CustomAccessibilityAction(moveDown) {
-                        onReorder(moveHomeSectionItem(items, index, index + 1))
-                        true
-                    }.takeIf { index < items.lastIndex }
+                customActions = if (!enabled) emptyList() else listOfNotNull(
+                    CustomAccessibilityAction(moveUp) { move(-1) }.takeIf { index > 0 },
+                    CustomAccessibilityAction(moveDown) { move(1) }.takeIf { index < items.lastIndex }
                 )
             }
     ) {
@@ -159,6 +201,16 @@ internal fun ReorderableListItemScope.HomeReorderHandleIcon(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/** Ctrl/Alt + ↑/↓ 对应的移动步长；单独的方向键留给焦点切换。 */
+private fun reorderKeyStep(event: KeyEvent): Int? {
+    if (event.type != KeyEventType.KeyDown || !(event.isCtrlPressed || event.isAltPressed)) return null
+    return when (event.key) {
+        Key.DirectionUp -> -1
+        Key.DirectionDown -> 1
+        else -> null
     }
 }
 

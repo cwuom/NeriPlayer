@@ -28,6 +28,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -72,7 +74,7 @@ private val DefaultTabLiftPillInset = 6.dp
  * 标签栏长按拖动排序。
  *
  * 拖动中只改本地预览顺序，松手后才交给 [onSettle] 保存；保存生效前外部顺序没变，
- * 继续显示预览顺序，避免松手瞬间先跳回旧顺序再跳到新顺序。
+ * 继续显示预览顺序，避免松手瞬间先跳回旧顺序再跳到新顺序。保存失败时调 [discardPreview] 退回。
  * 位置都用 root 坐标，所以拖动中标签栏自己滚动也不会让被拖的标签离开手指。
  */
 @Stable
@@ -81,6 +83,8 @@ class TabReorderState internal constructor() {
     internal var onSettle: (List<Any>) -> Unit = {}
     internal var moveEarlierLabel = ""
     internal var moveLaterLabel = ""
+    // 从右到左布局里后面的标签在左边，比较前后要反过来
+    internal var rightToLeft = false
     private var preview by mutableStateOf<List<Any>?>(null)
     private var previewBase: List<Any>? = null
     private val slotLefts = HashMap<Any, Float>()
@@ -105,6 +109,12 @@ class TabReorderState internal constructor() {
         slotWidths[key] = width
     }
 
+    /** 标签离开组合（滚出可滚动标签栏）后它的位置就过时了，不能再拿来判断换位。 */
+    internal fun forget(key: Any) {
+        slotLefts.remove(key)
+        slotWidths.remove(key)
+    }
+
     internal fun dragLeft(): Float = startLeft + dragDelta
 
     internal fun start(key: Any) {
@@ -126,9 +136,10 @@ class TabReorderState internal constructor() {
         while (true) {
             val current = preview ?: return moved
             val index = current.indexOf(key)
+            // 没测量过的邻居（还没滚进标签栏）不参与换位，拖到这里就停住
             val target = when {
-                current.getOrNull(index + 1)?.let { center > slotCenter(it) } == true -> index + 1
-                current.getOrNull(index - 1)?.let { center < slotCenter(it) } == true -> index - 1
+                current.getOrNull(index + 1)?.let(::slotCenter)?.let { isPast(center, it) } == true -> index + 1
+                current.getOrNull(index - 1)?.let(::slotCenter)?.let { isPast(it, center) } == true -> index - 1
                 else -> return moved
             }
             preview = current.toMutableList().apply { add(target, removeAt(index)) }
@@ -141,6 +152,24 @@ class TabReorderState internal constructor() {
         draggingKey = null
         dragDelta = 0f
         if (result != null && result != orderAtStart) onSettle(result) else preview = null
+    }
+
+    /** 手势被系统取消（来电、被父布局接管等）：放弃这次拖动，不保存。 */
+    internal fun cancel() {
+        draggingKey = null
+        dragDelta = 0f
+        preview = null
+    }
+
+    /** 保存没成功，退回外部顺序。 */
+    internal fun discardPreview() {
+        if (draggingKey == null) preview = null
+    }
+
+    internal fun canMove(key: Any, step: Int): Boolean {
+        val current = order
+        val index = current.indexOf(key)
+        return index >= 0 && index + step in current.indices
     }
 
     /** 读屏用：把 [key] 往前或往后挪一位并直接保存。 */
@@ -156,23 +185,37 @@ class TabReorderState internal constructor() {
         return true
     }
 
-    private fun slotCenter(key: Any): Float =
-        (slotLefts[key] ?: 0f) + (slotWidths[key] ?: 0f) / 2f
+    private fun slotCenter(key: Any): Float? {
+        val left = slotLefts[key] ?: return null
+        val width = slotWidths[key] ?: return null
+        return left + width / 2f
+    }
+
+    /** [a] 是否已经越过 [b]，即在显示顺序上更靠后。 */
+    private fun isPast(a: Float, b: Float): Boolean = if (rightToLeft) a < b else a > b
 }
 
-/** [moveEarlierLabel]、[moveLaterLabel] 是给读屏的前移、后移操作名。 */
+/**
+ * [moveEarlierLabel]、[moveLaterLabel] 是给读屏的前移、后移操作名。
+ * [onSettle] 返回是否保存成功；失败时标签栏退回 [source] 的顺序。
+ */
 @Composable
 fun rememberTabReorderState(
     source: List<Any>,
     moveEarlierLabel: String,
     moveLaterLabel: String,
-    onSettle: (List<Any>) -> Unit
+    onSettle: suspend (List<Any>) -> Boolean
 ): TabReorderState {
     val state = remember { TabReorderState() }
+    val scope = rememberCoroutineScope()
+    val latestOnSettle by rememberUpdatedState(onSettle)
     state.source = source
-    state.onSettle = rememberUpdatedState(onSettle).value
+    state.onSettle = { order ->
+        scope.launch { if (!latestOnSettle(order)) state.discardPreview() }
+    }
     state.moveEarlierLabel = moveEarlierLabel
     state.moveLaterLabel = moveLaterLabel
+    state.rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     return state
 }
 
@@ -208,6 +251,9 @@ fun ReorderableTabSlot(
     )
     val liftColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val liftShape = remember(liftPillInset) { InsetPillShape(liftPillInset) }
+    DisposableEffect(state, key) {
+        onDispose { state.forget(key) }
+    }
     Box(
         propagateMinConstraints = true,
         modifier = modifier
@@ -245,14 +291,14 @@ fun ReorderableTabSlot(
                 if (pillAlpha > 0f) drawRect(liftColor.copy(alpha = liftColor.alpha * pillAlpha))
             }
             .pointerInput(state, key) {
-                fun drop() {
+                fun drop(commit: Boolean) {
                     if (state.draggingKey != key) return
                     val releaseOffset = state.dragLeft() - placedLeft
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         settleOffset.snapTo(releaseOffset)
                         settleOffset.animateTo(0f, NeriMotion.smooth())
                     }
-                    state.end()
+                    if (commit) state.end() else state.cancel()
                 }
                 detectDragGesturesAfterLongPress(
                     onDragStart = {
@@ -263,16 +309,21 @@ fun ReorderableTabSlot(
                         change.consume()
                         if (state.dragBy(amount.x)) context.performHapticFeedback(HapticFeedbackEffect.Tick)
                     },
-                    onDragEnd = ::drop,
-                    onDragCancel = ::drop
+                    onDragEnd = { drop(commit = true) },
+                    onDragCancel = { drop(commit = false) }
                 )
             }
     ) {
+        // 只公布能执行的移动：首个标签没有前移，末个标签没有后移
+        val canMoveEarlier = state.canMove(key, -1)
+        val canMoveLater = state.canMove(key, 1)
         content(
             Modifier.semantics {
-                customActions = listOf(
-                    CustomAccessibilityAction(state.moveEarlierLabel) { state.moveBy(key, -1) },
+                customActions = listOfNotNull(
+                    CustomAccessibilityAction(state.moveEarlierLabel) { state.moveBy(key, -1) }
+                        .takeIf { canMoveEarlier },
                     CustomAccessibilityAction(state.moveLaterLabel) { state.moveBy(key, 1) }
+                        .takeIf { canMoveLater }
                 )
             }
         )

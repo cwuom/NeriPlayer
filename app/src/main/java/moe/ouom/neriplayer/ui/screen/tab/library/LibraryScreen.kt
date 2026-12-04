@@ -76,6 +76,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.io.IOException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -221,11 +223,16 @@ internal fun libraryTabDisplayOrder(
  * 把设置页里拖动后的可见顺序写回完整顺序。YouTube 关闭时它的标签不可见，
  * 但要留在原位置，重新打开后用户的顺序不变。
  */
+/**
+ * 把拖动后的可见标签顺序合并回完整顺序。[customOrder] 为 null 表示已保存的顺序还没读出来，
+ * 这时返回 null、不能保存，否则会用默认顺序覆盖用户的设置（包括隐藏标签的位置）。
+ */
 internal fun libraryTabOrderAfterReorder(
     isInternational: Boolean,
-    customOrder: List<String>,
+    customOrder: List<String>?,
     reorderedVisibleTabs: List<LibraryTab>
-): List<String> {
+): List<String>? {
+    if (customOrder == null) return null
     val fullOrder = libraryTabDisplayOrder(isInternational, youtubeEnabled = true, customOrder)
         .map { it.storageKey }
     return mergeVisibleHomeSectionOrder(fullOrder, reorderedVisibleTabs.map { it.storageKey })
@@ -257,15 +264,15 @@ private fun libraryTabDefaultOrder(
     return if (youtubeEnabled) orderedTabs else orderedTabs - LibraryTab.YTMUSIC
 }
 
+/** [save] 返回是否保存成功，失败时标签栏退回已保存的顺序。 */
 private class LibraryTabOrder(
     val tabs: List<LibraryTab>,
     val loaded: Boolean,
-    val save: (List<LibraryTab>) -> Unit
+    val save: suspend (List<LibraryTab>) -> Boolean
 )
 
 @Composable
 private fun rememberLibraryTabOrder(): LibraryTabOrder {
-    val scope = rememberCoroutineScope()
     val isInternational by AppContainer.settingsRepo.internationalizationEnabledFlow
         .collectAsStateWithLifecycle(initialValue = false)
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
@@ -276,9 +283,16 @@ private fun rememberLibraryTabOrder(): LibraryTabOrder {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(isInternational, youtubeEnabled, customOrder.orEmpty()),
             loaded = customOrder != null,
-            save = { reordered ->
-                val order = libraryTabOrderAfterReorder(isInternational, customOrder.orEmpty(), reordered)
-                scope.launch { AppContainer.settingsRepo.setLibraryTabOrder(order) }
+            save = save@{ reordered ->
+                val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered)
+                    ?: return@save false
+                try {
+                    AppContainer.settingsRepo.setLibraryTabOrder(order)
+                    true
+                } catch (error: IOException) {
+                    NPLogger.e("LibraryScreen", "保存媒体库标签顺序失败", error)
+                    false
+                }
             }
         )
     }

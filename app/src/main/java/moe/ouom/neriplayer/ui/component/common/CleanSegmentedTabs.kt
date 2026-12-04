@@ -282,7 +282,8 @@ private fun ScrollableCapsuleTabs(
             listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }
     }
-    LaunchedEffect(selectedIndex) {
+    // 松手后再检查一次：拖动中跳过了滚动，选中的标签可能停在只露出一半的位置
+    LaunchedEffect(selectedIndex, reorder?.draggingKey) {
         if (selectedIndex !in labels.indices) return@LaunchedEffect
         // 拖动选中的标签时下标会变，此时自动滚动会让整行在手指下乱跑
         if (reorder?.draggingKey != null) return@LaunchedEffect

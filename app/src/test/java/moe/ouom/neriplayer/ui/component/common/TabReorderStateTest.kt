@@ -70,6 +70,89 @@ class TabReorderStateTest {
     }
 
     @Test
+    fun `a neighbour that was never measured is not crossed`() {
+        // c 还没滚进可滚动标签栏，没有位置
+        val state = TabReorderState().apply {
+            source = listOf("a", "b", "c")
+            onSettle = { settled += it }
+            place("a", 0f, 100f)
+            place("b", 110f, 100f)
+        }
+        state.start("a")
+
+        state.dragBy(400f)
+
+        assertEquals(listOf("b", "a", "c"), state.order)
+    }
+
+    @Test
+    fun `a tab that left the row no longer counts as measured`() {
+        val state = state()
+        state.forget("c")
+        state.start("a")
+
+        state.dragBy(400f)
+
+        assertEquals(listOf("b", "a", "c"), state.order)
+    }
+
+    @Test
+    fun `right to left rows swap only after an actual crossing`() {
+        // 从右到左：a[220,320] b[110,210] c[0,100]，往左才是往后
+        val state = TabReorderState().apply {
+            source = listOf("a", "b", "c")
+            onSettle = { settled += it }
+            rightToLeft = true
+            place("a", 220f, 100f)
+            place("b", 110f, 100f)
+            place("c", 0f, 100f)
+        }
+        state.start("a")
+
+        assertFalse(state.dragBy(-1f))
+        assertEquals(listOf("a", "b", "c"), state.order)
+        assertTrue(state.dragBy(-119f))
+        assertEquals(listOf("b", "a", "c"), state.order)
+    }
+
+    @Test
+    fun `a cancelled drag restores the order and saves nothing`() {
+        val state = state()
+        state.start("a")
+        state.dragBy(120f)
+        assertEquals(listOf("b", "a", "c"), state.order)
+
+        state.cancel()
+
+        assertEquals(listOf("a", "b", "c"), state.order)
+        assertNull(state.draggingKey)
+        assertTrue(settled.isEmpty())
+    }
+
+    @Test
+    fun `a failed save falls back to the source order`() {
+        val state = state()
+        state.start("a")
+        state.dragBy(120f)
+        state.end()
+        assertEquals(listOf("b", "a", "c"), state.order)
+
+        state.discardPreview()
+
+        assertEquals(listOf("a", "b", "c"), state.order)
+    }
+
+    @Test
+    fun `only moves that stay inside the row are offered`() {
+        val state = state()
+
+        assertFalse(state.canMove("a", -1))
+        assertTrue(state.canMove("a", 1))
+        assertTrue(state.canMove("c", -1))
+        assertFalse(state.canMove("c", 1))
+    }
+
+    @Test
     fun `accessibility moves stop at the ends`() {
         val state = state()
 
