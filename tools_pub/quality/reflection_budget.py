@@ -33,15 +33,16 @@ def source_files(root):
                     yield relative, path
 
 
-def count_lookups(text):
-    return len(LOOKUP.findall(mask(text)))
+def count_lookups(text, kotlin=True):
+    # Kotlin 字符串模板 ${...} 里的代码同样会执行反射，计数时保留它；Java 没有模板，${...} 只是字符串文本
+    return len(LOOKUP.findall(mask(text, keep_template_code=kotlin, templates=kotlin)))
 
 
 def measure(root):
     """Return {module directory: lookups} for modules whose tests use reflection."""
     counts = {}
     for relative, path in sorted(source_files(root)):
-        found = count_lookups(path.read_text(encoding="utf-8"))
+        found = count_lookups(path.read_text(encoding="utf-8"), kotlin=path.suffix == ".kt")
         if found:
             module = relative.split("/src/", 1)[0]
             counts[module] = counts.get(module, 0) + found
