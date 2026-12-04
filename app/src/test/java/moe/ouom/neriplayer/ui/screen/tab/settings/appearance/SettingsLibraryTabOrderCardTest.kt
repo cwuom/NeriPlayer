@@ -4,11 +4,13 @@ import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -18,6 +20,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.FAVORITE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.LOCAL
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASE
 import moe.ouom.neriplayer.ui.theme.NeriTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,6 +55,31 @@ class SettingsLibraryTabOrderCardTest {
     }
 
     @Test
+    fun draggedRowStopsAtTheLastSlotWhenTheFingerGoesPastTheList() {
+        val reorders = mutableListOf<List<LibraryTab>>()
+        render(customized = false, onReorder = { reorders += it })
+        val startTop = label(NETEASE).getBoundsInRoot().top
+        val lastSlotTop = label(BILI).getBoundsInRoot().top
+
+        // ListItem 会合并子节点语义，按合并后的节点会点到整行中间而不是手柄
+        handle(NETEASE, useUnmergedTree = true).performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 50f)) }
+        }
+        composeRule.waitForIdle()
+        val draggedTop = label(NETEASE).getBoundsInRoot().top
+        handle(NETEASE, useUnmergedTree = true).performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        // 手指拖了 1000px，行只能停在最后一格，不能跟出列表被卡片裁掉
+        assertTrue(
+            "dragged row rests on the last slot: from $startTop to $draggedTop, last slot $lastSlotTop",
+            abs(draggedTop.value - lastSlotTop.value) <= 2f
+        )
+        assertEquals(listOf(listOf(LOCAL, FAVORITE, BILI, NETEASE)), reorders)
+    }
+
+    @Test
     fun resetIsOfferedOnlyForASavedOrder() {
         render(customized = false)
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_library_tab_order_reset))
@@ -70,9 +98,11 @@ class SettingsLibraryTabOrderCardTest {
         assertTrue(reset)
     }
 
-    private fun handle(tab: LibraryTab): SemanticsNodeInteraction {
+    private fun label(tab: LibraryTab) = composeRule.onNodeWithText(context.getString(tab.labelResId))
+
+    private fun handle(tab: LibraryTab, useUnmergedTree: Boolean = false): SemanticsNodeInteraction {
         val description = context.getString(CoreCommonR.string.home_reorder_section, context.getString(tab.labelResId))
-        return composeRule.onNodeWithContentDescription(description)
+        return composeRule.onNodeWithContentDescription(description, useUnmergedTree = useUnmergedTree)
     }
 
     private fun render(
