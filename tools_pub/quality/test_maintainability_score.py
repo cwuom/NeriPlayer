@@ -90,6 +90,7 @@ class ReExportTest(unittest.TestCase):
                 internal val typed: Store get() = Manager.store
                 private val eager = Manager.store
                 internal fun registry(): Registry = Manager.registry
+                val terminated = Manager.store;
                 val other get() = Unrelated.store
                 internal val computed get() = Manager.store.snapshot()
                 val label = Manager.store
@@ -108,6 +109,7 @@ class ReExportTest(unittest.TestCase):
                 f"{CALLER}:2: typed re-exports Manager.store",
                 f"{CALLER}:3: eager re-exports Manager.store",
                 f"{CALLER}:4: registry() re-exports Manager.registry",
+                f"{CALLER}:5: terminated re-exports Manager.store",
             ],
             re_exports(sources, {"Manager": {"path": MANAGER}}),
         )

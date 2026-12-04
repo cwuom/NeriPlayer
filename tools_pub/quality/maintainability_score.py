@@ -42,7 +42,7 @@ DECLARATION = re.compile(
 REEXPORT = re.compile(
     r'^(?:(?:public|internal|private)\s+)?(?:val\s+(?P<property>[A-Za-z_]\w*)(?:\s*:\s*[^=\n]+?)?\s*(?:get\(\)\s*)?'
     r'|fun\s+(?P<function>[A-Za-z_]\w*)\s*\(\s*\)(?:\s*:\s*[^=\n]+?)?\s*)'
-    r'=\s*(?P<owner>[A-Za-z_]\w*)\s*\.\s*(?P<member>[A-Za-z_]\w*)\s*$',
+    r'=\s*(?P<owner>[A-Za-z_]\w*)\s*\.\s*(?P<member>[A-Za-z_]\w*)\s*;?\s*$',
     re.MULTILINE,
 )
 

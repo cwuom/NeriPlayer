@@ -37,6 +37,13 @@ class CountLookupsTest(unittest.TestCase):
         ''')
         self.assertEqual(2, count_lookups(source))
 
+    def test_multi_dollar_strings_interpolate_only_with_enough_dollars(self):
+        # $$"..." 里单个 ${ 是普通文本，只有 $${ 才是模板
+        self.assertEqual(0, count_lookups('val a = $$"""${getDeclaredFields()}"""\n'))
+        self.assertEqual(1, count_lookups('val a = $$"""${getDeclaredFields()} $${getDeclaredFields()}"""\n'))
+        self.assertEqual(1, count_lookups('val a = $$"$$${getDeclaredFields()}"\n'))
+        self.assertEqual(1, count_lookups('val a = $$"${x}" + getDeclaredFields()\n'))
+
     def test_counts_lookups_that_touch_template_delimiters(self):
         source = textwrap.dedent('''\
             val a = "${getDeclaredFields()}"

@@ -20,14 +20,16 @@ MUTABLE_HOLDER = re.compile(
     r'\b(?:Mutable(?:State|Shared)Flow|MutableList|MutableMap|MutableSet|mutable(?:List|Map|Set)Of|'
     r'Concurrent(?:HashMap|LinkedQueue)|Atomic(?:Reference|Long|Integer|Boolean)|LruCache|Channel)\b'
 )
-CONSTRUCTOR_KEYWORD = r'(?:@[\w.:]+(?:\([^()]*\))?\s*)*(?:(?:public|private|internal|protected)\s+)*constructor\b'
-# 声明头可以跨行：上一行以 , 或 : 结尾，或下一行以 : , { . ( < where 或主构造函数开头时仍属于同一个声明；
+ANNOTATION = r'@[\w.:]+(?:\((?:[^()]|\([^()]*\))*\))?'
+CONSTRUCTOR_KEYWORD = rf'(?:{ANNOTATION}\s*)*(?:(?:public|private|internal|protected)\s+)*constructor\b'
+# 声明头可以跨行：上一行以 , : . 或 by 结尾，或下一行以 : , { . ( < where by 或主构造函数开头时仍属于同一个声明；
 # 单独的注解不算，它可能属于下一个声明
-HEADER_CONTINUES = re.compile(rf'\s*(?:[:,{{.(<]|where\b|{CONSTRUCTOR_KEYWORD})')
+LINE_CONTINUES = re.compile(r'(?:[,:.]|\bby)\s*$')
+HEADER_CONTINUES = re.compile(rf'\s*(?:[:,{{.(<]|(?:where|by)\b|{CONSTRUCTOR_KEYWORD})')
 # 主构造函数里直接声明的 var 和类体里的 var 一样是实例状态，挪进构造函数不能绕过预算
-PRIMARY_CONSTRUCTOR = re.compile(rf'\s*(?:<[^>{{}}]*>)?\s*(?:{CONSTRUCTOR_KEYWORD}\s*)?\(')
+PRIMARY_CONSTRUCTOR = re.compile(rf'\s*(?:{CONSTRUCTOR_KEYWORD}\s*)?\(')
 CONSTRUCTOR_VAR = re.compile(
-    r'\s*(?:@[\w.:]+(?:\([^()]*\))?\s+)*(?:(?:public|private|internal|protected|override|open|final)\s+)*var\s+[A-Za-z_]'
+    rf'\s*(?:{ANNOTATION}\s+)*(?:(?:public|private|internal|protected|override|open|final)\s+)*var\s+[A-Za-z_]'
 )
 METRICS = ("mutableProperties", "exposedMutableState", "extensionFiles", "extensionMembers", "lines")
 
@@ -61,7 +63,7 @@ def scan_header(masked, start):
             return index, True
         elif char in ";}":
             return index, False
-        elif char == "\n" and not (angles or masked[start:index].rstrip().endswith((",", ":"))
+        elif char == "\n" and not (angles or LINE_CONTINUES.search(masked, start, index)
                                    or HEADER_CONTINUES.match(masked, index + 1)):
             # 声明头在这一行结束，后面的 { 属于下一个声明
             return index, False
@@ -74,13 +76,44 @@ def body_open(masked, start):
     return offset if has_body else None
 
 
+def find_declaration(masked, name):
+    """Return the top-level `object`/`class` declaration of the name, else the first one, else None.
+
+    A nested class of the same name inside another declaration is a different type.
+    """
+    first = None
+    for match in re.finditer(rf'\b(?P<kind>object|class)\s+{re.escape(name)}\b', masked):
+        line_start = masked.rfind("\n", 0, match.start()) + 1
+        if not masked[line_start].isspace():
+            return match
+        first = first or match
+    return first
+
+
+def skip_type_parameters(header):
+    """Return the offset just after the header's leading type parameter list, or 0 without one."""
+    start = len(header) - len(header.lstrip())
+    if not header.startswith("<", start):
+        return 0
+    depth = 0
+    for index in range(start, len(header)):
+        if header[index] == "<":
+            depth += 1
+        elif header[index] == ">" and header[index - 1] != "-":
+            # 函数类型上界里的 -> 不是类型参数的结束
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return len(header)
+
+
 def constructor_vars(masked, name):
     """Count `var` parameters of the class's primary constructor; supertype arguments are not parameters."""
-    declaration = re.search(rf'\bclass\s+{re.escape(name)}\b', masked)
-    if declaration is None:
+    declaration = find_declaration(masked, name)
+    if declaration is None or declaration["kind"] != "class":
         return 0
     header = masked[declaration.end():scan_header(masked, declaration.end())[0]]
-    opening = PRIMARY_CONSTRUCTOR.match(header)
+    opening = PRIMARY_CONSTRUCTOR.match(header, skip_type_parameters(header))
     if opening is None:
         return 0
     depth, segment_start, segments = 0, opening.end(), []
@@ -104,7 +137,7 @@ def object_body(masked, name):
 
     A declaration without a body yields an empty range, so it has no members instead of borrowing the next body.
     """
-    declaration = re.search(rf'\b(?:object|class)\s+{re.escape(name)}\b', masked)
+    declaration = find_declaration(masked, name)
     if declaration is None:
         return None
     opening = body_open(masked, declaration.end())
