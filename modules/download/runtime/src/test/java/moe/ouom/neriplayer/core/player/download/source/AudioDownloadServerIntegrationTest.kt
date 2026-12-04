@@ -6,7 +6,6 @@ import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
@@ -37,10 +36,6 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 class AudioDownloadServerIntegrationTest {
-    private val registry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installed = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
     private var previousHosts: DownloadHostBindings? = null
     private val sources = mock(DownloadSourceServices::class.java)
     private val repository = mock(SubsonicRepository::class.java)
@@ -50,15 +45,14 @@ class AudioDownloadServerIntegrationTest {
 
     @Before
     fun installHosts() {
-        previousHosts = installed.get(registry) as DownloadHostBindings?
         `when`(sources.subsonicRepository).thenReturn(repository)
-        DownloadHosts.install(DownloadHostBindings(
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             mock(DownloadEnvironment::class.java), sources, mock(DownloadLyricServices::class.java),
             mock(DownloadCredentials::class.java), mock(DownloadedPlaybackHost::class.java)))
     }
 
     @After
-    fun restoreHosts() { installed.set(registry, previousHosts) }
+    fun restoreHosts() { DownloadHosts.replaceForTest(previousHosts) }
 
     @Test
     fun `server resolver forwards raw metadata and never falls through to another platform`() = runBlocking<Unit> {

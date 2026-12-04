@@ -13,6 +13,13 @@ internal class PlayerDependencyRegistry {
         this.environment = environment
     }
 
+    @Synchronized
+    fun replace(environment: PlayerEnvironment?): PlayerEnvironment? {
+        val previous = this.environment
+        this.environment = environment
+        return previous
+    }
+
     fun requireEnvironment(): PlayerEnvironment = checkNotNull(environment) {
         "Install player dependencies before initializing playback"
     }

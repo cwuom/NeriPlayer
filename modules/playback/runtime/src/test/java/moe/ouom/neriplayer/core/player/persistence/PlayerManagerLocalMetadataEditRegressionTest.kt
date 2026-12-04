@@ -118,12 +118,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     private val previousQueue = manager.currentQueueSnapshot()
     private val previousCurrentSong = manager.currentSongFlow.value
     private val previousApplication = PlayerManager.engine.applicationForTest
-    private val registry = PlayerDependencies::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-    private val previousEnvironment = environmentField.get(registry)
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousEnvironment = PlayerDependencies.replaceForTest(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
     private val repositoryField = LocalPlaylistRepository::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
     private val previousRepository = repositoryField.get(null)
     private val persistenceGenerationField = manager.statePersistenceCoordinator.javaClass
@@ -155,7 +151,6 @@ class PlayerManagerLocalMetadataEditRegressionTest {
                 else -> Answers.RETURNS_DEFAULTS.answer(invocation)
             }
         })
-        environmentField.set(registry, null)
         PlayerDependencies.install(PlayerEnvironment(
             application, repositories, downloads,
             mock(PlayerListenTogetherAccess::class.java), mock(PlayerPresentationHost::class.java),
@@ -188,8 +183,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         manager.nowPlaying.publishCurrentSong(previousCurrentSong)
         PlayerManager.engine.installForTest(application = previousApplication)
         repositoryField.set(null, previousRepository)
-        environmentField.set(registry, previousEnvironment)
-        mediaAccessField.set(null, previousMediaAccess)
+        PlayerDependencies.replaceForTest(previousEnvironment)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         persistenceGenerationField.set(manager.statePersistenceCoordinator, previousPersistenceGeneration)
     }
 

@@ -13,7 +13,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
@@ -37,21 +36,13 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
         private set
     private lateinit var workingDirectory: File
 
-    private val databaseInstance = NeriUserDataDatabase::class.java.getDeclaredField("instance")
-        .apply { isAccessible = true }
-    private val hostRegistry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installedHosts = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousManagerJobs = emptySet<Job>()
 
     fun setUp() {
-        previousDatabase = databaseInstance.get(null) as NeriUserDataDatabase?
-        previousHosts = installedHosts.get(hostRegistry) as DownloadHostBindings?
         previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        databaseInstance.set(null, fixture.database)
+        previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val files = directory.newFolder("files")
         val external = directory.newFolder("external")
         workingDirectory = directory.newFolder("working")
@@ -60,7 +51,7 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
             override fun getFilesDir(): File = files
             override fun getExternalFilesDir(type: String?): File = external
         }
-        DownloadHosts.install(DownloadHostBindings(
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             environment = object : DownloadEnvironment {
                 override val applicationContext: Context get() = context
                 override val sharedOkHttpClient = OkHttpClient()
@@ -88,8 +79,8 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
                 ?.let(manager.downloadClearProviderCleanupCoordinator::acknowledge)
             resetClearState()
         } finally {
-            installedHosts.set(hostRegistry, previousHosts)
-            databaseInstance.set(null, previousDatabase)
+            DownloadHosts.replaceForTest(previousHosts)
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
     }

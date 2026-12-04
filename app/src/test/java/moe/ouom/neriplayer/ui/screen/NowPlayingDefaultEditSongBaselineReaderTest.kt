@@ -39,9 +39,6 @@ class NowPlayingDefaultEditSongBaselineReaderTest {
     private var snapshotScope: CoroutineScope? = null
     private var previousSnapshotJobs = emptySet<Job>()
     private var previousDatabase: NeriUserDataDatabase? = null
-    private val databaseInstance = NeriUserDataDatabase::class.java.getDeclaredField("instance").apply {
-        isAccessible = true
-    }
 
     @Before
     fun prepareIsolatedStorage() {
@@ -54,7 +51,8 @@ class NowPlayingDefaultEditSongBaselineReaderTest {
             override fun getFilesDir(): File = filesDirectory
             override fun getExternalFilesDir(type: String?): File = externalDirectory
         }
-        previousDatabase = databaseInstance.get(null) as NeriUserDataDatabase?
+        // 清空单例，避免沿用其他测试留下的实例，让被测代码用隔离的 context 重新打开
+        previousDatabase = NeriUserDataDatabase.replaceForTest(null)
         val scopeField = ManagedDownloadStorage::class.java.getDeclaredField("snapshotScope").apply {
             isAccessible = true
         }
@@ -77,11 +75,8 @@ class NowPlayingDefaultEditSongBaselineReaderTest {
             withTimeout(5_000L) {
                 createdJobs.forEach { it.cancelAndJoin() }
             }
-            val database = databaseInstance.get(null) as NeriUserDataDatabase?
-            if (database !== previousDatabase) {
-                database?.close()
-                databaseInstance.set(null, previousDatabase)
-            }
+            val database = NeriUserDataDatabase.replaceForTest(previousDatabase)
+            if (database !== previousDatabase) database?.close()
         } finally {
             LocalMediaSupport.clearLyricsLookupCache()
             LocalMediaSupport.invalidateSafReadCaches()

@@ -57,18 +57,11 @@ class AndroidPlaybackCoverSourcesTest {
     private val downloads = mock(PlayerDownloadAccess::class.java)
     private val localCovers = mock(LocalMediaCoverAccess::class.java)
     private val sources = AndroidPlaybackCoverSources(context)
-    private val registry = PlayerDependencies::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val environmentField = registry.javaClass.getDeclaredField("environment")
-        .apply { isAccessible = true }
-    private val previousEnvironment = environmentField.get(registry)
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access")
-        .apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousEnvironment = PlayerDependencies.replaceForTest(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
 
     @Before
     fun setUp() {
-        environmentField.set(registry, null)
         PlayerTestEnvironment.install(downloads = downloads)
         LocalMediaHostAccess.bind(
             mock(LocalMediaDownloadAccess::class.java),
@@ -79,8 +72,8 @@ class AndroidPlaybackCoverSourcesTest {
 
     @After
     fun tearDown() {
-        environmentField.set(registry, previousEnvironment)
-        mediaAccessField.set(null, previousMediaAccess)
+        PlayerDependencies.replaceForTest(previousEnvironment)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
     }
 
     @Test
