@@ -47,4 +47,3 @@ internal fun createUniqueName(existingNames: Set<String>, desiredName: String): 
 internal fun mimeTypeFromName(name: String, fallback: String?): String {
     return ManagedDownloadStorageNaming.mimeTypeFromName(name, fallback)
 }
-
