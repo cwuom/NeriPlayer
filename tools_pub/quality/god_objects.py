@@ -20,6 +20,17 @@ MUTABLE_HOLDER = re.compile(
     r'\b(?:Mutable(?:State|Shared)Flow|MutableList|MutableMap|MutableSet|mutable(?:List|Map|Set)Of|'
     r'Concurrent(?:HashMap|LinkedQueue)|Atomic(?:Reference|Long|Integer|Boolean)|LruCache|Channel)\b'
 )
+ANNOTATION = r'@[\w.:]+(?:\((?:[^()]|\([^()]*\))*\))?'
+CONSTRUCTOR_KEYWORD = rf'(?:{ANNOTATION}\s*)*(?:(?:public|private|internal|protected)\s+)*constructor\b'
+# 声明头可以跨行：上一行以 , : . by where 结尾，或下一行以 : , { . ( < where by 或主构造函数开头时仍属于同一个声明；
+# 单独的注解不算，它可能属于下一个声明
+LINE_CONTINUES = re.compile(r'(?:[,:.]|\b(?:by|where))\s*$')
+HEADER_CONTINUES = re.compile(rf'\s*(?:[:,{{.(<]|(?:where|by)\b|{CONSTRUCTOR_KEYWORD})')
+# 主构造函数里直接声明的 var 和类体里的 var 一样是实例状态，挪进构造函数不能绕过预算
+PRIMARY_CONSTRUCTOR = re.compile(rf'\s*(?:{CONSTRUCTOR_KEYWORD}\s*)?\(')
+CONSTRUCTOR_VAR = re.compile(
+    rf'\s*(?:{ANNOTATION}\s+)*(?:(?:public|private|internal|protected|override|open|final)\s+)*var\s+[A-Za-z_]'
+)
 METRICS = ("mutableProperties", "exposedMutableState", "extensionFiles", "extensionMembers", "lines")
 
 
@@ -32,26 +43,106 @@ class Measurement:
     lines: int
 
 
-def body_open(masked, start):
-    """Return the offset of the first '{' outside parentheses, so a constructor's default lambdas are skipped."""
-    parentheses = 0
+def scan_header(masked, start):
+    """Return (offset, has_body): the declaration's '{', or where its header ends when it has no body."""
+    parentheses = angles = 0
     for index in range(start, len(masked)):
         char = masked[index]
         if char == "(":
             parentheses += 1
         elif char == ")":
             parentheses -= 1
-        elif char == "{" and parentheses == 0:
-            return index
-    return None
+        elif parentheses:
+            continue
+        elif char == "<":
+            angles += 1
+        elif char == ">" and angles and masked[index - 1] != "-":
+            # 函数类型上界里的 -> 不是类型参数的结束
+            angles -= 1
+        elif char == "{":
+            return index, True
+        elif char in ";}":
+            return index, False
+        elif char == "\n" and not (angles or LINE_CONTINUES.search(masked, start, index)
+                                   or HEADER_CONTINUES.match(masked, index + 1)):
+            # 声明头在这一行结束，后面的 { 属于下一个声明
+            return index, False
+    return len(masked), False
+
+
+def body_open(masked, start):
+    """Return the offset of the declaration's '{', skipping a constructor's default lambdas, or None without a body."""
+    offset, has_body = scan_header(masked, start)
+    return offset if has_body else None
+
+
+def find_declaration(masked, name):
+    """Return the top-level `object`/`class` declaration of the name, else the first one, else None.
+
+    A nested class of the same name inside another declaration is a different type.
+    """
+    first = None
+    for match in re.finditer(rf'\b(?P<kind>object|class)\s+{re.escape(name)}\b', masked):
+        line_start = masked.rfind("\n", 0, match.start()) + 1
+        if not masked[line_start].isspace():
+            return match
+        first = first or match
+    return first
+
+
+def skip_type_parameters(header):
+    """Return the offset just after the header's leading type parameter list, or 0 without one."""
+    start = len(header) - len(header.lstrip())
+    if not header.startswith("<", start):
+        return 0
+    depth = 0
+    for index in range(start, len(header)):
+        if header[index] == "<":
+            depth += 1
+        elif header[index] == ">" and header[index - 1] != "-":
+            # 函数类型上界里的 -> 不是类型参数的结束
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return len(header)
+
+
+def constructor_vars(masked, name):
+    """Count `var` parameters of the class's primary constructor; supertype arguments are not parameters."""
+    declaration = find_declaration(masked, name)
+    if declaration is None or declaration["kind"] != "class":
+        return 0
+    header = masked[declaration.end():scan_header(masked, declaration.end())[0]]
+    opening = PRIMARY_CONSTRUCTOR.match(header, skip_type_parameters(header))
+    if opening is None:
+        return 0
+    depth, segment_start, segments = 0, opening.end(), []
+    for index in range(opening.end() - 1, len(header)):
+        char = header[index]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth == 0:
+                segments.append(header[segment_start:index])
+                break
+        elif char == "," and depth == 1:
+            segments.append(header[segment_start:index])
+            segment_start = index + 1
+    return sum(1 for segment in segments if CONSTRUCTOR_VAR.match(segment))
 
 
 def object_body(masked, name):
-    """Return (start, end) offsets of the object's or class's braces, or None when it is not declared."""
-    declaration = re.search(rf'\b(?:object|class)\s+{re.escape(name)}\b', masked)
-    opening = None if declaration is None else body_open(masked, declaration.end())
-    if opening is None:
+    """Return (start, end) offsets of the object's or class's braces, or None when it is not declared.
+
+    A declaration without a body yields an empty range, so it has no members instead of borrowing the next body.
+    """
+    declaration = find_declaration(masked, name)
+    if declaration is None:
         return None
+    opening = body_open(masked, declaration.end())
+    if opening is None:
+        return declaration.end(), declaration.end()
     depth = 0
     for index in range(opening, len(masked)):
         if masked[index] == "{":
@@ -64,8 +155,12 @@ def object_body(masked, name):
 
 
 def member_lines(masked, start, end):
-    """Yield (masked line, offset) for lines that start directly inside the object body."""
-    depth, line_start, at_line_start = 0, start + 1, True
+    """Yield (masked line, offset) for lines that start directly inside the object body.
+
+    Lines inside parentheses belong to a nested declaration's constructor or to a call, not to the body.
+    """
+    depth = parentheses = 0
+    line_start, at_line_start = start + 1, True
     for index in range(start + 1, end):
         char = masked[index]
         if char == "\n":
@@ -73,13 +168,17 @@ def member_lines(masked, start, end):
             continue
         if at_line_start and not char.isspace():
             at_line_start = False
-            if depth == 0:
+            if depth == 0 and parentheses == 0:
                 line_end = masked.find("\n", index)
                 yield masked[line_start:end if line_end < 0 else min(line_end, end)], line_start
         if char == "{":
             depth += 1
         elif char == "}":
             depth -= 1
+        elif char == "(":
+            parentheses += 1
+        elif char == ")":
+            parentheses -= 1
 
 
 def declaration_text(masked, offset):
@@ -108,7 +207,7 @@ def count_state(text, name):
         elif "private" not in modifiers and "const" not in modifiers:
             if MUTABLE_HOLDER.search(declaration_text(masked, offset)):
                 exposed += 1
-    return mutable, exposed
+    return mutable + constructor_vars(masked, name), exposed
 
 
 def extension_pattern(name):

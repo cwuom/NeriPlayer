@@ -43,6 +43,14 @@ class Function:
     composable: bool
 
 
+def dollars_before(text, offset):
+    """Count the `$` characters directly before offset."""
+    count = 0
+    while count < offset and text[offset - count - 1] == "$":
+        count += 1
+    return count
+
+
 def mask(text, keep_template_code=False, templates=True):
     """Blank comments and string contents so braces and keywords only come from code; keep newlines.
 
@@ -82,7 +90,8 @@ def mask(text, keep_template_code=False, templates=True):
                 out.append(re.sub(r'[^\n]', " ", text[match.start():index]))
             elif token in ('"""', '"'):
                 emit(token, hide)
-                stack.append(["raw" if len(token) == 3 else "string"])
+                # $$"..." 这类多美元字符串要连续这么多个 $ 才开始插值
+                stack.append(["raw" if len(token) == 3 else "string", max(1, dollars_before(text, match.start()))])
             elif token == "'":
                 cursor = index + 2 if text[index:index + 1] == "\\" else index + 1
                 end = text.find("'", cursor)
@@ -122,7 +131,7 @@ def mask(text, keep_template_code=False, templates=True):
                 emit(text[match.start():index + 1], True)
                 index += 1
             elif token == "${":
-                if templates:
+                if templates and dollars_before(text, match.start()) + 1 >= frame[1]:
                     out.append("  " if keep_template_code else "__")
                     stack.append(["code", 0])
                 else:

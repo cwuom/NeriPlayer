@@ -81,11 +81,103 @@ class CountStateTest(unittest.TestCase):
                 internal val jobs = ConcurrentHashMap<String, Int>()
             }
         ''')
-        self.assertEqual((1, 1), count_state(source, "Manager"))
+        self.assertEqual((2, 1), count_state(source, "Manager"))
+
+    def test_counts_primary_constructor_vars_but_not_supertype_arguments(self):
+        source = textwrap.dedent('''\
+            class Manager<T : Any>(
+                private var a: Int,
+                val b: Map<String, Int>,
+                vararg names: String,
+                @Volatile var c: Int = listOf(1, 2).size
+            ) : Base(variable, var2)
+        ''')
+        self.assertEqual((2, 0), count_state(source, "Manager"))
+        self.assertEqual((0, 0), count_state("class Manager : Base(var1) {\n}\n", "Manager"))
+
+    def test_skips_constructor_parameters_of_nested_classes(self):
+        source = textwrap.dedent('''\
+            class Manager {
+                val shared = 1
+                class Nested(
+                    private var secret: Int,
+                    val jobs: MutableList<Int>
+                )
+            }
+        ''')
+        self.assertEqual((0, 0), count_state(source, "Manager"))
+
+    def test_declaration_without_body_does_not_borrow_the_next_body(self):
+        for source in ("class Manager(val x: Int)\nclass Other {\n    var y = 1\n}\n",
+                       "class Manager(val x: Int)\n"):
+            with self.subTest(source=source):
+                self.assertEqual((0, 0), count_state(source, "Manager"))
+
+    def test_type_parameters_may_wrap_before_the_body(self):
+        source = textwrap.dedent('''\
+            class Manager<
+                T : () -> Unit
+            > {
+                var state = 1
+            }
+        ''')
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
+    def test_header_may_wrap_before_the_body(self):
+        source = textwrap.dedent('''\
+            class Manager(
+                val x: Int
+            ) : Base(),
+                Other
+            {
+                var y = 1
+            }
+        ''')
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
+    def test_primary_constructor_may_start_on_the_next_line(self):
+        cases = {
+            "class Manager\nprivate constructor(val x: Int) {\n    var state = 1\n}\n": (1, 0),
+            "class Manager\n    @Inject\n    internal constructor(var x: Int) {\n    var state = 1\n}\n": (2, 0),
+            'class Manager @Suppress("x") constructor(var x: Int) {\n    var state = 1\n}\n': (2, 0),
+            "class Manager\n(var x: Int) {\n    var state = 1\n}\n": (2, 0),
+            "class Manager\n<T>(var x: T) {\n    var state = 1\n}\n": (2, 0),
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(expected, count_state(source, "Manager"))
+
+    def test_delegation_may_wrap_before_the_body(self):
+        for source in ("object Manager : Feature by\n    delegate {\n    var state = 1\n}\n",
+                       "class Manager : Feature\n    by delegate {\n    var state = 1\n}\n"):
+            with self.subTest(source=source):
+                self.assertEqual((1, 0), count_state(source, "Manager"))
+
+    def test_type_constraints_may_wrap_after_where(self):
+        source = "class Manager<T> where\n    T : Any {\n    var state = 1\n}\n"
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
+    def test_constructor_annotation_arguments_may_nest(self):
+        source = 'class Manager\n@Ann(Nested("x")) constructor(var ctor: Int) {\n    var state = 1\n}\n'
+        self.assertEqual((2, 0), count_state(source, "Manager"))
+
+    def test_nested_class_of_the_same_name_is_not_the_registered_declaration(self):
+        source = "object Manager {\n}\nclass Other {\n    class Manager(var state: Int)\n}\n"
+        self.assertEqual((0, 0), count_state(source, "Manager"))
+
+    def test_constructor_vars_follow_nested_type_parameters(self):
+        for source in ("class Manager<T : Comparable<T>>(var state: T) {\n}\n",
+                       "class Manager<T : () -> Unit>(var state: T) {\n}\n"):
+            with self.subTest(source=source):
+                self.assertEqual((1, 0), count_state(source, "Manager"))
+
+    def test_annotation_on_the_next_declaration_does_not_continue_the_header(self):
+        source = "class Manager(val x: Int)\n@Keep class Other {\n    var y = 1\n}\n"
+        self.assertEqual((0, 0), count_state(source, "Manager"))
 
     def test_rejects_missing_object(self):
         with self.assertRaises(ValueError):
-            count_state("class Manager", "Manager")
+            count_state("class Other {\n    var y = 1\n}\n", "Manager")
 
 
 class CheckTest(unittest.TestCase):

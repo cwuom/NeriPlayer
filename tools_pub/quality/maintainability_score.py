@@ -42,7 +42,7 @@ DECLARATION = re.compile(
 REEXPORT = re.compile(
     r'^(?:(?:public|internal|private)\s+)?(?:val\s+(?P<property>[A-Za-z_]\w*)(?:\s*:\s*[^=\n]+?)?\s*(?:get\(\)\s*)?'
     r'|fun\s+(?P<function>[A-Za-z_]\w*)\s*\(\s*\)(?:\s*:\s*[^=\n]+?)?\s*)'
-    r'=\s*(?P<owner>[A-Za-z_]\w*)\s*\.\s*(?P<member>[A-Za-z_]\w*)\s*$',
+    r'=\s*(?P<owner>[A-Za-z_]\w*)\s*\.\s*(?P<member>[A-Za-z_]\w*)\s*;?\s*$',
     re.MULTILINE,
 )
 
@@ -104,7 +104,9 @@ def re_exports(sources, config):
     found = []
     for relative, masked in sorted(sources.items()):
         for match in REEXPORT.finditer(masked):
-            if match["owner"] in config:
+            # 行尾的 $ 只看到本行，下一行以 . 或 ?. 接着调用时表达式还没结束，不是别名
+            if (match["owner"] in config
+                    and function_length.expression_end(masked, match.start("owner")) < match.end("member")):
                 line = masked.count("\n", 0, match.start()) + 1
                 alias = match["property"] or f'{match["function"]}()'
                 found.append(f'{relative}:{line}: {alias} re-exports {match["owner"]}.{match["member"]}')
