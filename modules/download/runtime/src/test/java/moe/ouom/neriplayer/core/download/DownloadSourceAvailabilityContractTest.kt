@@ -88,10 +88,13 @@ class DownloadSourceAvailabilityContractTest {
             Regex("""if\s*\(!(?:\w+\.)?admitConfirmedTransfer\([^)]*\)\s*\)\s*return@withSongExecutionLock""")
                 .containsMatchIn(executorBody)
         )
+        val transferAttempt = transferBody.requireDirectSourceBlock(Regex("try"))
+            .requireDirectSourceBlock(Regex("""val\s+transferredAudio\s*=\s*try"""))
+        // 准入失效时仍需执行 finally，但不能进入任何收尾路径
         assertTrue(
-            // 带标签的 return@ 只退出 lambda，传输准入为空时仍会走到收尾
-            Regex("""transferConfirmedAudioIfCurrent\([^)]*\)\s*\?:\s*return\b(?!\s*@)""")
-                .containsMatchIn(transferBody)
+            "rejected transfer must return from the function without finalizing",
+            Regex("""\{\s*transferConfirmedAudioIfCurrent\([^()]*\)\s*\?:\s*return\s*}""")
+                .matches(transferAttempt.directSourceCode())
         )
     }
 

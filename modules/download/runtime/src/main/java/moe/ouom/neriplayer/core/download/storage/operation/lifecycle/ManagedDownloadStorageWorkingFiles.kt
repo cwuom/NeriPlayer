@@ -166,4 +166,3 @@ internal fun listPendingResumableDownloadsInDirectory(
 ): List<PendingResumableDownload> {
     return ManagedDownloadRecoveryFiles.listPendingResumableDownloadsInDirectory(stagingDir, nowMs)
 }
-
