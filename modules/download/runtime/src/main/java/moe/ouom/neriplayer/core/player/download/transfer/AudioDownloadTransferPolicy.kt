@@ -10,7 +10,6 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.size.ManagedDownloadSizePolicy
 import moe.ouom.neriplayer.core.download.resource.watchdog.DownloadTransferStalledException
 import moe.ouom.neriplayer.core.player.download.DownloadTransportKind
@@ -27,6 +26,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHo
 import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
 import okhttp3.Request
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.updateWorkingResumeFingerprint
 
 internal class DownloadRangeRestartRequiredException(
     cause: Throwable? = null
@@ -317,7 +317,7 @@ internal object AudioDownloadTransferPolicy {
         expectedContentLength: Long?
     ): Boolean {
         return runCatching {
-            ManagedDownloadStorage.updateWorkingResumeFingerprint(
+            updateWorkingResumeFingerprint(
                 workingFile = destFile,
                 fingerprint = WorkingResumeFingerprint(
                     sourceUrl = requestUrl,

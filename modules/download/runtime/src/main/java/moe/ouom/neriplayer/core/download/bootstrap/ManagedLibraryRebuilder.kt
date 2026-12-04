@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download.bootstrap
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedAudioEntry
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal data class ManagedLibraryRebuildItem(
     val audio: StoredEntry,
@@ -25,7 +25,7 @@ internal object ManagedLibraryRebuilder {
             reference in snapshot.knownReferences || snapshot.referenceIdentityIndex.resolve(reference) != null
         }
         return snapshot.audioEntries.mapNotNull { audio ->
-            val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+            val metadata = metadataForAudioEntry(snapshot, audio)
             if (metadata?.audioPublicationPending == true) {
                 return@mapNotNull null
             }

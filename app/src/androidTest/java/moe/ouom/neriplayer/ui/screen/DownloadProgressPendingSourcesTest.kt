@@ -29,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.saveWorkingResumeMetadata
 
 @RunWith(AndroidJUnit4::class)
 class DownloadProgressPendingSourcesTest {
@@ -138,7 +139,7 @@ class DownloadProgressPendingSourcesTest {
         val working = ManagedDownloadStorage.createWorkingFile(
             context, request.song.stableKey(), "fixture.mp3", operationId
         ).apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        assertTrue(ManagedDownloadStorage.saveWorkingResumeMetadata(working, request.song, operationId))
+        assertTrue(saveWorkingResumeMetadata(working, request.song, operationId))
         assertEquals(1, ManagedDownloadStorage.listPendingResumableDownloads(context).size)
         return working
     }

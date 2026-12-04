@@ -37,7 +37,6 @@ import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -58,6 +57,7 @@ import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 
 internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
@@ -1177,7 +1177,7 @@ internal suspend fun GlobalDownloadManager.findPendingAudioForFinalization(
         .forEach(::addCandidate)
     var directMetadataProbeBudget = 8
     candidates.values.forEach { audio ->
-        val indexedMetadata = ManagedDownloadStorage.metadataForAudioEntry(
+        val indexedMetadata = metadataForAudioEntry(
             snapshot = snapshot,
             audio = audio
         )

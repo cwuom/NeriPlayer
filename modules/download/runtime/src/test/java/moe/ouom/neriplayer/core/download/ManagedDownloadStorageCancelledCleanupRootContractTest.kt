@@ -35,23 +35,26 @@ class ManagedDownloadStorageCancelledCleanupRootContractTest {
     @Test
     fun `pending audio deletion gates pending metadata deletion`() {
         val source = readSource()
-        val cleanup = methodBody(source, "cleanupCancelledPendingDownloadArtifacts")
+        val cleanup = methodBody(source, "deleteCancelledPendingEntries")
+        val targets = methodBody(source, "selectCancelledTargets")
+        val entryPoint = methodBody(source, "cleanupCancelledPendingDownloadArtifacts")
+        assertTrue(entryPoint.contains("deleteCancelledPendingEntries("))
         val audioDelete = cleanup.indexOf(
-            "val deletedAudioReferences = deleteReferencesInternalConcurrently"
+            "val deletedAudioReferences = deletion.deleteReferencesInternalConcurrently"
         )
         val metadataGate = cleanup.indexOf(
             "val metadataEntriesReadyForDeletion ="
         )
         val metadataDelete = cleanup.indexOf(
-            "val deletedMetadataReferences = deleteReferencesInternalConcurrently"
+            "val deletedMetadataReferences = deletion.deleteReferencesInternalConcurrently"
         )
         assertTrue(audioDelete >= 0)
         assertTrue(metadataGate > audioDelete)
         assertTrue(metadataDelete > metadataGate)
         assertTrue(cleanup.contains("audio.reference in deletedAudioReferences"))
         assertTrue(cleanup.contains("deferredMetadataReferences"))
-        assertTrue(cleanup.contains("lastIndexOf(PENDING_AUDIO_WRITE_MARKER)"))
-        assertTrue(cleanup.contains("recordTerminalCleanupFor(pendingAudioEntries)"))
+        assertTrue(targets.contains("lastIndexOf(PENDING_AUDIO_WRITE_MARKER)"))
+        assertTrue(cleanup.indexOf("recordTerminalCleanupFor(context, root, metadataIdentityByReference, pendingAudioEntries)") in 0 until audioDelete)
         assertTrue(
             cleanup.indexOf("val metadataTargetsRecorded = recordTerminalCleanupFor") >
                 audioDelete
@@ -61,8 +64,10 @@ class ManagedDownloadStorageCancelledCleanupRootContractTest {
     @Test
     fun `clear cleanup parses only metadata paired with pending artifacts`() {
         val source = readSource()
-        val cancelledCleanup = methodBody(source, "cleanupCancelledPendingDownloadArtifacts")
-        val orphanCleanup = methodBody(source, "cleanupUnownedPendingDownloadArtifactsForClear")
+        val cancelledCleanup = methodBody(source, "planCancelledRootCleanup")
+        val orphanCleanup = methodBody(source, "deleteUnownedPendingEntries")
+        assertTrue(methodBody(source, "cleanupUnownedPendingDownloadArtifactsForClear").contains("deleteUnownedPendingEntries("))
+        assertTrue(methodBody(source, "cleanupCancelledPendingDownloadArtifacts").contains("planCancelledRootCleanup("))
 
         assertTrue(cancelledCleanup.contains("metadataEntriesForPendingArtifacts(rootEntries)"))
         assertTrue(
@@ -70,11 +75,11 @@ class ManagedDownloadStorageCancelledCleanupRootContractTest {
         )
         assertTrue(orphanCleanup.contains("metadataEntriesForPendingArtifacts(allEntries)"))
         assertTrue(
-            source.contains("internal fun ManagedDownloadStorage.metadataEntriesForPendingArtifacts(")
+            source.contains("internal fun metadataEntriesForPendingArtifacts(")
         )
         assertTrue(
             source.contains(
-                "internal suspend fun ManagedDownloadStorage.parseDownloadedAudioMetadataEntriesBatch("
+                "internal suspend fun parseDownloadedAudioMetadataEntriesBatch("
             )
         )
         assertTrue(source.contains("METADATA_SCAN_PARALLELISM"))

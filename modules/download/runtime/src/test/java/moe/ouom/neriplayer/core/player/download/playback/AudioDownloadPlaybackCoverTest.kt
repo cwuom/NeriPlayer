@@ -86,8 +86,8 @@ class AudioDownloadPlaybackCoverTest {
         val staleFolder = directory.newFolder("stale")
         staleAudio = File(staleFolder, "Song.mp3").apply { writeBytes(byteArrayOf(4, 5, 6)) }
         writeCover(staleFolder, "Song.png")
-        ManagedDownloadStorage.settings.updateDirectoryUri(null)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup { false })
         publishSnapshot()
     }
@@ -99,8 +99,8 @@ class AudioDownloadPlaybackCoverTest {
                 song.copy(mediaUri = file.toURI().toString(), localFilePath = file.absolutePath)
             )
         }
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
     }
 
@@ -149,7 +149,7 @@ class AudioDownloadPlaybackCoverTest {
             currentRoot,
             "primary:Music/Current/Song.mp3"
         )
-        ManagedDownloadStorage.settings.updateDirectoryUri(currentRoot.toString())
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(currentRoot.toString())
         publishSnapshot(entry = storedEntry(staleAudio).copy(reference = currentAudio.toString()))
 
         val cover = withContext(Dispatchers.IO) { coordinator.getLocalCoverUri(context, song) }
@@ -248,7 +248,7 @@ class AudioDownloadPlaybackCoverTest {
             lyricEntries = emptyList(),
             rootEntriesComplete = rootComplete
         )
-        ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
             context,
             ManagedDownloadStorage.currentSnapshotCacheKey(context),
             snapshot

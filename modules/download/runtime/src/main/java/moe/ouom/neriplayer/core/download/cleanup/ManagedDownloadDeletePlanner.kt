@@ -1,18 +1,22 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
 import android.content.Context
+import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageDeletion
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotBuilder
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotPublication
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTemporaryRoot
+import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.download.storage.operation.content.rootKeyForResolvedRoot
-import moe.ouom.neriplayer.core.download.storage.operation.content.readDownloadedAudioMetadataEntriesDetailed
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.resolveDownloadedSongPlaybackReference
-import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readTemporaryDirectoryEntries
-import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.rootKeyForResolvedRoot
 
 internal enum class ManagedDownloadFullDeleteBlockReason {
     INCOMPLETE_ENUMERATION,
@@ -31,21 +35,29 @@ internal data class ManagedDownloadFullDeletePlan(
     val rootEmptyConfirmationPending: Boolean = false
 )
 
-internal class ManagedDownloadDeletePlanner {
+internal class ManagedDownloadDeletePlanner(
+    private val directoryAccess: ManagedDownloadStorageDirectoryAccess,
+    private val treeDirectories: ManagedDownloadTreeDirectories,
+    private val temporaryRoot: ManagedDownloadStorageTemporaryRoot,
+    private val metadata: ManagedDownloadStorageMetadata,
+    private val snapshotPublication: ManagedDownloadStorageSnapshotPublication,
+    private val snapshotBuilder: ManagedDownloadStorageSnapshotBuilder,
+    private val deletion: ManagedDownloadStorageDeletion
+) {
 
     suspend fun buildFullLibraryDeletePlan(
         context: Context,
         selectedSongs: Collection<DownloadedSong> = emptyList()
     ): ManagedDownloadFullDeletePlan {
-        val root = ManagedDownloadStorage.resolveRootBlocking(context)
-        val rootKey = ManagedDownloadStorage.rootKeyForResolvedRoot(root)
+        val root = directoryAccess.resolveRootBlocking(context)
+        val rootKey = rootKeyForResolvedRoot(root)
         val intent = PersistentDownloadedSongDeleteIntentStore.read(context)
         if (intent != null && intent.rootKey != rootKey) {
             return ManagedDownloadFullDeletePlan(emptySet(), false,
                 blockingReasonCounts = mapOf(ManagedDownloadFullDeleteBlockReason.ROOT_CHANGED to 1))
         }
-        val refresh = ManagedDownloadStorage.treeDirectories.refreshDownloadLibraryEntries(context, root)
-        val temporary = ManagedDownloadStorage.readTemporaryDirectoryEntries(
+        val refresh = treeDirectories.refreshDownloadLibraryEntries(context, root)
+        val temporary = temporaryRoot.readTemporaryDirectoryEntries(
             context, root, forceRefresh = true, rootAlreadyRefreshed = true
         )
         val enumerationComplete = refresh.rootEntriesComplete && refresh.sidecarEntriesComplete && temporary.isComplete
@@ -67,7 +79,7 @@ internal class ManagedDownloadDeletePlanner {
                 coverEntries = refresh.coverEntries,
                 lyricEntries = refresh.lyricEntries,
                 temporaryEntries = temporary.entries,
-                metadataByReference = ManagedDownloadStorage.readDownloadedAudioMetadataEntriesDetailed(
+                metadataByReference = metadata.readDownloadedAudioMetadataEntriesDetailed(
                     context, metadataEntries, fullLibraryDelete = true
                 ),
                 enumerationComplete = true
@@ -93,10 +105,10 @@ internal class ManagedDownloadDeletePlanner {
         if (songs.isEmpty()) {
             return emptyList()
         }
-        var snapshot = ManagedDownloadStorage.cachedDownloadLibrarySnapshot(context)
-            ?: ManagedDownloadStorage.buildDownloadLibrarySnapshot(context)
+        var snapshot = snapshotPublication.cachedDownloadLibrarySnapshot(context)
+            ?: snapshotBuilder.buildDownloadLibrarySnapshot(context)
         if (requiresManagedDownloadDeleteSnapshotRefresh(snapshot, songs)) {
-            snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(
+            snapshot = snapshotBuilder.buildDownloadLibrarySnapshot(
                 context = context,
                 forceRefresh = true
             )
@@ -138,10 +150,10 @@ internal class ManagedDownloadDeletePlanner {
         logger: (String) -> Unit = {}
     ): ManagedDownloadArtifactRemovalResult {
         var snapshot = if (useCachedSnapshotOnly) {
-            ManagedDownloadStorage.cachedDownloadLibrarySnapshot(context)
-                ?: ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+            snapshotPublication.cachedDownloadLibrarySnapshot(context)
+                ?: emptyDownloadLibrarySnapshot()
         } else {
-            ManagedDownloadStorage.buildDownloadLibrarySnapshot(
+            snapshotBuilder.buildDownloadLibrarySnapshot(
                 context = context,
                 forceRefresh = false
             )
@@ -151,7 +163,7 @@ internal class ManagedDownloadDeletePlanner {
             storedAudio != null &&
             snapshot.audioEntriesByLookupKey[storedAudio.reference] == null
         ) {
-            snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(
+            snapshot = snapshotBuilder.buildDownloadLibrarySnapshot(
                 context = context,
                 forceRefresh = true
             )
@@ -172,7 +184,7 @@ internal class ManagedDownloadDeletePlanner {
             }
         }
         val deletedReferences = if (referencesToDelete.isNotEmpty()) {
-            ManagedDownloadStorage.deleteReferences(context, referencesToDelete)
+            deletion.deleteReferences(context, referencesToDelete)
         } else {
             emptySet()
         }
@@ -186,8 +198,8 @@ internal class ManagedDownloadDeletePlanner {
     }
 
     private fun readUniqueAudioReferencesByName(context: Context): Map<String, String> {
-        val root = ManagedDownloadStorage.resolveRootBlocking(context)
-        val inventory = ManagedDownloadStorage.treeDirectories.refreshRootEntries(context, root)
+        val root = directoryAccess.resolveRootBlocking(context)
+        val inventory = treeDirectories.refreshRootEntries(context, root)
         if (!inventory.isComplete) return emptyMap()
         // snapshot 和名称缓存都可能折叠同名文档，必须使用本批次的原始完整查询
         return inventory.entries.filterNot { it.isDirectory }

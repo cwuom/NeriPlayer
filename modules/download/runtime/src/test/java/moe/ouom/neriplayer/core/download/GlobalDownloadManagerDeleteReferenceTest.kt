@@ -21,6 +21,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.metadataReferenceForAudio
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class GlobalDownloadManagerDeleteReferenceTest {
 
@@ -45,7 +47,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
 
     @Test
     fun `full delete does not infer ownership from enumerated foreign sidecars`() {
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             knownReferences = setOf("/library/Covers/foreign.jpg", "/library/Lyrics/foreign.lrc")
         )
         assertTrue(ManagedDownloadArtifactPlanner.collectFullLibraryArtifactReferences(snapshot).isEmpty())
@@ -55,7 +57,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
     fun `metadata delete reference must already exist in trusted snapshot`() {
         val trustedReference =
             "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FNeriPlayer/document/primary%3AMusic%2FNeriPlayer%2FCovers%2Fsong.jpg"
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             knownReferences = setOf(trustedReference)
         )
 
@@ -88,7 +90,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             sizeBytes = 1024L,
             lastModifiedMs = 1L
         )
-        val currentMetadataReference = ManagedDownloadStorage.metadataReferenceForAudio(currentAudio)
+        val currentMetadataReference = metadataReferenceForAudio(currentAudio)
             ?: error("missing current metadata reference")
         val currentMetadata = StoredEntry(
             name = "${currentAudio.name}.npmeta.json",
@@ -101,7 +103,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
         val otherMetadata = DownloadedAudioMetadata(
             coverPath = sharedCoverReference
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             metadataEntriesByAudioName = mapOf(currentAudio.name to currentMetadata),
             metadataByAudioName = mapOf("artist - other.mp3" to otherMetadata),
             knownReferences = setOf(
@@ -132,7 +134,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             sizeBytes = 1024L,
             lastModifiedMs = 1L
         )
-        val currentMetadataReference = ManagedDownloadStorage.metadataReferenceForAudio(currentAudio)
+        val currentMetadataReference = metadataReferenceForAudio(currentAudio)
             ?: error("missing current metadata reference")
         val currentMetadata = StoredEntry(
             name = "${currentAudio.name}.npmeta.json",
@@ -142,7 +144,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             sizeBytes = 128L,
             lastModifiedMs = 1L
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             metadataEntriesByAudioName = mapOf(currentAudio.name to currentMetadata),
             metadataByAudioName = mapOf(
                 "artist - other.mp3" to DownloadedAudioMetadata(
@@ -176,7 +178,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             sizeBytes = 1024L,
             lastModifiedMs = 1L
         )
-        val currentMetadataReference = ManagedDownloadStorage.metadataReferenceForAudio(currentAudio)
+        val currentMetadataReference = metadataReferenceForAudio(currentAudio)
             ?: error("missing current metadata reference")
         val currentMetadata = StoredEntry(
             name = "${currentAudio.name}.npmeta.json",
@@ -198,7 +200,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             sizeBytes = 128L,
             lastModifiedMs = 1L
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(currentAudio),
             audioEntriesByLookupKey = mapOf(currentAudio.reference to currentAudio),
             metadataEntriesByAudioName = mapOf(currentAudio.name to currentMetadata),
@@ -467,7 +469,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
     @Test
     fun `delete planner refreshes a snapshot that misses a selected download`() {
         val downloaded = downloadedSong(id = 42L, name = "managed")
-        val emptySnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+        val emptySnapshot = emptyDownloadLibrarySnapshot()
         val storedAudio = StoredEntry(
             name = "managed.mp3",
             reference = downloaded.filePath,
@@ -501,7 +503,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             mediaUri = null
         )
         val downloaded = downloadedSong(id = 42L, name = "managed")
-        val emptySnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+        val emptySnapshot = emptyDownloadLibrarySnapshot()
 
         assertFalse(
             requiresManagedDownloadDeleteSnapshotRefresh(
@@ -559,7 +561,7 @@ class GlobalDownloadManagerDeleteReferenceTest {
             sizeBytes = 64L,
             lastModifiedMs = 1L
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(catalogAudio, orphanAudio),
             audioEntriesByLookupKey = mapOf(
                 catalogAudio.reference to catalogAudio,

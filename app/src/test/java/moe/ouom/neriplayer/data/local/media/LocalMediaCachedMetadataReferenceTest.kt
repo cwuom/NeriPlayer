@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.data.local.media
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class LocalMediaCachedMetadataReferenceTest {
     private val audioName = "Song.mp3"
@@ -24,7 +24,7 @@ class LocalMediaCachedMetadataReferenceTest {
     fun `existing sidecar is selected only for the exact finalized audio`() {
         val audio = entry(audioName, audioReference)
         val metadata = entry("$audioName.npmeta.json", metadataReference)
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio),
             audioEntriesByLookupKey = mapOf(audioReference to audio),
             metadataEntriesByAudioName = mapOf(audioName to metadata)

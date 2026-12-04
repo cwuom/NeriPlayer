@@ -13,6 +13,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.matchesTerminalTemporaryWriteFinalizationIdentity
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteCleanupExternalSignalRequiredCount
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteCleanupFailureCount
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteTargetNames
 
 class TerminalTemporaryWriteCleanupTargetTest {
     @Test
@@ -28,7 +32,7 @@ class TerminalTemporaryWriteCleanupTargetTest {
                 "song.mp3",
                 "song.mp3.npmeta.pending.json"
             ),
-            ManagedDownloadStorage.terminalTemporaryWriteTargetNames(entries)
+            terminalTemporaryWriteTargetNames(entries)
         )
     }
 
@@ -36,7 +40,7 @@ class TerminalTemporaryWriteCleanupTargetTest {
     fun `active or incomplete terminal cleanup remains retryable`() {
         assertEquals(
             1,
-            ManagedDownloadStorage.terminalTemporaryWriteCleanupFailureCount(
+            terminalTemporaryWriteCleanupFailureCount(
                 result = ManagedTemporaryWriteCleanupResult.Completed(
                     deletedCount = 0,
                     missingCount = 0,
@@ -48,7 +52,7 @@ class TerminalTemporaryWriteCleanupTargetTest {
         )
         assertEquals(
             3,
-            ManagedDownloadStorage.terminalTemporaryWriteCleanupFailureCount(
+            terminalTemporaryWriteCleanupFailureCount(
                 result = ManagedTemporaryWriteCleanupResult.Skipped(
                     ManagedTemporaryWriteCleanupSkipReason.TargetParentMismatch
                 ),
@@ -76,14 +80,14 @@ class TerminalTemporaryWriteCleanupTargetTest {
 
         assertEquals(
             3,
-            ManagedDownloadStorage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(
+            terminalTemporaryWriteCleanupExternalSignalRequiredCount(
                 result = permissionLost,
                 targetCount = 3
             )
         )
         assertEquals(
             1,
-            ManagedDownloadStorage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(
+            terminalTemporaryWriteCleanupExternalSignalRequiredCount(
                 result = mixedMutationFailures,
                 targetCount = 3
             )
@@ -120,7 +124,7 @@ class TerminalTemporaryWriteCleanupTargetTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.matchesTerminalTemporaryWriteFinalizationIdentity(
+            matchesTerminalTemporaryWriteFinalizationIdentity(
                 metadata = DownloadedAudioMetadata(
                     terminalTemporaryWriteCleanupToken = "finalization-token"
                 ),
@@ -128,7 +132,7 @@ class TerminalTemporaryWriteCleanupTargetTest {
             )
         )
         assertFalse(
-            ManagedDownloadStorage.matchesTerminalTemporaryWriteFinalizationIdentity(
+            matchesTerminalTemporaryWriteFinalizationIdentity(
                 metadata = DownloadedAudioMetadata(
                     terminalTemporaryWriteCleanupToken = "another-token"
                 ),

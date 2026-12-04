@@ -85,9 +85,9 @@ class ManagedDownloadStoragePendingAudioPromotionRecoveryContractTest {
         val source = readStorageSource()
         val releaseCheck = methodBody(source, "cleanupPendingCoreMetadataAfterAudioPromotion")
         val cleanup = source.substringAfter(
-            "internal fun ManagedDownloadStorage.cleanupPendingCoreMetadataAfterAudioPromotion("
+            "internal fun cleanupPendingCoreMetadataAfterAudioPromotion("
         ).substringBefore(
-            "internal suspend fun ManagedDownloadStorage.isPendingAudioPromotionSourceReleased("
+            "internal suspend fun isPendingAudioPromotionSourceReleased("
         )
 
         assertTrue(releaseCheck.contains("isPendingAudioPromotionSourceReleased"))
@@ -99,9 +99,11 @@ class ManagedDownloadStoragePendingAudioPromotionRecoveryContractTest {
     @Test
     fun `promotion reuses an exact target before resolving a pending source`() {
         val source = readStorageSource()
-        val promotion = methodBody(source, "promotePendingAudio")
+        val promotion = methodBody(readAudioPromotionSource(), "promotePendingAudio")
+        val pendingSource = methodBody(source, "finishTreeAudioPromotion")
         val targetIndex = promotion.indexOf("val exactTargetCandidates")
-        val pendingIndex = promotion.indexOf("val pending = when", targetIndex)
+        val pendingIndex = promotion.indexOf("finishTreeAudioPromotion(", targetIndex)
+        assertTrue(pendingSource.contains("val pending = when"))
 
         assertTrue(targetIndex >= 0)
         assertTrue(pendingIndex > targetIndex)
@@ -145,7 +147,11 @@ class ManagedDownloadStoragePendingAudioPromotionRecoveryContractTest {
 
     @Test
     fun `copy path rechecks an existing target while holding the tree mutation lock`() {
-        val helper = methodBody(readStorageSource(), "copyPendingTreeAudioWithoutReplacing")
+        val source = readStorageSource()
+        val copy = methodBody(source, "copyPendingTreeAudioWithoutReplacing")
+        val helper = methodBody(source, "prepareTreeAudioPublication")
+        assertTrue(copy.indexOf("ManagedDownloadTreeMutationLocks.withLock") in 0 until
+            copy.indexOf("prepareTreeAudioPublication("))
         val recoveryIndex = helper.indexOf("val recovered = beforeCreate.children")
         val createIndex = helper.indexOf("val createdUri =", recoveryIndex)
 
@@ -160,16 +166,17 @@ class ManagedDownloadStoragePendingAudioPromotionRecoveryContractTest {
     @Test
     fun `copy path measures current pending size and checks copied bytes before cleanup`() {
         val source = readStorageSource()
-        val promotion = methodBody(source, "promotePendingAudio")
+        val promotion = methodBody(source, "finishTreeAudioPromotion")
+        assertTrue(methodBody(readAudioPromotionSource(), "promotePendingAudio").contains("finishTreeAudioPromotion("))
         val sizeResolver = methodBody(source, "resolveCurrentTreePendingAudioSize")
         val copy = methodBody(source, "copyPendingTreeAudioWithoutReplacing")
         val currentSizeIndex = promotion.indexOf("val expectedSizeBytes = resolveCurrentTreePendingAudioSize(")
         val copyInvocationIndex = promotion.indexOf("copyPendingTreeAudioWithoutReplacing(")
         val copyIndex = copy.indexOf("val copiedBytes = source.copyTo")
         val byteCountCheckIndex = copy.indexOf("copiedBytes != expectedSizeBytes")
-        val verificationIndex = copy.indexOf("val entry = verifiedTreeStoredEntry(")
-        val receiptVerificationIndex = copy.indexOf("if (!isVerifiedAudioPublicationTarget(")
-        val deleteIndex = copy.indexOf("deleteTrustedReference(")
+        val verificationIndex = copy.indexOf("val entry = treeFileCommitter.verifiedTreeStoredEntry(")
+        val receiptVerificationIndex = copy.indexOf("if (!publicationReceipt.isVerifiedAudioPublicationTarget(")
+        val deleteIndex = copy.indexOf("deletion.deleteTrustedReference(")
 
         assertTrue(currentSizeIndex >= 0)
         assertTrue(copyInvocationIndex > currentSizeIndex)
@@ -181,6 +188,10 @@ class ManagedDownloadStoragePendingAudioPromotionRecoveryContractTest {
         assertTrue(receiptVerificationIndex > verificationIndex)
         assertTrue(deleteIndex > receiptVerificationIndex)
     }
+
+    private fun readAudioPromotionSource(): String = moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver
+        .projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/content/ManagedDownloadStorageAudioPromotion.kt")
+        .readText()
 
     private fun readStorageSource(): String {
         var directory = File(System.getProperty("user.dir") ?: ".")

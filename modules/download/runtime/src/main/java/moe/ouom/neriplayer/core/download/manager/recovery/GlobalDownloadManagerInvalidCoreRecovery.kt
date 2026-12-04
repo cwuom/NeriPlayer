@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.Context
 import androidx.room.withTransaction
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadStorageMutationDeferredException
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -26,6 +25,7 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTermina
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal suspend fun GlobalDownloadManager.invalidCoreAudioReason(
     context: Context,
@@ -165,7 +165,7 @@ internal suspend fun GlobalDownloadManager.requeueConfirmedMissingCoreAudio(
         val candidates = snapshot.audioEntries + snapshot.pendingAudioEntries +
             snapshot.audioEntriesWithoutMetadata
         if (candidates.any { audio ->
-                val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+                val metadata = metadataForAudioEntry(snapshot, audio)
                 (metadata != null && isRecoveryMetadataOwnedBySong(metadata, song, operationId)) ||
                     (!audioName.isNullOrBlank() &&
                         (audio.name == audioName || audio.logicalName == audioName))

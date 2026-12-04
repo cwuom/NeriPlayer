@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.download.storage.operation
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
 import moe.ouom.neriplayer.data.model.download.storage.StorageStat
@@ -13,6 +12,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.statMigrationReceiptSource
 
 class ManagedDownloadMigrationReceiptSourceStatTest {
     @get:Rule
@@ -41,7 +41,7 @@ class ManagedDownloadMigrationReceiptSourceStatTest {
     }
 
     private suspend fun stat(root: File, reference: String) =
-        ManagedDownloadStorage.statMigrationReceiptSource(
+        statMigrationReceiptSource(
             context = context,
             sourceRoot = ManagedDownloadRootHandle.FileRoot(root),
             sourceEntry = StoredEntry(

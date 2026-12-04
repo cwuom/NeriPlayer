@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.metadata
 
+import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
+import moe.ouom.neriplayer.core.download.storage.ROOT_DIR_NAME
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
@@ -14,8 +16,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
-import moe.ouom.neriplayer.core.download.storage.ROOT_DIR_NAME
 import moe.ouom.neriplayer.core.startup.legacy.writeLegacyCoverPng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

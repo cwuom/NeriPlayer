@@ -50,13 +50,7 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.core.download.storage.ROOT_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.operation.content.promoteFileTargetWithoutReplacement
 import moe.ouom.neriplayer.core.download.storage.operation.content.publicationFileIdentity
-import moe.ouom.neriplayer.core.download.storage.operation.content.recordAudioPublicationTarget
-import moe.ouom.neriplayer.core.download.storage.operation.content.markAudioPublicationPending
-import moe.ouom.neriplayer.core.download.storage.operation.content.promotePendingAudio
-import moe.ouom.neriplayer.core.download.storage.operation.content.sealAudioPublicationReceipt
-import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.recoverPreparedTerminalTemporaryWriteFinalizations
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteCleanupJournalRoot
-import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.recovery.PersistentTerminalTemporaryWriteCleanupJournal
 import moe.ouom.neriplayer.core.download.storage.recovery.TerminalTemporaryWriteCleanupTarget
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
@@ -74,6 +68,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 @RunWith(AndroidJUnit4::class)
 class DownloadCorePublicationInstrumentedTest {
@@ -132,8 +127,8 @@ class DownloadCorePublicationInstrumentedTest {
         assertTrue(metadata.getBoolean("downloadFinalized"))
         assertFalse(metadata.getBoolean("audioPublicationPending"))
         assertTrue(ManagedDownloadStorage.deletePendingAudioMetadata(context, fileName))
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val recovered = requireNotNull(ManagedDownloadStorage.promoteFinalizedPendingAudio(context, promoted)).audio
         assertEquals(referenceIdentity(promoted.reference), referenceIdentity(recovered.reference))
         val nextRequestId = UUID.randomUUID().toString()
@@ -172,8 +167,8 @@ class DownloadCorePublicationInstrumentedTest {
             partialTarget.takeIf { it.startsWith("/") }?.let(::publicationFileIdentity)
         )
         val originalReceipt = readPendingMetadata(fileName).getJSONObject("audioPublicationReceipt").toString()
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
 
         val replayed = commit(bytes = taggedBytes, ownerOperationId = requestId)
 
@@ -189,10 +184,10 @@ class DownloadCorePublicationInstrumentedTest {
         val replayedPendingMetadata = readPendingMetadata(fileName)
         assertEquals(operationId, replayedPendingMetadata.getString("audioPublicationOwnerId"))
         assertEquals(originalReceipt, replayedPendingMetadata.getJSONObject("audioPublicationReceipt").toString())
-        val cachedSnapshot = requireNotNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(
+        val cachedSnapshot = requireNotNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(
             context, restorePersisted = false
         ))
-        val cachedMetadata = requireNotNull(ManagedDownloadStorage.metadataForAudioEntry(cachedSnapshot, replayed))
+        val cachedMetadata = requireNotNull(metadataForAudioEntry(cachedSnapshot, replayed))
         assertEquals(requestId, cachedMetadata.operationId)
         assertEquals("seed replay must preserve ownership in the snapshot cache", operationId,
             cachedMetadata.audioPublicationOwnerId)
@@ -266,13 +261,13 @@ class DownloadCorePublicationInstrumentedTest {
     }
 
     private fun Fixture.hideMetadataFromTreeCache(root: ManagedDownloadRootHandle.TreeRoot, metadataName: String) {
-        val listing = ManagedDownloadStorage.treeChildRegistry.refreshTreeChildrenWithStatus(context, root.tree)
+        val listing = ManagedDownloadStorage.treeChildRegistryForTest().refreshTreeChildrenWithStatus(context, root.tree)
         assertTrue(listing.isComplete)
         assertTrue(listing.children.any { it.name == metadataName })
-        ManagedDownloadStorage.treeChildRegistry.rememberTreeChildren(
+        ManagedDownloadStorage.treeChildRegistryForTest().rememberTreeChildren(
             root.tree, listing.children.filterNot { it.name == metadataName }, System.currentTimeMillis(), true
         )
-        assertNull(ManagedDownloadStorage.treeChildRegistry.peekTreeChildIncludingIncomplete(root.tree, metadataName))
+        assertNull(ManagedDownloadStorage.treeChildRegistryForTest().peekTreeChildIncludingIncomplete(root.tree, metadataName))
     }
 
     @Test
@@ -498,7 +493,7 @@ class DownloadCorePublicationInstrumentedTest {
             .put("metadataEmbeddingState", "LEGACY_V15_FINALIZED")
             .put("createdAtSource", "LEGACY_V15")
         assertTrue(ManagedDownloadStorage.saveMetadata(context, audio, legacyMetadata.toString()))
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         val metadataReference = requireNotNull(ManagedDownloadStorage.findMetadataForAudio(context, audio)).reference
         val audioBefore = read(audio.reference)
         val metadataBefore = read(metadataReference)
@@ -701,8 +696,8 @@ class DownloadCorePublicationInstrumentedTest {
             if (phase != "seed") {
                 val state = JSONObject(marker.readText())
                 if (phase == "recover") assertFalse("recovery must use a fresh process", state.getInt("pid") == Process.myPid())
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 val before = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
                 assertTrue("a persisted partial target must stay hidden", ManagedLibraryRebuilder.plan(before).isEmpty())
                 val pending = requireNotNull(ManagedDownloadStorage.queryStoredEntry(context, state.getString("reference")))
@@ -724,12 +719,12 @@ class DownloadCorePublicationInstrumentedTest {
             val pending = File(context.cacheDir, "receipt-failure-pending.mp3").apply { writeBytes(payload) }
             val target = File(context.cacheDir, "receipt-failure-final.mp3")
             assertThrows(IOException::class.java) {
-                ManagedDownloadStorage.promoteFileTargetWithoutReplacement(pending, target, target.name,
+                promoteFileTargetWithoutReplacement(pending, target, target.name,
                     onTargetCreated = { throw IOException("injected receipt failure") })
             }
             assertFalse("a failed receipt cannot leave an unclaimable target", target.exists())
             assertArrayEquals(payload, pending.readBytes())
-            ManagedDownloadStorage.promoteFileTargetWithoutReplacement(pending, target, target.name,
+            promoteFileTargetWithoutReplacement(pending, target, target.name,
                 onTargetCreated = {})
             assertArrayEquals(payload, target.readBytes())
             assertFalse(pending.exists())
@@ -744,7 +739,7 @@ class DownloadCorePublicationInstrumentedTest {
             val owned = File(context.cacheDir, "receipt-replaced-owned.mp3")
             val foreign = byteArrayOf(7, 1, 9)
             assertThrows(IOException::class.java) {
-                ManagedDownloadStorage.promoteFileTargetWithoutReplacement(pending, target, target.name,
+                promoteFileTargetWithoutReplacement(pending, target, target.name,
                     onTargetCreated = {
                         check(target.renameTo(owned))
                         target.writeBytes(foreign)
@@ -869,7 +864,7 @@ class DownloadCorePublicationInstrumentedTest {
                 withStorage(saf = true, startupRecoveryLockHeld = true) {
                     withTerminalTemporaryWriteCleanupPaused {
                         val root = ManagedDownloadStorage.resolveRootBlocking(context)
-                        val journalRoot = ManagedDownloadStorage.terminalTemporaryWriteCleanupJournalRoot(root)
+                        val journalRoot = terminalTemporaryWriteCleanupJournalRoot(root)
                         val preferences = context.getSharedPreferences(
                             "terminal_temporary_write_cleanup_v1",
                             Context.MODE_PRIVATE
@@ -892,7 +887,7 @@ class DownloadCorePublicationInstrumentedTest {
                             }
                             val provider = (root as ManagedDownloadRootHandle.TreeRoot).tree.uri
                             awaitConcurrentCatalogReadersIdle()
-                            ManagedDownloadStorage.treeChildRegistry.clear()
+                            ManagedDownloadStorage.treeChildRegistryForTest().clear()
                             fun queryCount() = requireNotNull(
                                 context.contentResolver.call(
                                     provider,
@@ -988,8 +983,8 @@ class DownloadCorePublicationInstrumentedTest {
             hideMetadataFromTreeCache(root as ManagedDownloadRootHandle.TreeRoot, entry.name)
         }
         assertTrue(ManagedDownloadStorage.saveMetadata(context, promoted, metadata.toString()))
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val complete = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
         assertEquals(listOf(song.stableKey()), ManagedLibraryRebuilder.plan(complete).map { it.stableKey })
         val refreshed = requireNotNull(ManagedDownloadStorage.findMetadataForAudio(context, promoted))
@@ -1014,7 +1009,7 @@ class DownloadCorePublicationInstrumentedTest {
         val locked = CountDownLatch(1)
         val release = CountDownLatch(1)
         val holder = executor.submit {
-            synchronized(ManagedDownloadStorage.snapshotBuildLock) {
+            ManagedDownloadStorage.withSnapshotBuildLockForTest {
                 locked.countDown()
                 check(release.await(10, TimeUnit.SECONDS))
             }
@@ -1187,8 +1182,8 @@ class DownloadCorePublicationInstrumentedTest {
             assertTrue("TagLib must have changed the old pending size", promoted.sizeBytes > pending.sizeBytes)
             val taggedBytes = read(promoted.reference)
             assertTrue(ManagedDownloadStorage.deletePendingAudioMetadata(context, fileName))
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
             val recovered = requireNotNull(ManagedDownloadStorage.promoteFinalizedPendingAudio(context, pending)).audio
             assertEquals(referenceIdentity(promoted.reference), referenceIdentity(recovered.reference))
             assertEquals(taggedBytes.size.toLong(), recovered.sizeBytes)
@@ -1228,7 +1223,7 @@ class DownloadCorePublicationInstrumentedTest {
                 provider, ManagedDownloadMigrationTestDocumentProvider.QUERY_COUNT, null, null
             ))
             assertEquals("the failure must follow the actual metadata replacement", 1, counters.getInt("publicationReadFaults"))
-            assertNull("a replaced metadata URI must not survive failed readback", ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertNull("a replaced metadata URI must not survive failed readback", ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
             val recovered = DownloadCorePublicationCoordinator().promoteBeforePublication(context, song, pending)
             assertFalse(recovered.isPendingAudioWrite)
             assertEquals(referenceIdentity(promoted.reference), referenceIdentity(recovered.reference))
@@ -1312,7 +1307,7 @@ class DownloadCorePublicationInstrumentedTest {
             val original = byteArrayOf(1, 2, 3)
             val target = File(context.cacheDir, "unowned.mp3").apply { writeBytes(original) }
             assertThrows(IOException::class.java) {
-                ManagedDownloadStorage.promoteFileTargetWithoutReplacement(pending, target, target.name)
+                promoteFileTargetWithoutReplacement(pending, target, target.name)
             }
             assertArrayEquals(original, target.readBytes())
             assertArrayEquals(payload, pending.readBytes())
@@ -1324,15 +1319,15 @@ class DownloadCorePublicationInstrumentedTest {
         val json = JSONObject().put("operationId", receiptOwner).put("stableKey", song.stableKey())
             .put("audioFileName", fileName).put("artifactState", "COMMITTING").put("downloadFinalized", false)
         assertTrue(ManagedDownloadStorage.writePendingAudioMetadata(context, fileName, json.toString(), receiptOwner))
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val saved = commit()
         assertEquals(if (differentOwner) "Memories of Kindness (1).mp3" else fileName, saved.logicalName)
         assertArrayEquals(payload, read(saved.reference))
         assertEquals(receiptOwner, readPendingMetadata(fileName).getString("operationId"))
         val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
         assertEquals(1, snapshot.pendingAudioEntries.size)
-        assertEquals(operationId, ManagedDownloadStorage.metadataForAudioEntry(snapshot, saved)?.operationId)
+        assertEquals(operationId, metadataForAudioEntry(snapshot, saved)?.operationId)
     }
 
     @Test
@@ -1344,7 +1339,7 @@ class DownloadCorePublicationInstrumentedTest {
             )
             repeat(32) { index ->
                 commit(ownerOperationId = "batch-$index", ownerStableKey = "$index|netease|")
-                assertTrue("complete snapshot lost after commit $index", requireNotNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(
+                assertTrue("complete snapshot lost after commit $index", requireNotNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(
                     context, restorePersisted = false
                 )).rootEntriesComplete)
             }
@@ -1353,7 +1348,7 @@ class DownloadCorePublicationInstrumentedTest {
             ))
             assertTrue("metadata reads must stay bounded per committed item: $reads", reads.getInt("metadataReads") <= 32 * 8)
             assertTrue("root queries must stay bounded per committed item: $reads", reads.getInt("count") <= 32 * 16)
-            assertEquals(32, requireNotNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(
+            assertEquals(32, requireNotNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(
                 context, restorePersisted = false
             )).pendingAudioEntries.size)
         }
@@ -1383,7 +1378,7 @@ class DownloadCorePublicationInstrumentedTest {
                 val finalized = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
                 assertTrue(finalized.pendingAudioEntries.isEmpty())
                 assertEquals(1, finalized.audioEntries.size)
-                assertEquals(state.getString("operationId"), ManagedDownloadStorage.metadataForAudioEntry(finalized, finalized.audioEntries.single())?.operationId)
+                assertEquals(state.getString("operationId"), metadataForAudioEntry(finalized, finalized.audioEntries.single())?.operationId)
             }
         }
     }
@@ -1397,8 +1392,8 @@ class DownloadCorePublicationInstrumentedTest {
             context, ManagedDownloadStorage.resolveRootBlocking(context), pending, partialTarget,
             partialTarget.takeIf { it.startsWith("/") }?.let(::publicationFileIdentity)
         )
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val promoted = DownloadCorePublicationCoordinator().promoteBeforePublication(context, song, pending)
         assertFalse("an interrupted copy with a matching receipt must resume", promoted.isPendingAudioWrite)
         assertEquals(referenceIdentity(partialTarget), referenceIdentity(promoted.reference))
@@ -1406,7 +1401,7 @@ class DownloadCorePublicationInstrumentedTest {
         assertEquals(listOf(fileName), finalNames().filter { it.endsWith(".mp3") })
         val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
         assertTrue(snapshot.pendingAudioEntries.isEmpty())
-        assertEquals(operationId, ManagedDownloadStorage.metadataForAudioEntry(snapshot, promoted)?.operationId)
+        assertEquals(operationId, metadataForAudioEntry(snapshot, promoted)?.operationId)
     }
 
     private suspend fun Fixture.assertFormalRecoverySealsReceipt() {
@@ -1417,8 +1412,8 @@ class DownloadCorePublicationInstrumentedTest {
         val taggedBytes = read(promoted.reference)
         val recovered = requireNotNull(ManagedDownloadStorage.promoteFinalizedPendingAudio(context, promoted)).audio
         assertTrue(ManagedDownloadStorage.deletePendingAudioMetadata(context, fileName))
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val metadataEntry = requireNotNull(ManagedDownloadStorage.findMetadataForAudio(context, recovered))
         val metadata = JSONObject(requireNotNull(ManagedDownloadStorage.readText(context, metadataEntry.reference)))
         assertTrue("formal recovery must seal its receipt before cleanup", metadata.has("audioPublicationReceipt"))
@@ -1454,7 +1449,7 @@ class DownloadCorePublicationInstrumentedTest {
             val tree = DocumentsContract.buildTreeDocumentUri(ManagedDownloadMigrationTestDocumentProvider.AUTHORITY, ManagedDownloadMigrationTestDocumentProvider.ROOT_ID)
             requireNotNull(requireNotNull(DocumentFile.fromTreeUri(context, tree)).findFile(".tmp")).uri
         } else provider
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         context.contentResolver.call(provider, ManagedDownloadMigrationTestDocumentProvider.PUBLICATION_CHILDREN_FAULT, parent.toString(), null)
         val failure = runCatching { ManagedDownloadStorage.sealAudioPublicationReceipt(context, root, promoted) }.exceptionOrNull()
         val counters = requireNotNull(context.contentResolver.call(provider, ManagedDownloadMigrationTestDocumentProvider.QUERY_COUNT, null, null))
@@ -1471,7 +1466,7 @@ class DownloadCorePublicationInstrumentedTest {
         val taggedBytes = read(promoted.reference)
         assertTrue(ManagedDownloadStorage.deletePendingAudioMetadata(context, fileName))
         assertTrue("receipt cleanup must preserve the complete incremental snapshot", requireNotNull(
-            ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)
+            ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false)
         ).rootEntriesComplete)
         val metadataEntry = requireNotNull(ManagedDownloadStorage.findMetadataForAudio(context, promoted))
         val metadata = JSONObject(requireNotNull(ManagedDownloadStorage.readText(context, metadataEntry.reference)))
@@ -1482,8 +1477,8 @@ class DownloadCorePublicationInstrumentedTest {
             hideMetadataFromTreeCache(root, metadataEntry.name)
         }
         assertTrue(ManagedDownloadStorage.saveMetadata(context, promoted, metadata.toString()))
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val recovered = DownloadCorePublicationCoordinator().promoteBeforePublication(context, song, pending)
         assertFalse(recovered.isPendingAudioWrite)
         assertEquals(referenceIdentity(promoted.reference), referenceIdentity(recovered.reference))
@@ -1522,8 +1517,8 @@ class DownloadCorePublicationInstrumentedTest {
             context, pending, promotePendingMetadata = true
         ))
         assertFalse(formal.isPendingAudioWrite)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         val reused = commit()
         assertEquals(referenceIdentity(formal.reference), referenceIdentity(reused.reference))
         assertEquals(listOf(fileName), finalNames().filter { it.endsWith(".mp3") })
@@ -1540,7 +1535,7 @@ class DownloadCorePublicationInstrumentedTest {
         assertArrayEquals(payload, read(result.reference))
         assertFalse("an untagged core must not appear under its final audio name", finalNames().contains(fileName))
         val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
-        val metadata = requireNotNull(ManagedDownloadStorage.metadataForAudioEntry(snapshot, pending))
+        val metadata = requireNotNull(metadataForAudioEntry(snapshot, pending))
         assertEquals(operationId, metadata.operationId)
         assertEquals(song.stableKey(), metadata.stableKey)
         assertFalse(metadata.downloadFinalized == true)
@@ -1555,8 +1550,8 @@ class DownloadCorePublicationInstrumentedTest {
             initialSnapshot.pendingMetadataByAudioName[fileName]?.operationId
         )
         if (coldCache) {
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
         }
         val second = commit()
 
@@ -1577,8 +1572,8 @@ class DownloadCorePublicationInstrumentedTest {
         assertArrayEquals(payload, read(first.reference))
         assertArrayEquals(payload, read(second.reference))
         val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
-        val firstMetadata = requireNotNull(ManagedDownloadStorage.metadataForAudioEntry(snapshot, first))
-        val secondMetadata = requireNotNull(ManagedDownloadStorage.metadataForAudioEntry(snapshot, second))
+        val firstMetadata = requireNotNull(metadataForAudioEntry(snapshot, first))
+        val secondMetadata = requireNotNull(metadataForAudioEntry(snapshot, second))
         assertEquals(operationId, firstMetadata.operationId)
         assertEquals(song.stableKey(), firstMetadata.stableKey)
         assertEquals(otherOperation, secondMetadata.operationId)
@@ -1601,7 +1596,7 @@ class DownloadCorePublicationInstrumentedTest {
         val unowned = snapshot.audioEntries.single {
             referenceIdentity(it.reference) == referenceIdentity(reference)
         }
-        assertNull("collision metadata must not claim the unowned original", ManagedDownloadStorage.metadataForAudioEntry(snapshot, unowned))
+        assertNull("collision metadata must not claim the unowned original", metadataForAudioEntry(snapshot, unowned))
     }
 
     private suspend fun Fixture.assertDifferentBytesArePreserved() {
@@ -1721,8 +1716,8 @@ class DownloadCorePublicationInstrumentedTest {
                 )
             }
             ManagedDownloadStorage.primeSettings(if (saf) treeUri.toString() else null, null)
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
             try {
                 val owner = if (phase == "recover") {
                     JSONObject(
@@ -1734,8 +1729,8 @@ class DownloadCorePublicationInstrumentedTest {
                 Fixture(context, if (saf) treeUri else null, owner, fileName).block()
             } finally {
                 ManagedDownloadStorage.primeSettings(previousDirectory, null)
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 if (phase != "seed") {
                     if (saf) {
                         base.contentResolver.call(

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -293,12 +292,12 @@ class SettingsDownloadDirectoryFlowContractTest {
     @Test
     fun `migration preflight enumerates each root once without reading every sidecar`() {
         val storageSource = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/" +
-                "ManagedDownloadStorageFacadeSetup.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/" +
+                "ManagedDownloadStorageMigration.kt"
         ).readText()
         val presenceProbe = storageSource
-            .substringAfter("internal suspend fun ManagedDownloadStorage.hasMigratableDownloadsImpl(")
-            .substringBefore("internal suspend fun ManagedDownloadStorage.hasActualDirectoryEntriesImpl(")
+            .substringAfter("internal suspend fun hasMigratableDownloadsImpl(")
+            .substringBefore("internal suspend fun hasActualDirectoryEntriesImpl(")
 
         assertEquals(
             1,

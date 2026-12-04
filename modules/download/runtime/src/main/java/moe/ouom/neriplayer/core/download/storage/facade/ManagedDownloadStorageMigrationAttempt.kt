@@ -1,0 +1,990 @@
+package moe.ouom.neriplayer.core.download.storage.facade
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.*
+import moe.ouom.neriplayer.core.download.MigrationResult
+import moe.ouom.neriplayer.core.download.storage.MANAGED_DOWNLOAD_STORAGE_TAG as TAG
+import moe.ouom.neriplayer.core.download.storage.audioExtensions
+import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyWorker
+import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationCopyResult
+import moe.ouom.neriplayer.core.download.storage.migration.copy.collectReusableMigrationCopyPairs
+import moe.ouom.neriplayer.core.download.storage.migration.copy.requireSuccessfulMigrationCopies
+import moe.ouom.neriplayer.core.download.storage.migration.plan.CopiedMigrationEntry
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationNamePlanner
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntry
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationNamePlan
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationProgressReporter
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournalPhase
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationSourceEntry
+import moe.ouom.neriplayer.core.download.storage.migration.plan.resolveMinimumMigrationAudioCount
+import moe.ouom.neriplayer.core.download.storage.migration.plan.toCopiedMigrationEntry
+import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressSession
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.ManagedDownloadMigrationFinalizer
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.committedMigrationReceiptsMeetAudioMinimum
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.hasCompleteMigrationCleanupReceipts
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.mergePersistedMigrationCleanupReceipts
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.mergePersistedMigrationTargetNames
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.migrationSourceEntryCount
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.persistedMigrationJournalTargetNames
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.planDeletedSourceCopyReceiptRecovery
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.reconcileMigrationSourceManifest
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.removeDeletedMigrationSources
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldRetryActiveMigrationJournal
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldUseDirectMigrationReceiptValidation
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.upgradeLegacyMigrationReplacementJournal
+import moe.ouom.neriplayer.core.download.storage.operation.*
+import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
+import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageMigrationScan
+import moe.ouom.neriplayer.core.download.storage.operation.areEquivalentDirectoryUris
+import moe.ouom.neriplayer.core.download.storage.operation.buildMigrationNamePlan
+import moe.ouom.neriplayer.core.download.storage.operation.content.*
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.*
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageMigrationDeletion
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageMigrationReceipts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageMigrationRecovery
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotPublication
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.mergeMigrationCopyReceiptsForRecovery
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.restoreManagedMigrationEntriesFromJournal
+import moe.ouom.neriplayer.core.download.storage.operation.mergePersistedReplacementPlan
+import moe.ouom.neriplayer.core.download.storage.operation.migrationCopyParallelism
+import moe.ouom.neriplayer.core.download.storage.recovery.*
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
+
+internal class ManagedDownloadStorageMigrationAttempt(
+    private val request: ManagedDownloadMigrationRequest,
+    private val migrationCopyWorker: ManagedDownloadMigrationCopyWorker,
+    private val migrationFinalizer: ManagedDownloadMigrationFinalizer,
+    private val migrationProgressSession: ManagedDownloadMigrationProgressSession,
+    private val directoryAccess: ManagedDownloadStorageDirectoryAccess,
+    private val migrationDeletion: ManagedDownloadStorageMigrationDeletion,
+    private val migrationReceipts: ManagedDownloadStorageMigrationReceipts,
+    private val migrationRecovery: ManagedDownloadStorageMigrationRecovery,
+    private val migrationScan: ManagedDownloadStorageMigrationScan,
+    private val snapshotPublication: ManagedDownloadStorageSnapshotPublication
+) {
+    private val context get() = request.context
+    private val fromDirectoryUri get() = request.fromDirectoryUri
+    private val toDirectoryUri get() = request.toDirectoryUri
+    private val minimumSourceEntryCount get() = request.minimumSourceEntryCount
+    private val targetPreviouslyCommitted get() = request.targetPreviouslyCommitted
+    private val persistedTargetNames get() = request.persistedTargetNames
+    private val onSourceAudioCountResolved get() = request.onSourceAudioCountResolved
+    private val onTargetNamePlanResolved get() = request.onTargetNamePlanResolved
+    private val onTargetVerified get() = request.onTargetVerified
+    private val persistedReplacementJournal get() = request.persistedReplacementJournal
+    private val replacementJournalWorkId get() = request.replacementJournalWorkId
+    private val onReplacementJournalUpdated get() = request.onReplacementJournalUpdated
+    private val persistedProgress get() = request.persistedProgress
+    private val normalizedProgressOwner get() = request.normalizedProgressOwner
+    private val persistedCopyReceipts get() = request.persistedCopyReceipts
+    private val onCopyReceipt get() = request.onCopyReceipt
+    private val onCopyReceiptInvalidated get() = request.onCopyReceiptInvalidated
+    private val onCopyReceiptsFlush get() = request.onCopyReceiptsFlush
+    private val pendingArtifactsPreflightVerified get() = request.pendingArtifactsPreflightVerified
+
+    suspend fun execute(): MigrationResult {
+        if (areEquivalentDirectoryUris(fromDirectoryUri, toDirectoryUri)) {
+            return MigrationResult(movedFiles = 0, skippedFiles = 0)
+        }
+
+        val targetRoot = directoryAccess.resolveRoot(context, toDirectoryUri)
+            ?: throw ManagedDownloadMigrationException.permanent("目标下载目录不可用")
+        val sourceRoot = directoryAccess.resolveRoot(context, fromDirectoryUri)
+        val persistedPhase = persistedReplacementJournal?.phase
+        if (finishPreviouslyCommitted(targetRoot, sourceRoot, persistedPhase)) {
+            return MigrationResult(movedFiles = 0, skippedFiles = 0)
+        }
+
+        val availableSourceRoot = checkNotNull(sourceRoot)
+        val source = prepareMigrationSource(availableSourceRoot, targetRoot)
+        finishIfSourceEmpty(targetRoot, persistedPhase, source)?.let { return it }
+
+        val prepared = prepareMigrationCopies(availableSourceRoot, targetRoot, source)
+        val copies = copyMigrationEntries(availableSourceRoot, targetRoot, prepared)
+        val recovered = reconcileDeletedCopiedSources(
+            targetRoot, copies.results, prepared.entries, prepared.journal, source.minimumAudioCount,
+            source.discoveredSourceAudioCount
+        )
+        val orderedCopies = requireOrderedCopies(targetRoot, prepared.entries, copies, recovered.minimumAudioCount)
+        return verifyAndCommitMigration(
+            availableSourceRoot, targetRoot, orderedCopies, prepared.progressTracker,
+            recovered.journal, recovered.minimumAudioCount
+        )
+    }
+
+    private suspend fun finishPreviouslyCommitted(
+        targetRoot: RootHandle,
+        sourceRoot: RootHandle?,
+        persistedPhase: ManagedMigrationReplacementJournalPhase?
+    ): Boolean {
+        if (persistedPhase == ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED) {
+            val committedJournal = requireNotNull(persistedReplacementJournal)
+            val committedMinimumAudioCount = resolveMinimumMigrationAudioCount(
+                requestedMinimum = minimumSourceEntryCount,
+                discoveredSourceAudioCount = 0,
+                deletedSourceAudioCount = committedJournal.deletedSourceAudioCount
+            )
+            migrationReceipts.verifyCommittedMigrationReplacementJournal(
+                context = context,
+                targetRoot = targetRoot,
+                journal = committedJournal
+            )
+            migrationReceipts.verifyMigrationCleanupReceipts(
+                context = context,
+                targetRoot = targetRoot,
+                journal = committedJournal
+            )
+            if (!committedMigrationReceiptsMeetAudioMinimum(
+                    committedJournal,
+                    committedMinimumAudioCount
+                )
+            ) {
+                migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                    context = context,
+                    targetRoot = targetRoot,
+                    toDirectoryUri = toDirectoryUri,
+                    minimumAudioCount = committedMinimumAudioCount
+                )
+            }
+            onTargetVerified()
+            return true
+        }
+        if (shouldRetryActiveMigrationJournal(
+                phase = persistedPhase,
+                sourceRootAvailable = sourceRoot != null,
+                sourceEntriesEmpty = false
+            )
+        ) {
+            throw ManagedDownloadMigrationException.transient(
+                "迁移源目录暂时不可用，保留事务等待恢复"
+            )
+        }
+        if (sourceRoot == null) {
+            if (!targetPreviouslyCommitted) {
+                throw if (persistedPhase == null) {
+                    ManagedDownloadMigrationException.permanent("源下载目录不可用")
+                } else {
+                    ManagedDownloadMigrationException.transient(
+                        "迁移源目录暂时不可用，保留事务等待恢复"
+                    )
+                }
+            }
+            if (persistedPhase != null) {
+                throw ManagedDownloadMigrationException.transient(
+                    "迁移源目录暂时不可用，保留事务等待恢复"
+                )
+            }
+            migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                context = context,
+                targetRoot = targetRoot,
+                toDirectoryUri = toDirectoryUri,
+                minimumAudioCount = resolveMinimumMigrationAudioCount(
+                    requestedMinimum = minimumSourceEntryCount,
+                    discoveredSourceAudioCount = 0,
+                    deletedSourceAudioCount = persistedReplacementJournal
+                        ?.deletedSourceAudioCount
+                        ?: 0
+                )
+            )
+            onTargetVerified()
+            return true
+        }
+
+        return false
+    }
+
+    private suspend fun prepareMigrationSource(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle
+    ): PreparedMigrationSource {
+        // 目标目录也可能留有上次中断的临时目录，迁移前一并整体移除
+        migrationScan.discardMigrationTemporaryDirectory(context, targetRoot)
+        // pending 音频和 metadata 不是可迁移的正式媒体，迁移前直接移除
+        // 应用自己的 .tmp 目录，避免半成品把目录变更卡在重试状态
+        if (pendingArtifactsPreflightVerified) {
+            NPLogger.d(
+                TAG,
+                "迁移复用已持有目录租约内的 pending 预检结果，跳过重复枚举"
+            )
+        } else {
+            migrationScan.requireMigrationSourceHasNoPendingArtifacts(
+                context = context,
+                sourceRoot = sourceRoot
+            )
+        }
+
+        val journalTargetNames = mergePersistedMigrationTargetNames(
+            buildList {
+                persistedReplacementJournal?.let { journal ->
+                    add(persistedMigrationJournalTargetNames(journal))
+                }
+            }
+        )
+        val restoredManifest = persistedReplacementJournal?.let { journal ->
+            restoreManagedMigrationEntriesFromJournal(
+                root = sourceRoot,
+                journal = journal,
+                persistedTargetNames = mergePersistedMigrationTargetNames(
+                    listOf(persistedTargetNames, journalTargetNames)
+                )
+            )
+        }
+        val persistedManifestEntries = restoredManifest?.entries
+        val usePersistedManifest = persistedManifestEntries != null
+        val entries = persistedManifestEntries ?: migrationScan.collectManagedMigrationEntries(
+            context = context,
+            root = sourceRoot,
+            allowMetadataLessAudio = directoryAccess.shouldIndexMetadataLessAudio(fromDirectoryUri)
+        )
+        val discoveredSourceAudioCount = entries.count { migrationEntry ->
+            migrationEntry.subdirectory == null &&
+                migrationEntry.entry.extension in audioExtensions
+        }
+        val minimumAudioCount = resolveMinimumMigrationAudioCount(
+            requestedMinimum = minimumSourceEntryCount,
+            discoveredSourceAudioCount = discoveredSourceAudioCount,
+            deletedSourceAudioCount = persistedReplacementJournal
+                ?.deletedSourceAudioCount
+                ?: 0
+        )
+        onSourceAudioCountResolved(minimumAudioCount)
+        val recovered = reconcilePersistedSourceManifest(
+            targetRoot, entries, usePersistedManifest, minimumAudioCount, discoveredSourceAudioCount
+        )
+        return PreparedMigrationSource(
+            entries, usePersistedManifest, discoveredSourceAudioCount, recovered.minimumAudioCount, recovered.journal
+        )
+    }
+
+    private suspend fun reconcilePersistedSourceManifest(
+        targetRoot: RootHandle,
+        entries: List<ManagedMigrationEntry>,
+        usePersistedManifest: Boolean,
+        initialMinimumAudioCount: Int,
+        discoveredSourceAudioCount: Int
+    ): RecoveredMigrationJournal {
+        var minimumAudioCount = initialMinimumAudioCount
+        val upgradedPersistedJournal = persistedReplacementJournal?.let { journal ->
+            upgradeLegacyMigrationReplacementJournal(
+                journal = journal,
+                sourceEntryCount = entries.size
+            )
+        }
+        // 只有完整的 Provider 列举才能确认源文件消失，清单快路径把判断交给
+        // 复制 Worker，那里可以区分文件缺失和权限错误
+        val deletedSourceRecoveryPlan = if (
+            !usePersistedManifest &&
+            upgradedPersistedJournal != null &&
+            persistedCopyReceipts.isNotEmpty()
+        ) {
+            planDeletedSourceCopyReceiptRecovery(
+                journal = upgradedPersistedJournal,
+                currentSourceReferences = entries.map { it.entry.reference },
+                copyReceipts = persistedCopyReceipts
+            )
+        } else {
+            null
+        }
+        var persistedJournalForAttempt = upgradedPersistedJournal?.let { journal ->
+            reconcileMigrationSourceManifest(
+                journal = deletedSourceRecoveryPlan?.journal ?: journal,
+                currentEntries = entries
+            )
+        }
+        if (deletedSourceRecoveryPlan != null && persistedJournalForAttempt != null) {
+            persistedJournalForAttempt = migrationRecovery.applyDeletedSourceCopyReceiptRecoveryPlan(
+                context = context,
+                targetRoot = targetRoot,
+                journal = persistedJournalForAttempt,
+                plan = deletedSourceRecoveryPlan
+            )
+        }
+        if (persistedJournalForAttempt != null &&
+            persistedJournalForAttempt != persistedReplacementJournal
+        ) {
+            onReplacementJournalUpdated(persistedJournalForAttempt)
+            deletedSourceRecoveryPlan?.let { plan ->
+                (plan.promoteCandidates + plan.rollbackCandidates + plan.preserveCandidates)
+                    .map(ManagedMigrationCopyReceipt::sourceReference)
+                    .distinct()
+                    .forEach { sourceReference ->
+                        onCopyReceiptInvalidated(sourceReference)
+                    }
+            }
+            minimumAudioCount = resolveMinimumMigrationAudioCount(
+                requestedMinimum = minimumSourceEntryCount,
+                discoveredSourceAudioCount = discoveredSourceAudioCount,
+                deletedSourceAudioCount = persistedJournalForAttempt.deletedSourceAudioCount
+            )
+            onSourceAudioCountResolved(minimumAudioCount)
+        }
+        if (!usePersistedManifest && persistedJournalForAttempt != null) {
+            val journalForAttempt = persistedJournalForAttempt
+            val currentSourceReferences = entries.mapTo(HashSet()) { entry ->
+                entry.entry.reference.trim()
+            }
+            val journalReferences = buildSet {
+                journalForAttempt.sourceEntries.forEach { entry ->
+                    add(entry.sourceReference.trim())
+                }
+                journalForAttempt.replacements.forEach { replacement ->
+                    add(replacement.sourceReference.trim())
+                }
+            }
+            val missingSourceReferences = journalReferences.filterTo(linkedSetOf()) {
+                it.isNotBlank() && it !in currentSourceReferences
+            }
+            val orphanRecovery = migrationRecovery.recoverOrphanedMigrationReplacements(
+                context = context,
+                targetRoot = targetRoot,
+                journal = journalForAttempt,
+                missingSourceReferences = missingSourceReferences,
+                persistedCopyReceiptReferences = persistedCopyReceipts.keys
+            )
+            if (orphanRecovery.resolvedReferences.isNotEmpty()) {
+                persistedJournalForAttempt = removeDeletedMigrationSources(
+                    journal = journalForAttempt,
+                    deletedReferences = orphanRecovery.resolvedReferences
+                )
+                onReplacementJournalUpdated(checkNotNull(persistedJournalForAttempt))
+            }
+            if (orphanRecovery.unresolvedReferences.isNotEmpty()) {
+                throw ManagedDownloadMigrationException.transient(
+                    "迁移孤儿替换尚未收敛，保留事务等待恢复: " +
+                        "count=${orphanRecovery.unresolvedReferences.size}"
+                )
+            }
+        }
+        return RecoveredMigrationJournal(persistedJournalForAttempt, minimumAudioCount)
+    }
+
+    private suspend fun finishIfSourceEmpty(
+        targetRoot: RootHandle,
+        persistedPhase: ManagedMigrationReplacementJournalPhase?,
+        source: PreparedMigrationSource
+    ): MigrationResult? {
+        val (entries, _, _, minimumAudioCount, persistedJournalForAttempt) = source
+        if (shouldRetryActiveMigrationJournal(
+                phase = persistedPhase,
+                sourceRootAvailable = true,
+                sourceEntriesEmpty = entries.isEmpty(),
+                cleanupReceiptComplete = persistedJournalForAttempt?.let {
+                    hasCompleteMigrationCleanupReceipts(it)
+                } == true,
+                sourceEntryCountKnown = persistedJournalForAttempt?.sourceEntryCountKnown
+                    ?: true,
+                sourceEntriesIncomplete = false
+            )
+        ) {
+            throw ManagedDownloadMigrationException.transient(
+                "迁移源目录未返回完整文件列表，保留事务等待恢复"
+            )
+        }
+        if (entries.isEmpty()) {
+            val cleanupReceiptsReady = persistedJournalForAttempt?.let {
+                hasCompleteMigrationCleanupReceipts(it)
+            } == true
+            if (cleanupReceiptsReady) {
+                val journal = requireNotNull(persistedJournalForAttempt)
+                migrationReceipts.verifyCommittedMigrationReplacementJournal(
+                    context = context,
+                    targetRoot = targetRoot,
+                    journal = journal
+                )
+                migrationReceipts.verifyMigrationCleanupReceipts(
+                    context = context,
+                    targetRoot = targetRoot,
+                    journal = journal
+                )
+                if (!committedMigrationReceiptsMeetAudioMinimum(journal, minimumAudioCount)) {
+                    migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                        context = context,
+                        targetRoot = targetRoot,
+                        toDirectoryUri = toDirectoryUri,
+                        minimumAudioCount = minimumAudioCount
+                    )
+                }
+                onReplacementJournalUpdated(
+                    journal.copy(
+                        phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
+                        cleanupComplete = true
+                    )
+                )
+            }
+            if (minimumAudioCount > 0) {
+                if (!targetPreviouslyCommitted) {
+                    throw ManagedDownloadMigrationException.permanent(
+                        "源下载目录未返回已缓存的下载文件"
+                    )
+                }
+                migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                    context = context,
+                    targetRoot = targetRoot,
+                    toDirectoryUri = toDirectoryUri,
+                    minimumAudioCount = minimumAudioCount
+                )
+            }
+            onTargetVerified()
+            return MigrationResult(movedFiles = 0, skippedFiles = 0)
+        }
+
+        return null
+    }
+
+    private suspend fun prepareMigrationCopies(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle,
+        source: PreparedMigrationSource
+    ): PreparedMigrationCopies {
+        val (entries, usePersistedManifest, _, _, persistedJournalForAttempt) = source
+        val receiptValidation = migrationReceipts.validateMigrationSourceCopyReceipts(
+            context = context,
+            sourceRoot = sourceRoot,
+            entries = entries,
+            persistedCopyReceipts = persistedCopyReceipts,
+            preferDirectStats = shouldUseDirectMigrationReceiptValidation(
+                usePersistedManifest = usePersistedManifest,
+                persistedReceiptCount = persistedCopyReceipts.size
+            )
+        )
+        val validatedCopyReceipts = receiptValidation.receipts
+        // 只刷新一次清单指纹，让恢复进度和复制判断使用当前 Provider 事实
+        val migrationEntries = entries.map { entry ->
+            val current = receiptValidation.sourceEntriesByReference[entry.entry.reference]
+            if (current == null) {
+                entry
+            } else {
+                entry.copy(
+                    entry = entry.entry.copy(
+                        sizeBytes = current.sizeBytes,
+                        lastModifiedMs = current.lastModifiedMs
+                    )
+                )
+            }
+        }
+        val metadataEntriesTotal = migrationEntries.count {
+            ManagedDownloadTreeNaming.isMetadataName(it.entry.name)
+        }
+        val progressTracker = ManagedMigrationProgressReporter(
+            totalFiles = migrationEntries.size,
+            totalBytes = migrationEntries.sumOf { it.entry.sizeBytes.coerceAtLeast(0L) },
+            metadataFilesTotal = metadataEntriesTotal,
+            onProgress = { progress ->
+                migrationProgressSession.publish(normalizedProgressOwner, progress)
+            },
+            initialProgress = persistedProgress
+        )
+        progressTracker.startPreparing(migrationEntries.firstOrNull()?.entry?.name)
+        val persistedNames = mergePersistedMigrationTargetNames(
+            buildList {
+                add(persistedTargetNames)
+                persistedJournalForAttempt?.let { journal ->
+                    add(persistedMigrationJournalTargetNames(journal))
+                }
+            }
+        )
+        val receiptTargetIndex = if (usePersistedManifest) {
+            migrationReceipts.buildMigrationTargetIndexFromReceipts(
+                context = context,
+                targetRoot = targetRoot,
+                entries = migrationEntries,
+                persistedCopyReceipts = persistedCopyReceipts,
+                persistedTargetNames = persistedNames
+            )
+        } else {
+            null
+        }
+        val targetIndex = receiptTargetIndex ?: migrationScan.buildMigrationTargetIndex(
+            context = context,
+            targetRoot = targetRoot,
+            skipMetadataParsing = usePersistedManifest
+        )
+        NPLogger.d(
+            TAG,
+            "migration_resume target_index=" +
+                (if (receiptTargetIndex != null) "receipts" else "provider_scan") +
+                " entries=${migrationEntries.size} receipts=${persistedCopyReceipts.size}"
+        )
+        val sourceMetadataByAudioName = migrationEntries
+            .asSequence()
+            .filter { entry -> entry.subdirectory == null && entry.metadata != null }
+            .associate { entry -> entry.entry.name to requireNotNull(entry.metadata) }
+        val generatedNamePlan = if (usePersistedManifest) {
+            ManagedMigrationNamePlan(targetNamesByReference = emptyMap())
+        } else {
+            buildMigrationNamePlan(
+                entries = migrationEntries,
+                targetIndex = targetIndex,
+                sourceMetadataByAudioName = sourceMetadataByAudioName,
+                replacementBackupNamespace = persistedJournalForAttempt?.backupNamespace
+                    ?: replacementJournalWorkId.takeIf(String::isNotBlank)
+                    ?: "migration"
+            )
+        }
+        var namePlan = ManagedDownloadMigrationNamePlanner.restorePersistedNamePlan(
+            entries = migrationEntries.map(ManagedMigrationEntry::toRef),
+            targetIndex = targetIndex,
+            generatedPlan = generatedNamePlan,
+            persistedTargetNames = persistedNames
+        ) ?: generatedNamePlan
+        namePlan = mergePersistedReplacementPlan(
+            fromDirectoryUri = fromDirectoryUri,
+            toDirectoryUri = toDirectoryUri,
+            generatedPlan = namePlan,
+            persistedJournal = persistedJournalForAttempt
+        )
+        onTargetNamePlanResolved(namePlan.targetNamesByReference)
+        val journal = persistPlannedMigration(
+            migrationEntries, receiptValidation.sourceEntriesByReference, persistedJournalForAttempt, namePlan
+        )
+        return PreparedMigrationCopies(
+            migrationEntries, validatedCopyReceipts, progressTracker, targetIndex, namePlan, journal
+        )
+    }
+
+    private suspend fun persistPlannedMigration(
+        migrationEntries: List<ManagedMigrationEntry>,
+        sourceEntriesByReference: Map<String, StoredEntry>,
+        persistedJournalForAttempt: ManagedMigrationReplacementJournal?,
+        namePlan: ManagedMigrationNamePlan
+    ): ManagedMigrationReplacementJournal? {
+        val freshSourceManifestByReference = migrationEntries
+            .filter { entry ->
+                entry.entry.reference in sourceEntriesByReference
+            }
+            .associate { entry ->
+                entry.entry.reference to ManagedMigrationSourceEntry(
+                    sourceReference = entry.entry.reference,
+                    sourceName = entry.entry.name,
+                    sourceSubdirectory = entry.subdirectory,
+                    sizeBytes = entry.entry.sizeBytes.coerceAtLeast(0L),
+                    lastModifiedMs = entry.entry.lastModifiedMs.coerceAtLeast(0L),
+                    logicalCreatedAtMs = entry.logicalCreatedAtMs(),
+                    createdAtSource = entry.logicalCreatedAtSource(),
+                    createdAtConfidence = entry.logicalCreatedAtConfidence()
+                )
+            }
+        val sourceManifest = persistedJournalForAttempt?.sourceEntries
+            ?.takeIf { it.isNotEmpty() }
+            ?.map { persisted ->
+                freshSourceManifestByReference[persisted.sourceReference]
+                    ?: persisted
+            }
+            ?: migrationEntries.map { entry ->
+                ManagedMigrationSourceEntry(
+                    sourceReference = entry.entry.reference,
+                    sourceName = entry.entry.name,
+                    sourceSubdirectory = entry.subdirectory,
+                    sizeBytes = entry.entry.sizeBytes.coerceAtLeast(0L),
+                    lastModifiedMs = entry.entry.lastModifiedMs.coerceAtLeast(0L),
+                    logicalCreatedAtMs = entry.logicalCreatedAtMs(),
+                    createdAtSource = entry.logicalCreatedAtSource(),
+                    createdAtConfidence = entry.logicalCreatedAtConfidence()
+                )
+            }
+        val replacementJournal: ManagedMigrationReplacementJournal? =
+            ManagedMigrationReplacementJournal(
+                workId = replacementJournalWorkId.ifBlank {
+                    persistedJournalForAttempt?.workId.orEmpty()
+                },
+                fromDirectoryUri = fromDirectoryUri,
+                toDirectoryUri = toDirectoryUri,
+                backupNamespace = persistedJournalForAttempt?.backupNamespace
+                    ?: replacementJournalWorkId.ifBlank { "migration" },
+                phase = ManagedMigrationReplacementJournalPhase.PLANNED,
+                replacements = namePlan.replacementPlansByReference.values.toList(),
+                targetNamesByReference = namePlan.targetNamesByReference,
+                cleanupReceipts = persistedJournalForAttempt?.cleanupReceipts.orEmpty(),
+                sourceEntryCount = migrationSourceEntryCount(
+                    sourceEntries = sourceManifest,
+                    cleanupReceipts = persistedJournalForAttempt
+                        ?.cleanupReceipts
+                        .orEmpty()
+                ),
+                sourceEntries = sourceManifest,
+                deletedSourceAudioCount = persistedJournalForAttempt
+                    ?.deletedSourceAudioCount
+                    ?: 0,
+                sourceEntriesComplete = true
+            )
+        replacementJournal?.let { onReplacementJournalUpdated(it) }
+
+        return replacementJournal
+    }
+
+    private suspend fun copyMigrationEntries(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle,
+        prepared: PreparedMigrationCopies
+    ): MigrationCopies {
+        val (migrationEntries, validatedCopyReceipts, progressTracker, targetIndex, namePlan) = prepared
+        val reusableCopyPairs = collectReusableMigrationCopyPairs(
+            entries = migrationEntries,
+            persistedCopyReceipts = validatedCopyReceipts,
+            namePlan = namePlan,
+            targetIndex = targetIndex
+        )
+        val reusableCopyEntries = reusableCopyPairs.map { pair -> pair.sourceEntry }
+        val reusableCopiesByReference = reusableCopyPairs.associate { pair ->
+            pair.sourceEntry.entry.reference to pair.receipt.toCopiedMigrationEntry(
+                original = pair.sourceEntry,
+                targetEntry = pair.targetEntry,
+                reusedFromReceipt = true
+            )
+        }
+        progressTracker.seedCompletedCopies(reusableCopyEntries)
+        val entriesToCopy = migrationEntries.filterNot { entry ->
+            entry.entry.reference in reusableCopiesByReference
+        }
+
+        val copyResults = coroutineScope {
+            val entriesChannel = kotlinx.coroutines.channels.Channel<ManagedMigrationEntry>(
+                capacity = migrationCopyParallelism(sourceRoot, targetRoot).coerceAtLeast(1)
+            )
+            val workers = List(
+                migrationCopyParallelism(sourceRoot, targetRoot)
+                    .coerceAtLeast(1)
+                    .coerceAtMost(entriesToCopy.size.coerceAtLeast(1))
+            ) {
+                async(Dispatchers.IO) {
+                    buildList {
+                        for (migrationEntry in entriesChannel) {
+                            val result = migrationCopyWorker.copyEntry(
+                                context = context,
+                                targetRoot = targetRoot,
+                                migrationEntry = migrationEntry,
+                                targetIndex = targetIndex,
+                                namePlan = namePlan,
+                                progressTracker = progressTracker,
+                                resumeReceipt = validatedCopyReceipts[
+                                    migrationEntry.entry.reference
+                                ]
+                            )
+                            result.copiedEntry?.toCopyReceipt()?.let { receipt ->
+                                onCopyReceipt(receipt)
+                            }
+                            add(result)
+                        }
+                    }
+                }
+            }
+            entriesToCopy.forEach { entry ->
+                entriesChannel.send(entry)
+            }
+            entriesChannel.close()
+            workers.awaitAll().flatten()
+        }
+        // 复制结果落盘后才能改写元数据或清理源文件，让目标成为权威副本
+        onCopyReceiptsFlush()
+        return MigrationCopies(copyResults, reusableCopiesByReference)
+    }
+
+    private suspend fun reconcileDeletedCopiedSources(
+        targetRoot: RootHandle,
+        copyResults: List<ManagedMigrationCopyResult>,
+        migrationEntries: List<ManagedMigrationEntry>,
+        initialJournal: ManagedMigrationReplacementJournal?,
+        initialMinimumAudioCount: Int,
+        discoveredSourceAudioCount: Int
+    ): RecoveredMigrationJournal {
+        var replacementJournal = initialJournal
+        var minimumAudioCount = initialMinimumAudioCount
+        val currentCopyReceipts = copyResults.mapNotNull { result ->
+            result.copiedEntry?.toCopyReceipt()
+        }
+        val copyReceiptsForRecovery = mergeMigrationCopyReceiptsForRecovery(
+            persisted = persistedCopyReceipts,
+            current = currentCopyReceipts
+        )
+        val deletedSourceReferences = copyResults
+            .asSequence()
+            .filter(ManagedMigrationCopyResult::sourceDeleted)
+            .mapNotNull { result -> result.sourceReference.trim().takeIf(String::isNotBlank) }
+            .toSet()
+        if (deletedSourceReferences.isNotEmpty()) {
+            val deletedSourceReceiptPlan = replacementJournal?.let { journal ->
+                planDeletedSourceCopyReceiptRecovery(
+                    journal = journal,
+                    currentSourceReferences = migrationEntries.asSequence()
+                        .map { entry -> entry.entry.reference }
+                        .filterNot(deletedSourceReferences::contains)
+                        .toList(),
+                    copyReceipts = copyReceiptsForRecovery
+                )
+            }
+            replacementJournal = deletedSourceReceiptPlan?.let { plan ->
+                migrationRecovery.applyDeletedSourceCopyReceiptRecoveryPlan(
+                    context = context,
+                    targetRoot = targetRoot,
+                    journal = plan.journal,
+                    plan = plan
+                )
+            } ?: replacementJournal
+            val orphanRecovery = replacementJournal?.let { journal ->
+                migrationRecovery.recoverOrphanedMigrationReplacements(
+                    context = context,
+                    targetRoot = targetRoot,
+                    journal = journal,
+                    missingSourceReferences = deletedSourceReferences,
+                    persistedCopyReceiptReferences = copyReceiptsForRecovery.keys
+                )
+            }
+            val unresolvedOrphanReferences = orphanRecovery
+                ?.unresolvedReferences
+                .orEmpty()
+            replacementJournal = replacementJournal?.let { journal ->
+                removeDeletedMigrationSources(
+                    journal = journal,
+                    deletedReferences = deletedSourceReferences
+                        .filterNot(unresolvedOrphanReferences::contains)
+                )
+            }
+            replacementJournal?.let { onReplacementJournalUpdated(it) }
+            deletedSourceReceiptPlan?.let { plan ->
+                (plan.promoteCandidates + plan.rollbackCandidates + plan.preserveCandidates)
+                    .map(ManagedMigrationCopyReceipt::sourceReference)
+                    .distinct()
+                    .forEach { sourceReference ->
+                        onCopyReceiptInvalidated(sourceReference)
+                    }
+            }
+            if (unresolvedOrphanReferences.isNotEmpty()) {
+                throw ManagedDownloadMigrationException.transient(
+                    "迁移孤儿替换尚未收敛，保留事务等待恢复: " +
+                        "count=${unresolvedOrphanReferences.size}"
+                )
+            }
+            minimumAudioCount = resolveMinimumMigrationAudioCount(
+                requestedMinimum = minimumSourceEntryCount,
+                discoveredSourceAudioCount = discoveredSourceAudioCount,
+                deletedSourceAudioCount = replacementJournal
+                    ?.deletedSourceAudioCount
+                    ?: 0
+            )
+            onSourceAudioCountResolved(minimumAudioCount)
+        }
+        return RecoveredMigrationJournal(replacementJournal, minimumAudioCount)
+    }
+
+    private suspend fun requireOrderedCopies(
+        targetRoot: RootHandle,
+        migrationEntries: List<ManagedMigrationEntry>,
+        copies: MigrationCopies,
+        minimumAudioCount: Int
+    ): List<CopiedMigrationEntry> {
+        val (copyResults, reusableCopiesByReference) = copies
+        val newlyCopiedEntries = try {
+            requireSuccessfulMigrationCopies(copyResults) { completedEntries ->
+                migrationFinalizer.rollbackMigratedEntries(context = context, copiedEntries = completedEntries, targetRoot = targetRoot)
+            }
+        } catch (error: ManagedDownloadMigrationException) {
+            copyResults.mapNotNull(ManagedMigrationCopyResult::copiedEntry)
+                .map { copied -> copied.original.entry.reference }
+                .distinct()
+                .forEach { sourceReference -> onCopyReceiptInvalidated(sourceReference) }
+            verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)
+            throw error
+        }
+        val newlyCopiedByReference = newlyCopiedEntries.associateBy {
+            it.original.entry.reference
+        }
+        return migrationEntries.mapNotNull { entry ->
+            reusableCopiesByReference[entry.entry.reference]
+                ?: newlyCopiedByReference[entry.entry.reference]
+        }
+
+    }
+
+    private fun verifyCommittedTargetBeforeReturningFailure(targetRoot: RootHandle, minimumAudioCount: Int) {
+        if (!targetPreviouslyCommitted) return
+        migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+            context = context,
+            targetRoot = targetRoot,
+            toDirectoryUri = toDirectoryUri,
+            minimumAudioCount = minimumAudioCount
+        )
+    }
+    private suspend fun invalidateCopyReceipts(entriesToInvalidate: Iterable<CopiedMigrationEntry>) {
+        entriesToInvalidate
+            .map { copied -> copied.original.entry.reference }
+            .distinct()
+            .forEach { sourceReference -> onCopyReceiptInvalidated(sourceReference) }
+    }
+
+    private suspend fun verifyAndCommitMigration(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle,
+        initialCopiedEntries: List<CopiedMigrationEntry>,
+        progressTracker: ManagedMigrationProgressReporter,
+        initialJournal: ManagedMigrationReplacementJournal?,
+        minimumAudioCount: Int
+    ): MigrationResult {
+        var copiedEntries = initialCopiedEntries
+        var replacementJournal = initialJournal
+        val rewriteResult = migrationFinalizer.rewriteMigratedMetadataReferences(
+            context = context,
+            targetRoot = targetRoot,
+            copiedEntries = copiedEntries,
+            progressTracker = progressTracker
+        )
+        copiedEntries = rewriteResult.copiedEntries
+        if (rewriteResult.failedFiles > 0) {
+            invalidateCopyReceipts(copiedEntries)
+            migrationFinalizer.rollbackMigratedEntries(context = context, copiedEntries = copiedEntries, targetRoot = targetRoot)
+            verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)
+            rewriteResult.error?.let { error -> throw error }
+            return MigrationResult(
+                movedFiles = 0,
+                skippedFiles = rewriteResult.failedFiles
+            )
+        }
+
+        val verificationResult = migrationFinalizer.verifyMigratedEntriesDetailed(
+            context = context,
+            targetRoot = targetRoot,
+            copiedEntries = copiedEntries,
+            progressTracker = progressTracker,
+            onEntryVerified = { copied -> onCopyReceipt(copied.toCopyReceipt()) }
+        )
+        onCopyReceiptsFlush()
+        if (verificationResult.failedFiles > 0) {
+            invalidateCopyReceipts(copiedEntries)
+            migrationFinalizer.rollbackMigratedEntries(context = context, copiedEntries = copiedEntries, targetRoot = targetRoot)
+            verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)
+            verificationResult.error?.let { error -> throw error }
+            return MigrationResult(
+                movedFiles = 0,
+                skippedFiles = verificationResult.failedFiles
+            )
+        }
+        copiedEntries = verificationResult.verifiedEntries
+
+        replacementJournal = replacementJournal?.let { journal ->
+            try {
+                val mergedJournal = journal.copy(
+                    cleanupReceipts = mergePersistedMigrationCleanupReceipts(
+                        persisted = journal.cleanupReceipts,
+                        current = migrationReceipts.buildMigrationCleanupReceipts(
+                            context = context,
+                            copiedEntries = copiedEntries
+                        )
+                    )
+                )
+                if (!hasCompleteMigrationCleanupReceipts(mergedJournal)) {
+                    throw ManagedDownloadMigrationException.transient(
+                        "迁移清理凭据未覆盖全部源条目，保留源文件等待恢复"
+                    )
+                }
+                mergedJournal
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                invalidateCopyReceipts(copiedEntries)
+                migrationFinalizer.rollbackMigratedEntries(context = context, copiedEntries = copiedEntries, targetRoot = targetRoot)
+                verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)
+                throw error
+            }
+        }
+        replacementJournal?.let { onReplacementJournalUpdated(it) }
+
+        replacementJournal = replacementJournal?.copy(
+            phase = ManagedMigrationReplacementJournalPhase.TARGETS_VERIFIED
+        )
+        replacementJournal?.let { onReplacementJournalUpdated(it) }
+
+        return commitVerifiedMigration(
+            sourceRoot, targetRoot, copiedEntries, progressTracker, replacementJournal, minimumAudioCount
+        )
+    }
+
+    private suspend fun commitVerifiedMigration(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle,
+        copiedEntries: List<CopiedMigrationEntry>,
+        progressTracker: ManagedMigrationProgressReporter,
+        verifiedJournal: ManagedMigrationReplacementJournal?,
+        minimumAudioCount: Int
+    ): MigrationResult {
+        var replacementJournal = verifiedJournal
+        if (targetPreviouslyCommitted) {
+            migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                context = context,
+                targetRoot = targetRoot,
+                toDirectoryUri = toDirectoryUri,
+                minimumAudioCount = minimumAudioCount
+            )
+        }
+
+        val replacementBackupCleanup = migrationDeletion.cleanupMigrationReplacementBackups(
+            context = context,
+            targetRoot = targetRoot,
+            copiedEntries = copiedEntries,
+            progressTracker = progressTracker
+        )
+        if (replacementBackupCleanup.failedFiles > 0) {
+            return MigrationResult(
+                movedFiles = 0,
+                skippedFiles = replacementBackupCleanup.failedFiles,
+                cleanupFailedFiles = replacementBackupCleanup.failedFiles,
+                cleanupRetryableFailedFiles =
+                    replacementBackupCleanup.retryableFailedFiles
+            )
+        }
+
+        val cleanupResult = migrationFinalizer.cleanupMigratedEntriesDetailed(
+            context = context,
+            copiedEntries = copiedEntries,
+            sourceRoot = sourceRoot,
+            targetsAlreadyVerified = true,
+            progressTracker = progressTracker
+        )
+        if (cleanupResult.failedFiles == 0) {
+            replacementJournal = replacementJournal?.let { journal ->
+                if (!hasCompleteMigrationCleanupReceipts(journal)) {
+                    throw ManagedDownloadMigrationException.transient(
+                        "迁移清理凭据未覆盖全部源条目，保留事务等待恢复"
+                    )
+                }
+                journal.copy(
+                    phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
+                    cleanupComplete = true
+                )
+            }
+            replacementJournal?.let { onReplacementJournalUpdated(it) }
+            try {
+                onTargetVerified()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                NPLogger.w(
+                    TAG,
+                    "迁移目录已提交但目录设置回写失败，保留替换日志等待重试: " +
+                        error.message,
+                    error
+                )
+                throw ManagedDownloadMigrationException.transient(
+                    "迁移目录已提交但目录设置回写失败，保留事务等待重试",
+                    error
+                )
+            }
+        }
+        progressTracker.finishAll()
+
+        snapshotPublication.invalidateSnapshotCache(context)
+        return MigrationResult(
+            movedFiles = copiedEntries.size,
+            skippedFiles = 0,
+            cleanupFailedFiles = cleanupResult.failedFiles,
+            cleanupRetryableFailedFiles = cleanupResult.retryableFailedFiles
+        )
+    }
+}

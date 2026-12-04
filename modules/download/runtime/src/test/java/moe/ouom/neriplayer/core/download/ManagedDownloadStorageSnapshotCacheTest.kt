@@ -25,27 +25,43 @@ import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapsho
 import moe.ouom.neriplayer.data.model.SongItem
 import org.mockito.Mockito
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.facade.isKnownManagedDownloadDocumentId
+import moe.ouom.neriplayer.core.download.storage.facade.isManagedDownloadRelativePath
+import moe.ouom.neriplayer.core.download.storage.facade.shouldUseSidecarRefreshForCoverLookup
+import moe.ouom.neriplayer.core.download.storage.operation.content.mergeTreeChildNamesAfterRefresh
+import moe.ouom.neriplayer.core.download.storage.operation.content.metadataReferenceForAudio
+import moe.ouom.neriplayer.core.download.storage.operation.content.resolveLyricsBundleFromReferences
+import moe.ouom.neriplayer.core.download.storage.operation.content.storedEntryFromTreeChild
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.applyMetadataWriteToSnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.applyReferenceDeletesToSnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.applySidecarRefreshToSnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.applyStoredEntryWriteToSnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.canReuseCachedDownloadedMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.selectReusableCachedDownloadedMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.shouldSkipRedundantForcedSidecarRefresh
 
 class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `playback cover rebinding prefers the cached sidecar refresh`() {
         assertTrue(
-            ManagedDownloadStorage.shouldUseSidecarRefreshForCoverLookup(
+            shouldUseSidecarRefreshForCoverLookup(
                 forceRefresh = true,
                 preferSidecarRefresh = true,
                 hasCachedSnapshot = true
             )
         )
         assertFalse(
-            ManagedDownloadStorage.shouldUseSidecarRefreshForCoverLookup(
+            shouldUseSidecarRefreshForCoverLookup(
                 forceRefresh = true,
                 preferSidecarRefresh = true,
                 hasCachedSnapshot = false
             )
         )
         assertFalse(
-            ManagedDownloadStorage.shouldUseSidecarRefreshForCoverLookup(
+            shouldUseSidecarRefreshForCoverLookup(
                 forceRefresh = false,
                 preferSidecarRefresh = true,
                 hasCachedSnapshot = true
@@ -101,7 +117,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             metadata = coreMetadata
         )
 
-        assertEquals(coreMetadata, ManagedDownloadStorage.metadataForAudioEntry(afterCore, pendingAudio))
+        assertEquals(coreMetadata, metadataForAudioEntry(afterCore, pendingAudio))
         assertEquals(coreMetadata, afterCore.metadataByAudioName[audioName])
 
         val promotedAudio = pendingAudio.copy(
@@ -213,19 +229,19 @@ class ManagedDownloadStorageSnapshotCacheTest {
     @Test
     fun `managed MediaStore relative path recognizes configured and legacy download roots`() {
         assertTrue(
-            ManagedDownloadStorage.isManagedDownloadRelativePath(
+            isManagedDownloadRelativePath(
                 relativePath = "neriplayer-download/Albums/",
                 treeDocumentId = "primary:neriplayer-download"
             )
         )
         assertTrue(
-            ManagedDownloadStorage.isManagedDownloadRelativePath(
+            isManagedDownloadRelativePath(
                 relativePath = "neriplayer-download/",
                 treeDocumentId = null
             )
         )
         assertFalse(
-            ManagedDownloadStorage.isManagedDownloadRelativePath(
+            isManagedDownloadRelativePath(
                 relativePath = "Music/Albums/",
                 treeDocumentId = "primary:neriplayer-download"
             )
@@ -235,19 +251,19 @@ class ManagedDownloadStorageSnapshotCacheTest {
     @Test
     fun `opaque document ids require exact identity evidence`() {
         assertFalse(
-            ManagedDownloadStorage.isKnownManagedDownloadDocumentId(
+            isKnownManagedDownloadDocumentId(
                 documentId = "primary:neriplayer-download/Lyrics/song.lrc",
                 treeDocumentId = "primary:neriplayer-download"
             )
         )
         assertTrue(
-            ManagedDownloadStorage.isKnownManagedDownloadDocumentId(
+            isKnownManagedDownloadDocumentId(
                 documentId = "primary:custom-root",
                 treeDocumentId = "primary:custom-root"
             )
         )
         assertFalse(
-            ManagedDownloadStorage.isKnownManagedDownloadDocumentId(
+            isKnownManagedDownloadDocumentId(
                 documentId = "primary:Music/song.mp3",
                 treeDocumentId = null
             )
@@ -266,7 +282,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.canReuseCachedDownloadedMetadata(
+            canReuseCachedDownloadedMetadata(
                 cachedEntry = cachedEntry,
                 currentEntry = cachedEntry,
                 cachedMetadata = DownloadedAudioMetadata(songId = 42L)
@@ -286,7 +302,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.canReuseCachedDownloadedMetadata(
+            canReuseCachedDownloadedMetadata(
                 cachedEntry = entry,
                 currentEntry = entry,
                 cachedMetadata = DownloadedAudioMetadata(songId = 42L)
@@ -325,7 +341,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             )
         )
 
-        val reused = ManagedDownloadStorage.selectReusableCachedDownloadedMetadata(
+        val reused = selectReusableCachedDownloadedMetadata(
             currentEntries = mapOf(
                 "Artist - Song.mp3" to unchangedEntry,
                 "Artist - Changed.mp3" to changedEntry
@@ -348,7 +364,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.selectReusableCachedDownloadedMetadata(
+            selectReusableCachedDownloadedMetadata(
                 currentEntries = mapOf("Artist - Song.mp3" to entry),
                 cachedSnapshot = null
             ).isEmpty()
@@ -357,24 +373,24 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `forced sidecar refresh skips the snapshot that was just published`() {
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+        val snapshot = emptyDownloadLibrarySnapshot()
 
         assertTrue(
-            ManagedDownloadStorage.shouldSkipRedundantForcedSidecarRefresh(
+            shouldSkipRedundantForcedSidecarRefresh(
                 requestedSnapshot = snapshot,
                 activeSnapshot = snapshot,
                 respectThrottle = false
             )
         )
         assertFalse(
-            ManagedDownloadStorage.shouldSkipRedundantForcedSidecarRefresh(
+            shouldSkipRedundantForcedSidecarRefresh(
                 requestedSnapshot = snapshot,
                 activeSnapshot = snapshot,
                 respectThrottle = true
             )
         )
         assertFalse(
-            ManagedDownloadStorage.shouldSkipRedundantForcedSidecarRefresh(
+            shouldSkipRedundantForcedSidecarRefresh(
                 requestedSnapshot = snapshot,
                 activeSnapshot = snapshot.copy(),
                 respectThrottle = false
@@ -394,14 +410,14 @@ class ManagedDownloadStorageSnapshotCacheTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.canReuseCachedDownloadedMetadata(
+            canReuseCachedDownloadedMetadata(
                 cachedEntry = cachedEntry,
                 currentEntry = cachedEntry,
                 cachedMetadata = DownloadedAudioMetadata(songId = 42L)
             )
         )
         assertFalse(
-            ManagedDownloadStorage.canReuseCachedDownloadedMetadata(
+            canReuseCachedDownloadedMetadata(
                 cachedEntry = cachedEntry.copy(lastModifiedMs = 100L),
                 currentEntry = cachedEntry.copy(lastModifiedMs = 101L),
                 cachedMetadata = DownloadedAudioMetadata(songId = 42L)
@@ -723,7 +739,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `empty snapshot keeps all lookup indexes empty`() {
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+        val snapshot = emptyDownloadLibrarySnapshot()
 
         assertTrue(snapshot.audioEntries.isEmpty())
         assertTrue(snapshot.audioEntriesByLookupKey.isEmpty())
@@ -759,10 +775,10 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
         assertEquals(
             "/music/Artist - Song.flac.npmeta.json",
-            ManagedDownloadStorage.metadataReferenceForAudio(audioEntry)
+            metadataReferenceForAudio(audioEntry)
         )
         assertNull(
-            ManagedDownloadStorage.metadataReferenceForAudio(
+            metadataReferenceForAudio(
                 audioEntry.copy(reference = "")
             )
         )
@@ -819,7 +835,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `tree child stored entry keeps SAF reference metadata`() {
-        val entry = ManagedDownloadStorage.storedEntryFromTreeChild(
+        val entry = storedEntryFromTreeChild(
             name = "Artist - Song.flac",
             documentReference = "content://downloads/tree/root/document/root%2FArtist%20-%20Song.flac",
             sizeBytes = 2048L,
@@ -838,7 +854,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `tree child refresh keeps reserved names until SAF confirms them`() {
-        val refresh = ManagedDownloadStorage.mergeTreeChildNamesAfterRefresh(
+        val refresh = mergeTreeChildNamesAfterRefresh(
             refreshedNames = listOf("confirmed.flac"),
             cachedNames = listOf("confirmed.flac", "reserved.flac"),
             cachedNamesComplete = false,
@@ -848,7 +864,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         assertEquals(setOf("confirmed.flac", "reserved.flac"), refresh.names)
         assertFalse(refresh.isComplete)
 
-        val completeRefresh = ManagedDownloadStorage.mergeTreeChildNamesAfterRefresh(
+        val completeRefresh = mergeTreeChildNamesAfterRefresh(
             refreshedNames = listOf("confirmed.flac"),
             cachedNames = listOf("confirmed.flac", "stale-reservation.flac"),
             cachedNamesComplete = true,
@@ -861,7 +877,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `incomplete tree refresh keeps previously confirmed names`() {
-        val refresh = ManagedDownloadStorage.mergeTreeChildNamesAfterRefresh(
+        val refresh = mergeTreeChildNamesAfterRefresh(
             refreshedNames = listOf("new.txt"),
             cachedNames = listOf("old.txt"),
             cachedNamesComplete = true,
@@ -952,7 +968,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             )
         )
 
-        val updatedSnapshot = ManagedDownloadStorage.applyReferenceDeletesToSnapshot(
+        val updatedSnapshot = applyReferenceDeletesToSnapshot(
             snapshot = snapshot,
             references = setOf(metadataEntry.reference, coverEntry.reference)
         )
@@ -1023,7 +1039,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             artist = "New Artist"
         )
 
-        val updatedSnapshot = ManagedDownloadStorage.applyMetadataWriteToSnapshot(
+        val updatedSnapshot = applyMetadataWriteToSnapshot(
             snapshot = snapshot,
             metadataEntry = updatedMetadataEntry,
             metadata = updatedMetadata
@@ -1078,7 +1094,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             lastModifiedMs = 120L
         )
 
-        val updatedSnapshot = ManagedDownloadStorage.applyStoredEntryWriteToSnapshot(
+        val updatedSnapshot = applyStoredEntryWriteToSnapshot(
             snapshot = snapshot,
             storedEntry = coverEntry,
             bucket = SnapshotEntryBucket.COVER
@@ -1170,7 +1186,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             )
         )
 
-        val refreshed = ManagedDownloadStorage.applySidecarRefreshToSnapshot(
+        val refreshed = applySidecarRefreshToSnapshot(
             snapshot = snapshot,
             coverEntries = listOf(newCover),
             lyricEntries = listOf(newLyric)
@@ -1337,7 +1353,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             "romanized" to "sidecar romanized"
         )
 
-        val bundle = ManagedDownloadStorage.resolveLyricsBundleFromReferences(
+        val bundle = resolveLyricsBundleFromReferences(
             metadata = metadata,
             originalReference = "original",
             translatedReference = "translated",
@@ -1355,7 +1371,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test
     fun `fast lyric references fall back to metadata after the sidecar is deleted`() {
-        val bundle = ManagedDownloadStorage.resolveLyricsBundleFromReferences(
+        val bundle = resolveLyricsBundleFromReferences(
             metadata = DownloadedAudioMetadata(
                 matchedLyric = "metadata original",
                 originalTranslatedLyric = "metadata translated",
@@ -1377,7 +1393,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
 
     @Test(expected = SecurityException::class)
     fun `fast lyric references do not hide a revoked SAF permission`() {
-        ManagedDownloadStorage.resolveLyricsBundleFromReferences(
+        resolveLyricsBundleFromReferences(
             metadata = DownloadedAudioMetadata(
                 matchedLyric = "metadata original"
             ),

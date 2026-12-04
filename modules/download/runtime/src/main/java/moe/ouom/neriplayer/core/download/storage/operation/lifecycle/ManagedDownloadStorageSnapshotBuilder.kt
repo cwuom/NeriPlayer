@@ -1,0 +1,439 @@
+package moe.ouom.neriplayer.core.download.storage.operation.lifecycle
+
+import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.*
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
+import moe.ouom.neriplayer.core.download.storage.MANAGED_DOWNLOAD_STORAGE_TAG as TAG
+import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.audioExtensions
+import moe.ouom.neriplayer.core.download.storage.facade.*
+import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadManagedAudioPolicy
+import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadStorageLookup
+import moe.ouom.neriplayer.core.download.storage.operation.*
+import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
+import moe.ouom.neriplayer.core.download.storage.operation.content.*
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.rootKeyForResolvedRoot
+import moe.ouom.neriplayer.core.download.storage.recovery.*
+import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
+import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
+import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+
+internal class ManagedDownloadStorageSnapshotBuilder(
+    private val snapshotBuildLock: Any,
+    private val snapshotCacheStore: ManagedDownloadSnapshotCacheStore,
+    private val treeDirectories: ManagedDownloadTreeDirectories,
+    private val directoryAccess: ManagedDownloadStorageDirectoryAccess,
+    private val metadata: ManagedDownloadStorageMetadata,
+    private val temporaryRoot: ManagedDownloadStorageTemporaryRoot,
+    private val snapshotIndex: ManagedDownloadSnapshotIndex
+) {
+    internal suspend fun buildDownloadLibrarySnapshot(
+        context: Context,
+        forceRefresh: Boolean = false,
+        includeMetadataLessAudioForLegacyUpgrade: Boolean = false
+    ): DownloadLibrarySnapshot = buildDownloadLibrarySnapshotImpl(context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade)
+
+    internal suspend fun buildLegacyUpgradeSnapshot(
+        context: Context
+    ): DownloadLibrarySnapshot = buildLegacyUpgradeSnapshotImpl(context)
+
+    internal fun buildDownloadLibrarySnapshotBlocking(
+        context: Context,
+        forceRefresh: Boolean = false,
+        includeMetadataLessAudioForLegacyUpgrade: Boolean = false
+    ): DownloadLibrarySnapshot = buildDownloadLibrarySnapshotBlockingImpl(context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade)
+
+    internal suspend fun buildDownloadLibrarySnapshotImpl(
+        context: Context,
+        forceRefresh: Boolean = false,
+        includeMetadataLessAudioForLegacyUpgrade: Boolean = false
+    ): DownloadLibrarySnapshot = withContext(Dispatchers.IO) {
+        buildDownloadLibrarySnapshotBlocking(
+            context = context,
+            forceRefresh = forceRefresh,
+            includeMetadataLessAudioForLegacyUpgrade =
+                includeMetadataLessAudioForLegacyUpgrade
+        )
+    }
+
+    internal suspend fun buildLegacyUpgradeSnapshotImpl(
+        context: Context
+    ): DownloadLibrarySnapshot = withContext(Dispatchers.IO) {
+        synchronized(snapshotBuildLock) {
+            val root = directoryAccess.resolveRootBlocking(context)
+            val cachedSnapshot = snapshotCacheStore.cachedSnapshot(
+                context = context,
+                restorePersisted = true
+            )
+            val rootRefresh = treeDirectories.refreshRootEntries(context, root)
+            val rootEntries = rootRefresh.entries.filterNot(StoredEntry::isDirectory)
+            val pendingAudioEntries = rootEntries.filter(StoredEntry::isPendingAudioWrite)
+            val audioEntries = rootEntries.filter { entry ->
+                !entry.isPendingAudioWrite && entry.extension in audioExtensions
+            }
+            val metadataEntriesByAudioName = rootEntries.asSequence()
+                .filter { entry -> ManagedDownloadTreeNaming.isMetadataName(entry.name) }
+                .mapNotNull { entry ->
+                    ManagedDownloadTreeNaming.metadataAudioName(entry.name)?.let { audioName ->
+                        audioName to entry
+                    }
+                }
+                .groupBy { (audioName, _) -> audioName }
+                .mapValues { (audioName, entries) ->
+                    entries.minWithOrNull(
+                        compareBy(
+                            {
+                                ManagedDownloadTreeNaming.metadataNameOrdinal(
+                                    it.second.name,
+                                    audioName
+                                ) ?: Int.MAX_VALUE
+                            },
+                            { it.second.name }
+                        )
+                    )!!.second
+                }
+            val reusableCachedMetadata = selectReusableCachedDownloadedMetadata(
+                currentEntries = metadataEntriesByAudioName,
+                cachedSnapshot = cachedSnapshot
+            )
+            val coverEntries = treeDirectories.listSubdirectoryEntries(context, root, COVER_SUBDIRECTORY)
+            snapshotIndex.compose(
+                audioEntries = audioEntries,
+                metadataEntries = metadataEntriesByAudioName.values.toList(),
+                metadataByAudioName = reusableCachedMetadata,
+                coverEntries = coverEntries,
+                lyricEntries = emptyList(),
+                rootEntriesComplete = rootRefresh.isComplete,
+                pendingAudioEntries = pendingAudioEntries
+            )
+        }
+    }
+
+    internal fun buildDownloadLibrarySnapshotBlockingImpl(
+        context: Context,
+        forceRefresh: Boolean = false,
+        includeMetadataLessAudioForLegacyUpgrade: Boolean = false
+    ): DownloadLibrarySnapshot {
+        if (!forceRefresh && !includeMetadataLessAudioForLegacyUpgrade) {
+            // 增量快照可独立读取，不能让已提交歌曲排在无关的全目录扫描之后
+            // 仍核查当前根目录权限，缓存不用于绕过授权或换根
+            directoryAccess.resolveRootBlocking(context)
+            snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)?.let { return it }
+        }
+        return rebuildDownloadLibrarySnapshotBlocking(
+            context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade
+        )
+    }
+
+    private fun rebuildDownloadLibrarySnapshotBlocking(
+        context: Context,
+        forceRefresh: Boolean,
+        includeMetadataLessAudioForLegacyUpgrade: Boolean
+    ): DownloadLibrarySnapshot = synchronized(snapshotBuildLock) {
+        // 先确认配置目录仍可写, 避免权限失效时恢复旧索引并误认为目录正常
+        val root = directoryAccess.resolveRootBlocking(context)
+        val cacheKey = rootKeyForResolvedRoot(root)
+        val captured = snapshotCacheStore.captureSnapshot(
+            context = context,
+            restorePersisted = true
+        )
+        val cachedSnapshot = captured.snapshot
+        if (!forceRefresh && !includeMetadataLessAudioForLegacyUpgrade) {
+            cachedSnapshot?.let { return@synchronized it }
+        }
+
+        val libraryRefresh = treeDirectories.refreshDownloadLibraryEntries(context, root)
+        val rootEntries = libraryRefresh.rootEntries.filterNot(StoredEntry::isDirectory)
+        val temporaryEntries = temporaryRoot.readTemporaryDirectoryEntries(
+            context = context,
+            root = root,
+            forceRefresh = forceRefresh,
+            rootAlreadyRefreshed = true
+        )
+        val pendingAudioEntries = (rootEntries + temporaryEntries.entries)
+            .filter(StoredEntry::isPendingAudioWrite)
+            .distinctBy(StoredEntry::reference)
+        val pendingAudioLogicalNames = pendingAudioEntries
+            .mapTo(hashSetOf()) { entry ->
+                ManagedDownloadTreeNaming.canonicalLookupName(entry.logicalName)
+            }
+        val audioEntries = rootEntries.filter {
+            !it.isPendingAudioWrite && it.extension in audioExtensions
+        }
+        val metadataEntries = (rootEntries + temporaryEntries.entries.filter { entry ->
+            entry.name.contains(PENDING_METADATA_SUFFIX, ignoreCase = true)
+        }).filter { entry ->
+            if (!ManagedDownloadTreeNaming.isMetadataName(entry.name)) {
+                return@filter false
+            }
+            val audioName = ManagedDownloadTreeNaming.metadataAudioName(entry.name)
+                ?: return@filter false
+            !ManagedDownloadTreeNaming.isPendingMetadataName(
+                actualName = entry.name,
+                audioName = audioName
+            ) || ManagedDownloadTreeNaming.canonicalLookupName(audioName) in
+                pendingAudioLogicalNames
+        }
+        val (metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName) =
+            readSnapshotMetadata(context, metadataEntries, cachedSnapshot, forceRefresh)
+        val coverEntries = if (libraryRefresh.sidecarEntriesComplete) {
+            libraryRefresh.coverEntries
+        } else {
+            cachedSnapshot?.coverEntriesByName?.values?.toList()
+                ?: libraryRefresh.coverEntries
+        }
+        val lyricEntries = if (libraryRefresh.sidecarEntriesComplete) {
+            libraryRefresh.lyricEntries
+        } else {
+            cachedSnapshot?.lyricEntriesByName?.values?.toList()
+                ?: libraryRefresh.lyricEntries
+        }
+        val coverEntriesByName = coverEntries.associateBy(StoredEntry::name)
+        val lyricEntriesByName = lyricEntries.associateBy(StoredEntry::name)
+        val allowMetadataLessAudio = includeMetadataLessAudioForLegacyUpgrade ||
+            directoryAccess.shouldIndexMetadataLessAudio()
+        val managedAudioNameIndex = ManagedDownloadManagedAudioPolicy.buildNameIndex(
+                metadataAudioNames = metadataEntriesByAudioName.keys,
+                coverEntryNames = coverEntriesByName.keys,
+                lyricEntryNames = lyricEntriesByName.keys,
+                allowMetadataLessAudio = allowMetadataLessAudio
+        )
+        val managedAudioEntries = audioEntries.filter { entry ->
+            ManagedDownloadManagedAudioPolicy.shouldTreatAudioAsManaged(
+                audioName = entry.name,
+                nameIndex = managedAudioNameIndex
+            )
+        }
+        val canonicalAudioEntries = ManagedDownloadStorageLookup.selectCanonicalAudioEntries(
+            audioEntries = managedAudioEntries,
+            metadataByAudioName = metadataByAudioName
+        )
+        val skippedForeignAudioCount = audioEntries.size - managedAudioEntries.size
+        if (skippedForeignAudioCount > 0) {
+            NPLogger.d(
+                TAG,
+                "跳过非托管音频扫描: total=${audioEntries.size}, managed=${managedAudioEntries.size}, skipped=$skippedForeignAudioCount"
+            )
+        }
+        val snapshot = snapshotIndex.compose(
+            audioEntries = canonicalAudioEntries,
+            metadataEntries = metadataEntriesByAudioName.values.toList(),
+            metadataByAudioName = metadataByAudioName,
+            coverEntries = coverEntries,
+            lyricEntries = lyricEntries,
+            rootEntriesComplete = libraryRefresh.rootEntriesComplete && temporaryEntries.isComplete,
+            rootEmptyConfirmationPending = libraryRefresh.rootEmptyConfirmationPending && temporaryEntries.isComplete,
+            sidecarEntriesComplete = libraryRefresh.sidecarEntriesComplete,
+            pendingAudioEntries = pendingAudioEntries,
+            pendingMetadataByAudioName = pendingMetadataByAudioName
+        )
+        if (!includeMetadataLessAudioForLegacyUpgrade) {
+            val publication = snapshotCacheStore.publishSnapshotIfUnchanged(
+                context, cacheKey, snapshot, expectedRevision = captured.revision
+            )
+            // 并发提交或删除优先于本轮扫描，不能把未发布的旧目录视图交给调用方
+            return@synchronized publication.snapshot
+        }
+        return@synchronized snapshot
+    }
+
+    private data class SnapshotMetadata(
+        val entriesByAudioName: Map<String, StoredEntry>,
+        val metadataByAudioName: Map<String, DownloadedAudioMetadata>,
+        val pendingMetadataByAudioName: Map<String, DownloadedAudioMetadata>
+    )
+
+    private fun readSnapshotMetadata(
+        context: Context,
+        metadataEntries: List<StoredEntry>,
+        cachedSnapshot: DownloadLibrarySnapshot?,
+        forceRefresh: Boolean
+    ): SnapshotMetadata {
+        val metadataEntriesByAudioName = metadataEntries
+            .mapNotNull { entry ->
+                ManagedDownloadTreeNaming.metadataAudioName(entry.name)?.let { audioName ->
+                    audioName to entry
+                }
+            }
+            .groupBy { it.first }
+            .mapValues { (audioName, entries) ->
+                entries.minWithOrNull(
+                    compareBy(
+                        { ManagedDownloadTreeNaming.metadataNameOrdinal(it.second.name, audioName) ?: Int.MAX_VALUE },
+                        { it.second.name }
+                    )
+                )!!.second
+        }
+        var reusedMetadataCount = 0
+        val metadataEntriesToParse = mutableListOf<Pair<String, StoredEntry>>()
+        val metadataByAudioName = linkedMapOf<String, DownloadedAudioMetadata>()
+        metadataEntriesByAudioName.forEach { (audioName, entry) ->
+            val cachedEntry = cachedSnapshot?.metadataEntriesByAudioName?.get(audioName)
+            val cachedMetadata = cachedSnapshot?.metadataByAudioName?.get(audioName)
+            if (
+                canReuseCachedDownloadedMetadata(
+                    cachedEntry = cachedEntry,
+                    currentEntry = entry,
+                    cachedMetadata = cachedMetadata
+                )
+            ) {
+                reusedMetadataCount++
+                metadataByAudioName[audioName] = requireNotNull(cachedMetadata)
+            } else {
+                metadataEntriesToParse += audioName to entry
+            }
+        }
+        metadata.parseDownloadedAudioMetadataBatch(
+            context = context,
+            entries = metadataEntriesToParse,
+            requireAvailable = true
+        ).forEach { (audioName, metadata) ->
+            if (metadata != null) {
+                metadataByAudioName[audioName] = metadata
+            }
+        }
+        val pendingMetadataEntriesByAudioName = metadataEntries
+            .mapNotNull { entry ->
+                if (!entry.name.contains(PENDING_METADATA_SUFFIX, ignoreCase = true)) {
+                    return@mapNotNull null
+                }
+                ManagedDownloadTreeNaming.metadataAudioName(entry.name)?.let { audioName ->
+                    audioName to entry
+                }
+            }
+            .groupBy { it.first }
+            .mapValues { (audioName, entries) ->
+                entries.minWithOrNull(
+                    compareBy(
+                        { ManagedDownloadTreeNaming.metadataNameOrdinal(it.second.name, audioName) ?: Int.MAX_VALUE },
+                        { it.second.name }
+                    )
+                )!!.second
+            }
+        val pendingMetadataEntriesToParse = pendingMetadataEntriesByAudioName
+            .mapNotNull { (audioName, entry) ->
+                if (metadataEntriesByAudioName[audioName] == entry) {
+                    return@mapNotNull null
+                }
+                audioName to entry
+            }
+        val pendingMetadataByAudioName = buildMap {
+            pendingMetadataEntriesByAudioName.forEach { (audioName, entry) ->
+                val metadata = if (metadataEntriesByAudioName[audioName] == entry) {
+                    metadataByAudioName[audioName]
+                } else {
+                    null
+                }
+                if (metadata != null) {
+                    put(audioName, metadata)
+                }
+            }
+            metadata.parseDownloadedAudioMetadataBatch(
+                context = context,
+                entries = pendingMetadataEntriesToParse,
+                requireAvailable = true
+            ).forEach { (audioName, metadata) ->
+                if (metadata != null) {
+                    put(audioName, metadata)
+                }
+            }
+        }
+        if (forceRefresh && reusedMetadataCount > 0) {
+            NPLogger.d(
+                TAG,
+                "刷新下载目录复用未变化 metadata: reused=$reusedMetadataCount, total=${metadataEntries.size}"
+            )
+        }
+        return SnapshotMetadata(metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName)
+    }
+}
+
+internal fun canReuseCachedDownloadedMetadata(
+    cachedEntry: StoredEntry?,
+    currentEntry: StoredEntry,
+    cachedMetadata: DownloadedAudioMetadata?
+): Boolean {
+    return canReuseCachedDownloadedMetadataImpl(cachedEntry, currentEntry, cachedMetadata)
+}
+
+internal fun selectReusableCachedDownloadedMetadata(
+    currentEntries: Map<String, StoredEntry>,
+    cachedSnapshot: DownloadLibrarySnapshot?
+): Map<String, DownloadedAudioMetadata> {
+    return selectReusableCachedDownloadedMetadataImpl(currentEntries, cachedSnapshot)
+}
+
+internal fun shouldSkipRedundantForcedSidecarRefresh(
+    requestedSnapshot: DownloadLibrarySnapshot,
+    activeSnapshot: DownloadLibrarySnapshot?,
+    respectThrottle: Boolean
+): Boolean {
+    return shouldSkipRedundantForcedSidecarRefreshImpl(requestedSnapshot, activeSnapshot, respectThrottle)
+}
+
+internal fun emptyDownloadLibrarySnapshot(): DownloadLibrarySnapshot {
+    return emptyDownloadLibrarySnapshotImpl()
+}
+
+internal fun canReuseCachedDownloadedMetadataImpl(
+    cachedEntry: StoredEntry?,
+    currentEntry: StoredEntry,
+    cachedMetadata: DownloadedAudioMetadata?
+): Boolean {
+    return cachedMetadata != null &&
+        cachedEntry != null &&
+        cachedEntry.reference == currentEntry.reference &&
+        cachedEntry.sizeBytes == currentEntry.sizeBytes &&
+        cachedEntry.lastModifiedMs > 0L &&
+        cachedEntry.lastModifiedMs == currentEntry.lastModifiedMs
+}
+
+internal fun selectReusableCachedDownloadedMetadataImpl(
+    currentEntries: Map<String, StoredEntry>,
+    cachedSnapshot: DownloadLibrarySnapshot?
+): Map<String, DownloadedAudioMetadata> {
+    if (cachedSnapshot == null) return emptyMap()
+    return currentEntries.mapNotNull { (audioName, currentEntry) ->
+        val cachedEntry = cachedSnapshot.metadataEntriesByAudioName[audioName]
+        val cachedMetadata = cachedSnapshot.metadataByAudioName[audioName]
+        if (
+            canReuseCachedDownloadedMetadata(
+                cachedEntry = cachedEntry,
+                currentEntry = currentEntry,
+                cachedMetadata = cachedMetadata
+            )
+        ) {
+            audioName to checkNotNull(cachedMetadata)
+        } else {
+            null
+        }
+    }.toMap()
+}
+
+internal fun shouldSkipRedundantForcedSidecarRefreshImpl(
+    requestedSnapshot: DownloadLibrarySnapshot,
+    activeSnapshot: DownloadLibrarySnapshot?,
+    respectThrottle: Boolean
+): Boolean {
+    return !respectThrottle &&
+        activeSnapshot === requestedSnapshot &&
+        requestedSnapshot.sidecarEntriesComplete
+}
+
+internal fun emptyDownloadLibrarySnapshotImpl(): DownloadLibrarySnapshot {
+    return composeSnapshot(
+        audioEntries = emptyList(),
+        metadataEntries = emptyList(),
+        metadataByAudioName = emptyMap(),
+        coverEntries = emptyList(),
+        lyricEntries = emptyList()
+    )
+}

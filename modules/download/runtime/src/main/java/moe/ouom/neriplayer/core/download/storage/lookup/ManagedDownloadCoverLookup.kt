@@ -1,19 +1,19 @@
 package moe.ouom.neriplayer.core.download.storage.lookup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal object ManagedDownloadCoverLookup {
     fun findCoverReference(
         snapshot: DownloadLibrarySnapshot,
         audio: StoredEntry
     ): String? {
-        ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)?.let { metadata ->
+        metadataForAudioEntry(snapshot, audio)?.let { metadata ->
             return resolveMetadataCoverReference(
                 snapshot = snapshot,
                 audioName = audio.name,

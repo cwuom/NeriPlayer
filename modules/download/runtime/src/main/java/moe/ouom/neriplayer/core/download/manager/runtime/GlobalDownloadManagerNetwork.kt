@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoveryCandidate
 import moe.ouom.neriplayer.core.download.policy.hasWifiBoundNetworkPolicyDownloads
 import moe.ouom.neriplayer.core.download.policy.isMobileDataDownloadInterruptionSnapshotCurrent
@@ -33,7 +32,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloa
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.RecoveryDirectSettlementResult
 import android.content.Context
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
@@ -43,6 +41,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
 
 
 internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetworkPolicyIfNeeded(
@@ -101,7 +100,7 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
             settlements = recoveryPlan.directSettlements
         )
         recoveryPlan.workingFilesToDelete.forEach(
-            ManagedDownloadStorage::deleteWorkingDownloadArtifacts
+            ::deleteWorkingDownloadArtifacts
         )
         purgeSettledRecoveryEntries(
             context = context,

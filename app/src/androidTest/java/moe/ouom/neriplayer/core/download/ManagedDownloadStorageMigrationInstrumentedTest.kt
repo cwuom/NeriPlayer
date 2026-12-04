@@ -86,7 +86,7 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
                 }
                 // 取消请求完成后仍需等待 doWork 释放迁移会话
                 withTimeout(MIGRATION_WORKER_STOP_TIMEOUT_MS) {
-                    while (ManagedDownloadStorage.migrationProgressSession.isOwner(id)) {
+                    while (ManagedDownloadStorage.migrationProgressSessionForTest().isOwner(id)) {
                         delay(50.milliseconds)
                     }
                 }

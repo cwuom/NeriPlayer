@@ -11,6 +11,9 @@ import org.junit.Test
 import moe.ouom.neriplayer.core.download.policy.shouldPreserveCompletedAudioAfterFinalizationFailure
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.finalizedDownloadedMetadataJson
+import moe.ouom.neriplayer.core.download.storage.operation.content.isMetadataWriteVerified
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataJson
 
 /**
  * 回归测试: #121 (SD 卡 JSON 元数据写入失败) 和 #126 (本地存在同名歌曲时重复下载)
@@ -56,8 +59,8 @@ class DownloadMetadataValidationTest {
             }
         """.trimIndent()
 
-        val metadata = ManagedDownloadStorage.finalizedDownloadedMetadataJson(raw)
-            ?.let(ManagedDownloadStorage::parseDownloadedAudioMetadataJson)
+        val metadata = finalizedDownloadedMetadataJson(raw)
+            ?.let(::parseDownloadedAudioMetadataJson)
 
         assertEquals("1|netease|", metadata?.stableKey)
         assertEquals(1L, metadata?.songId)
@@ -77,12 +80,12 @@ class DownloadMetadataValidationTest {
             }
         """.trimIndent()
 
-        assertNull(ManagedDownloadStorage.finalizedDownloadedMetadataJson(raw))
+        assertNull(finalizedDownloadedMetadataJson(raw))
     }
 
     @Test
     fun `downloaded metadata retains source playback context`() {
-        val metadata = ManagedDownloadStorage.parseDownloadedAudioMetadataJson(
+        val metadata = parseDownloadedAudioMetadataJson(
             """
                 {
                   "stableKey": "42|netease|",
@@ -110,7 +113,7 @@ class DownloadMetadataValidationTest {
         val stale = expected.copy(downloadFinalized = false)
 
         assertFalse(
-            ManagedDownloadStorage.isMetadataWriteVerified(
+            isMetadataWriteVerified(
                 expected = expected,
                 actual = stale
             )
@@ -126,7 +129,7 @@ class DownloadMetadataValidationTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.isMetadataWriteVerified(
+            isMetadataWriteVerified(
                 expected = expected,
                 actual = expected
             )

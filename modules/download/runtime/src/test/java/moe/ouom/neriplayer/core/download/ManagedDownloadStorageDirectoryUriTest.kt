@@ -4,12 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.storage.operation.canonicalizeDirectoryUri
 
 class ManagedDownloadStorageDirectoryUriTest {
 
     @Test
     fun `canonicalizeDirectoryUri returns null for blank input`() {
-        assertNull(ManagedDownloadStorage.canonicalizeDirectoryUri(" "))
+        assertNull(canonicalizeDirectoryUri(" "))
     }
 
     @Test
@@ -17,7 +18,7 @@ class ManagedDownloadStorageDirectoryUriTest {
         val uri =
             "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FNeriPlayer/document/primary%3AMusic%2FNeriPlayer"
 
-        val normalized = ManagedDownloadStorage.canonicalizeDirectoryUri(uri)
+        val normalized = canonicalizeDirectoryUri(uri)
 
         assertEquals(
             "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FNeriPlayer",

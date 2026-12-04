@@ -130,16 +130,6 @@
     "ManagedDownloadStorageCommitWriter.restoreMigrationReplacement(Context,ManagedDownloadRootHandle,CopiedMigrationEntry)": 153,
     "ManagedDownloadStorageCommitWriter.writeTreeReplacementStream(Context,DocumentFile,String,String,InputStream,StoredEntry,StoredEntry?,ManagedMigrationReplacementPlan,((Long)->Unit)?)": 195
   },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/ManagedDownloadStorageFacadeCatalog.kt": {
-    "ManagedDownloadStorage.rebuildDownloadLibrarySnapshotBlocking(Context,Boolean,Boolean)": 201
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/ManagedDownloadStorageFacadeMigration.kt": {
-    "ManagedDownloadStorage.migrateManagedDownloadsImpl(Context,String?,String?,Int,Boolean,Map<String,String>,suspend(Int)->Unit,suspend(Map<String,String>)->Unit,suspend()->Unit,ManagedMigrationReplacementJournal?,String,suspend(ManagedMigrationReplacementJournal)->Unit,MigrationProgress?,String?,Map<String,ManagedMigrationCopyReceipt>,suspend(ManagedMigrationCopyReceipt)->Unit,suspend(String)->Unit,suspend()->Unit,Boolean)": 779
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/ManagedDownloadStorageFacadeRecovery.kt": {
-    "ManagedDownloadStorage.cleanupCancelledPendingDownloadArtifactsImpl(Context,Collection<CancelledPendingDownloadOperation>,(completedItems:Int,totalItems:Int)->Unit,String?,Boolean)": 322,
-    "ManagedDownloadStorage.cleanupUnownedPendingDownloadArtifactsForClearImpl(Context,Set<String>,(completedItems:Int,totalItems:Int)->Unit)": 144
-  },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/ManagedDownloadMigrationWorker.kt": {
     "ManagedDownloadMigrationWorker.Companion.resumePersistedRequestIfNeeded(Context)": 219,
     "ManagedDownloadMigrationWorker.doWork()": 126,
@@ -155,22 +145,6 @@
     "ManagedDownloadMigrationFinalizer.cleanupMigratedEntriesDetailed(Context,List<CopiedMigrationEntry>,ManagedDownloadRootHandle,Boolean,ManagedMigrationProgressReporter?)": 133,
     "ManagedDownloadMigrationFinalizer.rewriteMetadataEntry(Context,ManagedDownloadRootHandle,CopiedMigrationEntry,Map<String,String>,List<ManagedMetadataReferenceReplacement>,ManagedMigrationProgressReporter?)": 146,
     "ManagedDownloadMigrationFinalizer.verifyMigratedEntriesDetailed(Context,ManagedDownloadRootHandle,List<CopiedMigrationEntry>,ManagedMigrationProgressReporter?,suspend(CopiedMigrationEntry)->Unit)": 125
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/content/ManagedDownloadStorageCommit.kt": {
-    "ManagedDownloadStorage.copyPendingTreeAudioWithoutReplacing(Context,RootHandle.TreeRoot,DocumentFile,String,String,Long,Long,DocumentFile?)": 204,
-    "ManagedDownloadStorage.promotePendingAudio(Context,RootHandle,StoredEntry,String)": 248,
-    "ManagedDownloadStorage.saveAudioFromTempBlocking(Context,File,String,String?,Long?,Boolean,String?,String?)": 180
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/content/ManagedDownloadStorageLyrics.kt": {
-    "ManagedDownloadStorage.readLyricsBundleFromManagedRootFast(Context,SongItem)": 131,
-    "ManagedDownloadStorage.readLyricsFromCachedTreeFast(Context,RootHandle.TreeRoot,SongItem,List<String>,Set<LyricKind>)": 148
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/lifecycle/ManagedDownloadStorageBootstrap.kt": {
-    "ManagedDownloadStorage.applyDeletedSourceCopyReceiptRecoveryPlan(Context,RootHandle,ManagedMigrationReplacementJournal,ManagedMigrationDeletedSourceCopyReceiptRecoveryPlan)": 222,
-    "ManagedDownloadStorage.recoverOrphanedMigrationReplacements(Context,RootHandle,ManagedMigrationReplacementJournal,Iterable<String>,Iterable<String>)": 139
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/lifecycle/ManagedDownloadStorageRecovery.kt": {
-    "ManagedDownloadStorage.cleanupPersistedTerminalTemporaryWriteEntry(Context,TerminalTemporaryWriteCleanupJournalEntry,RootHandle)": 132
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/DownloadRecoveryRoomStore.kt": {
     "DownloadRecoveryRoomStore.upsertWaitingStorageMutationWithRequests(List<SongItem>,Long,Boolean,Boolean,DownloadAudioQualitySelection?,Collection<String>,Collection<String>,DownloadExecutionRoomStore.DownloadBatchIdentity?)": 226

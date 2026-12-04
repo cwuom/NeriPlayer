@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeHost
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
 
 internal fun isDownloadClearFenceBlockingWork(
     songKey: String,
@@ -418,7 +419,7 @@ internal class AudioDownloadCancellation(
 
     internal fun deleteWorkingFile(tempFile: File?) {
         hlsResumeStore.clear(tempFile)
-        ManagedDownloadStorage.deleteWorkingDownloadArtifacts(tempFile)
+        deleteWorkingDownloadArtifacts(tempFile)
     }
 
     internal fun deleteWorkingFileUnlessNetworkPolicyPaused(

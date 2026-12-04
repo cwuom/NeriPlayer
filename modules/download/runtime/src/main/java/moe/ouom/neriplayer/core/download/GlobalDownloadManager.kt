@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.download.catalog.DownloadedSongBuilder
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogStore
 import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadDeletePlanner
 import moe.ouom.neriplayer.core.download.generation.DownloadRequestGenerationTracker
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoveryCandidate
@@ -105,6 +104,7 @@ import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySele
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.common.units.DAY_MS
 import java.io.File
+import moe.ouom.neriplayer.core.download.storage.operation.content.metadataReferenceForAudio
 
 /**
  * 全局下载管理器, 统一维护下载任务和本地下载列表
@@ -429,7 +429,6 @@ object GlobalDownloadManager {
         metadataStore = downloadedAudioMetadataStore,
         loggerTag = TAG
     )
-    internal val managedDownloadDeletePlanner = ManagedDownloadDeletePlanner()
     internal val managedDownloadArtifactCoordinator = ManagedDownloadArtifactCoordinator()
     internal val assetEnrichmentCoordinator = AssetEnrichmentCoordinator(
         scope = scope,
@@ -994,7 +993,7 @@ object GlobalDownloadManager {
         }
         val audioForRemoval = resolvedStoredAudio ?: directOrphanAudio
         val explicitReferences = listOfNotNull(
-            audioForRemoval?.let(ManagedDownloadStorage::metadataReferenceForAudio),
+            audioForRemoval?.let(::metadataReferenceForAudio),
             sidecarReferences?.coverReference,
             sidecarReferences?.lyricReference,
             sidecarReferences?.translatedLyricReference,

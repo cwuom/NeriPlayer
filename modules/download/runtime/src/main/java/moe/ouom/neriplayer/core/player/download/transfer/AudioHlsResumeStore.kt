@@ -6,9 +6,9 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.io.ManagedDownloadAtomicFile
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.download.HlsResumeState
 import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingHlsCheckpointFile
 
 /**
  * HLS 分段恢复凭据和 durable 前缀的存储边界
@@ -18,7 +18,7 @@ import org.json.JSONObject
  */
 internal class AudioHlsResumeStore(
     private val checkpointFileFor: (File) -> File = {
-        ManagedDownloadStorage.buildWorkingHlsCheckpointFile(it)
+        buildWorkingHlsCheckpointFile(it)
     },
     private val readBufferBytes: Int = DEFAULT_READ_BUFFER_BYTES
 ) {

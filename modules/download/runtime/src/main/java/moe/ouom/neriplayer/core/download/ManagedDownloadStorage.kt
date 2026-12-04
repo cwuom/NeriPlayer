@@ -1,135 +1,131 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
-import moe.ouom.neriplayer.core.download.naming.renderManagedDownloadBaseName
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.data.model.download.DownloadLibraryEntry
-import moe.ouom.neriplayer.data.model.download.DownloadLibrarySnapshot as DownloadLibrarySnapshotView
-
-import moe.ouom.neriplayer.core.download.storage.facade.*
-import moe.ouom.neriplayer.core.download.storage.operation.*
-import moe.ouom.neriplayer.core.download.storage.operation.content.*
-import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.*
-import moe.ouom.neriplayer.core.download.storage.recovery.*
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSettings
+import moe.ouom.neriplayer.core.download.storage.backend.FileStorageBackend
+import moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend
+import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadMetadataCodec
 import android.content.Context
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadDeleteReferenceIndex
 import android.net.Uri
-import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
+import androidx.annotation.VisibleForTesting
+import java.io.File
+import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadDeletePlanner
+import moe.ouom.neriplayer.data.model.download.DownloadedSong
+import java.io.InputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndex
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationCoordinator
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationLocks
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationResult
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutator
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexRebuildToken
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryIndexEntry
-import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.FILE_CHILDREN_WRITE_CACHE_VALIDATE_INTERVAL_MS
-import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
-import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.MANAGED_DOWNLOAD_STORAGE_TAG as TAG
+import moe.ouom.neriplayer.core.download.storage.METADATA_SCAN_PARALLELISM
 import moe.ouom.neriplayer.core.download.storage.TREE_CHILDREN_CACHE_VALIDATE_INTERVAL_MS
 import moe.ouom.neriplayer.core.download.storage.TREE_CHILDREN_WRITE_CACHE_VALIDATE_INTERVAL_MS
-import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupResult
-import moe.ouom.neriplayer.core.download.storage.backend.StorageBackend
-import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
-import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
-import moe.ouom.neriplayer.data.model.download.storage.StorageReference
-import moe.ouom.neriplayer.data.model.download.storage.StorageStat
 import moe.ouom.neriplayer.core.download.storage.backend.TrustedManagedRef
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCommitWriter
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadTreeFileCommitter
-import moe.ouom.neriplayer.core.download.storage.commit.sameManagedMigrationStoredEntryIdentity
-import moe.ouom.neriplayer.core.download.storage.delete.ManagedDownloadReferenceDeleteExecutor
-import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
-import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
-import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadCoverLookup
-import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadMetadataCodec
-import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyWorker
-import moe.ouom.neriplayer.core.download.storage.migration.recovery.ManagedDownloadMigrationFinalizer
-import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationNamePlanner
-import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressSession
-import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
-import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntry
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageArtifactRecovery
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageAssetWrites
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageAudioFinalization
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageBootstrap
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageCancelledCleanup
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageCatalogLookup
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageCoverLookup
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageMigration
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStoragePendingArtifacts
+// 通过导入别名调用顶层实现，避免门面同名成员调用自身
+import moe.ouom.neriplayer.core.download.storage.facade.cleanupStagingFiles as cleanupStagingFilesInStorage
+import moe.ouom.neriplayer.core.download.storage.facade.normalizeManagedAudioFileName as normalizeManagedAudioFileNameInStorage
+import moe.ouom.neriplayer.core.download.storage.facade.resolveFailedStableKeys as resolveFailedStableKeysInStorage
+import moe.ouom.neriplayer.core.download.storage.facade.resolveUnreadablePendingArtifactReferences as resolveUnreadablePendingArtifactReferencesInStorage
+import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadResult
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationEntryReader
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
-import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationTargetIndex
-import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
-import moe.ouom.neriplayer.core.download.storage.recovery.ManagedDownloadPendingAudioWriteNames
-import moe.ouom.neriplayer.core.download.storage.recovery.TerminalTemporaryWriteCleanupFinalizationPreparation
-import moe.ouom.neriplayer.core.download.storage.recovery.TerminalTemporaryWriteCleanupTarget
-import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
+import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressSession
+import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
+import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageMigrationScan
+import moe.ouom.neriplayer.core.download.storage.operation.areEquivalentDirectoryUris as areEquivalentDirectoryUrisInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageAudioCommit
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageAudioPromotion
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageCoreMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageDeletion
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageFastIndex
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageLyrics
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageLyricsFastMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageLyricsSidecarLookup
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageManifest
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageMetadataWrites
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStoragePublicationReceipt
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageReferenceAccess
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageTreeAudioPromotion
+import moe.ouom.neriplayer.core.download.storage.operation.content.hasReadableContent as hasReadableContentInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.isReferenceAllowedForManagedDelete as isReferenceAllowedForManagedDeleteInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.readStoredEntryForMigration as readStoredEntryForMigrationInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.readText as readTextInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.resolveStoredEntryPlaybackUri as resolveStoredEntryPlaybackUriInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.rewriteManagedMetadataReferences as rewriteManagedMetadataReferencesInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.toPlayableUri as toPlayableUriInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.content.verifyDocumentCommittedLength as verifyDocumentCommittedLengthInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageMigrationDeletion
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageMigrationReceipts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageMigrationRecovery
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSidecarSnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotBuilder
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotPublication
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotWarmup
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTemporaryRoot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTerminalCleanup
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingHlsCheckpointFile as buildWorkingHlsCheckpointFileInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.createWorkingFile as createWorkingFileInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.listPendingResumableDownloads as listPendingResumableDownloadsInStorage
+import moe.ouom.neriplayer.core.download.storage.operation.releasePersistedDirectoryPermission as releasePersistedDirectoryPermissionInStorage
+import moe.ouom.neriplayer.core.download.storage.recovery.*
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProbeResult
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadTreeDirectoryLocks
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
-import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
-import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
-import moe.ouom.neriplayer.data.local.storage.LocalStorageRootGeneration
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
+import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
-import java.io.File
-import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
-import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
 
 object ManagedDownloadStorage {
-    internal const val TAG = "ManagedDownloadStorage"
-    internal const val LEGACY_DOWNLOAD_ROOT_PATH = "/storage/emulated/0/neriplayer-download"
-    internal const val LEGACY_DOWNLOAD_ROOT_RELATIVE_PATH = "neriplayer-download"
-    internal const val LOG_HOT_AUDIO_HITS = false
-    internal const val SIDECAR_REFRESH_THROTTLE_MS = 400L
-    internal const val FAST_LYRICS_SLOW_LOG_MS = 120L
-    internal const val FAST_INDEX_MANIFEST_LOCK_SHARD = "__manifest__"
-    internal const val METADATA_SCAN_PARALLELISM = 4
-    internal val KNOWN_TRANSIENT_PENDING_ARTIFACT_STATES = setOf(
-        "PENDING_QUEUE",
-        "QUEUED",
-        "DOWNLOADING",
-        "VERIFYING",
-        "RETRYABLE",
-        "FAILED_RETRYABLE",
-        "CANCELLED"
-    )
-    internal const val TERMINAL_TEMPORARY_WRITE_CLEANUP_MAX_REBASE_ATTEMPTS = 3
-    internal val snapshotBuildLock = Any()
-    internal val sidecarRefreshLock = Any()
-    internal val snapshotWarmupLock = Any()
-    internal val metadataScanDispatcher =
+    private val snapshotBuildLock = Any()
+    private val metadataScanDispatcher =
         Dispatchers.IO.limitedParallelism(METADATA_SCAN_PARALLELISM)
-    internal val batchReferenceDeleteMutex = Mutex()
-    internal val snapshotScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal var snapshotWarmupJob: Job? = null
-    internal var snapshotWarmupKey: String? = null
-    internal var snapshotWarmupRefreshSidecars: Boolean = false
-    internal val settings = ManagedDownloadStorageSettings(
+    private val batchReferenceDeleteMutex = Mutex()
+    private val snapshotScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val snapshotWarmup = ManagedDownloadSnapshotWarmup(snapshotScope)
+    private val sidecarRefreshThrottle = ManagedDownloadSidecarRefreshThrottle()
+    private val settings = ManagedDownloadStorageSettings(
         defaultRootPathProvider = { context ->
             ManagedDownloadRootResolver.defaultRootDirectory(context).absolutePath
         }
     )
-    internal val snapshotCacheStore = ManagedDownloadSnapshotCacheStore(
+    private val snapshotCacheStore = ManagedDownloadSnapshotCacheStore(
         scope = snapshotScope,
         cacheKeyProvider = ::resolveSnapshotCacheKey
     )
-    internal val treeChildRegistry = ManagedDownloadTreeChildRegistry(
+    private val treeChildRegistry = ManagedDownloadTreeChildRegistry(
         writeCacheValidateIntervalMs = FILE_CHILDREN_WRITE_CACHE_VALIDATE_INTERVAL_MS,
         treeCacheValidateIntervalMs = TREE_CHILDREN_CACHE_VALIDATE_INTERVAL_MS,
         treeWriteCacheValidateIntervalMs = TREE_CHILDREN_WRITE_CACHE_VALIDATE_INTERVAL_MS,
@@ -142,14 +138,14 @@ object ManagedDownloadStorage {
             )
         }
     )
-    internal val treeDirectoryLocks = ConcurrentHashMap<String, Any>()
-    internal val rootResolver = ManagedDownloadRootResolver(treeDirectoryLocks)
-    internal val treeDirectories = ManagedDownloadTreeDirectories(
+    private val treeDirectoryLocks = ManagedDownloadTreeDirectoryLocks()
+    private val rootResolver = ManagedDownloadRootResolver(treeDirectoryLocks)
+    private val treeDirectories = ManagedDownloadTreeDirectories(
         treeChildRegistry = treeChildRegistry,
         tag = TAG,
         deleteTrustedReference = ::deleteTrustedReference
     )
-    internal val treeFileCommitter = ManagedDownloadTreeFileCommitter(
+    private val treeFileCommitter = ManagedDownloadTreeFileCommitter(
         tag = TAG,
         verifyDocumentCommittedLength = { context, uri, expectedSizeBytes, description ->
             verifyDocumentCommittedLength(
@@ -160,15 +156,15 @@ object ManagedDownloadStorage {
             )
         }
     )
-    internal val commitWriter = ManagedDownloadStorageCommitWriter(
+    private val commitWriter = ManagedDownloadStorageCommitWriter(
         treeChildRegistry = treeChildRegistry,
         treeDirectories = treeDirectories,
         tag = TAG
     )
-    internal val fastIndexManifestLocks = ManagedLibraryFastIndexMutationLocks()
-    internal val fastIndexMutationCoordinator = ManagedLibraryFastIndexMutationCoordinator()
-    internal val fastIndexMutator = ManagedLibraryFastIndexMutator()
-    internal val migrationEntryReader = object : ManagedMigrationEntryReader {
+    private val fastIndexManifestLocks = ManagedLibraryFastIndexMutationLocks()
+    private val fastIndexMutationCoordinator = ManagedLibraryFastIndexMutationCoordinator()
+    private val fastIndexMutator = ManagedLibraryFastIndexMutator()
+    private val migrationEntryReader = object : ManagedMigrationEntryReader {
         override suspend fun <T> read(
             context: Context,
             entry: StoredEntry,
@@ -177,210 +173,198 @@ object ManagedDownloadStorage {
             return readStoredEntryForMigration(context, entry, block)
         }
     }
-    internal val migrationCopyWorker = ManagedDownloadMigrationCopyWorker(
-        tag = TAG,
-        entryReader = migrationEntryReader,
-        mimeTypeFor = ::migrationMimeTypeFor,
-        writeRootStream = { context, root, displayName, mimeType, input, sourceEntry, targetNames, targetEntry, onProgress ->
-            writeMigrationRootStream(
-                context = context,
-                root = root,
-                displayName = displayName,
-                mimeType = mimeType,
-                input = input,
-                sourceEntry = sourceEntry,
-                targetNames = targetNames,
-                targetEntry = targetEntry,
-                onProgress = onProgress
-            )
-        },
-        writeSubdirectoryStream = { context, root, subdirectory, displayName, mimeType, input, sourceEntry, targetNames, targetEntry, onProgress ->
-            writeMigrationSubdirectoryStream(
-                context = context,
-                root = root,
-                subdirectory = subdirectory,
-                displayName = displayName,
-                mimeType = mimeType,
-                input = input,
-                sourceEntry = sourceEntry,
-                targetNames = targetNames,
-                targetEntry = targetEntry,
-                onProgress = onProgress
-            )
-        },
-        writeReplacementRootStream = { context, root, displayName, mimeType, input, sourceEntry, targetNames, targetEntry, replacementPlan, onProgress ->
-            writeMigrationRootStream(
-                context = context,
-                root = root,
-                displayName = displayName,
-                mimeType = mimeType,
-                input = input,
-                sourceEntry = sourceEntry,
-                targetNames = targetNames,
-                targetEntry = targetEntry,
-                onProgress = onProgress,
-                replacementPlan = replacementPlan
-            )
-        },
-        writeReplacementSubdirectoryStream = { context, root, subdirectory, displayName, mimeType, input, sourceEntry, targetNames, targetEntry, replacementPlan, onProgress ->
-            writeMigrationSubdirectoryStream(
-                context = context,
-                root = root,
-                subdirectory = subdirectory,
-                displayName = displayName,
-                mimeType = mimeType,
-                input = input,
-                sourceEntry = sourceEntry,
-                targetNames = targetNames,
-                targetEntry = targetEntry,
-                onProgress = onProgress,
-                replacementPlan = replacementPlan
-            )
-        }
-    )
-    internal val referenceDeleteExecutor = ManagedDownloadReferenceDeleteExecutor(
-        tag = TAG,
-        isReferenceAllowed = { reference, trustedReferences, managedFileRoots, managedTreeRoots ->
-            isReferenceAllowedForManagedDelete(
-                reference = reference,
-                trustedReferences = trustedReferences.mapTo(
-                    linkedSetOf(),
-                    TrustedManagedRef::externalReference
-                ),
-                managedFileRoots = managedFileRoots,
-                managedTreeRoots = managedTreeRoots
-            )
-        },
-        contentReferenceBatchDeleteOperation = { context, references ->
-            val batchResult = ManagedDownloadReferenceIo.deleteContentReferencesBatch(
-                context = context,
-                uris = references.map { reference ->
-                    (reference.reference as StorageReference.SafRef).uri
-                }
-            )
-            batchResult.results.takeIf { batchResult.supported }?.map { result ->
-                when (result) {
-                    ManagedDownloadReferenceIo.DeleteResult.Deleted ->
-                        StorageMutationResult.Deleted
-                    ManagedDownloadReferenceIo.DeleteResult.Missing ->
-                        StorageMutationResult.Missing
-                    ManagedDownloadReferenceIo.DeleteResult.PermissionLost ->
-                        StorageMutationResult.PermissionLost
-                    is ManagedDownloadReferenceIo.DeleteResult.ProviderFailure ->
-                        StorageMutationResult.ProviderFailure(result.error)
-                }
-            }
-        }
-    )
-    internal val migrationFinalizer = ManagedDownloadMigrationFinalizer(
-        tag = TAG,
-        rewriteParallelism = ::migrationRewriteParallelism,
-        deleteParallelism = ::migrationDeleteParallelism,
-        readText = { context, reference -> readTextInternal(context, reference) },
-        entryReader = migrationEntryReader,
-        writeRootText = { context, root, displayName, content ->
-            writeRootText(
-                context = context,
-                root = root,
-                displayName = displayName,
-                content = content
-            )
-        },
-        writeRootTextWithKnownEntry = { context, root, displayName, content, knownEntry ->
-            writeRootText(
-                context = context,
-                root = root,
-                displayName = displayName,
-                content = content,
-                knownTargetEntry = knownEntry
-            )
-        },
-        restoreLastModified = { _, entry, lastModifiedMs ->
-            restoreStoredEntryLastModified(entry, lastModifiedMs)
-        },
-        deleteReference = { context, reference, root ->
-            deleteEnumeratedMigrationReference(
-                context = context,
-                reference = reference,
-                root = root
-            )
-        },
-        deleteReferences = {
-                context,
-                references,
-                root,
-                onDeleteStarted,
-                onDeleteFinished ->
-            deleteEnumeratedMigrationReferences(
-                context = context,
-                references = references,
-                root = root,
-                onDeleteStarted = onDeleteStarted,
-                onDeleteFinished = onDeleteFinished
-            )
-        },
-        rewriteMetadataReferences = ::rewriteManagedMetadataReferences,
-        rewriteMetadataReferencesPrepared = { rawJson, referenceMap, sortedReplacements ->
-            ManagedDownloadMetadataCodec.rewriteManagedMetadataReferences(
-                rawJson = rawJson,
-                referenceMap = referenceMap,
-                sortedReplacements = sortedReplacements
-            )
-        },
-        restoreReplacement = { context, root, copied ->
-            commitWriter.restoreMigrationReplacement(
-                context = context,
-                root = root,
-                copied = copied
-            )
-        }
-    )
-    internal val pendingAudioWriteNames = ManagedDownloadPendingAudioWriteNames()
-    internal val migrationCleanupTrustLock = Mutex()
-    @Volatile
-    internal var startupRecoveryResult = StartupRecoveryResult()
-    @Volatile
-    internal var lastSidecarRefreshKey: String? = null
-    @Volatile
-    internal var lastSidecarRefreshAtMs: Long = 0L
-    internal val _startupRecoveryResults = MutableSharedFlow<StartupRecoveryResult>(
-        replay = 1,
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
-    internal val startupRecoveryResults: SharedFlow<StartupRecoveryResult> = _startupRecoveryResults
-    internal val migrationProgressSession = ManagedDownloadMigrationProgressSession()
+    private val referenceDeleteExecutor = createManagedReferenceDeleteExecutor()
+    private val migrationCleanupTrustLock = Mutex()
+    private val startupRecovery = ManagedDownloadStartupRecovery()
+    private val migrationProgressSession = ManagedDownloadMigrationProgressSession()
     val migrationProgressFlow: StateFlow<MigrationProgress?> = migrationProgressSession.flow
+    private val lyricsRefresh = ManagedDownloadLyricsRefresh()
+    val lyricsRefreshVersion: StateFlow<Long> = lyricsRefresh.version
+    val coverLookupRevisions: Flow<String> = combine(
+        snapshotCacheStore.coverRevision,
+        settings.fileNameTemplateState
+    ) { snapshotRevision, template -> "$snapshotRevision:${template.revision}" }
+    private val lyricsFastMetadata = ManagedDownloadStorageLyricsFastMetadata(treeChildRegistry)
+    private val lyricsSidecarLookup = ManagedDownloadStorageLyricsSidecarLookup(settings, treeChildRegistry)
+    private val snapshotPublication = ManagedDownloadStorageSnapshotPublication(lyricsRefresh, snapshotCacheStore)
+    private val temporaryRoot = ManagedDownloadStorageTemporaryRoot(treeChildRegistry, treeDirectories)
+    private val directoryAccess = ManagedDownloadStorageDirectoryAccess(rootResolver, settings, treeChildRegistry, treeDirectories, snapshotPublication)
+    private val terminalCleanup = ManagedDownloadStorageTerminalCleanup(treeDirectories, snapshotPublication, ::FileStorageBackend, { context -> SafStorageBackend(context) }, ManagedDownloadMetadataCodec)
+    private val assetWrites = ManagedDownloadStorageAssetWrites(commitWriter, directoryAccess, snapshotPublication)
+    private val deletion = ManagedDownloadStorageDeletion(
+        batchReferenceDeleteMutex,
+        referenceDeleteExecutor,
+        treeChildRegistry,
+        treeDirectories,
+        directoryAccess,
+        snapshotPublication
+    )
+    private val migrationCopyWorker = createManagedMigrationCopyWorker(migrationEntryReader, commitWriter)
+    private val metadata = ManagedDownloadStorageMetadata(metadataScanDispatcher, treeChildRegistry, directoryAccess, snapshotPublication, temporaryRoot, ManagedDownloadMetadataCodec)
+    private val pendingArtifacts = ManagedDownloadStoragePendingArtifacts(snapshotCacheStore, treeDirectories, directoryAccess, temporaryRoot)
+    private val referenceAccess = ManagedDownloadStorageReferenceAccess(directoryAccess)
+    private val sidecarSnapshot = ManagedDownloadStorageSidecarSnapshot(
+        sidecarRefreshThrottle,
+        snapshotCacheStore,
+        ManagedDownloadSnapshotIndex,
+        treeDirectories,
+        directoryAccess,
+        lyricsRefresh
+    )
+    private val artifactRecovery = ManagedDownloadStorageArtifactRecovery(startupRecovery, treeDirectories, deletion, directoryAccess, temporaryRoot, terminalCleanup)
+    private val cancelledCleanup = ManagedDownloadStorageCancelledCleanup(treeDirectories, deletion, directoryAccess, metadata, temporaryRoot, terminalCleanup)
+    private val manifest = ManagedDownloadStorageManifest(fastIndexManifestLocks, treeChildRegistry, commitWriter, directoryAccess)
+    private val migrationDeletion = ManagedDownloadStorageMigrationDeletion(migrationCleanupTrustLock, referenceDeleteExecutor, treeDirectories, deletion)
+    private val migrationScan = ManagedDownloadStorageMigrationScan(treeChildRegistry, treeDirectories, deletion, directoryAccess, metadata)
+    private val publicationReceipt = ManagedDownloadStoragePublicationReceipt(treeChildRegistry, commitWriter, metadata, snapshotPublication, temporaryRoot, snapshotCacheStore)
+    private val snapshotBuilder = ManagedDownloadStorageSnapshotBuilder(snapshotBuildLock, snapshotCacheStore, treeDirectories, directoryAccess, metadata, temporaryRoot, ManagedDownloadSnapshotIndex)
+    private val catalogLookup = ManagedDownloadStorageCatalogLookup(
+        settings,
+        snapshotCacheStore,
+        treeDirectories,
+        directoryAccess,
+        metadata,
+        snapshotBuilder,
+        snapshotPublication
+    )
+    private val coreMetadata = ManagedDownloadStorageCoreMetadata(
+        snapshotCacheStore,
+        treeChildRegistry,
+        treeDirectories,
+        commitWriter,
+        deletion,
+        directoryAccess,
+        metadata,
+        publicationReceipt,
+        snapshotPublication,
+        temporaryRoot,
+        ManagedDownloadMetadataCodec
+    )
+    private val coverLookup = ManagedDownloadStorageCoverLookup(settings, snapshotCacheStore, sidecarSnapshot, snapshotBuilder, snapshotPublication)
+    private val fastIndex = ManagedDownloadStorageFastIndex(
+        commitWriter,
+        fastIndexMutationCoordinator,
+        fastIndexMutator,
+        snapshotCacheStore,
+        treeDirectories,
+        directoryAccess,
+        manifest,
+        ManagedDownloadSnapshotIndex
+    )
+    private val metadataWrites = ManagedDownloadStorageMetadataWrites(commitWriter, directoryAccess, publicationReceipt, snapshotPublication, ManagedDownloadMetadataCodec, snapshotCacheStore)
+    private val migrationReceipts = ManagedDownloadStorageMigrationReceipts(migrationEntryReader, treeDirectories, directoryAccess, migrationScan)
+    private val treeAudioPromotion = ManagedDownloadStorageTreeAudioPromotion(
+        treeChildRegistry,
+        treeFileCommitter,
+        deletion,
+        publicationReceipt,
+        snapshotPublication,
+        temporaryRoot,
+        { context -> SafStorageBackend(context) }
+    )
+    private val audioCommit = ManagedDownloadStorageAudioCommit(
+        snapshotCacheStore,
+        treeChildRegistry,
+        coreMetadata,
+        deletion,
+        directoryAccess,
+        metadata,
+        publicationReceipt,
+        snapshotBuilder,
+        snapshotPublication,
+        temporaryRoot,
+        ::FileStorageBackend,
+        ManagedDownloadMetadataCodec
+    )
+    private val audioPromotion = ManagedDownloadStorageAudioPromotion(treeChildRegistry, publicationReceipt, temporaryRoot, treeAudioPromotion, { context -> SafStorageBackend(context) }, treeFileCommitter)
+    private val migrationFinalizer = createManagedMigrationFinalizer(migrationEntryReader, migrationDeletion, commitWriter)
+    private val migrationRecovery = ManagedDownloadStorageMigrationRecovery(commitWriter, migrationFinalizer, treeDirectories, migrationReceipts)
+    private val snapshotWarmupOperations = ManagedDownloadStorageSnapshotWarmup(
+        snapshotCacheStore,
+        snapshotWarmup,
+        directoryAccess,
+        fastIndex,
+        sidecarSnapshot,
+        snapshotBuilder,
+        lyricsRefresh
+    )
+    private val audioFinalization = ManagedDownloadStorageAudioFinalization(
+        audioPromotion,
+        coreMetadata,
+        directoryAccess,
+        metadata,
+        publicationReceipt,
+        snapshotPublication,
+        temporaryRoot,
+        terminalCleanup,
+        treeAudioPromotion
+    )
+    private val bootstrap = ManagedDownloadStorageBootstrap(
+        migrationProgressSession,
+        settings,
+        snapshotScope,
+        startupRecovery,
+        artifactRecovery,
+        rootResolver,
+        snapshotWarmupOperations,
+        terminalCleanup
+    )
+    private val lyrics = ManagedDownloadStorageLyrics(
+        settings,
+        snapshotCacheStore,
+        assetWrites,
+        catalogLookup,
+        directoryAccess,
+        lyricsFastMetadata,
+        lyricsSidecarLookup,
+        sidecarSnapshot,
+        snapshotBuilder,
+        snapshotPublication,
+        snapshotWarmupOperations
+    )
+    private val migration = ManagedDownloadStorageMigration(
+        migrationCopyWorker,
+        migrationFinalizer,
+        migrationProgressSession,
+        directoryAccess,
+        migrationDeletion,
+        migrationReceipts,
+        migrationRecovery,
+        migrationScan,
+        snapshotPublication
+    )
+
     /** 在 Worker 开始收集前绑定进程级进度流 */
-    internal fun beginMigrationProgressSession(
-        ownerWorkId: String,
-        persistedProgress: MigrationProgress?
-    ): Boolean {
-        return migrationProgressSession.tryClaim(ownerWorkId, persistedProgress)
-    }
-    internal fun endMigrationProgressSession(ownerWorkId: String) {
-        migrationProgressSession.finish(ownerWorkId)
-    }
-    // sidecar 目录刷新完成后通知播放页重新读取当前歌曲, 不让首帧等待 SAF
-    internal val _lyricsRefreshVersion = MutableStateFlow(0L)
-    val lyricsRefreshVersion: StateFlow<Long> = _lyricsRefreshVersion
-    fun initialize(context: Context) {
-        return this.initializeImpl(context)
-    }
+    internal fun beginMigrationProgressSession(ownerWorkId: String, persistedProgress: MigrationProgress?): Boolean =
+        migration.beginMigrationProgressSession(ownerWorkId, persistedProgress)
+    internal fun endMigrationProgressSession(ownerWorkId: String) = migration.endMigrationProgressSession(ownerWorkId)
+
+    private val deletePlanner = ManagedDownloadDeletePlanner(
+        directoryAccess, treeDirectories, temporaryRoot, metadata, snapshotPublication, snapshotBuilder, deletion
+    )
+    internal suspend fun buildFullLibraryDeletePlan(context: Context, selectedSongs: Collection<DownloadedSong> = emptyList()) =
+        deletePlanner.buildFullLibraryDeletePlan(context, selectedSongs)
+    internal suspend fun buildDeletePlans(context: Context, songs: List<DownloadedSong>) =
+        deletePlanner.buildDeletePlans(context, songs)
+    internal suspend fun removeArtifacts(
+        context: Context, songName: String, storedAudio: StoredEntry?,
+        explicitReferences: List<String> = emptyList(), useCachedSnapshotOnly: Boolean = false,
+        logger: (String) -> Unit = {}
+    ) = deletePlanner.removeArtifacts(context, songName, storedAudio, explicitReferences, useCachedSnapshotOnly, logger)
+    fun initialize(context: Context) = bootstrap.initialize(context)
+
     /**
      * 检查迁移凭据时不触碰任一存储根。读取失败也必须保守延后清理,
      * 避免进程恢复窗口中把半成品误当成可删除文件
      */
-    fun scheduleLyricsRefresh(context: Context) {
-        scheduleSnapshotWarmup(context, refreshSidecars = true)
-    }
+    fun scheduleLyricsRefresh(context: Context) = lyrics.scheduleLyricsRefresh(context)
+
     /** 只把实际删除失败的引用归属到歌曲，避免把整批 operation 误报成残留 */
     internal fun resolveFailedStableKeys(
         referencesByStableKey: Map<String, Set<String>>,
         failedReferences: Set<String>
-    ): Set<String> {
-        return this.resolveFailedStableKeysImpl(referencesByStableKey, failedReferences)
-    }
+    ): Set<String> = resolveFailedStableKeysInStorage(referencesByStableKey, failedReferences)
+
     /**
      * metadata 读取失败时不能把同名 pending 音频当作无主临时文件删除
      * 让清空流程把这类引用保留为阻塞项，等下一轮恢复或人工处理
@@ -389,82 +373,33 @@ object ManagedDownloadStorage {
         pendingEntries: Collection<StoredEntry>,
         metadataEntries: Collection<StoredEntry>,
         unreadableMetadataReferences: Set<String>
-    ): Set<String> {
-        return this.resolveUnreadablePendingArtifactReferencesImpl(pendingEntries, metadataEntries, unreadableMetadataReferences)
-    }
-    internal fun metadataForAudioEntry(
-        snapshot: DownloadLibrarySnapshot?,
-        audio: StoredEntry
-    ): DownloadedAudioMetadata? {
-        return this.metadataForAudioEntryImpl(snapshot, audio)
-    }
-    fun primeSettings(directoryUri: String?, directoryLabel: String?, fileNameTemplate: String? = null) {
-        return this.primeSettingsImpl(directoryUri, directoryLabel, fileNameTemplate)
-    }
-    fun updateCustomDirectoryUri(uri: String?) {
-        // 设置保存回调和偏好观察者会重复通知同一目录，不能打断正在重建的快照
-        if (!settings.updateDirectoryUri(uri)) return
-        val generation = LocalStorageRootGeneration.update(uri)
-        LocalAssetInvalidationBus.publishRootChanged(generation)
-        clearTreeDirectoryCache()
-        invalidateSnapshotCache()
-    }
-    fun updateConfiguredTreeUri(uri: String?) {
-        updateCustomDirectoryUri(uri)
-    }
-    fun updateCustomDirectoryLabel(label: String?) {
-        settings.updateDirectoryLabel(label)
-    }
-    fun updateDownloadFileNameTemplate(template: String?) {
-        settings.updateFileNameTemplate(template)
-    }
-    internal fun currentDownloadFileNameTemplate(): String? = settings.fileNameTemplate
-    internal fun configuredDirectoryUri(): String? = settings.configuredDirectoryUri
-    fun isConfiguredDirectoryUri(uri: String): Boolean = settings.configuredDirectoryUri == uri
-    fun currentSnapshotCacheKey(context: Context): String {
-        return snapshotCacheStore.currentKey(context)
-    }
-    internal fun ensureSnapshotCacheReady(context: Context): Boolean {
-        return snapshotCacheStore.ensureReady(context)
-    }
+    ): Set<String> = resolveUnreadablePendingArtifactReferencesInStorage(pendingEntries, metadataEntries, unreadableMetadataReferences)
+    fun primeSettings(directoryUri: String?, directoryLabel: String?, fileNameTemplate: String? = null) =
+        directoryAccess.primeSettings(directoryUri, directoryLabel, fileNameTemplate)
+    fun updateCustomDirectoryUri(uri: String?) = directoryAccess.updateCustomDirectoryUri(uri)
+    fun updateConfiguredTreeUri(uri: String?) = directoryAccess.updateConfiguredTreeUri(uri)
+    fun updateCustomDirectoryLabel(label: String?) = directoryAccess.updateCustomDirectoryLabel(label)
+    fun updateDownloadFileNameTemplate(template: String?) = directoryAccess.updateDownloadFileNameTemplate(template)
+    internal fun currentDownloadFileNameTemplate(): String? = directoryAccess.currentDownloadFileNameTemplate()
+    internal fun configuredDirectoryUri(): String? = directoryAccess.configuredDirectoryUri()
+    fun isConfiguredDirectoryUri(uri: String): Boolean = directoryAccess.isConfiguredDirectoryUri(uri)
+    fun currentSnapshotCacheKey(context: Context): String = snapshotPublication.currentSnapshotCacheKey(context)
+    internal fun ensureSnapshotCacheReady(context: Context): Boolean = snapshotPublication.ensureSnapshotCacheReady(context)
     internal fun cachedDownloadLibrarySnapshot(
         context: Context,
         restorePersisted: Boolean = true
-    ): DownloadLibrarySnapshot? {
-        return snapshotCacheStore.cachedSnapshot(context, restorePersisted)
-    }
-    internal fun directoryIdentity(uriString: String?): String? {
-        return ManagedDownloadDirectoryIdentity.directoryIdentity(uriString)
-    }
-    fun areEquivalentDirectoryUris(first: String?, second: String?): Boolean {
-        return ManagedDownloadDirectoryIdentity.areEquivalentDirectoryUris(first, second)
-    }
-    internal fun canonicalizeDirectoryUri(uriString: String?): String? {
-        return ManagedDownloadDirectoryIdentity.normalizeConfiguredDirectoryUri(uriString)
-    }
-    fun describeConfiguredDirectory(
-        context: Context,
-        uriString: String? = settings.configuredDirectoryUri
-    ): String {
-        return settings.describeDirectory(context, uriString)
-    }
-    suspend fun hasMigratableDownloads(
-        context: Context,
-        directoryUri: String?
-    ): Boolean = this.hasMigratableDownloadsImpl(context, directoryUri)
-    suspend fun hasActualDirectoryEntries(
-        context: Context,
-        directoryUri: String?
-    ): Boolean = this.hasActualDirectoryEntriesImpl(context, directoryUri)
+    ): DownloadLibrarySnapshot? = snapshotPublication.cachedDownloadLibrarySnapshot(context, restorePersisted)
+    fun areEquivalentDirectoryUris(first: String?, second: String?): Boolean = areEquivalentDirectoryUrisInStorage(first, second)
+    fun describeConfiguredDirectory(context: Context, uriString: String? = settings.configuredDirectoryUri): String =
+        directoryAccess.describeConfiguredDirectory(context, uriString)
+    suspend fun hasMigratableDownloads(context: Context, directoryUri: String?): Boolean =
+        directoryAccess.hasMigratableDownloads(context, directoryUri)
+    suspend fun hasActualDirectoryEntries(context: Context, directoryUri: String?): Boolean =
+        directoryAccess.hasActualDirectoryEntries(context, directoryUri)
+
     /** 迁移持有目录租约时直接移除应用自己的临时目录 */
-    internal suspend fun discardMigrationTemporaryDirectory(
-        context: Context,
-        directoryUri: String?
-    ): Boolean = withContext(Dispatchers.IO) {
-        val root = resolveRoot(context, directoryUri)
-            ?: return@withContext false
-        discardMigrationTemporaryDirectory(context, root)
-    }
+    internal suspend fun discardMigrationTemporaryDirectory(context: Context, directoryUri: String?): Boolean =
+        migrationScan.discardMigrationTemporaryDirectory(context, directoryUri)
     internal suspend fun migrateManagedDownloads(
         context: Context,
         fromDirectoryUri: String?,
@@ -485,7 +420,28 @@ object ManagedDownloadStorage {
         onCopyReceiptInvalidated: suspend (String) -> Unit = {},
         onCopyReceiptsFlush: suspend () -> Unit = {},
         pendingArtifactsPreflightVerified: Boolean = false
-    ): MigrationResult = this.migrateManagedDownloadsImpl(context, fromDirectoryUri, toDirectoryUri, minimumSourceEntryCount, targetPreviouslyCommitted, persistedTargetNames, onSourceAudioCountResolved, onTargetNamePlanResolved, onTargetVerified, persistedReplacementJournal, replacementJournalWorkId, onReplacementJournalUpdated, persistedProgress, progressOwnerWorkId, persistedCopyReceipts, onCopyReceipt, onCopyReceiptInvalidated, onCopyReceiptsFlush, pendingArtifactsPreflightVerified)
+    ): MigrationResult =
+        migration.migrateManagedDownloads(
+            context,
+            fromDirectoryUri,
+            toDirectoryUri,
+            minimumSourceEntryCount,
+            targetPreviouslyCommitted,
+            persistedTargetNames,
+            onSourceAudioCountResolved,
+            onTargetNamePlanResolved,
+            onTargetVerified,
+            persistedReplacementJournal,
+            replacementJournalWorkId,
+            onReplacementJournalUpdated,
+            persistedProgress,
+            progressOwnerWorkId,
+            persistedCopyReceipts,
+            onCopyReceipt,
+            onCopyReceiptInvalidated,
+            onCopyReceiptsFlush,
+            pendingArtifactsPreflightVerified
+        )
 
     // 恢复凭据由模块内部的 Worker 管理，直接迁移入口只提供目录与进度参数
     suspend fun migrateManagedDownloads(
@@ -495,258 +451,48 @@ object ManagedDownloadStorage {
         minimumSourceEntryCount: Int = 0,
         targetPreviouslyCommitted: Boolean = false,
         onSourceAudioCountResolved: suspend (Int) -> Unit = {}
-    ): MigrationResult = this.migrateManagedDownloadsImpl(
-        context = context,
-        fromDirectoryUri = fromDirectoryUri,
-        toDirectoryUri = toDirectoryUri,
-        minimumSourceEntryCount = minimumSourceEntryCount,
-        targetPreviouslyCommitted = targetPreviouslyCommitted,
-        onSourceAudioCountResolved = onSourceAudioCountResolved
-    )
-    /**
-     * 恢复替换凭据尚未落盘时被终止的目标文件
-     *
-     * 目标目录列举不完整时不做任何推断，避免把 Provider 暂时不可见误当成用户删除
-     */
-    internal suspend fun verifyMigrationCleanupReceipts(
-        context: Context,
-        targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
-    ) = this.verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal)
-    /** 识别恢复日志落盘前已经改回目标名称的替换备份 */
-    internal fun isRestoredMigrationReplacementTarget(
-        expectedTarget: StoredEntry,
-        actualTarget: StoredEntry,
-        replacementBackup: StoredEntry,
-        targetDigest: String? = null,
-        expectedTargetDigest: String? = null
-    ): Boolean {
-        return this.isRestoredMigrationReplacementTargetImpl(expectedTarget, actualTarget, replacementBackup, targetDigest, expectedTargetDigest)
-    }
-    /** 用本轮复制凭据覆盖旧记录，让重新复制的结果继续作为恢复依据 */
-    internal fun mergeMigrationCopyReceiptsForRecovery(
-        persisted: Map<String, ManagedMigrationCopyReceipt>,
-        current: Iterable<ManagedMigrationCopyReceipt>
-    ): Map<String, ManagedMigrationCopyReceipt> {
-        return this.mergeMigrationCopyReceiptsForRecoveryImpl(persisted, current)
-    }
-    internal fun List<String>.migrationDocumentIdFromSafPath(): String? {
-        return when {
-            size >= 4 && this[0] == "tree" && this[2] == "document" -> this[3]
-            size >= 2 && this[0] == "document" -> this[1]
-            else -> null
-        }
-    }
-    fun releasePersistedDirectoryPermission(context: Context, uriString: String?) {
-        return this.releasePersistedDirectoryPermissionImpl(context, uriString)
-    }
-    fun buildDisplayBaseName(song: SongItem): String {
-        return renderManagedDownloadBaseName(song, settings.fileNameTemplate)
-    }
-    internal fun buildWorkingFileName(
-        songKey: String,
-        fileName: String,
-        operationId: String? = null
-    ): String {
-        return ManagedDownloadRecoveryFiles.buildWorkingFileName(songKey, fileName, operationId)
-    }
-    fun createWorkingFile(
-        context: Context,
-        songKey: String,
-        fileName: String,
-        operationId: String? = null
-    ): File {
-        return this.createWorkingFileImpl(context, songKey, fileName, operationId)
-    }
-    internal fun buildWorkingHlsCheckpointFile(workingFile: File): File {
-        return ManagedDownloadRecoveryFiles.buildWorkingHlsCheckpointFile(workingFile)
-    }
-    internal fun buildWorkingResumeMetadataFile(workingFile: File): File {
-        return ManagedDownloadRecoveryFiles.buildWorkingResumeMetadataFile(workingFile)
-    }
-    internal fun shouldPreserveWorkingFileForResume(
-        entry: File,
-        nowMs: Long = System.currentTimeMillis()
-    ): Boolean {
-        return ManagedDownloadRecoveryFiles.shouldPreserveWorkingFileForResume(entry, nowMs)
-    }
-    internal fun shouldPreserveWorkingCheckpointForResume(
-        entry: File,
-        nowMs: Long = System.currentTimeMillis()
-    ): Boolean {
-        return ManagedDownloadRecoveryFiles.shouldPreserveWorkingCheckpointForResume(entry, nowMs)
-    }
-    internal fun saveWorkingResumeMetadata(
-        workingFile: File,
-        song: SongItem,
-        operationId: String? = null
-    ): Boolean {
-        return ManagedDownloadRecoveryFiles.saveWorkingResumeMetadata(workingFile, song, operationId)
-    }
-    internal fun findWorkingFileForResume(
-        context: Context,
-        songKey: String
-    ): File? {
-        return ManagedDownloadRecoveryFiles.listPendingResumableDownloads(context)
-            .firstOrNull { pending -> pending.song.stableKey() == songKey }
-            ?.workingFile
-    }
-    internal fun readWorkingResumeFingerprint(workingFile: File): WorkingResumeFingerprint? {
-        return ManagedDownloadRecoveryFiles.readWorkingResumeFingerprint(workingFile)
-    }
-    internal fun updateWorkingResumeFingerprint(
-        workingFile: File,
-        fingerprint: WorkingResumeFingerprint
-    ): Boolean {
-        return ManagedDownloadRecoveryFiles.updateWorkingResumeFingerprint(workingFile, fingerprint)
-    }
-    internal fun deleteWorkingResumeMetadata(workingFile: File?) {
-        ManagedDownloadRecoveryFiles.deleteWorkingResumeMetadata(workingFile)
-    }
-    internal fun deleteWorkingDownloadArtifacts(workingFile: File?) {
-        ManagedDownloadRecoveryFiles.deleteWorkingDownloadArtifacts(workingFile)
-    }
-    internal fun deletePendingWorkingDownloadArtifacts(
-        context: Context,
-        songKeys: Collection<String>
-    ): Set<String> {
-        return ManagedDownloadRecoveryFiles.deletePendingWorkingDownloadArtifacts(context, songKeys)
-    }
-    internal fun deletePendingWorkingDownloadArtifactsInDirectory(
-        stagingDir: File,
-        songKeys: Collection<String>
-    ): Set<String> {
-        return ManagedDownloadRecoveryFiles.deletePendingWorkingDownloadArtifactsInDirectory(stagingDir, songKeys)
-    }
-    fun listPendingResumableDownloads(context: Context): List<PendingResumableDownload> {
-        return ManagedDownloadRecoveryFiles.listPendingResumableDownloads(context)
-    }
-    internal fun upsertPendingDownloadQueue(
-        context: Context,
-        songs: List<SongItem>,
-        userInitiated: Boolean = false,
-        requiresWifiNetwork: Boolean = true,
-        downloadAudioQuality: DownloadAudioQualitySelection? = null
-    ): List<String> {
-        return this.upsertPendingDownloadQueueImpl(context, songs, userInitiated, requiresWifiNetwork, downloadAudioQuality)
-    }
-    internal fun listPendingQueuedDownloads(context: Context): List<PendingDownloadQueueEntry> {
-        return ManagedDownloadRecoveryFiles.listPendingQueuedDownloads(context)
-    }
-    internal fun countPendingQueuedDownloads(context: Context): Int {
-        return ManagedDownloadRecoveryFiles.countPendingQueuedDownloads(context)
-    }
-    internal fun findQueuedOperationIdForSong(context: Context, songKey: String): String? {
-        return ManagedDownloadRecoveryFiles.findQueuedOperationIdForSong(context, songKey)
-    }
-    internal fun removePendingDownloadQueueEntries(
-        context: Context,
-        songKeys: Collection<String>
-    ) {
-        ManagedDownloadRecoveryFiles.removePendingDownloadQueueEntries(context, songKeys)
-    }
-    internal fun removePendingDownloadQueueOperationIds(
-        context: Context,
-        operationIds: Collection<String>
-    ) {
-        return this.removePendingDownloadQueueOperationIdsImpl(context, operationIds)
-    }
-    internal fun clearPendingDownloadQueue(context: Context) {
-        ManagedDownloadRecoveryFiles.clearPendingDownloadQueue(context)
-    }
-    internal fun listPendingResumableDownloadsInDirectory(
-        stagingDir: File,
-        nowMs: Long = System.currentTimeMillis()
-    ): List<PendingResumableDownload> {
-        return ManagedDownloadRecoveryFiles.listPendingResumableDownloadsInDirectory(stagingDir, nowMs)
-    }
-    internal fun consumeStartupRecoveryResult(): StartupRecoveryResult {
-        val result = startupRecoveryResult
-        startupRecoveryResult = StartupRecoveryResult()
-        return result
-    }
-    fun cleanupStagingFiles(context: Context): StartupRecoveryResult {
-        return ManagedDownloadRecoveryFiles.cleanupStagingFiles(context)
-    }
-    internal fun cleanupStagingFilesInDirectory(
-        stagingDir: File,
-        nowMs: Long = System.currentTimeMillis()
-    ): StartupRecoveryResult {
-        return ManagedDownloadRecoveryFiles.cleanupStagingFilesInDirectory(stagingDir, nowMs)
-    }
-    fun peekDownloadedAudio(song: SongItem): StoredEntry? {
-        return snapshotCacheStore.peekSnapshot()?.let { snapshot ->
-            findAudioEntry(snapshot, song)
-        }
-    }
+    ): MigrationResult =
+        migration.migrateManagedDownloads(
+            context,
+            fromDirectoryUri,
+            toDirectoryUri,
+            minimumSourceEntryCount,
+            targetPreviouslyCommitted,
+            onSourceAudioCountResolved
+        )
+    fun releasePersistedDirectoryPermission(context: Context, uriString: String?) =
+        releasePersistedDirectoryPermissionInStorage(context, uriString)
+    fun buildDisplayBaseName(song: SongItem): String = catalogLookup.buildDisplayBaseName(song)
+    internal fun buildWorkingHlsCheckpointFile(workingFile: File): File = buildWorkingHlsCheckpointFileInStorage(workingFile)
+    fun createWorkingFile(context: Context, songKey: String, fileName: String, operationId: String? = null): File =
+        createWorkingFileInStorage(context, songKey, fileName, operationId)
+    fun listPendingResumableDownloads(context: Context): List<PendingResumableDownload> =
+        listPendingResumableDownloadsInStorage(context)
+    internal fun consumeStartupRecoveryResult(): StartupRecoveryResult = artifactRecovery.consumeStartupRecoveryResult()
+    fun cleanupStagingFiles(context: Context): StartupRecoveryResult = cleanupStagingFilesInStorage(context)
+    fun peekDownloadedAudio(song: SongItem): StoredEntry? = catalogLookup.peekDownloadedAudio(song)
+
     /**
      * 判断歌曲是否落在托管下载目录, 不恢复索引也不列举整棵目录
      */
-    internal fun isLikelyManagedDownloadSong(context: Context, song: SongItem): Boolean {
-        return this.isLikelyManagedDownloadSongImpl(context, song)
-    }
+    internal fun isLikelyManagedDownloadSong(context: Context, song: SongItem): Boolean =
+        catalogLookup.isLikelyManagedDownloadSong(context, song)
+
     /**
      * 首屏只使用内存和 URI 线索判断下载来源, 不查询 MediaStore 或 SAF provider
      */
-    fun isLikelyManagedDownloadSongFast(
-        context: Context,
-        song: SongItem
-    ): Boolean {
-        return this.isLikelyManagedDownloadSongFastImpl(context, song)
-    }
-    internal fun resolveIndependentExternalImportReference(context: Context, song: SongItem): String? {
-        return this.resolveIndependentExternalImportReferenceImpl(context, song)
-    }
-    /**
-     * 下载歌曲在目录索引恢复前仍保留远端来源标识, 可据此走下载侧载快路径
-     */
-    internal fun hasManagedDownloadIdentityHint(song: SongItem): Boolean {
-        return this.hasManagedDownloadIdentityHintImpl(song)
-    }
-    internal fun isKnownManagedDownloadDocumentId(
-        documentId: String,
-        treeDocumentId: String?
-    ): Boolean {
-        return this.isKnownManagedDownloadDocumentIdImpl(documentId, treeDocumentId)
-    }
-    internal fun isManagedDownloadRelativePath(
-        relativePath: String?,
-        treeDocumentId: String?
-    ): Boolean {
-        return this.isManagedDownloadRelativePathImpl(relativePath, treeDocumentId)
-    }
+    fun isLikelyManagedDownloadSongFast(context: Context, song: SongItem): Boolean =
+        catalogLookup.isLikelyManagedDownloadSongFast(context, song)
+
     /**
      * 将 SAF URI 或 document ID 归一为可用于侧载文件匹配的音频文件名
      */
-    fun normalizeManagedAudioFileName(raw: String?): String? {
-        return this.normalizeManagedAudioFileNameImpl(raw)
-    }
-    /** 优先读取 Provider 返回的真实显示名，避免把不透明文档 ID 当成文件名 */
-    internal fun resolveManagedAudioDisplayName(
-        context: Context,
-        song: SongItem
-    ): String? {
-        return this.resolveManagedAudioDisplayNameImpl(context, song)
-    }
-    fun peekCoverReference(audio: StoredEntry): String? {
-        val snapshot = snapshotCacheStore.peekSnapshot() ?: return null
-        return ManagedDownloadCoverLookup.findCoverReference(snapshot, audio)
-    }
-
-    val coverLookupRevisions: Flow<String> = combine(
-        snapshotCacheStore.coverRevision,
-        settings.fileNameTemplateState
-    ) { snapshotRevision, template -> "$snapshotRevision:${template.revision}" }
+    fun normalizeManagedAudioFileName(raw: String?): String? = normalizeManagedAudioFileNameInStorage(raw)
+    fun peekCoverReference(audio: StoredEntry): String? = coverLookup.peekCoverReference(audio)
 
     /** 封面和模板可独立于下载目录更新，发布解析结果前需要核对当前版本 */
-    fun coverLookupRevision(): String =
-        "${snapshotCacheStore.coverRevision.value}:${settings.fileNameTemplateState.value.revision}"
+    fun coverLookupRevision(): String = coverLookup.coverLookupRevision()
 
-    internal fun shouldUseSidecarRefreshForCoverLookup(
-        forceRefresh: Boolean,
-        preferSidecarRefresh: Boolean,
-        hasCachedSnapshot: Boolean
-    ): Boolean = forceRefresh && preferSidecarRefresh && hasCachedSnapshot
     /**
      * 通过持久化逻辑文件名恢复 SAF 重授权后变化的 provider URI
      */
@@ -755,187 +501,116 @@ object ManagedDownloadStorage {
         fileName: String?,
         forceRefresh: Boolean = true,
         preferSidecarRefresh: Boolean = false
-    ): String? = this.findCoverReferenceByFileNameImpl(context, fileName, forceRefresh, preferSidecarRefresh)
-    internal suspend fun isManagedCoverReference(
-        context: Context,
-        reference: String?
-    ): Boolean = this.isManagedCoverReferenceImpl(context, reference)
+    ): String? = coverLookup.findCoverReferenceByFileName(context, fileName, forceRefresh, preferSidecarRefresh)
+    internal suspend fun isManagedCoverReference(context: Context, reference: String?): Boolean =
+        coverLookup.isManagedCoverReference(context, reference)
+
     /**
      * 通过内容寻址封面哈希恢复跨 SAF 重授权后变化的 provider URI
      */
-    internal suspend fun findCoverReferenceByAssetHash(
-        context: Context,
-        assetHash: String?
-    ): String? = this.findCoverReferenceByAssetHashImpl(context, assetHash)
-    fun buildCandidateBaseNames(song: SongItem): List<String> {
-        return candidateManagedDownloadBaseNames(song, settings.fileNameTemplate)
-    }
-    suspend fun findDownloadedAudio(
-        context: Context,
-        song: SongItem,
-        forceRefresh: Boolean = false
-    ): StoredEntry? = withContext(Dispatchers.IO) {
-        findDownloadedAudioBlocking(context, song, forceRefresh)
-    }
+    internal suspend fun findCoverReferenceByAssetHash(context: Context, assetHash: String?): String? =
+        coverLookup.findCoverReferenceByAssetHash(context, assetHash)
+    fun buildCandidateBaseNames(song: SongItem): List<String> = catalogLookup.buildCandidateBaseNames(song)
+    suspend fun findDownloadedAudio(context: Context, song: SongItem, forceRefresh: Boolean = false): StoredEntry? =
+        catalogLookup.findDownloadedAudio(context, song, forceRefresh)
     internal suspend fun listPendingAudioWrites(
         context: Context,
         forceRefresh: Boolean = false,
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): List<StoredEntry> = scanPendingAudioWrites(
-        context = context,
-        forceRefresh = forceRefresh,
-        directoryUri = directoryUri,
-        useDefaultRootWhenDirectoryUriMissing = useDefaultRootWhenDirectoryUriMissing
-    ).entries
+    ): List<StoredEntry> =
+        pendingArtifacts.listPendingAudioWrites(context, forceRefresh, directoryUri, useDefaultRootWhenDirectoryUriMissing)
     internal suspend fun scanPendingAudioWrites(
         context: Context,
         forceRefresh: Boolean = false,
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): PendingAudioWriteScanResult = this.scanPendingAudioWritesImpl(context, forceRefresh, directoryUri, useDefaultRootWhenDirectoryUriMissing)
+    ): PendingAudioWriteScanResult =
+        pendingArtifacts.scanPendingAudioWrites(context, forceRefresh, directoryUri, useDefaultRootWhenDirectoryUriMissing)
+
     /** 清空前使用一次完整快照确认没有遗留 pending，避免无凭据时误放行栅栏 */
     internal suspend fun scanPendingDownloadArtifacts(
         context: Context,
         protectedReferences: Set<String> = emptySet(),
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): PendingArtifactScanResult = this.scanPendingDownloadArtifactsImpl(context, protectedReferences, directoryUri, useDefaultRootWhenDirectoryUriMissing)
-    /** 清空时只有明确属于临时状态的条目才允许删除 */
-    internal fun isKnownTransientPendingMetadata(
-        metadata: DownloadedAudioMetadata
-    ): Boolean {
-        return this.isKnownTransientPendingMetadataImpl(metadata)
-    }
+    ): PendingArtifactScanResult =
+        pendingArtifacts.scanPendingDownloadArtifacts(
+            context,
+            protectedReferences,
+            directoryUri,
+            useDefaultRootWhenDirectoryUriMissing
+        )
     internal suspend fun findDownloadedAudioByCandidateBaseNames(
         context: Context,
         candidateBaseNames: List<String>
-    ): StoredEntry? = this.findDownloadedAudioByCandidateBaseNamesImpl(context, candidateBaseNames)
-    fun findDownloadedAudio(snapshot: DownloadLibrarySnapshot, song: SongItem): StoredEntry? {
-        return findAudioEntry(snapshot, song)
-    }
+    ): StoredEntry? = catalogLookup.findDownloadedAudioByCandidateBaseNames(context, candidateBaseNames)
+    fun findDownloadedAudio(snapshot: DownloadLibrarySnapshot, song: SongItem): StoredEntry? =
+        catalogLookup.findDownloadedAudio(snapshot, song)
+
     /** 批量收敛还要看没有 metadata 的正式音频, 但只接受当前歌曲的严格文件名候选 */
     internal fun findDownloadedAudioIncludingMetadataLess(
         snapshot: DownloadLibrarySnapshot,
         song: SongItem
-    ): StoredEntry? {
-        return this.findDownloadedAudioIncludingMetadataLessImpl(snapshot, song)
-    }
-    internal fun findPendingDownloadedAudio(
-        snapshot: DownloadLibrarySnapshot,
-        song: SongItem
-    ): StoredEntry? {
-        return this.findPendingDownloadedAudioImpl(snapshot, song)
-    }
-    internal fun peekPendingDownloadedAudio(song: SongItem): StoredEntry? {
-        return snapshotCacheStore.peekSnapshot()?.let { snapshot ->
-            findPendingDownloadedAudio(snapshot, song)
-        }
-    }
-    suspend fun queryStoredEntry(context: Context, reference: String?): StoredEntry? = this.queryStoredEntryImpl(context, reference)
+    ): StoredEntry? = catalogLookup.findDownloadedAudioIncludingMetadataLess(snapshot, song)
+    internal fun findPendingDownloadedAudio(snapshot: DownloadLibrarySnapshot, song: SongItem): StoredEntry? =
+        catalogLookup.findPendingDownloadedAudio(snapshot, song)
+    internal fun peekPendingDownloadedAudio(song: SongItem): StoredEntry? = catalogLookup.peekPendingDownloadedAudio(song)
+    suspend fun queryStoredEntry(context: Context, reference: String?): StoredEntry? =
+        catalogLookup.queryStoredEntry(context, reference)
     suspend fun buildDownloadLibrarySnapshot(
         context: Context,
         forceRefresh: Boolean = false,
         includeMetadataLessAudioForLegacyUpgrade: Boolean = false
-    ): DownloadLibrarySnapshot = this.buildDownloadLibrarySnapshotImpl(context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade)
-    suspend fun buildLegacyUpgradeSnapshot(
-        context: Context
-    ): DownloadLibrarySnapshot = this.buildLegacyUpgradeSnapshotImpl(context)
+    ): DownloadLibrarySnapshot =
+        snapshotBuilder.buildDownloadLibrarySnapshot(context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade)
+    suspend fun buildLegacyUpgradeSnapshot(context: Context): DownloadLibrarySnapshot =
+        snapshotBuilder.buildLegacyUpgradeSnapshot(context)
     internal suspend fun upsertCompleteFastIndexEntry(
         context: Context,
         entry: ManagedLibraryIndexEntry
-    ): ManagedLibraryFastIndexMutationResult = this.upsertCompleteFastIndexEntryImpl(context, entry)
+    ): ManagedLibraryFastIndexMutationResult = fastIndex.upsertCompleteFastIndexEntry(context, entry)
     internal suspend fun upsertCompleteFastIndexEntry(
         context: Context,
         song: SongItem,
         audio: StoredEntry,
         state: String,
         coverPath: String?
-    ): ManagedLibraryFastIndexMutationResult = this.upsertCompleteFastIndexEntryImpl(context, song, audio, state, coverPath)
+    ): ManagedLibraryFastIndexMutationResult = fastIndex.upsertCompleteFastIndexEntry(context, song, audio, state, coverPath)
     internal suspend fun updateExistingFastIndexEntry(
         context: Context,
         stableKey: String,
         transform: (ManagedLibraryIndexEntry) -> ManagedLibraryIndexEntry
-    ): ManagedLibraryFastIndexMutationResult = this.updateExistingFastIndexEntryImpl(context, stableKey, transform)
+    ): ManagedLibraryFastIndexMutationResult = fastIndex.updateExistingFastIndexEntry(context, stableKey, transform)
+
     /** 按分片一次性移除多首歌曲，避免全库删除退化为逐条 SAF 读写 */
     internal suspend fun removeFastIndexEntries(
         context: Context,
         stableKeys: Collection<String>
-    ): List<ManagedLibraryFastIndexMutationResult> = this.removeFastIndexEntriesImpl(context, stableKeys)
+    ): List<ManagedLibraryFastIndexMutationResult> = fastIndex.removeFastIndexEntries(context, stableKeys)
+
     /** 全库物理删除确认后重建空索引，顺便清除不在 catalog 中的陈旧分片 */
-    internal suspend fun clearFastIndexForConfirmedEmptyLibrary(
-        context: Context
-    ): Boolean = this.clearFastIndexForConfirmedEmptyLibraryImpl(context)
-    internal suspend fun captureFastIndexRebuildToken(
-        context: Context
-    ): ManagedLibraryFastIndexRebuildToken = withContext(Dispatchers.IO) {
-        val appContext = context.applicationContext
-        val root = resolveRootBlocking(appContext)
-        fastIndexMutationCoordinator.capture(fastIndexRootIdentity(root))
-    }
+    internal suspend fun clearFastIndexForConfirmedEmptyLibrary(context: Context): Boolean =
+        fastIndex.clearFastIndexForConfirmedEmptyLibrary(context)
+    internal suspend fun captureFastIndexRebuildToken(context: Context): ManagedLibraryFastIndexRebuildToken =
+        fastIndex.captureFastIndexRebuildToken(context)
     internal suspend fun persistFastIndex(
         context: Context,
         snapshot: DownloadLibrarySnapshot,
         rebuildToken: ManagedLibraryFastIndexRebuildToken
-    ) = this.persistFastIndexImpl(context, snapshot, rebuildToken)
-    internal fun shouldPersistFastIndex(snapshot: DownloadLibrarySnapshot): Boolean {
-        // 元数据不完整不能说明对应分片为空
-        return snapshot.rootEntriesComplete &&
-            snapshot.sidecarEntriesComplete &&
-            snapshot.audioEntriesWithoutMetadata.isEmpty()
-    }
-    internal suspend fun restoreFastIndexPreview(
-        context: Context
-    ): DownloadLibrarySnapshot? = this.restoreFastIndexPreviewImpl(context)
+    ) = fastIndex.persistFastIndex(context, snapshot, rebuildToken)
+    internal suspend fun restoreFastIndexPreview(context: Context): DownloadLibrarySnapshot? =
+        fastIndex.restoreFastIndexPreview(context)
     internal suspend fun refreshDownloadSidecarSnapshot(
         context: Context,
         snapshot: DownloadLibrarySnapshot,
         forceRefresh: Boolean = false
-    ): DownloadLibrarySnapshot = this.refreshDownloadSidecarSnapshotImpl(context, snapshot, forceRefresh)
-    internal fun buildDownloadLibrarySnapshotBlocking(
-        context: Context,
-        forceRefresh: Boolean = false,
-        includeMetadataLessAudioForLegacyUpgrade: Boolean = false
-    ): DownloadLibrarySnapshot = this.buildDownloadLibrarySnapshotBlockingImpl(context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade)
-    internal fun canReuseCachedDownloadedMetadata(
-        cachedEntry: StoredEntry?,
-        currentEntry: StoredEntry,
-        cachedMetadata: DownloadedAudioMetadata?
-    ): Boolean {
-        return this.canReuseCachedDownloadedMetadataImpl(cachedEntry, currentEntry, cachedMetadata)
-    }
-    internal fun selectReusableCachedDownloadedMetadata(
-        currentEntries: Map<String, StoredEntry>,
-        cachedSnapshot: DownloadLibrarySnapshot?
-    ): Map<String, DownloadedAudioMetadata> {
-        return this.selectReusableCachedDownloadedMetadataImpl(currentEntries, cachedSnapshot)
-    }
-    internal fun shouldSkipRedundantForcedSidecarRefresh(
-        requestedSnapshot: DownloadLibrarySnapshot,
-        activeSnapshot: DownloadLibrarySnapshot?,
-        respectThrottle: Boolean
-    ): Boolean {
-        return this.shouldSkipRedundantForcedSidecarRefreshImpl(requestedSnapshot, activeSnapshot, respectThrottle)
-    }
-    internal fun emptyDownloadLibrarySnapshot(): DownloadLibrarySnapshot {
-        return this.emptyDownloadLibrarySnapshotImpl()
-    }
-    internal fun rewriteManagedMetadataReferences(
-        rawJson: String,
-        referenceMap: Map<String, String>
-    ): String {
-        return ManagedDownloadMetadataCodec.rewriteManagedMetadataReferences(rawJson, referenceMap)
-    }
-    internal fun shouldTreatAudioAsManaged(
-        audioName: String,
-        metadataAudioNames: Set<String>,
-        coverEntryNames: Set<String>,
-        lyricEntryNames: Set<String>,
-        allowMetadataLessAudio: Boolean
-    ): Boolean {
-        return this.shouldTreatAudioAsManagedImpl(audioName, metadataAudioNames, coverEntryNames, lyricEntryNames, allowMetadataLessAudio)
-    }
-    suspend fun findMetadataForAudio(context: Context, audio: StoredEntry): StoredEntry? = this.findMetadataForAudioImpl(context, audio)
+    ): DownloadLibrarySnapshot = sidecarSnapshot.refreshDownloadSidecarSnapshot(context, snapshot, forceRefresh)
+    internal fun rewriteManagedMetadataReferences(rawJson: String, referenceMap: Map<String, String>): String =
+        rewriteManagedMetadataReferencesInStorage(rawJson, referenceMap)
+    suspend fun findMetadataForAudio(context: Context, audio: StoredEntry): StoredEntry? =
+        catalogLookup.findMetadataForAudio(context, audio)
+
     /** 迁移前从源 root 读取 metadata, 不让当前配置目录遮蔽旧目录凭据 */
     internal suspend fun readDownloadedMetadataFromRoot(
         context: Context,
@@ -943,41 +618,36 @@ object ManagedDownloadStorage {
         directoryUri: String?,
         preferPendingMetadata: Boolean = false,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): DownloadedAudioMetadata? = this.readDownloadedMetadataFromRootImpl(context, audio, directoryUri, preferPendingMetadata, useDefaultRootWhenDirectoryUriMissing)
-    internal fun metadataReferenceForAudio(audio: StoredEntry): String? {
-        val reference = audio.reference.takeIf(String::isNotBlank) ?: return null
-        if (audio.isPendingAudioWrite) return null
-        return "$reference$METADATA_SUFFIX"
-    }
-    suspend fun saveMetadata(context: Context, audio: StoredEntry, json: String): Boolean = withContext(Dispatchers.IO) {
-        saveMetadataBlocking(context, audio, json)
-    }
-    suspend fun prepareLegacyMetadataUpgrade(context: Context) = withContext(Dispatchers.IO) {
-        invalidateSnapshotCache(context.applicationContext)
-    }
+    ): DownloadedAudioMetadata? =
+        metadata.readDownloadedMetadataFromRoot(
+            context,
+            audio,
+            directoryUri,
+            preferPendingMetadata,
+            useDefaultRootWhenDirectoryUriMissing
+        )
+    suspend fun saveMetadata(context: Context, audio: StoredEntry, json: String): Boolean =
+        metadataWrites.saveMetadata(context, audio, json)
+    suspend fun prepareLegacyMetadataUpgrade(context: Context) = metadataWrites.prepareLegacyMetadataUpgrade(context)
     suspend fun saveMetadataForLegacyUpgrade(
         context: Context,
         audio: StoredEntry,
         json: String,
         expectedAbsent: Boolean,
         knownMetadataEntry: StoredEntry? = null
-    ): Boolean = this.saveMetadataForLegacyUpgradeImpl(context, audio, json, expectedAbsent, knownMetadataEntry)
-    internal suspend fun ensureManagedLibraryManifest(context: Context): String =
-        withContext(Dispatchers.IO) {
-            val appContext = context.applicationContext
-            val root = resolveRootBlocking(appContext)
-            ensureManagedLibraryManifestForRoot(appContext, root)
-        }
+    ): Boolean = metadataWrites.saveMetadataForLegacyUpgrade(context, audio, json, expectedAbsent, knownMetadataEntry)
+    internal suspend fun ensureManagedLibraryManifest(context: Context): String = manifest.ensureManagedLibraryManifest(context)
     internal suspend fun writePendingAudioMetadata(
         context: Context,
         audioName: String,
         json: String,
         operationId: String? = null
-    ): Boolean = this.writePendingAudioMetadataImpl(context, audioName, json, operationId)
+    ): Boolean = coreMetadata.writePendingAudioMetadata(context, audioName, json, operationId)
     internal suspend fun promoteFinalizedPendingAudio(
         context: Context,
         audio: StoredEntry
-    ): FinalizedPendingAudioPromotion? = this.promoteFinalizedPendingAudioImpl(context, audio)
+    ): FinalizedPendingAudioPromotion? = audioFinalization.promoteFinalizedPendingAudio(context, audio)
+
     /** core 提交后先把可播放音频提升出 .tmp，资产增强在目录变更结束后继续执行 */
     internal suspend fun promoteCoreCommittedPendingAudio(
         context: Context,
@@ -985,28 +655,15 @@ object ManagedDownloadStorage {
         directoryUri: String? = null,
         promotePendingMetadata: Boolean = false,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): StoredEntry? = this.promoteCoreCommittedPendingAudioImpl(context, audio, directoryUri, promotePendingMetadata, useDefaultRootWhenDirectoryUriMissing)
-    internal fun resolveStagedPendingPromotionFinalName(
-        requestedName: String,
-        stagedMetadata: DownloadedAudioMetadata,
-        expectedStableKey: String?,
-        expectedOperationId: String?
-    ): String? {
-        return this.resolveStagedPendingPromotionFinalNameImpl(requestedName, stagedMetadata, expectedStableKey, expectedOperationId)
-    }
-    internal fun resolvePendingAudioPromotionFinalName(
-        enumerationComplete: Boolean,
-        existingNames: Collection<String>,
-        requestedName: String
-    ): String? {
-        return this.resolvePendingAudioPromotionFinalNameImpl(enumerationComplete, existingNames, requestedName)
-    }
-    internal fun rewritePendingMetadataAudioFileName(
-        rawMetadata: String,
-        finalAudioName: String
-    ): String? {
-        return this.rewritePendingMetadataAudioFileNameImpl(rawMetadata, finalAudioName)
-    }
+    ): StoredEntry? =
+        audioFinalization.promoteCoreCommittedPendingAudio(
+            context,
+            audio,
+            directoryUri,
+            promotePendingMetadata,
+            useDefaultRootWhenDirectoryUriMissing
+        )
+
     /**
      * 将旧流程过早公开的普通音频退回 pending 名称，避免未完成标签写入的文件进入目录索引
      */
@@ -1014,11 +671,10 @@ object ManagedDownloadStorage {
         context: Context,
         audio: StoredEntry,
         expectedMetadataFinalized: Boolean?
-    ): StoredEntry? = this.demotePublishedAudioForFinalizationImpl(context, audio, expectedMetadataFinalized)
-    internal suspend fun deletePendingAudioMetadata(
-        context: Context,
-        audioName: String
-    ): Boolean = this.deletePendingAudioMetadataImpl(context, audioName)
+    ): StoredEntry? = audioFinalization.demotePublishedAudioForFinalization(context, audio, expectedMetadataFinalized)
+    internal suspend fun deletePendingAudioMetadata(context: Context, audioName: String): Boolean =
+        coreMetadata.deletePendingAudioMetadata(context, audioName)
+
     /** 只删除已确认属于某个已取消 operation 的提交前待处理文件对
      * directoryUri 用于迁移期间清理仍保留凭据的旧源目录
      */
@@ -1028,12 +684,15 @@ object ManagedDownloadStorage {
         operationId: String,
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): StartupRecoveryResult = cleanupCancelledPendingDownloadArtifacts(
-        context = context,
-        operations = listOf(CancelledPendingDownloadOperation(stableKey, operationId)),
-        directoryUri = directoryUri,
-        useDefaultRootWhenDirectoryUriMissing = useDefaultRootWhenDirectoryUriMissing
-    )
+    ): StartupRecoveryResult =
+        cancelledCleanup.cleanupCancelledPendingDownloadArtifacts(
+            context,
+            stableKey,
+            operationId,
+            directoryUri,
+            useDefaultRootWhenDirectoryUriMissing
+        )
+
     /** 清空全部任务时基于一次完整根目录快照解析所有 operation 的待处理文件对
      * 避免按歌曲重复扫描 SAF, directoryUri 为空时沿用当前配置根目录
      */
@@ -1043,7 +702,15 @@ object ManagedDownloadStorage {
         onProgress: (completedItems: Int, totalItems: Int) -> Unit = { _, _ -> },
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): StartupRecoveryResult = this.cleanupCancelledPendingDownloadArtifactsImpl(context, operations, onProgress, directoryUri, useDefaultRootWhenDirectoryUriMissing)
+    ): StartupRecoveryResult =
+        cancelledCleanup.cleanupCancelledPendingDownloadArtifacts(
+            context,
+            operations,
+            onProgress,
+            directoryUri,
+            useDefaultRootWhenDirectoryUriMissing
+        )
+
     /**
      * 清空任务时收敛没有 operation 凭据的临时文件
      *
@@ -1057,104 +724,33 @@ object ManagedDownloadStorage {
         context: Context,
         protectedReferences: Set<String> = emptySet(),
         onProgress: (completedItems: Int, totalItems: Int) -> Unit = { _, _ -> }
-    ): StartupRecoveryResult = this.cleanupUnownedPendingDownloadArtifactsForClearImpl(context, protectedReferences, onProgress)
-    /** 按入队时记录的根目录回放所有持久终态清理 */
-    internal suspend fun cleanupPersistedTerminalTemporaryWriteArtifacts(
-        context: Context
-    ): StartupRecoveryResult = this.cleanupPersistedTerminalTemporaryWriteArtifactsImpl(context)
-    /** 清理一条终态记录，只消费后端操作后重新校验过的目录代次
-     * 收尾回调可能在列举父目录时再次加入同一目标，此时保留新代次并交给下一轮恢复
-     */
-    internal fun matchesTerminalTemporaryWriteFinalizationIdentity(
-        metadata: DownloadedAudioMetadata,
-        preparation: TerminalTemporaryWriteCleanupFinalizationPreparation
-    ): Boolean {
-        return this.matchesTerminalTemporaryWriteFinalizationIdentityImpl(metadata, preparation)
-    }
-    internal fun terminalTemporaryWriteCleanupTargets(
-        entries: Collection<StoredEntry>,
-        temporaryWriteIdentityByMetadataReference: Map<String, String?> = emptyMap()
-    ): List<TerminalTemporaryWriteCleanupTarget> {
-        return this.terminalTemporaryWriteCleanupTargetsImpl(entries, temporaryWriteIdentityByMetadataReference)
-    }
-    internal fun temporaryWriteOwnerNameForOperation(
-        displayName: String,
-        operationId: String?
-    ): String? = temporaryWriteOwnerNameForIdentity(
-        displayName = displayName,
-        identity = operationId
-    )
-    internal fun terminalTemporaryWriteTargetNames(
-        entries: Collection<StoredEntry>
-    ): List<String> {
-        return terminalTemporaryWriteCleanupTargets(entries)
-            .map(TerminalTemporaryWriteCleanupTarget::displayName)
-            .distinct()
-    }
-    internal fun terminalTemporaryWriteCleanupFailureCount(
-        result: ManagedTemporaryWriteCleanupResult,
-        targetCount: Int
-    ): Int {
-        return this.terminalTemporaryWriteCleanupFailureCountImpl(result, targetCount)
-    }
-    internal fun terminalTemporaryWriteCleanupExternalSignalRequiredCount(
-        result: ManagedTemporaryWriteCleanupResult,
-        targetCount: Int
-    ): Int {
-        return this.terminalTemporaryWriteCleanupExternalSignalRequiredCountImpl(result, targetCount)
-    }
-    internal fun pendingMetadataEntryNames(
-        audioName: String,
-        candidateNames: Collection<String>
-    ): List<String> {
-        return this.pendingMetadataEntryNamesImpl(audioName, candidateNames)
-    }
-    suspend fun usesDocumentTree(context: Context): Boolean = withContext(Dispatchers.IO) {
-        // SAF 配置目录失去权限时必须停止下载, 不能隐式切换到私有目录
-        resolveUsesDocumentTreeSafely(settings.configuredDirectoryUri) {
-            resolveRootBlocking(context) is RootHandle.TreeRoot
-        }
-    }
-    /**
-     * provider 短暂异常时仍按 SAF 路径处理, 避免侧载流程误切到私有目录
-     */
-    internal fun resolveUsesDocumentTreeSafely(
-        configuredDirectoryUri: String?,
-        resolveRoot: () -> Boolean
-    ): Boolean {
-        return this.resolveUsesDocumentTreeSafelyImpl(configuredDirectoryUri, resolveRoot)
-    }
+    ): StartupRecoveryResult =
+        cancelledCleanup.cleanupUnownedPendingDownloadArtifactsForClear(context, protectedReferences, onProgress)
+    suspend fun usesDocumentTree(context: Context): Boolean = directoryAccess.usesDocumentTree(context)
+
     /**
      * 存储 root 是否仍可解析: 用于区分"确实没有下载"与"SAF 列举瞬时失败"
      * 未配置自定义 SAF 目录时使用应用私有目录, 始终可解析; 配置了 SAF 树目录时
      * 只有该树仍可解析才算可用 (树不可解析时不允许回退到其他目录)
      */
-    suspend fun probeStorageRoot(
-        context: Context
-    ): ManagedDownloadRootProbeResult = this.probeStorageRootImpl(context)
-    suspend fun isStorageRootResolvable(context: Context): Boolean {
-        return probeStorageRoot(context) is ManagedDownloadRootProbeResult.Accessible
-    }
+    suspend fun probeStorageRoot(context: Context): ManagedDownloadRootProbeResult = directoryAccess.probeStorageRoot(context)
+    suspend fun isStorageRootResolvable(context: Context): Boolean = directoryAccess.isStorageRootResolvable(context)
+
     /** 返回当前配置目录的稳定根标识
      * 用来区分换目录后的真实空结果和同目录的瞬时列举失败
      * 等价 URI 会归一到同一身份，因此重新选择同一目录仍视为同一根
      */
-    suspend fun currentSnapshotRootKey(context: Context): String = withContext(Dispatchers.IO) {
-        resolveSnapshotCacheKey(context)
-    }
+    suspend fun currentSnapshotRootKey(context: Context): String = directoryAccess.currentSnapshotRootKey(context)
+
     /** 返回指定操作源目录的稳定根标识, 避免迁移后当前配置遮蔽旧源目录 */
     internal suspend fun snapshotRootKeyForOperation(
         context: Context,
         directoryUri: String? = null,
         useDefaultRootWhenDirectoryUriMissing: Boolean = false
-    ): String? = this.snapshotRootKeyForOperationImpl(context, directoryUri, useDefaultRootWhenDirectoryUriMissing)
-    suspend fun readText(context: Context, reference: String): String? = withContext(Dispatchers.IO) {
-        readTextInternal(context, reference)
-    }
-    suspend fun hasReadableContent(
-        context: Context,
-        entry: StoredEntry
-    ): Boolean = this.hasReadableContentImpl(context, entry)
+    ): String? = referenceAccess.snapshotRootKeyForOperation(context, directoryUri, useDefaultRootWhenDirectoryUriMissing)
+    suspend fun readText(context: Context, reference: String): String? = readTextInStorage(context, reference)
+    suspend fun hasReadableContent(context: Context, entry: StoredEntry): Boolean = hasReadableContentInStorage(context, entry)
+
     /**
      * 兼容旧业务调用，真正的删除只在策略验证后进入 typed 执行器
      */
@@ -1162,16 +758,12 @@ object ManagedDownloadStorage {
         context: Context,
         references: Collection<String?>,
         onDeleteAttemptFinished: (String, Boolean) -> Unit = { _, _ -> }
-    ): Set<String> = this.deleteReferencesImpl(context, references, onDeleteAttemptFinished)
+    ): Set<String> = deletion.deleteReferences(context, references, onDeleteAttemptFinished)
     internal suspend fun deleteFullLibraryReferences(
         context: Context,
         references: Collection<String?>,
         onDeleteAttemptFinished: (String, Boolean) -> Unit = { _, _ -> }
-    ): Set<String> = this.deleteFullLibraryReferencesImpl(
-        context,
-        references,
-        onDeleteAttemptFinished
-    )
+    ): Set<String> = deletion.deleteFullLibraryReferences(context, references, onDeleteAttemptFinished)
     suspend fun saveAudioFromTemp(
         context: Context,
         tempFile: File,
@@ -1181,47 +773,20 @@ object ManagedDownloadStorage {
         transferSizeVerified: Boolean = false,
         seedMetadataJson: String? = null,
         pendingMetadataJson: String? = null
-    ): StoredEntry = this.saveAudioFromTempImpl(context, tempFile, fileName, mimeType, expectedSizeBytes, transferSizeVerified, seedMetadataJson, pendingMetadataJson)
-    internal suspend fun promotePendingFileAudio(
-        root: File,
-        pendingName: String,
-        finalName: String,
-        pendingRoot: File = root
-    ): File? {
-        return this.promotePendingFileAudioImpl(root, pendingName, finalName, pendingRoot)
-    }
-    internal suspend fun demotePublishedFileAudio(
-        root: File,
-        publishedName: String,
-        pendingName: String,
-        pendingRoot: File = root
-    ): File? {
-        return this.demotePublishedFileAudioImpl(root, publishedName, pendingName, pendingRoot)
-    }
-    internal fun resolvePendingTreeAudioPromotionExpectedSize(
-        reportedSizeBytes: Long?,
-        countedSizeBytes: Long?
-    ): Long? {
-        return countedSizeBytes?.takeIf { size -> size > 0L }
-            ?: reportedSizeBytes?.takeIf { size -> size > 0L }
-    }
+    ): StoredEntry =
+        audioCommit.saveAudioFromTemp(
+            context,
+            tempFile,
+            fileName,
+            mimeType,
+            expectedSizeBytes,
+            transferSizeVerified,
+            seedMetadataJson,
+            pendingMetadataJson
+        )
+    fun commitCoverBytes(context: Context, bytes: ByteArray, fileName: String, mimeType: String?): StoredEntry? =
+        assetWrites.commitCoverBytes(context, bytes, fileName, mimeType)
 
-    internal fun canCreateTreePromotionTargetWithoutReplacing(
-        enumerationComplete: Boolean,
-        existingNames: Collection<String>,
-        targetName: String
-    ): Boolean {
-        return this.canCreateTreePromotionTargetWithoutReplacingImpl(enumerationComplete, existingNames, targetName)
-    }
-
-    fun commitCoverBytes(
-        context: Context,
-        bytes: ByteArray,
-        fileName: String,
-        mimeType: String?
-    ): StoredEntry? {
-        return this.commitCoverBytesImpl(context, bytes, fileName, mimeType)
-    }
     /** 封面 source 已落到临时流后直接提交，避免在 storage 层再次复制整块内容 */
     internal suspend fun persistRemoteCoverStream(
         context: Context,
@@ -1229,45 +794,23 @@ object ManagedDownloadStorage {
         fileName: String,
         mimeType: String?,
         expectedSizeBytes: Long? = null
-    ): String? = this.persistRemoteCoverStreamImpl(context, input, fileName, mimeType, expectedSizeBytes)
-    fun overwriteLyric(context: Context, fileName: String, content: String): String? {
-        return saveLyricTextBlocking(context, fileName, content)
-    }
+    ): String? = assetWrites.persistRemoteCoverStream(context, input, fileName, mimeType, expectedSizeBytes)
+    fun overwriteLyric(context: Context, fileName: String, content: String): String? =
+        assetWrites.overwriteLyric(context, fileName, content)
     fun findLyricLocation(
         context: Context,
         songId: Long,
         candidateBaseNames: List<String>,
         translated: Boolean
-    ): String? {
-        return this.findLyricLocationImpl(context, songId, candidateBaseNames, translated)
-    }
-    fun writeLyrics(
-        context: Context,
-        songId: Long,
-        baseName: String,
-        content: String,
-        translated: Boolean
-    ): String? {
-        return this.writeLyricsImpl(context, songId, baseName, content, translated)
-    }
-    internal fun writeRomanizedLyrics(
-        context: Context,
-        songId: Long,
-        baseName: String,
-        content: String
-    ): String? {
-        return this.writeRomanizedLyricsImpl(context, songId, baseName, content)
-    }
-    fun readLyrics(context: Context, song: SongItem, translated: Boolean): String? {
-        val lyrics = readLyricsBundle(context, song)
-        return if (translated) lyrics.translatedLyric else lyrics.lyric
-    }
-    fun readRomanizedLyrics(context: Context, song: SongItem): String? {
-        return readLyricsBundle(context, song).romanizedLyric
-    }
-    fun readLyricsBundle(context: Context, song: SongItem): DownloadedLyricsBundle {
-        return this.readLyricsBundleImpl(context, song)
-    }
+    ): String? = lyrics.findLyricLocation(context, songId, candidateBaseNames, translated)
+    fun writeLyrics(context: Context, songId: Long, baseName: String, content: String, translated: Boolean): String? =
+        lyrics.writeLyrics(context, songId, baseName, content, translated)
+    internal fun writeRomanizedLyrics(context: Context, songId: Long, baseName: String, content: String): String? =
+        lyrics.writeRomanizedLyrics(context, songId, baseName, content)
+    fun readLyrics(context: Context, song: SongItem, translated: Boolean): String? = lyrics.readLyrics(context, song, translated)
+    fun readRomanizedLyrics(context: Context, song: SongItem): String? = lyrics.readRomanizedLyrics(context, song)
+    fun readLyricsBundle(context: Context, song: SongItem): DownloadedLyricsBundle = lyrics.readLyricsBundle(context, song)
+
     /**
      * 读取下载歌词的首屏快路径, 优先恢复持久化索引以避免 SAF 全目录枚举
      */
@@ -1275,57 +818,27 @@ object ManagedDownloadStorage {
         context: Context,
         song: SongItem,
         allowColdSafProbe: Boolean = true
-    ): DownloadedLyricsBundle {
-        return this.readLyricsBundleFastImpl(context, song, allowColdSafProbe)
-    }
-    internal fun managedDownloadTreeUri(rawReference: String?): Uri? {
-        return managedDownloadTreeReference(rawReference)
-            ?.let { treeReference -> runCatching { treeReference.toUri() }.getOrNull() }
-    }
-    internal fun managedDownloadTreeReference(rawReference: String?): String? {
-        return this.managedDownloadTreeReferenceImpl(rawReference)
-    }
-    internal fun resolveLyricsBundleFromReferences(
-        metadata: DownloadedAudioMetadata?,
-        originalReference: String?,
-        translatedReference: String?,
-        romanizedReference: String?,
-        readText: (String) -> String?
-    ): DownloadedLyricsBundle {
-        return this.resolveLyricsBundleFromReferencesImpl(metadata, originalReference, translatedReference, romanizedReference, readText)
-    }
+    ): DownloadedLyricsBundle = lyrics.readLyricsBundleFast(context, song, allowColdSafProbe)
     internal fun resolveLyricsBundleFromEntries(
         song: SongItem,
         candidateBaseNames: List<String> = buildManagedLyricBaseNames(song),
         lyricEntries: Collection<StoredEntry>,
         readText: (String) -> String?
-    ): DownloadedLyricsBundle {
-        return this.resolveLyricsBundleFromEntriesImpl(song, candidateBaseNames, lyricEntries, readText)
-    }
+    ): DownloadedLyricsBundle = lyricsSidecarLookup.resolveLyricsBundleFromEntries(song, candidateBaseNames, lyricEntries, readText)
     internal fun resolveDownloadedLyricsBundle(
         context: Context,
         song: SongItem,
         snapshot: DownloadLibrarySnapshot,
         readText: (String) -> String?,
         exists: (Context, String?) -> Boolean
-    ): DownloadedLyricsBundle {
-        return this.resolveDownloadedLyricsBundleImpl(context, song, snapshot, readText, exists)
-    }
+    ): DownloadedLyricsBundle = lyrics.resolveDownloadedLyricsBundle(context, song, snapshot, readText, exists)
     internal fun findRomanizedLyricLocation(
         context: Context,
         songId: Long,
         candidateBaseNames: List<String>
-    ): String? {
-        return this.findRomanizedLyricLocationImpl(context, songId, candidateBaseNames)
-    }
-    fun toPlayableUri(reference: String?): String? {
-        if (reference.isNullOrBlank()) return null
-        return if (reference.startsWith("/")) {
-            Uri.fromFile(File(reference)).toString()
-        } else {
-            reference
-        }
-    }
+    ): String? = lyrics.findRomanizedLyricLocation(context, songId, candidateBaseNames)
+    fun toPlayableUri(reference: String?): String? = toPlayableUriInStorage(reference)
+
     /**
      * 为旧版快照恢复一个可播放的本地引用
      *
@@ -1333,183 +846,24 @@ object ManagedDownloadStorage {
      * mediaUri。reference 仍是存储后端的权威地址，但只有本地路径和
      * content/file URI 可以进入播放链，避免把网络地址误当成下载文件
      */
-    fun resolveStoredEntryPlaybackUri(
-        entry: StoredEntry,
-        allowPending: Boolean = false
-    ): String? {
-        return this.resolveStoredEntryPlaybackUriImpl(entry, allowPending)
-    }
-    suspend fun findCoverReference(context: Context, audio: StoredEntry): String? = withContext(Dispatchers.IO) {
-        val snapshot = resolveSnapshotForIndexedLookup(context)
-            ?: buildDownloadLibrarySnapshotBlocking(context)
-        ManagedDownloadCoverLookup.findCoverReference(snapshot, audio)
-    }
-    internal fun ManagedDownloadTreeDirectories.ManagedMigrationEntriesRefresh.entryFor(
-        subdirectory: String?,
-        expected: StoredEntry
-    ): StoredEntry? {
-        val candidates = when (subdirectory) {
-            null -> rootEntries
-            COVER_SUBDIRECTORY -> coverEntries
-            LYRIC_SUBDIRECTORY -> lyricEntries
-            else -> emptyList()
-        }
-        return candidates.firstOrNull { candidate ->
-            sameManagedMigrationStoredEntryIdentity(expected, candidate) ||
-                expected.reference == candidate.reference ||
-                expected.mediaUri == candidate.mediaUri
-        }
-    }
-    internal suspend fun restoreManagedMigrationEntriesFromJournal(
-        root: RootHandle,
-        journal: ManagedMigrationReplacementJournal,
-        persistedTargetNames: Map<String, String>
-    ): RestoredMigrationManifest? = this.restoreManagedMigrationEntriesFromJournalImpl(root, journal, persistedTargetNames)
-    /** 进程终止后根据持久复制凭据恢复目标索引
-     * 直接探测完整时无需遍历目录，凭据不确定时退回有界快照
-     */
-    internal suspend fun buildMigrationTargetIndexFromReceipts(
-        context: Context,
-        targetRoot: RootHandle,
-        entries: List<ManagedMigrationEntry>,
-        persistedCopyReceipts: Map<String, ManagedMigrationCopyReceipt>,
-        persistedTargetNames: Map<String, String>
-    ): ManagedMigrationTargetIndex? = this.buildMigrationTargetIndexFromReceiptsImpl(context, targetRoot, entries, persistedCopyReceipts, persistedTargetNames)
-    internal suspend fun validateMigrationSourceCopyReceipts(
-        context: Context,
-        sourceRoot: RootHandle,
-        entries: List<ManagedMigrationEntry>,
-        persistedCopyReceipts: Map<String, ManagedMigrationCopyReceipt>,
-        preferDirectStats: Boolean
-    ): ValidatedMigrationCopyReceipts = this.validateMigrationSourceCopyReceiptsImpl(context, sourceRoot, entries, persistedCopyReceipts, preferDirectStats)
-    internal fun buildLyricCandidateNames(
-        songId: Long?,
-        candidateBaseNames: List<String>,
-        translated: Boolean
-    ): List<String> {
-        return this.buildLyricCandidateNamesImpl(songId, candidateBaseNames, translated)
-    }
-    internal fun buildLyricCandidateNames(
-        songId: Long?,
-        candidateBaseNames: List<String>,
-        kind: LyricKind
-    ): List<String> {
-        return this.buildLyricCandidateNamesImpl(songId, candidateBaseNames, kind)
-    }
+    fun resolveStoredEntryPlaybackUri(entry: StoredEntry, allowPending: Boolean = false): String? =
+        resolveStoredEntryPlaybackUriInStorage(entry, allowPending)
+    suspend fun findCoverReference(context: Context, audio: StoredEntry): String? = coverLookup.findCoverReference(context, audio)
 
-    internal fun applyMetadataWriteToSnapshot(
-        snapshot: DownloadLibrarySnapshot,
-        metadataEntry: StoredEntry,
-        metadata: DownloadedAudioMetadata
-    ): DownloadLibrarySnapshot {
-        return ManagedDownloadSnapshotIndex.applyMetadataWrite(snapshot, metadataEntry, metadata)
-    }
-    internal fun applyStoredEntryWriteToSnapshot(
-        snapshot: DownloadLibrarySnapshot,
-        storedEntry: StoredEntry,
-        bucket: SnapshotEntryBucket
-    ): DownloadLibrarySnapshot {
-        return ManagedDownloadSnapshotIndex.applyStoredEntryWrite(snapshot, storedEntry, bucket)
-    }
-    internal fun applySidecarRefreshToSnapshot(
-        snapshot: DownloadLibrarySnapshot,
-        coverEntries: List<StoredEntry>,
-        lyricEntries: List<StoredEntry>
-    ): DownloadLibrarySnapshot {
-        return this.applySidecarRefreshToSnapshotImpl(snapshot, coverEntries, lyricEntries)
-    }
-    internal fun applyReferenceDeletesToSnapshot(
-        snapshot: DownloadLibrarySnapshot,
-        references: Set<String>
-    ): DownloadLibrarySnapshot {
-        return ManagedDownloadSnapshotIndex.applyReferenceDeletes(snapshot, references)
-    }
     /**
      * 迁移释放目录栅栏后收敛旧版本和新版本的待提交凭据
      *
      * 该入口只在迁移 Worker 完成后调用，避免把迁移期间的临时音频误删
      */
-    internal suspend fun reconcilePendingArtifactsAfterStorageMutation(
-        context: Context
-    ): StartupRecoveryResult = this.reconcilePendingArtifactsAfterStorageMutationImpl(context)
-    internal fun cleanupUnfinalizedDownloadArtifacts(context: Context): StartupRecoveryResult {
-        return this.cleanupUnfinalizedDownloadArtifactsImpl(context)
-    }
-    internal fun mergeTreeChildNamesAfterRefresh(
-        refreshedNames: Collection<String>,
-        cachedNames: Collection<String>?,
-        cachedNamesComplete: Boolean?,
-        refreshedComplete: Boolean
-    ): TreeChildNameRefresh {
-        return this.mergeTreeChildNamesAfterRefreshImpl(refreshedNames, cachedNames, cachedNamesComplete, refreshedComplete)
-    }
-    internal fun resolveTreeStoredName(actualName: String?, expectedName: String): String {
-        return ManagedDownloadTreeNaming.resolveTreeStoredName(actualName, expectedName)
-    }
-    internal fun documentCreateMimeType(desiredName: String, mimeType: String): String {
-        return ManagedDownloadTreeNaming.documentCreateMimeType(desiredName, mimeType)
-    }
-    internal fun verifiedCommittedByteCount(
-        expectedSizeBytes: Long,
-        reportedSizeBytes: Long?,
-        countedSizeBytes: Long?,
-        toleranceBytes: Long = 0L
-    ): Long? {
-        return this.verifiedCommittedByteCountImpl(expectedSizeBytes, reportedSizeBytes, countedSizeBytes, toleranceBytes)
-    }
-    internal fun shouldRejectTransferSize(
-        expectedSizeBytes: Long?,
-        actualSizeBytes: Long,
-        transferSizeVerified: Boolean
-    ): Boolean {
-        return this.shouldRejectTransferSizeImpl(expectedSizeBytes, actualSizeBytes, transferSizeVerified)
-    }
-    internal fun buildMigrationNamePlan(
-        entries: List<ManagedMigrationEntry>,
-        targetIndex: ManagedMigrationTargetIndex,
-        sourceMetadataByAudioName: Map<String, DownloadedAudioMetadata>,
-        replacementBackupNamespace: String = "migration"
-    ) = ManagedDownloadMigrationNamePlanner.buildNamePlan(
-        entries = entries.map(ManagedMigrationEntry::toRef),
-        targetIndex = targetIndex,
-        sourceMetadataByAudioName = sourceMetadataByAudioName,
-        replacementBackupNamespace = replacementBackupNamespace
-    )
-    internal fun StorageStat.toStoredEntryForBackend(fileRoot: File?): StoredEntry {
-        val reference = when (val value = reference) {
-            is StorageReference.FileRef -> fileRoot?.let { File(it, value.logicalPath).absolutePath }
-                ?: value.logicalPath
-            is StorageReference.SafRef -> value.uri.toString()
-        }
-        val localPath = (this.reference as? StorageReference.FileRef)
-            ?.let { fileRoot?.let { root -> File(root, it.logicalPath).absolutePath } }
-        return StoredEntry(
-            name = displayName,
-            reference = reference,
-            mediaUri = reference,
-            localFilePath = localPath,
-            sizeBytes = sizeBytes ?: 0L,
-            lastModifiedMs = lastModifiedMs ?: 0L,
-            sizeKnown = sizeBytes != null,
-            isDirectory = isDirectory
-        )
-    }
-    internal fun shouldCreateNoMediaMarker(subdirectory: String): Boolean {
-        return ManagedDownloadTreeNaming.shouldCreateNoMediaMarker(subdirectory)
-    }
-    internal fun matchesManagedSubdirectoryName(actualName: String, desiredName: String): Boolean {
-        return ManagedDownloadTreeNaming.matchesManagedSubdirectoryName(actualName, desiredName)
-    }
+    internal suspend fun cleanupPersistedTerminalTemporaryWriteArtifacts(context: Context): StartupRecoveryResult =
+        terminalCleanup.cleanupPersistedTerminalTemporaryWriteArtifacts(context)
+    internal suspend fun reconcilePendingArtifactsAfterStorageMutation(context: Context): StartupRecoveryResult =
+        artifactRecovery.reconcilePendingArtifactsAfterStorageMutation(context)
     internal suspend fun <T> readStoredEntryForMigration(
         context: Context,
         entry: StoredEntry,
         block: suspend (InputStream) -> T
-    ): StorageLookupResult<Result<T>> {
-        return this.readStoredEntryForMigrationImpl(context, entry, block)
-    }
-    internal fun createUniqueName(existingNames: Set<String>, desiredName: String): String {
-        return ManagedDownloadStorageNaming.createUniqueName(existingNames, desiredName)
-    }
+    ): StorageLookupResult<Result<T>> = readStoredEntryForMigrationInStorage(context, entry, block)
     internal suspend fun deleteEnumeratedMigrationReferences(
         context: Context,
         references: Collection<TrustedManagedRef>,
@@ -1517,73 +871,111 @@ object ManagedDownloadStorage {
         trustedReferencesSnapshot: Set<TrustedManagedRef>? = null,
         onDeleteStarted: (TrustedManagedRef) -> Unit = {},
         onDeleteFinished: (TrustedManagedRef) -> Unit = {}
-    ): Map<TrustedManagedRef, StorageMutationResult> = this.deleteEnumeratedMigrationReferencesImpl(context, references, root, trustedReferencesSnapshot, onDeleteStarted, onDeleteFinished)
-    internal fun Throwable.toMigrationDeletionResult(): StorageMutationResult {
-        return if (this is SecurityException) {
-            StorageMutationResult.PermissionLost
-        } else {
-            StorageMutationResult.ProviderFailure(this)
-        }
-    }
+    ): Map<TrustedManagedRef, StorageMutationResult> =
+        migrationDeletion.deleteEnumeratedMigrationReferences(
+            context,
+            references,
+            root,
+            trustedReferencesSnapshot,
+            onDeleteStarted,
+            onDeleteFinished
+        )
     internal fun isReferenceAllowedForManagedDelete(
         reference: String,
         trustedReferences: Set<String>,
         managedFileRoots: Collection<String>,
         managedTreeRoots: Collection<String>
-    ): Boolean {
-        return this.isReferenceAllowedForManagedDeleteImpl(reference, trustedReferences, managedFileRoots, managedTreeRoots)
-    }
-    internal fun StorageMutationResult.isConfirmedStorageMutation(): Boolean {
-        return this is StorageMutationResult.Deleted || this is StorageMutationResult.Missing
-    }
-    internal fun isMissingManagedDocumentFailure(error: Throwable): Boolean {
-        return ManagedDownloadReferenceIo.isMissingDocumentFailure(error)
-    }
-    internal fun mimeTypeFromName(name: String, fallback: String?): String {
-        return ManagedDownloadStorageNaming.mimeTypeFromName(name, fallback)
-    }
-    internal fun parseWorkingResumeMetadataSong(rawJson: String): SongItem? {
-        return ManagedDownloadRecoveryFiles.parseWorkingResumeMetadataSong(rawJson)
-    }
-    internal fun parseDownloadedAudioMetadataJson(rawJson: String): DownloadedAudioMetadata? {
-        return ManagedDownloadMetadataCodec.parseDownloadedAudioMetadataJson(rawJson)
-    }
-    internal fun finalizedDownloadedMetadataJson(rawJson: String): String? {
-        return ManagedDownloadMetadataCodec.finalizedDownloadedMetadataJson(rawJson)
-    }
-    internal fun isMetadataWriteVerified(
-        expected: DownloadedAudioMetadata,
-        actual: DownloadedAudioMetadata?
-    ): Boolean {
-        return ManagedDownloadMetadataCodec.isMetadataWriteVerified(expected, actual)
-    }
-    internal fun File.toStoredEntry(): StoredEntry {
-        return ManagedDownloadStoredEntryMapper.fromFile(this)
-    }
-    internal fun QueriedTreeChild.toStoredEntry(): StoredEntry {
-        return ManagedDownloadStoredEntryMapper.fromTreeChild(this)
-    }
-    internal fun storedEntryFromTreeChild(
-        name: String,
-        documentReference: String,
-        sizeBytes: Long,
-        lastModifiedMs: Long,
-        isDirectory: Boolean
-    ): StoredEntry {
-        return this.storedEntryFromTreeChildImpl(name, documentReference, sizeBytes, lastModifiedMs, isDirectory)
-    }
-    internal fun DocumentFile.toStoredEntry(
-        knownName: String? = null,
-        knownSizeBytes: Long? = null,
-        knownLastModifiedMs: Long? = null,
-        knownIsDirectory: Boolean? = null
-    ): StoredEntry? {
-        return ManagedDownloadStoredEntryMapper.fromDocumentFile(
-            documentFile = this,
-            knownName = knownName,
-            knownSizeBytes = knownSizeBytes,
-            knownLastModifiedMs = knownLastModifiedMs,
-            knownIsDirectory = knownIsDirectory
-        )
-    }
+    ): Boolean = isReferenceAllowedForManagedDeleteInStorage(reference, trustedReferences, managedFileRoots, managedTreeRoots)
+    internal fun resolveRootBlocking(context: Context): RootHandle = directoryAccess.resolveRootBlocking(context)
+    internal fun resolveRootBlocking(context: Context, directoryUriString: String?): RootHandle? = directoryAccess.resolveRootBlocking(context, directoryUriString)
+    internal fun markAudioPublicationPending(
+        context: Context,
+        root: RootHandle,
+        pending: StoredEntry,
+        finalName: String = pending.logicalName
+    ) = publicationReceipt.markAudioPublicationPending(context, root, pending, finalName)
+    internal fun recordAudioPublicationTarget(
+        context: Context,
+        root: RootHandle,
+        pending: StoredEntry,
+        targetReference: String,
+        targetFileIdentity: String? = null,
+        targetName: String = pending.logicalName
+    ) = publicationReceipt.recordAudioPublicationTarget(context, root, pending, targetReference, targetFileIdentity, targetName)
+    internal fun isVerifiedAudioPublicationTarget(
+        context: Context,
+        root: RootHandle,
+        pendingName: String,
+        finalName: String,
+        targetReference: String,
+        pendingReference: String? = null,
+        requireCompleteTarget: Boolean = true
+    ): Boolean = publicationReceipt.isVerifiedAudioPublicationTarget(context, root, pendingName, finalName, targetReference, pendingReference, requireCompleteTarget)
+    internal fun sealAudioPublicationReceipt(context: Context, root: RootHandle, audio: StoredEntry) = publicationReceipt.sealAudioPublicationReceipt(context, root, audio)
+    internal suspend fun promotePendingAudio(
+        context: Context,
+        root: RootHandle,
+        audio: StoredEntry,
+        finalAudioName: String = audio.logicalName
+    ): StoredEntry? = audioPromotion.promotePendingAudio(context, root, audio, finalAudioName)
+
+
+    internal fun resolveSnapshotCacheKey(context: Context): String = directoryAccess.resolveSnapshotCacheKey(context)
+    internal fun deleteTrustedReference(
+        context: Context,
+        reference: TrustedManagedRef
+    ): StorageMutationResult = deletion.deleteTrustedReference(context, reference)
+    internal fun buildManagedLyricBaseNames(
+        song: SongItem,
+        audioName: String? = null
+    ): List<String> = lyricsSidecarLookup.buildManagedLyricBaseNames(song, audioName)
+    internal suspend fun readDownloadedAudioMetadataEntriesDetailed(
+        context: Context,
+        entries: Collection<StoredEntry>,
+        fullLibraryDelete: Boolean = false
+    ): Map<String, ManagedMetadataReadResult> = metadata.readDownloadedAudioMetadataEntriesDetailed(context, entries, fullLibraryDelete)
+    internal fun verifyDocumentCommittedLength(
+        context: Context,
+        uri: Uri,
+        expectedSizeBytes: Long,
+        description: String
+    ): Long = verifyDocumentCommittedLengthInStorage(context, uri, expectedSizeBytes, description)
+    internal fun readTemporaryDirectoryEntries(
+        context: Context,
+        root: RootHandle,
+        forceRefresh: Boolean,
+        rootAlreadyRefreshed: Boolean = false
+    ): TemporaryDirectoryEntries = temporaryRoot.readTemporaryDirectoryEntries(context, root, forceRefresh, rootAlreadyRefreshed)
+    internal fun recoverPreparedTerminalTemporaryWriteFinalizations(
+        context: Context
+    ): StartupRecoveryResult = terminalCleanup.recoverPreparedTerminalTemporaryWriteFinalizations(context)
+    internal suspend fun collectStartupRecoveryResults(collector: FlowCollector<StartupRecoveryResult>): Nothing =
+        startupRecovery.results.collect(collector)
+    @VisibleForTesting
+    internal fun snapshotJobsForTest(): Set<Job> =
+        checkNotNull(snapshotScope.coroutineContext[Job]).children.toSet()
+    @VisibleForTesting
+    internal fun snapshotCacheStoreForTest(): ManagedDownloadSnapshotCacheStore = snapshotCacheStore
+    @VisibleForTesting
+    internal fun settingsForTest(): ManagedDownloadStorageSettings = settings
+    @VisibleForTesting
+    internal fun rootResolverForTest(): ManagedDownloadRootResolver = rootResolver
+    @VisibleForTesting
+    internal fun treeDirectoriesForTest(): ManagedDownloadTreeDirectories = treeDirectories
+    @VisibleForTesting
+    internal fun migrationProgressSessionForTest(): ManagedDownloadMigrationProgressSession = migrationProgressSession
+    @VisibleForTesting
+    internal fun invalidateSnapshotForTest() = snapshotCacheStore.invalidate(null)
+    @VisibleForTesting internal fun directoryAccessForTest() = directoryAccess
+    @VisibleForTesting internal fun fastIndexForTest() = fastIndex
+    @VisibleForTesting internal fun lyricsForTest() = lyrics
+    @VisibleForTesting internal fun manifestForTest() = manifest
+    @VisibleForTesting internal fun metadataForTest() = metadata
+    @VisibleForTesting internal fun migrationDeletionForTest() = migrationDeletion
+    @VisibleForTesting internal fun migrationScanForTest() = migrationScan
+    @VisibleForTesting internal fun publicationReceiptForTest() = publicationReceipt
+    @VisibleForTesting internal fun snapshotPublicationForTest() = snapshotPublication
+    @VisibleForTesting internal fun treeAudioPromotionForTest() = treeAudioPromotion
+    @VisibleForTesting internal fun treeChildRegistryForTest() = treeChildRegistry
+    @VisibleForTesting internal fun <T> withSnapshotBuildLockForTest(block: () -> T): T = synchronized(snapshotBuildLock, block)
 }

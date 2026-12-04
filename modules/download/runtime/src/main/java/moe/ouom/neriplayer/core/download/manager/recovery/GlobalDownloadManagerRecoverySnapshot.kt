@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 
 internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
@@ -131,7 +132,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
                 .asSequence()
                 .filter(::isUsableFinalizationAudioEntry)
                 .filter { audio ->
-                    val metadata = ManagedDownloadStorage.metadataForAudioEntry(
+                    val metadata = metadataForAudioEntry(
                         snapshot = currentSnapshot,
                         audio = audio
                     ) ?: return@filter false
@@ -146,7 +147,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
     ): List<DownloadedAudioMetadata> {
         val indexed = listOfNotNull(
             snapshot?.let { currentSnapshot ->
-                ManagedDownloadStorage.metadataForAudioEntry(
+                metadataForAudioEntry(
                     snapshot = currentSnapshot,
                     audio = audio
                 )
@@ -268,7 +269,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
         if (metadataLessAudio != null &&
             readDownloadedMetadata(context, metadataLessAudio) == null &&
             snapshot?.let {
-                ManagedDownloadStorage.metadataForAudioEntry(it, metadataLessAudio)
+                metadataForAudioEntry(it, metadataLessAudio)
             } == null
         ) {
             return CoreRecoveryAudioCandidate(

@@ -4,7 +4,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -39,6 +38,7 @@ import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.findQueuedOperationIdForSong
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -124,12 +124,12 @@ class GlobalDownloadManagerServerFailureTest {
         val oldAttempt = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId
         val newAttempt = oldAttempt + 1L
         fixture.upsert(request(song, operationId = "server-new-pending", attemptId = newAttempt), "QUEUED")
-        assertEquals("server-new-pending", ManagedDownloadStorage.findQueuedOperationIdForSong(fixture.context, song.stableKey()))
+        assertEquals("server-new-pending", findQueuedOperationIdForSong(fixture.context, song.stableKey()))
 
         manager.deferRetryableDownloadFailure(fixture.context, song, "server-new-pending", oldAttempt, null,
             RetryableDownloadFailureException("safe stale failure", false, cause = SubsonicException.http(401, null)))
 
-        assertEquals("server-new-pending", ManagedDownloadStorage.findQueuedOperationIdForSong(fixture.context, song.stableKey()))
+        assertEquals("server-new-pending", findQueuedOperationIdForSong(fixture.context, song.stableKey()))
         assertEquals("QUEUED", fixture.row("server-new-pending").state)
         assertEquals(newAttempt, fixture.read("server-new-pending")?.attemptId)
         assertEquals(0, fixture.row("server-new-pending").retryCount)

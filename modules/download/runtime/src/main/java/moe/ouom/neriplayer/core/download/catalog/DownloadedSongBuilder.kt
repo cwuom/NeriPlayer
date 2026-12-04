@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal fun fallbackDownloadedSongId(reference: String): Long {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -81,7 +82,7 @@ internal class DownloadedSongBuilder(
     ): DownloadedAudioMetadata? {
         val metadataEntry = snapshot.metadataEntriesByAudioName[audio.logicalName]
             ?: snapshot.metadataEntriesByAudioName[audio.name]
-        return ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+        return metadataForAudioEntry(snapshot, audio)
             ?: metadataStore.read(context, audio, metadataEntry)
     }
 

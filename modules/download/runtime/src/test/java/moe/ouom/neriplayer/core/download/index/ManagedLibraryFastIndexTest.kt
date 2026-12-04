@@ -4,7 +4,6 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -15,11 +14,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.content.shouldPersistFastIndex
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class ManagedLibraryFastIndexTest {
     @Test
     fun `fast index write is blocked when metadata is incomplete`() {
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntriesWithoutMetadata = listOf(
                 StoredEntry(
                     name = "song.mp3",
@@ -33,17 +34,17 @@ class ManagedLibraryFastIndexTest {
             rootEntriesComplete = true
         )
 
-        assertEquals(false, ManagedDownloadStorage.shouldPersistFastIndex(snapshot))
+        assertEquals(false, shouldPersistFastIndex(snapshot))
     }
 
     @Test
     fun `fast index write is blocked when sidecar enumeration is incomplete`() {
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             rootEntriesComplete = true,
             sidecarEntriesComplete = false
         )
 
-        assertFalse(ManagedDownloadStorage.shouldPersistFastIndex(snapshot))
+        assertFalse(shouldPersistFastIndex(snapshot))
     }
 
     @Test

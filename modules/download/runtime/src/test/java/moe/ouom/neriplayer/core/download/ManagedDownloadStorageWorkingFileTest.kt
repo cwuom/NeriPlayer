@@ -20,6 +20,18 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.storage.facade.cleanupStagingFilesInDirectory
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseWorkingResumeMetadataSong
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingFileName
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingHlsCheckpointFile
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingResumeMetadataFile
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deletePendingWorkingDownloadArtifactsInDirectory
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.listPendingResumableDownloadsInDirectory
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.saveWorkingResumeMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.shouldPreserveWorkingCheckpointForResume
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.shouldPreserveWorkingFileForResume
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.updateWorkingResumeFingerprint
 
 class ManagedDownloadStorageWorkingFileTest {
 
@@ -28,15 +40,15 @@ class ManagedDownloadStorageWorkingFileTest {
 
     @Test
     fun `working file name is stable for same song and file`() {
-        val first = ManagedDownloadStorage.buildWorkingFileName(
+        val first = buildWorkingFileName(
             songKey = "stable-song-key",
             fileName = "Artist - Song.flac"
         )
-        val second = ManagedDownloadStorage.buildWorkingFileName(
+        val second = buildWorkingFileName(
             songKey = "stable-song-key",
             fileName = "Artist - Song.flac"
         )
-        val differentSong = ManagedDownloadStorage.buildWorkingFileName(
+        val differentSong = buildWorkingFileName(
             songKey = "other-song-key",
             fileName = "Artist - Song.flac"
         )
@@ -49,11 +61,11 @@ class ManagedDownloadStorageWorkingFileTest {
 
     @Test
     fun `working file identity does not rely on colliding string hash codes`() {
-        val first = ManagedDownloadStorage.buildWorkingFileName(
+        val first = buildWorkingFileName(
             songKey = "FB",
             fileName = "Song.flac"
         )
-        val second = ManagedDownloadStorage.buildWorkingFileName(
+        val second = buildWorkingFileName(
             songKey = "Ea",
             fileName = "Song.flac"
         )
@@ -80,18 +92,18 @@ class ManagedDownloadStorageWorkingFileTest {
             fileName = "Song.m4a",
             operationId = secondOperation
         ).apply { writeText("partial-b") }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(
+        saveWorkingResumeMetadata(
             first,
             queuedSong(id = 201L, name = "Song"),
             operationId = firstOperation
         )
-        ManagedDownloadStorage.saveWorkingResumeMetadata(
+        saveWorkingResumeMetadata(
             second,
             queuedSong(id = 202L, name = "Song 2"),
             operationId = secondOperation
         )
 
-        val pending = ManagedDownloadStorage.listPendingResumableDownloadsInDirectory(stagingDir)
+        val pending = listPendingResumableDownloadsInDirectory(stagingDir)
 
         assertEquals(2, pending.size)
         assertNotEquals(first.parentFile?.absolutePath, second.parentFile?.absolutePath)
@@ -118,10 +130,10 @@ class ManagedDownloadStorageWorkingFileTest {
         )
         first.writeBytes(byteArrayOf(1))
         second.writeBytes(byteArrayOf(2))
-        ManagedDownloadStorage.saveWorkingResumeMetadata(first, song, operationId = "operation-a")
-        ManagedDownloadStorage.saveWorkingResumeMetadata(second, song, operationId = "operation-b")
+        saveWorkingResumeMetadata(first, song, operationId = "operation-a")
+        saveWorkingResumeMetadata(second, song, operationId = "operation-b")
 
-        val discovered = ManagedDownloadStorage.listPendingResumableDownloadsInDirectory(stagingDir)
+        val discovered = listPendingResumableDownloadsInDirectory(stagingDir)
 
         assertEquals(setOf("operation-a", "operation-b"), discovered.mapNotNull { it.operationId }.toSet())
         assertEquals(2, discovered.size)
@@ -139,12 +151,12 @@ class ManagedDownloadStorageWorkingFileTest {
             fileName = "valid.m4a",
             operationId = "operation-valid"
         ).apply { writeText("partial") }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(
+        saveWorkingResumeMetadata(
             valid,
             song,
             operationId = "operation-valid"
         )
-        val malformed = ManagedDownloadStorage.buildWorkingResumeMetadataFile(
+        val malformed = buildWorkingResumeMetadataFile(
             File(stagingDir, "npdl_${"b".repeat(64)}_invalid.m4a.download")
         ).apply {
             parentFile?.mkdirs()
@@ -153,7 +165,7 @@ class ManagedDownloadStorageWorkingFileTest {
         File(malformed.parentFile, malformed.name.removeSuffix(".resume.json"))
             .writeText("partial")
 
-        val discovered = ManagedDownloadStorage.listPendingResumableDownloadsInDirectory(stagingDir)
+        val discovered = listPendingResumableDownloadsInDirectory(stagingDir)
 
         assertEquals(1, discovered.size)
         assertEquals("operation-valid", discovered.single().operationId)
@@ -165,7 +177,7 @@ class ManagedDownloadStorageWorkingFileTest {
         val nowMs = System.currentTimeMillis()
         val preservedFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-1",
                 fileName = "Artist - Song.flac"
             )
@@ -173,8 +185,8 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("partial-audio")
             setLastModified(nowMs - 5_000L)
         }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(preservedFile, queuedSong(id = 1L, name = "Song"))
-        val preservedCheckpoint = ManagedDownloadStorage.buildWorkingHlsCheckpointFile(
+        saveWorkingResumeMetadata(preservedFile, queuedSong(id = 1L, name = "Song"))
+        val preservedCheckpoint = buildWorkingHlsCheckpointFile(
             preservedFile
         ).apply {
             writeText("""{"playlistFingerprint":1,"nextSegmentIndex":2,"downloadedBytes":123}""")
@@ -182,7 +194,7 @@ class ManagedDownloadStorageWorkingFileTest {
         }
         val staleResumeFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-2",
                 fileName = "Artist - Old.flac"
             )
@@ -192,7 +204,7 @@ class ManagedDownloadStorageWorkingFileTest {
         }
         val zeroByteResumeFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-3",
                 fileName = "Artist - Empty.flac"
             )
@@ -212,7 +224,7 @@ class ManagedDownloadStorageWorkingFileTest {
             setLastModified(nowMs - 1_000L)
         }
 
-        val result = ManagedDownloadStorage.cleanupStagingFilesInDirectory(
+        val result = cleanupStagingFilesInDirectory(
             stagingDir = stagingDir,
             nowMs = nowMs
         )
@@ -262,7 +274,7 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("{")
         }
 
-        ManagedDownloadStorage.cleanupStagingFilesInDirectory(
+        cleanupStagingFilesInDirectory(
             stagingDir = stagingDir,
             nowMs = System.currentTimeMillis()
         )
@@ -290,7 +302,7 @@ class ManagedDownloadStorageWorkingFileTest {
         ).apply {
             writeText("partial")
         }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(
+        saveWorkingResumeMetadata(
             workingFile,
             song,
             operationId = operationId
@@ -305,16 +317,16 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("legacy-cover")
         }
 
-        ManagedDownloadStorage.cleanupStagingFilesInDirectory(
+        cleanupStagingFilesInDirectory(
             stagingDir = stagingDir,
             nowMs = System.currentTimeMillis()
         )
 
         assertTrue(workingFile.exists())
-        assertTrue(ManagedDownloadStorage.buildWorkingResumeMetadataFile(workingFile).exists())
+        assertTrue(buildWorkingResumeMetadataFile(workingFile).exists())
         assertFalse(operationManifest.exists())
         assertFalse(legacySidecar.exists())
-        val recovered = ManagedDownloadStorage.listPendingResumableDownloadsInDirectory(stagingDir)
+        val recovered = listPendingResumableDownloadsInDirectory(stagingDir)
         assertEquals(1, recovered.size)
         assertEquals(operationId, recovered.single().operationId)
     }
@@ -324,7 +336,7 @@ class ManagedDownloadStorageWorkingFileTest {
         val unrelatedDirectory = tempFolder.newFolder("not-download-staging")
         val partialFile = File(
             unrelatedDirectory,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "unrelated-song",
                 fileName = "song.m4a"
             )
@@ -332,7 +344,7 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("partial")
         }
 
-        val result = ManagedDownloadStorage.cleanupStagingFilesInDirectory(
+        val result = cleanupStagingFilesInDirectory(
             stagingDir = unrelatedDirectory,
             nowMs = System.currentTimeMillis()
         )
@@ -346,7 +358,7 @@ class ManagedDownloadStorageWorkingFileTest {
     fun `resume preservation only accepts fresh named non empty download files`() {
         val nowMs = System.currentTimeMillis()
         val file = tempFolder.newFile(
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-4",
                 fileName = "Artist - Song.m4a"
             )
@@ -354,9 +366,9 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("partial")
             setLastModified(nowMs - 1_000L)
         }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(file, queuedSong(id = 4L, name = "Song"))
+        saveWorkingResumeMetadata(file, queuedSong(id = 4L, name = "Song"))
         val staleFile = tempFolder.newFile(
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-5",
                 fileName = "Artist - Song.m4a"
             )
@@ -364,16 +376,16 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("partial")
             setLastModified(nowMs - TimeUnit.DAYS.toMillis(8))
         }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(staleFile, queuedSong(id = 5L, name = "Song"))
+        saveWorkingResumeMetadata(staleFile, queuedSong(id = 5L, name = "Song"))
         val unnamedFile = tempFolder.newFile("legacy.download").apply {
             writeText("partial")
             setLastModified(nowMs - 1_000L)
         }
-        val checkpointFile = ManagedDownloadStorage.buildWorkingHlsCheckpointFile(file).apply {
+        val checkpointFile = buildWorkingHlsCheckpointFile(file).apply {
             writeText("""{"playlistFingerprint":4,"nextSegmentIndex":1,"downloadedBytes":99}""")
             setLastModified(nowMs - 1_000L)
         }
-        val staleCheckpointFile = ManagedDownloadStorage.buildWorkingHlsCheckpointFile(staleFile).apply {
+        val staleCheckpointFile = buildWorkingHlsCheckpointFile(staleFile).apply {
             writeText("""{"playlistFingerprint":4,"nextSegmentIndex":1,"downloadedBytes":99}""")
             setLastModified(nowMs - TimeUnit.DAYS.toMillis(8))
         }
@@ -382,12 +394,12 @@ class ManagedDownloadStorageWorkingFileTest {
             setLastModified(nowMs - 1_000L)
         }
 
-        assertTrue(ManagedDownloadStorage.shouldPreserveWorkingFileForResume(file, nowMs))
-        assertFalse(ManagedDownloadStorage.shouldPreserveWorkingFileForResume(staleFile, nowMs))
-        assertFalse(ManagedDownloadStorage.shouldPreserveWorkingFileForResume(unnamedFile, nowMs))
-        assertTrue(ManagedDownloadStorage.shouldPreserveWorkingCheckpointForResume(checkpointFile, nowMs))
-        assertFalse(ManagedDownloadStorage.shouldPreserveWorkingCheckpointForResume(staleCheckpointFile, nowMs))
-        assertFalse(ManagedDownloadStorage.shouldPreserveWorkingCheckpointForResume(orphanCheckpoint, nowMs))
+        assertTrue(shouldPreserveWorkingFileForResume(file, nowMs))
+        assertFalse(shouldPreserveWorkingFileForResume(staleFile, nowMs))
+        assertFalse(shouldPreserveWorkingFileForResume(unnamedFile, nowMs))
+        assertTrue(shouldPreserveWorkingCheckpointForResume(checkpointFile, nowMs))
+        assertFalse(shouldPreserveWorkingCheckpointForResume(staleCheckpointFile, nowMs))
+        assertFalse(shouldPreserveWorkingCheckpointForResume(orphanCheckpoint, nowMs))
     }
 
     @Test
@@ -396,7 +408,7 @@ class ManagedDownloadStorageWorkingFileTest {
         val nowMs = System.currentTimeMillis()
         val missingResumeFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-missing-resume",
                 fileName = "Missing.m4a"
             )
@@ -406,7 +418,7 @@ class ManagedDownloadStorageWorkingFileTest {
         }
         val brokenResumeFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-broken-resume",
                 fileName = "Broken.m4a"
             )
@@ -414,16 +426,16 @@ class ManagedDownloadStorageWorkingFileTest {
             writeText("partial")
             setLastModified(nowMs - 1_000L)
         }
-        ManagedDownloadStorage.buildWorkingResumeMetadataFile(brokenResumeFile).writeText("{")
+        buildWorkingResumeMetadataFile(brokenResumeFile).writeText("{")
 
-        val result = ManagedDownloadStorage.cleanupStagingFilesInDirectory(
+        val result = cleanupStagingFilesInDirectory(
             stagingDir = stagingDir,
             nowMs = nowMs
         )
 
         assertFalse(missingResumeFile.exists())
         assertFalse(brokenResumeFile.exists())
-        assertFalse(ManagedDownloadStorage.buildWorkingResumeMetadataFile(brokenResumeFile).exists())
+        assertFalse(buildWorkingResumeMetadataFile(brokenResumeFile).exists())
         assertEquals(3, result.cleanedCount)
         assertEquals(0, result.failedCount)
     }
@@ -431,7 +443,7 @@ class ManagedDownloadStorageWorkingFileTest {
     @Test
     fun `resume metadata song round trips through json parser`() {
         val workingFile = tempFolder.newFile(
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-6",
                 fileName = "Artist - Song.m4a"
             )
@@ -468,20 +480,20 @@ class ManagedDownloadStorageWorkingFileTest {
             neteaseArtists = listOf(NeteaseArtistSummary(id = 1L, name = "Artist"))
         )
 
-        ManagedDownloadStorage.saveWorkingResumeMetadata(workingFile, song)
-        val metadataFile = ManagedDownloadStorage.buildWorkingResumeMetadataFile(workingFile)
-        val restored = ManagedDownloadStorage.parseWorkingResumeMetadataSong(
+        saveWorkingResumeMetadata(workingFile, song)
+        val metadataFile = buildWorkingResumeMetadataFile(workingFile)
+        val restored = parseWorkingResumeMetadataSong(
             metadataFile.readText(Charsets.UTF_8)
         )
 
         assertEquals(song, restored)
-        assertNull(ManagedDownloadStorage.parseWorkingResumeMetadataSong("{"))
+        assertNull(parseWorkingResumeMetadataSong("{"))
     }
 
     @Test
     fun `resume metadata preserves remote fingerprint when song payload is refreshed`() {
         val workingFile = tempFolder.newFile(
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-fingerprint",
                 fileName = "Artist - Song.m4a"
             )
@@ -494,15 +506,15 @@ class ManagedDownloadStorageWorkingFileTest {
             expectedContentLength = 65_536L
         )
 
-        ManagedDownloadStorage.saveWorkingResumeMetadata(workingFile, song)
-        ManagedDownloadStorage.updateWorkingResumeFingerprint(workingFile, fingerprint)
-        ManagedDownloadStorage.saveWorkingResumeMetadata(workingFile, song.copy(customName = "Custom Song"))
+        saveWorkingResumeMetadata(workingFile, song)
+        updateWorkingResumeFingerprint(workingFile, fingerprint)
+        saveWorkingResumeMetadata(workingFile, song.copy(customName = "Custom Song"))
 
-        assertEquals(fingerprint, ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile))
+        assertEquals(fingerprint, readWorkingResumeFingerprint(workingFile))
         assertEquals(
             song.copy(customName = "Custom Song"),
-            ManagedDownloadStorage.parseWorkingResumeMetadataSong(
-                ManagedDownloadStorage.buildWorkingResumeMetadataFile(workingFile)
+            parseWorkingResumeMetadataSong(
+                buildWorkingResumeMetadataFile(workingFile)
                     .readText(Charsets.UTF_8)
             )
         )
@@ -513,7 +525,7 @@ class ManagedDownloadStorageWorkingFileTest {
         val stagingDir = tempFolder.newFolder("download_staging")
         val workingFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = "song-7",
                 fileName = "Artist - Song.m4a"
             )
@@ -529,14 +541,14 @@ class ManagedDownloadStorageWorkingFileTest {
             durationMs = 1_000L,
             coverUrl = null
         )
-        ManagedDownloadStorage.saveWorkingResumeMetadata(workingFile, song)
+        saveWorkingResumeMetadata(workingFile, song)
 
         File(
             stagingDir,
             "npdl_orphan_song.m4a.download.resume.json"
         ).writeText("""{"id":99,"name":"Ghost","artist":"Ghost","album":"Ghost"}""")
 
-        val pending = ManagedDownloadStorage.listPendingResumableDownloadsInDirectory(stagingDir)
+        val pending = listPendingResumableDownloadsInDirectory(stagingDir)
 
         assertEquals(1, pending.size)
         assertEquals(song, pending.single().song)
@@ -550,7 +562,7 @@ class ManagedDownloadStorageWorkingFileTest {
         val keptSong = queuedSong(id = 72L, name = "Kept")
         val targetWorkingFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = targetSong.stableKey(),
                 fileName = "Target.m4a"
             )
@@ -559,20 +571,20 @@ class ManagedDownloadStorageWorkingFileTest {
         }
         val keptWorkingFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = keptSong.stableKey(),
                 fileName = "Kept.m4a"
             )
         ).apply {
             writeText("partial")
         }
-        ManagedDownloadStorage.saveWorkingResumeMetadata(targetWorkingFile, targetSong)
-        ManagedDownloadStorage.saveWorkingResumeMetadata(keptWorkingFile, keptSong)
-        val targetCheckpoint = ManagedDownloadStorage.buildWorkingHlsCheckpointFile(targetWorkingFile).apply {
+        saveWorkingResumeMetadata(targetWorkingFile, targetSong)
+        saveWorkingResumeMetadata(keptWorkingFile, keptSong)
+        val targetCheckpoint = buildWorkingHlsCheckpointFile(targetWorkingFile).apply {
             writeText("""{"playlistFingerprint":1,"nextSegmentIndex":1,"downloadedBytes":7}""")
         }
 
-        val deletedKeys = ManagedDownloadStorage.deletePendingWorkingDownloadArtifactsInDirectory(
+        val deletedKeys = deletePendingWorkingDownloadArtifactsInDirectory(
             stagingDir = stagingDir,
             songKeys = setOf(targetSong.stableKey())
         )
@@ -580,9 +592,9 @@ class ManagedDownloadStorageWorkingFileTest {
         assertEquals(setOf(targetSong.stableKey()), deletedKeys)
         assertFalse(targetWorkingFile.exists())
         assertFalse(targetCheckpoint.exists())
-        assertFalse(ManagedDownloadStorage.buildWorkingResumeMetadataFile(targetWorkingFile).exists())
+        assertFalse(buildWorkingResumeMetadataFile(targetWorkingFile).exists())
         assertTrue(keptWorkingFile.exists())
-        assertTrue(ManagedDownloadStorage.buildWorkingResumeMetadataFile(keptWorkingFile).exists())
+        assertTrue(buildWorkingResumeMetadataFile(keptWorkingFile).exists())
     }
 
     @Test
@@ -618,7 +630,7 @@ class ManagedDownloadStorageWorkingFileTest {
         ).apply { writeText("malformed-uuid") }
         val ordinaryFile = File(stagingDir, "notes.txt").apply { writeText("keep user data") }
 
-        val deletedKeys = ManagedDownloadStorage.deletePendingWorkingDownloadArtifactsInDirectory(
+        val deletedKeys = deletePendingWorkingDownloadArtifactsInDirectory(
             stagingDir = stagingDir,
             songKeys = setOf(targetSong.stableKey())
         )
@@ -640,7 +652,7 @@ class ManagedDownloadStorageWorkingFileTest {
         val keptSong = queuedSong(id = 82L, name = "Kept")
         val targetWorkingFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = targetSong.stableKey(),
                 fileName = "Target.m4a"
             )
@@ -649,20 +661,20 @@ class ManagedDownloadStorageWorkingFileTest {
         }
         val keptWorkingFile = File(
             stagingDir,
-            ManagedDownloadStorage.buildWorkingFileName(
+            buildWorkingFileName(
                 songKey = keptSong.stableKey(),
                 fileName = "Kept.m4a"
             )
         ).apply {
             writeText("partial")
         }
-        ManagedDownloadStorage.buildWorkingResumeMetadataFile(targetWorkingFile).writeText("{")
-        ManagedDownloadStorage.saveWorkingResumeMetadata(keptWorkingFile, keptSong)
-        val targetCheckpoint = ManagedDownloadStorage.buildWorkingHlsCheckpointFile(targetWorkingFile).apply {
+        buildWorkingResumeMetadataFile(targetWorkingFile).writeText("{")
+        saveWorkingResumeMetadata(keptWorkingFile, keptSong)
+        val targetCheckpoint = buildWorkingHlsCheckpointFile(targetWorkingFile).apply {
             writeText("""{"playlistFingerprint":1,"nextSegmentIndex":1,"downloadedBytes":7}""")
         }
 
-        val deletedKeys = ManagedDownloadStorage.deletePendingWorkingDownloadArtifactsInDirectory(
+        val deletedKeys = deletePendingWorkingDownloadArtifactsInDirectory(
             stagingDir = stagingDir,
             songKeys = setOf(targetSong.stableKey())
         )
@@ -670,9 +682,9 @@ class ManagedDownloadStorageWorkingFileTest {
         assertTrue(deletedKeys.isEmpty())
         assertTrue(targetWorkingFile.exists())
         assertTrue(targetCheckpoint.exists())
-        assertTrue(ManagedDownloadStorage.buildWorkingResumeMetadataFile(targetWorkingFile).exists())
+        assertTrue(buildWorkingResumeMetadataFile(targetWorkingFile).exists())
         assertTrue(keptWorkingFile.exists())
-        assertTrue(ManagedDownloadStorage.buildWorkingResumeMetadataFile(keptWorkingFile).exists())
+        assertTrue(buildWorkingResumeMetadataFile(keptWorkingFile).exists())
     }
 
     @Test

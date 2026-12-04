@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,11 +10,9 @@ class ManagedDownloadMigrationCommitCallbackContractTest {
     @Test
     fun `normal migration switches directory only after cleanup commit`() {
         val source = readStorageSource()
-        val migrationBody = source
-            .substringAfter("suspend fun migrateManagedDownloads(")
-            .substringBefore("private suspend fun applyDeletedSourceCopyReceiptRecoveryPlan(")
+        val migrationBody = functionBody(source, "commitVerifiedMigration")
         val cleanupIndex = migrationBody.indexOf(
-            "val cleanupResult = cleanupMigratedEntriesDetailed("
+            "val cleanupResult = migrationFinalizer.cleanupMigratedEntriesDetailed("
         )
         val committedJournalIndex = migrationBody.indexOf(
             "phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED",
@@ -34,9 +33,7 @@ class ManagedDownloadMigrationCommitCallbackContractTest {
     @Test
     fun `directory callback failure keeps committed data and returns transient`() {
         val source = readStorageSource()
-        val migrationBody = source
-            .substringAfter("suspend fun migrateManagedDownloads(")
-            .substringBefore("private suspend fun applyDeletedSourceCopyReceiptRecoveryPlan(")
+        val migrationBody = functionBody(source, "commitVerifiedMigration")
         val callbackIndex = migrationBody.lastIndexOf("onTargetVerified()")
         val finishIndex = migrationBody.indexOf("progressTracker.finishAll()", callbackIndex)
         val callbackBlock = migrationBody.substring(callbackIndex, finishIndex)
@@ -52,9 +49,7 @@ class ManagedDownloadMigrationCommitCallbackContractTest {
     @Test
     fun `committed journal recovery still invokes directory callback`() {
         val source = readStorageSource()
-        val migrationBody = source
-            .substringAfter("suspend fun migrateManagedDownloads(")
-            .substringBefore("private suspend fun applyDeletedSourceCopyReceiptRecoveryPlan(")
+        val migrationBody = functionBody(source, "finishPreviouslyCommitted")
         val committedBranch = migrationBody
             .substringAfter(
                 "if (persistedPhase == ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED)"
@@ -64,16 +59,7 @@ class ManagedDownloadMigrationCommitCallbackContractTest {
         assertTrue(committedBranch.contains("onTargetVerified()"))
     }
 
-    private fun readStorageSource(): String {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(
-                directory,
-                "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
-            )
-            if (candidate.isFile) return moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(candidate).readText()
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: ManagedDownloadStorage.kt")
-    }
+    private fun readStorageSource(): String = projectFile(
+        "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/ManagedDownloadStorageMigrationAttempt.kt"
+    ).readText()
 }

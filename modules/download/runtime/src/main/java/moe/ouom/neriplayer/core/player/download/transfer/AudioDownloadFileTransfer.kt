@@ -7,7 +7,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceGuard
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.network.range.ResumableHttpRangeSupport
@@ -22,6 +21,7 @@ import okio.BufferedSource
 import okio.buffer
 import okio.sink
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
 
 /**
  * 直链和 Range 分块传输引擎
@@ -131,7 +131,7 @@ internal class AudioDownloadFileTransfer(
 
         val startNs = System.nanoTime()
         var resumedBytes = workingFileBytes(destFile)
-        val resumeFingerprint = ManagedDownloadStorage.readWorkingResumeFingerprint(destFile)
+        val resumeFingerprint = readWorkingResumeFingerprint(destFile)
         if (
             resumedBytes > 0L &&
             AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
@@ -456,7 +456,7 @@ internal class AudioDownloadFileTransfer(
         )
 
         var resumedBytes = workingFileBytes(destFile)
-        val resumeFingerprint = ManagedDownloadStorage.readWorkingResumeFingerprint(destFile)
+        val resumeFingerprint = readWorkingResumeFingerprint(destFile)
         if (
             resumedBytes > 0L &&
             AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
@@ -709,7 +709,7 @@ internal class AudioDownloadFileTransfer(
     ): ChunkDownloadResult {
         val effectiveFingerprint = AudioDownloadTransferPolicy.resolveLatestResumeFingerprint(
             fallback = resumeFingerprint,
-            latest = ManagedDownloadStorage.readWorkingResumeFingerprint(destFile)
+            latest = readWorkingResumeFingerprint(destFile)
         )
         val chunkRequest = AudioDownloadTransferPolicy.buildChunkResumeRequest(
             request = request,

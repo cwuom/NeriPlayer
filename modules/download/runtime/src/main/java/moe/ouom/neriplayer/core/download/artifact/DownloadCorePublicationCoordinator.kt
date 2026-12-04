@@ -9,15 +9,14 @@ import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import moe.ouom.neriplayer.core.download.storage.operation.content.isVerifiedAudioPublicationTarget
 import moe.ouom.neriplayer.core.download.storage.operation.content.samePublicationReference
-import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataJson
 
 /**
  * 核心音频保留恢复凭据，元信息完成后才对正式目录发布
@@ -126,7 +125,7 @@ internal class DownloadCorePublicationCoordinator {
     ): DownloadedAudioMetadata? {
         val entry = ManagedDownloadStorage.findMetadataForAudio(context, audio) ?: return null
         return ManagedDownloadStorage.readText(context, entry.reference)
-            ?.let(ManagedDownloadStorage::parseDownloadedAudioMetadataJson)
+            ?.let(::parseDownloadedAudioMetadataJson)
     }
 
     private companion object {

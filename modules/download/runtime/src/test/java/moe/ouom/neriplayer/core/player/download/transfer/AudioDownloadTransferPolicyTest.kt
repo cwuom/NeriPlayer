@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
@@ -16,6 +15,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
 
 class AudioDownloadTransferPolicyTest {
     @Test
@@ -210,7 +210,7 @@ class AudioDownloadTransferPolicyTest {
                 lastModified = "Wed, 15 Jul 2026 12:00:00 GMT",
                 expectedContentLength = null
             ),
-            ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile)
+            readWorkingResumeFingerprint(workingFile)
         )
 
         assertTrue(
@@ -226,7 +226,7 @@ class AudioDownloadTransferPolicyTest {
                 sourceUrl = "https://cdn.example/audio.m4a",
                 expectedContentLength = 2048L
             ),
-            ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile)
+            readWorkingResumeFingerprint(workingFile)
         )
     }
 
@@ -243,7 +243,7 @@ class AudioDownloadTransferPolicyTest {
                 expectedContentLength = null
             )
         )
-        assertNull(ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile))
+        assertNull(readWorkingResumeFingerprint(workingFile))
     }
 
     @Test

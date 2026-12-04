@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.local.database.entity.ManagedDownloadArtifactEnt
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 /** 批量删除结果，用于把竞态和真正的“已不存在”区分开 */
 internal data class ManagedDownloadArtifactBatchDeleteResult(
@@ -1348,7 +1349,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 artifactReconciliationAudioEntries(snapshot)
         ).distinctBy(StoredEntry::reference)
         return candidates.firstOrNull { entry ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, entry)
+            metadataForAudioEntry(snapshot, entry)
                 ?.stableKey
                 ?.trim() == stableKey
         } ?: current.audioName?.let { audioName ->
@@ -1376,7 +1377,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 artifactReconciliationAudioEntries(snapshot)
         ).distinctBy(StoredEntry::reference)
         val matchingByIdentity = candidates.filter { entry ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, entry)
+            metadataForAudioEntry(snapshot, entry)
                 ?.stableKey
                 ?.trim() == stableKey
         }
@@ -1500,8 +1501,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 artifactReconciliationAudioEntries(snapshot)
         ).distinctBy(StoredEntry::reference)
         return candidates.filter { entry ->
-            val metadataStableKey = ManagedDownloadStorage
-                .metadataForAudioEntry(snapshot, entry)
+            val metadataStableKey = metadataForAudioEntry(snapshot, entry)
                 ?.stableKey
                 ?.trim()
             entry in snapshot.audioEntriesByStableKey[stableKey].orEmpty() ||
@@ -1521,7 +1521,7 @@ internal class ManagedDownloadArtifactCoordinator {
         val audio = ManagedDownloadStorage.findDownloadedAudioIncludingMetadataLess(snapshot, song)
             ?: ManagedDownloadStorage.findPendingDownloadedAudio(snapshot, song)
             ?: return null
-        val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+        val metadata = metadataForAudioEntry(snapshot, audio)
         val finalized = isFinalizedDownloadedAudioEntry(
             rootEntriesComplete = snapshot.rootEntriesComplete,
             isPendingAudioWrite = audio.isPendingAudioWrite,

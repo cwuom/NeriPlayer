@@ -18,6 +18,10 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.PendingArtifactScanResult
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingHlsCheckpointFile
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingResumeMetadataFile
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deletePendingWorkingDownloadArtifacts
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
 
 /** pending 产物清理和目录复查的结果，决定本轮能否继续删除工作文件 */
 internal data class DownloadClearPendingArtifactState(
@@ -302,9 +306,9 @@ private fun GlobalDownloadManager.deleteDownloadClearWorkingFiles(
         .toSet()
     request.workingFilesBySongKey.forEach { (songKey, workingFiles) ->
         if (songKey !in batchCleanupKeys) return@forEach
-        workingFiles.forEach(ManagedDownloadStorage::deleteWorkingDownloadArtifacts)
+        workingFiles.forEach(::deleteWorkingDownloadArtifacts)
     }
-    ManagedDownloadStorage.deletePendingWorkingDownloadArtifacts(
+    deletePendingWorkingDownloadArtifacts(
         appContext,
         batchCleanupKeys
     )
@@ -332,6 +336,6 @@ private fun GlobalDownloadManager.deleteDownloadClearWorkingFiles(
 
 internal fun GlobalDownloadManager.hasWorkingDownloadArtifact(workingFile: File): Boolean {
     return workingFile.exists() ||
-        ManagedDownloadStorage.buildWorkingResumeMetadataFile(workingFile).exists() ||
-        ManagedDownloadStorage.buildWorkingHlsCheckpointFile(workingFile).exists()
+        buildWorkingResumeMetadataFile(workingFile).exists() ||
+        buildWorkingHlsCheckpointFile(workingFile).exists()
 }

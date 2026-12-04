@@ -443,7 +443,7 @@ private suspend fun GlobalDownloadManager.refreshCatalogDuringFullLibraryDelete(
                 )
             }
             // 未决侧载不代表音频仍存在，但不完整枚举或不可读 receipt 仍需保留
-            val plan = managedDownloadDeletePlanner.buildFullLibraryDeletePlan(context, existingSongs)
+            val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context, existingSongs)
             val blockingReasons = plan.blockingReasonCounts
             if (ManagedDownloadFullDeleteBlockReason.INCOMPLETE_ENUMERATION in blockingReasons ||
                 ManagedDownloadFullDeleteBlockReason.ROOT_CHANGED in blockingReasons
@@ -916,7 +916,7 @@ internal suspend fun GlobalDownloadManager.removeManagedDownloadArtifacts(
     explicitReferences: List<String> = emptyList(),
     useCachedSnapshotOnly: Boolean = false
 ): ManagedDownloadArtifactRemovalResult {
-    return managedDownloadDeletePlanner.removeArtifacts(
+    return ManagedDownloadStorage.removeArtifacts(
         context = context,
         songName = songName,
         storedAudio = storedAudio,
@@ -930,5 +930,5 @@ internal suspend fun GlobalDownloadManager.buildManagedDownloadDeletePlans(
     context: Context,
     songs: List<DownloadedSong>
 ): List<ManagedDownloadSongDeletePlan> {
-    return managedDownloadDeletePlanner.buildDeletePlans(context, songs)
+    return ManagedDownloadStorage.buildDeletePlans(context, songs)
 }

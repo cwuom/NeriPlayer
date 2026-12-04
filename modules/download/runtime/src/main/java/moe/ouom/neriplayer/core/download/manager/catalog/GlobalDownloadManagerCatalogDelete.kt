@@ -89,6 +89,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 private const val DELETE_PROGRESS_REFERENCE_STEP = 32
 
@@ -829,7 +830,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
         )
         val fullLibraryDeletePlan = if (deletesEntireCatalog) {
             try {
-                managedDownloadDeletePlanner.buildFullLibraryDeletePlan(appContext, targetSongs).takeIf { plan ->
+                ManagedDownloadStorage.buildFullLibraryDeletePlan(appContext, targetSongs).takeIf { plan ->
                     PersistentDownloadedSongDeleteIntentStore.mergeOwnedReferences(
                         appContext, ManagedDownloadStorage.currentSnapshotCacheKey(appContext), plan.requestedReferences
                     )
@@ -927,7 +928,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
             // 收尾协程可能在第一轮快照后刚好写出 pending。只做一次有界复查，
             // 在清空栅栏内把这类尾部引用一并删除，避免留下永久 .pending
             val verificationPlan = try {
-                managedDownloadDeletePlanner.buildFullLibraryDeletePlan(appContext, targetSongs).takeIf { plan ->
+                ManagedDownloadStorage.buildFullLibraryDeletePlan(appContext, targetSongs).takeIf { plan ->
                     PersistentDownloadedSongDeleteIntentStore.mergeOwnedReferences(
                         appContext, ManagedDownloadStorage.currentSnapshotCacheKey(appContext), plan.requestedReferences
                     )
@@ -1617,7 +1618,7 @@ internal fun GlobalDownloadManager.isOptimisticPlaybackCatalogEntryAllowed(
             catalogEntryAvailable = true,
             snapshotAvailable = false
         )
-    val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+    val metadata = metadataForAudioEntry(snapshot, audio)
     val durableCoreCommitAvailable = isReadableManagedAudioPlaybackAllowed(
         audioIsPending = true,
         downloadActive = false,

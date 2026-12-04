@@ -4,14 +4,16 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.MigrationResult
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupResult
 import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupSkipReason
-import moe.ouom.neriplayer.core.download.storage.operation.content.clearTreeDirectoryCache
-import moe.ouom.neriplayer.core.download.storage.operation.content.invalidateSnapshotCache
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProbeResult
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.storage.StorageConfidence
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
@@ -25,6 +27,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.content.rewritePendingMetadataAudioFileName
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.canReuseCachedDownloadedMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteCleanupExternalSignalRequiredCount
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadStorageFacadeDefaultRootTest {
@@ -40,30 +45,53 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     /** Context-free invalidation: a context would schedule Room snapshot jobs that cannot open outside the app process. */
     @After
     fun tearDown() {
-        storage.settings.updateDirectoryUri(null)
-        storage.clearTreeDirectoryCache()
-        storage.invalidateSnapshotCache()
+        storage.settingsForTest().updateDirectoryUri(null)
+        storage.directoryAccessForTest().clearTreeDirectoryCache()
+        storage.snapshotPublicationForTest().invalidateSnapshotCache()
+    }
+
+    @Test
+    fun `facade dispatches operations with the assembled file root`() = runTest {
+        val song = SongItem(1L, "Facade smoke", "Artist", "Album", 0L, 0L, null)
+        val missing = entry("Facade smoke.mp3")
+
+        assertEquals("file:${rootDir.absolutePath}", storage.currentSnapshotCacheKey(context))
+        assertTrue(storage.buildCandidateBaseNames(song).isNotEmpty())
+        assertNull(storage.findCoverReferenceByAssetHash(context, null))
+        assertNull(storage.commitCoverBytes(context, byteArrayOf(), "empty.png", "image/png"))
+        val lyrics = storage.resolveLyricsBundleFromEntries(song, listOf(song.name), emptyList()) { null }
+        assertNull(lyrics.lyric)
+        assertNull(storage.readDownloadedMetadataFromRoot(context, missing, UNGRANTED_TREE_URI))
+        assertTrue(storage.buildDeletePlans(context, emptyList()).isEmpty())
+        assertEquals(StartupRecoveryResult(), storage.cleanupCancelledPendingDownloadArtifacts(context, emptyList()))
+        assertEquals(MigrationResult(0, 0), storage.migrateManagedDownloads(context, null, null))
+
+        val failure = runCatching {
+            storage.saveAudioFromTemp(context, File(rootDir, "missing.tmp"), "Facade smoke.mp3", "audio/mpeg")
+        }.exceptionOrNull()
+        assertTrue(failure is IOException)
+        assertEquals("下载文件为空: missing.tmp", failure?.message)
     }
 
     @Test
     fun `document ids are known only when they equal the tree root id`() {
-        assertTrue(storage.isKnownManagedDownloadDocumentId(" primary:Music ", "primary:Music"))
-        assertFalse(storage.isKnownManagedDownloadDocumentId("primary:Music/Song.mp3", "primary:Music"))
-        assertFalse(storage.isKnownManagedDownloadDocumentId(" ", "primary:Music"))
-        assertFalse(storage.isKnownManagedDownloadDocumentId("primary:Music", null))
-        assertFalse(storage.isKnownManagedDownloadDocumentId("primary:Music", "  "))
+        assertTrue(isKnownManagedDownloadDocumentId(" primary:Music ", "primary:Music"))
+        assertFalse(isKnownManagedDownloadDocumentId("primary:Music/Song.mp3", "primary:Music"))
+        assertFalse(isKnownManagedDownloadDocumentId(" ", "primary:Music"))
+        assertFalse(isKnownManagedDownloadDocumentId("primary:Music", null))
+        assertFalse(isKnownManagedDownloadDocumentId("primary:Music", "  "))
     }
 
     @Test
     fun `transient pending metadata depends on finalization and artifact state`() {
-        assertTrue(storage.isKnownTransientPendingMetadata(DownloadedAudioMetadata(artifactState = " downloading ")))
+        assertTrue(isKnownTransientPendingMetadata(DownloadedAudioMetadata(artifactState = " downloading ")))
         assertFalse(
-            storage.isKnownTransientPendingMetadata(
+            isKnownTransientPendingMetadata(
                 DownloadedAudioMetadata(artifactState = "DOWNLOADING", downloadFinalized = true)
             )
         )
-        assertFalse(storage.isKnownTransientPendingMetadata(DownloadedAudioMetadata(artifactState = "COMPLETED")))
-        assertFalse(storage.isKnownTransientPendingMetadata(DownloadedAudioMetadata()))
+        assertFalse(isKnownTransientPendingMetadata(DownloadedAudioMetadata(artifactState = "COMPLETED")))
+        assertFalse(isKnownTransientPendingMetadata(DownloadedAudioMetadata()))
     }
 
     @Test
@@ -71,17 +99,17 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
         val metadata = DownloadedAudioMetadata(stableKey = "1|Album|")
         val current = entry("Song.mp3", size = 10L, lastModified = 5L)
 
-        assertTrue(storage.canReuseCachedDownloadedMetadata(current, current, metadata))
-        assertFalse(storage.canReuseCachedDownloadedMetadata(current, current, null))
-        assertFalse(storage.canReuseCachedDownloadedMetadata(null, current, metadata))
-        assertFalse(storage.canReuseCachedDownloadedMetadata(current.copy(reference = "/other"), current, metadata))
-        assertFalse(storage.canReuseCachedDownloadedMetadata(current.copy(sizeBytes = 11L), current, metadata))
+        assertTrue(canReuseCachedDownloadedMetadata(current, current, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(current, current, null))
+        assertFalse(canReuseCachedDownloadedMetadata(null, current, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(current.copy(reference = "/other"), current, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(current.copy(sizeBytes = 11L), current, metadata))
         assertFalse(
-            storage.canReuseCachedDownloadedMetadata(
+            canReuseCachedDownloadedMetadata(
                 current.copy(lastModifiedMs = 0L), current.copy(lastModifiedMs = 0L), metadata
             )
         )
-        assertFalse(storage.canReuseCachedDownloadedMetadata(current.copy(lastModifiedMs = 6L), current, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(current.copy(lastModifiedMs = 6L), current, metadata))
     }
 
     @Test
@@ -108,14 +136,14 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
 
     @Test
     fun `pending metadata rename rejects unsafe names and malformed payloads`() {
-        val rewritten = storage.rewritePendingMetadataAudioFileName("""{"stableKey":"1"}""", "Song.flac")
+        val rewritten = rewritePendingMetadataAudioFileName("""{"stableKey":"1"}""", "Song.flac")
         assertEquals("Song.flac", JSONObject(rewritten!!).getString("audioFileName"))
         assertEquals("1", JSONObject(rewritten).getString("stableKey"))
 
         listOf("", " Song.flac", ".", "..", "a/b.flac", "a\\b.flac").forEach { unsafe ->
-            assertNull(unsafe, storage.rewritePendingMetadataAudioFileName("{}", unsafe))
+            assertNull(unsafe, rewritePendingMetadataAudioFileName("{}", unsafe))
         }
-        assertNull(storage.rewritePendingMetadataAudioFileName("{broken", "Song.flac"))
+        assertNull(rewritePendingMetadataAudioFileName("{broken", "Song.flac"))
     }
 
     @Test
@@ -130,24 +158,24 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
                 StorageMutationResult.ProviderFailure(IllegalStateException())
             )
         )
-        assertEquals(2, storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(completed, 5))
+        assertEquals(2, terminalTemporaryWriteCleanupExternalSignalRequiredCount(completed, 5))
 
         fun skipped(confidence: StorageConfidence) = ManagedTemporaryWriteCleanupResult.Skipped(
             ManagedTemporaryWriteCleanupSkipReason.IncompleteDirectory(confidence)
         )
-        assertEquals(3, storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.PermissionLost), 3))
-        assertEquals(1, storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.OutOfScope), 0))
-        assertEquals(0, storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.Complete), 3))
-        assertEquals(0, storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.Missing), 3))
+        assertEquals(3, terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.PermissionLost), 3))
+        assertEquals(1, terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.OutOfScope), 0))
+        assertEquals(0, terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.Complete), 3))
+        assertEquals(0, terminalTemporaryWriteCleanupExternalSignalRequiredCount(skipped(StorageConfidence.Missing), 3))
         assertEquals(
             0,
-            storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(
+            terminalTemporaryWriteCleanupExternalSignalRequiredCount(
                 skipped(StorageConfidence.ProviderFailure(IllegalStateException())), 3
             )
         )
         assertEquals(
             0,
-            storage.terminalTemporaryWriteCleanupExternalSignalRequiredCount(
+            terminalTemporaryWriteCleanupExternalSignalRequiredCount(
                 ManagedTemporaryWriteCleanupResult.Skipped(ManagedTemporaryWriteCleanupSkipReason.TargetParentMismatch), 3
             )
         )
@@ -163,12 +191,12 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     fun `configured tree without persisted permission is unavailable but keeps its identity`() = runTest {
         assertEquals("file:${rootDir.absolutePath}", storage.currentSnapshotRootKey(context))
 
-        storage.settings.updateDirectoryUri(UNGRANTED_TREE_URI)
+        storage.settingsForTest().updateDirectoryUri(UNGRANTED_TREE_URI)
 
         assertEquals(ManagedDownloadRootProbeResult.Unavailable, storage.probeStorageRoot(context))
         val treeKey = storage.currentSnapshotRootKey(context)
         assertTrue(treeKey.startsWith("tree:"))
-        assertEquals(storage.settings.snapshotCacheKey(context), treeKey)
+        assertEquals(storage.settingsForTest().snapshotCacheKey(context), treeKey)
     }
 
     @Test

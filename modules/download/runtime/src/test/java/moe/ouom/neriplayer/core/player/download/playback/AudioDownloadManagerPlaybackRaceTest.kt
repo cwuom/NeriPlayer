@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import org.junit.Assert.assertEquals
@@ -14,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 /** 锁定刚提交音频的别名替换和精确引用优先级 */
 class AudioDownloadManagerPlaybackRaceTest {
@@ -147,14 +148,14 @@ class AudioDownloadManagerPlaybackRaceTest {
             downloadFinalized = false,
             artifactState = "CORE_COMMITTED"
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             metadataByAudioName = mapOf("Song.flac" to formalMetadata),
             pendingMetadataByAudioName = mapOf("Song.flac" to pendingMetadata)
         )
 
         assertEquals(
             pendingMetadata,
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+            metadataForAudioEntry(snapshot, audio)
         )
     }
 

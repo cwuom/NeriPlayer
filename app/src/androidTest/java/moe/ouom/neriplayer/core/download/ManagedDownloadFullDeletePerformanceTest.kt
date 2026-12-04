@@ -12,7 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadDeletePlanner
 import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.json.JSONObject
@@ -57,16 +56,15 @@ class ManagedDownloadFullDeletePerformanceTest {
     @Test
     fun thousandSongsArePhysicallyDeletedWithinFiveSecondsOnLocalProvider() = runBlocking {
         val fixture = seedLibrary()
-        val planner = ManagedDownloadDeletePlanner()
         val before = counters()
         val startedAt = SystemClock.elapsedRealtime()
-        val plan = planner.buildFullLibraryDeletePlan(context)
+        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
         val plannedAt = SystemClock.elapsedRealtime()
         assertTrue(plan.snapshotComplete)
         assertEquals(3_000, plan.requestedReferences.size)
         val deleted = ManagedDownloadStorage.deleteFullLibraryReferences(context, plan.requestedReferences)
         val deletedAt = SystemClock.elapsedRealtime()
-        val verification = planner.buildFullLibraryDeletePlan(context)
+        val verification = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
         val elapsedMs = SystemClock.elapsedRealtime() - startedAt
         val after = counters()
         val report = "songs=1000 references=3000 planMs=${plannedAt - startedAt} " +
@@ -156,8 +154,8 @@ class ManagedDownloadFullDeletePerformanceTest {
             songs += DownloadedSong(index.toLong(), "performance-$index", "artist", "album",
                 audio.uri.toString(), 10, 1, stableKey = "performance-$index")
         }
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         return Fixture(root, covers, songs)
     }
 

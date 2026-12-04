@@ -579,7 +579,7 @@ class LegacyDownloadUpgradeRecoveryTest {
     }
 
     private suspend fun awaitSnapshotPersistence() {
-        val store = ManagedDownloadStorage.snapshotCacheStore
+        val store = ManagedDownloadStorage.snapshotCacheStoreForTest()
         for (name in arrayOf("snapshotClearJob", "snapshotPersistJob")) {
             val field = store.javaClass.getDeclaredField(name).apply { isAccessible = true }
             (field.get(store) as? Job)?.join()
@@ -835,13 +835,13 @@ class LegacyDownloadUpgradeRecoveryTest {
         }
         val previousDatabase = databaseInstanceField.get(null)
         val previousSettings = capturePrivateState(
-            ManagedDownloadStorage.settings,
+            ManagedDownloadStorage.settingsForTest(),
             "customDirectoryUri", "customDirectoryLabel"
         )
         val previousFileNameTemplate = ManagedDownloadStorage.currentDownloadFileNameTemplate()
-        val previousRoot = capturePrivateState(ManagedDownloadStorage.rootResolver, "cachedTreeRoot")
+        val previousRoot = capturePrivateState(ManagedDownloadStorage.rootResolverForTest(), "cachedTreeRoot")
         val previousSnapshot = capturePrivateState(
-            ManagedDownloadStorage.snapshotCacheStore,
+            ManagedDownloadStorage.snapshotCacheStoreForTest(),
             "snapshotCache", "snapshotRevision", "snapshotGeneration", "snapshotClearInFlight",
             "snapshotPersistJob", "snapshotClearJob"
         )

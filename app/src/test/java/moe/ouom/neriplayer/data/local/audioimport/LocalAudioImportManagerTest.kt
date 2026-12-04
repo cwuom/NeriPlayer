@@ -38,6 +38,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class LocalAudioImportManagerTest {
     @Before
@@ -363,7 +364,7 @@ class LocalAudioImportManagerTest {
             rootEntriesComplete: Boolean = true,
             audio: StoredEntry = completedAudio
         ): ManagedDownloadCandidatePublicationGate {
-            val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+            val snapshot = emptyDownloadLibrarySnapshot().copy(
                 audioEntries = listOf(audio),
                 metadataEntriesByAudioName = mapOf(
                     audio.name to managedAudioEntry(name = "${audio.name}.npmeta.json")
@@ -490,7 +491,7 @@ class LocalAudioImportManagerTest {
             managedAudioEntry("netease - 鹿乃 - 夜明けと蛍 (1).flac"),
             managedAudioEntry("netease - Yael Naim - New Soul.flac")
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = audioEntries
         )
         val gate = ManagedDownloadCandidatePublicationGate(
@@ -517,7 +518,7 @@ class LocalAudioImportManagerTest {
     @Test
     fun `standalone audio discovered after a complete snapshot remains scannable`() {
         val gate = ManagedDownloadCandidatePublicationGate(
-            snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot(),
+            snapshot = emptyDownloadLibrarySnapshot(),
             treeDocumentId = "primary:neriplayer-download"
         )
 
@@ -534,7 +535,7 @@ class LocalAudioImportManagerTest {
     fun `missing or incomplete snapshot cannot prove managed sidecars are absent`() {
         listOf(
             null,
-            ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(rootEntriesComplete = false)
+            emptyDownloadLibrarySnapshot().copy(rootEntriesComplete = false)
         ).forEach { snapshot ->
             val gate = ManagedDownloadCandidatePublicationGate(
                 snapshot = snapshot,
@@ -550,7 +551,7 @@ class LocalAudioImportManagerTest {
     @Test
     fun `pending audio without sidecars cannot be published as standalone audio`() {
         val pending = managedAudioEntry("song.flac.npdl_pending.001.pending")
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             pendingAudioEntries = listOf(pending)
         )
         val gate = ManagedDownloadCandidatePublicationGate(
@@ -571,7 +572,7 @@ class LocalAudioImportManagerTest {
     @Test
     fun `unreadable or pending metadata cannot be mistaken for an absent sidecar`() {
         val audio = managedAudioEntry("Song.FLAC")
-        val emptySnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val emptySnapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio)
         )
         listOf(

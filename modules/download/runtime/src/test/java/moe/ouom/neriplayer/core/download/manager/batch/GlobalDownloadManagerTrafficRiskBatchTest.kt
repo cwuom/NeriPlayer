@@ -74,8 +74,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     @Before
     fun prepareFixture() {
         previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        previousSnapshotJobs = checkNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job])
-            .children.toSet()
+        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
         previousTaskAttempts = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         `when`(connectivity.activeNetwork).thenReturn(network)
@@ -115,7 +114,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             withTimeout(5_000L) {
                 checkNotNull(manager.scope.coroutineContext[Job]).children
                     .filterNot { it in previousManagerJobs }.toList().forEach { it.cancelAndJoin() }
-                checkNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job]).children
+                ManagedDownloadStorage.snapshotJobsForTest()
                     .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
             }
             val createdTasks = manager.taskStore.currentTasks().filter { task ->

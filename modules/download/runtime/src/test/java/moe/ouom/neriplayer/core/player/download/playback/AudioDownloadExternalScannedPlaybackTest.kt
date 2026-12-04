@@ -48,6 +48,7 @@ import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -156,10 +157,10 @@ class AudioDownloadExternalScannedPlaybackTest {
             listOfNotNull(grant(currentRoot, write = true), grant(externalRoot).takeIf { externalReadGranted })
         }.`when`(resolver).persistedUriPermissions
 
-        ManagedDownloadStorage.settings.updateDirectoryUri(currentRoot.toString())
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
-        ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(currentRoot.toString())
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        val snapshot = emptyDownloadLibrarySnapshot()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
             context,
             ManagedDownloadStorage.currentSnapshotRootKey(context),
             snapshot
@@ -174,8 +175,8 @@ class AudioDownloadExternalScannedPlaybackTest {
     @After
     fun tearDown() = runBlocking {
         GlobalDownloadManager.catalogRefresh.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
-        ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
@@ -829,8 +830,8 @@ class AudioDownloadExternalScannedPlaybackTest {
     }
 
     private fun configureSelectedRootWithBridge(song: SongItem, directoryUri: String? = externalRoot.toString()) {
-        ManagedDownloadStorage.settings.updateDirectoryUri(directoryUri)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(directoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         rememberCurrentBridge(song, alternateAudioUri)
     }
 
