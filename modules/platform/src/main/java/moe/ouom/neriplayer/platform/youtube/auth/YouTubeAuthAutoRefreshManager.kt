@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -621,6 +622,10 @@ class YouTubeAuthAutoRefreshManager(
     }
 
     private suspend fun releaseWebView() = withContext(NonCancellable + Dispatchers.Main) {
+        releaseWebViewOnMain(rendererGone = false)
+    }
+
+    private fun releaseWebViewOnMain(rendererGone: Boolean) {
         pendingPageLoad?.complete(false)
         pendingPageLoad = null
         val activeWebView = webView
@@ -631,9 +636,12 @@ class YouTubeAuthAutoRefreshManager(
         webViewUserAgent = ""
         runCatching { removeYouTubeBackgroundWebViewGuard(guard) }
             .onFailure { NPLogger.w(TAG, "Failed to remove refresh WebView guard", it) }
-        if (activeWebView == null) return@withContext
-        runCatching { activeWebView.stopLoading() }
-            .onFailure { NPLogger.w(TAG, "Failed to stop refresh WebView", it) }
+        if (activeWebView == null) return
+        // 渲染进程已退出的实例不能再操作页面，只能直接销毁
+        if (!rendererGone) {
+            runCatching { activeWebView.stopLoading() }
+                .onFailure { NPLogger.w(TAG, "Failed to stop refresh WebView", it) }
+        }
         runCatching {
             activeWebView.webChromeClient = null
             activeWebView.webViewClient = WebViewClient()
@@ -646,6 +654,9 @@ class YouTubeAuthAutoRefreshManager(
     internal suspend fun releaseWebViewForTest() {
         releaseWebView()
     }
+
+    @VisibleForTesting
+    internal suspend fun ensureWebViewForTest(): WebView? = ensureWebView()
 
     private suspend fun syncCookies(
         activeWebView: WebView,
@@ -682,8 +693,12 @@ class YouTubeAuthAutoRefreshManager(
         }
         val deferred = CompletableDeferred<Boolean>()
         val started = withContext(Dispatchers.Main) {
+            // 渲染进程退出后实例已被销毁，后续页面都不再加载
+            if (webView !== activeWebView) return@withContext false
             activeWebView.stopLoading()
             if (!awaitWebViewRoute(applicationContext) || ForegroundWebLoginGuard.isActive) return@withContext false
+            // 等路由时主线程可能已处理渲染进程退出，登记等待前再确认一次
+            if (webView !== activeWebView) return@withContext false
             authStore.runIfCurrent(snapshot) {
                 capturedHeaders = null
                 pendingPageLoad = deferred
@@ -858,6 +873,7 @@ class YouTubeAuthAutoRefreshManager(
         activeWebView: WebView,
         script: String
     ): String? = withContext(Dispatchers.Main) {
+        if (webView !== activeWebView) return@withContext null
         val result = CompletableDeferred<String?>()
         activeWebView.evaluateJavascript(script) { raw ->
             result.complete(decodeEvaluateJavascriptValue(raw))
@@ -895,6 +911,15 @@ class YouTubeAuthAutoRefreshManager(
                 pendingPageLoad = null
             }
             super.onPageFinished(view, url)
+        }
+
+        // 应用内的 WebView 共用渲染进程，这里返回 false 时渲染进程被回收或崩溃会连带结束整个应用
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            NPLogger.w(TAG, "refresh WebView renderer gone didCrash=${detail.didCrash()}")
+            if (view === webView) {
+                releaseWebViewOnMain(rendererGone = true)
+            }
+            return true
         }
     }
 }

@@ -36,6 +36,7 @@ import android.view.MenuItem
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -98,8 +99,11 @@ class BiliWebLoginActivity : ComponentActivity() {
     }
 
     private lateinit var webView: WebView
+    private var webViewReleased = false
+    private val hasLiveWebView: Boolean
+        get() = this::webView.isInitialized && !webViewReleased
     private val webBackNavigation = WebLoginBackNavigation(
-        canGoBack = { this::webView.isInitialized && webView.canGoBack() },
+        canGoBack = { hasLiveWebView && webView.canGoBack() },
         goBack = { webView.goBack() }
     )
     private lateinit var toolbar: MaterialToolbar
@@ -203,7 +207,7 @@ class BiliWebLoginActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             CookieManager.getInstance().flush()
             webView.onPause()
         }
@@ -212,7 +216,7 @@ class BiliWebLoginActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             webView.resumeTimers()
             webView.onResume()
         }
@@ -220,7 +224,7 @@ class BiliWebLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         loginCompletionWatcher.stop()
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
         }
@@ -311,7 +315,7 @@ class BiliWebLoginActivity : ComponentActivity() {
             "https://www.bilibili.com",
             "https://m.bilibili.com"
         ).forEach(WebStorage.getInstance()::deleteOrigin)
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             webView.clearCache(true)
             webView.clearHistory()
         }
@@ -331,7 +335,7 @@ class BiliWebLoginActivity : ComponentActivity() {
     }
 
     private fun reloadLoginPage(reason: String) {
-        if (hasReturned || !this::webView.isInitialized) {
+        if (hasReturned || !hasLiveWebView) {
             return
         }
         NPLogger.d(LOG_TAG, "Loading Bilibili login reason=$reason url=$LOGIN_URL")
@@ -426,6 +430,19 @@ class BiliWebLoginActivity : ComponentActivity() {
             NPLogger.e(LOG_TAG, "SSL error: $error")
             handler?.cancel()
         }
+
+        // 应用内的 WebView 共用渲染进程，返回 false 时渲染进程被回收或崩溃会连带结束整个登录进程
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            releaseWebViewAfterRendererGone(view, detail)
+            return true
+        }
+    }
+
+    private fun releaseWebViewAfterRendererGone(view: WebView, detail: RenderProcessGoneDetail) {
+        webViewReleased = true
+        hasReturned = true
+        loginCompletionWatcher.stop()
+        closeLoginAfterRendererGone(view, detail, LOG_TAG)
     }
 
     private inner class InnerChromeClient : WebChromeClient() {
