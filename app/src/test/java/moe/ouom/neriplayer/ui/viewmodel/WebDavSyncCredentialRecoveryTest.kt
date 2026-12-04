@@ -207,12 +207,11 @@ class WebDavSyncCredentialRecoveryTest {
         }
     }
 
-    private fun viewModel(storage: WebDavStorage? = null): WebDavSyncViewModel = WebDavSyncViewModel().also { model ->
-        viewModels += model
-        model.ioDispatcher = Dispatchers.Main
-        if (storage != null) WebDavSyncViewModel::class.java.getDeclaredField("storage")
-            .apply { isAccessible = true }.set(model, storage)
-    }
+    private fun viewModel(storage: WebDavStorage? = null): WebDavSyncViewModel =
+        (if (storage != null) WebDavSyncViewModel(storage) else WebDavSyncViewModel()).also { model ->
+            viewModels += model
+            model.ioDispatcher = Dispatchers.Main
+        }
 
     private fun storage(): WebDavStorage = mock(WebDavStorage::class.java).also {
         `when`(it.isPersistent).thenReturn(true)

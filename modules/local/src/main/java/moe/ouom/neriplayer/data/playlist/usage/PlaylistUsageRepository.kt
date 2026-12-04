@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.playlist.usage
 
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -178,7 +179,7 @@ class PlaylistUsageRepository internal constructor(
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
     private val file: File by lazy { File(appContext.filesDir, "playlist_usage.json") }
     private val syncStorage by lazy { SecureTokenStorage(appContext) }
@@ -232,6 +233,14 @@ class PlaylistUsageRepository internal constructor(
     }
 
     internal suspend fun awaitInitialLoad() = initialLoad.join()
+
+    /** 测试用：换掉后台作用域并返回旧值，旧作用域是否取消由调用方决定 */
+    @VisibleForTesting
+    internal fun replaceScopeForTest(replacement: CoroutineScope): CoroutineScope {
+        val previous = scope
+        scope = replacement
+        return previous
+    }
 
     private fun finishInitialLoad(loaded: List<UsageEntry>?) = synchronized(mutationLock) {
         initialLoadInFlight = false

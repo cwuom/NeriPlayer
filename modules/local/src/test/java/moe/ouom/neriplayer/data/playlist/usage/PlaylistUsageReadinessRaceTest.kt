@@ -247,9 +247,7 @@ class PlaylistUsageReadinessRaceTest {
         init {
             beforeInitialCompletion(repository)
             runBlocking { repository.awaitInitialLoad() }
-            val scope = PlaylistUsageRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (scope.get(repository) as CoroutineScope).cancel()
-            scope.set(repository, ownedScope)
+            repository.replaceScopeForTest(ownedScope).cancel()
             val storage = mock(SecureTokenStorage::class.java)
             `when`(storage.getOrCreateDeviceId()).thenReturn("fixture-device")
             `when`(storage.getPlaylistUsageDeletions()).thenReturn(emptyMap())

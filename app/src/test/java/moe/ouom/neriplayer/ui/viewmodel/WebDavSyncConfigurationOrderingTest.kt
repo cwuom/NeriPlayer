@@ -82,10 +82,9 @@ class WebDavSyncConfigurationOrderingTest {
         val io = ControlledIoDispatcher()
         val storage = mock(WebDavStorage::class.java)
         `when`(storage.isPersistent).thenReturn(true)
-        val model = WebDavSyncViewModel().also {
+        val model = WebDavSyncViewModel(storage).also {
             models += it
             it.ioDispatcher = io
-            WebDavSyncViewModel::class.java.getDeclaredField("storage").apply { isAccessible = true }.set(it, storage)
         }
         val fixture = Fixture(io, model)
         doAnswer {

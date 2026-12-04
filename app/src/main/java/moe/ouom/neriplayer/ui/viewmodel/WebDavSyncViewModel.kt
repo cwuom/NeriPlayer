@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.viewmodel
 import moe.ouom.neriplayer.data.sync.host.createWebDavSyncClient
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.concurrent.atomic.AtomicLong
@@ -33,7 +34,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 
-class WebDavSyncViewModel : ViewModel() {
+class WebDavSyncViewModel() : ViewModel() {
     private val _uiState = MutableStateFlow(WebDavSyncUiState())
     val uiState: StateFlow<WebDavSyncUiState> = _uiState
 
@@ -48,6 +49,12 @@ class WebDavSyncViewModel : ViewModel() {
     // 清除已进入底层后无法可靠取消，新保存必须等待它结束
     private val configurationWrites = Mutex()
     private val configurationGeneration = AtomicLong()
+
+    /** 测试用：预置存储，生产路径仍在首次访问时于 IO 线程创建 */
+    @VisibleForTesting
+    internal constructor(storage: WebDavStorage) : this() {
+        this.storage = storage
+    }
 
     fun initialize(context: Context) {
         val appContext = context.applicationContext
