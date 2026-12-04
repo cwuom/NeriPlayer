@@ -60,7 +60,7 @@ internal fun parseQQMusicuSearchSongs(root: JSONObject): List<SongSearchInfo> {
     val items = body.songArrayOrNull("item_song")
         ?: body.optJSONObject("song")?.songArrayOrNull("list")
         ?: throw QQMusicResponseException("QQ 音乐搜索响应缺少歌曲列表")
-    return items.mapObjectsNotNull { item ->
+    return items.requireQQMusicSongs("musicu") { item ->
         val album = item.optJSONObject("album")
         qqMusicSong(
             mid = item.optCleanString("mid"),
@@ -78,7 +78,7 @@ internal fun parseQQMusicLegacySearchSongs(root: JSONObject): List<SongSearchInf
     root.requireQQMusicSuccess("client_search_cp")
     val items = root.optJSONObject("data")?.optJSONObject("song")?.songArrayOrNull("list")
         ?: throw QQMusicResponseException("QQ 音乐旧版搜索响应缺少歌曲列表")
-    return items.mapObjectsNotNull { item ->
+    return items.requireQQMusicSongs("client_search_cp") { item ->
         qqMusicSong(
             mid = item.optCleanString("songmid"),
             name = item.optCleanString("songname"),
@@ -148,8 +148,8 @@ private fun qqMusicSong(
 // 缺少业务码说明响应不是搜索接口的（比如被替换成 {}），不能当作“没有结果”
 private fun JSONObject.requireQQMusicSuccess(where: String) {
     if (isNull("code")) throw QQMusicResponseException("QQ 音乐接口 $where 的响应缺少 code")
-    val code = optInt("code", 0)
-    val subcode = optInt("subcode", 0)
+    val code = requireQQMusicInt("code", where)
+    val subcode = if (isNull("subcode")) 0 else requireQQMusicInt("subcode", where)
     if (code != 0 || subcode != 0) {
         val message = optCleanString("message") ?: optCleanString("msg")
         throw QQMusicResponseException(
@@ -158,7 +158,23 @@ private fun JSONObject.requireQQMusicSuccess(where: String) {
     }
 }
 
-/** 字段缺失算没有结果；存在却不是数组说明接口结构变了，按失败处理 */
+// optInt 会把 "denied" 这类非数字悄悄读成 0，等于当成成功；这里只认整数
+private fun JSONObject.requireQQMusicInt(name: String, where: String): Int =
+    opt(name) as? Int ?: throw QQMusicResponseException("QQ 音乐接口 $where 的 $name 不是整数")
+
+/** 原始列表非空却一首都解析不出来，说明字段结构变了，不能当成“没有结果”；混合列表保留能用的 */
+private inline fun JSONArray.requireQQMusicSongs(
+    where: String,
+    transform: (JSONObject) -> SongSearchInfo?
+): List<SongSearchInfo> {
+    val songs = mapObjectsNotNull(transform)
+    if (songs.isEmpty() && length() > 0) {
+        throw QQMusicResponseException("QQ 音乐接口 $where 返回了 ${length()} 项，但没有可用的歌曲")
+    }
+    return songs
+}
+
+/** 字段缺失返回 null，由调用方决定；存在却不是数组说明接口结构变了，按失败处理 */
 private fun JSONObject.songArrayOrNull(name: String): JSONArray? {
     if (isNull(name)) return null
     return optJSONArray(name) ?: throw QQMusicResponseException("QQ 音乐搜索响应的 $name 不是数组")
