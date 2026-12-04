@@ -135,6 +135,22 @@ class CountStateTest(unittest.TestCase):
         ''')
         self.assertEqual((1, 0), count_state(source, "Manager"))
 
+    def test_primary_constructor_may_start_on_the_next_line(self):
+        cases = {
+            "class Manager\nprivate constructor(val x: Int) {\n    var state = 1\n}\n": (1, 0),
+            "class Manager\n    @Inject\n    internal constructor(var x: Int) {\n    var state = 1\n}\n": (2, 0),
+            'class Manager @Suppress("x") constructor(var x: Int) {\n    var state = 1\n}\n': (2, 0),
+            "class Manager\n(var x: Int) {\n    var state = 1\n}\n": (2, 0),
+            "class Manager\n<T>(var x: T) {\n    var state = 1\n}\n": (2, 0),
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(expected, count_state(source, "Manager"))
+
+    def test_annotation_on_the_next_declaration_does_not_continue_the_header(self):
+        source = "class Manager(val x: Int)\n@Keep class Other {\n    var y = 1\n}\n"
+        self.assertEqual((0, 0), count_state(source, "Manager"))
+
     def test_rejects_missing_object(self):
         with self.assertRaises(ValueError):
             count_state("class Other {\n    var y = 1\n}\n", "Manager")

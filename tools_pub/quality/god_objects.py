@@ -20,10 +20,12 @@ MUTABLE_HOLDER = re.compile(
     r'\b(?:Mutable(?:State|Shared)Flow|MutableList|MutableMap|MutableSet|mutable(?:List|Map|Set)Of|'
     r'Concurrent(?:HashMap|LinkedQueue)|Atomic(?:Reference|Long|Integer|Boolean)|LruCache|Channel)\b'
 )
-# 声明头可以跨行：上一行以 , 或 : 结尾，或下一行以 : , { . where 开头时仍属于同一个声明
-HEADER_CONTINUES = re.compile(r'\s*(?:[:,{.]|where\b)')
+CONSTRUCTOR_KEYWORD = r'(?:@[\w.:]+(?:\([^()]*\))?\s*)*(?:(?:public|private|internal|protected)\s+)*constructor\b'
+# 声明头可以跨行：上一行以 , 或 : 结尾，或下一行以 : , { . ( < where 或主构造函数开头时仍属于同一个声明；
+# 单独的注解不算，它可能属于下一个声明
+HEADER_CONTINUES = re.compile(rf'\s*(?:[:,{{.(<]|where\b|{CONSTRUCTOR_KEYWORD})')
 # 主构造函数里直接声明的 var 和类体里的 var 一样是实例状态，挪进构造函数不能绕过预算
-PRIMARY_CONSTRUCTOR = re.compile(r'\s*(?:<[^>{}]*>)?\s*(?:[^(){}]*?\bconstructor\s*)?\(')
+PRIMARY_CONSTRUCTOR = re.compile(rf'\s*(?:<[^>{{}}]*>)?\s*(?:{CONSTRUCTOR_KEYWORD}\s*)?\(')
 CONSTRUCTOR_VAR = re.compile(
     r'\s*(?:@[\w.:]+(?:\([^()]*\))?\s+)*(?:(?:public|private|internal|protected|override|open|final)\s+)*var\s+[A-Za-z_]'
 )
