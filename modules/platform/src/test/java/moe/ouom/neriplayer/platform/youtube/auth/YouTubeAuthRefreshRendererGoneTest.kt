@@ -11,7 +11,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
+import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,6 +65,41 @@ class YouTubeAuthRefreshRendererGoneTest {
         assertTrue(shadowOf(webView).wasDestroyCalled())
         assertNull(manager.webViewForTest)
         assertNull(manager.pendingPageLoadForTest)
+    }
+
+    @Test
+    fun `renderer exit while waiting for the route never loads into the released WebView`() = runTest {
+        val enabled = YouTubeFeatureGate.isEnabled()
+        YouTubeFeatureGate.update(true)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body("".toResponseBody()).build()
+        }.build()
+        val store = RefreshTestAuthStore(YouTubeAuthBundle(
+            cookies = mapOf("__Secure-1PSID" to "synthetic-session", "SAPISID" to "synthetic-binding"),
+            savedAt = 1L
+        ))
+        var released: WebView? = null
+        lateinit var manager: YouTubeAuthAutoRefreshManager
+        // 路由等待是挂起点，主线程可以在这期间处理渲染进程退出
+        manager = YouTubeAuthAutoRefreshManager(RuntimeEnvironment.getApplication(), { client }, store) {
+            manager.webViewForTest?.let { view ->
+                released = view
+                shadowOf(view).webViewClient.onRenderProcessGone(view, killedRenderer())
+            }
+            true
+        }
+        try {
+            assertFalse(manager.refreshIfNeeded("renderer exit during route wait", force = true).refreshed)
+
+            val view = checkNotNull(released)
+            assertNull(shadowOf(view).lastLoadedUrl)
+            assertTrue(shadowOf(view).wasDestroyCalled())
+        } finally {
+            YouTubeFeatureGate.update(enabled)
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
+        }
     }
 
     private fun killedRenderer(): RenderProcessGoneDetail =

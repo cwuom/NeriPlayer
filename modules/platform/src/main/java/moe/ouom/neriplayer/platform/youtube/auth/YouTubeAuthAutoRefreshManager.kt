@@ -697,6 +697,8 @@ class YouTubeAuthAutoRefreshManager(
             if (webView !== activeWebView) return@withContext false
             activeWebView.stopLoading()
             if (!awaitWebViewRoute(applicationContext) || ForegroundWebLoginGuard.isActive) return@withContext false
+            // 等路由时主线程可能已处理渲染进程退出，登记等待前再确认一次
+            if (webView !== activeWebView) return@withContext false
             authStore.runIfCurrent(snapshot) {
                 capturedHeaders = null
                 pendingPageLoad = deferred

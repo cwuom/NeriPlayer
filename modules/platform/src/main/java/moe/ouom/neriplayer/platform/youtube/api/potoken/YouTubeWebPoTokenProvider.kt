@@ -483,6 +483,8 @@ class YouTubeWebPoTokenProvider(
                 activeWebView.settings.userAgentString = auth.resolveBootstrapUserAgent()
                 activeWebView.stopLoading()
                 if (!WebViewNetworkRoute.awaitCurrent(activeWebView.context)) return@withContext false
+                // 等路由时主线程可能已处理渲染进程退出，加载前再确认一次
+                if (webView !== activeWebView) return@withContext false
                 activeWebView.loadUrl(bootstrapUrl)
                 true
             }
