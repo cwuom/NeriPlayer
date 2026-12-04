@@ -180,7 +180,7 @@ private val INDEX_PREFIX = Regex("""^\d{1,4}\s?[.、．)）:：]\s?""")
 private val DASH_INDEX_PREFIX = Regex("""^\d{1,4}\s?-\s?(.+)""")
 
 /**
- * 字段分隔符。输入行已经过 [collapseWhitespace]，空白最多一个，正则不会在长空白上反复回溯。
+ * 字段分隔符。输入行已经过 [collapseWhitespace]，连续空格最多一个（正则里没有 tab），正则不会在长空白上反复回溯。
  *
  * ASCII `-` 必须两侧带空格，否则 `AC-DC`、`B-52's` 这类歌名会被切开；
  * `—`、`–`、`|` 本来就很少出现在歌名里，不加空格也按分隔符处理。
@@ -196,21 +196,27 @@ private val CSV_ARTIST_HEADER_LABELS = setOf(
 )
 private val CSV_TITLE_ONLY_HEADER_LABELS = setOf("歌名", "歌曲", "曲名", "标题")
 
-/** 把连续空白压成一个并去掉首尾空白；连续空白里有 tab 时保留一个 tab 作 tsv 分隔。手写扫描保证线性。 */
+/**
+ * 把连续空白压成一个并去掉首尾空白；连续空白里有 tab 时只保留其中的 tab 作 tsv 分隔，
+ * 个数不变：`Intro<tab><tab>Album` 的第二列是空的歌手，不能合并后让专辑顶上来。手写扫描保证线性。
+ */
 private fun collapseWhitespace(line: String): String {
     val builder = StringBuilder(line.length)
     var pendingSpace = false
-    var pendingTab = false
+    var pendingTabs = 0
     line.forEach { char ->
         if (char.isWhitespace()) {
-            if (char == '\t') pendingTab = true else pendingSpace = true
+            if (char == '\t') pendingTabs++ else pendingSpace = true
             return@forEach
         }
-        if (builder.isNotEmpty() && (pendingTab || pendingSpace)) {
-            builder.append(if (pendingTab) '\t' else ' ')
+        if (builder.isNotEmpty()) {
+            when {
+                pendingTabs > 0 -> repeat(pendingTabs) { builder.append('\t') }
+                pendingSpace -> builder.append(' ')
+            }
         }
         pendingSpace = false
-        pendingTab = false
+        pendingTabs = 0
         builder.append(char)
     }
     return builder.toString()
@@ -288,16 +294,17 @@ private fun parseTextLine(line: String): PlaylistOrderEntry? {
     val stripped = trimQuotes(stripIndexPrefix(line))
     if (stripped.isEmpty()) return null
     // 切分都限定段数：只用前几段，病态长行不能拆出海量字符串
-    val tabFields = stripped.split('\t', limit = 3).map { it.trim() }.filter { it.isNotEmpty() }
-    // tab 分隔的两列是用户明确给出的字段，不再拿整行去猜歌名
-    val explicitColumns = tabFields.size >= 2
+    val tabColumns = stripped.split('\t', limit = 3)
+    // tab 分隔的两列是用户明确给出的字段，不再拿整行去猜歌名；
+    // 列位置有含义，空的第二列表示没有歌手，第三列起（专辑之类）不参与匹配
+    val explicitColumns = tabColumns.size >= 2
     val fields = if (explicitColumns) {
-        tabFields
+        tabColumns.take(2).map { it.trim() }.filter { it.isNotEmpty() }
     } else {
         stripped.split(DASH_SEPARATOR, limit = MAX_SPLIT_FIELDS + 1).map { it.trim() }.filter { it.isNotEmpty() }
     }
     val primary = fields.firstOrNull() ?: return null
-    // tab 列多出来的通常是专辑之类的附加列，只取前两列；分隔符切出来的多段要保留，不能丢掉歌手
+    // 分隔符切出来的多段要保留，不能丢掉歌手
     val dashSegments = if (explicitColumns) emptyList() else fields
     return PlaylistOrderEntry(
         primary = primary,

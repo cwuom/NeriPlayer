@@ -383,7 +383,7 @@ private fun PlaylistOrderImportSection(
         match.matchedCount,
         match.unmatchedEntries.size
     )
-    val unmatchedPreview = match.unmatchedEntries.take(IMPORT_UNMATCHED_PREVIEW_LIMIT)
+    val unmatchedPreview = previewUnmatchedEntries(match.unmatchedEntries)
     val summary = if (unmatchedPreview.isEmpty()) {
         matchedSummary
     } else {
@@ -613,6 +613,3 @@ private fun SortOrganizeRow(
 }
 
 private const val SORT_GRID_COLUMNS = 3
-
-/** 匹配结果里最多展示几个未匹配条目，避免把面板撑爆。 */
-private const val IMPORT_UNMATCHED_PREVIEW_LIMIT = 3

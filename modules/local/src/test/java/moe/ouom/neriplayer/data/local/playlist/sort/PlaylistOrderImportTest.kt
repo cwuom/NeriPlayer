@@ -715,6 +715,18 @@ class PlaylistOrderImportTest {
         assertEquals(1, match.matchedCount)
     }
 
+    @Test
+    fun `empty tab column stays an empty artist instead of shifting the album in`() {
+        val songs = listOf(song(id = 1, name = "Intro", artist = "Bob"), song(id = 2, name = "Outro", artist = "Alice"))
+
+        val parse = parsePlaylistOrderText("Intro\t\tAlbum\nOutro\tAlice\tAlbum")
+        val match = matchPlaylistOrder(songs, parse.entries)
+
+        assertEquals(listOf("Intro" to null, "Outro" to "Alice"), parse.entries.map { it.fields() })
+        assertEquals(listOf(1L, 2L), match.orderedSongs.map { it.id })
+        assertEquals(2, match.matchedCount)
+    }
+
     private fun PlaylistOrderEntry.fields() = primary to secondary
 
     private fun song(id: Long, name: String, artist: String = "Artist $id") = SongItem(

@@ -55,6 +55,21 @@ class LocalPlaylistOrderDocumentTest {
         assertNull(overLimit)
     }
 
+    @Test
+    fun `unmatched preview bounds both entry count and entry length`() {
+        val emoji = "\uD83C\uDFB5"
+        val boundary = "a".repeat(UNMATCHED_PREVIEW_MAX_CHARS - 1) + emoji
+        val entries = listOf("x".repeat(1_000_000), boundary, "short", "fourth")
+
+        val preview = previewUnmatchedEntries(entries)
+
+        assertEquals(3, preview.size)
+        assertTrue(preview.all { it.length <= UNMATCHED_PREVIEW_MAX_CHARS + 1 })
+        assertEquals("x".repeat(UNMATCHED_PREVIEW_MAX_CHARS) + "\u2026", preview[0])
+        assertEquals("a".repeat(UNMATCHED_PREVIEW_MAX_CHARS - 1) + "\u2026", preview[1])
+        assertEquals("short", preview[2])
+    }
+
     private fun loadedText(bytes: ByteArray): String {
         val result = decodePlaylistOrderDocument(bytes)
         assertTrue("expected Loaded but was $result", result is PlaylistOrderDocumentResult.Loaded)

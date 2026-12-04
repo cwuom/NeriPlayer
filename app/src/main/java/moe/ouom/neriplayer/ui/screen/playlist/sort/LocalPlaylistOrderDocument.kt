@@ -32,6 +32,24 @@ internal val PLAYLIST_ORDER_DOCUMENT_MIME_TYPES = arrayOf(
     "application/octet-stream"
 )
 
+/** 匹配结果里最多展示几个未匹配条目、每条最多几个字符，避免把面板撑爆。 */
+private const val UNMATCHED_PREVIEW_LIMIT = 3
+internal const val UNMATCHED_PREVIEW_MAX_CHARS = 40
+
+/**
+ * 面板摘要里展示的未匹配条目：条数和每条长度都有上限。只限条数不够，
+ * 一行上百万字符的未匹配条目会让摘要 `Text` 在主线程排版整段文字。
+ */
+internal fun previewUnmatchedEntries(entries: List<String>): List<String> =
+    entries.take(UNMATCHED_PREVIEW_LIMIT).map(::ellipsize)
+
+private fun ellipsize(value: String): String {
+    if (value.length <= UNMATCHED_PREVIEW_MAX_CHARS) return value
+    // 不能把代理对从中间截断，否则会留下半个 emoji
+    val end = UNMATCHED_PREVIEW_MAX_CHARS - if (value[UNMATCHED_PREVIEW_MAX_CHARS - 1].isHighSurrogate()) 1 else 0
+    return value.substring(0, end) + "\u2026"
+}
+
 /** 「从文件导入顺序」的四态：未开始 / 读取中 / 失败 / 已匹配待应用。 */
 internal sealed interface PlaylistOrderImportState {
     data object Idle : PlaylistOrderImportState
