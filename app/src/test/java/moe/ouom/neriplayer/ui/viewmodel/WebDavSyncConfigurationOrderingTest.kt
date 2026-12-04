@@ -14,19 +14,18 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
-import moe.ouom.neriplayer.data.sync.host.createWebDavSyncClient
 import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
-import org.mockito.Mockito.mockStatic
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WebDavSyncConfigurationOrderingTest {
@@ -43,7 +42,7 @@ class WebDavSyncConfigurationOrderingTest {
     fun `a queued clear cannot remove replacement credentials or reset their displayed state`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val fixture = fixture()
-        withClient {
+        withScheduler {
             fixture.model.clearConfiguration(context)
             testScheduler.runCurrent()
             assertEquals(1, fixture.io.pending)
@@ -68,7 +67,7 @@ class WebDavSyncConfigurationOrderingTest {
             fixture.configureReplacement()
             drain(fixture.io)
         }
-        withClient {
+        withScheduler {
             fixture.model.clearConfiguration(context)
             testScheduler.runCurrent()
             fixture.io.runFirst()
@@ -82,7 +81,14 @@ class WebDavSyncConfigurationOrderingTest {
         val io = ControlledIoDispatcher()
         val storage = mock(WebDavStorage::class.java)
         `when`(storage.isPersistent).thenReturn(true)
-        val model = WebDavSyncViewModel(storage).also {
+        val api = mock(WebDavApiClient::class.java)
+        `when`(api.validateConnection("https://dav.example", "replacement")).thenReturn(Result.success(Unit))
+        val model = WebDavSyncViewModel(storage) { actualContext, username, password ->
+            assertSame(context, actualContext)
+            assertEquals("replacement-user", username)
+            assertEquals("replacement-password", password)
+            api
+        }.also {
             models += it
             it.ioDispatcher = io
         }
@@ -99,15 +105,8 @@ class WebDavSyncConfigurationOrderingTest {
         return fixture
     }
 
-    private fun withClient(block: () -> Unit) {
-        val api = mock(WebDavApiClient::class.java)
-        `when`(api.validateConnection("https://dav.example", "replacement")).thenReturn(Result.success(Unit))
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<WebDavApiClient> {
-                createWebDavSyncClient(context, "replacement-user", "replacement-password")
-            }.thenReturn(api)
-            mockConstruction(Class.forName("moe.ouom.neriplayer.data.sync.work.SyncWorkScheduler")).use { block() }
-        }
+    private fun withScheduler(block: () -> Unit) {
+        mockConstruction(Class.forName("moe.ouom.neriplayer.data.sync.work.SyncWorkScheduler")).use { block() }
     }
 
     private fun TestScope.drain(io: ControlledIoDispatcher) {

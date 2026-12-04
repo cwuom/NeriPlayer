@@ -159,7 +159,9 @@ internal fun playHistoryAutoSyncDelayMillis(urgency: PlayHistorySyncUrgency): Lo
 
 class PlayHistoryRepository private constructor(
     private val app: Context,
-    private val roomStore: PlayHistoryRoomStore? = null
+    private val roomStore: PlayHistoryRoomStore? = null,
+    storageFactory: (Context) -> SecureTokenStorage = ::SecureTokenStorage,
+    syncPreferencesFactory: (Context) -> SyncPreferences = ::SyncPreferences
 ) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
@@ -176,10 +178,18 @@ class PlayHistoryRepository private constructor(
     private var baselineTrusted = false
     private var pendingUiChanges = false
     val historyFlow: StateFlow<List<PlayedEntry>> = _history
-    private val storage by lazy { SecureTokenStorage(app) }
-    private val syncPreferences by lazy { SyncPreferences(app) }
+    private val storage by lazy { storageFactory(app) }
+    private val syncPreferences by lazy { syncPreferencesFactory(app) }
     private var lastBatchSyncTime = 0L
+    @VisibleForTesting
+    internal fun setLastBatchSyncTimeForTest(timeMillis: Long) {
+        lastBatchSyncTime = timeMillis
+    }
+
     private val historyMutex = Mutex()
+    @VisibleForTesting
+    internal fun historyMutexForTest(): Mutex = historyMutex
+
     private var pendingSettledSyncJob: Job? = null
     // 首次访问常在主线程，读取放到后台；写入都在同一把锁内先完成加载再叠加
     private val initialLoad: Job = scope.launch {
@@ -759,6 +769,14 @@ class PlayHistoryRepository private constructor(
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: PlayHistoryRepository? = null
+
+        @VisibleForTesting
+        internal fun createForTest(
+            context: Context,
+            roomStore: PlayHistoryRoomStore? = null,
+            storageFactory: (Context) -> SecureTokenStorage = ::SecureTokenStorage,
+            syncPreferencesFactory: (Context) -> SyncPreferences = ::SyncPreferences
+        ): PlayHistoryRepository = PlayHistoryRepository(context, roomStore, storageFactory, syncPreferencesFactory)
 
         fun getInstance(context: Context): PlayHistoryRepository {
             return INSTANCE ?: synchronized(this) {

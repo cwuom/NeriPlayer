@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.data.model.sync.DEFAULT_SYNC_AUTO_ENABLED
+import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
 import moe.ouom.neriplayer.api.sync.webdav.WebDavAuthException
 import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
@@ -34,7 +35,9 @@ import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 
-class WebDavSyncViewModel() : ViewModel() {
+class WebDavSyncViewModel @JvmOverloads constructor(
+    private val createApiClient: (Context, String, String) -> WebDavApiClient = ::createWebDavSyncClient
+) : ViewModel() {
     private val _uiState = MutableStateFlow(WebDavSyncUiState())
     val uiState: StateFlow<WebDavSyncUiState> = _uiState
 
@@ -52,7 +55,10 @@ class WebDavSyncViewModel() : ViewModel() {
 
     /** 测试用：预置存储，生产路径仍在首次访问时于 IO 线程创建 */
     @VisibleForTesting
-    internal constructor(storage: WebDavStorage) : this() {
+    internal constructor(
+        storage: WebDavStorage,
+        createApiClient: (Context, String, String) -> WebDavApiClient = ::createWebDavSyncClient
+    ) : this(createApiClient) {
         this.storage = storage
     }
 
@@ -172,7 +178,7 @@ class WebDavSyncViewModel() : ViewModel() {
             try {
                 accessStorage(appContext) { }
                 val result = withContext(ioDispatcher) {
-                    createWebDavSyncClient(appContext, normalizedUsername, password)
+                    createApiClient(appContext, normalizedUsername, password)
                         .validateConnection(normalizedServerUrl, normalizedBasePath)
                 }
                 if (generation != configurationGeneration.get()) return@launch

@@ -890,9 +890,8 @@ class PlaylistUsagePersistenceTest {
     fun `sync waiting for persistence cannot acknowledge after a newer UI generation`() = runTest {
         val room = mockPlaylistUsageRoomStore()
         `when`(room.readIfRoomPrimary()).thenReturn(listOf(entry()))
-        Fixture(this, room).use { fixture ->
-            val mutex = PlaylistUsageRepository::class.java.getDeclaredField("persistenceMutex")
-                .also { it.isAccessible = true }.get(fixture.repository) as Mutex
+        val mutex = Mutex()
+        Fixture(this, room, persistenceMutex = mutex).use { fixture ->
             mutex.lock()
             val pending = async { runCatching { fixture.repository.applyMergedStatsAndPersist(listOf(remote())) } }
             runCurrent()
@@ -1228,7 +1227,8 @@ class PlaylistUsagePersistenceTest {
         testScope: TestScope,
         room: PlaylistUsageRoomStore,
         storageOverride: SecureTokenStorage? = null,
-        uiScheduler: TestCoroutineScheduler = testScope.testScheduler
+        uiScheduler: TestCoroutineScheduler = testScope.testScheduler,
+        persistenceMutex: Mutex = Mutex()
     ) : Closeable {
         private val ownedScope = CoroutineScope(SupervisorJob(testScope.backgroundScope.coroutineContext[Job]) + StandardTestDispatcher(uiScheduler))
         val repository: PlaylistUsageRepository
@@ -1240,13 +1240,11 @@ class PlaylistUsagePersistenceTest {
                 `when`(it.getPlaylistUsageDeletions()).thenReturn(emptyMap())
                 `when`(it.getPlaylistUsageDeletionsConfirmed()).thenReturn(emptyMap())
             }
-            repository = PlaylistUsageRepository(context, room)
+            repository = PlaylistUsageRepository(context, room, persistenceMutex, storageFactory = { storage })
             runBlocking { repository.awaitInitialLoad() }
             repository.replaceScopeForTest(ownedScope).cancel()
-            PlaylistUsageRepository::class.java.getDeclaredField("syncStorage\$delegate").also { it.isAccessible = true }.set(repository, lazy { storage })
         }
-        fun persistedEntries(): Any = checkNotNull(PlaylistUsageRepository::class.java.getDeclaredField("persistedEntries")
-            .also { it.isAccessible = true }.get(repository))
+        fun persistedEntries(): List<UsageEntry> = repository.persistedEntriesForTest()
         override fun close() = ownedScope.cancel()
     }
 

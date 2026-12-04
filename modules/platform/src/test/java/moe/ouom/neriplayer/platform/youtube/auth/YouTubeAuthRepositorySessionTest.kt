@@ -36,10 +36,7 @@ class YouTubeAuthRepositorySessionTest {
                 return preferences.edit()
             }
         }
-        repository.javaClass.getDeclaredField("encryptedPrefs").apply {
-            isAccessible = true
-            set(repository, countedPreferences)
-        }
+        repository.setEncryptedPrefsForTest(countedPreferences)
 
         val result = repository.updateAuthIfCurrent(responseSnapshot) { current ->
             requireNotNull(mergeYouTubeAuthCookieUpdates(

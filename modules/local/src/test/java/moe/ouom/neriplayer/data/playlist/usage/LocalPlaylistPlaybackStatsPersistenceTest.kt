@@ -538,9 +538,7 @@ class LocalPlaylistPlaybackStatsPersistenceTest {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.filesDir).thenReturn(temporary.root)
-        val constructor = LocalPlaylistPlaybackStatsRepository::class.java.getDeclaredConstructor(Context::class.java, LocalPlaylistPlaybackRoomStore::class.java)
-        constructor.isAccessible = true
-        return constructor.newInstance(context, room).also { repository ->
+        return LocalPlaylistPlaybackStatsRepository.createForTest(context, room).also { repository ->
             if (awaitInitialLoad) runBlocking { repository.awaitInitialLoad() }
         }
     }

@@ -194,7 +194,7 @@ class NeteaseClientLikedSongsTest {
             requests++
             """{"code":200}"""
         }
-        interceptSession(sessionStore(client).currentSession()) { requests++ }
+        interceptSession(client.sessionStoreForTest().currentSession()) { requests++ }
 
         val likeSong = client.createSongLiker()
 
@@ -226,14 +226,14 @@ class NeteaseClientLikedSongsTest {
     fun `bound song liker accepts cookie rotation within the same account session`() {
         val client = NeteaseClient { error("Comment token is outside this test") }
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
-        val capturedSession = sessionStore(client).currentSession()
+        val capturedSession = client.sessionStoreForTest().currentSession()
         val requests = mutableListOf<Request>()
         interceptSession(capturedSession) { requests += it }
         val likeSong = client.createSongLiker()
 
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "rotated-csrf"))
 
-        assertSame(capturedSession, sessionStore(client).currentSession())
+        assertSame(capturedSession, client.sessionStoreForTest().currentSession())
         assertEquals(200, JSONObject(likeSong(42L)).getInt("code"))
         assertEquals(1, requests.size)
         assertEquals("/weapi/radio/like", requests.single().url.encodedPath)
@@ -242,9 +242,9 @@ class NeteaseClientLikedSongsTest {
 
     @Test
     fun `account switching after the identity check cannot change the request session`() {
-        val client = NeteaseClient { error("Comment token is outside this test") }
+        val store = spy(NeteaseRequestSessionStore())
+        val client = NeteaseClient({ error("Comment token is outside this test") }, store)
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
-        val store = spy(sessionStore(client))
         val capturedSession = store.currentSession()
         val replacementSession = NeteaseRequestSession(
             mapOf("MUSIC_U" to "account-b", "__csrf" to "csrf-b")
@@ -253,11 +253,6 @@ class NeteaseClientLikedSongsTest {
         interceptSession(capturedSession) { accountRequests += "account-a" }
         interceptSession(replacementSession) { accountRequests += "account-b" }
         doReturn(capturedSession, capturedSession, replacementSession).`when`(store).currentSession()
-        NeteaseClient::class.java.getDeclaredField("sessionStore").apply {
-            isAccessible = true
-            set(client, store)
-        }
-
         val likeSong = client.createSongLiker()
 
         assertEquals(200, JSONObject(likeSong(42L)).getInt("code"))
@@ -271,21 +266,14 @@ class NeteaseClientLikedSongsTest {
             """{"code":200}"""
         }
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
-        interceptSession(sessionStore(client).currentSession()) { requests++ }
+        interceptSession(client.sessionStoreForTest().currentSession()) { requests++ }
         val likeSong = client.createSongLiker()
 
         changeAccount(client)
-        interceptSession(sessionStore(client).currentSession()) { requests++ }
+        interceptSession(client.sessionStoreForTest().currentSession()) { requests++ }
 
         assertEquals(301, JSONObject(likeSong(42L)).getInt("code"))
         assertEquals(0, requests)
-    }
-
-    private fun sessionStore(client: NeteaseClient): NeteaseRequestSessionStore {
-        return NeteaseClient::class.java.getDeclaredField("sessionStore").run {
-            isAccessible = true
-            get(client) as NeteaseRequestSessionStore
-        }
     }
 
     private fun interceptSession(session: NeteaseRequestSession, onRequest: (Request) -> Unit) {
@@ -299,10 +287,7 @@ class NeteaseClientLikedSongsTest {
                 .body("""{"code":200}""".toResponseBody("application/json".toMediaType()))
                 .build()
         }.build()
-        NeteaseRequestSession::class.java.getDeclaredField("okHttpClient").apply {
-            isAccessible = true
-            set(session, offlineClient)
-        }
+        session.setOkHttpClientForTest(offlineClient)
     }
 
     private fun clientWithResponse(response: String): NeteaseClient = clientWithResponses { response }

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.platform.netease.api.client
  * Created: 2025/8/10
  */
 
+import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo
@@ -191,15 +192,21 @@ internal class NeteaseRequestSession(
         }
     }
 
-    internal val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+    internal var okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
         // use a dynamic ProxySelector so bypass can be toggled at runtime
         .dns(NetworkDns)
         .proxySelector(DynamicProxySelector)
         .build()
+        private set
     internal val http1RetryClient: OkHttpClient = okHttpClient.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
+
+    @VisibleForTesting
+    internal fun setOkHttpClientForTest(client: OkHttpClient) {
+        okHttpClient = client
+    }
 
     fun hasLogin(): Boolean = synchronized(cookieLock) {
         !persistedCookies["MUSIC_U"].isNullOrBlank()
@@ -387,15 +394,20 @@ internal class NeteaseRequestSessionStore {
     }
 }
 
-class NeteaseClient(
-    private val commentCheckToken: suspend () -> String
+class NeteaseClient internal constructor(
+    private val commentCheckToken: suspend () -> String,
+    private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore()
 ) {
+    constructor(commentCheckToken: suspend () -> String) : this(commentCheckToken, NeteaseRequestSessionStore())
+
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
     }
 
-    private val sessionStore = NeteaseRequestSessionStore()
     private val neteaseMainUrl = "https://$NETEASE_MAIN_HOST/".toHttpUrl()
+
+    @VisibleForTesting
+    internal fun sessionStoreForTest(): NeteaseRequestSessionStore = sessionStore
 
     fun evictConnections() {
         sessionStore.currentSession().okHttpClient.connectionPool.evictAll()

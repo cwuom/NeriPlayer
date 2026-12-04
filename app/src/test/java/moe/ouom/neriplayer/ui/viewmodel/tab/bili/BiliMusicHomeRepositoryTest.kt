@@ -16,32 +16,32 @@ import org.junit.Test
 class BiliMusicHomeRepositoryTest {
 
     @Test
-    fun `official mv aid alone still requires its own playback metadata`() {
+    fun `official mv aid alone still requires its own playback metadata`() = runTest {
         assertTrue(needsEnrichment(completeSong().copy(mvDurationSec = 0, mvUploader = "", mvCoverUrl = "")))
     }
 
     @Test
-    fun `missing official mv duration still requires enrichment`() {
+    fun `missing official mv duration still requires enrichment`() = runTest {
         assertTrue(needsEnrichment(completeSong().copy(mvDurationSec = 0)))
     }
 
     @Test
-    fun `missing official mv uploader still requires enrichment`() {
+    fun `missing official mv uploader still requires enrichment`() = runTest {
         assertTrue(needsEnrichment(completeSong().copy(mvUploader = "")))
     }
 
     @Test
-    fun `missing official mv cover still requires enrichment`() {
+    fun `missing official mv cover still requires enrichment`() = runTest {
         assertTrue(needsEnrichment(completeSong().copy(mvCoverUrl = "")))
     }
 
     @Test
-    fun `complete official mv metadata does not request enrichment`() {
+    fun `complete official mv metadata does not request enrichment`() = runTest {
         assertFalse(needsEnrichment(completeSong()))
     }
 
     @Test
-    fun `song without official mv bvid cannot request enrichment`() {
+    fun `song without official mv bvid cannot request enrichment`() = runTest {
         assertFalse(needsEnrichment(completeSong().copy(mvBvid = "", mvAid = 0L)))
     }
 
@@ -130,13 +130,14 @@ class BiliMusicHomeRepositoryTest {
         assertTrue(failure is CancellationException)
     }
 
-    private fun needsEnrichment(song: BiliMusicRankSong): Boolean {
-        val getter = BiliMusicHomeRepository::class.java.getDeclaredMethod(
-            "getNeedsMvEnrichment",
-            BiliMusicRankSong::class.java
-        )
-        getter.isAccessible = true
-        return getter.invoke(BiliMusicHomeRepository, song) as Boolean
+    private suspend fun needsEnrichment(song: BiliMusicRankSong): Boolean {
+        val requests = mutableListOf<String>()
+        BiliMusicHomeRepository.resolveOfficialMvIds(listOf(song)) { bvid ->
+            requests += bvid
+            videoInfo("BV-official-1")
+        }
+        if (requests.isNotEmpty()) assertEquals(listOf(song.mvBvid), requests)
+        return requests.isNotEmpty()
     }
 
     private fun incompleteSongs(): List<BiliMusicRankSong> = (1L..5L).map { aid ->

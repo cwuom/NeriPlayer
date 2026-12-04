@@ -3,8 +3,6 @@ package moe.ouom.neriplayer.platform.netease.playlist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
-import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRequestSession
-import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRequestSessionStore
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -262,11 +260,7 @@ class NeteasePlaylistVerificationTest {
         requests: MutableList<Request>,
         response: (Request) -> String = { """{"code":200}""" }
     ) {
-        val store = NeteaseClient::class.java.getDeclaredField("sessionStore").run {
-            isAccessible = true
-            get(client) as NeteaseRequestSessionStore
-        }
-        val session = store.currentSession()
+        val session = client.sessionStoreForTest().currentSession()
         val offlineClient = session.okHttpClient.newBuilder().addInterceptor { chain ->
             requests += chain.request()
             val raw = response(chain.request())
@@ -278,9 +272,6 @@ class NeteasePlaylistVerificationTest {
                 .body(raw.toResponseBody("application/json".toMediaType()))
                 .build()
         }.build()
-        NeteaseRequestSession::class.java.getDeclaredField("okHttpClient").apply {
-            isAccessible = true
-            set(session, offlineClient)
-        }
+        session.setOkHttpClientForTest(offlineClient)
     }
 }

@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.model.netease.auth.NeteaseCookieValidationResult
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -57,6 +58,9 @@ private const val NETEASE_COOKIE_FALLBACK_APPVER = "8.10.35"
 
 private const val LEGACY_COOKIE_STORE_NAME = "auth_store"
 private val Context.cookieDataStore by preferencesDataStore(LEGACY_COOKIE_STORE_NAME)
+
+@VisibleForTesting
+internal fun Context.neteaseLegacyStoreForTest() = cookieDataStore
 
 object CookieKeys {
     val NETEASE_COOKIE_JSON = stringPreferencesKey("netease_cookie_json")
@@ -130,6 +134,12 @@ fun evaluateNeteaseAuthHealth(
 class NeteaseCookieRepository(private val context: Context) {
     private val mutationLock = Any()
     private var encryptedPrefs: SharedPreferences
+
+    @VisibleForTesting
+    internal fun setEncryptedPrefsForTest(preferences: SharedPreferences) {
+        synchronized(mutationLock) { encryptedPrefs = preferences }
+    }
+
     private val _authFlow: MutableStateFlow<NeteaseAuthBundle>
     private val _cookieFlow: MutableStateFlow<Map<String, String>>
     private val _authHealthFlow: MutableStateFlow<SavedCookieAuthHealth>

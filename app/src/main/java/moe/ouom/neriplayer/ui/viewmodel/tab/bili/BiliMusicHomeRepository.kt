@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.viewmodel.tab.bili
 
+import androidx.annotation.VisibleForTesting
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -43,6 +44,19 @@ object BiliMusicHomeRepository {
 
     @Volatile
     private var hotCache: HotSnapshot? = null
+
+    @VisibleForTesting
+    internal fun clearCachesForTest(): () -> Unit {
+        val previousRanks = rankCache.toMap()
+        val previousHot = hotCache
+        rankCache.clear()
+        hotCache = null
+        return {
+            rankCache.clear()
+            rankCache.putAll(previousRanks)
+            hotCache = previousHot
+        }
+    }
 
     private val client get() = AppContainer.biliClient
 

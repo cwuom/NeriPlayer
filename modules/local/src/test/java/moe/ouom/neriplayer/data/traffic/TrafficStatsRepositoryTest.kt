@@ -9,7 +9,6 @@ import java.util.GregorianCalendar
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
-import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -385,10 +384,8 @@ class TrafficStatsRepositoryTest {
         advanceTimeBy(5_000L)
         runCurrent()
 
-        val persisted = TrafficStatsRepository::class.java.getDeclaredField("persistedStats")
-            .also { it.isAccessible = true }
         assertEquals("Only the authoritative primary may confirm the baseline", original,
-            persisted.get(fixture.repository))
+            fixture.repository.persistedStatsForTest())
         assertEquals(10L, fixture.diskStats().last().cacheHitBytes)
 
         markerUnavailable = false
@@ -396,7 +393,7 @@ class TrafficStatsRepositoryTest {
         runCurrent()
         advanceTimeBy(5_000L)
         runCurrent()
-        assertEquals(fixture.stats, persisted.get(fixture.repository))
+        assertEquals(fixture.stats, fixture.repository.persistedStatsForTest())
         assertEquals(30L, fixture.diskStats().last().cacheHitBytes)
     }
 
@@ -451,16 +448,11 @@ class TrafficStatsRepositoryTest {
         fixture.repository.recordCacheHitBytes(10)
         runCurrent()
         val expired = fixture.stats
-        val generation = TrafficStatsRepository::class.java.getDeclaredField("persistGeneration")
-            .also { it.isAccessible = true }.getLong(fixture.repository)
+        val generation = fixture.repository.persistGenerationForTest()
         fixture.repository.clearAll()
         runCurrent()
 
-        suspendCoroutineUninterceptedOrReturn<Unit> { continuation ->
-            TrafficStatsRepository::class.java.getDeclaredMethod(
-                "persistSnapshot", List::class.java, java.lang.Long::class.java, Continuation::class.java
-            ).also { it.isAccessible = true }.invoke(fixture.repository, expired, generation, continuation)
-        }
+        fixture.repository.persistSnapshotForTest(expired, generation)
 
         assertTrue(fixture.diskStats().isEmpty())
         assertTrue(fixture.stats.isEmpty())

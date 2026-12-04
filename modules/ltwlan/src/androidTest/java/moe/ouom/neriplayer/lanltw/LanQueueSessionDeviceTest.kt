@@ -19,9 +19,7 @@ import moe.ouom.neriplayer.lanltw.core.LanClock
 import moe.ouom.neriplayer.lanltw.playback.LanPlaybackPort
 import moe.ouom.neriplayer.lanltw.playback.LanPreparedSource
 import moe.ouom.neriplayer.lanltw.session.LanSessionManager
-import moe.ouom.neriplayer.lanltw.transport.LanWebSocketClient
 import okhttp3.OkHttpClient
-import okhttp3.WebSocket
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -196,10 +194,10 @@ class LanQueueSessionDeviceTest {
                 if (disconnectAfterUpload) {
                     pair.hostPort.beforeQueueAccepted = { accepted ->
                         assertEquals(1L, accepted.revision)
-                        cancelHostSocket(pair.host)
+                        pair.host.cancelClientSocketForTest()
                     }
                 } else {
-                    pair.hostPort.beforeWelcomeApplied = { cancelHostSocket(pair.host) }
+                    pair.hostPort.beforeWelcomeApplied = { pair.host.cancelClientSocketForTest() }
                 }
                 pair.host.host("Host")
             }
@@ -415,11 +413,6 @@ class LanQueueSessionDeviceTest {
 
     companion object {
         private fun main(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
-        private fun cancelHostSocket(manager: LanSessionManager) {
-            val client = LanSessionManager::class.java.getDeclaredField("client").apply { isAccessible = true }.get(manager)
-            val socket = LanWebSocketClient::class.java.getDeclaredField("socket").apply { isAccessible = true }.get(client) as WebSocket
-            socket.cancel()
-        }
         private fun track(id: Int) = ListenTogetherTrack("netease:$id", "netease", "$id", name = "Song $id", artist = "Artist", durationMs = 180_000)
         private fun initialQueue(tracks: List<ListenTogetherTrack>, index: Int): LanQueueState {
             val entries = tracks.mapIndexed { offset, track -> LanQueueEntry(offset.toString(36), track) }

@@ -59,17 +59,15 @@ class PlaylistUsageReadinessRaceTest {
     @Test
     fun `readiness queued behind persistence confirms newer home metadata instead of rejecting its generation`() = runTest {
         val primary = primary(listOf(localUsage()))
-        Fixture(this, primary.room).use { fixture ->
-            val lockRequested = CompletableDeferred<Unit>()
-            val mutex = Mutex()
-            val observedMutex = object : Mutex by mutex {
-                override suspend fun lock(owner: Any?) {
-                    lockRequested.complete(Unit)
-                    mutex.lock(owner)
-                }
+        val lockRequested = CompletableDeferred<Unit>()
+        val mutex = Mutex()
+        val observedMutex = object : Mutex by mutex {
+            override suspend fun lock(owner: Any?) {
+                lockRequested.complete(Unit)
+                mutex.lock(owner)
             }
-            PlaylistUsageRepository::class.java.getDeclaredField("persistenceMutex")
-                .also { it.isAccessible = true }.set(fixture.repository, observedMutex)
+        }
+        Fixture(this, primary.room, persistenceMutex = observedMutex).use { fixture ->
             mutex.lock()
             val readiness = async(Dispatchers.Default) { fixture.repository.awaitInitialized() }
             try {
@@ -110,7 +108,7 @@ class PlaylistUsageReadinessRaceTest {
         }
         Fixture(this, primary.room).use { fixture ->
             assertTrue(fixture.repository.frequentPlaylistsFlow.value.isEmpty())
-            assertFalse(fixture.isInitialized())
+            assertFalse(fixture.repository.isInitializedForTest())
             assertEquals(listOf(localUsage()), primary.rows)
 
             assertTrue(fixture.repository.awaitInitialized())
@@ -139,7 +137,7 @@ class PlaylistUsageReadinessRaceTest {
 
             assertEquals(listOf(listOf(localUsage())), emissions)
             assertEquals(listOf(localUsage()), primary.rows)
-            assertEquals(0L, fixture.persistenceGeneration())
+            assertEquals(0L, fixture.repository.persistenceGenerationForTest())
             assertFalse(temporary.root.resolve("playlist_usage.json").exists())
             observer.cancelAndJoin()
         }
@@ -174,7 +172,7 @@ class PlaylistUsageReadinessRaceTest {
 
             assertEquals("no subscribed observer remains to request another read", 2, reads.get())
             assertEquals(listOf(localUsage()), primary.rows)
-            assertEquals(0L, fixture.persistenceGeneration())
+            assertEquals(0L, fixture.repository.persistenceGenerationForTest())
         }
     }
 
@@ -237,31 +235,25 @@ class PlaylistUsageReadinessRaceTest {
     private inner class Fixture(
         testScope: TestScope,
         room: PlaylistUsageRoomStore,
+        persistenceMutex: Mutex = Mutex(),
         beforeInitialCompletion: (PlaylistUsageRepository) -> Unit = {}
     ) : Closeable {
         private val ownedScope = CoroutineScope(
             SupervisorJob(testScope.backgroundScope.coroutineContext[Job]) + StandardTestDispatcher(testScope.testScheduler)
         )
-        val repository = PlaylistUsageRepository(localizedContext(), room)
+        val repository: PlaylistUsageRepository
 
         init {
-            beforeInitialCompletion(repository)
-            runBlocking { repository.awaitInitialLoad() }
-            repository.replaceScopeForTest(ownedScope).cancel()
             val storage = mock(SecureTokenStorage::class.java)
             `when`(storage.getOrCreateDeviceId()).thenReturn("fixture-device")
             `when`(storage.getPlaylistUsageDeletions()).thenReturn(emptyMap())
             `when`(storage.getPlaylistUsageDeletionsConfirmed()).thenReturn(emptyMap())
             `when`(storage.getPlaylistUsageDeletionBarriersConfirmed()).thenReturn(emptyList())
-            PlaylistUsageRepository::class.java.getDeclaredField("syncStorage\$delegate")
-                .also { it.isAccessible = true }.set(repository, lazy { storage })
+            repository = PlaylistUsageRepository(localizedContext(), room, persistenceMutex, storageFactory = { storage })
+            beforeInitialCompletion(repository)
+            runBlocking { repository.awaitInitialLoad() }
+            repository.replaceScopeForTest(ownedScope).cancel()
         }
-
-        fun isInitialized(): Boolean = PlaylistUsageRepository::class.java.getDeclaredField("initialized")
-            .also { it.isAccessible = true }.getBoolean(repository)
-
-        fun persistenceGeneration(): Long = PlaylistUsageRepository::class.java.getDeclaredField("persistenceGeneration")
-            .also { it.isAccessible = true }.getLong(repository)
 
         override fun close() = ownedScope.cancel()
     }

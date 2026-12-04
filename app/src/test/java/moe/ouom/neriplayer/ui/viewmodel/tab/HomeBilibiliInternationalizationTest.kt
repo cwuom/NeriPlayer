@@ -10,7 +10,6 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,7 +131,7 @@ class HomeBilibiliInternationalizationTest {
         replaceLazy("youtubeAuthRepo", youtubeAuthRepo)
         replaceLazy("youtubeMusicClient", youtubeClient, delegateField = "youtubeMusicClientDelegate")
         replaceLazy("biliClient", biliClient)
-        preserveBilibiliCache()
+        restoredDependencies += BiliMusicHomeRepository.clearCachesForTest()
         runBlocking {
             `when`(biliClient.getCopyrightMusicRankPeriods(anyInt())).thenReturn(listOf(period))
             `when`(biliClient.getCopyrightMusicRankSongs(anyLong())).thenReturn(listOf(song))
@@ -407,8 +406,8 @@ class HomeBilibiliInternationalizationTest {
         val vm = createViewModel()
         vm.loadBiliMusicHome(force = true)
         runCurrent()
-        val rankJob = loadJob(vm, "biliMusicRankJob")
-        val hotJob = loadJob(vm, "biliMusicHotJob")
+        val rankJob = checkNotNull(vm.biliMusicRankJobForTest())
+        val hotJob = checkNotNull(vm.biliMusicHotJobForTest())
         assertTrue(vm.uiState.value.biliMusicRank.loading)
         assertTrue(vm.uiState.value.biliMusicHot.loading)
 
@@ -452,9 +451,6 @@ class HomeBilibiliInternationalizationTest {
         assertEquals(null, vm.uiState.value.biliMusicHot.error)
     }
 
-    private fun loadJob(vm: HomeViewModel, name: String): Job = HomeViewModel::class.java
-        .getDeclaredField(name).apply { isAccessible = true }.get(vm) as Job
-
     private fun replaceLazy(name: String, replacement: Any, delegateField: String = "$name\$delegate") {
         val delegate = AppContainer::class.java.getDeclaredField(delegateField)
             .apply { isAccessible = true }.get(null)
@@ -462,23 +458,6 @@ class HomeBilibiliInternationalizationTest {
         val previous = field.get(delegate)
         restoredDependencies += { field.set(delegate, previous) }
         field.set(delegate, replacement)
-    }
-
-    private fun preserveBilibiliCache() {
-        val rankField = BiliMusicHomeRepository::class.java.getDeclaredField("rankCache")
-            .apply { isAccessible = true }
-        val rankCache = rankField.get(BiliMusicHomeRepository) as MutableMap<*, *>
-        val previousRanks = rankCache.toMap()
-        val hotField = BiliMusicHomeRepository::class.java.getDeclaredField("hotCache")
-            .apply { isAccessible = true }
-        val previousHot = hotField.get(BiliMusicHomeRepository)
-        restoredDependencies += {
-            rankCache.clear()
-            rankCache.javaClass.getMethod("putAll", Map::class.java).invoke(rankCache, previousRanks)
-            hotField.set(BiliMusicHomeRepository, previousHot)
-        }
-        rankCache.clear()
-        hotField.set(BiliMusicHomeRepository, null)
     }
 
     @Suppress("UNCHECKED_CAST")

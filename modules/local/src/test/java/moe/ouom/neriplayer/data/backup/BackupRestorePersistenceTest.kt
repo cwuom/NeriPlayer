@@ -165,7 +165,6 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
         val playlists: LocalPlaylistRepository
         private val history: HistoryOwner
         val historyRepository: PlayHistoryRepository get() = history.repository
-        private val owners: List<Closeable>
         val manager: BackupManager
         var backupInput = """{"version":"2.3","playlists":[{"id":9,"name":"existing","songs":[{"id":3,"name":"restored","artist":"artist","album":"netease","albumId":1}]}],"recentPlays":[{"song":{"id":2,"name":"restored history","artist":"artist","album":"netease","albumId":1},"playedAt":2}]}"""
 
@@ -200,12 +199,13 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
             history = reopenHistory()
             val stats = mock(PlaybackStatsRepository::class.java)
             runBlocking { `when`(stats.awaitInitialized()).thenReturn(true) }
-            owners = listOf(
-                replaceSingleton(LocalPlaylistRepository::class.java, playlists),
-                replaceSingleton(PlayHistoryRepository::class.java, history.repository),
-                replaceSingleton(PlaybackStatsRepository::class.java, stats)
+            manager = BackupManager(
+                context,
+                playlistRepository = { playlists },
+                historyRepository = { history.repository },
+                playbackStatsRepository = { stats },
+                storageFactory = { syncStorage }
             )
-            manager = BackupManager(context, storageFactory = { syncStorage })
         }
 
         fun reopenPlaylists() = LocalPlaylistRepository.createForTest(context, playlistFile, history = playlistHistory)
@@ -213,7 +213,6 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
         fun reopenHistory() = HistoryOwner(context, historyRoom)
 
         override fun close() {
-            owners.reversed().forEach(Closeable::close)
             history.close()
             playlistHistoryScope?.let { scope ->
                 runBlocking { checkNotNull(scope.coroutineContext[Job]).cancelAndJoin() }
@@ -223,9 +222,7 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
 
     private class HistoryOwner(context: Context, room: PlayHistoryRoomStore) : Closeable {
         private val ownedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val repository: PlayHistoryRepository = PlayHistoryRepository::class.java
-            .getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
-            .also { it.isAccessible = true }.newInstance(context, room)
+        val repository = PlayHistoryRepository.createForTest(context, room)
 
         init {
             runBlocking { repository.awaitInitialLoad() }
@@ -237,11 +234,4 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
 
     private fun entry(id: Long) = PlayedEntry(id = id, name = "song $id", artist = "artist", album = "netease",
         albumId = 1, durationMs = 100, coverUrl = null, playedAt = id)
-
-    private fun <T> replaceSingleton(type: Class<T>, replacement: T): Closeable {
-        val field = type.getDeclaredField("INSTANCE").also { it.isAccessible = true }
-        val previous = field.get(null)
-        field.set(null, replacement)
-        return Closeable { field.set(null, previous) }
-    }
 }
