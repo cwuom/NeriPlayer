@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download
 
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,7 +63,11 @@ class BatchDownloadWorkflowExitContractTest {
             "return false }",
             "settleAndRemoveRecoveredTask("
         )
-        assertUnconditionalExit(settle, "if (!artifactFinalized) {", "return false }")
+        val failure = settle.requireDirectSourceBlock(Regex("""if\s*\(\s*!artifactFinalized\s*\)"""))
+        assertTrue(
+            "unconfirmed finalization must return false even with no operation state",
+            Regex("""\{\s*NPLogger\.w\([^()]*\)\s*return\s+false\s*}""").matches(failure.directSourceCode())
+        )
     }
 
     @Test
@@ -110,23 +113,14 @@ class BatchDownloadWorkflowExitContractTest {
     private fun batchBody(file: String, method: String): String {
         val path = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/" +
             "core/download/manager/batch/$file"
-        return functionBody(projectFile(path).readText(), method).replace(Regex("""\s+"""), " ")
-    }
-
-    /** 守卫块里的退出不能再套一层条件，否则未收尾的任务也会走到后面的结算 */
-    private fun assertUnconditionalExit(body: String, guard: String, exit: String) {
-        val start = body.indexOf(guard)
-        assertTrue("missing guard: $guard", start >= 0)
-        val end = body.indexOf(exit, start)
-        assertTrue("missing exit after: $guard", end > start)
-        val block = body.substring(start + guard.length, end)
-        assertFalse("exit is nested under another branch: $guard", Regex("""\b(?:if|when)\s*[({]""").containsMatchIn(block))
+        return functionBody(projectFile(path).readText(), method)
     }
 
     private fun assertInOrder(body: String, vararg steps: String) {
+        val normalizedBody = body.replace(Regex("""\s+"""), " ")
         var next = 0
         steps.forEach { step ->
-            val index = body.indexOf(step, next)
+            val index = normalizedBody.indexOf(step, next)
             assertTrue("missing or out of order: $step", index >= next)
             next = index + step.length
         }

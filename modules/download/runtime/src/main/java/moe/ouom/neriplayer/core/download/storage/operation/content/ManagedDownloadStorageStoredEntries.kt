@@ -71,4 +71,3 @@ internal fun DocumentFile.toStoredEntry(
         knownIsDirectory = knownIsDirectory
     )
 }
-

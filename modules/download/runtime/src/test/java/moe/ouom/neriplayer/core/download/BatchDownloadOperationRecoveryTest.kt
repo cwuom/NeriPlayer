@@ -399,17 +399,27 @@ class BatchDownloadOperationRecoveryTest {
         assertTrue(finalizeIndex >= 0)
         assertTrue(enqueueIndex > finalizeIndex)
         // 收尾成功必须立即退出，否则已结算的歌曲会再次送进调度层
-        val artifactPreparation = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/" +
-                "batch/prepare/DownloadBatchArtifactPreparation.kt"
-        ).readText()
-        // 不展开 helper，调用处的 if 和 return 才能连在一起比对
-        val claimSettlement = functionBody(artifactPreparation, "settleClaimedBatchArtifactIfPossible")
-        val admittedBody = functionBody(artifactPreparation, "prepareBatchDownloadSongAdmitted")
-        assertTrue(
-            Regex("""if\s*\(\s*tryFinalizePreparedBatchArtifact\(session, song, preparedArtifact\)\s*\)\s*\{\s*return true\s*}""")
-                .containsMatchIn(claimSettlement)
+        val claimSettlement = functionBody(preparationSource, "settleClaimedBatchArtifactIfPossible")
+        val claimCases = claimSettlement.requireDirectSourceBlock(
+            Regex("""when\s*\(\s*val artifactClaim = preparedArtifact\.artifactClaim\s*\)""")
         )
+        val recoverableClaim = claimCases.requireDirectSourceBlock(
+            Regex(
+                """is ManagedDownloadArtifactClaim\.AlreadyDownloaded,\s*""" +
+                    """is ManagedDownloadArtifactClaim\.RepairRequired\s*->"""
+            )
+        )
+        val recovery = recoverableClaim.requireDirectSourceBlock(
+            Regex("""if\s*\(\s*preparedArtifact\.requiresFinalizationRecovery\s*\)""")
+        )
+        val success = recovery.requireDirectSourceBlock(
+            Regex("""if\s*\(\s*tryFinalizePreparedBatchArtifact\(session, song, preparedArtifact\)\s*\)""")
+        )
+        assertTrue(
+            "successful finalization must settle the claim before scheduling",
+            Regex("""\{\s*return\s+true\s*}""").matches(success.directSourceCode())
+        )
+        val admittedBody = functionBody(preparationSource, "prepareBatchDownloadSongAdmitted")
         assertTrue(
             Regex(
                 """if\s*\(\s*settleClaimedBatchArtifactIfPossible\(session, song, songKey, preparedArtifact\)\s*\)""" +
