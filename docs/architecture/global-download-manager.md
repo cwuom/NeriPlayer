@@ -57,7 +57,7 @@
 ## 约定
 
 - 门面创建并共享状态 owner。新增行为通过构造参数接收 owner，并沿用 owner 的锁、作用域和 Flow 实例。
-- `GlobalDownloadManagerCatalogWiring` 组装目录、提交和清理职责类，`GlobalDownloadManagerRuntimeWiring` 组装批次、执行和恢复职责类。两处共用 `AudioDownloadManagerCollaboratorsWiring.kt` 提供的音频 owner，播放协调器在首次使用时初始化。
+- `GlobalDownloadManagerCatalogWiring` 组装目录、提交和清理职责类，`GlobalDownloadManagerRuntimeWiring` 组装批次、执行和恢复职责类。两处共用 `AudioDownloadManagerCollaboratorsWiring.kt` 提供的音频 owner，播放协调器在首次使用时初始化。执行宿主 Worker 通过 `AudioDownloadManagerExecutionHostPort` 暂停被取消的 operation，下载运行时的其他文件不直接读取 `AudioDownloadManager` 的内部成员。
 - 目录删除、播放和元数据职责分别位于 `manager/catalog/delete/`、`playback/` 和 `metadata/`。扫描与元数据发布共用目录状态。
 - 有构造依赖环时，职责类通过小接口调用另一侧，实现在对应的 `GlobalDownloadManager*Port.kt` 中。运行时通过这些接口处理批次恢复回收传输租约、批次准备延后网络策略受限的任务，以及网络策略、恢复触发与网络唤醒处理之间的回调。
 - `GlobalDownloadManager` 的扩展均已迁移。公开入口由门面委托给职责类或内部顶层函数，无状态规则使用顶层函数，状态通过 owner 的方法读写。

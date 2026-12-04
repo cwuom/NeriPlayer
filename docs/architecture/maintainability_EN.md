@@ -62,7 +62,8 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | Fourth `PlayerManager` slice: starting a song, transport, progress updates, queue navigation and playback start commands turned into classes with constructor dependencies (#830) | 78.37 | 83.4 | 63.0 | 85.4 | 87.4 | 65.5 |
 | Second `GlobalDownloadManager` slice: clearing, catalog deletion and scanning, and core commit and enrichment publication turned into classes with constructor dependencies; `AudioDownloadManager` collaborators come from its own wiring file (#831) | 82.25 | 90.2 | 67.5 | 86.4 | 88.3 | 65.5 |
 | Fifth `PlayerManager` slice: initialization, rollback, cache clearing, audio offload, USB exclusive control and release turned into classes; `PlayerManager` has no extension members left (#832) | 83.33 | 92.9 | 67.5 | 86.4 | 88.3 | 65.5 |
-| LAN, USB, the playback service, DLNA, Listen Together, lyrics and other features depend on small host interfaces forwarded by `PlayerManager*HostPort` adapters instead of reading `PlayerManager` internals | 87.82 | 92.9 | 90.0 | 86.4 | 88.4 | 65.5 |
+| LAN, USB, the playback service, DLNA, Listen Together, lyrics and other features depend on small host interfaces forwarded by `PlayerManager*HostPort` adapters instead of reading `PlayerManager` internals (#833) | 87.82 | 92.9 | 90.0 | 86.4 | 88.4 | 65.5 |
+| Third `GlobalDownloadManager` slice: batch preparation and recovery, cancellation, startup and post-core recovery, network policy, download requests and execution, playback of downloads and the facade's bootstrap turned into classes; none of the 13 god objects has extension members left, and no other file reads their internals | 93.26 | 100.0 | 100.0 | 88.3 | 90.4 | 65.5 |
 
 ## Split conventions
 
