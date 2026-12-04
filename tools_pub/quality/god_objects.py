@@ -41,7 +41,7 @@ class Measurement:
 
 def scan_header(masked, start):
     """Return (offset, has_body): the declaration's '{', or where its header ends when it has no body."""
-    parentheses = 0
+    parentheses = angles = 0
     for index in range(start, len(masked)):
         char = masked[index]
         if char == "(":
@@ -50,11 +50,16 @@ def scan_header(masked, start):
             parentheses -= 1
         elif parentheses:
             continue
+        elif char == "<":
+            angles += 1
+        elif char == ">" and angles and masked[index - 1] != "-":
+            # 函数类型上界里的 -> 不是类型参数的结束
+            angles -= 1
         elif char == "{":
             return index, True
         elif char in ";}":
             return index, False
-        elif char == "\n" and not (masked[start:index].rstrip().endswith((",", ":"))
+        elif char == "\n" and not (angles or masked[start:index].rstrip().endswith((",", ":"))
                                    or HEADER_CONTINUES.match(masked, index + 1)):
             # 声明头在这一行结束，后面的 { 属于下一个声明
             return index, False

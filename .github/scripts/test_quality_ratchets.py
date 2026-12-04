@@ -113,6 +113,13 @@ class BaseRelativeRatchetTest(unittest.TestCase):
                 else:
                     self.assertIn("already fails on the base branch", self.stdout.getvalue())
 
+    def test_scores_above_the_floor_are_not_compared_for_other_inherited_violations(self):
+        reexport = "app/Foo.kt:3: alias re-exports Manager.store\n"
+        self.commit(f"stdout:Maintainability score: 93.26 (target 90)\n{reexport}")
+        self.commit(f"stdout:Maintainability score: 93.25 (target 90)\n{reexport}")
+        self.assertEqual(self.run_main(), 0)
+        self.assertIn("already fails on the base branch", self.stdout.getvalue())
+
     def test_push_builds_and_invalid_inputs_never_use_the_base(self):
         self.commit("Budget grew to 40, budget 39\n")
         self.commit("Budget grew to 40, budget 39\n")

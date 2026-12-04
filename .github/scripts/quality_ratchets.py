@@ -25,6 +25,8 @@ CHECKS = (
 LINE_NUMBER = re.compile(r"(\.\w+):\d+:")
 # 分数门禁的报错不带当前分数，基线和 PR 都跌破下限时报错相同，要另比 stdout 里的分数，防止继续下降
 SCORE = re.compile(r"^(?P<name>[A-Z][\w ]* score): (?P<value>-?\d+(?:\.\d+)?)\b", re.MULTILINE)
+# 只有两侧都已跌破下限时才比分数；分数仍在下限之上的小幅波动由分数门禁自己的容差决定
+BELOW_FLOOR = re.compile(r" score fell more than \d+(?:\.\d+)? below the floor ")
 
 
 def run_check(root: Path, check: str) -> tuple[int, str, str]:
@@ -43,6 +45,10 @@ def introduced(head_stderr: str, base_stderr: str) -> set[str]:
 
 def scores(stdout: str) -> dict[str, float]:
     return {match["name"]: float(match["value"]) for match in SCORE.finditer(stdout)}
+
+
+def below_floor(stderr: str) -> bool:
+    return BELOW_FLOOR.search(stderr) is not None
 
 
 def score_drops(head_stdout: str, base_stdout: str) -> set[str]:
@@ -85,7 +91,9 @@ def main(argv=None, run=run_check) -> int:
                     continue
                 base_code, base_stdout, base_stderr = run(base, check)
                 if base_code == 1:
-                    new = introduced(head_stderr, base_stderr) | score_drops(head_stdout, base_stdout)
+                    new = introduced(head_stderr, base_stderr)
+                    if below_floor(head_stderr) and below_floor(base_stderr):
+                        new |= score_drops(head_stdout, base_stdout)
                 else:
                     new = violations(head_stderr)
                 if new:

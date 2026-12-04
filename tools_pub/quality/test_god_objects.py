@@ -113,6 +113,16 @@ class CountStateTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual((0, 0), count_state(source, "Manager"))
 
+    def test_type_parameters_may_wrap_before_the_body(self):
+        source = textwrap.dedent('''\
+            class Manager<
+                T : () -> Unit
+            > {
+                var state = 1
+            }
+        ''')
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
     def test_header_may_wrap_before_the_body(self):
         source = textwrap.dedent('''\
             class Manager(
