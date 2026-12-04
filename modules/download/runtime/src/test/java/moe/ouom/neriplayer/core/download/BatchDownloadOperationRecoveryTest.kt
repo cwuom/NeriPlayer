@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.manager.facade.isBatchWaitingOperationReadableImpl
@@ -397,6 +398,24 @@ class BatchDownloadOperationRecoveryTest {
         val enqueueIndex = prepareSongBody.indexOf("session.enqueue(song, attemptId, preparedArtifact.operationId)")
         assertTrue(finalizeIndex >= 0)
         assertTrue(enqueueIndex > finalizeIndex)
+        // 收尾成功必须立即退出，否则已结算的歌曲会再次送进调度层
+        val artifactPreparation = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/" +
+                "batch/prepare/DownloadBatchArtifactPreparation.kt"
+        ).readText()
+        // 不展开 helper，调用处的 if 和 return 才能连在一起比对
+        val claimSettlement = functionBody(artifactPreparation, "settleClaimedBatchArtifactIfPossible")
+        val admittedBody = functionBody(artifactPreparation, "prepareBatchDownloadSongAdmitted")
+        assertTrue(
+            Regex("""if\s*\(\s*tryFinalizePreparedBatchArtifact\(session, song, preparedArtifact\)\s*\)\s*\{\s*return true\s*}""")
+                .containsMatchIn(claimSettlement)
+        )
+        assertTrue(
+            Regex(
+                """if\s*\(\s*settleClaimedBatchArtifactIfPossible\(session, song, songKey, preparedArtifact\)\s*\)""" +
+                    """\s*\{\s*return\s*}"""
+            ).containsMatchIn(admittedBody)
+        )
         assertTrue(source.contains("recoverPostCoreDownloadOperation"))
         assertTrue(source.contains("findDownloadedAudioIncludingMetadataLess"))
         assertTrue(preparationSource.contains("snapshot = downloadLibrarySnapshot"))
