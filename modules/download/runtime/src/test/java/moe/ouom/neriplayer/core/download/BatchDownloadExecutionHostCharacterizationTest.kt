@@ -1,12 +1,26 @@
 package moe.ouom.neriplayer.core.download
 
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody
+import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
 class BatchDownloadExecutionHostCharacterizationTest {
     @Test
     fun `batch production path does not bypass the OS execution host`() {
@@ -139,7 +153,36 @@ class BatchDownloadExecutionHostCharacterizationTest {
     }
 
     @Test
-    fun `batch scheduling stops after the first admission expires`() {
+    fun `batch scheduling stops after the first admission expires`() = runBlocking {
+        val manager = GlobalDownloadManager
+        val audio = buildAudioDownloadCollaborators()
+        val catalogEntry = DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog)
+        val wiring = GlobalDownloadManagerRuntimeWiring(audio, DownloadRuntimeDependencies(audio, catalogEntry))
+        val songs = listOf(testSong(101L), testSong(102L))
+        val gate = manager.downloadAdmissionGate
+        val session = BatchDownloadSession(
+            context = ApplicationProvider.getApplicationContext(),
+            requestedSongs = songs,
+            sourceSongCount = songs.size,
+            cleanupBeforeStart = false,
+            requestGeneration = 0L,
+            admissionTicket = gate.ticket(),
+            deferForNetworkPolicy = false,
+            userInitiated = true,
+            operationIdsBySongKey = emptyMap(),
+            operationRequestsBySongKey = emptyMap(),
+            batchPresentationId = 1L
+        )
+        songs.forEach { song -> session.enqueue(song, attemptId = song.id, operationId = "op-${song.id}") }
+        gate.runClear(gate.beginClear()) {}
+
+        wiring.downloadBatchHostScheduling.schedulePendingBatchDownloads(session, pendingAttemptIds = emptyMap())
+
+        assertEquals(setOf(songs.first().stableKey()), session.scheduledSongKeys)
+    }
+
+    @Test
+    fun `batch scheduling yields to the shared pump when requested`() {
         val source = batchDownloadManagerSource()
         val batchBody = methodBody(source, "schedulePendingBatchDownloads")
         val callIndex = batchBody.indexOf("val admitted = schedulePendingBatchDownload(")
@@ -150,8 +193,6 @@ class BatchDownloadExecutionHostCharacterizationTest {
         val afterCall = batchBody.substring(callIndex.coerceAtLeast(0))
 
         assertTrue(callIndex >= 0)
-        // 两个 break 分别匹配，反转准入条件时首个成功准入就会跳过本轮余项
-        assertTrue(Regex("""if\s*\(\s*!admitted\s*\)\s*\{\s*break\s*}""").containsMatchIn(afterCall))
         assertTrue(
             Regex("""if\s*\(\s*session\.shouldYieldToSharedPump\s*\)\s*\{\s*break\s*}""")
                 .containsMatchIn(afterCall)
