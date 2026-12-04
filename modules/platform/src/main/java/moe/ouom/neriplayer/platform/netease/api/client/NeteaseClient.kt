@@ -126,7 +126,21 @@ internal fun buildNeteaseRadarPlaylistMetadataParams(playlistId: Long): Map<Stri
     )
 }
 
+internal fun buildNeteaseSearchParams(
+    keyword: String,
+    limit: Int,
+    offset: Int,
+    type: Int
+): Map<String, Any> = linkedMapOf(
+    "s" to keyword,
+    "type" to type.toString(),
+    "limit" to limit.toString(),
+    "offset" to offset.toString(),
+    "total" to "true"
+)
+
 private const val NETEASE_MAIN_HOST = "music.163.com"
+private const val NETEASE_SEARCH_URL = "https://$NETEASE_MAIN_HOST/weapi/cloudsearch/get/web"
 private const val NETEASE_REQUEST_OS = "pc"
 private const val NETEASE_REQUEST_APP_VERSION = "8.10.35"
 
@@ -804,6 +818,7 @@ class NeteaseClient internal constructor(
         return callWeApi("/playlist/list", params, usePersistedCookies = usePersistedCookies)
     }
 
+    /** 海外出口返回的加密结果会在这里解开，调用方拿到的始终是明文结构 */
     @Throws(IOException::class)
     fun searchSongs(
         keyword: String,
@@ -812,17 +827,18 @@ class NeteaseClient internal constructor(
         type: Int = 1,
         usePersistedCookies: Boolean = true
     ): String {
-        val url = "https://music.163.com/weapi/cloudsearch/get/web"
-        val params = mutableMapOf<String, Any>(
-            "s" to keyword,
-            "type" to type.toString(),
-            "limit" to limit.toString(),
-            "offset" to offset.toString(),
-            "total" to "true"
+        val raw = request(
+            NETEASE_SEARCH_URL,
+            buildNeteaseSearchParams(keyword, limit, offset, type),
+            CryptoMode.WEAPI,
+            "POST",
+            usePersistedCookies = usePersistedCookies
         )
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = usePersistedCookies)
+        return decodeNeteaseAbroadSearchResponse(raw)
     }
 
+    /** 业务码非 200 时抛出 [NeteaseApiException]，避免风控、限流被当成“没有结果” */
+    @Throws(IOException::class)
     suspend fun searchSongsCancellable(
         keyword: String,
         limit: Int = 30,
@@ -830,21 +846,16 @@ class NeteaseClient internal constructor(
         type: Int = 1,
         usePersistedCookies: Boolean = true
     ): String {
-        val url = "https://music.163.com/weapi/cloudsearch/get/web"
-        val params = mutableMapOf<String, Any>(
-            "s" to keyword,
-            "type" to type.toString(),
-            "limit" to limit.toString(),
-            "offset" to offset.toString(),
-            "total" to "true"
-        )
-        return requestCancellable(
-            url = url,
-            params = params,
+        val raw = requestCancellable(
+            url = NETEASE_SEARCH_URL,
+            params = buildNeteaseSearchParams(keyword, limit, offset, type),
             mode = CryptoMode.WEAPI,
             method = "POST",
             usePersistedCookies = usePersistedCookies
         )
+        val decoded = decodeNeteaseAbroadSearchResponse(raw)
+        neteaseApiFailureOrNull(JSONObject(decoded))?.let { throw it }
+        return decoded
     }
 
     /**
