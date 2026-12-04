@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionB
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingDownloadQueueClearDelegationTest {
@@ -23,10 +24,20 @@ class PendingDownloadQueueClearDelegationTest {
             .toList()
 
         assertEquals(1, sources.size)
-        val body = functionBody(sources.single(), "clearPendingDownloadQueue")
+        val source = sources.single()
+        val body = functionBody(source, "clearPendingDownloadQueue")
+        // 别名必须绑定到存储层函数，全清分支必须经由这个别名调用
+        assertTrue(
+            source.contains(
+                "import moe.ouom.neriplayer.core.download.storage.operation.lifecycle." +
+                    "clearPendingDownloadQueue as clearStoredPendingDownloadQueue"
+            )
+        )
+        assertTrue(Regex("""(?<![\w.])clearStoredPendingDownloadQueue\(context\)""").containsMatchIn(body))
+        // this. 或 this@ 限定的同名调用同样会回到管理器扩展
         assertFalse(
-            "the null branch must call the storage function through a qualified name or alias",
-            Regex("""(?<![\w.])clearPendingDownloadQueue\s*\(""").containsMatchIn(body)
+            "the null branch must not call clearPendingDownloadQueue on the manager again",
+            Regex("""(?<![\w.])(?:this(?:@\w+)?\s*\.\s*)?clearPendingDownloadQueue\s*\(""").containsMatchIn(body)
         )
     }
 }
