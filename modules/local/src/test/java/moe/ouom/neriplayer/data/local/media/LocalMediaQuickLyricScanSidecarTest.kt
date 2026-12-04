@@ -19,17 +19,19 @@ import org.mockito.Mockito.`when`
 import java.io.File
 
 class LocalMediaQuickLyricScanSidecarTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Before
     fun clearBefore() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @After
     fun clearAfter() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @Test
@@ -43,7 +45,7 @@ class LocalMediaQuickLyricScanSidecarTest {
         val context = mock(Context::class.java)
         `when`(context.contentResolver).thenReturn(resolver)
 
-        val result = LocalMediaSupport.inspectLyricsForScan(context, fileUri(audio))
+        val result = media.scanner.inspectLyricsForScan(context, fileUri(audio))
 
         assertEquals("[00:01.00]original", result.lyric)
         assertEquals("[00:01.00]translated", result.translatedLyric)
@@ -69,7 +71,7 @@ class LocalMediaQuickLyricScanSidecarTest {
         val context = mock(Context::class.java)
         `when`(context.contentResolver).thenReturn(mock(ContentResolver::class.java))
 
-        val result = LocalMediaSupport.inspectLyricsForScan(context, fileUri(audio))
+        val result = media.scanner.inspectLyricsForScan(context, fileUri(audio))
 
         assertEquals("folder original", result.lyric)
         assertEquals("folder translated", result.translatedLyric)

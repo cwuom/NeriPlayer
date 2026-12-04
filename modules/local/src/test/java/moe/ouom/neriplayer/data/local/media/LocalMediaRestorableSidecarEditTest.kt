@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.metadata.writeLocalLyricsMetadataReference
 import android.content.Context
 import moe.ouom.neriplayer.core.download.storage.metadata.codec.ManagedDownloadedAudioMetadataDecoder
 import moe.ouom.neriplayer.data.model.SongItem
@@ -94,7 +95,7 @@ class LocalMediaRestorableSidecarEditTest {
     ): JSONObject {
         val audio = temporaryFolder.newFile("song-${temporaryFolder.root.listFiles().orEmpty().size}.flac")
         val sidecar = File(audio.parentFile, audio.name + ".npmeta.json").apply { writeText(existing) }
-        assertTrue(LocalMediaSupport.writeLocalLyricsMetadataReference(
+        assertTrue(writeLocalLyricsMetadataReference(
             context = mock(Context::class.java),
             reference = sidecar.absolutePath,
             file = audio,

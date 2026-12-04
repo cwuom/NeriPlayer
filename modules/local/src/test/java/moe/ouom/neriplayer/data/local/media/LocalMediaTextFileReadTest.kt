@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.readTextFileImpl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -15,7 +16,7 @@ class LocalMediaTextFileReadTest {
     fun `small lyric files are decoded as text`() {
         val lyric = temporaryFolder.newFile("song.lrc").apply { writeText("[00:01.00]你好\n[00:02.00]world\n") }
 
-        assertEquals("[00:01.00]你好\n[00:02.00]world\n", LocalMediaSupport.readTextFileImpl(lyric))
+        assertEquals("[00:01.00]你好\n[00:02.00]world\n", readTextFileImpl(lyric))
     }
 
     @Test
@@ -24,7 +25,7 @@ class LocalMediaTextFileReadTest {
             writeBytes(ByteArray((MAX_LOCAL_LYRIC_BYTES + 1).toInt()) { 'a'.code.toByte() })
         }
 
-        assertNull(LocalMediaSupport.readTextFileImpl(File(temporaryFolder.root, "missing.lrc")))
-        assertNull(LocalMediaSupport.readTextFileImpl(oversized))
+        assertNull(readTextFileImpl(File(temporaryFolder.root, "missing.lrc")))
+        assertNull(readTextFileImpl(oversized))
     }
 }

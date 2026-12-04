@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
+import moe.ouom.neriplayer.data.local.media.sidecar.localCoverSidecarNameImpl
+import moe.ouom.neriplayer.data.local.media.tags.EditableMetadataWriteTransaction
+import moe.ouom.neriplayer.data.local.media.tags.EditableMetadataWriter
+import moe.ouom.neriplayer.data.local.media.tags.EmbeddedTagTransaction
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -49,6 +54,8 @@ import org.mockito.Mockito.mockStatic
 import org.mockito.stubbing.Answer
 
 class LocalMediaLyricTransactionTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -76,8 +83,8 @@ class LocalMediaLyricTransactionTest {
 
     @After
     fun clearCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
-        LocalMediaSupport.clearLyricsLookupCache()
+        media.documentCache.invalidateSafReadCaches()
+        media.cacheInvalidation.clearLyricsLookupCache()
         LocalMediaMetadataRecoveryStore.resetRecoveryForTest()
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
     }
@@ -88,7 +95,7 @@ class LocalMediaLyricTransactionTest {
             val denial = SecurityException("second create permission revoked")
             createFailure = denial
 
-            val error = runCatching { LocalMediaSupport.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
+            val error = runCatching { media.sidecarWriter.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
 
             assertPropagated(denial, error)
             assertFalse(File(temporaryFolder.root, "Lyrics/Song.lrc").exists())
@@ -101,7 +108,7 @@ class LocalMediaLyricTransactionTest {
             val cancellation = CancellationException("second create cancelled")
             createFailure = cancellation
 
-            val error = runCatching { LocalMediaSupport.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
+            val error = runCatching { media.sidecarWriter.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
 
             assertPropagated(cancellation, error)
             assertFalse(File(temporaryFolder.root, "Lyrics/Song.lrc").exists())
@@ -116,7 +123,7 @@ class LocalMediaLyricTransactionTest {
             val cancellation = CancellationException("translation write cancelled")
             writeFailure = cancellation
 
-            val error = runCatching { LocalMediaSupport.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
+            val error = runCatching { media.sidecarWriter.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
 
             assertPropagated(cancellation, error)
             assertEquals("old original", original.readText())
@@ -133,7 +140,7 @@ class LocalMediaLyricTransactionTest {
             writeFailure = denial
             beforeWriteFailure = { original.writeText("external owner") }
 
-            val error = runCatching { LocalMediaSupport.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
+            val error = runCatching { media.sidecarWriter.writeLocalLyricsSidecars(context, song()) }.exceptionOrNull()
 
             assertPropagated(denial, error)
             assertEquals("external owner", original.readText())
@@ -153,7 +160,7 @@ class LocalMediaLyricTransactionTest {
             writeFailure = failure
 
             val error = runCatching {
-                LocalMediaSupport.writeLocalLyricsSidecars(context, song(), persistMetadata = true)
+                media.sidecarWriter.writeLocalLyricsSidecars(context, song(), persistMetadata = true)
             }.exceptionOrNull()
 
             assertPropagated(failure, error)
@@ -170,7 +177,7 @@ class LocalMediaLyricTransactionTest {
             val translation = add("translated", "Song_trans.lrc", "lyrics", "old translation").file!!
             val metadata = add("metadata", "Song.flac.npmeta.json", "root", "{\"unrelated\":17}").file!!
 
-            assertTrue(LocalMediaSupport.writeLocalLyricsSidecars(context, song(), persistMetadata = true))
+            assertTrue(media.sidecarWriter.writeLocalLyricsSidecars(context, song(), persistMetadata = true))
 
             assertEquals("new original", original.readText())
             assertEquals("new translation", translation.readText())
@@ -187,15 +194,15 @@ class LocalMediaLyricTransactionTest {
         fixture {
             val old = add("original", "Song.lrc", "root", "external original")
             add("translated", "Song_trans.lrc", "lyrics", "old translation")
-            LocalMediaSupport.cacheDocumentChildren(treeUri, "root", documents.values.filter { it.parent == "root" }.map {
-                LocalMediaSupport.DocumentChild(it.id, it.name, it.file == null, it.uri.toString())
+            media.documentCache.cacheDocumentChildren(treeUri, "root", documents.values.filter { it.parent == "root" }.map {
+                DocumentChild(it.id, it.name, it.file == null, it.uri.toString())
             })
             val renamed = File(temporaryFolder.root, "Other.lrc")
             check(old.file!!.renameTo(renamed))
             documents["original"] = old.copy(name = "Other.lrc", file = renamed)
             parentListingFails = true
 
-            assertFalse(LocalMediaSupport.writeLocalLyricsSidecars(context, song()))
+            assertFalse(media.sidecarWriter.writeLocalLyricsSidecars(context, song()))
 
             assertEquals("external original", renamed.readText())
             assertEquals(0, providerWrites)
@@ -206,12 +213,12 @@ class LocalMediaLyricTransactionTest {
     fun `failed mutation enumeration cannot acknowledge a lyric clear`() = runBlocking(Dispatchers.IO) {
         fixture {
             val original = add("original", "Song.lrc", "root", "external original").file!!
-            LocalMediaSupport.cacheDocumentChildren(treeUri, "root", documents.values.filter { it.parent == "root" }.map {
-                LocalMediaSupport.DocumentChild(it.id, it.name, it.file == null, it.uri.toString())
+            media.documentCache.cacheDocumentChildren(treeUri, "root", documents.values.filter { it.parent == "root" }.map {
+                DocumentChild(it.id, it.name, it.file == null, it.uri.toString())
             })
             parentListingFails = true
 
-            assertFalse(LocalMediaSupport.writeLocalLyricsSidecars(
+            assertFalse(media.sidecarWriter.writeLocalLyricsSidecars(
                 context, song().copy(matchedLyric = "", matchedTranslatedLyric = "")
             ))
 
@@ -223,7 +230,7 @@ class LocalMediaLyricTransactionTest {
     @Test
     fun `fresh parent enumeration is reused when creating missing lyrics`() = runBlocking(Dispatchers.IO) {
         fixture {
-            assertTrue(LocalMediaSupport.writeLocalLyricsSidecars(context, song()))
+            assertTrue(media.sidecarWriter.writeLocalLyricsSidecars(context, song()))
 
             assertEquals(1, parentQueries)
             assertEquals("new original", File(temporaryFolder.root, "Lyrics/Song.lrc").readText())
@@ -240,7 +247,7 @@ class LocalMediaLyricTransactionTest {
                 documents.getValue("original").file!!.writeText("external owner")
             }
 
-            assertFalse(LocalMediaSupport.writeLocalLyricsSidecars(
+            assertFalse(media.sidecarWriter.writeLocalLyricsSidecars(
                 context, song().copy(localFilePath = alias.uri.toString())
             ))
 
@@ -259,7 +266,7 @@ class LocalMediaLyricTransactionTest {
             val alias = add("source-alias", "Song.flac", "root", "audio")
             createFailure = IOException("translation creation failed")
 
-            assertTrue(LocalMediaSupport.writeLocalLyricsSidecars(
+            assertTrue(media.sidecarWriter.writeLocalLyricsSidecars(
                 context, song().copy(localFilePath = alias.uri.toString())
             ))
 
@@ -278,7 +285,7 @@ class LocalMediaLyricTransactionTest {
             doReturn(source.id).`when`(source.uri).lastPathSegment
             val existing = add("original", "Song.lrc", "lyrics", "old original").file!!
 
-            assertTrue(LocalMediaSupport.writeLocalLyricsSidecars(context, restoredSong))
+            assertTrue(media.sidecarWriter.writeLocalLyricsSidecars(context, restoredSong))
 
             assertEquals("new original", existing.readText())
             assertEquals("new translation", File(existing.parentFile, "Song_trans.lrc").readText())
@@ -294,8 +301,8 @@ class LocalMediaLyricTransactionTest {
                 documents.getValue("original").file!!.writeText("external owner")
             }
 
-            val outcome = withSuccessfulEmbeddedWrites {
-                LocalMediaSupport.writeEditableMetadataInternal(
+            val outcome = withSuccessfulEmbeddedWrites { writer ->
+                writer.writeEditableMetadataInternal(
                     context = context,
                     song = song(),
                     writeCover = false,
@@ -320,8 +327,8 @@ class LocalMediaLyricTransactionTest {
             val alias = add("source-alias", "Song.flac", "root", "audio")
             translationCreationReturnsNull = true
 
-            val outcome = withSuccessfulEmbeddedWrites {
-                LocalMediaSupport.writeEditableMetadataInternal(
+            val outcome = withSuccessfulEmbeddedWrites { writer ->
+                writer.writeEditableMetadataInternal(
                     context = context,
                     song = song(),
                     writeCover = false,
@@ -344,8 +351,8 @@ class LocalMediaLyricTransactionTest {
             val cover = temporaryFolder.newFile("selected.jpg").apply { writeBytes(JPEG_BYTES) }
             uri(cover.absolutePath)
 
-            val outcome = withSuccessfulEmbeddedWrites {
-                LocalMediaSupport.writeEditableMetadataInternal(
+            val outcome = withSuccessfulEmbeddedWrites { writer ->
+                writer.writeEditableMetadataInternal(
                     context = context,
                     song = song(),
                     coverReference = cover.absolutePath,
@@ -372,7 +379,7 @@ class LocalMediaLyricTransactionTest {
             val cover = temporaryFolder.newFile("selected.jpg").apply { writeBytes(JPEG_BYTES) }
             uri(cover.absolutePath)
 
-            assertTrue(LocalMediaSupport.writeLocalMetadataSidecar(context, song(), coverReference = cover.absolutePath))
+            assertTrue(media.sidecarWriter.writeLocalMetadataSidecar(context, song(), coverReference = cover.absolutePath))
 
             assertTrue("the selected cover must be published beside the audio", documents.containsKey("cover-sidecar"))
             val sidecar = documents.getValue("cover-sidecar")
@@ -387,7 +394,7 @@ class LocalMediaLyricTransactionTest {
     fun `sidecar metadata failure restores the previous cover and metadata`() = runBlocking(Dispatchers.IO) {
         fixture {
             add("covers", "Covers", "root")
-            val coverName = LocalMediaSupport.localCoverSidecarName("Song", "jpg", song().stableKey())
+            val coverName = localCoverSidecarNameImpl("Song", "jpg", song().stableKey())
             val previousCover = add("cover-sidecar", coverName, "covers", "old cover").file!!
             val metadata = add("metadata", "Song.flac.npmeta.json", "root", "{\"customName\":\"keep me\"}").file!!
             val previousMetadata = metadata.readText()
@@ -398,7 +405,7 @@ class LocalMediaLyricTransactionTest {
             writeFailure = failure
 
             val error = runCatching {
-                LocalMediaSupport.writeLocalMetadataSidecar(context, song(), coverReference = cover.absolutePath)
+                media.sidecarWriter.writeLocalMetadataSidecar(context, song(), coverReference = cover.absolutePath)
             }.exceptionOrNull()
 
             assertPropagated(failure, error)
@@ -412,12 +419,12 @@ class LocalMediaLyricTransactionTest {
     fun `sidecar cover clear removes the cover only with the metadata update`() = runBlocking(Dispatchers.IO) {
         fixture {
             add("covers", "Covers", "root")
-            val coverName = LocalMediaSupport.localCoverSidecarName("Song", "jpg", song().stableKey())
+            val coverName = localCoverSidecarNameImpl("Song", "jpg", song().stableKey())
             val cover = add("cover-sidecar", coverName, "covers", "old cover")
             val metadata = add("metadata", "Song.flac.npmeta.json", "root",
                 "{\"coverPath\":\"${cover.uri}\",\"unrelated\":17}").file!!
 
-            assertTrue(LocalMediaSupport.writeLocalMetadataSidecar(context, song(), clearCoverReference = true))
+            assertTrue(media.sidecarWriter.writeLocalMetadataSidecar(context, song(), clearCoverReference = true))
 
             assertFalse(cover.file!!.exists())
             assertFalse(JSONObject(metadata.readText()).has("coverPath"))
@@ -430,7 +437,7 @@ class LocalMediaLyricTransactionTest {
     fun `cancelled sidecar metadata save restores a cover written earlier in the attempt`() = runBlocking(Dispatchers.IO) {
         fixture {
             add("covers", "Covers", "root")
-            val coverName = LocalMediaSupport.localCoverSidecarName("Song", "jpg", song().stableKey())
+            val coverName = localCoverSidecarNameImpl("Song", "jpg", song().stableKey())
             val previousCover = add("cover-sidecar", coverName, "covers", "old cover").file!!
             val metadata = add("metadata", "Song.flac.npmeta.json", "root", "{\"unrelated\":17}").file!!
             val previousMetadata = metadata.readText()
@@ -441,7 +448,7 @@ class LocalMediaLyricTransactionTest {
             writeFailure = cancellation
 
             val error = runCatching {
-                LocalMediaSupport.writeLocalMetadataSidecar(context, song(), coverReference = cover.absolutePath)
+                media.sidecarWriter.writeLocalMetadataSidecar(context, song(), coverReference = cover.absolutePath)
             }.exceptionOrNull()
 
             assertPropagated(cancellation, error)
@@ -455,7 +462,7 @@ class LocalMediaLyricTransactionTest {
     fun `failed sidecar metadata save keeps a cover pending deletion`() = runBlocking(Dispatchers.IO) {
         fixture {
             add("covers", "Covers", "root")
-            val coverName = LocalMediaSupport.localCoverSidecarName("Song", "jpg", song().stableKey())
+            val coverName = localCoverSidecarNameImpl("Song", "jpg", song().stableKey())
             val cover = add("cover-sidecar", coverName, "covers", "old cover")
             val metadata = add("metadata", "Song.flac.npmeta.json", "root",
                 "{\"coverPath\":\"${cover.uri}\",\"unrelated\":17}").file!!
@@ -465,7 +472,7 @@ class LocalMediaLyricTransactionTest {
             writeFailure = failure
 
             val error = runCatching {
-                LocalMediaSupport.writeLocalMetadataSidecar(context, song(), clearCoverReference = true)
+                media.sidecarWriter.writeLocalMetadataSidecar(context, song(), clearCoverReference = true)
             }.exceptionOrNull()
 
             assertPropagated(failure, error)
@@ -475,16 +482,17 @@ class LocalMediaLyricTransactionTest {
         }
     }
 
-    private suspend fun <T> withSuccessfulEmbeddedWrites(block: suspend () -> T): T =
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportLyricsKt"),
-            Answer<Any?> { invocation ->
-                when (invocation.method.name) {
-                    "writeEditableMetadataThroughStagedContentCopy" -> LocalMediaSupport.EditableMetadataWriteTransaction(
-                        LocalMediaMetadataWriteOutcome.SUCCESS
-                    )
-                    else -> invocation.callRealMethod()
-                }
-            }).use { block() }
+    private suspend fun <T> withSuccessfulEmbeddedWrites(block: suspend (EditableMetadataWriter) -> T): T {
+        val embeddedTags = mock(EmbeddedTagTransaction::class.java, Answer<Any?> { invocation ->
+            when (invocation.method.name.substringBefore('$')) {
+                "writeEditableMetadataThroughStagedContentCopy" -> EditableMetadataWriteTransaction(
+                    LocalMediaMetadataWriteOutcome.SUCCESS
+                )
+                else -> invocation.callRealMethod()
+            }
+        })
+        return block(media.metadataWriter(embeddedTags))
+    }
 
     private suspend fun fixture(block: suspend () -> Unit) {
         LocalMediaMetadataRecoveryStore.resetRecoveryForTest()

@@ -1,12 +1,17 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.inspection.inspectQuickImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.parseLocalMetadataSidecarImpl
+import moe.ouom.neriplayer.data.local.media.tags.readTextContentImpl
+import moe.ouom.neriplayer.data.local.media.inspection.resolveDurationFastImpl
+import moe.ouom.neriplayer.data.local.media.inspection.toSongItemImpl
 import android.content.Context
 import java.io.File
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.CoverReferenceValidation
 import moe.ouom.neriplayer.data.local.media.LOCAL_METADATA_SUFFIX
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalMetadataSidecar
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.isExternalStorageDocumentUri
@@ -108,17 +113,16 @@ private fun SongItem.withEditedLyricsFrom(song: SongItem): SongItem {
 internal fun hydrateLocalSongMetadata(
     context: Context,
     song: SongItem,
-    includeEmbeddedAssets: Boolean = true
+    includeEmbeddedAssets: Boolean = true,
+    inspect: (Context, SongItem, Boolean) -> LocalMediaDetails? = { app, target, includeAssets ->
+        if (includeAssets) LocalMediaSupport.inspect(app, target) else LocalMediaSupport.inspectMetadataOnly(app, target)
+    }
 ): SongItem {
     if (!LocalSongSupport.isLocalSong(song, context)) {
         return song
     }
     val details = runCatching {
-        if (includeEmbeddedAssets) {
-            LocalMediaSupport.inspect(context, song)
-        } else {
-            LocalMediaSupport.inspectMetadataOnly(context, song)
-        }
+        inspect(context, song, includeEmbeddedAssets)
     }.getOrRethrowCancellation {
         NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "hydrate local metadata failed for ${song.name}: ${it.message}")
     } ?: return song
@@ -184,7 +188,7 @@ internal fun hydrateLocalSongDurationMetadata(
         return song
     }
     val durationMs = song.localMediaUri()?.let { uri ->
-        runCatching { LocalMediaSupport.resolveDurationFast(context, uri) }
+        runCatching { resolveDurationFastImpl(context, uri) }
             .onFailure {
                 NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "local duration probe unavailable for ${song.name}: ${it.message}")
             }
@@ -237,7 +241,7 @@ internal fun hydrateLocalSongTextMetadataWithKnownSidecars(
         song.durationMs
     } else {
         runCatching {
-            LocalMediaSupport.inspectQuick(
+            inspectQuickImpl(
                 context = context,
                 uri = song.localMediaUri() ?: return@runCatching 0L,
                 includeAudioTrackInfo = true
@@ -400,7 +404,7 @@ internal fun hydrateLocalSongFastIdentity(
 }
 
 internal fun toImportedSongItem(context: Context, details: LocalMediaDetails): SongItem {
-    val mapped = LocalMediaSupport.toSongItem(details)
+    val mapped = toSongItemImpl(details)
     if (mapped.matchedLyric == null && mapped.matchedTranslatedLyric == null && mapped.matchedRomanizedLyric == null) {
         return mapped
     }
@@ -434,8 +438,8 @@ internal fun hydrateLocalSongFromIndexedMetadataSidecar(
     val reference = metadataReference?.trim()?.takeIf(String::isNotBlank)
         ?.takeUnless(::isMediaStoreSidecarReference) ?: return song
     val metadata = runCatching {
-        LocalMediaSupport.readTextContent(context, reference)
-            ?.let { LocalMediaSupport.parseLocalMetadataSidecar(reference, it) }
+        readTextContentImpl(context, reference)
+            ?.let { parseLocalMetadataSidecarImpl(reference, it) }
     }.getOrRethrowCancellation {
         NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "indexed metadata sidecar unavailable: ${it.message}")
     } ?: return song

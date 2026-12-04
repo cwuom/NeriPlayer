@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.media.inspection.resolveMediaStoreDurationsFastImpl
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryHint
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
@@ -68,7 +69,6 @@ import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongTextMetadata
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistPreviewAuthority
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.local.media.localMediaUri
@@ -987,7 +987,7 @@ class LocalPlaylistRepository private constructor(
             val dispatcher = Dispatchers.IO.limitedParallelism(
                 LOCAL_DURATION_REFRESH_PARALLELISM
             )
-            val mediaStoreDurations = LocalMediaSupport.resolveMediaStoreDurationsFast(
+            val mediaStoreDurations = resolveMediaStoreDurationsFastImpl(
                 context = context,
                 sources = candidates.mapNotNull { it.localMediaUri() }
             )

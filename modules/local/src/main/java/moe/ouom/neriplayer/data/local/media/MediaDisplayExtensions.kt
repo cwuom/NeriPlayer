@@ -28,7 +28,6 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import android.content.Context
 import android.os.Looper
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem

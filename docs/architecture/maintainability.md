@@ -46,7 +46,8 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升�
 | #810 + #811 | 25.98 | 0.0 | 0.0 | 73.2 | 84.5 | 28.9 |
 | `GlobalDownloadManager` 状态移入 owner（#813） | 27.47 | 3.7 | 0.0 | 73.3 | 84.5 | 28.9 |
 | `LocalAudioImportManager` 拆成按职责分组的无状态函数（#814） | 29.29 | 7.7 | 0.3 | 74.0 | 84.8 | 28.9 |
-| `AudioDownloadManager` 拆成构造注入的 owner | 32.25 | 12.6 | 4.6 | 74.5 | 85.0 | 28.9 |
+| `AudioDownloadManager` 拆成构造注入的 owner（#816） | 32.25 | 12.6 | 4.6 | 74.5 | 85.0 | 28.9 |
+| `LocalMediaSupport` 拆成缓存 owner 和按职责分包的协作者 | 38.32 | 25.3 | 8.4 | 75.4 | 85.5 | 28.9 |
 
 ## 拆分约定
 

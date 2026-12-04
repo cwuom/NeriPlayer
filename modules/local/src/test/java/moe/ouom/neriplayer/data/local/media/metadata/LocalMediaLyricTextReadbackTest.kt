@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.data.local.media.metadata
 
 import android.content.Context
 import android.os.SystemClock
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,7 +21,7 @@ class LocalMediaLyricTextReadbackTest {
         val sidecar = temporaryFolder.newFile("song.lrc").apply { writeText(LYRICS) }
 
         mockStatic(SystemClock::class.java).use { clock ->
-            assertTrue(LocalMediaSupport.readTextContentMatchesWithRetry(context, sidecar.absolutePath, LYRICS))
+            assertTrue(readTextContentMatchesWithRetry(context, sidecar.absolutePath, LYRICS))
             clock.verifyNoInteractions()
         }
     }
@@ -37,7 +36,7 @@ class LocalMediaLyricTextReadbackTest {
                 null
             }
 
-            assertTrue(LocalMediaSupport.readTextContentMatchesWithRetry(context, sidecar.absolutePath, LYRICS))
+            assertTrue(readTextContentMatchesWithRetry(context, sidecar.absolutePath, LYRICS))
             clock.verify { SystemClock.sleep(8L) }
             clock.verifyNoMoreInteractions()
         }
@@ -48,7 +47,7 @@ class LocalMediaLyricTextReadbackTest {
         val sidecar = temporaryFolder.newFile("song.lrc").apply { writeText("[00:01.00]stale\n") }
 
         mockStatic(SystemClock::class.java).use { clock ->
-            assertFalse(LocalMediaSupport.readTextContentMatchesWithRetry(context, sidecar.absolutePath, LYRICS))
+            assertFalse(readTextContentMatchesWithRetry(context, sidecar.absolutePath, LYRICS))
             clock.verify { SystemClock.sleep(8L) }
             clock.verify { SystemClock.sleep(24L) }
             clock.verifyNoMoreInteractions()

@@ -719,10 +719,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             embeddedSourceResolved = true
         )
 
-        withCapturedPlatformWrite(inspected) { writes, inspectionCount ->
-            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, manager.writeLocalEditableMetadata(
-                song = song, writeCover = false, writeLyrics = true
-            ))
+        withCapturedPlatformWrite(inspected) { write, writes, inspectionCount ->
+            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, write(song))
 
             assertEquals(1, inspectionCount())
             assertEquals("edited original", writes.single().matchedLyric)
@@ -740,10 +738,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         val song = localSong(audio.path).copy(matchedLyric = "edited original", lyricSyncEdited = true)
 
         for (inspection in listOf(null, LocalLyricsScanMetadata(null, null, null))) {
-            withCapturedPlatformWrite(inspection) { writes, inspectionCount ->
-                assertEquals(LocalMediaMetadataWriteOutcome.FAILED, manager.writeLocalEditableMetadata(
-                    song = song, writeCover = false, writeLyrics = true
-                ))
+            withCapturedPlatformWrite(inspection) { write, writes, inspectionCount ->
+                assertEquals(LocalMediaMetadataWriteOutcome.FAILED, write(song))
 
                 assertEquals(1, inspectionCount())
                 assertTrue(writes.isEmpty())
@@ -759,10 +755,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             matchedLyric = "edited original", matchedTranslatedLyric = "", originalRomanizedLyric = ""
         )
 
-        withCapturedPlatformWrite(null) { writes, inspectionCount ->
-            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, manager.writeLocalEditableMetadata(
-                song = song, writeCover = false, writeLyrics = true
-            ))
+        withCapturedPlatformWrite(null) { write, writes, inspectionCount ->
+            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, write(song))
 
             assertEquals(0, inspectionCount())
             assertEquals("", writes.single().matchedTranslatedLyric)
@@ -1469,27 +1463,29 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun withCapturedPlatformWrite(
         inspection: LocalLyricsScanMetadata?,
-        block: suspend (List<SongItem>, () -> Int) -> Unit
+        block: suspend (suspend (SongItem) -> LocalMediaMetadataWriteOutcome, List<SongItem>, () -> Int) -> Unit
     ) {
         Dispatchers.setMain(Dispatchers.Unconfined)
         try {
             withContext(Dispatchers.IO) {
                 val writes = mutableListOf<SongItem>()
                 var inspectionCount = 0
-                val facade = Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportFacadeInspectKt")
-                mockStatic(facade, Answer { invocation ->
-                    when (invocation.method.name) {
-                        "inspectEmbeddedLyricsImpl" -> {
+                val write: suspend (SongItem) -> LocalMediaMetadataWriteOutcome = { song ->
+                    manager.writeLocalEditableMetadata(
+                        song = song,
+                        writeCover = false,
+                        writeLyrics = true,
+                        inspectEmbeddedLyrics = { _, _ ->
                             inspectionCount++
                             inspection
-                        }
-                        "writeEditableMetadataImpl" -> {
-                            writes += invocation.getArgument<SongItem>(2)
+                        },
+                        writeMetadata = { _, target, _, _, _ ->
+                            writes += target
                             LocalMediaMetadataWriteOutcome.SUCCESS
                         }
-                        else -> invocation.callRealMethod()
-                    }
-                }).use { block(writes) { inspectionCount } }
+                    )
+                }
+                block(write, writes) { inspectionCount }
             }
         } finally {
             Dispatchers.resetMain()

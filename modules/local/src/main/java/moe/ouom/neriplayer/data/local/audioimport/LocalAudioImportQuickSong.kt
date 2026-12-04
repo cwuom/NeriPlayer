@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.inspection.inspectQuickImpl
+import moe.ouom.neriplayer.data.local.media.cover.mediaStoreAlbumArtUri
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
@@ -7,7 +10,6 @@ import java.io.File
 import java.security.MessageDigest
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
 import moe.ouom.neriplayer.data.local.media.normalizeLocalAlbumIdentity
@@ -166,7 +168,7 @@ fun buildQuickImportedSong(
         ?.let(::resolveFilesystemCreationObservation)
     val durationMs = queryInfo.durationMs?.takeIf { it > 0L }
         ?: runCatching {
-            LocalMediaSupport.inspectQuick(
+            inspectQuickImpl(
                 context = context,
                 uri = uri,
                 includeAudioTrackInfo = true
@@ -283,7 +285,7 @@ internal fun queryQuickImportedAudioInfo(context: Context, uri: Uri): QuickImpor
                     .takeIf { it >= 0 && !cursor.isNull(it) }
                     ?.let(cursor::getLong)
                     ?.takeIf { it > 0L }
-                    ?.let(LocalMediaSupport::mediaStoreAlbumArtUri),
+                    ?.let(::mediaStoreAlbumArtUri),
                 displayName = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                     .takeIf { it >= 0 && !cursor.isNull(it) }
                     ?.let(cursor::getString)

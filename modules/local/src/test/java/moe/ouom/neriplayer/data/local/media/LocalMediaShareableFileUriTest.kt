@@ -52,7 +52,7 @@ class LocalMediaShareableFileUriTest {
     @Test
     fun `files outside the provider roots are shared through a staged copy`() {
         val staged = mock(Uri::class.java)
-        val stagedFile = File(shareDir, LocalMediaSupport.shareableStageFileName(source))
+        val stagedFile = File(shareDir, shareableStageFileName(source))
         mockStatic(FileProvider::class.java).use { provider ->
             provider.`when`<Uri> { FileProvider.getUriForFile(context, AUTHORITY, source) }
                 .thenThrow(IllegalArgumentException("Failed to find configured root"))
@@ -72,7 +72,7 @@ class LocalMediaShareableFileUriTest {
             assertNull(buildShareableFileUri(context, File(temporaryFolder.root, "missing.flac")))
             assertNull(buildShareableFileUri(context, source))
         }
-        assertTrue(File(shareDir, LocalMediaSupport.shareableStageFileName(source)).isFile)
+        assertTrue(File(shareDir, shareableStageFileName(source)).isFile)
     }
 
     private companion object {

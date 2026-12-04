@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.lyrics.buildLocalLyricsCacheKey
+import moe.ouom.neriplayer.data.local.media.lyrics.localLyricsCacheState
 import android.net.Uri
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -20,10 +22,10 @@ class LocalMediaLyricsCacheKeyTest {
     fun `lyrics cache state lists every sidecar candidate with its size`() {
         val album = temporaryFolder.newFolder("album")
         val audio = File(album, "song.flac")
-        val before = LocalMediaSupport.localLyricsCacheState(audio)
+        val before = localLyricsCacheState(audio)
         val lyrics = File(album, "song.lrc").apply { writeText("[00:01]line") }
 
-        val after = LocalMediaSupport.localLyricsCacheState(audio)
+        val after = localLyricsCacheState(audio)
 
         assertNotEquals(before, after)
         assertTrue(after.startsWith("${File(album, "song.flac.npmeta.json").absolutePath}:0:0,"))
@@ -33,11 +35,11 @@ class LocalMediaLyricsCacheKeyTest {
 
     @Test
     fun `legacy downloads also watch the shared legacy lyrics folder`() {
-        val state = LocalMediaSupport.localLyricsCacheState(File(LEGACY_DOWNLOAD_ROOT, "song.flac"))
+        val state = localLyricsCacheState(File(LEGACY_DOWNLOAD_ROOT, "song.flac"))
 
         assertTrue(state.contains("$LEGACY_DOWNLOAD_ROOT/Lyrics/song.lrc:0:0"))
-        assertEquals("", LocalMediaSupport.localLyricsCacheState(null))
-        assertEquals("", LocalMediaSupport.localLyricsCacheState(File("song.flac")))
+        assertEquals("", localLyricsCacheState(null))
+        assertEquals("", localLyricsCacheState(File("song.flac")))
     }
 
     @Test
@@ -48,18 +50,18 @@ class LocalMediaLyricsCacheKeyTest {
         val source = mock(Uri::class.java)
         doReturn("content://media/external/audio/media/9").`when`(source).toString()
 
-        val key = LocalMediaSupport.buildLocalLyricsCacheKey(song, source, true, false)
+        val key = buildLocalLyricsCacheKey(song, source, true, false)
 
         assertEquals(
             parts(
                 "local:9", audio.absolutePath, "song.flac", "content://media/external/audio/media/9", true, false,
-                NO_LYRICS, "5:${audio.lastModified()}:${album.lastModified()}", LocalMediaSupport.localLyricsCacheState(audio)
+                NO_LYRICS, "5:${audio.lastModified()}:${album.lastModified()}", localLyricsCacheState(audio)
             ),
             key
         )
-        assertNotEquals(key, LocalMediaSupport.buildLocalLyricsCacheKey(song, source, true, true))
+        assertNotEquals(key, buildLocalLyricsCacheKey(song, source, true, true))
         audio.appendText(" with tags")
-        assertNotEquals(key, LocalMediaSupport.buildLocalLyricsCacheKey(song, source, true, false))
+        assertNotEquals(key, buildLocalLyricsCacheKey(song, source, true, false))
     }
 
     @Test
@@ -69,11 +71,11 @@ class LocalMediaLyricsCacheKeyTest {
 
         assertEquals(
             parts("local:9", null, null, null, false, false, parts("9:${"[00:01]hi".hashCode()}", "", "", "", "", ""), "", ""),
-            LocalMediaSupport.buildLocalLyricsCacheKey(detached, null, false, false)
+            buildLocalLyricsCacheKey(detached, null, false, false)
         )
         assertEquals(
             parts("local:9", "song.flac", null, null, false, false, NO_LYRICS, "0:0:null", ""),
-            LocalMediaSupport.buildLocalLyricsCacheKey(relative, null, false, false)
+            buildLocalLyricsCacheKey(relative, null, false, false)
         )
     }
 

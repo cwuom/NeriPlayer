@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.downloadDirectory
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -14,7 +16,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.metadata.LocalMediaMetadataRecoveryStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
@@ -201,7 +202,7 @@ internal fun stabilizeExternalUri(
         ?.ifBlank { null }
         ?: stableKey(uri.toString()).take(16)
 
-    val importsDir = File(LocalMediaSupport.downloadDirectory(context), "Imports").apply { mkdirs() }
+    val importsDir = File(downloadDirectory(context), "Imports").apply { mkdirs() }
     val targetFile = File(
         importsDir,
         "${baseName.take(48)}_${stableKey(uri.toString()).take(12)}.$extension"

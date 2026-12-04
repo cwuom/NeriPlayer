@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,8 +37,8 @@ class LocalMediaCoverBytesReadbackTest {
         doReturn(ByteArrayInputStream(byteArrayOf(4, 5))).`when`(resolver).openInputStream(cover)
 
         withParsedCover {
-            assertArrayEquals(byteArrayOf(1, 2, 3), LocalMediaSupport.readBytesContent(context, file.absolutePath))
-            assertArrayEquals(byteArrayOf(4, 5), LocalMediaSupport.readBytesContent(context, COVER_REFERENCE))
+            assertArrayEquals(byteArrayOf(1, 2, 3), readBytesContent(context, file.absolutePath))
+            assertArrayEquals(byteArrayOf(4, 5), readBytesContent(context, COVER_REFERENCE))
         }
     }
 
@@ -48,8 +47,8 @@ class LocalMediaCoverBytesReadbackTest {
         doReturn(null).`when`(resolver).openInputStream(cover)
 
         withParsedCover {
-            assertNull(LocalMediaSupport.readBytesContent(context, missingCoverPath()))
-            assertNull(LocalMediaSupport.readBytesContent(context, COVER_REFERENCE))
+            assertNull(readBytesContent(context, missingCoverPath()))
+            assertNull(readBytesContent(context, COVER_REFERENCE))
         }
     }
 
@@ -60,7 +59,7 @@ class LocalMediaCoverBytesReadbackTest {
 
         withParsedCover {
             val thrown = assertThrows(SecurityException::class.java) {
-                LocalMediaSupport.readBytesContent(context, COVER_REFERENCE)
+                readBytesContent(context, COVER_REFERENCE)
             }
             assertSame(denial, thrown)
         }
@@ -74,7 +73,7 @@ class LocalMediaCoverBytesReadbackTest {
         withParsedCover {
             mockStatic(SystemClock::class.java).use { clock ->
                 assertTrue(
-                    LocalMediaSupport.readBytesContentMatchesWithRetry(context, COVER_REFERENCE, byteArrayOf(4, 5))
+                    readBytesContentMatchesWithRetry(context, COVER_REFERENCE, byteArrayOf(4, 5))
                 )
                 clock.verify { SystemClock.sleep(8L) }
                 clock.verifyNoMoreInteractions()
@@ -86,7 +85,7 @@ class LocalMediaCoverBytesReadbackTest {
     fun `readback gives up after every attempt misses without sleeping after the last one`() {
         mockStatic(SystemClock::class.java).use { clock ->
             assertFalse(
-                LocalMediaSupport.readBytesContentMatchesWithRetry(context, missingCoverPath(), byteArrayOf(4, 5))
+                readBytesContentMatchesWithRetry(context, missingCoverPath(), byteArrayOf(4, 5))
             )
             clock.verify { SystemClock.sleep(8L) }
             clock.verify { SystemClock.sleep(24L) }

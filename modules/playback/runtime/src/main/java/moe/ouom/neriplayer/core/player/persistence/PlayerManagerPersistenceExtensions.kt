@@ -2,6 +2,8 @@
 
 package moe.ouom.neriplayer.core.player.persistence
 
+import android.content.Context
+import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -487,40 +489,40 @@ internal suspend fun PlayerManager.writeLocalEditableMetadata(
     song: SongItem,
     coverReference: String? = song.customCoverUrl,
     writeCover: Boolean = coverReference != null,
-    writeLyrics: Boolean = false
+    writeLyrics: Boolean = false,
+    inspectEmbeddedLyrics: (Context, SongItem) -> LocalLyricsScanMetadata? = LocalMediaSupport::inspectEmbeddedLyrics,
+    writeMetadata: suspend (Context, SongItem, String?, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome =
+        { context, target, cover, updateCover, updateLyrics ->
+            LocalMediaSupport.writeEditableMetadata(context, target, cover, updateCover, updateLyrics)
+        }
 ): LocalMediaMetadataWriteOutcome {
     val writableSong = resolveLocalSidecarWriteSong(song)
         ?.takeIf { LocalSongSupport.isLocalSong(it, application) }
         ?: return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
     val writeSong = if (writeLyrics) {
-        completeUnknownLocalWriteLyrics(writableSong)
+        completeUnknownLocalWriteLyrics(writableSong, inspectEmbeddedLyrics)
             ?: return LocalMediaMetadataWriteOutcome.FAILED
     } else {
         writableSong
     }
     val playbackSnapshot = parkCurrentPlaybackForLocalMetadataWrite(song)
     return try {
-        LocalMediaSupport.writeEditableMetadata(
-            context = application,
-            song = writeSong,
-            coverReference = coverReference,
-            writeCover = writeCover,
-            writeLyrics = writeLyrics
-        )
+        writeMetadata(application, writeSong, coverReference, writeCover, writeLyrics)
     } finally {
         resumePlaybackAfterLocalMetadataWrite(playbackSnapshot)
     }
 }
 
-private suspend fun PlayerManager.completeUnknownLocalWriteLyrics(song: SongItem): SongItem? {
+private suspend fun PlayerManager.completeUnknownLocalWriteLyrics(
+    song: SongItem,
+    inspectEmbeddedLyrics: (Context, SongItem) -> LocalLyricsScanMetadata?
+): SongItem? {
     val missingOriginal = song.matchedLyric == null && song.originalLyric == null
     val missingTranslated = song.matchedTranslatedLyric == null && song.originalTranslatedLyric == null
     val missingRomanized = song.matchedRomanizedLyric == null && song.originalRomanizedLyric == null
     if (!missingOriginal && !missingTranslated && !missingRomanized) return song
     val embedded = try {
-        withContext(Dispatchers.IO) {
-            LocalMediaSupport.inspectEmbeddedLyrics(application, song)
-        }
+        withContext(Dispatchers.IO) { inspectEmbeddedLyrics(application, song) }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {

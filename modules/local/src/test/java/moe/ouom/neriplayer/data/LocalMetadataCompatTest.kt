@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data
 
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.tags.parseId3FileMetadataImpl
+import moe.ouom.neriplayer.data.local.media.tags.parseWaveMetadataImpl
 import moe.ouom.neriplayer.data.local.playlist.system.buildSystemPlaylistCandidateNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +46,7 @@ class LocalMetadataCompatTest {
             )
         )
 
-        val metadata = LocalMediaSupport.parseWaveMetadata(file)
+        val metadata = parseWaveMetadataImpl(file)
 
         assertEquals("晴天", metadata?.title)
         assertEquals("周杰伦", metadata?.artist)
@@ -66,7 +67,7 @@ class LocalMetadataCompatTest {
             )
         )
 
-        val metadata = LocalMediaSupport.parseWaveMetadata(file)
+        val metadata = parseWaveMetadataImpl(file)
 
         assertEquals("Sunny Day", metadata?.title)
         assertEquals("Jay Chou", metadata?.artist)
@@ -88,7 +89,7 @@ class LocalMetadataCompatTest {
             deleteOnExit()
         }
 
-        val metadata = LocalMediaSupport.parseId3FileMetadata(file)
+        val metadata = parseId3FileMetadataImpl(file)
 
         assertEquals("886 17", metadata?.title)
         assertEquals("Artist", metadata?.artist)
@@ -110,7 +111,7 @@ class LocalMetadataCompatTest {
             deleteOnExit()
         }
 
-        val metadata = LocalMediaSupport.parseId3FileMetadata(file)
+        val metadata = parseId3FileMetadataImpl(file)
 
         assertEquals("886 17", metadata?.title)
         assertEquals("Artist", metadata?.artist)

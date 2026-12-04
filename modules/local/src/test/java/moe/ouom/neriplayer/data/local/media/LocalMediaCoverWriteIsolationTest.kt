@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.readEditableCoverBytesImpl
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -69,7 +70,7 @@ class LocalMediaCoverWriteIsolationTest {
         mockStatic(Uri::class.java).use { uris ->
             uris.`when`<Uri> { Uri.parse(reference) }.thenReturn(uri)
 
-            assertNull(LocalMediaSupport.readEditableCoverBytes(context, reference))
+            assertNull(readEditableCoverBytesImpl(context, reference))
         }
     }
 
@@ -86,7 +87,7 @@ class LocalMediaCoverWriteIsolationTest {
         mockStatic(Uri::class.java).use { uris ->
             uris.`when`<Uri> { Uri.parse(reference) }.thenReturn(uri)
 
-            assertArrayEquals(byteArrayOf(1, 2, 3), LocalMediaSupport.readEditableCoverBytes(context, reference))
+            assertArrayEquals(byteArrayOf(1, 2, 3), readEditableCoverBytesImpl(context, reference))
         }
     }
 }
