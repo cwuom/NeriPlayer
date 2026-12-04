@@ -3,12 +3,15 @@
 When the base branch already breaks a ratchet (for example after two pull requests merged in parallel),
 every other pull request would otherwise stay red until someone fixes the base branch. With --base-ref,
 a failing ratchet is rerun on the base commit, and the pull request passes it only if each of its
-violations is already reported there unchanged. Invalid inputs (exit code 2) always fail.
+violations is already reported there unchanged. Invalid inputs (exit code 2) always fail. When the
+maintainability score fails on both sides, the base is scored again with the pull request's quality tools
+and scoring parameters, and a lower pull request score fails.
 """
 
 import argparse
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +30,8 @@ LINE_NUMBER = re.compile(r"(\.\w+):\d+:")
 SCORE = re.compile(r"^(?P<name>[A-Z][\w ]* score): (?P<value>-?\d+(?:\.\d+)?)\b", re.MULTILINE)
 # 只有两侧都已跌破下限时才比分数；分数仍在下限之上的小幅波动由分数门禁自己的容差决定
 BELOW_FLOOR = re.compile(r" score fell more than \d+(?:\.\d+)? below the floor ")
+QUALITY_TOOLS = Path("tools_pub/quality")
+SCORING_PARAMETERS = Path("config/quality/maintainability.json")
 
 
 def run_check(root: Path, check: str) -> tuple[int, str, str]:
@@ -57,6 +62,30 @@ def score_drops(head_stdout: str, base_stdout: str) -> set[str]:
             for name, value in head.items() if name in base and value < base[name]}
 
 
+def use_pull_request_scale(root: Path, base: Path) -> None:
+    """Make the base checkout score with the pull request's quality tools and scoring parameters.
+
+    Each side's own scanner may count differently; comparing those scores would blame a scanner fix on the
+    pull request or let a scanner change hide a real drop. The base keeps its own sources and registrations.
+    """
+    shutil.rmtree(base / QUALITY_TOOLS, ignore_errors=True)
+    shutil.copytree(root / QUALITY_TOOLS, base / QUALITY_TOOLS)
+    if (root / SCORING_PARAMETERS).is_file():
+        shutil.copyfile(root / SCORING_PARAMETERS, base / SCORING_PARAMETERS)
+
+
+def report(check: str, new: set[str]) -> int:
+    if new:
+        print(f"::error::{check} fails because of this pull request:", flush=True)
+        for line in sorted(new):
+            print(f"  {line}", flush=True)
+        return 1
+    print(f"::warning title=Base branch breaks a quality ratchet::{check} already fails on the base "
+          "branch with the same violations; this pull request does not make it worse. "
+          "Fix the base branch separately.", flush=True)
+    return 0
+
+
 def base_checkout(root: Path, base_ref: str, directory: Path) -> Path:
     subprocess.run(["git", "-C", str(root), "worktree", "add", "--detach", "--quiet", str(directory), base_ref],
                    check=True)
@@ -84,27 +113,24 @@ def main(argv=None, run=run_check) -> int:
         base = Path(temporary) / "base"
         try:
             base_checkout(args.root, args.base_ref, base)
+            rescored = []
             for check, (_, head_stdout, head_stderr) in failed.items():
                 if not (base / check).is_file():
                     print(f"::error::{check} is new in this pull request and fails", flush=True)
                     result = 1
                     continue
-                base_code, base_stdout, base_stderr = run(base, check)
-                if base_code == 1:
-                    new = introduced(head_stderr, base_stderr)
-                    if below_floor(head_stderr) and below_floor(base_stderr):
-                        new |= score_drops(head_stdout, base_stdout)
+                base_code, _, base_stderr = run(base, check)
+                if base_code != 1:
+                    result |= report(check, violations(head_stderr))
+                elif below_floor(head_stderr) and below_floor(base_stderr):
+                    rescored.append((check, head_stdout, introduced(head_stderr, base_stderr)))
                 else:
-                    new = violations(head_stderr)
-                if new:
-                    print(f"::error::{check} fails because of this pull request:", flush=True)
-                    for line in sorted(new):
-                        print(f"  {line}", flush=True)
-                    result = 1
-                else:
-                    print(f"::warning title=Base branch breaks a quality ratchet::{check} already fails on the base "
-                          "branch with the same violations; this pull request does not make it worse. "
-                          "Fix the base branch separately.", flush=True)
+                    result |= report(check, introduced(head_stderr, base_stderr))
+            if rescored:
+                # 换工具会影响后续检查，所以放在所有基线检查之后
+                use_pull_request_scale(args.root, base)
+                for check, head_stdout, new in rescored:
+                    result |= report(check, new | score_drops(head_stdout, run(base, check)[1]))
         finally:
             subprocess.run(["git", "-C", str(args.root), "worktree", "remove", "--force", str(base)],
                            capture_output=True)

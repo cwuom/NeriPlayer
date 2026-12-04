@@ -13,8 +13,10 @@ ratchets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ratchets)
 
 CHECK = "tools_pub/quality/fake_ratchet.py"
-# 假检查从工作树读违规清单，模拟真实 ratchet 的退出码和 stderr；stdout: 开头的行写到 stdout
+# 假检查从工作树读违规清单，模拟真实 ratchet 的退出码和 stderr；stdout: 开头的行写到 stdout，
+# score: 开头的行按扫描器自己的口径（SHIFT）打分，用来模拟换了版本的扫描器
 FAKE_RATCHET = """import argparse, pathlib, sys
+SHIFT = 0.0
 parser = argparse.ArgumentParser()
 parser.add_argument("--root", type=pathlib.Path)
 root = parser.parse_args().root
@@ -23,8 +25,11 @@ if text.startswith("invalid"):
     print("inputs invalid", file=sys.stderr)
     sys.exit(2)
 lines = text.splitlines(keepends=True)
-errors = "".join(line for line in lines if not line.startswith("stdout:"))
+errors = "".join(line for line in lines if not line.startswith(("stdout:", "score:")))
 print("".join(line[len("stdout:"):] for line in lines if line.startswith("stdout:")), end="")
+for line in lines:
+    if line.startswith("score:"):
+        print(f"Maintainability score: {float(line[len('score:'):]) + SHIFT:.2f} (target 90)")
 print(errors, end="", file=sys.stderr)
 sys.exit(1 if errors.strip() else 0)
 """
@@ -68,7 +73,8 @@ class BaseRelativeRatchetTest(unittest.TestCase):
     def git(self, *arguments):
         subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True)
 
-    def commit(self, violations):
+    def commit(self, violations, shift=0.0):
+        (self.root / CHECK).write_text(FAKE_RATCHET.replace("SHIFT = 0.0", f"SHIFT = {shift}"))
         (self.root / "violations.txt").write_text(violations)
         self.git("add", "-A")
         self.git("commit", "--quiet", "--allow-empty", "-m", "state")
@@ -112,6 +118,20 @@ class BaseRelativeRatchetTest(unittest.TestCase):
                     self.assertIn("fell from 25.70 to 25.00", self.stdout.getvalue())
                 else:
                     self.assertIn("already fails on the base branch", self.stdout.getvalue())
+
+    def test_scores_are_compared_with_the_pull_requests_scanner(self):
+        # 同样的源码，PR 只改了扫描器口径：分差来自工具，不算 PR 回退
+        self.commit(f"score:92.42\n{BELOW_FLOOR}")
+        self.commit(f"score:92.42\n{BELOW_FLOOR}", shift=-0.02)
+        self.assertEqual(self.run_main(), 0)
+        self.assertIn("already fails on the base branch", self.stdout.getvalue())
+
+    def test_scanner_change_cannot_hide_a_real_score_drop(self):
+        # 源码变差 0.02，扫描器口径恰好抬高 0.02：两侧各用自己的工具会得到同分
+        self.commit(f"score:92.42\n{BELOW_FLOOR}")
+        self.commit(f"score:92.40\n{BELOW_FLOOR}", shift=0.02)
+        self.assertEqual(self.run_main(), 1)
+        self.assertIn("fell from 92.44 to 92.42", self.stdout.getvalue())
 
     def test_scores_above_the_floor_are_not_compared_for_other_inherited_violations(self):
         reexport = "app/Foo.kt:3: alias re-exports Manager.store\n"

@@ -207,6 +207,6 @@ python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 - `maintainability_score.py --tighten`：评分上升后把 `config/quality/maintainability.json` 的 `floor` 提到当前分数，不会降低。分数比下限低出 `tolerance`（0.2 分）以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前应收紧一次
 - `module_graph.py --write`：重新生成模块依赖图
 
-CI 通过 `.github/scripts/quality_ratchets.py` 运行这六个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。可维护性评分在两侧都跌破下限时，PR 的分数低于基线也算加重。
+CI 通过 `.github/scripts/quality_ratchets.py` 运行这六个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。两侧的可维护性评分都比下限低出容差以上（评分门禁本身失败）时，会用 PR 的质量工具和 `maintainability.json` 给基线重新打分，PR 的分数更低也算加重；分数仍在容差之内时不比较。
 
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。
