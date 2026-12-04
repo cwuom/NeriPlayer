@@ -143,14 +143,19 @@ class BatchDownloadExecutionHostCharacterizationTest {
         val source = batchDownloadManagerSource()
         val batchBody = methodBody(source, "schedulePendingBatchDownloads")
         val callIndex = batchBody.indexOf("val admitted = schedulePendingBatchDownload(")
-        val breakIndex = batchBody.indexOf("break", callIndex)
         val signatureIndex = source.indexOf(
             "internal suspend fun schedulePendingBatchDownload("
         )
         val returnTypeIndex = source.indexOf("): Boolean {", signatureIndex)
+        val afterCall = batchBody.substring(callIndex.coerceAtLeast(0))
 
         assertTrue(callIndex >= 0)
-        assertTrue(breakIndex > callIndex)
+        // 两个 break 分别匹配，反转准入条件时首个成功准入就会跳过本轮余项
+        assertTrue(Regex("""if\s*\(\s*!admitted\s*\)\s*\{\s*break\s*}""").containsMatchIn(afterCall))
+        assertTrue(
+            Regex("""if\s*\(\s*session\.shouldYieldToSharedPump\s*\)\s*\{\s*break\s*}""")
+                .containsMatchIn(afterCall)
+        )
         assertTrue(signatureIndex >= 0)
         assertTrue(returnTypeIndex > signatureIndex)
     }

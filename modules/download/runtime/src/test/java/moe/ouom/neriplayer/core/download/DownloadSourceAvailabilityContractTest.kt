@@ -89,7 +89,8 @@ class DownloadSourceAvailabilityContractTest {
                 .containsMatchIn(executorBody)
         )
         assertTrue(
-            Regex("""transferConfirmedAudioIfCurrent\([^)]*\)\s*\?:\s*return\b""")
+            // 带标签的 return@ 只退出 lambda，传输准入为空时仍会走到收尾
+            Regex("""transferConfirmedAudioIfCurrent\([^)]*\)\s*\?:\s*return\b(?!\s*@)""")
                 .containsMatchIn(transferBody)
         )
     }
