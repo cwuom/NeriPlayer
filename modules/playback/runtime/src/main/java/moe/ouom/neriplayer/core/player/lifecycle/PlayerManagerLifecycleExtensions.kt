@@ -139,8 +139,9 @@ private fun PlayerManager.prepareInitializationSession(app: Application, effecti
     PlayerMainThreadContract.enableFor(app)
     PlaybackLoudnessMemory.attach(app)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.ensureInitialized(app)
-    moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.playerHost =
+    moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.bindPlayerHost(
         moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
+    )
     localPlaylists.markNotReady()
     FloatingLyricsOverlayManager.initialize(app)
     engine.startWithCacheSize(effectiveMaxCacheSize ?: 0L)

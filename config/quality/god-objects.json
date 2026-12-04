@@ -92,41 +92,41 @@
   "DlnaCastManager": {
     "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastManager.kt",
     "budget": {
-      "mutableProperties": 38,
+      "mutableProperties": 0,
       "exposedMutableState": 0,
       "extensionFiles": 0,
       "extensionMembers": 0,
-      "lines": 1975
+      "lines": 77
     }
   },
   "FloatingLyricsOverlayManager": {
     "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/FloatingLyricsOverlayManager.kt",
     "budget": {
-      "mutableProperties": 22,
+      "mutableProperties": 0,
       "exposedMutableState": 0,
       "extensionFiles": 0,
       "extensionMembers": 0,
-      "lines": 749
+      "lines": 112
     }
   },
   "LyriconManager": {
     "path": "modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/lyricon/LyriconManager.kt",
     "budget": {
-      "mutableProperties": 16,
+      "mutableProperties": 0,
       "exposedMutableState": 0,
       "extensionFiles": 0,
       "extensionMembers": 0,
-      "lines": 413
+      "lines": 37
     }
   },
   "AudioReactive": {
     "path": "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/reactive/AudioReactive.kt",
     "budget": {
-      "mutableProperties": 11,
+      "mutableProperties": 0,
       "exposedMutableState": 0,
       "extensionFiles": 0,
       "extensionMembers": 0,
-      "lines": 273
+      "lines": 56
     }
   }
 }

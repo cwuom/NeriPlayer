@@ -35,12 +35,14 @@ import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
 class FloatingLyricsOverlayManagerTest {
+    private val overlay = FloatingLyricsOverlayController()
+
     @Test
     @Config(sdk = [29, 36])
     fun `sentence count changes immediately and previews clear at song end`() {
         val preferences = FloatingLyricsPreferences(enabled = true, sentenceCount = 3, revealAnimationEnabled = false)
-        FloatingLyricsOverlayManager.updatePreferences(preferences)
-        FloatingLyricsOverlayManager.updateContent(
+        overlay.updatePreferences(preferences)
+        overlay.updateContent(
             FloatingLyricsContent(
                 lyric = "current", translation = "译文", nextLyric = "next", secondNextLyric = "last"
             )
@@ -49,19 +51,19 @@ class FloatingLyricsOverlayManagerTest {
         val root = overlayRoot()
         assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.VISIBLE, View.VISIBLE),
             (0 until root.childCount).map { root.getChildAt(it).visibility })
-        FloatingLyricsOverlayManager.updatePreferences(preferences.copy(sentenceCount = 1))
+        overlay.updatePreferences(preferences.copy(sentenceCount = 1))
         assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.GONE, View.GONE),
             (0 until root.childCount).map { root.getChildAt(it).visibility })
-        FloatingLyricsOverlayManager.updatePreferences(preferences.copy(sentenceCount = 2))
+        overlay.updatePreferences(preferences.copy(sentenceCount = 2))
         assertEquals(View.VISIBLE, root.getChildAt(2).visibility)
         assertEquals(View.GONE, root.getChildAt(3).visibility)
-        FloatingLyricsOverlayManager.updateContent(
+        overlay.updateContent(
             FloatingLyricsContent(lyric = "last")
         )
         idle()
         assertEquals(View.GONE, root.getChildAt(1).visibility)
         assertEquals(View.GONE, root.getChildAt(2).visibility)
-        FloatingLyricsOverlayManager.updateContent(null, null)
+        overlay.updateContent(null, null)
         idle()
         assertTrue(overlayViews().isEmpty())
     }
@@ -69,11 +71,11 @@ class FloatingLyricsOverlayManagerTest {
     @Test
     @Config(sdk = [29, 36])
     fun `requested width is bounded by the current screen`() {
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(
+        overlay.updatePreferences(FloatingLyricsPreferences(
             enabled = true, maxWidthDp = 420f, landscapeMaxWidthDp = 1200f,
             longLineMode = "wrap", sentenceCount = 3
         ))
-        FloatingLyricsOverlayManager.updateContent("current", null)
+        overlay.updateContent("current", null)
         idle()
         val screenWidth = app.resources.displayMetrics.widthPixels
         assertTrue(overlayParams().width in 1..screenWidth)
@@ -85,28 +87,36 @@ class FloatingLyricsOverlayManagerTest {
     @Before
     fun setUp() {
         ShadowSettings.setCanDrawOverlays(true)
-        FloatingLyricsOverlayManager.initialize(app)
+        overlay.initialize(app)
     }
 
     @After
     fun tearDown() {
-        FloatingLyricsOverlayManager.release()
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences())
-        FloatingLyricsOverlayManager.updateContent(null, null)
+        overlay.release()
+        overlay.updatePreferences(FloatingLyricsPreferences())
+        overlay.updateContent(null, null)
         idle()
     }
 
     @Test
+    fun `facade reads the current overlay permission`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        assertFalse(FloatingLyricsOverlayManager.hasOverlayPermission(app))
+        ShadowSettings.setCanDrawOverlays(true)
+        assertTrue(FloatingLyricsOverlayManager.hasOverlayPermission(app))
+    }
+
+    @Test
     fun `overlay appears only once an enabled overlay has a lyric line`() {
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(enabled = true))
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true))
         assertTrue(overlayViews().isEmpty())
 
-        FloatingLyricsOverlayManager.updateContent("   ", "translation")
+        overlay.updateContent("   ", "translation")
         idle()
         assertTrue(overlayViews().isEmpty())
 
-        FloatingLyricsOverlayManager.updateContent("  First line  ", null)
-        FloatingLyricsOverlayManager.updateContent("Second line", "  ")
+        overlay.updateContent("  First line  ", null)
+        overlay.updateContent("Second line", "  ")
         idle()
 
         val root = overlayRoot()
@@ -120,7 +130,7 @@ class FloatingLyricsOverlayManagerTest {
         showOverlay(FloatingLyricsPreferences(enabled = true), translation = "Translated")
         assertEquals(View.VISIBLE, overlayRoot().getChildAt(1).visibility)
 
-        FloatingLyricsOverlayManager.updatePreferences(
+        overlay.updatePreferences(
             FloatingLyricsPreferences(
                 enabled = true,
                 showTranslation = false,
@@ -130,22 +140,22 @@ class FloatingLyricsOverlayManagerTest {
         )
         idle()
         assertEquals(View.VISIBLE, overlayRoot().getChildAt(1).visibility)
-        FloatingLyricsOverlayManager.updateContent("Next line", "Next translation")
+        overlay.updateContent("Next line", "Next translation")
         idle()
         assertEquals(View.GONE, overlayRoot().getChildAt(1).visibility)
 
-        FloatingLyricsOverlayManager.updatePreferences(
+        overlay.updatePreferences(
             FloatingLyricsPreferences(enabled = true, alignment = FLOATING_LYRICS_ALIGNMENT_RIGHT, maxWidthDp = 260f)
         )
-        FloatingLyricsOverlayManager.updateContent("Third line", "Third translation")
+        overlay.updateContent("Third line", "Third translation")
         idle()
         assertEquals(View.VISIBLE, overlayRoot().getChildAt(1).visibility)
     }
 
     @Test
     fun `lyric line pending while preferences change is still shown`() {
-        FloatingLyricsOverlayManager.updateContent("Pending line", null)
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(enabled = true))
+        overlay.updateContent("Pending line", null)
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true))
         idle()
 
         assertEquals(1, overlayViews().size)
@@ -156,13 +166,13 @@ class FloatingLyricsOverlayManagerTest {
         ShadowSettings.setCanDrawOverlays(false)
         showOverlay(FloatingLyricsPreferences(enabled = true))
         assertTrue(overlayViews().isEmpty())
-        assertFalse(FloatingLyricsOverlayManager.hasOverlayPermission(app))
+        assertFalse(overlay.hasOverlayPermission(app))
 
         ShadowSettings.setCanDrawOverlays(true)
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(enabled = true))
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true))
         assertEquals(1, overlayViews().size)
 
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(enabled = false))
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = false))
         assertTrue(overlayViews().isEmpty())
     }
 
@@ -186,7 +196,7 @@ class FloatingLyricsOverlayManagerTest {
         assertEquals(0, overlayParams().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         assertTrue(overlayRoot().isLongClickable)
 
-        FloatingLyricsOverlayManager.updatePreferences(
+        overlay.updatePreferences(
             FloatingLyricsPreferences(enabled = true, longPressDragEnabled = false)
         )
         idle()
@@ -200,16 +210,16 @@ class FloatingLyricsOverlayManagerTest {
         showOverlay(FloatingLyricsPreferences(enabled = true))
         assertEquals(1, overlayViews().size)
 
-        FloatingLyricsOverlayManager.setTemporarilyHidden(true)
+        overlay.setTemporarilyHidden(true)
         idle()
         assertTrue(overlayViews().isEmpty())
 
         // 隐藏期间改位置也不能把悬浮窗重新顶出来
-        FloatingLyricsOverlayManager.updatePreferences(FloatingLyricsPreferences(enabled = true, positionY = 0.2f))
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true, positionY = 0.2f))
         idle()
         assertTrue(overlayViews().isEmpty())
 
-        FloatingLyricsOverlayManager.setTemporarilyHidden(false)
+        overlay.setTemporarilyHidden(false)
         idle()
         assertEquals(1, overlayViews().size)
     }
@@ -228,7 +238,7 @@ class FloatingLyricsOverlayManagerTest {
     @Test
     fun `long press drag moves the overlay and reports the normalized position`() {
         val reported = mutableListOf<Triple<Float, Float, Boolean>>()
-        FloatingLyricsOverlayManager.setPositionChangeListener { x, y, landscape ->
+        overlay.setPositionChangeListener { x, y, landscape ->
             reported += Triple(x, y, landscape)
         }
         showOverlay(FloatingLyricsPreferences(enabled = true, maxWidthDp = 120f, positionX = 0f, positionY = 0.5f))
@@ -267,14 +277,14 @@ class FloatingLyricsOverlayManagerTest {
     @Test
     fun `release removes the overlay and stops reacting to updates`() {
         showOverlay(FloatingLyricsPreferences(enabled = true))
-        FloatingLyricsOverlayManager.updatePlaybackState(true)
-        FloatingLyricsOverlayManager.updatePlaybackState(true)
+        overlay.updatePlaybackState(true)
+        overlay.updatePlaybackState(true)
         idle()
         assertEquals(1, overlayViews().size)
 
-        FloatingLyricsOverlayManager.release()
-        FloatingLyricsOverlayManager.release()
-        FloatingLyricsOverlayManager.updateContent("Another line", null)
+        overlay.release()
+        overlay.release()
+        overlay.updateContent("Another line", null)
         idle()
 
         assertTrue(overlayViews().isEmpty())
@@ -309,8 +319,8 @@ class FloatingLyricsOverlayManagerTest {
     }
 
     private fun showOverlay(preferences: FloatingLyricsPreferences, translation: String? = null) {
-        FloatingLyricsOverlayManager.updatePreferences(preferences)
-        FloatingLyricsOverlayManager.updateContent("Line", translation)
+        overlay.updatePreferences(preferences)
+        overlay.updateContent("Line", translation)
         idle()
     }
 

@@ -48,7 +48,8 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | `LocalAudioImportManager` dissolved into stateless helpers grouped by responsibility (#814) | 29.29 | 7.7 | 0.3 | 74.0 | 84.8 | 28.9 |
 | `AudioDownloadManager` split into owners with constructor dependencies (#816) | 32.25 | 12.6 | 4.6 | 74.5 | 85.0 | 28.9 |
 | `LocalMediaSupport` split into cache owners and collaborators by responsibility (#817) | 38.32 | 25.3 | 8.4 | 75.4 | 85.5 | 28.9 |
-| 23 oversized UI files split by moving whole declarations | 39.44 | 25.3 | 8.4 | 80.9 | 85.5 | 28.9 |
+| 23 oversized UI files split by moving whole declarations (#818) | 39.44 | 25.3 | 8.4 | 80.9 | 85.5 | 28.9 |
+| State of four playback singletons moved into replaceable controllers, DLNA casting split by responsibility | 41.48 | 29.9 | 8.5 | 81.3 | 85.6 | 29.8 |
 
 ## Split conventions
 
