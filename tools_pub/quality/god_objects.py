@@ -22,6 +22,11 @@ MUTABLE_HOLDER = re.compile(
 )
 # 声明头可以跨行：上一行以 , 或 : 结尾，或下一行以 : , { . where 开头时仍属于同一个声明
 HEADER_CONTINUES = re.compile(r'\s*(?:[:,{.]|where\b)')
+# 主构造函数里直接声明的 var 和类体里的 var 一样是实例状态，挪进构造函数不能绕过预算
+PRIMARY_CONSTRUCTOR = re.compile(r'\s*(?:<[^>{}]*>)?\s*(?:[^(){}]*?\bconstructor\s*)?\(')
+CONSTRUCTOR_VAR = re.compile(
+    r'\s*(?:@[\w.:]+(?:\([^()]*\))?\s+)*(?:(?:public|private|internal|protected|override|open|final)\s+)*var\s+[A-Za-z_]'
+)
 METRICS = ("mutableProperties", "exposedMutableState", "extensionFiles", "extensionMembers", "lines")
 
 
@@ -34,8 +39,8 @@ class Measurement:
     lines: int
 
 
-def body_open(masked, start):
-    """Return the offset of the declaration's '{', skipping a constructor's default lambdas, or None without a body."""
+def scan_header(masked, start):
+    """Return (offset, has_body): the declaration's '{', or where its header ends when it has no body."""
     parentheses = 0
     for index in range(start, len(masked)):
         char = masked[index]
@@ -46,14 +51,45 @@ def body_open(masked, start):
         elif parentheses:
             continue
         elif char == "{":
-            return index
+            return index, True
         elif char in ";}":
-            return None
+            return index, False
         elif char == "\n" and not (masked[start:index].rstrip().endswith((",", ":"))
                                    or HEADER_CONTINUES.match(masked, index + 1)):
             # 声明头在这一行结束，后面的 { 属于下一个声明
-            return None
-    return None
+            return index, False
+    return len(masked), False
+
+
+def body_open(masked, start):
+    """Return the offset of the declaration's '{', skipping a constructor's default lambdas, or None without a body."""
+    offset, has_body = scan_header(masked, start)
+    return offset if has_body else None
+
+
+def constructor_vars(masked, name):
+    """Count `var` parameters of the class's primary constructor; supertype arguments are not parameters."""
+    declaration = re.search(rf'\bclass\s+{re.escape(name)}\b', masked)
+    if declaration is None:
+        return 0
+    header = masked[declaration.end():scan_header(masked, declaration.end())[0]]
+    opening = PRIMARY_CONSTRUCTOR.match(header)
+    if opening is None:
+        return 0
+    depth, segment_start, segments = 0, opening.end(), []
+    for index in range(opening.end() - 1, len(header)):
+        char = header[index]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth == 0:
+                segments.append(header[segment_start:index])
+                break
+        elif char == "," and depth == 1:
+            segments.append(header[segment_start:index])
+            segment_start = index + 1
+    return sum(1 for segment in segments if CONSTRUCTOR_VAR.match(segment))
 
 
 def object_body(masked, name):
@@ -131,7 +167,7 @@ def count_state(text, name):
         elif "private" not in modifiers and "const" not in modifiers:
             if MUTABLE_HOLDER.search(declaration_text(masked, offset)):
                 exposed += 1
-    return mutable, exposed
+    return mutable + constructor_vars(masked, name), exposed
 
 
 def extension_pattern(name):

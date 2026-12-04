@@ -81,7 +81,19 @@ class CountStateTest(unittest.TestCase):
                 internal val jobs = ConcurrentHashMap<String, Int>()
             }
         ''')
-        self.assertEqual((1, 1), count_state(source, "Manager"))
+        self.assertEqual((2, 1), count_state(source, "Manager"))
+
+    def test_counts_primary_constructor_vars_but_not_supertype_arguments(self):
+        source = textwrap.dedent('''\
+            class Manager<T : Any>(
+                private var a: Int,
+                val b: Map<String, Int>,
+                vararg names: String,
+                @Volatile var c: Int = listOf(1, 2).size
+            ) : Base(variable, var2)
+        ''')
+        self.assertEqual((2, 0), count_state(source, "Manager"))
+        self.assertEqual((0, 0), count_state("class Manager : Base(var1) {\n}\n", "Manager"))
 
     def test_skips_constructor_parameters_of_nested_classes(self):
         source = textwrap.dedent('''\
