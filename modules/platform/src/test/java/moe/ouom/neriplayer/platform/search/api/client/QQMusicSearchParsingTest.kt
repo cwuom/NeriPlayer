@@ -73,6 +73,33 @@ class QQMusicSearchParsingTest {
     }
 
     @Test
+    fun `lists without usable songs and non-integer codes are failures`() {
+        listOf(
+            """{"code":0,"req":{"code":0,"data":{"body":{"item_song":[{"mid":"","name":"N"}]}}}}""",
+            """{"code":"denied","req":{"code":0,"data":{"body":{"item_song":[]}}}}""",
+            """{"code":0,"req":{"code":0,"subcode":"denied","data":{"body":{"item_song":[]}}}}"""
+        ).forEach { raw ->
+            assertThrows(raw, QQMusicResponseException::class.java) { parseQQMusicuSearchSongs(JSONObject(raw)) }
+        }
+        listOf(
+            """{"code":0,"data":{"song":{"list":[{"songmid":"","songname":"N"}]}}}""",
+            """{"code":"denied","data":{"song":{"list":[]}}}""",
+            """{"code":0,"subcode":"denied","data":{"song":{"list":[]}}}"""
+        ).forEach { raw ->
+            assertThrows(raw, QQMusicResponseException::class.java) { parseQQMusicLegacySearchSongs(JSONObject(raw)) }
+        }
+
+        // 混合列表只丢掉不完整的条目
+        val mixed = parseQQMusicLegacySearchSongs(
+            JSONObject(
+                """{"code":0,"subcode":0,"data":{"song":{"list":[""" +
+                    """{"songmid":"","songname":"N"},{"songmid":"m","songname":"Song"}]}}}"""
+            )
+        )
+        assertEquals(listOf("m"), mixed.map { it.id })
+    }
+
+    @Test
     fun `musicu payload carries the web client identity`() {
         val payload = JSONObject(buildQQMusicuPayload("req", "module", "method", JSONObject().put("k", "v")))
 
