@@ -1,30 +1,38 @@
 @file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 
-package moe.ouom.neriplayer.core.player.dlna.session
+package moe.ouom.neriplayer.core.player.dlna.playback
 
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.handleTrackEnded
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
-import moe.ouom.neriplayer.core.player.playback.playImpl
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
+import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
+import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
+import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
+import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.readCachedPlaybackDescriptor
-import moe.ouom.neriplayer.core.player.url.resolveSongUrl
-import moe.ouom.neriplayer.core.player.url.tryReadVerifiedOfflineCacheResult
+import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -33,21 +41,74 @@ import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
-import java.io.File
-import java.io.FileOutputStream
-import java.security.MessageDigest
-import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
+import moe.ouom.neriplayer.core.player.dlna.session.PlayerSyncHost
 
-/**
- * Bridges [DlnaCastManager] with [PlayerManager] and [AudioPlayerService].
- */
-internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
+internal fun cacheKeyToExportFileName(cacheKey: String, versionToken: String? = null): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(cacheKey.toByteArray(Charsets.UTF_8))
+    val hex = buildString(digest.size * 2) {
+        for (b in digest) {
+            append(String.format(java.util.Locale.US, "%02x", b.toInt() and 0xFF))
+        }
+    }
+    return if (versionToken.isNullOrBlank()) {
+        "exo_$hex.audio"
+    } else {
+        "exo_${hex}_$versionToken.audio"
+    }
+}
 
+internal fun computeVerifiedCacheVersionToken(
+    mediaCache: androidx.media3.datasource.cache.Cache,
+    cacheKey: String,
+    contentLength: Long
+): String? {
+    if (contentLength <= 0L) return null
+    val descriptor = mediaCache.readCachedPlaybackDescriptor(cacheKey) ?: return null
+    val spans = mediaCache.getCachedSpans(cacheKey).sortedBy { it.position }
+    if (spans.isEmpty()) return null
+    var covered = 0L
+    val sb = StringBuilder(128)
+    sb.append(descriptor.representationFingerprint).append('|').append(contentLength)
+    for (span in spans) {
+        if (!span.isCached || span.length <= 0L) return null
+        val backingFile = span.file ?: return null
+        covered += span.length
+        sb.append('|')
+            .append(span.position).append(':')
+            .append(span.length).append(':')
+            .append(backingFile.name).append(':')
+            .append(backingFile.length())
+    }
+    if (covered < contentLength) return null
+    val digest = MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray(Charsets.UTF_8))
+    return buildString(16) {
+        for (i in 0 until 8) {
+            append(String.format(java.util.Locale.US, "%02x", digest[i].toInt() and 0xFF))
+        }
+    }
+}
+
+internal class DlnaPlaybackBridge(
+    private val engine: PlayerEngineHandles,
+    private val runtimeSession: PlayerRuntimeSession,
+    private val nowPlaying: NowPlayingStateOwner,
+    private val queueStore: PlayerQueueStateStore,
+    private val playbackStatus: PlaybackStatusOwner,
+    private val playbackResume: PlaybackResumeOwner,
+    private val playbackAttempt: PlaybackAttemptOwner,
+    private val currentMedia: CurrentPlaybackMediaOwner,
+    private val playerPreferences: PlayerPreferencesOwner,
+    private val playbackProgressOwner: PlaybackProgressOwner,
+    private val externalLyricOutput: ExternalLyricOutputOwner,
+    private val persistence: PlayerStatePersistence,
+    private val port: DlnaPlaybackBridgePort
+) : PlayerSyncHost {
     override fun onSwitchToDlnaPauseLocal(willAutoPlay: Boolean) {
-        val manager = PlayerManager
-        if (!manager.initialized) return
-        manager.runPlayerActionOnMainThread {
-            manager.pauseImpl(
+        if (!engine.initialized) return
+        port.runPlayerActionOnMainThread {
+            port.pauseImpl(
                 forcePersist = false,
                 commandSource = PlaybackCommandSource.REMOTE_SYNC,
                 allowFadeOut = false,
@@ -55,13 +116,13 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 flushPlayerOutput = true
             )
             if (willAutoPlay && DlnaCastManager.isCastingActive()) {
-                manager.playbackAttempt.finishPendingMediaLoad()
-                manager.playbackResume.updateResumeRequested(true)
-                manager.nowPlaying.publishPlayWhenReady(true)
-                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+                playbackAttempt.finishPendingMediaLoad()
+                playbackResume.updateResumeRequested(true)
+                nowPlaying.publishPlayWhenReady(true)
+                playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
             }
             AudioPlayerService.startSyncService(
-                context = manager.application,
+                context = engine.application,
                 source = "dlna_switch",
                 forceForeground = true
             )
@@ -81,19 +142,18 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
 
     override fun castBlockedReason(): String? =
         if (LanPlaybackBinding.externalAudio) {
-            PlayerManager.getLocalizedString(CoreCommonR.string.dlna_err_listen_together_active)
+            port.getLocalizedString(CoreCommonR.string.dlna_err_listen_together_active)
         } else {
             null
         }
 
     override fun onSwitchBackToLocal(resumePositionMs: Long, wasPlaying: Boolean) {
-        val manager = PlayerManager
-        if (!manager.initialized) return
-        manager.runPlayerActionOnMainThread {
-            val playlist = manager.currentPlaylist
-            val idx = manager.currentIndex
+        if (!engine.initialized) return
+        port.runPlayerActionOnMainThread {
+            val playlist = queueStore.snapshot().playlist
+            val idx = queueStore.snapshot().currentIndex
             if (playlist.isNotEmpty() && idx in playlist.indices) {
-                manager.playAtIndex(
+                port.playAtIndex(
                     index = idx,
                     resumePositionMs = resumePositionMs.coerceAtLeast(0L),
                     commandSource = PlaybackCommandSource.LOCAL,
@@ -105,17 +165,16 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     override fun onDlnaPlaybackStateChanged(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
-        val manager = PlayerManager
-        if (!manager.initialized || !DlnaCastManager.isCastingActive()) return
-        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, isPlaying)
-        manager.nowPlaying.publishPlayWhenReady(isPlaying)
-        manager.playbackResume.updateResumeRequested(isPlaying)
-        manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, positionMs.coerceAtLeast(0L))
+        if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
+        playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, isPlaying)
+        nowPlaying.publishPlayWhenReady(isPlaying)
+        playbackResume.updateResumeRequested(isPlaying)
+        playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, positionMs.coerceAtLeast(0L))
         if (durationMs > 0L) {
-            manager.playbackProgressOwner.setDuration(durationMs)
+            playbackProgressOwner.setDuration(durationMs)
         }
-        manager.syncDlnaRemotePlaybackStats(isPlaying, positionMs)
-        if (manager.playerPreferences.lyricOutput.lyriconEnabled) {
+        syncDlnaRemotePlaybackStats(isPlaying, positionMs)
+        if (playerPreferences.lyricOutput.lyriconEnabled) {
             LyriconManager.setPlaybackState(isPlaying)
             LyriconManager.updatePlaybackProgress(
                 positionMs = positionMs.coerceAtLeast(0L),
@@ -123,15 +182,15 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                 speed = 1f
             )
         }
-        manager.externalLyricOutput.updateLine(positionMs.coerceAtLeast(0L))
+        externalLyricOutput.updateLine(positionMs.coerceAtLeast(0L))
         DlnaCastManager.castStateFlow.value.qualityReport?.let { report ->
-            val currentInfo = manager.currentMedia.audioInfo.value
+            val currentInfo = currentMedia.audioInfo.value
             if (currentInfo != null &&
                 (currentInfo.sampleRateHz != report.sampleRateHz ||
                     currentInfo.bitDepth != report.bitDepth ||
                     currentInfo.codecLabel != report.resolvedFormat)
             ) {
-                manager.currentMedia.publishAudioInfo(
+                currentMedia.publishAudioInfo(
                     currentInfo.copy(
                         codecLabel = report.resolvedFormat.ifBlank { currentInfo.codecLabel },
                         mimeType = report.mimeType.ifBlank { currentInfo.mimeType },
@@ -145,91 +204,88 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     override fun onDlnaTrackEnded(generationId: Long) {
-        val manager = PlayerManager
-        if (!manager.initialized || !DlnaCastManager.isCastingActive()) return
+        if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         if (DlnaCastManager.castStateFlow.value.currentGenerationId != generationId) return
-        manager.playbackStatsOwner.onTrackEnded(writesEnabled = manager.initialized)
-        manager.handleTrackEnded()
+        runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
+        port.handleTrackEnded()
     }
 
     override fun peekNextAutoTrack(): SongItem? {
-        val manager = PlayerManager
-        if (!manager.initialized || manager.currentPlaylist.isEmpty()) return null
-        val isLastInPlaylist = manager.currentIndex >= manager.currentPlaylist.lastIndex
-        if (manager.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
+        if (!engine.initialized || queueStore.snapshot().playlist.isEmpty()) return null
+        val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
+        if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             return null
         }
         val completion = PlayerQueueNavigationOwner.trackCompletion(
-            queueSize = manager.currentPlaylist.size,
-            currentIndex = manager.currentIndex,
-            repeatMode = manager.repeatModeSetting
+            queueSize = queueStore.snapshot().playlist.size,
+            currentIndex = queueStore.snapshot().currentIndex,
+            repeatMode = nowPlaying.repeatModeSetting
         )
         return when (completion) {
             QueueTrackCompletion.STOP -> null
             QueueTrackCompletion.REPLAY_CURRENT ->
-                manager.currentPlaylist.getOrNull(manager.currentIndex)
+                queueStore.snapshot().playlist.getOrNull(queueStore.snapshot().currentIndex)
             QueueTrackCompletion.ADVANCE,
             QueueTrackCompletion.WRAP -> {
                 val step = PlayerQueueNavigationOwner.nextStep(
-                    queueSize = manager.currentPlaylist.size,
-                    currentIndex = manager.currentIndex,
-                    repeatMode = manager.repeatModeSetting,
+                    queueSize = queueStore.snapshot().playlist.size,
+                    currentIndex = queueStore.snapshot().currentIndex,
+                    repeatMode = nowPlaying.repeatModeSetting,
                     force = (completion == QueueTrackCompletion.WRAP)
                 ) ?: return null
-                if (step.reshuffleAtWrap) null else manager.currentPlaylist.getOrNull(step.index)
+                if (step.reshuffleAtWrap) null else queueStore.snapshot().playlist.getOrNull(step.index)
             }
         }
     }
 
     override fun onDlnaGaplessTransitionedToNext(expectedSong: SongItem, audioInfo: PlaybackAudioInfo?) {
-        val manager = PlayerManager
-        if (!manager.initialized || !DlnaCastManager.isCastingActive()) return
-        manager.playbackStatsOwner.onTrackEnded(writesEnabled = manager.initialized)
-        val isLastInPlaylist = manager.currentIndex >= manager.currentPlaylist.lastIndex
-        if (manager.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
-            manager.pause()
-            manager.sleepTimerManager.cancel()
+        if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
+        runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
+        val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
+        if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
+            port.pause()
+            runtimeSession.sleepTimerManager.cancel()
             DlnaCastManager.onQueueFinishedStop()
             return
         }
         val completion = PlayerQueueNavigationOwner.trackCompletion(
-            queueSize = manager.currentPlaylist.size,
-            currentIndex = manager.currentIndex,
-            repeatMode = manager.repeatModeSetting
+            queueSize = queueStore.snapshot().playlist.size,
+            currentIndex = queueStore.snapshot().currentIndex,
+            repeatMode = nowPlaying.repeatModeSetting
         )
         when (completion) {
             QueueTrackCompletion.REPLAY_CURRENT -> {
-                manager.markAutoTrackAdvance()
-                manager.clearPendingSeekPosition()
-                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
-                manager.playbackResume.updateResumeRequested(true)
-                manager.nowPlaying.publishPlayWhenReady(true)
-                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
-                manager.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
+                port.markAutoTrackAdvance()
+                playbackProgressOwner.clearPendingSeekPosition()
+                playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
+                playbackResume.updateResumeRequested(true)
+                nowPlaying.publishPlayWhenReady(true)
+                playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+                persistence.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
             }
             QueueTrackCompletion.ADVANCE,
             QueueTrackCompletion.WRAP -> {
                 val step = PlayerQueueNavigationOwner.nextStep(
-                    queueSize = manager.currentPlaylist.size,
-                    currentIndex = manager.currentIndex,
-                    repeatMode = manager.repeatModeSetting,
+                    queueSize = queueStore.snapshot().playlist.size,
+                    currentIndex = queueStore.snapshot().currentIndex,
+                    repeatMode = nowPlaying.repeatModeSetting,
                     force = (completion == QueueTrackCompletion.WRAP)
                 )
-                val targetSong = step?.let { manager.currentPlaylist.getOrNull(it.index) }
+                val targetSong = step?.let { queueStore.snapshot().playlist.getOrNull(it.index) }
                 if (step != null && !step.reshuffleAtWrap && targetSong?.sameIdentityAs(expectedSong) == true) {
-                    manager.markAutoTrackAdvance()
-                    manager.clearPendingSeekPosition()
-                    manager.selectQueueIndex(step.index)
-                    manager.setCurrentSongForPlayback(targetSong, syncLyricon = true)
-                    audioInfo?.let { manager.currentMedia.publishAudioInfo(it) }
-                    manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
-                    manager.playbackResume.updateResumeRequested(true)
-                    manager.nowPlaying.publishPlayWhenReady(true)
-                    manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
-                    manager.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
-                    manager.bumpCurrentQueueDisplayRevision()
+                    port.markAutoTrackAdvance()
+                    playbackProgressOwner.clearPendingSeekPosition()
+                    queueStore.select(step.index)
+                    port.setCurrentSongForPlayback(targetSong, syncLyricon = true)
+                    audioInfo?.let { currentMedia.publishAudioInfo(it) }
+                    playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
+                    playbackResume.updateResumeRequested(true)
+                    nowPlaying.publishPlayWhenReady(true)
+                    playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+                    persistence.scheduleStatePersist(positionMs = 0L, shouldResumePlayback = true)
+                    port.bumpCurrentQueueDisplayRevision()
                 } else {
-                    manager.handleTrackEnded()
+                    port.handleTrackEnded()
                 }
             }
             QueueTrackCompletion.STOP -> {
@@ -245,34 +301,32 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     override fun onDlnaCastError(message: String) {
-        val manager = PlayerManager
-        if (!manager.initialized) return
-        manager.postPlayerEvent(PlayerEvent.ShowError(message))
+        if (!engine.initialized) return
+        port.postPlayerEvent(PlayerEvent.ShowError(message))
     }
 
     override suspend fun resolveSongUrlForDlna(
         song: SongItem,
         forPrequeue: Boolean
     ): DlnaUrlResolution {
-        val manager = PlayerManager
         val sinkInfo = DlnaCastManager.castStateFlow.value.activeDevice?.sinkProtocolInfo.orEmpty()
         val silentSideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false })
 
         // Check if YouTube normal-playback cache already holds a complete renderer-playable file
         var incompatibleCachedYouTubeMime: String? = null
-        if (!manager.isLocalSong(song) && manager.isYouTubeMusicTrack(song)) {
-            val m4aKey = manager.computeCacheKey(song, youtubePreferM4aOverride = true)
-            val m4aCached = manager.tryReadVerifiedOfflineCacheResult(m4aKey, song)
+        if (!port.isLocalSong(song) && PlaybackMediaItemFactory.isYouTubeSource(song)) {
+            val m4aKey = port.computeCacheKey(song, youtubePreferM4aOverride = true)
+            val m4aCached = port.tryReadVerifiedOfflineCacheResult(m4aKey, song)
             if (m4aCached == null) {
-                val normalKey = manager.computeCacheKey(song, youtubePreferM4aOverride = false)
+                val normalKey = port.computeCacheKey(song, youtubePreferM4aOverride = false)
                 val normalCached = if (normalKey != m4aKey) {
-                    manager.tryReadVerifiedOfflineCacheResult(normalKey, song)
+                    port.tryReadVerifiedOfflineCacheResult(normalKey, song)
                 } else null
                 if (normalCached != null) {
                     if (DlnaProtocolInfo.supportsDeliveryMime(sinkInfo, normalCached.mimeType)) {
                         val extracted = extractFromSimpleCache(normalKey)
                         if (extracted != null) {
-                            publishResolvedAudioInfoIfCurrent(manager, song, forPrequeue, normalCached)
+                            publishResolvedAudioInfoIfCurrent(song, forPrequeue, normalCached)
                             return DlnaUrlResolution.Success(
                                 normalCached.copy(url = extracted.absolutePath)
                             )
@@ -291,7 +345,7 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             RefreshResolverSideEffects()
         }
 
-        val initial = manager.resolveSongUrl(
+        val initial = port.resolveSongUrl(
             song = song,
             forceRefresh = false,
             sideEffects = resolverSideEffects,
@@ -300,7 +354,6 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             requireYouTubeDirect = true
         )
         return materializeDlnaUrlResult(
-            manager = manager,
             song = song,
             forPrequeue = forPrequeue,
             sinkInfo = sinkInfo,
@@ -310,7 +363,6 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     private suspend fun materializeDlnaUrlResult(
-        manager: PlayerManager,
         song: SongItem,
         forPrequeue: Boolean,
         sinkInfo: String,
@@ -333,14 +385,14 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                     if (rendererCompatible) {
                         val extractedFile = extractFromSimpleCache(cacheKey)
                         if (extractedFile != null) {
-                            publishResolvedAudioInfoIfCurrent(manager, song, forPrequeue, initial)
+                            publishResolvedAudioInfoIfCurrent(song, forPrequeue, initial)
                             return DlnaUrlResolution.Success(
                                 initial.copy(url = extractedFile.absolutePath)
                             )
                         }
                     }
 
-                    val refreshed = manager.resolveSongUrl(
+                    val refreshed = port.resolveSongUrl(
                         song = song,
                         forceRefresh = true,
                         sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
@@ -349,11 +401,11 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                         requireYouTubeDirect = true
                     )
                     if (refreshed is SongUrlResult.Success && !refreshed.url.startsWith(OFFLINE_CACHE_URL_PREFIX)) {
-                        publishResolvedAudioInfoIfCurrent(manager, song, forPrequeue, refreshed)
+                        publishResolvedAudioInfoIfCurrent(song, forPrequeue, refreshed)
                         return DlnaUrlResolution.Success(refreshed)
                     }
                     if (!rendererCompatible) {
-                        val msg = manager.getLocalizedString(
+                        val msg = port.getLocalizedString(
                             CoreCommonR.string.dlna_err_cached_format_unsupported,
                             cachedMime.orEmpty()
                         )
@@ -362,13 +414,13 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
                     return DlnaUrlResolution.Failure(null)
                 }
 
-                publishResolvedAudioInfoIfCurrent(manager, song, forPrequeue, initial)
+                publishResolvedAudioInfoIfCurrent(song, forPrequeue, initial)
                 return DlnaUrlResolution.Success(initial)
             }
             SongUrlResult.RequiresLogin -> return DlnaUrlResolution.RequiresLogin
             else -> {
                 val customMsg = incompatibleCachedMimeHint?.let { mime ->
-                    manager.getLocalizedString(
+                    port.getLocalizedString(
                         CoreCommonR.string.dlna_err_cached_format_unsupported,
                         mime
                     )
@@ -379,30 +431,29 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     }
 
     private fun publishResolvedAudioInfoIfCurrent(
-        manager: PlayerManager,
         song: SongItem,
         forPrequeue: Boolean,
         result: SongUrlResult.Success
     ) {
         if (forPrequeue) return
         val resolvedInfo = result.audioInfo ?: return
-        manager.runPlayerActionOnMainThread {
-            if (manager.currentSongFlow.value?.sameIdentityAs(song) == true) {
-                manager.currentMedia.publishAudioInfo(resolvedInfo)
+        port.runPlayerActionOnMainThread {
+            if (nowPlaying.currentSong.value?.sameIdentityAs(song) == true) {
+                currentMedia.publishAudioInfo(resolvedInfo)
             }
         }
     }
 
-    override fun currentSong(): SongItem? = PlayerManager.currentSongFlow.value
+    override fun currentSong(): SongItem? = nowPlaying.currentSong.value
 
-    override fun currentPositionMs(): Long = PlayerManager.playbackPositionFlow.value
+    override fun currentPositionMs(): Long = playbackStatus.positionMs.value
 
     override fun isLocalPlaying(): Boolean =
         !DlnaCastManager.isCastingActive() && (
-            PlayerManager.isPlayingFlow.value ||
-                PlayerManager.playbackControlPlayingFlow.value ||
-                PlayerManager.playWhenReadyFlow.value ||
-                PlayerManager.resumePlaybackRequested
+            playbackStatus.isPlaying.value ||
+                nowPlaying.playbackControlPlaying.value ||
+                nowPlaying.playWhenReady.value ||
+                playbackResume.resumeRequested
             )
 
     internal fun tryInterceptPlayAtIndex(
@@ -412,17 +463,16 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         requestToken: Long
     ): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
-        val manager = PlayerManager
         runCatching {
-            manager.player.playWhenReady = false
-            manager.player.stop()
-            manager.player.clearMediaItems()
+            engine.player.playWhenReady = false
+            engine.player.stop()
+            engine.player.clearMediaItems()
         }
-        manager.playbackAttempt.finishPendingMediaLoad()
-        manager.playbackResume.updateResumeRequested(!startPaused)
-        manager.nowPlaying.publishPlayWhenReady(!startPaused)
-        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, !startPaused)
-        manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, resumePositionMs)
+        playbackAttempt.finishPendingMediaLoad()
+        playbackResume.updateResumeRequested(!startPaused)
+        nowPlaying.publishPlayWhenReady(!startPaused)
+        playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, !startPaused)
+        playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, resumePositionMs)
         DlnaCastManager.renewCastLocks(forceRenew = true)
         DlnaCastManager.castSong(
             song = song,
@@ -438,21 +488,20 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
 
     internal fun tryInterceptPlay(commandSource: PlaybackCommandSource): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
-        val manager = PlayerManager
-        manager.playbackResume.updateResumeRequested(true)
-        manager.nowPlaying.publishPlayWhenReady(true)
-        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+        playbackResume.updateResumeRequested(true)
+        nowPlaying.publishPlayWhenReady(true)
+        playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
         DlnaCastManager.renewCastLocks(forceRenew = true)
         DlnaCastManager.playRemote()
-        manager.scheduleStatePersist(
-            positionMs = manager.playbackPositionFlow.value,
+        persistence.scheduleStatePersist(
+            positionMs = playbackStatus.positionMs.value,
             shouldResumePlayback = true
         )
-        manager.emitPlaybackCommand(
+        port.emitPlaybackCommand(
             type = "PLAY",
             source = commandSource,
-            positionMs = manager.playbackPositionFlow.value,
-            currentIndex = manager.currentIndex
+            positionMs = playbackStatus.positionMs.value,
+            currentIndex = queueStore.snapshot().currentIndex
         )
         return true
     }
@@ -462,26 +511,25 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         debugReason: String
     ): Boolean {
         if (debugReason.startsWith("dlna_switch") || !DlnaCastManager.isCastingActive()) return false
-        val manager = PlayerManager
-        val posMs = manager.playbackPositionFlow.value.coerceAtLeast(0L)
-        manager.playbackResume.updateResumeRequested(false)
-        manager.nowPlaying.publishPlayWhenReady(false)
-        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
+        val posMs = playbackStatus.positionMs.value.coerceAtLeast(0L)
+        playbackResume.updateResumeRequested(false)
+        nowPlaying.publishPlayWhenReady(false)
+        playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
         DlnaCastManager.pauseRemote()
-        val currentSong = manager.currentSongFlow.value
+        val currentSong = nowPlaying.currentSong.value
         if (currentSong != null) {
             val durationMs = maxOf(
                 currentSong.durationMs.coerceAtLeast(0L),
-                manager.playbackProgressOwner.duration.value
+                playbackProgressOwner.duration.value
             )
-            manager.persistLongFormPlaybackProgress(currentSong, posMs, durationMs)
-            manager.scheduleStatePersist(positionMs = posMs, shouldResumePlayback = false)
+            port.persistLongFormPlaybackProgress(currentSong, posMs, durationMs)
+            persistence.scheduleStatePersist(positionMs = posMs, shouldResumePlayback = false)
         }
-        manager.emitPlaybackCommand(
+        port.emitPlaybackCommand(
             type = "PAUSE",
             source = commandSource,
             positionMs = posMs,
-            currentIndex = manager.currentIndex
+            currentIndex = queueStore.snapshot().currentIndex
         )
         return true
     }
@@ -489,9 +537,9 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
     internal fun tryInterceptTogglePlayPause(): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
         if (DlnaCastManager.isRemotePlaying()) {
-            PlayerManager.pauseImpl(allowFadeOut = false, debugReason = "dlna_toggle_pause")
+            port.pauseImpl(allowFadeOut = false, debugReason = "dlna_toggle_pause")
         } else {
-            PlayerManager.playImpl(allowFadeIn = false)
+            port.playImpl(allowFadeIn = false)
         }
         return true
     }
@@ -504,65 +552,20 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
         if (!DlnaCastManager.isCastingActive()) return false
         syncSeekOutputs(positionMs)
         DlnaCastManager.seekRemote(positionMs)
-        PlayerManager.emitPlaybackCommand(
+        port.emitPlaybackCommand(
             type = "SEEK",
             source = commandSource,
             positionMs = positionMs,
-            currentIndex = PlayerManager.currentIndex
+            currentIndex = queueStore.snapshot().currentIndex
         )
         return true
     }
 
-    internal fun cacheKeyToExportFileName(cacheKey: String, versionToken: String? = null): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(cacheKey.toByteArray(Charsets.UTF_8))
-        val hex = buildString(digest.size * 2) {
-            for (b in digest) {
-                append(String.format(java.util.Locale.US, "%02x", b.toInt() and 0xFF))
-            }
-        }
-        return if (versionToken.isNullOrBlank()) {
-            "exo_$hex.audio"
-        } else {
-            "exo_${hex}_$versionToken.audio"
-        }
-    }
-
-    internal fun computeVerifiedCacheVersionToken(
-        mediaCache: androidx.media3.datasource.cache.Cache,
-        cacheKey: String,
-        contentLength: Long
-    ): String? {
-        if (contentLength <= 0L) return null
-        val descriptor = mediaCache.readCachedPlaybackDescriptor(cacheKey) ?: return null
-        val spans = mediaCache.getCachedSpans(cacheKey).sortedBy { it.position }
-        if (spans.isEmpty()) return null
-        var covered = 0L
-        val sb = StringBuilder(128)
-        sb.append(descriptor.representationFingerprint).append('|').append(contentLength)
-        for (span in spans) {
-            if (!span.isCached || span.length <= 0L) return null
-            val backingFile = span.file ?: return null
-            covered += span.length
-            sb.append('|')
-                .append(span.position).append(':')
-                .append(span.length).append(':')
-                .append(backingFile.name).append(':')
-                .append(backingFile.length())
-        }
-        if (covered < contentLength) return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray(Charsets.UTF_8))
-        return buildString(16) {
-            for (i in 0 until 8) {
-                append(String.format(java.util.Locale.US, "%02x", digest[i].toInt() and 0xFF))
-            }
-        }
-    }
-
     private suspend fun extractFromSimpleCache(cacheKey: String): File? = withContext(Dispatchers.IO) {
-        val mediaCache = PlayerManager.engine.awaitPlaybackMediaCache() ?: return@withContext null
+        val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext null
         val contentLength = ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
         if (contentLength <= 0L) return@withContext null
-        val stagingDir = File(PlayerManager.application.cacheDir, "dlna_staging").apply { mkdirs() }
+        val stagingDir = File(engine.application.cacheDir, "dlna_staging").apply { mkdirs() }
         val keyPrefix = cacheKeyToExportFileName(cacheKey).removeSuffix(".audio")
         val versionToken = computeVerifiedCacheVersionToken(mediaCache, cacheKey, contentLength)
         val fileName = if (versionToken != null) {
@@ -636,10 +639,31 @@ internal object PlayerManagerDlnaAdapter : PlayerSyncHost {
             }
         }
     }
+
+    // 投送期间本地 ExoPlayer 回调被屏蔽，统计只能由远端状态驱动，否则整首经 DLNA 播放的歌不计时长和次数
+    internal fun syncDlnaRemotePlaybackStats(isPlaying: Boolean, positionMs: Long) {
+        port.syncPlaybackStatsPlayingState(isPlaying, reason = "dlna_remote")
+        if (isPlaying) runtimeSession.playbackStatsOwner.onProgress(positionMs.coerceAtLeast(0L), writesEnabled = engine.initialized)
+    }
 }
 
-// 投送期间本地 ExoPlayer 回调被屏蔽，统计只能由远端状态驱动，否则整首经 DLNA 播放的歌不计时长和次数
-internal fun PlayerManager.syncDlnaRemotePlaybackStats(isPlaying: Boolean, positionMs: Long) {
-    syncPlaybackStatsPlayingState(isPlaying, reason = "dlna_remote")
-    if (isPlaying) playbackStatsOwner.onProgress(positionMs.coerceAtLeast(0L), writesEnabled = initialized)
+internal interface DlnaPlaybackBridgePort {
+    fun runPlayerActionOnMainThread(action: () -> Unit)
+    fun pauseImpl(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, allowFadeOut: Boolean = true, debugReason: String, flushPlayerOutput: Boolean = false)
+    fun getLocalizedString(resId: Int, vararg formatArgs: Any): String
+    fun playAtIndex(index: Int, resumePositionMs: Long = 0L, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, forceStartupProtectionFade: Boolean = false, startPaused: Boolean = false, allowRememberedLongFormPosition: Boolean = commandSource == PlaybackCommandSource.LOCAL)
+    fun handleTrackEnded()
+    fun pause()
+    fun markAutoTrackAdvance()
+    fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean = true)
+    fun bumpCurrentQueueDisplayRevision()
+    fun postPlayerEvent(event: PlayerEvent)
+    fun isLocalSong(song: SongItem): Boolean
+    fun computeCacheKey(song: SongItem, youtubePreferM4aOverride: Boolean): String
+    suspend fun tryReadVerifiedOfflineCacheResult(cacheKey: String, song: SongItem): SongUrlResult.Success?
+    suspend fun resolveSongUrl(song: SongItem, forceRefresh: Boolean, sideEffects: RefreshResolverSideEffects, allowGenericPrefetchCache: Boolean, preferYouTubeM4a: Boolean, requireYouTubeDirect: Boolean): SongUrlResult
+    fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long)
+    fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>? = null, currentIndex: Int? = null, positionMs: Long? = null, shouldPlay: Boolean? = null)
+    fun playImpl(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, allowFadeIn: Boolean = true, resumePositionOverrideMs: Long? = null)
+    fun syncPlaybackStatsPlayingState(playing: Boolean, reason: String)
 }

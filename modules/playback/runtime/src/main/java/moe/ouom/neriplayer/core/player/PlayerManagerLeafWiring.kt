@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player
 
+import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
 import moe.ouom.neriplayer.core.player.lifecycle.PlayerManagerStorageCacheMaintenancePort
 import moe.ouom.neriplayer.core.player.lifecycle.StorageCacheMaintenance
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlaybackBehaviorSettingsObservers
@@ -47,10 +48,11 @@ internal object PlayerManagerLeafWiring {
     fun createLyricOffsetEditor(
         queue: PlayerQueueStateStore,
         nowPlaying: NowPlayingStateOwner,
-        output: ExternalLyricOutputOwner
+        output: ExternalLyricOutputOwner,
+        mutations: SongMetadataMutations
     ): LyricOffsetEditor = LyricOffsetEditor(
         queue, nowPlaying, output, { PlayerManager.localRepo }, { PlayerDependencies.downloads },
-        { PlayerDependencies.repositories.playlistUsageRepo }, PlayerManagerLyricOffsetEditorPort
+        { PlayerDependencies.repositories.playlistUsageRepo }, mutations, PlayerManagerLyricOffsetEditorPort
     )
 
     fun createCurrentSongFavorites(

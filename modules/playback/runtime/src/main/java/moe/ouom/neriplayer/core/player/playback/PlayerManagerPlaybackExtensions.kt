@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.playback
 
 import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
+import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.MEDIA_URL_STALE_MS
 import moe.ouom.neriplayer.core.player.STATE_PERSIST_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -28,20 +29,14 @@ import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliPartSong
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.heartbeat.clearHeartbeatInsertedSongs
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.debug.playbackStateName
 import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPlaybackIntent
 import moe.ouom.neriplayer.core.player.lifecycle.prepareUsbExclusiveRouteForManualPlayback
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
-import moe.ouom.neriplayer.core.player.persistence.persistStateNow
-import moe.ouom.neriplayer.core.player.persistence.prepareStatePersist
-import moe.ouom.neriplayer.core.player.persistence.runSongMetadataMutation
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.command.PlaybackStartPlan
 import moe.ouom.neriplayer.core.player.policy.command.USB_TRACK_TRANSITION_PROTECTION_FADE_DURATION_MS
@@ -71,8 +66,6 @@ import moe.ouom.neriplayer.core.player.resolver.youtube.YouTubeSeekRefreshPolicy
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.url.cancelUrlRefreshIfNotReusableForPendingLoad
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
-import moe.ouom.neriplayer.core.player.url.listenTogetherFallbackResult
-import moe.ouom.neriplayer.core.player.url.listenTogetherPreferredQualityKey
 import moe.ouom.neriplayer.core.player.url.mergeListenTogetherFallbackResult
 import moe.ouom.neriplayer.core.player.url.resolveSongUrl
 import moe.ouom.neriplayer.core.player.url.resolvePlaybackAudioInfoForListenTogetherStreamCandidate
@@ -126,13 +119,13 @@ private fun PlayerManager.persistPausedPlaybackState(
     reason: String
 ) {
     if (!forcePersist) {
-        scheduleStatePersist(
+        statePersistence.scheduleStatePersist(
             positionMs = positionMs,
             shouldResumePlayback = shouldResumePlayback
         )
         return
     }
-    val request = prepareStatePersist(positionMs, shouldResumePlayback) ?: return
+    val request = statePersistence.prepareStatePersist(positionMs, shouldResumePlayback) ?: return
     ioScope.launch {
         try {
             runCatching { drainPlaybackStatsPersistJobBlocking(reason) }
@@ -143,7 +136,7 @@ private fun PlayerManager.persistPausedPlaybackState(
                         error
                     )
                 }
-            persistStateNow(request, reason)
+            statePersistence.persistStateNow(request, reason)
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -266,7 +259,7 @@ internal fun PlayerManager.playPlaylistImpl(
         )
     })
     // 换了一整张歌单，新队列里的歌都不是心动插的，关闭心动时不能把它们当心动歌删掉
-    clearHeartbeatInsertedSongs()
+    heartbeat.clearHeartbeatInsertedSongs()
     publishShuffledCurrentSong(queueSessionBindings.startPlaylist(songs, startIndex, commandSource))
 
     playAtIndex(currentIndex, commandSource = commandSource)
@@ -277,7 +270,7 @@ internal fun PlayerManager.playPlaylistImpl(
         currentIndex = currentIndex,
         positionMs = playbackPositionFlow.value
     )
-    scheduleStatePersist()
+    statePersistence.scheduleStatePersist()
 }
 
 internal fun PlayerManager.playAtIndex(
@@ -350,7 +343,7 @@ internal fun PlayerManager.playAtIndex(
     playbackResume.updateResumeRequested(!startPaused)
     clearUsbExclusiveInterruptedPlaybackIntent("play_at_index")
     playbackResume.clearRestored()
-    scheduleStatePersist(
+    statePersistence.scheduleStatePersist(
         positionMs = resolvedResumePositionMs,
         shouldResumePlayback = !startPaused
     )
@@ -384,7 +377,7 @@ internal fun PlayerManager.playAtIndex(
         commandSource = commandSource
     )
     clearPendingSeekPosition()
-    if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptPlayAtIndex(
+    if (dlnaPlayback.tryInterceptPlayAtIndex(
             song, resolvedResumePositionMs, startPaused, requestToken
         )
     ) return
@@ -402,8 +395,8 @@ internal fun PlayerManager.playAtIndex(
         )
         val result = mergeListenTogetherFallbackResult(
             localResult = localResult,
-            listenTogetherFallback = listenTogetherFallbackResult(song),
-            preferredQualityKey = listenTogetherPreferredQualityKey(song)
+            listenTogetherFallback = listenTogetherStreams.listenTogetherFallbackResult(song),
+            preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
         )
         if (!shouldApplyResolvedMedia(requestToken, playbackRequestToken) || !isActive) {
             NPLogger.d(
@@ -531,7 +524,7 @@ internal fun PlayerManager.playAtIndex(
                     currentMedia.publishAudioInfo(selectedAudioInfo)
                     updateAudioOffloadPreferences("resolved_stream_source")
                     currentMedia.markResolvedAt(SystemClock.elapsedRealtime())
-                    scheduleStatePersist(
+                    statePersistence.scheduleStatePersist(
                         positionMs = resolvedResumePositionMs,
                         shouldResumePlayback = !startPaused
                     )
@@ -568,7 +561,7 @@ internal fun PlayerManager.playAtIndex(
                     appliedResolvedMedia = true
                 }
                 if (switchedToAuthoritativeStreamWait) {
-                    scheduleStatePersist(
+                    statePersistence.scheduleStatePersist(
                         positionMs = resolvedResumePositionMs,
                         shouldResumePlayback = true
                     )
@@ -587,7 +580,7 @@ internal fun PlayerManager.playAtIndex(
                     "NERI-PlayerManager",
                     "Waiting for authoritative listen-together stream: song=${song.name}, stableKey=${song.listenTogetherStableKeyOrNull()}"
                 )
-                scheduleStatePersist(
+                statePersistence.scheduleStatePersist(
                     positionMs = resolvedResumePositionMs,
                     shouldResumePlayback = true
                 )
@@ -602,7 +595,7 @@ internal fun PlayerManager.playAtIndex(
                     withContext(Dispatchers.Main) {
                         stopCurrentPlaybackForListenTogetherAwaitingStream()
                     }
-                    scheduleStatePersist(
+                    statePersistence.scheduleStatePersist(
                         positionMs = resolvedResumePositionMs,
                         shouldResumePlayback = true
                     )
@@ -617,7 +610,7 @@ internal fun PlayerManager.playAtIndex(
                 }
             }
             is SongUrlResult.Failure -> {
-                if (preserveServerPlaybackForRetry(song, resolvedResumePositionMs, requestToken)) return@launch
+                if (serverRecovery.preserveServerPlaybackForRetry(song, resolvedResumePositionMs, requestToken)) return@launch
                 if (
                     listenTogetherGate.shouldAwaitSharedStreamFallback(
                         song = song,
@@ -627,7 +620,7 @@ internal fun PlayerManager.playAtIndex(
                     withContext(Dispatchers.Main) {
                         stopCurrentPlaybackForListenTogetherAwaitingStream()
                     }
-                    scheduleStatePersist(
+                    statePersistence.scheduleStatePersist(
                         positionMs = resolvedResumePositionMs,
                         shouldResumePlayback = true
                     )
@@ -717,7 +710,7 @@ private suspend fun PlayerManager.publishHydratedLocalPlaybackSong(
     hydratedSong: SongItem,
     currentSongAtRequest: SongItem?,
     requestToken: Long
-) = runSongMetadataMutation {
+) = mutations.runSongMetadataMutation {
     val applied = withContext(Dispatchers.Main.immediate) publish@{
         val currentSong = currentSongFlow.value?.takeIf { it.sameIdentityAs(originalSong) }
         if (requestToken != playbackRequestToken || currentSong !== currentSongAtRequest) {
@@ -738,7 +731,7 @@ private suspend fun PlayerManager.publishHydratedLocalPlaybackSong(
     runLocalPlaylistMutationSafely("hydratePlaybackSongMetadata") {
         localRepo.updateSongMetadata(originalSong, hydratedSong)
     }
-    scheduleStatePersist()
+    statePersistence.scheduleStatePersist()
 }
 
 internal fun PlayerManager.enterPendingMediaLoad(requestedPositionMs: Long) {
@@ -821,7 +814,7 @@ internal fun PlayerManager.playImpl(
         cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackResume.allowAutoResumeForSession()
         playbackResume.updateResumeRequested(action.resumePlaybackRequested)
-        scheduleStatePersist(
+        statePersistence.scheduleStatePersist(
             positionMs = playbackPositionFlow.value,
             shouldResumePlayback = true
         )
@@ -848,7 +841,7 @@ internal fun PlayerManager.playImpl(
     if (!usbExclusivePlaybackEnabled) {
         clearUsbExclusiveInterruptedPlaybackIntent("manual_play")
     }
-    if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptPlay(commandSource)) return
+    if (dlnaPlayback.tryInterceptPlay(commandSource)) return
     val song = currentSongFlow.value
     val preparedInPlayer = isPreparedInPlayer()
     NPLogger.d(
@@ -896,7 +889,7 @@ internal fun PlayerManager.playImpl(
             playbackAttempt.resetProgressBaseline(resumePositionMs)
             startProgressUpdates()
             playbackStartupWatchdog.schedule(reason = "manual_resume_prepared")
-            scheduleStatePersist(
+            statePersistence.scheduleStatePersist(
                 positionMs = resumePositionMs,
                 shouldResumePlayback = true
             )
@@ -908,7 +901,7 @@ internal fun PlayerManager.playImpl(
             )
         }
         currentPlaylist.isNotEmpty() && currentIndex != -1 -> {
-            val manualResumeDecision = resolveManualResumeWithServerRecovery(song, preparedInPlayer)
+            val manualResumeDecision = serverRecovery.resolveManualResumeWithServerRecovery(song, preparedInPlayer)
             val resumePositionMs = resumePositionOverrideMs ?: manualResumeDecision.resumePositionMs
             playAtIndex(
                 currentIndex,
@@ -1008,7 +1001,7 @@ internal fun PlayerManager.pauseImpl(
     val internalUsbTransition = debugReason.startsWith("usb_toggle_")
     if (!internalUsbTransition && shouldBlockLocalRoomControl(commandSource)) return
     playbackResume.clearRestored()
-    if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptPause(commandSource, debugReason)) return
+    if (dlnaPlayback.tryInterceptPause(commandSource, debugReason)) return
     if (playbackAttempt.isPendingMediaLoadActive()) {
         val action = resolvePendingPauseAction(
             pendingLoadActive = true,
@@ -1226,7 +1219,7 @@ internal fun PlayerManager.togglePlayPauseImpl(allowFade: Boolean = true) {
     if (LanPlaybackBinding.toggle()) return
     ensureInitialized()
     if (!initialized) return
-    if (moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.tryInterceptTogglePlayPause()) return
+    if (dlnaPlayback.tryInterceptTogglePlayPause()) return
     if (playbackVolume.isAudioRouteMuteSuppressed()) {
         playbackVolume.restoreAudioRouteMute()
         return
@@ -1428,14 +1421,14 @@ private fun PlayerManager.showPlaybackAutoSkipPrompt(source: BiliSkipSegmentSour
 
 private fun PlayerManager.maybePersistPlaybackProgress(positionMs: Long) {
     if (currentPlaylist.isEmpty()) return
-    if (!shouldResumePlaybackSnapshot()) return
+    if (!statePersistence.shouldResumePlaybackSnapshot()) return
     val now = SystemClock.elapsedRealtime()
     if (!statePersistClock.tryStartPeriodicPersist(now, STATE_PERSIST_INTERVAL_MS)) return
     NPLogger.d(
         "NERI-PlayerManager",
         "maybePersistPlaybackProgress(): positionMs=$positionMs, queueSize=${currentPlaylist.size}, currentIndex=$currentIndex, song=${currentSongFlow.value?.name}"
     )
-    scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = true)
+    statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = true)
 }
 
 private fun PlayerManager.maybePersistLongFormPlaybackProgress(positionMs: Long) {
@@ -1473,11 +1466,11 @@ internal fun PlayerManager.stopPlaybackPreservingQueueImpl(clearMediaUrl: Boolea
         reason = "stop_playback_preserving_queue"
     )
     stopPlayerForQueuePreservation()
-    moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter.onQueueStopRequested()
+    dlnaPlayback.onQueueStopRequested()
     restoreQueueAfterStop(clearMediaUrl)
     playbackAttempt.resetPlayFailures()
     logQueueStopComplete()
-    scheduleStatePersist()
+    statePersistence.scheduleStatePersist()
 }
 
 private fun PlayerManager.logQueueStopStart(clearMediaUrl: Boolean) {

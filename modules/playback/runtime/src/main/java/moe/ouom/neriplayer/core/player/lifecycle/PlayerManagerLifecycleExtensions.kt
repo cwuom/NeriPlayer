@@ -7,6 +7,7 @@ package moe.ouom.neriplayer.core.player.lifecycle
 import moe.ouom.neriplayer.data.settings.playback.toAudioEffectsSettings
 import moe.ouom.neriplayer.data.settings.playback.toPlaybackSoundConfig
 
+import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.engine.datasource.ServerMediaLoadErrorPolicy
 import android.app.Application
 import coil.Coil
@@ -40,13 +41,9 @@ import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackRouteDiagnostics
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
-import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
-import moe.ouom.neriplayer.core.player.persistence.applyRestoredStateSnapshot
 import moe.ouom.neriplayer.core.player.persistence.completeInitialRestoration
-import moe.ouom.neriplayer.core.player.persistence.applyCommittedLyricOverrides
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
-import moe.ouom.neriplayer.core.player.persistence.restoreState
 import moe.ouom.neriplayer.core.player.playback.AppPlaybackStatsWritePort
 import moe.ouom.neriplayer.core.player.persistence.stats.AppPlaybackStatsPendingWrites
 import moe.ouom.neriplayer.core.player.policy.offload.pcmAudioRequirements
@@ -64,8 +61,6 @@ import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackDecoderDiagnosticsListener
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackPlayerListener
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeAudioOutputSettings
-import moe.ouom.neriplayer.core.player.lifecycle.settings.observeUsbKeepAliveSetting
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 
@@ -125,7 +120,7 @@ private fun PlayerManager.prepareInitializationSession(app: Application, effecti
     PlaybackLoudnessMemory.attach(app)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.ensureInitialized(app)
     moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.bindPlayerHost(
-        moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
+        dlnaPlayback
     )
     localPlaylists.markNotReady()
     FloatingLyricsOverlayManager.initialize(app)
@@ -413,10 +408,10 @@ private fun PlayerManager.observePlaybackSettings() {
     lyricSettingsObservers.observeLyricDefaultOffsetSettings()
     soundSettingsObservers.observePlaybackFadeSettings()
     soundSettingsObservers.observePlaybackSoundSettings()
-    observeUsbKeepAliveSetting()
+    outputSettings.observeUsbKeepAliveSetting()
     playbackBehaviorSettingsObservers.observePlaybackProgressSettings()
     cacheAndQualitySettingsObservers.observeNeteaseSourceFallbackSettings()
-    observeAudioOutputSettings()
+    outputSettings.observeAudioOutputSettings()
     playbackBehaviorSettingsObservers.observeLocalPlaylists()
 }
 
@@ -426,7 +421,7 @@ private fun PlayerManager.observeCommittedLyricOverrides() {
             val storage = SecureTokenStorage(application)
             storage.lyricOverridesVersion.collect {
                 try {
-                    applyCommittedLyricOverrides(storage)
+                    lyricPersistence.applyCommittedLyricOverrides(storage)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -448,8 +443,8 @@ private fun PlayerManager.completeInitialization(
     audioDeviceRouteOwner.register()
     completeInitialRestoration(
         restorationPreload = restorationPreload,
-        applySnapshot = { applyRestoredStateSnapshot(it) },
-        restoreState = { restoreState() }
+        applySnapshot = { statePersistence.applyRestoredStateSnapshot(it) },
+        restoreState = { statePersistence.restoreState() }
     )
 
     runtimeSession.recreateSleepTimer()

@@ -13,8 +13,6 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStatePersistenceSnapshot
-import moe.ouom.neriplayer.core.player.persistence.applyRemoteQueueUpdateImpl
-import moe.ouom.neriplayer.core.player.persistence.prepareStatePersist
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
@@ -51,7 +49,7 @@ class LanQueueSelectionConsistencyTest {
         assertNull(manager.currentMediaUrlFlow.value)
         assertFalse(manager.isPlayingFlow.value)
         assertFalse(it.commands.any { command -> command == "play" || command == "prepare" })
-        val request = requireNotNull(manager.prepareStatePersist(shouldResumePlayback = false))
+        val request = requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
         val snapshot = request.javaClass.getDeclaredField("snapshot").apply { isAccessible = true }
             .get(request) as PlaybackStatePersistenceSnapshot
         assertSame(next, snapshot.queue.playlist[snapshot.playback.index])
@@ -114,7 +112,7 @@ class LanQueueSelectionConsistencyTest {
         manager.nowPlaying.publishCurrentSong(songs[1])
         adapter.sharedQueue(queue(1, songs, "2"))
         LanPlayerQueueBinding.onCommand = {}
-        LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.applyRemoteQueueUpdateImpl(visible, index) }
+        LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.queueCommands.applyRemoteQueueUpdateImpl(visible, index) }
         assertTrue(LanPlayerQueueBinding.moveEntry("3", null, "prepend"))
         assertEquals(listOf(songs[2], songs[0], songs[1]), manager.currentQueueFlow.value)
 
@@ -136,7 +134,7 @@ class LanQueueSelectionConsistencyTest {
         LanPlayerQueueBinding.remember(songs)
         adapter.sharedQueue(queue(1, songs, "2"))
         LanPlayerQueueBinding.onCommand = {}
-        LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.applyRemoteQueueUpdateImpl(visible, index) }
+        LanPlayerQueueBinding.onProjectionChanged = { visible, index -> manager.queueCommands.applyRemoteQueueUpdateImpl(visible, index) }
         assertTrue(LanPlayerQueueBinding.moveEntry("3", null, "prepend"))
         val refreshed = songs[1].copy(matchedLyric = "fresh lyrics", customCoverUrl = "/cache/fresh-cover.png")
         manager.publishCurrentQueue(listOf(songs[2], songs[0], refreshed), 2)
@@ -170,7 +168,7 @@ class LanQueueSelectionConsistencyTest {
             assertEquals(0L, manager.playbackPositionFlow.value)
             assertNull(manager.currentMediaUrlFlow.value)
             assertEquals(commands, player.commands)
-            val request = requireNotNull(manager.prepareStatePersist(shouldResumePlayback = false))
+            val request = requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
             val snapshot = request.javaClass.getDeclaredField("snapshot").apply { isAccessible = true }
                 .get(request) as PlaybackStatePersistenceSnapshot
             assertEquals(next, snapshot.queue.playlist[snapshot.playback.index])

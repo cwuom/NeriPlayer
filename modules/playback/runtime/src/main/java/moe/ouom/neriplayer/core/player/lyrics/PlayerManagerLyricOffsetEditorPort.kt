@@ -7,5 +7,5 @@ internal object PlayerManagerLyricOffsetEditorPort : LyricOffsetEditorPort {
     override fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean) =
         PlayerManager.setCurrentSongForPlayback(song, syncLyricon)
 
-    override suspend fun persistState() = PlayerManager.persistState()
+    override suspend fun persistState() = PlayerManager.statePersistence.persistStateImpl()
 }

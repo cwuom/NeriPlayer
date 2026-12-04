@@ -13,7 +13,6 @@ import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
 import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
 import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.usb.shouldSkipUsbExclusiveRouteRebuildForManualPlayback
@@ -198,7 +197,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
         PlayerManager.stopProgressUpdates()
-        PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = keepIntent)
+        PlayerManager.statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = keepIntent)
         PlayerManager.postPlayerEvent(
             PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_transport))
         )
@@ -226,7 +225,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         player.pause()
         PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
         PlayerManager.nowPlaying.publishPlayWhenReady(false)
-        PlayerManager.scheduleStatePersist(player.currentPosition.coerceAtLeast(0L), true)
+        PlayerManager.statePersistence.scheduleStatePersist(player.currentPosition.coerceAtLeast(0L), true)
         PlayerManager.postPlayerEvent(
             PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_device))
         )

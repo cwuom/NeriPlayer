@@ -37,9 +37,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.heartbeat.heartbeatCandidateExhaustedFlow
-import moe.ouom.neriplayer.core.player.heartbeat.heartbeatRoomAutoOffFlow
-import moe.ouom.neriplayer.core.player.heartbeat.heartbeatRoomRejectedFlow
 import moe.ouom.neriplayer.ui.feedback.dismissCurrentNeriSnackbar
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 

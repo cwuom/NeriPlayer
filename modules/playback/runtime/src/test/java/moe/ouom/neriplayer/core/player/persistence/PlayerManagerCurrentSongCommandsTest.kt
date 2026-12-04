@@ -87,12 +87,12 @@ class PlayerManagerCurrentSongCommandsTest {
     @Test
     fun `auto resume suppression needs an initialized non empty queue`() {
         manager.publishCurrentQueue(listOf(song), 0)
-        manager.suppressFutureAutoResumeForCurrentSessionImpl()
+        manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl()
         assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
 
         manager.engine.installForTest(initialized = true)
         manager.publishCurrentQueue(emptyList(), -1)
-        manager.suppressFutureAutoResumeForCurrentSessionImpl()
+        manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl()
         assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
     }
 
@@ -102,7 +102,7 @@ class PlayerManagerCurrentSongCommandsTest {
         manager.publishCurrentQueue(listOf(song), 0)
         manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, -5L)
 
-        manager.suppressFutureAutoResumeForCurrentSessionImpl()
+        manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl()
 
         assertTrue(manager.playbackResume.autoResumeSuppressedForSession)
         assertEquals(0L, manager.playbackPositionFlow.value)
@@ -115,7 +115,7 @@ class PlayerManagerCurrentSongCommandsTest {
             manager.engine.installForTest(initialized = true)
             manager.publishCurrentQueue(listOf(song), 0)
 
-            manager.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
+            manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
 
             assertTrue(manager.playbackResume.autoResumeSuppressedForSession)
             assertEquals(42_000L, manager.playbackPositionFlow.value)

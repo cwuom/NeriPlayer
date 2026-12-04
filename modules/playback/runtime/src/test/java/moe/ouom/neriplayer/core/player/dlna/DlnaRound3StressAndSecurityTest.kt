@@ -7,7 +7,6 @@ import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastController
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastStateMachine
-import moe.ouom.neriplayer.core.player.playback.seekToImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
@@ -341,7 +340,7 @@ class DlnaRound3StressAndSecurityTest {
             // Uninitialized seek guard (!acceptSeekCommand)
             manager.engine.installForTest(initialized = false)
             castFlow.value = DlnaCastState()
-            manager.seekToImpl(9_000L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
+            manager.seekTo(9_000L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             org.junit.Assert.assertFalse(manager.isTransportActive())
             org.junit.Assert.assertFalse(manager.isTransportActiveWithoutInitialization())
             org.junit.Assert.assertFalse(manager.shouldRunPlaybackServiceInForeground())
@@ -367,7 +366,7 @@ class DlnaRound3StressAndSecurityTest {
             // DLNA seek interception updates playback position when initialized
             manager.engine.installForTest(initialized = true)
             manager.nowPlaying.publishCurrentSong(null)
-            manager.seekToImpl(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
+            manager.seekTo(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             assertEquals(15_432L, manager.playbackPositionFlow.value)
 
             // Active via local playback owner while DLNA is idle
@@ -493,12 +492,9 @@ class DlnaRound3StressAndSecurityTest {
         )
 
         // 3. Versioned SimpleCache export file name distinguishes same cacheKey across refreshed cache versions
-        val baseExport = moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-            .cacheKeyToExportFileName("netease|song-123")
-        val v1Export = moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-            .cacheKeyToExportFileName("netease|song-123", "a1b2c3d4")
-        val v2Export = moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-            .cacheKeyToExportFileName("netease|song-123", "e5f60718")
+        val baseExport = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123")
+        val v1Export = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123", "a1b2c3d4")
+        val v2Export = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123", "e5f60718")
         org.junit.Assert.assertNotEquals(baseExport, v1Export)
         org.junit.Assert.assertNotEquals(v1Export, v2Export)
         assertTrue(v1Export.startsWith(baseExport.removeSuffix(".audio") + "_"))

@@ -14,7 +14,6 @@ import moe.ouom.neriplayer.core.player.debug.playbackStateName
 import moe.ouom.neriplayer.core.player.debug.playbackSuppressionReasonName
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
 import moe.ouom.neriplayer.core.player.policy.command.shouldClearResumePlaybackRequestOnPlayWhenReadyPause
@@ -156,8 +155,8 @@ private fun PlayerManager.handleIsPlayingChanged(isPlaying: Boolean) {
         playbackRuntimeWatchdog.reset(reason = "is_playing_false_without_intent")
     }
     val positionMs = resolveDisplayedPlaybackPosition(player.currentPosition)
-    val shouldResumePlayback = shouldResumePlaybackSnapshot()
-    scheduleStatePersist(
+    val shouldResumePlayback = statePersistence.shouldResumePlaybackSnapshot()
+    statePersistence.scheduleStatePersist(
         positionMs = positionMs,
         shouldResumePlayback = shouldResumePlayback
     )

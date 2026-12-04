@@ -4,6 +4,6 @@
   "modules/local": 37,
   "modules/ltwlan": 7,
   "modules/platform": 21,
-  "modules/playback/runtime": 37,
+  "modules/playback/runtime": 36,
   "modules/sync": 2
 }

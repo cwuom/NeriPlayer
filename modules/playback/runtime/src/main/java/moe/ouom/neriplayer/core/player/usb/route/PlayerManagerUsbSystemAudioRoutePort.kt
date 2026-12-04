@@ -8,7 +8,6 @@ import moe.ouom.neriplayer.core.player.lifecycle.cancelUsbExclusiveRecovery
 import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPlaybackIntent
 import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
 import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -164,7 +163,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
 
     private fun resumeSystemAudioPlayback(positionMs: Long) {
         PlayerManager.nowPlaying.publishPlayWhenReady(true)
-        PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = true)
+        PlayerManager.statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = true)
         PlayerManager.player.play()
     }
 
@@ -174,7 +173,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
         PlayerManager.stopProgressUpdates()
-        PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = false)
+        PlayerManager.statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = false)
     }
 
     override fun clearForcedSystemFallback() {

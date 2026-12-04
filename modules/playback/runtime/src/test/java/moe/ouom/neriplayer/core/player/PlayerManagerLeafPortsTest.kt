@@ -6,6 +6,21 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.dlna.playback.PlayerManagerDlnaPlaybackBridgePort
+import moe.ouom.neriplayer.core.player.heartbeat.PlayerManagerPlaybackHeartbeatPort
+import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerOutputSettingsObserversPort
+import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
+import moe.ouom.neriplayer.core.player.network.PlayerManagerPlaybackNetworkResumePort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalSongAssetWriterPort
+import moe.ouom.neriplayer.core.player.persistence.PlayerManagerPlaybackQueueCommandsPort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongCustomMetadataPort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongLyricPersistencePort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataPublicationPort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataSearchPort
+import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistencePort
+import moe.ouom.neriplayer.core.player.playback.seek.PlayerManagerPlaybackSeekPort
+import moe.ouom.neriplayer.core.player.service.lifecycle.PlayerManagerPlaybackServiceRestartPort
+import moe.ouom.neriplayer.core.player.url.PlayerManagerListenTogetherStreamsPort
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.lan.LanGuestPlaybackSnapshot
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -27,6 +42,8 @@ import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -147,5 +164,74 @@ class PlayerManagerLeafPortsTest {
 
         assertTrue(port.neteaseSignedIn())
         assertFalse(port.biliSignedIn())
+    }
+
+    @Test
+    fun `stream network and renderer messages use the player locale`() {
+        val previous = player.engine.applicationForTest
+        player.engine.installForTest(application = ApplicationProvider.getApplicationContext<Application>())
+        try {
+            val resId = android.R.string.ok
+            val expected = player.getLocalizedString(resId)
+            assertEquals(expected, PlayerManagerListenTogetherStreamsPort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerPlaybackNetworkResumePort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerDlnaPlaybackBridgePort.getLocalizedString(resId))
+        } finally {
+            player.engine.installForTest(application = previous)
+        }
+    }
+
+    @Test
+    fun `player commands and metadata ports reach the current session`() {
+        assertTrue(PlayerManagerPlaybackQueueCommandsPort.debugStackHint().isNotBlank())
+        assertTrue(PlayerManagerPlaybackSeekPort.debugStackHint().isNotBlank())
+        assertTrue(PlayerManagerStatePersistencePort.debugStackHint().isNotBlank())
+        assertTrue(PlayerManagerSongCustomMetadataPort.debugStackHint().isNotBlank())
+        assertTrue(PlayerManagerSongMetadataSearchPort.debugStackHint().isNotBlank())
+
+        val previousSong = player.currentSongFlow.value
+        player.nowPlaying.publishCurrentSong(song)
+        try {
+            assertTrue(PlayerManagerLocalSongAssetWriterPort.isCurrentSong(song))
+            assertTrue(PlayerManagerSongMetadataPublicationPort.isCurrentSong(song))
+            assertTrue(PlayerManagerSongLyricPersistencePort.isCurrentSong(song))
+        } finally {
+            player.nowPlaying.publishCurrentSong(previousSong)
+        }
+    }
+
+    @Test
+    fun `service restart and output observers read the current transport`() {
+        assertEquals(
+            player.isTransportActiveWithoutInitialization(),
+            PlayerManagerPlaybackServiceRestartPort.isTransportActiveWithoutInitialization()
+        )
+        assertEquals(
+            player.isUsbExclusiveNativePlaybackStable(),
+            PlayerManagerOutputSettingsObserversPort.isUsbExclusiveNativePlaybackStable()
+        )
+    }
+
+    @Test
+    fun `network monitor facade disarms an idle controller`() {
+        PlaybackNetworkResumeOwner.disarm("test_idle")
+        assertNull(PlaybackNetworkResumeOwner.pending())
+    }
+
+    @Test
+    fun `heartbeat port keeps the persistence debounce and facade flow identity`() {
+        val scheduled = mutableListOf<Long>()
+        val persistence = player.statePersistence
+        val previous = persistence.replaceScheduleForTest { _, _, debounce -> scheduled.add(debounce) }
+        try {
+            PlayerManagerPlaybackHeartbeatPort.scheduleStatePersist(STATE_PERSIST_DEBOUNCE_MS)
+            assertEquals(listOf(STATE_PERSIST_DEBOUNCE_MS), scheduled)
+            assertSame(player.heartbeat.heartbeatModeFlow, player.heartbeatModeFlow)
+            assertSame(player.heartbeat.heartbeatRoomAutoOffFlow, player.heartbeatRoomAutoOffFlow)
+            assertSame(player.heartbeat.heartbeatRoomRejectedFlow, player.heartbeatRoomRejectedFlow)
+            assertSame(player.heartbeat.heartbeatCandidateExhaustedFlow, player.heartbeatCandidateExhaustedFlow)
+        } finally {
+            persistence.replaceScheduleForTest(previous)
+        }
     }
 }
