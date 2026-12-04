@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.ltw
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.core.player.url.hasUsableListenTogetherLocalDirectStream
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.DefaultListenTogetherSongMapper

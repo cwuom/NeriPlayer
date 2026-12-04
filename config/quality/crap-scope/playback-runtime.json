@@ -30,7 +30,7 @@
     "moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackConfirmationOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackSnapshotSource.kt",
     "moe/ouom/neriplayer/core/player/playback/PlaybackStatsWritePort.kt",
-    "moe/ouom/neriplayer/core/player/playback/PlayerManagerQueueNavigationExtensions.kt",
+    "moe/ouom/neriplayer/core/player/playback/PlaybackQueueNavigation.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/UsbExclusiveLivenessOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/PlayerManagerUsbExclusiveLivenessPort.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/UsbInterruptedPlaybackOwner.kt",
@@ -255,33 +255,19 @@
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt$startProgressUpdates$1",
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackProgressUpdates.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdates$startProgressUpdates$1",
       "methods": [
         "invokeSuspend"
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt",
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackProgressUpdates.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdates",
       "methods": [
-        "handleTrackEndedIfNeededImpl",
-        "currentTrackEndKey",
-        "admitTrackEnd",
-        "acceptTrackEndIdentity",
-        "isDuplicateTrackEnd",
-        "acceptTrackEndTiming",
         "maybePersistPlaybackStatsProgress",
-        "pauseInternal",
         "startProgressUpdates",
         "maybePersistLongFormPlaybackProgress",
-        "stopPlaybackPreservingQueueImpl",
-        "expectedPauseDuration",
-        "pausePlayerOutput",
-        "pauseLyriconIfEnabled",
-        "flushShortLocalSongIfNeeded",
-        "flushLocalShortSongIfNeeded",
-        "flushShortSongIfNeeded",
         "shouldStartProgressUpdatesNow",
         "isProgressJobRunning",
         "hasProgressMediaItem",
@@ -301,10 +287,31 @@
         "reportProgressStats",
         "applyPlaybackAutoSkip",
         "showPlaybackAutoSkipPrompt",
+        "currentSongNameForProgressLog"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackProgressUpdates.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdatesKt",
+      "methods": [
+        "<clinit>"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackTransport.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackTransport",
+      "methods": [
+        "pauseInternal",
+        "stopPlaybackPreservingQueueImpl",
+        "expectedPauseDuration",
+        "pausePlayerOutput",
+        "pauseLyriconIfEnabled",
+        "flushShortLocalSongIfNeeded",
+        "flushLocalShortSongIfNeeded",
+        "flushShortSongIfNeeded",
         "logQueueStopStart",
         "currentSongNameForProgressLog",
         "hasQueueStopMediaUrl",
-        "hasNonBlankMediaUrl",
         "cancelActivePlayForQueueStop",
         "cancelPrefetchForQueueStop",
         "stopPlayerForQueuePreservation",
@@ -312,8 +319,14 @@
         "clearEmptyQueueAfterStop",
         "restoreNonemptyQueueAfterStop",
         "clearQueueStopMediaUrl",
-        "logQueueStopComplete",
-        "<clinit>"
+        "logQueueStopComplete"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackTransport.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackTransportKt",
+      "methods": [
+        "hasNonBlankMediaUrl"
       ]
     },
     {

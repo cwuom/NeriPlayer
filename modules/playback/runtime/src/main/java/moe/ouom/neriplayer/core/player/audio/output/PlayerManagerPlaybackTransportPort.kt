@@ -14,7 +14,6 @@ import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -138,7 +137,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
     }
 
     override fun pauseForUsbFocusLoss(change: Int) {
-        PlayerManager.pauseImpl(
+        PlayerManager.playbackTransport.pauseImpl(
             forcePersist = false,
             commandSource = PlaybackCommandSource.REMOTE_SYNC,
             allowFadeOut = false,

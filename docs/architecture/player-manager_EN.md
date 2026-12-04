@@ -15,6 +15,12 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `playerPreferences` | `PlayerPreferencesOwner` (`preferences`) | Settings snapshots: quality, lyric source, lyric outputs, playback behavior, output routing; atomic per-topic updates that return the previous value for observers |
 | `playbackVolume` | `PlaybackVolumeOwner` (`playback/volume`) | Fades, the delayed pause, and muting/restoring on audio route loss |
 | `playbackAttempt` | `PlaybackAttemptOwner` (`playback/attempt`) | The current start attempt: request token, `playJob`, pending load, URL candidates, failure count, position generation, track-end deduplication |
+| `songPlaybackStart` | `SongPlaybackStart` (`playback/start`) | Start requests, URL resolution, candidate selection, media loading, and start position |
+| `managedStart` | `ManagedPlaybackStart` (`playback/start`) | Startup fades, main-thread player actions, USB audio routing, and engine repeat mode |
+| `playbackTransport` | `PlaybackTransport` (`playback`) | Play, pause, resume, stop while preserving the queue, and wait for a shared stream |
+| `progressUpdates` | `PlaybackProgressUpdates` (`playback`) | Progress polling, automatic skipping, lyric synchronization, and progress persistence |
+| `queueNavigation` | `PlaybackQueueNavigation` (`playback`) | Next and previous track, track completion, failure advancement, shuffle, and repeat |
+| `playbackStartCommands` | `PlaybackStartCommands` (`playback/start`) | Start playback from a playlist, the current queue, or Bilibili videos |
 | `playbackCandidates` | `PlaybackCandidateFailover` (`playback/attempt`) | Configuring, clearing and switching backup URLs |
 | `playbackStartupWatchdog` / `playbackRuntimeWatchdog` | `watchdog` package | Polling and recovery for start-up and mid-playback stalls; decisions stay in the `:playback:logic` policies |
 | `playbackProgressTicker` | `PlaybackProgressTicker` (`watchdog`) | The progress polling job |

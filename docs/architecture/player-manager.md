@@ -15,6 +15,12 @@
 | `playerPreferences` | `PlayerPreferencesOwner`（`preferences`） | 设置快照：音质、歌词来源、歌词输出、播放行为、输出路由；按主题原子更新，返回旧值供观察者比较 |
 | `playbackVolume` | `PlaybackVolumeOwner`（`playback/volume`） | 淡入淡出、延迟暂停、音频路由丢失时的静音与恢复 |
 | `playbackAttempt` | `PlaybackAttemptOwner`（`playback/attempt`） | 当前起播：请求令牌、`playJob`、待加载状态、候选地址、失败计数、位置代数、曲目结束去重 |
+| `songPlaybackStart` | `SongPlaybackStart`（`playback/start`） | 起播请求、地址解析与候选选择、媒体项装载和起播位置 |
+| `managedStart` | `ManagedPlaybackStart`（`playback/start`） | 起播淡入、主线程操作、USB 音频路由与引擎循环模式同步 |
+| `playbackTransport` | `PlaybackTransport`（`playback`） | 播放、暂停、继续、保留队列停止与等待共享音源 |
+| `progressUpdates` | `PlaybackProgressUpdates`（`playback`） | 播放进度轮询、自动跳过、歌词同步和进度落盘 |
+| `queueNavigation` | `PlaybackQueueNavigation`（`playback`） | 上一首、下一首、曲目结束、失败推进、随机与循环 |
+| `playbackStartCommands` | `PlaybackStartCommands`（`playback/start`） | 从歌单、当前队列和 B 站视频启动播放 |
 | `playbackCandidates` | `PlaybackCandidateFailover`（`playback/attempt`） | 备用地址的配置、清除与切换 |
 | `playbackStartupWatchdog` / `playbackRuntimeWatchdog` | `watchdog` 包 | 起播卡顿与播放中卡顿的轮询和恢复，决策在 `:playback:logic` 的策略里 |
 | `playbackProgressTicker` | `PlaybackProgressTicker`（`watchdog`） | 进度轮询任务 |

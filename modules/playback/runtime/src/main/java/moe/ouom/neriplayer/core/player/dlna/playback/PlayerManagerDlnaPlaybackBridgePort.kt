@@ -3,10 +3,6 @@
 package moe.ouom.neriplayer.core.player.dlna.playback
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.handleTrackEnded
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
-import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -18,16 +14,16 @@ internal object PlayerManagerDlnaPlaybackBridgePort : DlnaPlaybackBridgePort {
         PlayerManager.runPlayerActionOnMainThread(action)
 
     override fun pauseImpl(forcePersist: Boolean, commandSource: PlaybackCommandSource, allowFadeOut: Boolean, debugReason: String, flushPlayerOutput: Boolean) =
-        PlayerManager.pauseImpl(forcePersist, commandSource, allowFadeOut, debugReason = debugReason, flushPlayerOutput = flushPlayerOutput)
+        PlayerManager.playbackTransport.pauseImpl(forcePersist, commandSource, allowFadeOut, debugReason = debugReason, flushPlayerOutput = flushPlayerOutput)
 
     override fun getLocalizedString(resId: Int, vararg formatArgs: Any): String =
         PlayerManager.getLocalizedString(resId, *formatArgs)
 
     override fun playAtIndex(index: Int, resumePositionMs: Long, commandSource: PlaybackCommandSource, forceStartupProtectionFade: Boolean, startPaused: Boolean, allowRememberedLongFormPosition: Boolean) =
-        PlayerManager.playAtIndex(index, resumePositionMs, commandSource = commandSource, forceStartupProtectionFade = forceStartupProtectionFade, startPaused = startPaused, allowRememberedLongFormPosition = allowRememberedLongFormPosition)
+        PlayerManager.songPlaybackStart.playAtIndex(index, resumePositionMs, commandSource = commandSource, forceStartupProtectionFade = forceStartupProtectionFade, startPaused = startPaused, allowRememberedLongFormPosition = allowRememberedLongFormPosition)
 
     override fun handleTrackEnded() =
-        PlayerManager.handleTrackEnded()
+        PlayerManager.queueNavigation.handleTrackEnded()
 
     override fun pause() =
         PlayerManager.pause()
@@ -63,7 +59,7 @@ internal object PlayerManagerDlnaPlaybackBridgePort : DlnaPlaybackBridgePort {
         PlayerManager.emitPlaybackCommand(type, source, queue, currentIndex, positionMs, shouldPlay)
 
     override fun playImpl(commandSource: PlaybackCommandSource, allowFadeIn: Boolean, resumePositionOverrideMs: Long?) =
-        PlayerManager.playImpl(commandSource, allowFadeIn = allowFadeIn, resumePositionOverrideMs = resumePositionOverrideMs)
+        PlayerManager.playbackTransport.playImpl(commandSource, allowFadeIn = allowFadeIn, resumePositionOverrideMs = resumePositionOverrideMs)
 
     override fun syncPlaybackStatsPlayingState(playing: Boolean, reason: String) =
         PlayerManager.syncPlaybackStatsPlayingState(playing, reason)

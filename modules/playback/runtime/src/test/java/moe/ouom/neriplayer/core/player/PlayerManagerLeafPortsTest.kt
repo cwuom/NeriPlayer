@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.seek.PlayerManagerPlaybackSeekPort
 import moe.ouom.neriplayer.core.player.service.lifecycle.PlayerManagerPlaybackServiceRestartPort
 import moe.ouom.neriplayer.core.player.url.PlayerManagerListenTogetherStreamsPort
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.lan.LanGuestPlaybackSnapshot
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -34,9 +35,14 @@ import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerPlaybackB
 import moe.ouom.neriplayer.core.player.lyrics.PlayerManagerLyricOffsetEditorPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalMetadataBaselinePort
 import moe.ouom.neriplayer.core.player.playback.PlayerManagerLateLongFormResumePort
+import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerPlaybackCommandGuardPort
+import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerPlaybackLifecyclePort
+import moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackSongPublicationPort
+import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerSongPlaybackStartTransportPort
 import moe.ouom.neriplayer.core.player.playlist.PlayerManagerCurrentSongFavoritesPort
 import moe.ouom.neriplayer.core.player.report.AppPlatformPlayHistoryPort
 import moe.ouom.neriplayer.core.player.resolver.netease.PlayerManagerNeteaseFallbackResolverPort
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.PlayerManagerPlaybackUrlEventsPort
@@ -296,6 +302,77 @@ class PlayerManagerLeafPortsTest {
             assertSame(player.heartbeat.heartbeatCandidateExhaustedFlow, player.heartbeatCandidateExhaustedFlow)
         } finally {
             persistence.replaceScheduleForTest(previous)
+        }
+    }
+
+    @Test
+    fun `playback lifecycle port checks an initialized session with no player`() {
+        val previousPlayer = player.engine.playerForTest
+        val previousInitialized = player.initialized
+        player.engine.installForTest(player = null, initialized = true)
+        try {
+            PlayerManagerPlaybackLifecyclePort.ensureInitialized()
+            PlayerManagerPlaybackLifecyclePort.updateAudioOffloadPreferences("playback_port_test")
+            assertTrue(PlayerManagerPlaybackLifecyclePort.prepareUsbExclusiveRouteForManualPlayback("playback_port_test"))
+            assertTrue(player.initialized)
+            assertFalse(player.isPlayerInitialized())
+        } finally {
+            player.engine.installForTest(player = previousPlayer, initialized = previousInitialized)
+        }
+    }
+
+    @Test
+    fun `command guard port preserves remote command and bypass decisions`() {
+        val port = PlayerManagerPlaybackCommandGuardPort
+        assertFalse(port.shouldBlockLocalRoomControl(PlaybackCommandSource.REMOTE_SYNC))
+        assertFalse(port.shouldBlockLocalSongSwitch(song, PlaybackCommandSource.REMOTE_SYNC))
+        var continued = false
+        assertFalse(port.requestUsbExclusiveLoudPlaybackConfirmation(PlaybackCommandSource.LOCAL, true) {
+            continued = true
+        })
+        assertFalse(continued)
+    }
+
+    @Test
+    fun `song publication port invalidates the existing queue display revision`() {
+        val revision = player.currentQueueDisplayRevisionFlow
+        val previous = revision.value
+        try {
+            PlayerManagerPlaybackSongPublicationPort.bumpCurrentQueueDisplayRevision()
+            assertSame(revision, player.currentQueueDisplayRevisionFlow)
+            assertEquals(previous + 1, revision.value)
+        } finally {
+            player.nowPlaying.restoreQueueDisplayRevisionForTest(previous)
+        }
+    }
+
+    @Test
+    fun `song start transport port waits for the shared stream without replacing the queue`() {
+        val queue = player.currentQueueFlow.value
+        val previousSong = player.currentSongFlow.value
+        val previousUrl = player.currentMediaUrlFlow.value
+        val previousPosition = player.playbackPositionFlow.value
+        val previousPlaying = player.isPlayingFlow.value
+        val previousSeek = player.pendingSeekPositionOrNull()
+        val previousAttempt = player.playbackAttempt.snapshotForTest()
+        val previousEnvironment = PlayerDependencies.replaceForTest(null)
+        player.nowPlaying.publishCurrentSong(null)
+        player.currentMedia.publishMediaUrl("https://example.test/current")
+        player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 5_000L)
+        try {
+            PlayerTestEnvironment.install()
+            PlayerManagerSongPlaybackStartTransportPort.stopCurrentPlaybackForListenTogetherAwaitingStream()
+            assertNull(player.currentMediaUrlFlow.value)
+            assertEquals(0L, player.playbackPositionFlow.value)
+            assertSame(queue, player.currentQueueFlow.value)
+        } finally {
+            player.nowPlaying.publishCurrentSong(previousSong)
+            player.currentMedia.publishMediaUrl(previousUrl)
+            player.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            player.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, previousPlaying)
+            previousSeek?.let(player::rememberPendingSeekPosition)
+            player.playbackAttempt.restoreForTest(previousAttempt)
+            PlayerDependencies.replaceForTest(previousEnvironment)
         }
     }
 }

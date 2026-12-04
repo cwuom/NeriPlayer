@@ -4,5 +4,5 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 
 internal object PlayerManagerServerPlaybackRecoveryPort : ServerPlaybackRecoveryPort {
     override fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean) =
-        PlayerManager.stopPlaybackPreservingQueue(clearMediaUrl)
+        PlayerManager.playbackTransport.stopPlaybackPreservingQueueImpl(clearMediaUrl)
 }

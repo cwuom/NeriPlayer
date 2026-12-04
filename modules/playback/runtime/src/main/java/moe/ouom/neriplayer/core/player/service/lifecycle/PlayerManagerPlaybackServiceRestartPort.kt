@@ -9,5 +9,5 @@ internal object PlayerManagerPlaybackServiceRestartPort : PlaybackServiceRestart
         PlayerManager.isTransportActiveWithoutInitialization()
 
     override fun stopProgressUpdates() =
-        PlayerManager.stopProgressUpdates()
+        PlayerManager.progressUpdates.stopProgressUpdatesImpl()
 }

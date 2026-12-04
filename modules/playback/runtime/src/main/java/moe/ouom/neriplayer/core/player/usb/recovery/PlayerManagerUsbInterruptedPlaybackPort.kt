@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveDiagnosticsSnapshot
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.model.SongItem
@@ -99,7 +98,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
 
     override fun resumeOnSystemRoute(intent: UsbInterruptedPlaybackIntent) {
         PlayerManager.selectQueueIndex(intent.queueIndex)
-        PlayerManager.playAtIndex(
+        PlayerManager.songPlaybackStart.playAtIndex(
             intent.queueIndex,
             resumePositionMs = intent.positionMs.coerceAtLeast(0L),
             forceStartupProtectionFade = intent.positionMs > 0L
@@ -108,7 +107,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
 
     override fun resumeOnUsbRoute(intent: UsbInterruptedPlaybackIntent) {
         PlayerManager.selectQueueIndex(intent.queueIndex)
-        PlayerManager.playAtIndex(
+        PlayerManager.songPlaybackStart.playAtIndex(
             index = intent.queueIndex,
             resumePositionMs = intent.positionMs,
             commandSource = PlaybackCommandSource.LOCAL,

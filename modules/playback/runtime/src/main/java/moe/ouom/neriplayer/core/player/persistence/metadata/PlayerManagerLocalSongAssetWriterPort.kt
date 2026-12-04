@@ -3,7 +3,6 @@
 package moe.ouom.neriplayer.core.player.persistence.metadata
 
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -13,10 +12,10 @@ internal object PlayerManagerLocalSongAssetWriterPort : LocalSongAssetWriterPort
         PlayerManager.isCurrentSong(song)
 
     override fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean) =
-        PlayerManager.stopPlaybackPreservingQueue(clearMediaUrl)
+        PlayerManager.playbackTransport.stopPlaybackPreservingQueueImpl(clearMediaUrl)
 
     override fun playAtIndex(index: Int, resumePositionMs: Long, commandSource: PlaybackCommandSource, forceStartupProtectionFade: Boolean, startPaused: Boolean, allowRememberedLongFormPosition: Boolean) =
-        PlayerManager.playAtIndex(index, resumePositionMs, commandSource = commandSource, forceStartupProtectionFade = forceStartupProtectionFade, startPaused = startPaused, allowRememberedLongFormPosition = allowRememberedLongFormPosition)
+        PlayerManager.songPlaybackStart.playAtIndex(index, resumePositionMs, commandSource = commandSource, forceStartupProtectionFade = forceStartupProtectionFade, startPaused = startPaused, allowRememberedLongFormPosition = allowRememberedLongFormPosition)
 
     override fun localMediaSourceContext(song: SongItem): ResolvedLocalMediaSource? =
         PlayerManager.localMediaSourceContext(song)
