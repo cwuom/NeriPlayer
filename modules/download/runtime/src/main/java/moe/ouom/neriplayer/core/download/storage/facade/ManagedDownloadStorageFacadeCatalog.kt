@@ -30,11 +30,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.shouldIndex
 import moe.ouom.neriplayer.core.download.storage.operation.listSubdirectoryEntries
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootForOperation
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.PendingAudioWriteScanResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.PendingArtifactScanResult
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -76,6 +72,10 @@ import moe.ouom.neriplayer.data.model.stableKey
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.PendingArtifactScanResult
+import moe.ouom.neriplayer.core.download.PendingAudioWriteScanResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun ManagedDownloadStorage.isLikelyManagedDownloadSongImpl(context: Context, song: SongItem): Boolean {
     if (hasManagedDownloadIdentityHint(song)) {

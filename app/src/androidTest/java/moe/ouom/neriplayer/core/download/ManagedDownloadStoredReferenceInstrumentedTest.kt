@@ -202,7 +202,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
         }
     }
 
-    private suspend fun Fixture.assertUnknownDoesNotEnumerate(audio: ManagedDownloadStorage.StoredEntry) {
+    private suspend fun Fixture.assertUnknownDoesNotEnumerate(audio: StoredEntry) {
         val snapshot = ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)
         for (fault in listOf("null", "permission", "failure")) {
             context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.REFERENCE_QUERY_FAULT, audio.reference, Bundle().apply { putString("fault", fault) })
@@ -246,7 +246,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
         }
 
     private class Fixture(val context: Context, val treeUri: Uri, val root: ManagedDownloadRootHandle) {
-        fun createPendingAudio(): ManagedDownloadStorage.StoredEntry {
+        fun createPendingAudio(): StoredEntry {
             val name = ManagedDownloadPendingAudioWriteNames().buildPendingAudioWriteName("pending song.mp3")
             return when (root) {
                 is ManagedDownloadRootHandle.FileRoot -> {
@@ -262,7 +262,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             }
         }
 
-        fun createAudio(name: String): ManagedDownloadStorage.StoredEntry = when (root) {
+        fun createAudio(name: String): StoredEntry = when (root) {
             is ManagedDownloadRootHandle.FileRoot -> ManagedDownloadStoredEntryMapper.fromFile(File(root.dir, name).apply { writeBytes(PAYLOAD) })
             is ManagedDownloadRootHandle.TreeRoot -> {
                 val document = requireNotNull(root.tree.createFile("audio/mpeg", name))
@@ -271,7 +271,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             }
         }
 
-        fun warm(audio: ManagedDownloadStorage.StoredEntry) {
+        fun warm(audio: StoredEntry) {
             val snapshot = ManagedDownloadStorage.composeSnapshot(listOf(audio), emptyList(), emptyMap(), emptyList(), emptyList())
             ManagedDownloadStorage.snapshotCacheStore.putSnapshot(context, ManagedDownloadStorage.snapshotCacheStore.currentKey(context), snapshot)
         }

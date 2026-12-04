@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadLibraryEntry
 import moe.ouom.neriplayer.data.model.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 object AndroidLocalMediaDownloads : LocalMediaDownloadAccess {
     override val snapshotCacheFileName: String
@@ -30,7 +31,7 @@ object AndroidLocalMediaDownloads : LocalMediaDownloadAccess {
 
     override fun peekDownloadedAudio(song: SongItem): DownloadLibraryEntry? = ManagedDownloadStorage.peekDownloadedAudio(song)
     override fun peekCoverReference(audio: DownloadLibraryEntry): String? {
-        require(audio is ManagedDownloadStorage.StoredEntry)
+        require(audio is StoredEntry)
         return ManagedDownloadStorage.peekCoverReference(audio)
     }
 

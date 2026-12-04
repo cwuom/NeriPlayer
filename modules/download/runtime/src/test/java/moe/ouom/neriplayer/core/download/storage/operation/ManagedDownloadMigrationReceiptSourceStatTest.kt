@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationReceiptSourceStatTest {
     @get:Rule
@@ -43,7 +44,7 @@ class ManagedDownloadMigrationReceiptSourceStatTest {
         ManagedDownloadStorage.statMigrationReceiptSource(
             context = context,
             sourceRoot = ManagedDownloadRootHandle.FileRoot(root),
-            sourceEntry = ManagedDownloadStorage.StoredEntry(
+            sourceEntry = StoredEntry(
                 name = File(reference.trim()).name,
                 reference = reference,
                 mediaUri = "",

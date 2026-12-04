@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.download.migration
 import android.content.Context
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.core.download.storage.migration.migrationProgressCheckpointIds
 import moe.ouom.neriplayer.core.download.storage.migration.migrationProgressFromWorkData
@@ -16,6 +15,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.progress.selectMigrat
 import moe.ouom.neriplayer.core.download.storage.migration.progress.shouldPreserveMigrationUiAfterWorkInfo
 import moe.ouom.neriplayer.core.download.storage.migration.progress.shouldResumePersistedMigrationAfterWorkInfo
 import moe.ouom.neriplayer.core.download.storage.migration.access.DownloadMigrationCheckpoints
+import moe.ouom.neriplayer.core.download.MigrationProgress
 
 internal const val MIGRATION_CHECKPOINT_RETRY_DELAY_MS = 1_000L
 internal const val MIGRATION_SNAPSHOT_READ_RETRY_LIMIT = 3
@@ -23,7 +23,7 @@ internal const val MIGRATION_SNAPSHOT_READ_RETRY_LIMIT = 3
 internal data class PersistedMigrationUiSnapshot(
     val activeWorkId: String?,
     val activeWorkState: WorkInfo.State?,
-    val progress: ManagedDownloadStorage.MigrationProgress?,
+    val progress: MigrationProgress?,
     val requestAutoResume: Boolean,
     val hasPersistedRequest: Boolean,
     val journalPhase: ManagedMigrationReplacementJournalPhase?,
@@ -86,7 +86,7 @@ internal fun composePersistedMigrationReadResults(
     requestResult: Result<ManagedMigrationRequest?>,
     journalResult: Result<ManagedMigrationReplacementJournal?>,
     workInfoResult: Result<List<WorkInfo>>,
-    readProgress: (String) -> ManagedDownloadStorage.MigrationProgress?
+    readProgress: (String) -> MigrationProgress?
 ): PersistedMigrationUiSnapshot {
     return composePersistedMigrationUiSnapshot(
         request = requestResult.getOrNull(),
@@ -115,7 +115,7 @@ internal fun composePersistedMigrationUiSnapshot(
     request: ManagedMigrationRequest?,
     journal: ManagedMigrationReplacementJournal?,
     workInfos: List<WorkInfo>,
-    readProgress: (String) -> ManagedDownloadStorage.MigrationProgress?,
+    readProgress: (String) -> MigrationProgress?,
     checkpointReadFailed: Boolean
 ): PersistedMigrationUiSnapshot {
     val activeWork = selectActiveMigrationWorkInfo(
@@ -161,9 +161,9 @@ private fun selectedMigrationWorkId(
 ): String = activeWork?.id?.toString() ?: request?.workId ?: journal?.workId.orEmpty()
 
 private fun mergeMigrationUiProgress(
-    durable: ManagedDownloadStorage.MigrationProgress?,
+    durable: MigrationProgress?,
     activeWork: WorkInfo?
-): ManagedDownloadStorage.MigrationProgress? {
+): MigrationProgress? {
     if (activeWork == null) return durable
     val workerProgress = migrationProgressFromWorkData(activeWork.progress) ?: return durable
     return if (durable == null) workerProgress

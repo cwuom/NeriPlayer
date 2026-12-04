@@ -13,7 +13,6 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.STREAM_COPY_BUFFER_SIZE_BYTES
@@ -29,6 +28,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRe
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
 import org.json.JSONException
 import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val PUBLICATION_RECEIPT_KEY = "audioPublicationReceipt"
 private const val PUBLICATION_PENDING_KEY = "audioPublicationPending"

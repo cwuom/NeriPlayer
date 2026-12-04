@@ -35,6 +35,7 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 class AudioDownloadServerIntegrationTest {
     private var previousHosts: DownloadHostBindings? = null
@@ -127,7 +128,7 @@ class AudioDownloadServerIntegrationTest {
     @Test
     fun `persisted resume uses only the reversible server reference and opaque resource URL`() {
         val raw = ManagedDownloadStorageJsonCodec.workingResumeMetadataToJson(song,
-            moe.ouom.neriplayer.core.download.ManagedDownloadStorage.WorkingResumeFingerprint(
+            moe.ouom.neriplayer.core.download.WorkingResumeFingerprint(
                 sourceUrl = ref.resourceUrl("download"), etag = "\"raw-version\"", expectedContentLength = 4096L),
             operationId = "server-operation").toString()
         val restored = ManagedDownloadStorageJsonCodec.workingResumeMetadataSongFromJson(raw)

@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.core.download.storage.migration.progress
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_PROGRESS_EMIT_INTERVAL_MS
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 internal data class ManagedMigrationProgressEntry(
     val reference: String,
@@ -13,16 +14,16 @@ internal class ManagedDownloadMigrationProgressTracker(
     private val totalFiles: Int,
     private val totalBytes: Long,
     private val metadataFilesTotal: Int,
-    private val onProgress: (ManagedDownloadStorage.MigrationProgress) -> Unit,
+    private val onProgress: (MigrationProgress) -> Unit,
     private val nowMs: () -> Long = System::currentTimeMillis,
-    initialProgress: ManagedDownloadStorage.MigrationProgress? = null
+    initialProgress: MigrationProgress? = null
 ) {
     private val lock = Any()
     private val activeCopyBytes = mutableMapOf<String, Long>()
     private val activeVerificationBytes = mutableMapOf<String, Long>()
     private val seededCopyReferences = mutableSetOf<String>()
     private val seededVerificationReferences = mutableSetOf<String>()
-    private var stage: ManagedDownloadStorage.MigrationStage = ManagedDownloadStorage.MigrationStage.PREPARING
+    private var stage: MigrationStage = MigrationStage.PREPARING
     private var currentFileName: String? = null
     private var completedCopyBytes = 0L
     private var copiedFiles = 0
@@ -34,12 +35,12 @@ internal class ManagedDownloadMigrationProgressTracker(
     private var cleanupFilesProcessed = 0
     private var cleanupFilesTotal = 0
     private var lastEmitAtMs = 0L
-    private var lastEmittedStage: ManagedDownloadStorage.MigrationStage? = null
+    private var lastEmittedStage: MigrationStage? = null
     private var resumeFloor = initialProgress
 
     fun startPreparing(fileName: String? = null) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.PREPARING
+            stage = MigrationStage.PREPARING
             currentFileName = fileName
             emitLocked(force = true)
         }
@@ -47,7 +48,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun startCopy(entry: ManagedMigrationProgressEntry) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.COPYING
+            stage = MigrationStage.COPYING
             currentFileName = entry.name
             activeCopyBytes.putIfAbsent(entry.reference, 0L)
             emitLocked(force = false)
@@ -56,7 +57,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun onCopyProgress(entry: ManagedMigrationProgressEntry, copiedBytes: Long) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.COPYING
+            stage = MigrationStage.COPYING
             currentFileName = entry.name
             activeCopyBytes[entry.reference] = maxOf(
                 activeCopyBytes[entry.reference] ?: 0L,
@@ -93,7 +94,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun completeCopy(entry: ManagedMigrationProgressEntry) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.COPYING
+            stage = MigrationStage.COPYING
             currentFileName = entry.name
             val observedBytes = activeCopyBytes.remove(entry.reference)?.coerceAtLeast(0L) ?: 0L
             if (!seededCopyReferences.remove(entry.reference)) {
@@ -114,7 +115,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun startRewrite(fileName: String?) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.REWRITING_METADATA
+            stage = MigrationStage.REWRITING_METADATA
             currentFileName = fileName
             emitLocked(force = false)
         }
@@ -122,7 +123,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun finishRewrite(fileName: String?) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.REWRITING_METADATA
+            stage = MigrationStage.REWRITING_METADATA
             currentFileName = fileName
             metadataFilesProcessed++
             emitLocked(force = false)
@@ -131,7 +132,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun startVerification(entries: List<ManagedMigrationProgressEntry>) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING
+            stage = MigrationStage.VERIFYING
             verificationFilesProcessed = 0
             verificationFilesTotal = entries.size
             completedVerificationBytes = 0L
@@ -160,7 +161,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun startVerificationEntry(entry: ManagedMigrationProgressEntry) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING
+            stage = MigrationStage.VERIFYING
             currentFileName = entry.name
             activeVerificationBytes.putIfAbsent(entry.reference, 0L)
             emitLocked(force = false)
@@ -169,7 +170,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun onVerificationProgress(entry: ManagedMigrationProgressEntry, verifiedBytes: Long) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING
+            stage = MigrationStage.VERIFYING
             currentFileName = entry.name
             val boundedBytes = verifiedBytes.coerceAtLeast(0L).let { observed ->
                 if (entry.sizeBytes > 0L) observed.coerceAtMost(entry.sizeBytes) else observed
@@ -184,7 +185,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun finishVerification(entry: ManagedMigrationProgressEntry) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING
+            stage = MigrationStage.VERIFYING
             currentFileName = entry.name
             val observedBytes = activeVerificationBytes.remove(entry.reference)
                 ?.coerceAtLeast(0L)
@@ -207,12 +208,12 @@ internal class ManagedDownloadMigrationProgressTracker(
             // source cleanup; reset so replacement cleanup cannot leak counts
             // into the next cleanup pass
             val resetBatch =
-                stage != ManagedDownloadStorage.MigrationStage.CLEANING_UP ||
+                stage != MigrationStage.CLEANING_UP ||
                     fileName == null
             if (resetBatch) {
                 cleanupFilesProcessed = 0
             }
-            stage = ManagedDownloadStorage.MigrationStage.CLEANING_UP
+            stage = MigrationStage.CLEANING_UP
             cleanupFilesTotal = totalEntries
             currentFileName = fileName
             emitLocked(force = resetBatch)
@@ -221,7 +222,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun finishCleanup(fileName: String?) {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.CLEANING_UP
+            stage = MigrationStage.CLEANING_UP
             currentFileName = fileName
             cleanupFilesProcessed = if (cleanupFilesTotal > 0) {
                 (cleanupFilesProcessed + 1).coerceAtMost(cleanupFilesTotal)
@@ -234,7 +235,7 @@ internal class ManagedDownloadMigrationProgressTracker(
 
     fun finishAll() {
         synchronized(lock) {
-            stage = ManagedDownloadStorage.MigrationStage.FINALIZING
+            stage = MigrationStage.FINALIZING
             currentFileName = null
             emitLocked(force = true)
         }
@@ -250,19 +251,19 @@ internal class ManagedDownloadMigrationProgressTracker(
         lastEmittedStage = stage
         val inFlightBytes = activeCopyBytes.values.sum()
         val inFlightVerificationBytes = activeVerificationBytes.values.sum()
-        val currentProgress = ManagedDownloadStorage.MigrationProgress(
+        val currentProgress = MigrationProgress(
             stage = stage,
             totalFiles = totalFiles,
             processedFiles = when (stage) {
-                ManagedDownloadStorage.MigrationStage.PREPARING -> 0
-                ManagedDownloadStorage.MigrationStage.COPYING -> copiedFiles
+                MigrationStage.PREPARING -> 0
+                MigrationStage.COPYING -> copiedFiles
                 // metadata, verification, and cleanup operate on entries that
                 // were already counted by copying; their detailed counters
                 // remain available through stageProcessed/stageTotal
-                ManagedDownloadStorage.MigrationStage.REWRITING_METADATA,
-                ManagedDownloadStorage.MigrationStage.VERIFYING,
-                ManagedDownloadStorage.MigrationStage.CLEANING_UP -> copiedFiles
-                ManagedDownloadStorage.MigrationStage.FINALIZING -> totalFiles
+                MigrationStage.REWRITING_METADATA,
+                MigrationStage.VERIFYING,
+                MigrationStage.CLEANING_UP -> copiedFiles
+                MigrationStage.FINALIZING -> totalFiles
             }.coerceAtMost(totalFiles),
             copiedFiles = copiedFiles,
             copiedBytes = completedCopyBytes + inFlightBytes,
@@ -287,9 +288,9 @@ internal class ManagedDownloadMigrationProgressTracker(
 }
 
 fun mergeMigrationProgressFloor(
-    floor: ManagedDownloadStorage.MigrationProgress?,
-    current: ManagedDownloadStorage.MigrationProgress
-): ManagedDownloadStorage.MigrationProgress {
+    floor: MigrationProgress?,
+    current: MigrationProgress
+): MigrationProgress {
     floor ?: return current
     if (current.stage.ordinal >= floor.stage.ordinal) {
         return current.copy(
@@ -336,29 +337,29 @@ fun mergeMigrationProgressFloor(
 }
 
 private fun isMigrationProgressAtLeast(
-    current: ManagedDownloadStorage.MigrationProgress,
-    floor: ManagedDownloadStorage.MigrationProgress
+    current: MigrationProgress,
+    floor: MigrationProgress
 ): Boolean {
     if (current.stage.ordinal > floor.stage.ordinal) return true
     if (current.stage != floor.stage) return false
     return when (floor.stage) {
-        ManagedDownloadStorage.MigrationStage.PREPARING -> true
-        ManagedDownloadStorage.MigrationStage.COPYING ->
+        MigrationStage.PREPARING -> true
+        MigrationStage.COPYING ->
             current.copiedFiles >= floor.copiedFiles &&
                 current.copiedBytes >= floor.copiedBytes
-        ManagedDownloadStorage.MigrationStage.REWRITING_METADATA ->
+        MigrationStage.REWRITING_METADATA ->
             current.metadataFilesProcessed >= floor.metadataFilesProcessed
-        ManagedDownloadStorage.MigrationStage.VERIFYING ->
+        MigrationStage.VERIFYING ->
             current.verificationFilesProcessed >= floor.verificationFilesProcessed &&
                 current.verifiedBytes >= floor.verifiedBytes
-        ManagedDownloadStorage.MigrationStage.CLEANING_UP ->
+        MigrationStage.CLEANING_UP ->
             current.cleanupFilesProcessed >= floor.cleanupFilesProcessed
-        ManagedDownloadStorage.MigrationStage.FINALIZING -> true
+        MigrationStage.FINALIZING -> true
     }
 }
 
-private fun ManagedDownloadStorage.MigrationProgress.boundedMigrationProgress():
-    ManagedDownloadStorage.MigrationProgress {
+private fun MigrationProgress.boundedMigrationProgress():
+    MigrationProgress {
     val boundedTotalFiles = totalFiles.coerceAtLeast(0)
     val boundedMetadataTotal = metadataFilesTotal.coerceAtLeast(0)
     val boundedVerificationTotal = verificationFilesTotal.coerceAtLeast(0)

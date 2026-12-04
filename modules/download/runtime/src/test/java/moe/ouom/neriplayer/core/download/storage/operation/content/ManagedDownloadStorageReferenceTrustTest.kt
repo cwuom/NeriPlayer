@@ -8,7 +8,6 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.MANAGED_LIBRARY_MANIFEST_FILE_NAME
 import moe.ouom.neriplayer.core.download.storage.delete.ManagedDownloadDeletePolicy
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
@@ -25,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadStorageReferenceTrustTest {

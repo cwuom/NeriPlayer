@@ -37,6 +37,8 @@ import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /**
  * 本地播放引用协调器
@@ -62,8 +64,8 @@ internal class AudioDownloadPlaybackCoordinator(
     private var lastLegacyIndexRefreshAtMs = 0L
 
     private data class CachedManagedAudio(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-        val audio: ManagedDownloadStorage.StoredEntry
+        val snapshot: DownloadLibrarySnapshot?,
+        val audio: StoredEntry
     )
 
     private class PlaybackDiagnostics(
@@ -542,7 +544,7 @@ internal class AudioDownloadPlaybackCoordinator(
     private fun resolveReadableManagedDownload(
         context: Context,
         song: SongItem
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val cachedSnapshot = ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
             context = context,
             restorePersisted = false
@@ -722,8 +724,8 @@ internal class AudioDownloadPlaybackCoordinator(
 
     private fun canUseReadableManagedAudioForPlayback(
         song: SongItem,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-        audio: ManagedDownloadStorage.StoredEntry,
+        snapshot: DownloadLibrarySnapshot?,
+        audio: StoredEntry,
         evidence: ManagedDownloadReferenceLookup.Result
     ): Boolean {
         if (evidence != ManagedDownloadReferenceLookup.Result.Present) {
@@ -740,14 +742,14 @@ internal class AudioDownloadPlaybackCoordinator(
     }
 
     private fun metadataForManagedAudio(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-        audio: ManagedDownloadStorage.StoredEntry
+        snapshot: DownloadLibrarySnapshot?,
+        audio: StoredEntry
     ): DownloadedAudioMetadata? {
         return ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
     }
 
     private fun playableReferenceForManagedAudio(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): String? {
         // 迁移快照可能同时包含旧私有路径和新的 SAF URI，优先使用当前根下的引用
         // 避免目录切换和目录刷新之间播放器打开过期路径
@@ -804,7 +806,7 @@ internal class AudioDownloadPlaybackCoordinator(
             reference,
             safeToPlayableUri(reference)
         ).distinct()
-        fun matchesReference(audio: ManagedDownloadStorage.StoredEntry): Boolean {
+        fun matchesReference(audio: StoredEntry): Boolean {
             return exactReferences.any { candidate ->
                 candidate == audio.reference ||
                     candidate == audio.mediaUri ||
@@ -855,7 +857,7 @@ internal class AudioDownloadPlaybackCoordinator(
     internal suspend fun findFastCachedManagedDownloadForStart(
         context: Context,
         song: SongItem
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val cached = findDurableCachedManagedAudio(context, song)
         val snapshot = cached?.snapshot
         val cachedAudio = cached?.audio
@@ -1243,10 +1245,10 @@ internal class AudioDownloadPlaybackCoordinator(
         context: Context,
         song: SongItem,
         allowBlockingLookup: Boolean
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         fun finalizedAudio(
-            snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?
-        ): ManagedDownloadStorage.StoredEntry? {
+            snapshot: DownloadLibrarySnapshot?
+        ): StoredEntry? {
             val audio = snapshot?.let { currentSnapshot ->
                 ManagedDownloadStorage.findDownloadedAudio(currentSnapshot, song)
             }

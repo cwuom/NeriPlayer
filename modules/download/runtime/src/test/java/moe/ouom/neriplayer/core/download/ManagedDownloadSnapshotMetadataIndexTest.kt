@@ -52,8 +52,8 @@ class ManagedDownloadSnapshotMetadataIndexTest {
 
     private fun snapshot(
         metadataByAudioName: Map<String, DownloadedAudioMetadata>
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+    ): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = emptyList(),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),

@@ -9,7 +9,6 @@ import java.io.File
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndex
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexShardReadResult
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexShardWriteResult
@@ -26,6 +25,7 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadStorageLookupHelpersTest {
     @get:Rule

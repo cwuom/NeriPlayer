@@ -276,7 +276,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `migration does not reuse an unknown same-name metadata target`() {
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "track.mp3.npmeta.json",
             reference = "/source/track.mp3.npmeta.json",
             mediaUri = "file:///source/track.mp3.npmeta.json",
@@ -313,7 +313,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `migration reserves even an initially available target name`() {
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "track.mp3",
             reference = "/source/track.mp3",
             mediaUri = "file:///source/track.mp3",
@@ -359,7 +359,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `migration switches directory after copies succeed even when source cleanup needs retry`() {
-        val result = ManagedDownloadStorage.MigrationResult(
+        val result = MigrationResult(
             movedFiles = 2,
             skippedFiles = 0,
             cleanupFailedFiles = 1,
@@ -373,7 +373,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
 
     @Test
     fun `migration makes source authoritative when metadata identifies the same song`() {
-        val sourceAudio = ManagedDownloadStorage.StoredEntry(
+        val sourceAudio = StoredEntry(
             name = "source.mp3",
             reference = "/old/source.mp3",
             mediaUri = "file:///old/source.mp3",
@@ -381,7 +381,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
             sizeBytes = 10L,
             lastModifiedMs = 100L
         )
-        val targetAudio = ManagedDownloadStorage.StoredEntry(
+        val targetAudio = StoredEntry(
             name = "target.mp3",
             reference = "/new/target.mp3",
             mediaUri = "file:///new/target.mp3",
@@ -423,7 +423,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
             val targetFile = File(directory, "target-cover.jpg").apply {
                 writeText("cut")
             }
-            val sourceEntry = ManagedDownloadStorage.StoredEntry(
+            val sourceEntry = StoredEntry(
                 name = sourceFile.name,
                 reference = sourceFile.absolutePath,
                 mediaUri = sourceFile.toURI().toString(),
@@ -431,7 +431,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                 sizeBytes = 0L,
                 lastModifiedMs = 1L
             )
-            val targetEntry = ManagedDownloadStorage.StoredEntry(
+            val targetEntry = StoredEntry(
                 name = targetFile.name,
                 reference = targetFile.absolutePath,
                 mediaUri = targetFile.toURI().toString(),
@@ -477,7 +477,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
         try {
             val sourceFile = File(directory, "source.mp3").apply { writeText("source") }
             val targetFile = File(directory, "target.mp3").apply { writeText("different") }
-            fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+            fun entry(file: File) = StoredEntry(
                 name = file.name,
                 reference = file.absolutePath,
                 mediaUri = file.toURI().toString(),
@@ -532,7 +532,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
             try {
                 val sourceFile = File(directory, "source.mp3").apply { writeText("same") }
                 val targetFile = File(directory, "target.mp3").apply { writeText("same") }
-                fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+                fun entry(file: File) = StoredEntry(
                     name = file.name,
                     reference = file.absolutePath,
                     mediaUri = file.toURI().toString(),
@@ -583,7 +583,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
         try {
             val sourceFile = File(directory, "source.mp3").apply { writeText("same") }
             val targetFile = File(directory, "target.mp3").apply { writeText("same") }
-            fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+            fun entry(file: File) = StoredEntry(
                 name = file.name,
                 reference = file.absolutePath,
                 mediaUri = file.toURI().toString(),
@@ -631,7 +631,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                 File(directory, "source-a.mp3").apply { writeText("a") },
                 File(directory, "source-b.mp3").apply { writeText("b") }
             )
-            fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+            fun entry(file: File) = StoredEntry(
                 name = file.name,
                 reference = file.absolutePath,
                 mediaUri = file.toURI().toString(),
@@ -639,7 +639,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                 sizeBytes = file.length(),
                 lastModifiedMs = file.lastModified()
             )
-            val progressUpdates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+            val progressUpdates = mutableListOf<MigrationProgress>()
             val reporter = ManagedMigrationProgressReporter(
                 totalFiles = sourceFiles.size,
                 totalBytes = sourceFiles.sumOf(File::length),
@@ -663,7 +663,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                         onDeleteStarted,
                         onDeleteFinished ->
                     assertEquals(
-                        ManagedDownloadStorage.MigrationStage.CLEANING_UP,
+                        MigrationStage.CLEANING_UP,
                         progressUpdates.last().stage
                     )
                     assertEquals(0, progressUpdates.last().cleanupFilesProcessed)
@@ -710,7 +710,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
     fun `migration cleanup propagates cancellation without converting it to a provider failure`() {
         val sourceFile = Files.createTempFile("neriplayer-migration-cancel", ".mp3").toFile()
         try {
-            val sourceEntry = ManagedDownloadStorage.StoredEntry(
+            val sourceEntry = StoredEntry(
                 name = sourceFile.name,
                 reference = sourceFile.absolutePath,
                 mediaUri = sourceFile.toURI().toString(),
@@ -779,7 +779,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                     )
                 )
             )
-            fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+            fun entry(file: File) = StoredEntry(
                 name = file.name,
                 reference = file.absolutePath,
                 mediaUri = file.toURI().toString(),
@@ -861,7 +861,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                 targetDirectory,
                 "track.provider-rewritten.mp3.npmeta.json"
             )
-            fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+            fun entry(file: File) = StoredEntry(
                 name = file.name,
                 reference = file.absolutePath,
                 mediaUri = file.toURI().toString().replaceFirst("file:", "file://"),

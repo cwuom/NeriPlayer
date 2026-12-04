@@ -110,7 +110,7 @@ class ManagedDownloadStorageReferenceResolutionTest {
         }
     }
 
-    private fun entry(name: String, path: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, path: String) = StoredEntry(
         name = name,
         reference = path,
         mediaUri = "file://$path",

@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
@@ -23,6 +22,7 @@ import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySele
 import moe.ouom.neriplayer.data.settings.download.normalized
 import moe.ouom.neriplayer.data.settings.download.resolveDownloadAudioQualitySelection
 import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal class AudioDownloadSongExecution(
     private val cancellation: AudioDownloadCancellation,
@@ -41,7 +41,7 @@ internal class AudioDownloadSongExecution(
         operationId: String? = null,
         downloadAudioQuality: DownloadAudioQualitySelection? = null,
         forceFreshTransfer: Boolean = false
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         return withContext(Dispatchers.IO) {
             executeDownloadSong(
                 context = context,
@@ -63,7 +63,7 @@ internal class AudioDownloadSongExecution(
         operationId: String?,
         downloadAudioQuality: DownloadAudioQualitySelection?,
         forceFreshTransfer: Boolean
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val songKey = song.stableKey()
         val effectiveOperationId = operationId?.trim()
             ?.takeIf(String::isNotBlank)

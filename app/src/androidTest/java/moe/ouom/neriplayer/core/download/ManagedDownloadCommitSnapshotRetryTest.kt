@@ -213,7 +213,7 @@ class ManagedDownloadCommitSnapshotRetryTest {
         suspend fun commit(
             working: File,
             commitContext: Context = context
-        ): ManagedDownloadStorage.StoredEntry {
+        ): StoredEntry {
             val metadata = JSONObject()
                 .put("stableKey", "1234|netease|")
                 .put("songId", 1234L)
@@ -238,7 +238,7 @@ class ManagedDownloadCommitSnapshotRetryTest {
         suspend fun commitAfterSnapshotCapture(
             working: File,
             duringScan: () -> Unit
-        ): Result<ManagedDownloadStorage.StoredEntry> = coroutineScope {
+        ): Result<StoredEntry> = coroutineScope {
             val gate = SnapshotScanGate()
             val commitContext = object : ContextWrapper(context) {
                 override fun getApplicationContext(): Context {

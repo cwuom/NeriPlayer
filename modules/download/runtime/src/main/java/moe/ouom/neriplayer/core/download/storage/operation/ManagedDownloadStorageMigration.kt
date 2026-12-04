@@ -6,8 +6,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.deleteTrusted
 import moe.ouom.neriplayer.core.download.storage.operation.content.forgetDeletedReferencesFromCaches
 import moe.ouom.neriplayer.core.download.storage.operation.content.normalizeDirectoryUri
 import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataBatch
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import android.content.Context
 import android.provider.DocumentsContract
@@ -35,6 +33,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.media.displayName
 import java.io.File
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal fun ManagedDownloadStorage.resolveRootForOperation(

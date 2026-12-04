@@ -25,9 +25,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.verifyPrevi
 import moe.ouom.neriplayer.core.download.storage.operation.requireMigrationSourceHasNoPendingArtifacts
 import moe.ouom.neriplayer.core.download.storage.operation.shouldIndexMetadataLessAudio
 import moe.ouom.neriplayer.core.download.storage.recovery.ManagedDownloadRecoveryFiles
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationProgress
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
@@ -76,6 +73,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import java.io.File
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal suspend fun ManagedDownloadStorage.migrateManagedDownloadsImpl(
     context: Context,

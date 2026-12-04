@@ -4,9 +4,6 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readTemporaryDirectoryEntries
 import moe.ouom.neriplayer.core.download.storage.operation.requireCompleteMigrationDirectoryScan
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StartupRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.SnapshotEntryBucket
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import android.content.Context
 import android.net.Uri
@@ -53,6 +50,9 @@ import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadRes
 import moe.ouom.neriplayer.core.download.storage.metadata.classifyManagedMetadataRead
 import moe.ouom.neriplayer.core.download.storage.metadata.requireAvailableMetadata
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val FULL_LIBRARY_DELETE_METADATA_READ_PARALLELISM = 16
 private val fullLibraryDeleteMetadataDispatcher =

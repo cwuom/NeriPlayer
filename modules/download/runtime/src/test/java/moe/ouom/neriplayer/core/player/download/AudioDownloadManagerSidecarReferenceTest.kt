@@ -11,12 +11,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class AudioDownloadManagerSidecarReferenceTest {
 
@@ -319,7 +319,7 @@ class AudioDownloadManagerSidecarReferenceTest {
     fun `completed audio reference is consumed once`() {
         val songKey = "song-key"
         AudioDownloadManager.completedAudioReferenceRegistry.consumeCompletedAudioReference(songKey)
-        val storedEntry = ManagedDownloadStorage.StoredEntry(
+        val storedEntry = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "/downloads/Artist - Song.mp3",
             mediaUri = "file:///downloads/Artist%20-%20Song.mp3",
@@ -338,7 +338,7 @@ class AudioDownloadManagerSidecarReferenceTest {
     fun `completed audio reference stays available for the completion callback race`() {
         val songKey = "race-song-key"
         AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey)
-        val storedEntry = ManagedDownloadStorage.StoredEntry(
+        val storedEntry = StoredEntry(
             name = "Race - Song.mp3",
             reference = "/downloads/Race - Song.mp3",
             mediaUri = "file:///downloads/Race%20-%20Song.mp3",
@@ -358,7 +358,7 @@ class AudioDownloadManagerSidecarReferenceTest {
     fun `completed audio reference is found by local URI when queue identity changes`() {
         val songKey = "download-origin-key"
         AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey)
-        val storedEntry = ManagedDownloadStorage.StoredEntry(
+        val storedEntry = StoredEntry(
             name = "Race - Song.mp3",
             reference = "/downloads/Race - Song.mp3",
             mediaUri = "file:///downloads/Race%20-%20Song.mp3",

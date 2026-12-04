@@ -16,7 +16,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.CANCELLED_DOWNLOAD_KEYS_FILE_NAME
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.core.download.storage.PENDING_DOWNLOAD_QUEUE_FILE_NAME
@@ -34,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 
 @RunWith(AndroidJUnit4::class)
 
@@ -837,7 +837,7 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
         queueFile.writeText(
             ManagedDownloadStorageJsonCodec.serializePendingDownloadQueuePayload(
                 entries = listOf(
-                    ManagedDownloadStorage.PendingDownloadQueueEntry(
+                    PendingDownloadQueueEntry(
                         stableKey = first.stableKey(),
                         song = first,
                         order = 0,
@@ -906,7 +906,7 @@ class DownloadRecoveryRoomStoreTest : DownloadRecoveryRoomStoreTestSupport() {
         queueFile.writeText(
             ManagedDownloadStorageJsonCodec.serializePendingDownloadQueuePayload(
                 entries = listOf(
-                    ManagedDownloadStorage.PendingDownloadQueueEntry(
+                    PendingDownloadQueueEntry(
                         stableKey = legacySong.stableKey(),
                         song = legacySong,
                         order = 0,

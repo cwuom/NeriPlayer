@@ -4,7 +4,6 @@ import android.content.Context
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,6 +17,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadSnapshotCacheStoreTest {
     @get:Rule
@@ -25,7 +27,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
 
     private val scope = TestScope()
     private val rootKey = AtomicReference("root-a")
-    private var persisted: Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? = null
+    private var persisted: Pair<String, DownloadLibrarySnapshot>? = null
     private val restoreRequests = mutableListOf<String?>()
     private val persistedKeys = mutableListOf<String>()
     private var clearCount = 0
@@ -38,14 +40,14 @@ class ManagedDownloadSnapshotCacheStoreTest {
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.filesDir).thenReturn(temporaryFolder.root)
         val persistence = object : ManagedDownloadSnapshotPersistenceStore {
-            override suspend fun restore(expectedKey: String?): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? {
+            override suspend fun restore(expectedKey: String?): Pair<String, DownloadLibrarySnapshot>? {
                 restoreRequests += expectedKey
                 return persisted?.takeIf { expectedKey == null || it.first == expectedKey }
             }
 
             override suspend fun persist(
                 cacheKey: String,
-                snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+                snapshot: DownloadLibrarySnapshot
             ): Boolean {
                 persistedKeys += cacheKey
                 return true
@@ -135,14 +137,14 @@ class ManagedDownloadSnapshotCacheStoreTest {
         val other = audio().copy(name = "other.flac", reference = "/music/other.flac")
 
         assertTrue(
-            cache.updateAfterStoredEntryWrite(context, other, ManagedDownloadStorage.SnapshotEntryBucket.AUDIO)
+            cache.updateAfterStoredEntryWrite(context, other, SnapshotEntryBucket.AUDIO)
         )
         assertEquals(listOf(other), requireNotNull(cache.peekSnapshot()).audioEntries)
         assertFalse(requireNotNull(cache.peekSnapshot()).rootEntriesComplete)
 
         cache.invalidate()
         assertTrue(
-            cache.updateAfterStoredEntryWrite(context, audio(), ManagedDownloadStorage.SnapshotEntryBucket.AUDIO)
+            cache.updateAfterStoredEntryWrite(context, audio(), SnapshotEntryBucket.AUDIO)
         )
         assertEquals(listOf(audio()), requireNotNull(cache.peekSnapshot()).audioEntries)
         assertEquals(listOf<String?>("root-b", "root-b"), restoreRequests)
@@ -191,7 +193,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
         assertTrue(coverRevision > 0L)
 
         cache.putSnapshot(context, "root-a", initial)
-        cache.updateAfterStoredEntryWrite(context, lyric, ManagedDownloadStorage.SnapshotEntryBucket.LYRIC)
+        cache.updateAfterStoredEntryWrite(context, lyric, SnapshotEntryBucket.LYRIC)
         val refreshed = snapshot(
             audio,
             metadata = metadata.copy(lyricPath = lyric.reference),
@@ -212,7 +214,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
         val cover = storedEntry("song.png")
         val beforeWrite = cache.coverRevision.value
 
-        assertTrue(cache.updateAfterStoredEntryWrite(context, cover, ManagedDownloadStorage.SnapshotEntryBucket.COVER))
+        assertTrue(cache.updateAfterStoredEntryWrite(context, cover, SnapshotEntryBucket.COVER))
         val afterWrite = cache.coverRevision.value
         assertTrue(afterWrite > beforeWrite)
 
@@ -227,7 +229,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
         cache.putSnapshot(context, "root-a", snapshot(audio(), metadata = metadata))
         val beforeWrite = cache.coverRevision.value
 
-        cache.updateAfterStoredEntryWrite(context, legacyCover, ManagedDownloadStorage.SnapshotEntryBucket.LYRIC)
+        cache.updateAfterStoredEntryWrite(context, legacyCover, SnapshotEntryBucket.LYRIC)
 
         assertTrue(cache.coverRevision.value > beforeWrite)
     }
@@ -266,10 +268,10 @@ class ManagedDownloadSnapshotCacheStoreTest {
     }
 
     private fun snapshot(
-        vararg audioEntries: ManagedDownloadStorage.StoredEntry,
+        vararg audioEntries: StoredEntry,
         metadata: DownloadedAudioMetadata? = null,
-        covers: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        lyrics: List<ManagedDownloadStorage.StoredEntry> = emptyList()
+        covers: List<StoredEntry> = emptyList(),
+        lyrics: List<StoredEntry> = emptyList()
     ) =
         ManagedDownloadSnapshotIndex.compose(
             audioEntries = audioEntries.toList(),
@@ -281,7 +283,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
 
     private fun audio() = storedEntry("song.flac")
 
-    private fun storedEntry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String) = StoredEntry(
         name = name,
         reference = "/music/$name",
         mediaUri = "file:///music/$name",

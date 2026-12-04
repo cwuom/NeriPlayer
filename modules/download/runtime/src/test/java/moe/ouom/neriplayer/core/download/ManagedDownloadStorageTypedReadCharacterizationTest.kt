@@ -101,7 +101,7 @@ class ManagedDownloadStorageTypedReadCharacterizationTest {
         }
         val context = mock(Context::class.java)
         `when`(context.cacheDir).thenReturn(cacheDirectory)
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = sourceFile.name,
             reference = sourceFile.absolutePath,
             mediaUri = sourceFile.toURI().toString(),

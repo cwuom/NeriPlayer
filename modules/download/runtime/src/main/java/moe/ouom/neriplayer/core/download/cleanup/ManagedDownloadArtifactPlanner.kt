@@ -11,6 +11,9 @@ import moe.ouom.neriplayer.core.download.catalog.resolveDownloadedSongPlaybackRe
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.naming.sanitizeManagedDownloadFileName
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.LyricKind
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadArtifactPlanner {
     /**
@@ -18,7 +21,7 @@ internal object ManagedDownloadArtifactPlanner {
      * using only entries already proven to be managed by the current snapshot
      */
     fun collectFullLibraryArtifactReferences(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): Set<String> {
         return planOwnedFullLibraryDeletion(
             ManagedFullDeleteInventory(
@@ -36,8 +39,8 @@ internal object ManagedDownloadArtifactPlanner {
     }
 
     fun collectArtifactReferences(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        storedAudio: ManagedDownloadStorage.StoredEntry?,
+        snapshot: DownloadLibrarySnapshot,
+        storedAudio: StoredEntry?,
         explicitReferences: List<String> = emptyList(),
         deletingAudioNames: Set<String> = emptySet(),
         referenceIndex: ManagedDownloadDeleteReferenceIndex = ManagedDownloadDeleteReferenceIndex(
@@ -74,7 +77,7 @@ internal object ManagedDownloadArtifactPlanner {
 
     fun trustedMetadataReference(
         reference: String?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         return reference
             ?.takeIf(String::isNotBlank)
@@ -82,10 +85,10 @@ internal object ManagedDownloadArtifactPlanner {
     }
 
     fun indexedLyricReference(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         songId: Long?,
         translated: Boolean,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         return indexedLyricReference(
             candidateBaseNames = candidateManagedDownloadBaseNames(audio.nameWithoutExtension),
@@ -96,9 +99,9 @@ internal object ManagedDownloadArtifactPlanner {
     }
 
     fun indexedRomanizedLyricReference(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         songId: Long?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         return allIndexedLyricReferences(
             candidateBaseNames = candidateManagedDownloadBaseNames(audio.nameWithoutExtension),
@@ -110,10 +113,10 @@ internal object ManagedDownloadArtifactPlanner {
 
     suspend fun indexedLyricText(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         songId: Long?,
         translated: Boolean,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         val reference = indexedLyricReference(
             audio = audio,
@@ -126,9 +129,9 @@ internal object ManagedDownloadArtifactPlanner {
 
     suspend fun indexedRomanizedLyricText(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         songId: Long?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         val reference = indexedRomanizedLyricReference(
             audio = audio,
@@ -139,8 +142,8 @@ internal object ManagedDownloadArtifactPlanner {
     }
 
     fun indexedCoverReference(
-        audio: ManagedDownloadStorage.StoredEntry,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        audio: StoredEntry,
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         return indexedCoverReference(
             candidateBaseNames = candidateManagedDownloadBaseNames(audio.nameWithoutExtension),
@@ -150,7 +153,7 @@ internal object ManagedDownloadArtifactPlanner {
 
     fun indexedCoverReference(
         candidateBaseNames: List<String>,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         return candidateBaseNames
             .firstNotNullOfOrNull { baseName ->
@@ -164,7 +167,7 @@ internal object ManagedDownloadArtifactPlanner {
         candidateBaseNames: List<String>,
         songId: Long?,
         translated: Boolean,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): String? {
         val candidates = ManagedDownloadStorage.buildLyricCandidateNames(
             songId = songId,
@@ -180,15 +183,15 @@ internal object ManagedDownloadArtifactPlanner {
         candidateBaseNames: List<String>,
         songId: Long?,
         kind: ManagedDownloadStorageNaming.LyricKind,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): List<String> {
         val candidates = ManagedDownloadStorage.buildLyricCandidateNames(
             songId = songId,
             candidateBaseNames = candidateBaseNames,
             kind = when (kind) {
-                ManagedDownloadStorageNaming.LyricKind.ORIGINAL -> ManagedDownloadStorage.LyricKind.ORIGINAL
-                ManagedDownloadStorageNaming.LyricKind.TRANSLATED -> ManagedDownloadStorage.LyricKind.TRANSLATED
-                ManagedDownloadStorageNaming.LyricKind.ROMANIZED -> ManagedDownloadStorage.LyricKind.ROMANIZED
+                ManagedDownloadStorageNaming.LyricKind.ORIGINAL -> LyricKind.ORIGINAL
+                ManagedDownloadStorageNaming.LyricKind.TRANSLATED -> LyricKind.TRANSLATED
+                ManagedDownloadStorageNaming.LyricKind.ROMANIZED -> LyricKind.ROMANIZED
             }
         )
         return candidates
@@ -198,7 +201,7 @@ internal object ManagedDownloadArtifactPlanner {
 
     private fun buildSongDeleteContext(
         song: DownloadedSong,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): ManagedDownloadSongDeleteContext {
         val locationReference = resolveDeleteReference(resolveDownloadedSongPlaybackReference(song))
         val snapshotStoredAudio = locationReference?.let(snapshot.audioEntriesByLookupKey::get)
@@ -222,7 +225,7 @@ internal object ManagedDownloadArtifactPlanner {
 
     fun buildDeleteContext(
         song: DownloadedSong,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): ManagedDownloadSongDeleteContext {
         return buildSongDeleteContext(
             song = song,
@@ -233,11 +236,11 @@ internal object ManagedDownloadArtifactPlanner {
     private fun buildFastStoredAudioForDelete(
         song: DownloadedSong,
         reference: String?
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val normalizedReference = reference?.takeIf(String::isNotBlank) ?: return null
         val fileName = resolveFastStoredAudioName(normalizedReference)
             ?: sanitizeManagedDownloadFileName("${song.displayArtist()} - ${song.displayName()}")
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = fileName,
             reference = normalizedReference,
             mediaUri = song.mediaUri?.takeIf(String::isNotBlank)

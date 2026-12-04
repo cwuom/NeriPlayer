@@ -558,7 +558,7 @@ class DownloadedAudioTagWriterTest {
 
     @Test
     fun `pending SAF audio keeps an internal writable reference`() {
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = "Artist - Song.mp3.npdl_pending.test.pending",
             reference = "content://provider/tree/audio/pending",
             mediaUri = "content://provider/tree/audio/pending",
@@ -576,7 +576,7 @@ class DownloadedAudioTagWriterTest {
 
     @Test
     fun `SAF writable reference falls back to reference when media uri is absent`() {
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = "Artist - Song.flac",
             reference = "content://provider/tree/audio/song",
             mediaUri = "",

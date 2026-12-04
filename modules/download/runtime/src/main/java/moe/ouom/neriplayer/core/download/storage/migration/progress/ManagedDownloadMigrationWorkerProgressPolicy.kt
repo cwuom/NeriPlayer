@@ -6,6 +6,9 @@ import androidx.work.WorkInfo
 import java.util.Locale
 import java.util.UUID
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationResult
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 internal data class MigrationSharedProgress(
     val processed: Int,
@@ -118,10 +121,10 @@ private fun migrationWorkStatePriority(state: WorkInfo.State): Int {
 }
 
 internal fun migrationProgressForSharedProcessing(
-    progress: ManagedDownloadStorage.MigrationProgress
+    progress: MigrationProgress
 ): MigrationSharedProgress {
     return if (
-        progress.stage == ManagedDownloadStorage.MigrationStage.CLEANING_UP &&
+        progress.stage == MigrationStage.CLEANING_UP &&
         progress.cleanupFilesTotal > 0
     ) {
         MigrationSharedProgress(
@@ -139,9 +142,9 @@ internal fun migrationProgressForSharedProcessing(
 /** 合并所有持久检查点，恢复后的 Worker 不让界面进度倒退 */
 fun selectMigrationProgressCheckpoint(
     checkpointIds: Iterable<String>,
-    readProgress: (String) -> ManagedDownloadStorage.MigrationProgress?
-): ManagedDownloadStorage.MigrationProgress? {
-    var selected: ManagedDownloadStorage.MigrationProgress? = null
+    readProgress: (String) -> MigrationProgress?
+): MigrationProgress? {
+    var selected: MigrationProgress? = null
     checkpointIds.forEach { checkpointId ->
         val candidate = readProgress(checkpointId) ?: return@forEach
         selected = selected?.let { floor ->
@@ -153,12 +156,12 @@ fun selectMigrationProgressCheckpoint(
 
 internal data class MigrationProgressThrottleState(
     val lastPublishedAtMs: Long = Long.MIN_VALUE,
-    val lastStage: ManagedDownloadStorage.MigrationStage? = null,
+    val lastStage: MigrationStage? = null,
     val lastPercent: Int? = null
 )
 
 internal fun shouldPublishMigrationProgress(
-    progress: ManagedDownloadStorage.MigrationProgress,
+    progress: MigrationProgress,
     nowMs: Long,
     state: MigrationProgressThrottleState,
     minIntervalMs: Long,
@@ -175,7 +178,7 @@ internal fun shouldPublishMigrationProgress(
 }
 
 internal fun updateMigrationProgressThrottleState(
-    progress: ManagedDownloadStorage.MigrationProgress,
+    progress: MigrationProgress,
     nowMs: Long
 ): MigrationProgressThrottleState {
     return MigrationProgressThrottleState(
@@ -192,7 +195,7 @@ internal enum class MigrationCleanupWorkDecision {
 }
 
 internal fun migrationCleanupWorkDecision(
-    result: ManagedDownloadStorage.MigrationResult
+    result: MigrationResult
 ): MigrationCleanupWorkDecision {
     return when {
         result.cleanupFailedFiles == 0 -> MigrationCleanupWorkDecision.COMPLETE

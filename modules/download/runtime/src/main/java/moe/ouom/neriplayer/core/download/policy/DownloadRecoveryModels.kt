@@ -3,9 +3,10 @@ package moe.ouom.neriplayer.core.download.policy
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
+import moe.ouom.neriplayer.core.download.PendingResumableDownload
 
 internal data class PendingDownloadRecoveryCandidate(
     val song: SongItem,
@@ -41,8 +42,8 @@ internal fun shouldRequireExplicitResume(
 }
 
 internal fun mergePendingDownloadRecoveryCandidates(
-    queuedDownloads: List<ManagedDownloadStorage.PendingDownloadQueueEntry>,
-    resumableDownloads: List<ManagedDownloadStorage.PendingResumableDownload>,
+    queuedDownloads: List<PendingDownloadQueueEntry>,
+    resumableDownloads: List<PendingResumableDownload>,
     cancelledKeys: Set<String> = emptySet(),
     cancelledOperationIds: Set<String> = emptySet()
 ): List<PendingDownloadRecoveryCandidate> {
@@ -63,7 +64,7 @@ internal fun mergePendingDownloadRecoveryCandidates(
     }
 
     queuedDownloads
-        .sortedBy(ManagedDownloadStorage.PendingDownloadQueueEntry::order)
+        .sortedBy(PendingDownloadQueueEntry::order)
         .forEach { entry ->
             val songKey = entry.stableKey.trim()
             if (songKey.isBlank()) return@forEach

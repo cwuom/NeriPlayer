@@ -45,11 +45,6 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTem
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteIdentity
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootForOperation
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StartupRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.CancelledPendingDownloadOperation
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.FinalizedPendingAudioPromotion
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.SnapshotEntryBucket
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import android.content.Context
 import kotlinx.coroutines.CancellationException
@@ -78,6 +73,11 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.CancelledPendingDownloadOperation
+import moe.ouom.neriplayer.core.download.FinalizedPendingAudioPromotion
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun ManagedDownloadStorage.shouldTreatAudioAsManagedImpl(
     audioName: String,

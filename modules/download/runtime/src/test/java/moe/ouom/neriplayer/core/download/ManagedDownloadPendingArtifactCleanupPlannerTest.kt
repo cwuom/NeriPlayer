@@ -209,7 +209,7 @@ class ManagedDownloadPendingArtifactCleanupPlannerTest {
 
     @Test
     fun `pending scan exposes blocking count without changing legacy count`() {
-        val result = ManagedDownloadStorage.PendingArtifactScanResult(
+        val result = PendingArtifactScanResult(
             count = 5,
             isComplete = true,
             protectedCount = 2
@@ -539,7 +539,7 @@ class ManagedDownloadPendingArtifactCleanupPlannerTest {
     }
 
     private fun parsed(
-        entry: ManagedDownloadStorage.StoredEntry,
+        entry: StoredEntry,
         stableKey: String,
         operationId: String,
         audioName: String,
@@ -558,8 +558,8 @@ class ManagedDownloadPendingArtifactCleanupPlannerTest {
         )
     }
 
-    private fun entry(name: String, reference: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, reference: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

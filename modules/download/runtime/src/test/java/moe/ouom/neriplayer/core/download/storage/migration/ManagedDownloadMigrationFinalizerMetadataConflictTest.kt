@@ -15,6 +15,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationFinalizerMetadataConflictTest {
 
@@ -105,7 +106,7 @@ class ManagedDownloadMigrationFinalizerMetadataConflictTest {
         val file = File(childDirectory, name)
         return TestEntry(
             file = file,
-            entry = ManagedDownloadStorage.StoredEntry(
+            entry = StoredEntry(
                 name = name,
                 reference = file.absolutePath,
                 mediaUri = file.toURI().toString(),
@@ -118,6 +119,6 @@ class ManagedDownloadMigrationFinalizerMetadataConflictTest {
 
     private data class TestEntry(
         val file: File,
-        val entry: ManagedDownloadStorage.StoredEntry
+        val entry: StoredEntry
     )
 }

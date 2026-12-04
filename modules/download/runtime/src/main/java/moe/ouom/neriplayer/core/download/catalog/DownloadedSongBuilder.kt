@@ -24,6 +24,8 @@ import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadRefere
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun fallbackDownloadedSongId(reference: String): Long {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -42,8 +44,8 @@ internal class DownloadedSongBuilder(
 ) {
     suspend fun build(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot? = null,
+        storedAudio: StoredEntry,
+        snapshot: DownloadLibrarySnapshot? = null,
         existingDownloadTime: Long? = null,
         loadLyricContents: Boolean = false,
         resolveLyricFallbacks: Boolean = false,
@@ -74,8 +76,8 @@ internal class DownloadedSongBuilder(
 
     private suspend fun readMetadata(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        audio: StoredEntry,
+        snapshot: DownloadLibrarySnapshot
     ): DownloadedAudioMetadata? {
         val metadataEntry = snapshot.metadataEntriesByAudioName[audio.logicalName]
             ?: snapshot.metadataEntriesByAudioName[audio.name]
@@ -84,7 +86,7 @@ internal class DownloadedSongBuilder(
     }
 
     private fun fileInfo(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
         existingDownloadTime: Long?
     ): DownloadedSongFileInfo {
@@ -104,9 +106,9 @@ internal class DownloadedSongBuilder(
 
     private fun resolveCoverInfo(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         allowSlowLocalInspection: Boolean,
         verifySnapshotReferences: Boolean
     ): DownloadedSongCoverInfo {
@@ -143,7 +145,7 @@ internal class DownloadedSongBuilder(
 
     fun inspectAudioDetails(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) = ManagedDownloadStorage.resolveStoredEntryPlaybackUri(storedAudio)?.let { playbackUri ->
         runCatching {
             LocalMediaSupport.inspect(context, playbackUri.toUri())
@@ -154,7 +156,7 @@ internal class DownloadedSongBuilder(
 
     private fun resolveAudioMetadataCoverReference(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ): String? {
         val playbackUri = ManagedDownloadStorage.resolveStoredEntryPlaybackUri(storedAudio)
             ?: return null
@@ -180,7 +182,7 @@ internal class DownloadedSongBuilder(
 
     private fun resolveCachedAudioMetadataCoverReference(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ): String? {
         val sourceUri = ManagedDownloadStorage.resolveStoredEntryPlaybackUri(storedAudio)
             ?.let { reference -> runCatching { reference.toUri() }.getOrNull() }
@@ -198,9 +200,9 @@ internal class DownloadedSongBuilder(
 
     private suspend fun resolveLyricContent(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         loadLyricContents: Boolean,
         resolveLyricFallbacks: Boolean
     ): DownloadedSongLyricContent {
@@ -289,9 +291,9 @@ internal class DownloadedSongBuilder(
 
     private suspend fun indexedOrMetadataLyricReference(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         translated: Boolean,
         loadLyricContents: Boolean
     ): DownloadedLyricReference {
@@ -328,9 +330,9 @@ internal class DownloadedSongBuilder(
 
     private suspend fun indexedOrMetadataRomanizedLyricReference(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         loadLyricContents: Boolean
     ): DownloadedLyricReference {
         val indexedReference = ManagedDownloadArtifactPlanner.indexedRomanizedLyricReference(
@@ -365,9 +367,9 @@ internal class DownloadedSongBuilder(
 
     private suspend fun indexedFallbackLyricText(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         translated: Boolean,
         resolvedReference: String?,
         indexedReference: String?,
@@ -392,9 +394,9 @@ internal class DownloadedSongBuilder(
 
     private suspend fun indexedRomanizedFallbackLyricText(
         context: Context,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         metadata: DownloadedAudioMetadata?,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         resolvedReference: String?,
         indexedReference: String?,
         fileLyric: String?,
@@ -499,8 +501,8 @@ internal fun selectDownloadedLyricReference(
 
 internal fun resolveIndexedDownloadedCoverReference(
     metadata: DownloadedAudioMetadata?,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+    storedAudio: StoredEntry,
+    snapshot: DownloadLibrarySnapshot
 ): String? {
     if (!shouldUseIndexedDownloadedCoverFallback(metadata)) return null
     metadata?.restorableMetadata?.legacyCoverRecoveryReferences
@@ -514,7 +516,7 @@ internal fun resolveIndexedDownloadedCoverReference(
 
 internal fun sanitizeDownloadedCoverMetadataReference(
     reference: String?,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+    snapshot: DownloadLibrarySnapshot
 ): String? {
     val normalized = reference?.trim()?.takeIf(String::isNotEmpty) ?: return null
     if (!isResolvableLocalReference(normalized)) return normalized

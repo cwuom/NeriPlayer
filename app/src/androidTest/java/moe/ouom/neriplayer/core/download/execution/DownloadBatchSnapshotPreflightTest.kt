@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.batch.findStrictlyCompletedBatchSongKeys
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
@@ -16,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class DownloadBatchSnapshotPreflightTest {
@@ -25,7 +25,7 @@ class DownloadBatchSnapshotPreflightTest {
             id = index + 1L, name = "snapshot-$index", artist = "fixture", album = "netease",
             albumId = 0L, durationMs = 1_000L, coverUrl = null
         ) }
-        val entries = songs.map { song -> ManagedDownloadStorage.StoredEntry(
+        val entries = songs.map { song -> StoredEntry(
             name = "${song.id}.flac", reference = "/fixture/${song.id}.flac",
             mediaUri = "/fixture/${song.id}.flac", localFilePath = "/fixture/${song.id}.flac",
             sizeBytes = if (song.id == 523L) 0L else 1L, lastModifiedMs = 1L

@@ -32,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class TagLibM4aWriteProbeTest {
@@ -189,7 +190,7 @@ class TagLibM4aWriteProbeTest {
         try {
             val outcome = DownloadedAudioTagWriter.write(
                 context = context,
-                audio = ManagedDownloadStorage.StoredEntry(
+                audio = StoredEntry(
                     name = work.name,
                     reference = work.toURI().toString(),
                     mediaUri = work.toURI().toString(),

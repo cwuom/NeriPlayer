@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class AudioDownloadPlaybackPolicyTest {
     @Test
@@ -158,8 +159,8 @@ class AudioDownloadPlaybackPolicyTest {
         )
     }
 
-    private fun audio(name: String, reference: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun audio(name: String, reference: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

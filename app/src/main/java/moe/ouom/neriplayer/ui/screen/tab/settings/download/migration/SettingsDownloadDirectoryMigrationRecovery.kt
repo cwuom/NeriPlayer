@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.core.download.MigrationProgress
 
 internal interface DownloadDirectoryMigrationRecoveryGateway {
     fun readSnapshot(): PersistedMigrationUiSnapshot
@@ -71,9 +72,9 @@ private class AndroidDownloadDirectoryMigrationRecoveryGateway(
 
 internal fun restoredMigrationProgress(
     snapshot: PersistedMigrationUiSnapshot,
-    workerProgress: ManagedDownloadStorage.MigrationProgress?,
-    currentProgress: ManagedDownloadStorage.MigrationProgress?
-): ManagedDownloadStorage.MigrationProgress? = snapshot.progress ?: workerProgress ?: currentProgress
+    workerProgress: MigrationProgress?,
+    currentProgress: MigrationProgress?
+): MigrationProgress? = snapshot.progress ?: workerProgress ?: currentProgress
 
 internal fun activeMigrationWorkId(snapshot: PersistedMigrationUiSnapshot): String? {
     val workId = snapshot.activeWorkId ?: return null
@@ -138,14 +139,14 @@ internal data class MigrationSharedProcessingProgress(
 )
 
 private data class RecoveryProgressObservation(
-    val liveProgress: ManagedDownloadStorage.MigrationProgress?,
-    val persistedProgress: ManagedDownloadStorage.MigrationProgress?,
+    val liveProgress: MigrationProgress?,
+    val persistedProgress: MigrationProgress?,
     val processing: ManagedLibraryProcessingState
 )
 
 internal fun migrationSharedProcessingProgress(
     state: ManagedLibraryProcessingState,
-    progress: ManagedDownloadStorage.MigrationProgress?
+    progress: MigrationProgress?
 ): MigrationSharedProcessingProgress? {
     val operationId = state.operationId?.takeIf(String::isNotBlank) ?: return null
     if (state.reason != ManagedLibraryProcessingReason.DIRECTORY_CHANGE || progress == null) return null
@@ -162,13 +163,13 @@ internal class DownloadDirectoryMigrationRecoveryController(
     private val ioDispatcher: CoroutineDispatcher,
     private val onInlineMessageChange: (String?) -> Unit,
     private val isMigratingMutableState: MutableState<Boolean>,
-    val liveProgressState: State<ManagedDownloadStorage.MigrationProgress?>,
-    private val persistedProgressMutableState: MutableState<ManagedDownloadStorage.MigrationProgress?>,
+    val liveProgressState: State<MigrationProgress?>,
+    private val persistedProgressMutableState: MutableState<MigrationProgress?>,
     private val activeWorkIdMutableState: MutableState<String?>,
     private val autoResumeAttemptedMutableState: MutableState<Boolean>
 ) {
     val isMigratingState: State<Boolean> get() = isMigratingMutableState
-    val persistedProgressState: State<ManagedDownloadStorage.MigrationProgress?>
+    val persistedProgressState: State<MigrationProgress?>
         get() = persistedProgressMutableState
 
     var isMigrating by isMigratingMutableState
@@ -202,7 +203,7 @@ internal class DownloadDirectoryMigrationRecoveryController(
 
     suspend fun applyPersistedMigrationSnapshot(
         snapshot: PersistedMigrationUiSnapshot,
-        fallbackProgress: ManagedDownloadStorage.MigrationProgress? = null,
+        fallbackProgress: MigrationProgress? = null,
         autoResumeAttempted: Boolean
     ): PersistedMigrationSnapshotApplyResult {
         if (!snapshot.shouldPreserveUi) {
@@ -228,7 +229,7 @@ internal class DownloadDirectoryMigrationRecoveryController(
 
     private fun restoreSnapshotProgress(
         snapshot: PersistedMigrationUiSnapshot,
-        fallbackProgress: ManagedDownloadStorage.MigrationProgress?
+        fallbackProgress: MigrationProgress?
     ) {
         val restoredProgress = restoredMigrationProgress(snapshot, fallbackProgress, persistedMigrationProgress)
         restoredProgress?.let { persistedMigrationProgress = it }
@@ -482,7 +483,7 @@ internal fun rememberDownloadDirectoryMigrationRecoveryController(
     val isMigratingState = remember { mutableStateOf(false) }
     val liveProgressState = ManagedDownloadStorage.migrationProgressFlow.collectAsState()
     val persistedProgressState = remember {
-        mutableStateOf<ManagedDownloadStorage.MigrationProgress?>(null)
+        mutableStateOf<MigrationProgress?>(null)
     }
     val activeWorkIdState = rememberSaveable { mutableStateOf<String?>(null) }
     val autoResumeAttemptedState = rememberSaveable { mutableStateOf(false) }

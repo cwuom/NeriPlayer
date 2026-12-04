@@ -64,6 +64,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal suspend fun GlobalDownloadManager.scanLocalFilesAwaitImpl(
     context: Context,
@@ -131,7 +133,7 @@ internal fun GlobalDownloadManager.shouldCompleteProcessingAfterCatalogPublishIm
 }
 
 internal fun GlobalDownloadManager.resolveDurableMetadataPlaybackReferenceImpl(
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     metadata: DownloadedAudioMetadata?
 ): String? {
     return ManagedDownloadStorage.resolveStoredEntryPlaybackUri(audio)
@@ -351,7 +353,7 @@ internal fun GlobalDownloadManager.playDownloadedSongImpl(context: Context, song
             }
             scheduleDownloadedPlaybackReferenceValidation(appContext, song, playbackReference)
             val refreshedSong = runCatching {
-                val hydrationSnapshot: ManagedDownloadStorage.DownloadLibrarySnapshot =
+                val hydrationSnapshot: DownloadLibrarySnapshot =
                     ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
                     context = appContext,
                     restorePersisted = false

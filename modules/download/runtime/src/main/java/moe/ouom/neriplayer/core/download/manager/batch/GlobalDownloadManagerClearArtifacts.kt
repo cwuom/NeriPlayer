@@ -16,12 +16,14 @@ import moe.ouom.neriplayer.core.download.policy.resolveDownloadClearRetainedTota
 import moe.ouom.neriplayer.core.download.policy.shouldBlockDownloadClearForPendingArtifacts
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.core.download.PendingArtifactScanResult
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 
 /** pending 产物清理和目录复查的结果，决定本轮能否继续删除工作文件 */
 internal data class DownloadClearPendingArtifactState(
     val cleanupResidualSongKeys: Set<String>,
     val cleanupFailed: Boolean,
-    val scan: ManagedDownloadStorage.PendingArtifactScanResult
+    val scan: PendingArtifactScanResult
 ) {
     // 按 operation 清理时，无主扫描可能尚未返回最终结果
     // 后续完整扫描若确认残留都属于已提交核心音频，就不能把保护性保留
@@ -162,7 +164,7 @@ private suspend fun cleanupOrphanPendingArtifactsForClear(
     appContext: Context,
     protectedPendingReferences: Set<String>,
     onProgress: ((Int, Int) -> Unit)?
-): ManagedDownloadStorage.StartupRecoveryResult = try {
+): StartupRecoveryResult = try {
     ManagedDownloadStorage.cleanupUnownedPendingDownloadArtifactsForClear(
         context = appContext,
         protectedReferences = protectedPendingReferences,
@@ -176,14 +178,14 @@ private suspend fun cleanupOrphanPendingArtifactsForClear(
         "清空孤儿 pending 收敛异常，保留栅栏重试: ${error.message}",
         error
     )
-    ManagedDownloadStorage.StartupRecoveryResult(failedCount = 1)
+    StartupRecoveryResult(failedCount = 1)
 }
 
 /** 复查目录中剩余的 pending 产物；读不到快照时按未完成扫描处理 */
 private suspend fun scanDownloadClearPendingArtifacts(
     appContext: Context,
     protectedPendingReferences: Set<String>
-): ManagedDownloadStorage.PendingArtifactScanResult = try {
+): PendingArtifactScanResult = try {
     ManagedDownloadStorage.scanPendingDownloadArtifacts(
         context = appContext,
         protectedReferences = protectedPendingReferences
@@ -197,7 +199,7 @@ private suspend fun scanDownloadClearPendingArtifacts(
             error.message,
         error
     )
-    ManagedDownloadStorage.PendingArtifactScanResult(
+    PendingArtifactScanResult(
         count = 1,
         isComplete = false
     )

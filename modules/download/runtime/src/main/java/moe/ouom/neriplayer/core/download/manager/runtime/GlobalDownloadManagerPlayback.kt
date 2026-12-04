@@ -40,14 +40,16 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun GlobalDownloadManager.findExistingDownloadedAudio(
     context: Context,
     song: SongItem,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+    snapshot: DownloadLibrarySnapshot?,
     allowStorageLookup: Boolean = true
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     val songKey = song.stableKey()
     if (isSongCancelled(songKey) || AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)) {
         NPLogger.d(
@@ -313,9 +315,9 @@ internal suspend fun GlobalDownloadManager.repairDownloadedCoverIfMissing(
 internal suspend fun GlobalDownloadManager.validateExistingDownloadedAudio(
     context: Context,
     song: SongItem,
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     snapshotMetadata: DownloadedAudioMetadata? = null
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     // 快照中的长度不是当前存在证据，用户可能已从文件管理器删除音频
     if (ManagedDownloadReferenceLookup.inspect(context, audio.reference) ==
         ManagedDownloadReferenceLookup.Result.Missing

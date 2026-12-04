@@ -4,16 +4,16 @@ import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedLibraryFastIndexEntryFactory {
     fun fromCompletedDownload(
         libraryId: String,
         song: SongItem,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         state: String,
         coverPath: String? = null,
         metadataEmbeddingState: DownloadedAudioEmbeddingState? = null,

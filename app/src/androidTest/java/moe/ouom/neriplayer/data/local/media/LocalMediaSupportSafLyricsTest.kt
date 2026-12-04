@@ -24,6 +24,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class LocalMediaSupportSafLyricsTest {
@@ -473,7 +474,7 @@ class LocalMediaSupportSafLyricsTest {
             treeUri, Issue339LyricsTestDocumentProvider.METADATA_ID
         )
         val audioName = Issue339LyricsTestDocumentProvider.AUDIO_NAME
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = audioName,
             reference = audioUri.toString(),
             mediaUri = audioUri.toString(),
@@ -563,7 +564,7 @@ class LocalMediaSupportSafLyricsTest {
             treeUri, Issue339LyricsTestDocumentProvider.METADATA_ID
         )
         val audioName = Issue339LyricsTestDocumentProvider.AUDIO_NAME
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = audioName,
             reference = audioUri.toString(),
             mediaUri = audioUri.toString(),

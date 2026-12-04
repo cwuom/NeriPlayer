@@ -52,6 +52,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal fun GlobalDownloadManager.removeDownloadTasks(expectedAttemptIdsBySongKey: Map<String, Long>) {
@@ -441,7 +443,7 @@ internal fun GlobalDownloadManager.seedInitialBatchDownloadPresentation(
     context: Context,
     batchId: Long,
     songs: Collection<SongItem>,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot? = null,
+    snapshot: DownloadLibrarySnapshot? = null,
     knownCompletedSongKeys: Set<String> = emptySet()
 ) {
     if (batchId <= 0L || songs.isEmpty() || isDownloadClearFenceActive(context)) {
@@ -509,7 +511,7 @@ internal fun GlobalDownloadManager.seedInitialBatchDownloadPresentation(
 }
 
 internal fun GlobalDownloadManager.isUsableInitialDownloadedAudio(
-    audio: ManagedDownloadStorage.StoredEntry
+    audio: StoredEntry
 ): Boolean {
     return !audio.isPendingAudioWrite &&
         (audio.sizeBytes > 0L || !audio.sizeKnown) &&
@@ -580,7 +582,7 @@ internal suspend fun GlobalDownloadManager.findFastCompletedBatchSongKeys(
 
 internal fun GlobalDownloadManager.findStrictlyCompletedBatchSongKeys(
     songs: Collection<SongItem>,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?
+    snapshot: DownloadLibrarySnapshot?
 ): Set<String> {
     val currentSnapshot = snapshot?.takeIf { it.rootEntriesComplete } ?: return emptySet()
     return songs.mapNotNull { song ->

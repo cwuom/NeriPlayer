@@ -384,11 +384,11 @@ object AudioDownloadManager {
      */
     fun peekCompletedAudioReference(
         songKey: String
-    ): ManagedDownloadStorage.StoredEntry? =
+    ): moe.ouom.neriplayer.core.download.StoredEntry? =
         completedAudioReferenceRegistry.peekCompletedAudioReference(songKey)
 
     /** 允许播放列表使用提交时刚写入的 URI, 即使稳定身份字段尚未同步 */
-    fun peekCompletedAudioReference(song: SongItem): ManagedDownloadStorage.StoredEntry? =
+    fun peekCompletedAudioReference(song: SongItem): moe.ouom.neriplayer.core.download.StoredEntry? =
         completedAudioReferenceRegistry.peekCompletedAudioReference(song)
 
     suspend fun downloadSong(
@@ -514,14 +514,14 @@ object AudioDownloadManager {
     fun getLyricsBundle(
         context: Context,
         song: SongItem
-    ): ManagedDownloadStorage.DownloadedLyricsBundle =
+    ): moe.ouom.neriplayer.core.download.DownloadedLyricsBundle =
         ManagedDownloadStorage.readLyricsBundle(context, song)
 
     fun getLyricsBundleFast(
         context: Context,
         song: SongItem,
         allowColdSafProbe: Boolean = true
-    ): ManagedDownloadStorage.DownloadedLyricsBundle = getLyricsBundleFastImpl(context, song, allowColdSafProbe)
+    ): moe.ouom.neriplayer.core.download.DownloadedLyricsBundle = getLyricsBundleFastImpl(context, song, allowColdSafProbe)
 
     fun getTranslatedLyricContent(context: Context, song: SongItem): String? =
         ManagedDownloadStorage.readLyrics(context, song, translated = true)

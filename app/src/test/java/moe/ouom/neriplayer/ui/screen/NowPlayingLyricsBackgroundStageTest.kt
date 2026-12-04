@@ -4,7 +4,6 @@ import android.content.Context
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
@@ -24,6 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingLyricsBackgroundStageTest {
     private val context = Mockito.mock(Context::class.java)
@@ -134,7 +134,7 @@ class NowPlayingLyricsBackgroundStageTest {
                 override fun hasManagedDownload(song: SongItem) = managed
                 override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean) =
                     LocalLyricsScanMetadata("[00:01.00]source original", "[00:01.00]source translation", "[00:01.00]source romanized")
-                override fun fastDownloaded(context: Context, song: SongItem) = ManagedDownloadStorage.DownloadedLyricsBundle(
+                override fun fastDownloaded(context: Context, song: SongItem) = DownloadedLyricsBundle(
                     "[00:01.00]source original", "[00:01.00]source translation", "[00:01.00]source romanized",
                     hasOriginalSidecar = true, hasTranslatedSidecar = true, hasRomanizedSidecar = true)
                 override suspend fun preferred(song: SongItem, source: LyricSourcePreference): PreferredLyricSourceResult =

@@ -34,7 +34,7 @@
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/batch/GlobalDownloadManagerBatchPrepare.kt": {
     "GlobalDownloadManager.prepareAndScheduleBatchDownloadSession(BatchDownloadSession)": 232,
-    "GlobalDownloadManager.prepareBatchDownloadSongAdmitted(BatchDownloadSession,SongItem,ManagedDownloadStorage.DownloadLibrarySnapshot?)": 233,
+    "GlobalDownloadManager.prepareBatchDownloadSongAdmitted(BatchDownloadSession,SongItem,DownloadLibrarySnapshot?)": 233,
     "GlobalDownloadManager.startBatchDownload(Context,List<SongItem>,Boolean,Boolean,Boolean,Boolean,Long?,Boolean)": 632,
     "GlobalDownloadManager.tryFinalizePreparedBatchArtifact(BatchDownloadSession,SongItem,PreparedBatchArtifact)": 122
   },
@@ -59,18 +59,18 @@
     "GlobalDownloadManager.reloadDownloadedSongs(Context,Boolean)": 250
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/commit/GlobalDownloadManagerCoreCommit.kt": {
-    "GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichment(Context,SongItem,ManagedDownloadStorage.StoredEntry,DownloadedAudioMetadata?,String?,Long?,String?,Boolean,Boolean,String?,Long?,Boolean)": 731,
-    "GlobalDownloadManager.deferPendingCorePublication(Context,SongItem,ManagedDownloadStorage.StoredEntry,DownloadedAudioMetadata?,String?,Long?,String?,Long?,String)": 173,
+    "GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichment(Context,SongItem,StoredEntry,DownloadedAudioMetadata?,String?,Long?,String?,Boolean,Boolean,String?,Long?,Boolean)": 731,
+    "GlobalDownloadManager.deferPendingCorePublication(Context,SongItem,StoredEntry,DownloadedAudioMetadata?,String?,Long?,String?,Long?,String)": 173,
     "GlobalDownloadManager.recoverCorePublicationAfterExecutionCancellation(Context,SongItem,String?,Long?,Long,Long?,String?)": 213,
     "GlobalDownloadManager.schedulePostCoreEnrichmentRetry(Context,SongItem,String,Long?,String,Long?,Boolean)": 140,
     "GlobalDownloadManager.settlePostCoreEnrichmentFailure(Context,SongItem,String?,Long?,String,Throwable?,Boolean,Long?,Boolean)": 151
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/commit/GlobalDownloadManagerEnrichment.kt": {
-    "GlobalDownloadManager.enrichCoreCommittedDownload(Context,SongItem,ManagedDownloadStorage.StoredEntry,DownloadedAudioMetadata?,String,String?,Long?,DownloadOperationTraceToken?,Boolean,Boolean,Long?)": 481,
-    "GlobalDownloadManager.publishFinalizedDownload(Context,SongItem,ManagedDownloadStorage.StoredEntry,DownloadedSidecarReferences?,Long?,String?,String?,Boolean,Long?)": 176
+    "GlobalDownloadManager.enrichCoreCommittedDownload(Context,SongItem,StoredEntry,DownloadedAudioMetadata?,String,String?,Long?,DownloadOperationTraceToken?,Boolean,Boolean,Long?)": 481,
+    "GlobalDownloadManager.publishFinalizedDownload(Context,SongItem,StoredEntry,DownloadedSidecarReferences?,Long?,String?,String?,Boolean,Long?)": 176
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/commit/GlobalDownloadManagerFinalization.kt": {
-    "GlobalDownloadManager.finalizeCompletedDownload(Context,SongItem,Long?,String?,String?,ManagedDownloadStorage.StoredEntry?,Boolean,Boolean,String?,Long?,Boolean,Boolean)": 268
+    "GlobalDownloadManager.finalizeCompletedDownload(Context,SongItem,Long?,String?,String?,StoredEntry?,Boolean,Boolean,String?,Long?,Boolean,Boolean)": 268
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/facade/GlobalDownloadManagerFacadeBootstrap.kt": {
     "GlobalDownloadManager.initializeImpl(Context)": 347,
@@ -106,7 +106,7 @@
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/GlobalDownloadManagerPlayback.kt": {
     "GlobalDownloadManager.findFastCachedDownloadedSong(Context,SongItem,DownloadedSongCatalogIndex,(String)->ManagedDownloadReferenceLookup.Observation?)": 139,
-    "GlobalDownloadManager.validateExistingDownloadedAudio(Context,SongItem,ManagedDownloadStorage.StoredEntry,DownloadedAudioMetadata?)": 135
+    "GlobalDownloadManager.validateExistingDownloadedAudio(Context,SongItem,StoredEntry,DownloadedAudioMetadata?)": 135
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/GlobalDownloadManagerPostCoreRecovery.kt": {
     "GlobalDownloadManager.recoverPostCoreDownloadsWindow(Context,Long?)": 131
@@ -118,7 +118,7 @@
     "GlobalDownloadManager.scheduleUserDownload(Context,SongItem,Boolean,Boolean,Long?,Long?,Boolean)": 284
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/metadata/DownloadedAudioMetadataStore.kt": {
-    "DownloadedAudioMetadataStore.persist(Context,ManagedDownloadStorage.StoredEntry,SongItem,DownloadedSidecarReferences?,Boolean,DownloadedAudioEmbeddingState?,Boolean,String?,String?,RestorableMetadataClearPolicy,DownloadedAudioMetadata?)": 221
+    "DownloadedAudioMetadataStore.persist(Context,StoredEntry,SongItem,DownloadedSidecarReferences?,Boolean,DownloadedAudioEmbeddingState?,Boolean,String?,String?,RestorableMetadataClearPolicy,DownloadedAudioMetadata?)": 221
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/policy/DownloadedArtifactIntegrity.kt": {
     "verifyDownloadedArtifactIntegrity(SongItem,DownloadedAudioMetadata?,DownloadedArtifactReferenceState,Boolean,Boolean,Boolean,Boolean,Boolean)": 142
@@ -128,7 +128,7 @@
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/commit/ManagedDownloadStorageCommitWriter.kt": {
     "ManagedDownloadStorageCommitWriter.restoreMigrationReplacement(Context,ManagedDownloadRootHandle,CopiedMigrationEntry)": 153,
-    "ManagedDownloadStorageCommitWriter.writeTreeReplacementStream(Context,DocumentFile,String,String,InputStream,ManagedDownloadStorage.StoredEntry,ManagedDownloadStorage.StoredEntry?,ManagedMigrationReplacementPlan,((Long)->Unit)?)": 195
+    "ManagedDownloadStorageCommitWriter.writeTreeReplacementStream(Context,DocumentFile,String,String,InputStream,StoredEntry,StoredEntry?,ManagedMigrationReplacementPlan,((Long)->Unit)?)": 195
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/ManagedDownloadStorageFacadeCatalog.kt": {
     "ManagedDownloadStorage.rebuildDownloadLibrarySnapshotBlocking(Context,Boolean,Boolean)": 201
@@ -176,7 +176,7 @@
     "DownloadRecoveryRoomStore.upsertWaitingStorageMutationWithRequests(List<SongItem>,Long,Boolean,Boolean,DownloadAudioQualitySelection?,Collection<String>,Collection<String>,DownloadExecutionRoomStore.DownloadBatchIdentity?)": 226
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/snapshot/ManagedDownloadSnapshotIndex.kt": {
-    "ManagedDownloadSnapshotIndex.compose(List<ManagedDownloadStorage.StoredEntry>,List<ManagedDownloadStorage.StoredEntry>,Map<String,DownloadedAudioMetadata>,List<ManagedDownloadStorage.StoredEntry>,List<ManagedDownloadStorage.StoredEntry>,Boolean,Boolean,List<ManagedDownloadStorage.StoredEntry>,Map<String,DownloadedAudioMetadata>,Boolean)": 145
+    "ManagedDownloadSnapshotIndex.compose(List<StoredEntry>,List<StoredEntry>,Map<String,DownloadedAudioMetadata>,List<StoredEntry>,List<StoredEntry>,Boolean,Boolean,List<StoredEntry>,Map<String,DownloadedAudioMetadata>,Boolean)": 145
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/tree/ManagedDownloadTreeDirectories.kt": {
     "ManagedDownloadTreeDirectories.refreshDownloadLibraryEntries(Context,ManagedDownloadRootHandle)": 126
@@ -192,9 +192,9 @@
     "AudioDownloadPlaybackCoordinator.resolveReadableManagedDownload(Context,SongItem)": 155
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt": {
-    "AudioDownloadFileTransfer.downloadChunk(OkHttpClient,Request,Long,Long,ManagedDownloadStorage.WorkingResumeFingerprint?,BufferedSink,String,Long,String,File,Long,Long,Long,Long,Long,Long?,Long?,String?,Long?,Long?)": 210,
+    "AudioDownloadFileTransfer.downloadChunk(OkHttpClient,Request,Long,Long,WorkingResumeFingerprint?,BufferedSink,String,Long,String,File,Long,Long,Long,Long,Long,Long?,Long?,String?,Long?,Long?)": 210,
     "AudioDownloadFileTransfer.downloadChunked(OkHttpClient,Request,File,String,Long,String,Long?,Long?,String?,Long?)": 247,
-    "AudioDownloadFileTransfer.downloadResponse(Response,Request,File,String,Long,String,Long?,Long?,String?,Long?,Long,ManagedDownloadStorage.WorkingResumeFingerprint?,Long,Boolean)": 239
+    "AudioDownloadFileTransfer.downloadResponse(Response,Request,File,String,Long,String,Long?,Long?,String?,Long?,Long,WorkingResumeFingerprint?,Long,Boolean)": 239
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadHlsTransfer.kt": {
     "AudioDownloadHlsTransfer.download(OkHttpClient,Request,File,String,Long,String,Long,Long?,Long?,String,Long?)": 275

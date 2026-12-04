@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadTerminalCleanupTargetNamingTest {
     private val storage = ManagedDownloadStorage
@@ -92,7 +93,7 @@ class ManagedDownloadTerminalCleanupTargetNamingTest {
         )
     }
 
-    private fun storedEntry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String) = StoredEntry(
         name = name,
         reference = "file:///downloads/$name",
         mediaUri = "",

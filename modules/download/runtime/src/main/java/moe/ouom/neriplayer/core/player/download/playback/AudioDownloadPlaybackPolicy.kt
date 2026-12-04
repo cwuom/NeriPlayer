@@ -12,6 +12,9 @@ import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadRefere
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun shouldAbortDownloadWork(
     allDownloadsCancelled: Boolean,
@@ -430,9 +433,9 @@ internal fun selectIndexedLocalPlaybackResolution(
 }
 
 internal fun findReboundFinalizedManagedAudio(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     indexedReference: String
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     if (!snapshot.rootEntriesComplete) return null
     val indexedFileName = ManagedDownloadStorage.normalizeManagedAudioFileName(indexedReference)
         ?.takeIf(String::isNotBlank)
@@ -459,8 +462,8 @@ internal fun resolveVisibleDownloadFileName(
 }
 
 internal fun canExposeManagedDownloadForPlayback(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-    audio: ManagedDownloadStorage.StoredEntry?
+    snapshot: DownloadLibrarySnapshot?,
+    audio: StoredEntry?
 ): Boolean {
     return isFinalizedDownloadedAudioEntry(
         rootEntriesComplete = snapshot?.rootEntriesComplete == true,
@@ -490,7 +493,7 @@ internal fun getLyricsBundleFastImpl(
     context: Context,
     song: SongItem,
     allowColdSafProbe: Boolean = true
-): ManagedDownloadStorage.DownloadedLyricsBundle {
+): DownloadedLyricsBundle {
     return ManagedDownloadStorage.readLyricsBundleFast(
         context = context,
         song = song,

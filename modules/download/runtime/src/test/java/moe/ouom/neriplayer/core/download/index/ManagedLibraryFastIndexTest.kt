@@ -14,13 +14,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedLibraryFastIndexTest {
     @Test
     fun `fast index write is blocked when metadata is incomplete`() {
         val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
             audioEntriesWithoutMetadata = listOf(
-                ManagedDownloadStorage.StoredEntry(
+                StoredEntry(
                     name = "song.mp3",
                     reference = "content://audio/song",
                     mediaUri = "content://audio/song",

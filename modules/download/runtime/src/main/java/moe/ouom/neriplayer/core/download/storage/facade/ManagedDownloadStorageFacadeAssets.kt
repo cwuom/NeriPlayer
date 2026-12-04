@@ -39,15 +39,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootForOperation
 import moe.ouom.neriplayer.core.download.storage.operation.statMigrationReceiptSource
 import moe.ouom.neriplayer.core.download.storage.operation.statMigrationReceiptTarget
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StartupRecoveryResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.TreeChildNameRefresh
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadLibrarySnapshot
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadedLyricsBundle
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.LyricKind
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.RestoredMigrationManifest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.ValidatedMigrationCopyReceipts
 import android.content.Context
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
@@ -94,6 +86,14 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
+import moe.ouom.neriplayer.core.download.LyricKind
+import moe.ouom.neriplayer.core.download.RestoredMigrationManifest
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.TreeChildNameRefresh
+import moe.ouom.neriplayer.core.download.ValidatedMigrationCopyReceipts
 
 internal suspend fun ManagedDownloadStorage.snapshotRootKeyForOperationImpl(
     context: Context,

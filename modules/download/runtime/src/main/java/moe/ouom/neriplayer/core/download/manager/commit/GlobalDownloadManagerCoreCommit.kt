@@ -43,12 +43,13 @@ import moe.ouom.neriplayer.data.model.stableKey
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichment(
     context: Context,
     song: SongItem,
-    storedAudio: ManagedDownloadStorage.StoredEntry,
+    storedAudio: StoredEntry,
     existingMetadata: DownloadedAudioMetadata?,
     artifactLeaseId: String?,
     expectedAttemptId: Long?,
@@ -1041,7 +1042,7 @@ internal suspend fun GlobalDownloadManager.recoverCorePublicationAfterExecutionC
 internal suspend fun GlobalDownloadManager.deferPendingCorePublication(
     context: Context,
     song: SongItem,
-    audio: ManagedDownloadStorage.StoredEntry,
+    audio: StoredEntry,
     existingMetadata: DownloadedAudioMetadata?,
     artifactLeaseId: String?,
     expectedAttemptId: Long?,

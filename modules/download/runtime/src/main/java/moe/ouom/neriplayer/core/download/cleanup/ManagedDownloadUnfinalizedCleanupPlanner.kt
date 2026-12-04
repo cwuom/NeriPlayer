@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloadedMetadata
@@ -8,15 +7,16 @@ import moe.ouom.neriplayer.core.download.storage.audioExtensions
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal data class ManagedDownloadParsedMetadataEntry(
-    val entry: ManagedDownloadStorage.StoredEntry,
+    val entry: StoredEntry,
     val metadata: DownloadedAudioMetadata
 )
 
 internal object ManagedDownloadUnfinalizedCleanupPlanner {
     fun planReferencesToDelete(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
         parsedMetadataEntries: List<ManagedDownloadParsedMetadataEntry>,
         managedSidecarReferences: Set<String>
     ): Set<String> {
@@ -30,7 +30,7 @@ internal object ManagedDownloadUnfinalizedCleanupPlanner {
             .filter { entry ->
                 entry.extension in audioExtensions || entry.isPendingAudioWrite
             }
-            .groupBy(ManagedDownloadStorage.StoredEntry::logicalName)
+            .groupBy(StoredEntry::logicalName)
         val protectedReferences = protectedSidecarReferences(
             parsedMetadataEntries = parsedMetadataEntries,
             managedSidecarReferences = managedSidecarReferences
@@ -55,7 +55,7 @@ internal object ManagedDownloadUnfinalizedCleanupPlanner {
                 }
 
                 add(parsed.entry.reference)
-                audioEntries.mapTo(this, ManagedDownloadStorage.StoredEntry::reference)
+                audioEntries.mapTo(this, StoredEntry::reference)
                 sidecarReferences(parsed.metadata, managedSidecarReferences)
                     .filterNot(protectedReferences::contains)
                     .forEach(::add)
@@ -86,9 +86,9 @@ internal object ManagedDownloadUnfinalizedCleanupPlanner {
     }
 
     private fun collisionOrphanPendingMetadataReferences(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
         parsedMetadataEntries: List<ManagedDownloadParsedMetadataEntry>,
-        audioEntriesByLogicalName: Map<String, List<ManagedDownloadStorage.StoredEntry>>
+        audioEntriesByLogicalName: Map<String, List<StoredEntry>>
     ): Set<String> {
         val metadataWithAudioName = parsedMetadataEntries.mapNotNull { parsed ->
             ManagedDownloadTreeNaming.metadataAudioName(parsed.entry.name)?.let { audioName ->
@@ -131,9 +131,9 @@ internal object ManagedDownloadUnfinalizedCleanupPlanner {
         }
         val pendingAudioLogicalNames = rootEntries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
-            .filter(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
-            .map(ManagedDownloadStorage.StoredEntry::logicalName)
+            .filterNot(StoredEntry::isDirectory)
+            .filter(StoredEntry::isPendingAudioWrite)
+            .map(StoredEntry::logicalName)
             .toSet()
         return metadataWithAudioName
             .asSequence()

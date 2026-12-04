@@ -17,7 +17,6 @@ import moe.ouom.neriplayer.core.player.download.network.INITIAL_DOWNLOAD_PARALLE
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadIntegrityException
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadRangeRestartRequiredException
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -31,6 +30,7 @@ import okhttp3.Request
 import java.io.IOException
 import java.net.SocketException
 import java.net.UnknownHostException
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 
 class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
@@ -738,7 +738,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val request = Request.Builder()
             .url("https://example.com/audio.m4a")
             .build()
-        val fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val fingerprint = WorkingResumeFingerprint(
             sourceUrl = request.url.toString(),
             etag = "\"abc123\"",
             lastModified = "Wed, 15 Jul 2026 12:00:00 GMT",
@@ -760,7 +760,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val request = Request.Builder()
             .url("https://example.com/audio.m4a")
             .build()
-        val fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val fingerprint = WorkingResumeFingerprint(
             sourceUrl = request.url.toString(),
             etag = null,
             lastModified = "Wed, 15 Jul 2026 12:00:00 GMT",
@@ -783,7 +783,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val request = Request.Builder()
             .url("https://example.com/audio.m4a")
             .build()
-        val weakWithDate = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val weakWithDate = WorkingResumeFingerprint(
             sourceUrl = request.url.toString(),
             etag = "W/\"weak\"",
             lastModified = "Wed, 15 Jul 2026 12:00:00 GMT"
@@ -837,10 +837,10 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `chunk resume prefers the latest persisted fingerprint`() {
-        val fallback = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val fallback = WorkingResumeFingerprint(
             etag = "\"old\""
         )
-        val latest = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val latest = WorkingResumeFingerprint(
             etag = "\"new\""
         )
 
@@ -864,19 +864,19 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     fun `resume fingerprint exposes only a strong etag as validator`() {
         assertEquals(
             "\"strong\"",
-            ManagedDownloadStorage.WorkingResumeFingerprint(
+            WorkingResumeFingerprint(
                 etag = "\"strong\"",
                 lastModified = "Wed, 15 Jul 2026 12:00:00 GMT"
             ).validator
         )
         assertNull(
-            ManagedDownloadStorage.WorkingResumeFingerprint(
+            WorkingResumeFingerprint(
                 etag = "W/\"weak\"",
                 lastModified = "Wed, 15 Jul 2026 12:00:00 GMT"
             ).validator
         )
         assertNull(
-            ManagedDownloadStorage.WorkingResumeFingerprint(
+            WorkingResumeFingerprint(
                 etag = null,
                 lastModified = "Wed, 15 Jul 2026 12:00:00 GMT"
             ).validator
@@ -885,7 +885,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `signed url rotation does not discard a resumable file`() {
-        val fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val fingerprint = WorkingResumeFingerprint(
             sourceUrl = "https://cdn.bilivideo.com/audio.m4a?token=old",
             etag = "\"same-validator\"",
             lastModified = null,
@@ -997,7 +997,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `resume response requires the same strong etag and total`() {
-        val fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val fingerprint = WorkingResumeFingerprint(
             etag = "\"stable\"",
             expectedContentLength = 4_096L
         )

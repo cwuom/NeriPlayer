@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationEntryCollectionTest {
     @Test
@@ -50,9 +50,9 @@ class ManagedDownloadMigrationEntryCollectionTest {
     }
 
     private fun collect(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
+        rootEntries: List<StoredEntry>,
+        coverEntries: List<StoredEntry> = emptyList(),
+        lyricEntries: List<StoredEntry> = emptyList(),
         parsedMetadataByAudioName: Map<String, DownloadedAudioMetadata> = emptyMap()
     ) = ManagedDownloadMigrationEntryCollector.collect(
         rootEntries = rootEntries,
@@ -62,7 +62,7 @@ class ManagedDownloadMigrationEntryCollectionTest {
         allowMetadataLessAudio = false
     )
 
-    private fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String) = StoredEntry(
         name = name,
         reference = "/old/$name",
         mediaUri = "file:///old/$name",

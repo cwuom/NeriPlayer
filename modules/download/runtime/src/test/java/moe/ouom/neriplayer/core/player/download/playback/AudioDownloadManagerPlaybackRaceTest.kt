@@ -13,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /** 锁定刚提交音频的别名替换和精确引用优先级 */
 class AudioDownloadManagerPlaybackRaceTest {
@@ -129,7 +130,7 @@ class AudioDownloadManagerPlaybackRaceTest {
 
     @Test
     fun `pending audio uses pending metadata when formal metadata has the same name`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Song.flac.npdl_pending",
             reference = "content://provider/pending/Song.flac.npdl_pending",
             mediaUri = "content://provider/pending/Song.flac.npdl_pending",
@@ -386,8 +387,8 @@ class AudioDownloadManagerPlaybackRaceTest {
         assertNull(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReferenceByRawReference(path))
     }
 
-    private fun storedEntry(path: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(path: String): StoredEntry {
+        return StoredEntry(
             name = File(path).name,
             reference = path,
             mediaUri = "file://$path",

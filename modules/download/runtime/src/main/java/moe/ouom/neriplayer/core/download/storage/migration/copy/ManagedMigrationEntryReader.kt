@@ -4,23 +4,23 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import java.io.InputStream
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal interface ManagedMigrationEntryReader {
     suspend fun <T> read(
         context: Context,
-        entry: ManagedDownloadStorage.StoredEntry,
+        entry: StoredEntry,
         block: suspend (InputStream) -> T
     ): StorageLookupResult<Result<T>>
 }
 
 internal class InputStreamManagedMigrationEntryReader(
-    private val openInputStream: (Context, ManagedDownloadStorage.StoredEntry) -> InputStream?
+    private val openInputStream: (Context, StoredEntry) -> InputStream?
 ) : ManagedMigrationEntryReader {
     override suspend fun <T> read(
         context: Context,
-        entry: ManagedDownloadStorage.StoredEntry,
+        entry: StoredEntry,
         block: suspend (InputStream) -> T
     ): StorageLookupResult<Result<T>> {
         val input = openInputStream(context, entry) ?: return StorageLookupResult.Missing
@@ -38,7 +38,7 @@ internal class InputStreamManagedMigrationEntryReader(
 
 internal suspend fun <T> ManagedMigrationEntryReader.readOrThrow(
     context: Context,
-    entry: ManagedDownloadStorage.StoredEntry,
+    entry: StoredEntry,
     operation: String,
     block: suspend (InputStream) -> T
 ): T {

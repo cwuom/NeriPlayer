@@ -1,13 +1,14 @@
 package moe.ouom.neriplayer.core.download.storage.sidecar
 
 import android.content.Context
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
 import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadStorageLookup
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadLyricStore {
     fun lyricFileName(baseName: String, translated: Boolean): String {
@@ -17,7 +18,7 @@ internal object ManagedDownloadLyricStore {
     fun romanizedLyricFileName(baseName: String): String = "${baseName}_roma.lrc"
 
     fun findLyricLocation(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         songId: Long,
         candidateBaseNames: List<String>,
         translated: Boolean
@@ -31,7 +32,7 @@ internal object ManagedDownloadLyricStore {
     }
 
     fun findRomanizedLyricLocation(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         songId: Long,
         candidateBaseNames: List<String>
     ): String? {
@@ -45,9 +46,9 @@ internal object ManagedDownloadLyricStore {
 
     fun resolveManagedRomanizedLyricReference(
         context: Context,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         song: SongItem,
-        resolvedAudio: ManagedDownloadStorage.StoredEntry?,
+        resolvedAudio: StoredEntry?,
         resolvedMetadata: DownloadedAudioMetadata?,
         fileNameTemplate: String?,
         exists: (Context, String?) -> Boolean
@@ -73,9 +74,9 @@ internal object ManagedDownloadLyricStore {
 
     fun resolveManagedLyricReference(
         context: Context,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         song: SongItem,
-        resolvedAudio: ManagedDownloadStorage.StoredEntry?,
+        resolvedAudio: StoredEntry?,
         resolvedMetadata: DownloadedAudioMetadata?,
         translated: Boolean,
         fileNameTemplate: String?,
@@ -148,7 +149,7 @@ internal object ManagedDownloadLyricStore {
     ): String? = metadata?.matchedRomanizedLyric
 
     private fun findIndexedLyricReference(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         songId: Long?,
         candidateBaseNames: List<String>,
         translated: Boolean
@@ -166,7 +167,7 @@ internal object ManagedDownloadLyricStore {
     }
 
     private fun findIndexedLyricReference(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         songId: Long?,
         candidateBaseNames: List<String>,
         kind: ManagedDownloadStorageNaming.LyricKind

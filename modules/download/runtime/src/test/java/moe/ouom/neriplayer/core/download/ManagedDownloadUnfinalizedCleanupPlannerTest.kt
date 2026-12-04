@@ -324,8 +324,8 @@ class ManagedDownloadUnfinalizedCleanupPlannerTest {
         reference: String,
         sizeBytes: Long = 1L,
         sizeKnown: Boolean = true
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

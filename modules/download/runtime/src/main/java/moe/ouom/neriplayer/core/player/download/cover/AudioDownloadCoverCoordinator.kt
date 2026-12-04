@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal data class AudioCachedCoverReference(
     val reference: String,
@@ -83,7 +84,7 @@ internal class AudioDownloadCoverCoordinator(
         song: SongItem,
         songKey: String,
         baseName: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         batchSessionId: Long? = null,
         attemptId: Long? = null,
         requireActiveAttempt: Boolean = true,
@@ -138,7 +139,7 @@ internal class AudioDownloadCoverCoordinator(
         context: Context,
         song: SongItem,
         songKey: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         coverFileName: String,
         candidates: List<String>,
         batchSessionId: Long?,

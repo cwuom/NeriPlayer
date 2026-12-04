@@ -7,13 +7,14 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.file.cache.ManagedDownloadFileChildNameCache
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.core.download.storage.tree.cache.ManagedDownloadTreeChildCache
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.core.download.storage.tree.cache.TreeChildNameRefreshMerger
 import moe.ouom.neriplayer.core.download.storage.tree.query.ManagedDownloadTreeChildQuery
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.TreeChildNameRefresh
 
 internal class ManagedDownloadTreeChildRegistry(
     writeCacheValidateIntervalMs: Long,
@@ -240,7 +241,7 @@ internal class ManagedDownloadTreeChildRegistry(
         )
     }
 
-    fun rememberTreeChild(parent: DocumentFile, entry: ManagedDownloadStorage.StoredEntry) {
+    fun rememberTreeChild(parent: DocumentFile, entry: StoredEntry) {
         val childUri = runCatching { entry.reference.toUri() }.getOrNull() ?: return
         updateRememberedTreeChild(
             parent = parent,
@@ -463,14 +464,14 @@ internal class ManagedDownloadTreeChildRegistry(
             cachedNames: Collection<String>?,
             cachedNamesComplete: Boolean?,
             refreshedComplete: Boolean
-        ): ManagedDownloadStorage.TreeChildNameRefresh {
+        ): TreeChildNameRefresh {
             val refresh = TreeChildNameRefreshMerger.mergeAfterRefresh(
                 refreshedNames = refreshedNames,
                 cachedNames = cachedNames,
                 cachedNamesComplete = cachedNamesComplete,
                 refreshedComplete = refreshedComplete
             )
-            return ManagedDownloadStorage.TreeChildNameRefresh(
+            return TreeChildNameRefresh(
                 names = refresh.names,
                 isComplete = refresh.isComplete
             )

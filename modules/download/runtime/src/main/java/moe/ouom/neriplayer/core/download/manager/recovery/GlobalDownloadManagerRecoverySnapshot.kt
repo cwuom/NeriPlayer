@@ -15,6 +15,7 @@ import android.content.Context
 import moe.ouom.neriplayer.data.model.SongItem
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
@@ -41,8 +42,8 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
         forceRefresh = true
     )
 
-    val candidates = linkedMapOf<String, ManagedDownloadStorage.StoredEntry>()
-    fun addCandidate(audio: ManagedDownloadStorage.StoredEntry?) {
+    val candidates = linkedMapOf<String, StoredEntry>()
+    fun addCandidate(audio: StoredEntry?) {
         if (audio == null || audio.reference.isBlank()) return
         candidates.putIfAbsent(audio.reference, audio)
     }
@@ -106,7 +107,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
     val coreRecoveryCandidateBaseNames =
         ManagedDownloadStorage.buildCandidateBaseNames(song).toSet()
     fun matchesCoreRecoveryCandidateName(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): Boolean {
         return matchesFinalizationCandidateName(
             audio = audio,
@@ -141,7 +142,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
     }
     var directMetadataProbeBudget = 8
     suspend fun metadataCandidates(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): List<DownloadedAudioMetadata> {
         val indexed = listOfNotNull(
             snapshot?.let { currentSnapshot ->
@@ -260,7 +261,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
             .asSequence()
             .filter(::matchesCoreRecoveryCandidateName)
             .filter(::isUsableFinalizationAudioEntry)
-            .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+            .distinctBy(StoredEntry::reference)
             .toList()
         val metadataLessAudio = metadataLessCandidates
             .singleOrNull()

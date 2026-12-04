@@ -34,6 +34,8 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun shouldRebuildDownloadedLibrarySnapshot(recoveredArtifactCount: Int): Boolean {
     return recoveredArtifactCount > 0
@@ -201,7 +203,7 @@ internal data class PendingDownloadRecoverySummary(
  */
 internal fun observeDownloadedSongReferencesFromSnapshot(
     existingSongs: Collection<DownloadedSong>,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+    snapshot: DownloadLibrarySnapshot
 ): DownloadedSongReferenceCoverage {
     val observedReferences = buildSet {
         (snapshot.audioEntries + snapshot.pendingAudioEntries).forEach { entry ->
@@ -253,8 +255,8 @@ internal fun shouldAllowPendingCatalogPlayback(
 internal fun shouldTrustDirectPresentDownloadedSongReference(
     reference: String?,
     evidence: ManagedDownloadReferenceLookup.Result,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-    cachedAudio: ManagedDownloadStorage.StoredEntry?,
+    snapshot: DownloadLibrarySnapshot?,
+    cachedAudio: StoredEntry?,
     recordedSizeBytes: Long? = null,
     observedSizeBytes: Long? = null
 ): Boolean {

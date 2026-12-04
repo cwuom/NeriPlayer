@@ -4,13 +4,14 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class LocalMediaCachedMetadataReferenceTest {
     private val audioName = "Song.mp3"
     private val audioReference = "content://documents/tree/music/document/audio"
     private val metadataReference = "content://documents/tree/music/document/metadata"
 
-    private fun entry(name: String, reference: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, reference: String) = StoredEntry(
         name = name,
         reference = reference,
         mediaUri = reference,

@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsResumeStore
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeHost
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 
 internal fun isDownloadClearFenceBlockingWork(
     songKey: String,
@@ -51,7 +52,7 @@ internal suspend fun cleanupCancelledPendingArtifactsWithLease(
     context: Context,
     songKey: String,
     operationId: String
-): ManagedDownloadStorage.StartupRecoveryResult = withContext(NonCancellable) {
+): StartupRecoveryResult = withContext(NonCancellable) {
     val appContext = context.applicationContext
     val deleteLease = try {
         ManagedDownloadDirectoryMutationFence.acquireDeleteLeaseOrNull(appContext)
@@ -65,7 +66,7 @@ internal suspend fun cleanupCancelledPendingArtifactsWithLease(
                 "${error.javaClass.simpleName}: ${error.message}",
             error
         )
-        return@withContext ManagedDownloadStorage.StartupRecoveryResult(
+        return@withContext StartupRecoveryResult(
             failedCount = 1
         )
     } ?: run {
@@ -75,7 +76,7 @@ internal suspend fun cleanupCancelledPendingArtifactsWithLease(
             "目录迁移或其他目录变更进行中，延后取消下载 pending 清理: " +
                 "songKey=$songKey, operationId=$operationId"
         )
-        return@withContext ManagedDownloadStorage.StartupRecoveryResult(
+        return@withContext StartupRecoveryResult(
             failedCount = 1
         )
     }
@@ -96,7 +97,7 @@ internal suspend fun cleanupCancelledPendingArtifactsWithLease(
                 "${error.javaClass.simpleName}: ${error.message}",
             error
         )
-        ManagedDownloadStorage.StartupRecoveryResult(failedCount = 1)
+        StartupRecoveryResult(failedCount = 1)
     } finally {
         deleteLease.close()
     }

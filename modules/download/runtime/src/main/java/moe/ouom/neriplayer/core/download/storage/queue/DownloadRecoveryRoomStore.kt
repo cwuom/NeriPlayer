@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 
 internal fun isLegacyQueueImportSuppressed(cutoverState: String?): Boolean {
     return cutoverState == DownloadRecoveryRoomStore.USER_CLEARED_STATE
@@ -456,7 +457,7 @@ internal class DownloadRecoveryRoomStore(
         )
     }
 
-    suspend fun listPendingQueuedDownloads(): List<ManagedDownloadStorage.PendingDownloadQueueEntry> {
+    suspend fun listPendingQueuedDownloads(): List<PendingDownloadQueueEntry> {
         return DownloadExecutionRoomStore.listByStates(
             context = appContext,
             states = PENDING_QUEUE_VISIBLE_STATES,
@@ -464,7 +465,7 @@ internal class DownloadRecoveryRoomStore(
         )
             .sortedWith(compareBy({ it.queueOrder }, { it.request.operationId }))
             .map { entry ->
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = entry.request.song.stableKey(),
                     song = entry.request.song,
                     order = entry.queueOrder,

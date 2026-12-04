@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.util.LinkedHashMap
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationTargetResolver
 import moe.ouom.neriplayer.core.download.storage.migration.plan.StoredWriteResult
@@ -13,6 +12,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRe
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal class ManagedDownloadCommitMigrationTargetResolver(
     private val treeChildRegistry: ManagedDownloadTreeChildRegistry,
@@ -34,9 +34,9 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
     fun resolveFileTarget(
         parent: File,
         displayName: String,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry? = null
+        targetEntry: StoredEntry? = null
     ): StoredWriteResult {
         val targetCache = fileTargetCache(
             parent = parent,
@@ -70,9 +70,9 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
         context: Context,
         parent: DocumentFile,
         displayName: String,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry? = null
+        targetEntry: StoredEntry? = null
     ): StoredWriteResult {
         if (
             targetEntry == null &&
@@ -142,7 +142,7 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
         parent: DocumentFile,
         displayName: String,
         metadataAudioName: String?
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val children = treeChildRegistry.peekTreeChildren(parent) ?: return null
         return treeTargetCache(parent, children).find(
             displayName = displayName,
@@ -190,7 +190,7 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
     private fun fileTargetCache(
         parent: File,
         targetNames: Set<String>,
-        readExistingEntry: (File) -> ManagedDownloadStorage.StoredEntry?
+        readExistingEntry: (File) -> StoredEntry?
     ): FileTargetCache {
         val cacheKey = runCatching { parent.canonicalPath }
             .getOrElse { parent.absolutePath }
@@ -202,7 +202,7 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
             val entries = targetNames.asSequence()
                 .mapNotNull { name -> readExistingEntry(File(parent, name)) }
                 .toList()
-            val entriesByExactName = entries.associateBy(ManagedDownloadStorage.StoredEntry::name)
+            val entriesByExactName = entries.associateBy(StoredEntry::name)
             val metadataCandidates = buildMap {
                 entries.forEach { entry ->
                     ManagedDownloadTreeNaming.metadataAudioName(entry.name)
@@ -229,13 +229,13 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
 
     private data class FileTargetCache(
         val targetNames: Set<String>,
-        val entriesByExactName: Map<String, ManagedDownloadStorage.StoredEntry>,
+        val entriesByExactName: Map<String, StoredEntry>,
         val metadataCandidatesByAudioName:
-            Map<String, List<ManagedDownloadStorage.StoredEntry>>
+            Map<String, List<StoredEntry>>
     ) {
         fun metadataCandidates(
-            sourceEntry: ManagedDownloadStorage.StoredEntry
-        ): Collection<ManagedDownloadStorage.StoredEntry> {
+            sourceEntry: StoredEntry
+        ): Collection<StoredEntry> {
             val audioName = ManagedDownloadTreeNaming.metadataAudioName(sourceEntry.name)
                 ?: return emptyList()
             return metadataCandidatesByAudioName[
@@ -246,14 +246,14 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
 
     private data class TreeTargetCache(
         val children: Collection<QueriedTreeChild>,
-        val entriesByName: Map<String, List<ManagedDownloadStorage.StoredEntry>>,
+        val entriesByName: Map<String, List<StoredEntry>>,
         val entriesByMetadataAudioName:
-            Map<String, List<ManagedDownloadStorage.StoredEntry>>
+            Map<String, List<StoredEntry>>
     ) {
         fun find(
             displayName: String,
             metadataAudioName: String?
-        ): ManagedDownloadStorage.StoredEntry? {
+        ): StoredEntry? {
             val byName = entriesByName[
                 ManagedDownloadStorageNaming.canonicalNameKey(displayName)
             ].orEmpty()
@@ -280,7 +280,7 @@ internal class ManagedDownloadCommitMigrationTargetResolver(
                                     ?: Int.MAX_VALUE
                             } ?: Int.MAX_VALUE
                         },
-                        ManagedDownloadStorage.StoredEntry::name
+                        StoredEntry::name
                     )
                 )
         }

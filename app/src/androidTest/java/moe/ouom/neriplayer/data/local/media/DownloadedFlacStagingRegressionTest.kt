@@ -15,7 +15,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import moe.ouom.neriplayer.data.model.SongItem
@@ -26,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 @ManualInstrumentedTest
@@ -74,7 +74,7 @@ class DownloadedFlacStagingRegressionTest {
             val rawFlac = extension == "flac"
             val before = audioPayload(audio, rawFlac)
             val audioUri = Uri.fromFile(audio).toString()
-            val entry = ManagedDownloadStorage.StoredEntry(
+            val entry = StoredEntry(
                 name = audio.name,
                 reference = audioUri,
                 mediaUri = audioUri,

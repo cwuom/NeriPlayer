@@ -7,9 +7,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.composeSnap
 import moe.ouom.neriplayer.core.download.storage.operation.listChildren
 import moe.ouom.neriplayer.core.download.storage.operation.listSubdirectoryEntries
 import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.FastIndexReadResult
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -38,6 +36,8 @@ import java.io.IOException
 import java.util.Locale
 import org.json.JSONObject
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle as RootHandle
+import moe.ouom.neriplayer.core.download.FastIndexReadResult
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 
 internal fun ManagedDownloadStorage.isMissingReplacementBackup(

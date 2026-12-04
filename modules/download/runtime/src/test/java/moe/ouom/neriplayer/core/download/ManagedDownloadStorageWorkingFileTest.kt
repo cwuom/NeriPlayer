@@ -487,7 +487,7 @@ class ManagedDownloadStorageWorkingFileTest {
             )
         )
         val song = queuedSong(id = 601L, name = "Song")
-        val fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val fingerprint = WorkingResumeFingerprint(
             sourceUrl = "https://example.com/audio.m4a",
             etag = "\"etag-601\"",
             lastModified = "Wed, 15 Jul 2026 12:00:00 GMT",
@@ -680,10 +680,10 @@ class ManagedDownloadStorageWorkingFileTest {
         val firstSong = queuedSong(id = 101L, name = "First")
         val secondSong = queuedSong(id = 102L, name = "Second")
         val entries = listOf(
-            ManagedDownloadStorage.PendingDownloadQueueEntry(
+            PendingDownloadQueueEntry(
                 stableKey = firstSong.stableKey(), song = firstSong, order = 0, queuedAtMs = 10L
             ),
-            ManagedDownloadStorage.PendingDownloadQueueEntry(
+            PendingDownloadQueueEntry(
                 stableKey = secondSong.stableKey(), song = secondSong, order = 1, queuedAtMs = 10L
             )
         )
@@ -706,13 +706,13 @@ class ManagedDownloadStorageWorkingFileTest {
         val thirdSong = queuedSong(id = 203L, name = "Third")
         val payload = ManagedDownloadStorageJsonCodec.serializePendingDownloadQueuePayload(
             entries = listOf(
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = firstSong.stableKey(), song = firstSong, order = 0, queuedAtMs = 20L
                 ),
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = secondSong.stableKey(), song = secondSong, order = 1, queuedAtMs = 20L
                 ),
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = thirdSong.stableKey(), song = thirdSong, order = 2, queuedAtMs = 20L
                 )
             ),

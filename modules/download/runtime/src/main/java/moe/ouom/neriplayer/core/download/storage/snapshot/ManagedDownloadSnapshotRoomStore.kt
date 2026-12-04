@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
 import android.content.Context
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.common.io.writeUtf8Atomically
 import java.io.IOException
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 
 /** Compatibility adapter for code that still names the old Room store. */
 internal class ManagedDownloadSnapshotRoomStore(
@@ -15,7 +15,7 @@ internal class ManagedDownloadSnapshotRoomStore(
 ) : ManagedDownloadSnapshotPersistenceStore {
     override suspend fun restore(
         expectedKey: String?
-    ): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? {
+    ): Pair<String, DownloadLibrarySnapshot>? {
         val restored = ManagedDownloadSnapshotDiskCache.restore(
             context.applicationContext,
             expectedKey
@@ -26,7 +26,7 @@ internal class ManagedDownloadSnapshotRoomStore(
 
     override suspend fun persist(
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): Boolean {
         val appContext = context.applicationContext
         val cacheFile = ManagedDownloadSnapshotDiskCache.cacheFile(appContext)

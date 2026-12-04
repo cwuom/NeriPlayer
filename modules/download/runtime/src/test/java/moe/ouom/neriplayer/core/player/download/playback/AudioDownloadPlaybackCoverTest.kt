@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -228,7 +229,7 @@ class AudioDownloadPlaybackCoverTest {
         finalized: Boolean = true,
         rootComplete: Boolean = true,
         cover: File? = null,
-        entry: ManagedDownloadStorage.StoredEntry = storedEntry(audio)
+        entry: StoredEntry = storedEntry(audio)
     ) {
         val metadata = DownloadedAudioMetadata(
             stableKey = song.stableKey(),
@@ -254,7 +255,7 @@ class AudioDownloadPlaybackCoverTest {
         )
     }
 
-    private fun storedEntry(file: File) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(file: File) = StoredEntry(
         name = file.name,
         reference = file.absolutePath,
         mediaUri = file.toURI().toString(),

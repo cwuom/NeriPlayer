@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal data class ManagedDownloadArtifactRemovalResult(
     val requestedReferences: Set<String> = emptySet(),
@@ -10,7 +10,7 @@ internal data class ManagedDownloadArtifactRemovalResult(
 
 internal data class ManagedDownloadSongDeleteContext(
     val song: DownloadedSong,
-    val storedAudio: ManagedDownloadStorage.StoredEntry?,
+    val storedAudio: StoredEntry?,
     val candidateBaseNames: List<String>,
     val explicitReferences: List<String>,
     val requiredReferences: Set<String>

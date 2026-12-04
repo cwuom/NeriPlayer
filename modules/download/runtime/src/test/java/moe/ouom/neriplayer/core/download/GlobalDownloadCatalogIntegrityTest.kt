@@ -141,7 +141,7 @@ class GlobalDownloadCatalogIntegrityTest {
         audioPublicationPending = publicationPending
     )
 
-    private fun audio(file: File) = ManagedDownloadStorage.StoredEntry(
+    private fun audio(file: File) = StoredEntry(
         name = file.name,
         reference = file.absolutePath,
         mediaUri = file.toURI().toString(),

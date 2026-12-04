@@ -3,8 +3,6 @@ package moe.ouom.neriplayer.core.download.storage.operation.content
 import android.content.Context
 import java.io.File
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadedLyricsBundle
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.LyricKind
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.data.model.SongItem
@@ -15,6 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
+import moe.ouom.neriplayer.core.download.LyricKind
 
 class ManagedDownloadStorageLyricsSidecarTest {
     @get:Rule

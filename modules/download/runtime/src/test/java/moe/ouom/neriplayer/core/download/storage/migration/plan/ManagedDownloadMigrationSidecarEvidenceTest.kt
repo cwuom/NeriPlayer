@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationSidecarEvidenceTest {
     @Test
@@ -28,7 +28,7 @@ class ManagedDownloadMigrationSidecarEvidenceTest {
     }
 
     private fun requiresSidecarEvidence(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
         allowMetadataLessAudio: Boolean
     ): Boolean = ManagedDownloadMigrationEntryCollector.requiresSidecarEvidence(rootEntries, allowMetadataLessAudio)
 
@@ -36,7 +36,7 @@ class ManagedDownloadMigrationSidecarEvidenceTest {
 
     private fun directory(name: String) = entry(name, isDirectory = true)
 
-    private fun entry(name: String, isDirectory: Boolean) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, isDirectory: Boolean) = StoredEntry(
         name = name,
         reference = "/music/NeriPlayer/$name",
         mediaUri = "file:///music/NeriPlayer/$name",

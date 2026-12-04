@@ -544,7 +544,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
 
     @Test
     fun `orphan pending metadata cannot index a same-name formal audio`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "song.mp3",
             reference = "content://downloads/audio/song.mp3",
             mediaUri = "content://downloads/audio/song.mp3",
@@ -552,7 +552,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
             sizeBytes = 128L,
             lastModifiedMs = 1L
         )
-        val pendingMetadataEntry = ManagedDownloadStorage.StoredEntry(
+        val pendingMetadataEntry = StoredEntry(
             name = "song.mp3.npmeta.pending.json",
             reference = "content://downloads/audio/song.mp3.npmeta.pending.json",
             mediaUri = "content://downloads/audio/song.mp3.npmeta.pending.json",

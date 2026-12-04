@@ -27,7 +27,7 @@ class DownloadedArtifactIntegrityTest {
             mediaUri = null
         )
         val metadata = completeMetadata(original)
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "メリーメリー - 鹿乃 - rye - netease.mp3" +
                 ".npdl_pending.recovery.pending",
             reference = "content://downloads/audio/merimerry.mp3",

@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import moe.ouom.neriplayer.common.time.elapsedMillisSince
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 
 
 internal fun GlobalDownloadManager.startBatchDownload(
@@ -727,7 +728,7 @@ internal suspend fun GlobalDownloadManager.startBatchDownloadConfirmed(
     operationRequestsBySongKey: Map<String, DownloadExecutionRequest>,
     batchPresentationId: Long,
     durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
-    initialDownloadLibrarySnapshot: ManagedDownloadStorage.DownloadLibrarySnapshot? = null,
+    initialDownloadLibrarySnapshot: DownloadLibrarySnapshot? = null,
     userInitiated: Boolean = true
 ) {
     if (songs.isEmpty()) return
@@ -759,7 +760,7 @@ internal suspend fun GlobalDownloadManager.runBatchDownloadSession(
     operationRequestsBySongKey: Map<String, DownloadExecutionRequest>,
     batchPresentationId: Long,
     durableBatchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null,
-    initialDownloadLibrarySnapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+    initialDownloadLibrarySnapshot: DownloadLibrarySnapshot?,
     userInitiated: Boolean
 ) {
     val requestedSongs = songs.distinctBy(SongItem::stableKey)
@@ -1171,7 +1172,7 @@ internal suspend fun GlobalDownloadManager.findClaimableBatchDownloadSongs(
 internal suspend fun GlobalDownloadManager.prepareBatchDownloadSong(
     session: BatchDownloadSession,
     song: SongItem,
-    downloadLibrarySnapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?
+    downloadLibrarySnapshot: DownloadLibrarySnapshot?
 ): Boolean {
     val admitted = admitDownloadMutation(
         context = session.context,
@@ -1198,7 +1199,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSong(
 internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
     session: BatchDownloadSession,
     song: SongItem,
-    downloadLibrarySnapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?
+    downloadLibrarySnapshot: DownloadLibrarySnapshot?
 ) {
     val songKey = song.stableKey()
     try {
