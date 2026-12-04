@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.manager.facade.matchesExpectedDownloadFileNameImpl
+import moe.ouom.neriplayer.core.download.manager.runtime.isMetadataOwnedBySong
 import android.content.Context
 import androidx.room.withTransaction
 import kotlin.time.Duration.Companion.milliseconds
@@ -46,7 +48,6 @@ import moe.ouom.neriplayer.data.model.download.BatchDownloadTerminalState
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
-import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 
 /** 首次选择只对有限索引窗口做同步 Present 校验，余量交给共享泵对账 */
@@ -343,13 +344,13 @@ internal class DownloadBatchPresentation(
             if (metadata == null) {
                 // metadata-less 但正式、可播放且文件名与歌曲唯一匹配的音频
                 // 仍是已完成内容；后续只需补写 metadata，不应再次传输
-                songKey.takeIf { port.matchesExpectedDownloadFileName(song, audio) }
+                songKey.takeIf { matchesExpectedDownloadFileNameImpl(song, audio) }
             } else if (
                 isFinalizedDownloadedAudioEntry(
                     rootEntriesComplete = true,
                     isPendingAudioWrite = audio.isPendingAudioWrite,
                     metadata = metadata
-                ) && port.isMetadataOwnedBySong(metadata, song)
+                ) && isMetadataOwnedBySong(metadata, song)
             ) {
                 songKey
             } else {
@@ -674,7 +675,7 @@ internal class DownloadBatchPresentation(
         ) {
             return
         }
-        port.clearBatchDownloadPresentation(session.batchPresentationId)
+        batchPresentations.clearBatchDownloadPresentation(session.batchPresentationId)
     }
 
     suspend fun cancelBatchDownloadPresentationMembers(
@@ -753,10 +754,4 @@ internal interface DownloadBatchPresentationPort {
         catalogIndex: DownloadedSongCatalogIndex,
         observeReference: (String) -> ManagedDownloadReferenceLookup.Observation?
     ): DownloadedSong?
-
-    fun matchesExpectedDownloadFileName(song: SongItem, audio: StoredEntry): Boolean
-
-    fun isMetadataOwnedBySong(metadata: DownloadedAudioMetadata, song: SongItem): Boolean
-
-    fun clearBatchDownloadPresentation(batchId: Long)
 }

@@ -46,7 +46,6 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.manager.batch.startBatchDownload
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot

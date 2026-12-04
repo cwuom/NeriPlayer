@@ -42,12 +42,23 @@
 | `DownloadCatalogScan`、`DownloadCatalogMetadata`、`DownloadCatalogPlayback`、`DownloadCatalogArtifacts` | 刷新目录和快速索引，同步元数据，解析播放引用，管理 artifact 租约 |
 | `DownloadCoreCommit`、`DownloadCorePublicationRecovery`、`DownloadFinalization` | 提交音频和持久记录，恢复待发布的 core 音频，受目录租约保护的完成回调 |
 | `DownloadEnrichment`、`DownloadFinalizedPublication`、`DownloadCommitArtifacts` | 补齐封面和歌词，校验并发布成品，清理临时写入和取消残留 |
+| `DownloadBatchStartup`、`BatchDownloadStartupGate`、`DownloadBatchPreparation`、`DownloadBatchArtifactPreparation` | 批次准入与启动、已存在音频预检、成员准备和 artifact 复用 |
+| `DownloadBatchRecovery`、`DownloadBatchHostScheduling`、`DownloadBatchFinalizationLookup` | 恢复批次成员和执行调度，定位可完成提交的音频 |
+| `DownloadTaskCancellation`、`DownloadTaskClear`、`DownloadTaskClearConvergence` | 单曲取消、清空准入与流程，以及持久清空的重试和收敛 |
+| `DownloadStartup`、`DownloadStartupStateRestore`、`DownloadRecoveryTriggers`、`DownloadRecoveryCandidates` | 注册启动观察者，恢复批次与进度，响应存储、网络和并行数变化 |
+| `DownloadArtifactRecovery`、`DownloadPendingRecovery`、`DownloadMigrationRecovery` | 恢复未确认的音频产物、待恢复请求和迁移前的旧目录状态 |
+| `DownloadPostCoreRecovery`、`DownloadPostCoreOperationRecovery`、`DownloadInvalidCoreRecovery`、`DownloadCoreAudioLookup` | 查找已提交的 core 音频，继续资产补齐或重新排队传输 |
+| `DownloadNetworkPolicy`、`DownloadInteraction` | 持久 Wi‑Fi 约束、移动网络确认、暂停和恢复 |
+| `DownloadUserRequests`、`DownloadTransferAdmission`、`DownloadExecution` | 单曲请求、传输准入和宿主执行入口 |
+| `DownloadOperationPreparation`、`DownloadTransferPreparation`、`DownloadConfirmedTransfer`、`DownloadOperationSettlement` | 准备和执行单曲传输，更新 operation 与任务的结果 |
+| `DownloadExistingAudio`、`DownloadOptimisticCatalogEntry` | 校验已有音频和目录命中，生成用于即时展示的目录条目 |
+| `DownloadTaskInteraction`、`DownloadTaskPresentationUpdates` | 恢复界面中的下载任务并更新任务状态、进度与批次展示 |
 
 ## 约定
 
 - 门面创建并共享状态 owner。新增行为通过构造参数接收 owner，并沿用 owner 的锁、作用域和 Flow 实例。
-- `GlobalDownloadManagerCatalogWiring` 组装清空、目录和提交职责类。音频 owner 由 `AudioDownloadManagerCollaboratorsWiring.kt` 提供，播放协调器在首次使用时初始化。
+- `GlobalDownloadManagerCatalogWiring` 组装目录、提交和清理职责类，`GlobalDownloadManagerRuntimeWiring` 组装批次、执行和恢复职责类。两处共用 `AudioDownloadManagerCollaboratorsWiring.kt` 提供的音频 owner，播放协调器在首次使用时初始化。执行宿主 Worker 通过 `AudioDownloadManagerExecutionHostPort` 暂停被取消的 operation，下载运行时的其他文件不直接读取 `AudioDownloadManager` 的内部成员。
 - 目录删除、播放和元数据职责分别位于 `manager/catalog/delete/`、`playback/` 和 `metadata/`。扫描与元数据发布共用目录状态。
-- 依赖现有门面或尚未迁移的行为时，通过职责类旁的小接口调用，实现在对应的 `GlobalDownloadManager*Port.kt` 中。
-- 尚未迁移的扩展通过门面上的内部引用调用这些职责类。无状态规则使用顶层函数，状态写入通过 owner 的方法。
+- 有构造依赖环时，职责类通过小接口调用另一侧，实现在对应的 `GlobalDownloadManager*Port.kt` 中。运行时通过这些接口处理批次恢复回收传输租约、批次准备延后网络策略受限的任务，以及网络策略、恢复触发与网络唤醒处理之间的回调。
+- `GlobalDownloadManager` 的扩展均已迁移。公开入口由门面委托给职责类或内部顶层函数，无状态规则使用顶层函数，状态通过 owner 的方法读写。
 - 保持目录发布、Room 事务、下载取消和清空栅栏的操作次序。清空流程的阶段见 [下载执行 README](../../modules/download/runtime/README.md)。

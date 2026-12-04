@@ -62,7 +62,8 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升�
 | `PlayerManager` 第四批：起播、播放控制、进度更新、队列导航和起播命令改为构造注入的类（#830） | 78.37 | 83.4 | 63.0 | 85.4 | 87.4 | 65.5 |
 | `GlobalDownloadManager` 第二批：清空、目录删除与扫描、core 提交与补全发布改为构造注入的类，`AudioDownloadManager` 协作者由其接线文件注入（#831） | 82.25 | 90.2 | 67.5 | 86.4 | 88.3 | 65.5 |
 | `PlayerManager` 第五批：初始化、回滚、缓存清理、offload、USB 独占控制与释放改为构造注入的类，`PlayerManager` 不再有扩展成员（#832） | 83.33 | 92.9 | 67.5 | 86.4 | 88.3 | 65.5 |
-| LAN、USB、播放服务、DLNA、一起听、歌词等功能改为依赖各自的小宿主接口，由 `PlayerManager*HostPort` 转发，不再读 `PlayerManager` 内部成员 | 87.82 | 92.9 | 90.0 | 86.4 | 88.4 | 65.5 |
+| LAN、USB、播放服务、DLNA、一起听、歌词等功能改为依赖各自的小宿主接口，由 `PlayerManager*HostPort` 转发，不再读 `PlayerManager` 内部成员（#833） | 87.82 | 92.9 | 90.0 | 86.4 | 88.4 | 65.5 |
+| `GlobalDownloadManager` 第三批：批次准备与恢复、取消、启动与 post-core 恢复、网络策略、下载请求与执行、已下载歌曲播放和门面启动改为构造注入的类；13 个上帝对象都不再有扩展成员，其他文件也不再读取它们的内部成员 | 93.26 | 100.0 | 100.0 | 88.3 | 90.4 | 65.5 |
 
 ## 拆分约定
 

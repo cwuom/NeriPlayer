@@ -42,8 +42,8 @@ class DownloadTaskBatchCancellationPolicyTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val deletionBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
-        val batchEntryBody = methodBody(source, "requestDownloadTaskCancellation")
-        val durableBatchBody = methodBody(source, "cancelDownloadTasksDurably")
+        val batchEntryBody = downloadManagerWorkflowBody(source, "requestDownloadTaskCancellation")
+        val durableBatchBody = downloadManagerWorkflowBody(source, "cancelDownloadTasksDurably")
 
         assertFalse(deletionBody.contains("deletionKeys.forEach(::cancelDownloadTask)"))
         assertTrue(deletionBody.contains("requestDownloadTaskCancellation(cancellationKeys)?.join()"))
@@ -60,10 +60,4 @@ class DownloadTaskBatchCancellationPolicyTest {
         assertTrue(durableBatchBody.contains("runBoundedDownloadCancellationCleanup("))
         assertTrue(durableBatchBody.contains("val logSettlement = entries.size == 1"))
     }
-
-    private fun methodBody(source: String, methodName: String): String =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
-            source = source,
-            methodName = methodName
-        )
 }

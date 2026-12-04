@@ -60,7 +60,7 @@ object AndroidLocalMediaDownloads : LocalMediaDownloadAccess {
 }
 
 object AndroidLocalMediaCovers : LocalMediaCoverAccess {
-    override fun peekLocalCoverUri(song: SongItem): String? = AudioDownloadManager.playbackCoordinator.peekLocalCoverUri(song)
+    override fun peekLocalCoverUri(song: SongItem): String? = AudioDownloadManager.peekLocalCoverUri(song)
     override fun getLocalCoverUri(context: Context, song: SongItem, resolveLocalMediaFallback: Boolean): String? =
-        AudioDownloadManager.playbackCoordinator.getLocalCoverUri(context, song, resolveLocalMediaFallback)
+        AudioDownloadManager.getLocalCoverUri(context, song, resolveLocalMediaFallback)
 }

@@ -6,9 +6,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 
 internal object GlobalDownloadManagerClearCoordinatorPort : DownloadClearCoordinatorPort {
-    override fun clearBatchDownloadPresentation(batchId: Long?) =
-        GlobalDownloadManager.clearBatchDownloadPresentation(batchId)
-
     override fun requestAllDownloadTaskCancellation(
         purpose: DownloadClearPurpose,
         forceConvergence: Boolean

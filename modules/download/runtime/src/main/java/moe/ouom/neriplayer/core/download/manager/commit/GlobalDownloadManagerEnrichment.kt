@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.manager.recovery.DownloadInvalidCoreRecovery
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -78,7 +79,7 @@ internal class DownloadEnrichment(
     private val executionState: DownloadExecutionState,
     private val finalizedPublication: DownloadFinalizedPublication,
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
-    private val port: DownloadEnrichmentPort
+    private val invalidCoreRecovery: DownloadInvalidCoreRecovery
 ) {
     internal suspend fun enrichCoreCommittedDownload(
         context: Context,
@@ -205,9 +206,9 @@ internal class DownloadEnrichment(
     ): StoredEntry? {
         // 仅收敛已经完成的发布，未完成 core 保持 pending 并继续增强
         val enrichmentAudio = try {
-            val invalidReason = port.invalidCoreAudioReason(context, song, storedAudio, operationId)
+            val invalidReason = invalidCoreRecovery.invalidCoreAudioReason(context, song, storedAudio, operationId)
             if (invalidReason != null) {
-                check(port.requeueInvalidCoreAudio(
+                check(invalidCoreRecovery.requeueInvalidCoreAudio(
                     context, song, operationId, storedAudio.reference, artifactLeaseId,
                     invalidReason, directoryLeaseOwned = true
                 )) { invalidReason }
@@ -752,23 +753,4 @@ internal class DownloadEnrichment(
             )
         }
     }
-}
-
-internal interface DownloadEnrichmentPort {
-    suspend fun requeueInvalidCoreAudio(
-        context: Context,
-        song: SongItem,
-        operationId: String,
-        audioReference: String?,
-        expectedLeaseId: String?,
-        reason: String,
-        directoryLeaseOwned: Boolean = false
-    ): Boolean
-
-    suspend fun invalidCoreAudioReason(
-        context: Context,
-        song: SongItem,
-        audio: StoredEntry,
-        operationId: String
-    ): String?
 }

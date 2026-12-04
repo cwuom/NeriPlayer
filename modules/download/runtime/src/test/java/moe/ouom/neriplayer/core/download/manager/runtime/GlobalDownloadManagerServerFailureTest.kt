@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRecoveryReadStore
@@ -43,6 +47,11 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.findQueuedO
 class GlobalDownloadManagerServerFailureTest {
     private val fixture = DownloadExecutionRoomFixture()
     private val manager = GlobalDownloadManager
+    private val runtimeWiring by lazy {
+        val audio = buildAudioDownloadCollaborators()
+        val catalogEntry = DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog)
+        GlobalDownloadManagerRuntimeWiring(audio, DownloadRuntimeDependencies(audio, catalogEntry))
+    }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousJobs = emptySet<Job>()
@@ -94,7 +103,7 @@ class GlobalDownloadManagerServerFailureTest {
         val attempt = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId
         fixture.upsert(request(song, operationId = "server-failure", attemptId = attempt), "RUNNING")
 
-        manager.deferRetryableDownloadFailure(fixture.context, song, "server-failure", attempt, null,
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(fixture.context, song, "server-failure", attempt, null,
             RetryableDownloadFailureException("safe failure", false, cause = error, errorCode = "DOWNLOAD_FAILED"))
 
         assertEquals("INVALID", fixture.row("server-failure").state)
@@ -108,7 +117,7 @@ class GlobalDownloadManagerServerFailureTest {
         val newAttempt = oldAttempt + 1L
         fixture.upsert(request(song, operationId = "server-new-running", attemptId = newAttempt), "RUNNING")
 
-        manager.deferRetryableDownloadFailure(fixture.context, song, "server-new-running", oldAttempt, null,
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(fixture.context, song, "server-new-running", oldAttempt, null,
             RetryableDownloadFailureException("safe stale failure", false, cause = SubsonicException.http(401, null)))
 
         assertEquals("RUNNING", fixture.row("server-new-running").state)
@@ -124,7 +133,7 @@ class GlobalDownloadManagerServerFailureTest {
         fixture.upsert(request(song, operationId = "server-new-pending", attemptId = newAttempt), "QUEUED")
         assertEquals("server-new-pending", findQueuedOperationIdForSong(fixture.context, song.stableKey()))
 
-        manager.deferRetryableDownloadFailure(fixture.context, song, "server-new-pending", oldAttempt, null,
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(fixture.context, song, "server-new-pending", oldAttempt, null,
             RetryableDownloadFailureException("safe stale failure", false, cause = SubsonicException.http(401, null)))
 
         assertEquals("server-new-pending", findQueuedOperationIdForSong(fixture.context, song.stableKey()))
@@ -139,7 +148,7 @@ class GlobalDownloadManagerServerFailureTest {
         val attempt = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId
         fixture.upsert(request(song, operationId = "server-core", attemptId = attempt), "CORE_COMMITTED")
 
-        manager.deferRetryableDownloadFailure(fixture.context, song, "server-core", attempt, null,
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(fixture.context, song, "server-core", attempt, null,
             RetryableDownloadFailureException("safe failure", false, cause = SubsonicException.http(401, null)))
 
         assertEquals("CORE_COMMITTED", fixture.row("server-core").state)
@@ -151,7 +160,7 @@ class GlobalDownloadManagerServerFailureTest {
         val attempt = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId
         fixture.upsert(request(song, operationId = "server-backoff", attemptId = attempt), "RUNNING")
         val error = SubsonicException.http(429, "120")
-        manager.deferRetryableDownloadFailure(fixture.context, song, "server-backoff", attempt, null,
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(fixture.context, song, "server-backoff", attempt, null,
             RetryableDownloadFailureException("safe backoff", true, cause = error, retryAfterMs = error.retryAfterMs))
         val row = fixture.row("server-backoff")
         assertEquals("DOWNLOAD_SERVER_RETRY_AFTER", row.lastErrorCode)

@@ -11,12 +11,9 @@ import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadCatalogA
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadCatalogDeleteFiles
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadCatalogDeletion
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadDeleteWaitingTasks
-import moe.ouom.neriplayer.core.download.manager.catalog.delete.GlobalDownloadManagerCatalogDeleteFilesPort
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.GlobalDownloadManagerCatalogDeletionPort
-import moe.ouom.neriplayer.core.download.manager.catalog.delete.GlobalDownloadManagerDeleteWaitingTasksPort
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DownloadCatalogMetadata
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DownloadCatalogScan
-import moe.ouom.neriplayer.core.download.manager.catalog.metadata.GlobalDownloadManagerCatalogMetadataPort
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.GlobalDownloadManagerCatalogScanPort
 import moe.ouom.neriplayer.core.download.manager.catalog.playback.DownloadCatalogPlayback
 import moe.ouom.neriplayer.core.download.manager.catalog.playback.GlobalDownloadManagerCatalogPlaybackPort
@@ -26,17 +23,12 @@ import moe.ouom.neriplayer.core.download.manager.commit.DownloadCorePublicationR
 import moe.ouom.neriplayer.core.download.manager.commit.DownloadEnrichment
 import moe.ouom.neriplayer.core.download.manager.commit.DownloadFinalization
 import moe.ouom.neriplayer.core.download.manager.commit.DownloadFinalizedPublication
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerCommitArtifactsPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerCoreCommitPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerCorePublicationRecoveryPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerEnrichmentPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerFinalizationPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerFinalizedPublicationPort
-import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
+import moe.ouom.neriplayer.core.player.download.wiring.AudioDownloadCollaborators
 
-internal class GlobalDownloadManagerCatalogWiring {
-    private val audio = buildAudioDownloadCollaborators()
-
+internal class GlobalDownloadManagerCatalogWiring(
+    audio: AudioDownloadCollaborators,
+    runtimeDependencies: DownloadRuntimeDependencies
+) {
     val catalogPlayback = DownloadCatalogPlayback(
         scope = GlobalDownloadManager.scope,
         audioOperations = audio.operationRegistry,
@@ -49,6 +41,8 @@ internal class GlobalDownloadManagerCatalogWiring {
         downloadedSongCatalog = GlobalDownloadManager.downloadedSongCatalog,
         port = GlobalDownloadManagerCatalogPlaybackPort
     )
+
+    val existingAudio = buildDownloadExistingAudio(audio, catalogPlayback)
 
     val catalogScan = DownloadCatalogScan(
         scope = GlobalDownloadManager.scope,
@@ -72,7 +66,7 @@ internal class GlobalDownloadManagerCatalogWiring {
         downloadedAudioMetadataStore = GlobalDownloadManager.downloadedAudioMetadataStore,
         downloadedSongBuilder = GlobalDownloadManager.downloadedSongBuilder,
         downloadedSongCatalog = GlobalDownloadManager.downloadedSongCatalog,
-        port = GlobalDownloadManagerCatalogMetadataPort
+        optimisticCatalogEntry = runtimeDependencies.downloadOptimisticCatalogEntry
     )
 
     val catalogArtifacts = DownloadCatalogArtifacts(
@@ -90,7 +84,8 @@ internal class GlobalDownloadManagerCatalogWiring {
         downloadedAudioMetadataStore = GlobalDownloadManager.downloadedAudioMetadataStore,
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
         requestGenerationTracker = GlobalDownloadManager.requestGenerationTracker,
-        port = GlobalDownloadManagerCorePublicationRecoveryPort
+        coreAudioLookup = runtimeDependencies.downloadCoreAudioLookup,
+        taskPresentationUpdates = runtimeDependencies.downloadTaskPresentationUpdates
     )
 
     val commitArtifacts = DownloadCommitArtifacts(
@@ -103,7 +98,7 @@ internal class GlobalDownloadManagerCatalogWiring {
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
         taskStore = GlobalDownloadManager.taskStore,
         terminalTemporaryWriteCleanup = GlobalDownloadManager.terminalTemporaryWriteCleanup,
-        port = GlobalDownloadManagerCommitArtifactsPort
+        existingAudio = existingAudio
     )
 
     val clearArtifacts = DownloadClearArtifacts(
@@ -126,7 +121,7 @@ internal class GlobalDownloadManagerCatalogWiring {
         downloadedAudioMetadataStore = GlobalDownloadManager.downloadedAudioMetadataStore,
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
         taskStore = GlobalDownloadManager.taskStore,
-        port = GlobalDownloadManagerFinalizedPublicationPort
+        taskPresentationUpdates = runtimeDependencies.downloadTaskPresentationUpdates
     )
 
     val clearCoordinator = DownloadClearCoordinator(
@@ -158,7 +153,7 @@ internal class GlobalDownloadManagerCatalogWiring {
         executionState = GlobalDownloadManager.executionState,
         finalizedPublication = finalizedPublication,
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
-        port = GlobalDownloadManagerEnrichmentPort
+        invalidCoreRecovery = runtimeDependencies.downloadInvalidCoreRecovery
     )
 
     val clearFence = DownloadClearFence(
@@ -182,7 +177,8 @@ internal class GlobalDownloadManagerCatalogWiring {
         enrichment = enrichment,
         executionState = GlobalDownloadManager.executionState,
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
-        port = GlobalDownloadManagerCoreCommitPort
+        existingAudio = existingAudio,
+        taskPresentationUpdates = runtimeDependencies.downloadTaskPresentationUpdates
     )
 
     val clearRecovery = DownloadClearRecovery(
@@ -216,7 +212,7 @@ internal class GlobalDownloadManagerCatalogWiring {
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
         scheduling = GlobalDownloadManager.scheduling,
         taskStore = GlobalDownloadManager.taskStore,
-        port = GlobalDownloadManagerFinalizationPort
+        taskPresentationUpdates = runtimeDependencies.downloadTaskPresentationUpdates
     )
 
     val catalogDeletion = DownloadCatalogDeletion(
@@ -241,8 +237,10 @@ internal class GlobalDownloadManagerCatalogWiring {
         downloadCancellation = GlobalDownloadManager.downloadCancellation,
         scheduling = GlobalDownloadManager.scheduling,
         taskStore = GlobalDownloadManager.taskStore,
-        port = GlobalDownloadManagerDeleteWaitingTasksPort
+        taskPresentationUpdates = runtimeDependencies.downloadTaskPresentationUpdates
     )
+
+    val taskCancellation = buildDownloadTaskCancellation(audio, catalogArtifacts, clearCoordinator, commitArtifacts)
 
     val catalogDeleteFiles = DownloadCatalogDeleteFiles(
         audioOperations = audio.operationRegistry,
@@ -256,6 +254,6 @@ internal class GlobalDownloadManagerCatalogWiring {
         downloadedSongCatalog = GlobalDownloadManager.downloadedSongCatalog,
         managedDownloadArtifactCoordinator = GlobalDownloadManager.managedDownloadArtifactCoordinator,
         taskStore = GlobalDownloadManager.taskStore,
-        port = GlobalDownloadManagerCatalogDeleteFilesPort
+        taskCancellation = taskCancellation
     )
 }

@@ -17,7 +17,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
@@ -132,7 +131,7 @@ class DownloadStorageRecoveryWorker(
             if (!scheduleCoordinator.failEnqueue(generation)) return
             NPLogger.w("NERI-DownloadStorageRecovery", "存储等待入队未确认，保留 Room 凭据", error)
             if (retryEnqueue) {
-                GlobalDownloadManager.scope.launch {
+                GlobalDownloadManager.launchDownloadRecovery {
                     delay(1_000L.milliseconds)
                     if (scheduleCoordinator.canRetry(generation)) {
                         enqueue(context, initialDelayMs = 0L, retryEnqueue = false)

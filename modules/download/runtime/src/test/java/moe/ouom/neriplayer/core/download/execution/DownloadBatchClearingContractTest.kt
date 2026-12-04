@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.downloadManagerWorkflowBody
+
 import moe.ouom.neriplayer.core.download.execution.persistence.canStartBatchForCurrentNetworkImpl
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import java.io.File
@@ -86,14 +88,15 @@ class DownloadBatchClearingContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val beginIndex = source.indexOf("DownloadExecutionRoomStore.beginBatchClear(")
-        val finalizeIndex = source.indexOf("DownloadExecutionRoomStore.finalizeBatchClear(")
-        val releaseIndex = source.indexOf("clearDownloadClearFence(")
+        val body = downloadManagerWorkflowBody(source, "requestAllDownloadTaskCancellation")
+        val beginIndex = body.indexOf("DownloadExecutionRoomStore.beginBatchClear(")
+        val finalizeIndex = body.indexOf("DownloadExecutionRoomStore.finalizeBatchClear(")
+        val releaseIndex = body.indexOf("clearDownloadClearFence(")
 
         assertTrue(beginIndex >= 0)
         assertTrue(finalizeIndex > beginIndex)
         assertTrue(releaseIndex > finalizeIndex)
-        assertFalse(source.contains("DownloadExecutionRoomStore.markAllOpenBatchesCancelled(appContext)"))
+        assertFalse(body.contains("DownloadExecutionRoomStore.markAllOpenBatchesCancelled(appContext)"))
     }
 
     private fun readSource(path: String): String {

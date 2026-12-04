@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadExistingAudio
+import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -35,7 +37,6 @@ import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReference
 import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -61,7 +62,8 @@ internal class DownloadCoreCommit(
     private val enrichment: DownloadEnrichment,
     private val executionState: DownloadExecutionState,
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
-    private val port: DownloadCoreCommitPort
+    private val existingAudio: DownloadExistingAudio,
+    private val taskPresentationUpdates: DownloadTaskPresentationUpdates
 ) {
     internal suspend fun completeCoreDownloadAndEnqueueEnrichment(
         context: Context,
@@ -95,7 +97,7 @@ internal class DownloadCoreCommit(
         }
         val songKey = song.stableKey()
         if (!ManagedDownloadStorage.hasReadableContent(context, storedAudio)) {
-            port.updateTaskStatus(songKey, DownloadStatus.FAILED, expectedAttemptId = expectedAttemptId)
+            taskPresentationUpdates.updateTaskStatusImpl(songKey, DownloadStatus.FAILED, expectedAttemptId = expectedAttemptId)
             catalogArtifacts.markDownloadArtifactRetryable(
                 context = context,
                 song = song,
@@ -125,7 +127,7 @@ internal class DownloadCoreCommit(
                 "忽略已请求取消的 core commit，并只清理 operation 所有的半成品: " +
                     "song=${song.name}, operationId=$operationId"
             )
-            port.rollbackCancelledDownload(
+            existingAudio.rollbackCancelledDownload(
                 context = context,
                 song = song,
                 storedAudio = storedAudio,
@@ -232,7 +234,7 @@ internal class DownloadCoreCommit(
             DownloadOperationTracePhase.CORE_COMMIT_FINISHED
         )
         if (!coreCommitResult) {
-            port.updateTaskStatus(songKey, DownloadStatus.FAILED, expectedAttemptId = expectedAttemptId)
+            taskPresentationUpdates.updateTaskStatusImpl(songKey, DownloadStatus.FAILED, expectedAttemptId = expectedAttemptId)
             catalogArtifacts.markDownloadArtifactRepairRequired(
                 context = context,
                 song = song,
@@ -694,14 +696,14 @@ internal class DownloadCoreCommit(
                 artifactLeaseId?.let { leaseId ->
                     executionState.releaseArtifactLease(songKey, leaseId)
                 }
-                port.updateTaskStatus(
+                taskPresentationUpdates.updateTaskStatusImpl(
                     songKey = songKey,
                     status = DownloadStatus.QUEUED,
                     expectedAttemptId = expectedAttemptId,
                     settleBatchPresentation = false,
                     operationId = enrichmentOperationId
                 )
-                port.publishDownloadStage(
+                taskPresentationUpdates.publishDownloadStage(
                     song = song,
                     stage = DownloadStage.WAITING_HOST,
                     operationId = enrichmentOperationId,
@@ -883,14 +885,14 @@ internal class DownloadCoreCommit(
 
         // 收尾中的 core 必须保持活动态。若进程退出，Room/ledger 会恢复这条任务，
         // 而不是把半成品留在“已下载”目录或批次完成计数中
-        port.updateTaskStatus(
+        taskPresentationUpdates.updateTaskStatusImpl(
             songKey = songKey,
             status = DownloadStatus.DOWNLOADING,
             expectedAttemptId = expectedAttemptId,
             settleBatchPresentation = false,
             operationId = normalizedOperationId
         )
-        port.publishDownloadStage(
+        taskPresentationUpdates.publishDownloadStage(
             song = song,
             stage = DownloadStage.ASSETS_ENRICHING,
             operationId = normalizedOperationId,
@@ -899,32 +901,4 @@ internal class DownloadCoreCommit(
             totalBytes = publishedAudio.sizeBytes
         )
     }
-}
-
-internal interface DownloadCoreCommitPort {
-    fun updateTaskStatus(
-        songKey: String,
-        status: DownloadStatus,
-        expectedAttemptId: Long? = null,
-        settleBatchPresentation: Boolean = true,
-        operationId: String? = null,
-        failureReason: DownloadFailureReason? = null
-    )
-
-    suspend fun rollbackCancelledDownload(
-        context: Context,
-        song: SongItem,
-        storedAudio: StoredEntry?,
-        sidecarReferences: DownloadedSidecarReferences? = null,
-        operationId: String? = null
-    )
-
-    fun publishDownloadStage(
-        song: SongItem,
-        stage: DownloadStage,
-        operationId: String? = null,
-        attemptId: Long? = null,
-        bytesRead: Long = 0L,
-        totalBytes: Long = 0L
-    )
 }

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -14,10 +16,10 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
-import moe.ouom.neriplayer.core.download.manager.recovery.restorePersistedBatchDownloadPresentations
-import moe.ouom.neriplayer.core.download.manager.runtime.deferRetryableDownloadFailure
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
 import moe.ouom.neriplayer.core.download.presentation.aggregateBatchDownloadProgress
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -42,6 +44,11 @@ import org.robolectric.annotation.Config
 class BatchMemberStallSettlementTest {
     private val fixture = DownloadExecutionRoomFixture()
     private val manager = GlobalDownloadManager
+    private val runtimeWiring by lazy {
+        val audio = buildAudioDownloadCollaborators()
+        val catalogEntry = DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog)
+        GlobalDownloadManagerRuntimeWiring(audio, DownloadRuntimeDependencies(audio, catalogEntry))
+    }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousJobs = emptySet<Job>()
@@ -91,7 +98,7 @@ class BatchMemberStallSettlementTest {
         installPresentation(identity, listOf(song))
         fixture.rewrite(request.operationId) { it.copy(retryCount = 2) }
 
-        manager.deferRetryableDownloadFailure(
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(
             fixture.context, song, request.operationId, attempt, null,
             RetryableDownloadFailureException(
                 "source missing", networkUnavailable = false, errorCode = "DOWNLOAD_SOURCE_MISSING"
@@ -115,7 +122,10 @@ class BatchMemberStallSettlementTest {
         manager.taskStore.ensureDownloadTasks(listOf(live))
         installPresentation(identity, listOf(stalled, live, queued))
 
-        val applied = BatchMemberStallSettlement(manager).settleStalled(fixture.context)
+        val settlement = BatchMemberStallSettlement(
+            DownloadBatchMemberSettlement(manager.batchPresentations, manager.taskStore, manager.batchPresentation)
+        )
+        val applied = settlement.settleStalled(fixture.context)
 
         assertEquals(1, applied)
         val terminals = presentation().terminalStates
@@ -136,7 +146,7 @@ class BatchMemberStallSettlementTest {
             val request = fixture.enqueueBatchMembers(identity, listOf(failed), attemptId = 9L).single()
             fixture.rewrite(request.operationId) { it.copy(state = "INVALID") }
 
-            manager.restorePersistedBatchDownloadPresentations(fixture.context)
+            runtimeWiring.downloadStartupStateRestore.restorePersistedBatchDownloadPresentations(fixture.context)
 
             assertEquals(DownloadBatchMemberTerminal.FAILED, fixture.member(identity, failed).terminalBits)
             // 全部成员已终态的批次不再作为开放批次恢复，进度卡不会重新出现

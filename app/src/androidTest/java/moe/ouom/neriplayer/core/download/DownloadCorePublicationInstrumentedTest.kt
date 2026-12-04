@@ -36,8 +36,6 @@ import moe.ouom.neriplayer.core.download.catalog.preview.LegacyPreviewClipCheck
 import moe.ouom.neriplayer.core.download.catalog.preview.LegacyPreviewClipCheckCodec
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.METADATA_EMBEDDING_UNSUPPORTED_CONTAINER_ERROR
-import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadOperation
-import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadsForWorkerImpl
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
@@ -412,7 +410,7 @@ class DownloadCorePublicationInstrumentedTest {
                     context, operationId, METADATA_ACTION_REQUIRED_OPERATION_STATE,
                     METADATA_EMBEDDING_UNSUPPORTED_CONTAINER_ERROR
                 ))
-                GlobalDownloadManager.recoverPostCoreDownloadsForWorkerImpl(context)
+                GlobalDownloadManager.recoverPostCoreDownloadsForWorker(context)
                 assertUntaggableCompletion(original)
             }
         }

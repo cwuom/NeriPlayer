@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.admission
 
+import moe.ouom.neriplayer.core.download.manager.facade.isBatchWaitingOperationReadableImpl
+import moe.ouom.neriplayer.core.download.manager.facade.resolveBatchWaitingOperationStableKeyImpl
 import android.content.Context
 import androidx.room.withTransaction
 import kotlin.time.Duration.Companion.milliseconds
@@ -627,7 +629,7 @@ internal class DownloadAdmission(
         }
         promotableWaitingOperationIds.forEach { operationId ->
             val directRequest = waitingBatch.requestsByOperationId[operationId]
-            val stableKey = port.resolveBatchWaitingOperationStableKey(
+            val stableKey = resolveBatchWaitingOperationStableKeyImpl(
                 directRequest = directRequest,
                 metadataStableKey = waitingOperationMetadata[operationId]?.stableKey,
                 identityStableKey = waitingOperationIdentities[operationId]?.stableKey
@@ -767,12 +769,12 @@ internal class DownloadAdmission(
             val directRequest = waitingBatch.requestsByOperationId[operationId]
             val metadata = waitingOperationMetadata[operationId]
             val identityStableKey = waitingOperationIdentities[operationId]?.stableKey
-            val stableKey = port.resolveBatchWaitingOperationStableKey(
+            val stableKey = resolveBatchWaitingOperationStableKeyImpl(
                 directRequest = directRequest,
                 metadataStableKey = metadata?.stableKey,
                 identityStableKey = identityStableKey
             )
-            if (!port.isBatchWaitingOperationReadable(
+            if (!isBatchWaitingOperationReadableImpl(
                     directRequest = directRequest,
                     metadataAvailable = metadata != null,
                     stableKey = stableKey,
@@ -945,17 +947,4 @@ internal interface DownloadAdmissionPort {
     fun recoverPendingDownloadsForNetworkRestored(context: Context, reason: String)
 
     fun wakeDownloadExecutionPump(context: Context, reason: String): Boolean
-
-    fun resolveBatchWaitingOperationStableKey(
-        directRequest: DownloadExecutionRequest?,
-        metadataStableKey: String?,
-        identityStableKey: String?
-    ): String?
-
-    fun isBatchWaitingOperationReadable(
-        directRequest: DownloadExecutionRequest?,
-        metadataAvailable: Boolean,
-        stableKey: String?,
-        identityStableKey: String?
-    ): Boolean
 }

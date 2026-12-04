@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.catalog.delete
 
+import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
@@ -43,7 +44,7 @@ internal class DownloadDeleteWaitingTasks(
     private val downloadCancellation: DownloadCancellationState,
     private val scheduling: DownloadScheduling,
     private val taskStore: DownloadTaskStore,
-    private val port: DownloadDeleteWaitingTasksPort
+    private val taskPresentationUpdates: DownloadTaskPresentationUpdates
 ) {
     internal suspend fun deferDownloadForDeleteCleanup(
         context: Context,
@@ -255,7 +256,7 @@ internal class DownloadDeleteWaitingTasks(
                 snapshots.values.forEach { snapshot ->
                     val request = snapshot.request
                     val attemptId = attempts[request.song.stableKey()] ?: return@forEach
-                    port.publishDownloadStage(
+                    taskPresentationUpdates.publishDownloadStage(
                         song = request.song,
                         stage = DownloadStage.WAITING_DELETE_CLEANUP,
                         operationId = request.operationId,
@@ -333,7 +334,7 @@ internal class DownloadDeleteWaitingTasks(
             )
             return
         }
-        port.publishDownloadStage(
+        taskPresentationUpdates.publishDownloadStage(
             song = request.song,
             stage = DownloadStage.WAITING_DELETE_CLEANUP,
             operationId = operationId,
@@ -397,15 +398,4 @@ internal class DownloadDeleteWaitingTasks(
             }
         }
     }
-}
-
-internal interface DownloadDeleteWaitingTasksPort {
-    fun publishDownloadStage(
-        song: SongItem,
-        stage: DownloadStage,
-        operationId: String? = null,
-        attemptId: Long? = null,
-        bytesRead: Long = 0L,
-        totalBytes: Long = 0L
-    )
 }

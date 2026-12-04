@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val initializeBody = methodBody(source, "initialize")
+        val initializeBody = downloadManagerWorkflowBody(source, "initialize")
         val pendingIntentIndex = initializeBody.indexOf(
             "PersistentDownloadedSongDeleteIntentStore.hasPending(appContext)"
         )
@@ -45,6 +46,15 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         assertTrue(pendingIntentIndex >= 0)
         assertTrue(fenceCheckIndex > pendingIntentIndex)
         assertTrue(replayIndex > fenceCheckIndex)
+        val attemptBody = methodBody(source, "runStartupRecoveryAttempt")
+        val resumeGuard = Regex(
+            """if\s*\(resumePersistedClearAtStartup\([^)]*\)\)\s*\{\s*return@recovery\s*\}"""
+        ).find(attemptBody)
+        assertTrue(resumeGuard != null)
+        assertTrue(
+            requireNotNull(resumeGuard).range.last <
+                attemptBody.indexOf("restoreStartupDownloadExecution(")
+        )
         assertTrue(
             source.contains(
                 "internal fun scheduleDeferredFullLibraryDeleteRecovery"
@@ -58,7 +68,7 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val cancellationBody = methodBody(source, "requestAllDownloadTaskCancellation")
+        val cancellationBody = downloadManagerWorkflowBody(source, "requestAllDownloadTaskCancellation")
         val replayBody = methodBody(source, "replayFullLibraryDeleteWithoutCatalog")
         assertTrue(
             cancellationBody.contains(
@@ -128,15 +138,14 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val cancellationBody = methodBody(source, "requestAllDownloadTaskCancellation")
+        val cancellationBody = downloadManagerWorkflowBody(source, "requestAllDownloadTaskCancellation")
         val entryBody = methodBody(source, "cancelDownloadTasksInBackground")
         val stageBody = methodBody(source, "runDownloadClearSettlement")
 
         assertTrue(
-            cancellationBody.contains(
-                "skipProviderArtifactCleanup =\n" +
-                    "                                purpose == DownloadClearPurpose.FULL_LIBRARY_DELETE"
-            )
+            Regex(
+                """skipProviderArtifactCleanup\s*=\s*purpose\s*==\s*DownloadClearPurpose\.FULL_LIBRARY_DELETE"""
+            ).containsMatchIn(cancellationBody)
         )
         assertTrue(entryBody.contains("skipProviderArtifactCleanup = skipProviderArtifactCleanup"))
         assertTrue(
@@ -148,6 +157,40 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         assertTrue(
             stageBody.indexOf("if (request.skipProviderArtifactCleanup)") <
                 stageBody.lastIndexOf("if (request.awaitProviderCleanup)")
+        )
+    }
+
+    @Test
+    fun `task clear stops before later stages when a helper defers it`() {
+        val batchSourceRoot = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/" +
+            "core/download/manager/batch/clear/"
+        val clearSource = projectFile(batchSourceRoot + "DownloadTaskClear.kt").readText()
+        val clearBody = methodBody(clearSource, "executeTaskClear")
+        val endIndex = clearBody.indexOf("finalizeTaskClear(")
+        val guards = listOf(
+            """if\s*\(!ensureTaskClearFence\([^)]*\)\)\s*return\b""",
+            """beginTaskClearBatches\([^)]*\)\s*\?:\s*return\b""",
+            """captureTaskClearOwnership\([^)]*\)\s*\?:\s*return\b""",
+            """if\s*\(tryFastTaskClear\([^)]*\)\)\s*return\b""",
+            """if\s*\((?:\w+\.)?convergeDurableTaskClear\([^)]*\)\s*\)\s*\{[^}]*\breturn\s*\}"""
+        )
+        var previousEnd = 0
+        guards.forEach { guard ->
+            val branch = Regex(guard).find(clearBody, previousEnd)
+            assertTrue("missing task clear exit for $guard", branch != null)
+            previousEnd = requireNotNull(branch).range.last + 1
+        }
+        assertTrue(endIndex > previousEnd)
+
+        val convergenceSource = projectFile(batchSourceRoot + "DownloadTaskClearConvergence.kt").readText()
+        val convergenceBody = methodBody(convergenceSource, "convergeTaskClearLoop")
+        val unsettledGuard = Regex(
+            """if\s*\(!settlement\.isSettled\)\s*\{\s*if\s*\(handleUnsettledTaskClear\([^)]*\)\)\s*continue\s+return\s*\}"""
+        ).find(convergenceBody)
+        assertTrue(unsettledGuard != null)
+        assertTrue(
+            requireNotNull(unsettledGuard).range.last <
+                convergenceBody.indexOf("purgeSettledTaskClear(")
         )
     }
 

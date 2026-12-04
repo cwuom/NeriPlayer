@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.worker
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.wiring.AudioDownloadManagerExecutionHostPort
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
@@ -58,7 +58,7 @@ class ForegroundDownloadWorker(
         }
         currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
             if (cause is CancellationException) {
-                operationId?.let(AudioDownloadManager.cancellation::pauseOperationDownloadForExecutionHost)
+                operationId?.let(AudioDownloadManagerExecutionHostPort::pauseOperationDownloadForExecutionHost)
             }
         }
         if (

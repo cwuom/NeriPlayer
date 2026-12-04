@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -37,7 +38,6 @@ import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReference
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadedArtifactIntegrityResult
 import moe.ouom.neriplayer.data.model.download.DownloadedArtifactReferenceState
@@ -169,7 +169,7 @@ internal class DownloadFinalizedPublication(
     private val downloadedAudioMetadataStore: DownloadedAudioMetadataStore,
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
     private val taskStore: DownloadTaskStore,
-    private val port: DownloadFinalizedPublicationPort
+    private val taskPresentationUpdates: DownloadTaskPresentationUpdates
 ) {
     internal suspend fun verifyFinalizedDownloadedArtifactForPublication(
         context: Context,
@@ -450,7 +450,7 @@ internal class DownloadFinalizedPublication(
             // 让刚完成的歌曲继续使用已校验引用
             retainForPlayback = true
         )
-        port.updateTaskStatus(
+        taskPresentationUpdates.updateTaskStatusImpl(
             songKey,
             DownloadStatus.COMPLETED,
             expectedAttemptId = expectedAttemptId,
@@ -488,15 +488,4 @@ internal class DownloadFinalizedPublication(
         // 会显式请求 forceRefresh
         return FinalizedDownloadPublicationResult.PUBLISHED
     }
-}
-
-internal interface DownloadFinalizedPublicationPort {
-    fun updateTaskStatus(
-        songKey: String,
-        status: DownloadStatus,
-        expectedAttemptId: Long? = null,
-        settleBatchPresentation: Boolean = true,
-        operationId: String? = null,
-        failureReason: DownloadFailureReason? = null
-    )
 }
