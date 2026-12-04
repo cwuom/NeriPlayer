@@ -586,4 +586,13 @@ abstract class PlaybackSettingsSection protected constructor() {
         descriptionRes = CoreCommonR.string.settings_play_history_sync_bili_desc,
         iconRes = CoreCommonR.drawable.ic_bilibili
     )
+
+    @AutoSetting(order = 192, ui = SettingUiType.Custom)
+    val serverPlayHistorySyncEnabled = autoSwitchSetting(
+        key = "server_play_history_sync_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_play_history_sync_server,
+        descriptionRes = CoreCommonR.string.settings_play_history_sync_server_desc,
+        icon = AutoSettingIcon.LibraryMusic
+    )
 }

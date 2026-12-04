@@ -320,6 +320,9 @@ private val SettingSearchAliases = mapOf(
     "bili_play_history_sync_enabled" to listOf(
         "哔哩哔哩", "观看历史", "历史记录", "watch history", "heartbeat", "lishi jilu"
     ),
+    "server_play_history_sync_enabled" to listOf(
+        "音乐服务器", "自建服务器", "navidrome", "subsonic", "opensubsonic", "scrobble", "播放记录", "听歌记录", "fuwuqi", "jilu"
+    ),
     "bili_sponsor_block_enabled" to listOf(
         "哔哩哔哩",
         "sponsorblock",

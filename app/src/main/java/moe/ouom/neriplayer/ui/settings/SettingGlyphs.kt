@@ -260,6 +260,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "youtube_login" -> g(Icons.Rounded.SmartDisplay, Red)
     "netease_play_history_sync_enabled" -> g(Icons.Rounded.History, Red)
     "bili_play_history_sync_enabled" -> g(Icons.Rounded.History, Pink)
+    "server_play_history_sync_enabled" -> g(Icons.Rounded.History, Teal)
     "playlist_export" -> g(Icons.Rounded.IosShare, Blue)
     "playlist_import" -> g(Icons.Rounded.FileDownload, Green)
     "config_export" -> g(Icons.Rounded.Upload, Blue)

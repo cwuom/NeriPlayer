@@ -90,6 +90,8 @@ internal fun SettingsLoginExpandedContent(
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow.collectAsStateWithLifecycle(
         initialValue = YouTubeFeatureGate.isEnabled()
     )
+    val serverProfiles by AppContainer.subsonicRepository.accounts.profiles.collectAsStateWithLifecycle()
+    val serverConfigured = remember(serverProfiles) { serverProfiles.any { it.enabled } }
     val biliProfile = rememberSettingsAccountProfile(
         request = SettingsAccountProfileRequest(bili.hasSavedCookies, bili.health.savedAt, biliAuthorization.identity),
         isActive = isActive
@@ -107,6 +109,7 @@ internal fun SettingsLoginExpandedContent(
         biliVm.refreshAuthHealth()
         neteaseVm.refreshAuthHealth()
         youtubeVm.refreshAuthHealth()
+        AppContainer.subsonicRepository.accounts.load()
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -146,6 +149,7 @@ internal fun SettingsLoginExpandedContent(
         SettingsPlayHistorySyncCard(
             neteaseSignedIn = netease.hasSavedCookies,
             biliSignedIn = bili.hasSavedCookies,
+            serverConfigured = serverConfigured,
             highlightTargetId = highlightTargetId,
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished

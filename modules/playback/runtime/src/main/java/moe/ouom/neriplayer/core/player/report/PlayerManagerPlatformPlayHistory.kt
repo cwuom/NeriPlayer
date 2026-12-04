@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -17,6 +18,7 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.history.resolveBiliPlayHistoryTarget
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 internal class PlatformPlayHistoryObserver(
     private val session: PlayerRuntimeSession,
@@ -34,6 +36,7 @@ internal class PlatformPlayHistoryObserver(
         val flagsFlow = combine(
             settingsRepo().settingFlow(AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled),
             settingsRepo().settingFlow(AutoSettingsSchema.playback.biliPlayHistorySyncEnabled),
+            settingsRepo().settingFlow(AutoSettingsSchema.playback.serverPlayHistorySyncEnabled),
             ::PlayHistorySyncFlags
         ).distinctUntilChanged()
         scope.launch {
@@ -69,7 +72,8 @@ private class PlayerSample(
 
 internal class AppPlatformPlayHistoryPort(
     private val neteaseClient: () -> NeteaseClient,
-    private val biliClient: () -> BiliClient
+    private val biliClient: () -> BiliClient,
+    private val subsonicRepository: () -> SubsonicRepository? = { null }
 ) : PlatformPlayHistoryPort {
     override fun neteaseSignedIn(): Boolean = neteaseClient().hasLogin()
 
@@ -84,5 +88,9 @@ internal class AppPlatformPlayHistoryPort(
 
     override suspend fun reportBiliProgress(target: BiliPlayHistoryTarget, playedSec: Long) {
         biliClient().reportPlayHeartbeat(target, playedSec)
+    }
+
+    override suspend fun scrobbleServer(ref: ServerSongRef, timeMs: Long) {
+        subsonicRepository()?.scrobble(ref = ref, timeMs = timeMs, submission = true)
     }
 }
