@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.player.integration.lyrics
 
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.isServerSong
@@ -11,15 +11,25 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
 
-internal object PlayerManagerLyriconLyricsLoader : LyriconLyricsLoader {
+internal interface LyriconLyricsPlayerHost {
+    suspend fun loadPreferredLyrics(song: SongItem, preference: LyricSourcePreference): PreferredLyricSourceResult?
+    suspend fun loadOriginalLyrics(song: SongItem): List<LyricEntry>
+    suspend fun loadTranslatedLyrics(song: SongItem): List<LyricEntry>
+    fun prefersWordTimedLyrics(): Boolean
+}
+
+internal object PlayerManagerLyriconLyricsLoader :
+    LyriconLyricsLoader by PlayerLyriconLyricsLoader(PlayerManagerLyriconLyricsHostPort)
+
+internal class PlayerLyriconLyricsLoader(private val host: LyriconLyricsPlayerHost) : LyriconLyricsLoader {
     override suspend fun load(
         song: SongItem,
         preferredSource: LyricSourcePreference,
         publish: (List<LyricEntry>, List<LyricEntry>, LyricSourcePreference?) -> Unit,
     ) {
-        val preferred = PlayerManager.lyricsLoader.getPreferredLyricSourceResult(song, preferredSource)
+        val preferred = host.loadPreferredLyrics(song, preferredSource)
         val lyrics = try {
-            preferred?.lyrics ?: PlayerManager.lyricsLoader.getLyrics(song, skipPreferredSource = true)
+            preferred?.lyrics ?: host.loadOriginalLyrics(song)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -28,10 +38,10 @@ internal object PlayerManagerLyriconLyricsLoader : LyriconLyricsLoader {
             return
         }
         val resolvedSource = preferred?.source
-            ?: peekResolvedServerLyricSource(song, PlayerManager.preferWordTimedLyrics)
+            ?: peekResolvedServerLyricSource(song, host.prefersWordTimedLyrics())
         currentCoroutineContext().ensureActive()
         val translatedLyrics = preferred?.translatedLyrics
-            ?: PlayerManager.lyricsLoader.getTranslatedLyrics(song, skipPreferredSource = true)
+            ?: host.loadTranslatedLyrics(song)
         currentCoroutineContext().ensureActive()
         publish(lyrics, translatedLyrics, resolvedSource)
     }
