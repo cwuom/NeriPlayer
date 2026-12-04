@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -170,7 +171,7 @@ private suspend fun readPersistedMemberTerminals(
     return try {
         DownloadExecutionRoomStore.readBatchMemberTerminals(
             context = context,
-            identity = DownloadExecutionRoomStore.DownloadBatchIdentity(batchId, generation)
+            identity = DownloadBatchIdentity(batchId, generation)
         )
     } catch (error: CancellationException) {
         throw error

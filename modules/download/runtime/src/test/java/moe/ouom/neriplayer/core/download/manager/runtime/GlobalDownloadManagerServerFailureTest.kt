@@ -5,7 +5,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRecoveryReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.request
@@ -162,10 +161,10 @@ class GlobalDownloadManagerServerFailureTest {
 
         assertEquals(0, fixture.operationDao.clearRetryDeadlinesForImmediateRecovery(System.currentTimeMillis()))
         assertEquals(deadline, fixture.row("server-backoff").nextRetryAtMs)
-        val waiting = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(fixture.context, null,
+        val waiting = DownloadExecutionRoomStore.listSchedulableForPumpPage(fixture.context, null,
             limit = 10, database = fixture.database, nowMs = deadline - 1L)
         assertTrue(waiting.requests.isEmpty())
-        val resumed = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(fixture.context, null,
+        val resumed = DownloadExecutionRoomStore.listSchedulableForPumpPage(fixture.context, null,
             limit = 10, database = fixture.database, nowMs = deadline)
         assertEquals(listOf("server-backoff"), resumed.requests.map { it.operationId })
     }

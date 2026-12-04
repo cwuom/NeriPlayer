@@ -114,7 +114,7 @@ class DownloadExecutionRoomBatchSettlementTest {
         assertNull(
             DownloadExecutionRoomStore.readBatchMemberTerminals(
                 context = fixture.context,
-                identity = DownloadExecutionRoomStore.DownloadBatchIdentity("missing", 99L),
+                identity = DownloadBatchIdentity("missing", 99L),
                 database = fixture.database
             )
         )

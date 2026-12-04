@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.execution.persistence.CoreCommitJournalRecovery
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -134,11 +135,11 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
                     coreMetadataDurable = false
                 )
                 when (recovery.outcome) {
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.COMMITTED,
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.PREPARED -> true
+                    CoreCommitJournalRecovery.Outcome.COMMITTED,
+                    CoreCommitJournalRecovery.Outcome.PREPARED -> true
 
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.MISSING,
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.BLOCKED -> {
+                    CoreCommitJournalRecovery.Outcome.MISSING,
+                    CoreCommitJournalRecovery.Outcome.BLOCKED -> {
                         NPLogger.w(
                             TAG,
                             "operation journal core commit 恢复被阻止: " +
@@ -219,15 +220,15 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
                     coreMetadataDurable = coreMetadataReady || coreMetadataWritten
                 )
                 when (recovery.outcome) {
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.COMMITTED -> {
+                    CoreCommitJournalRecovery.Outcome.COMMITTED -> {
                         true
                     }
 
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.PREPARED -> {
+                    CoreCommitJournalRecovery.Outcome.PREPARED -> {
                         false
                     }
 
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.MISSING -> {
+                    CoreCommitJournalRecovery.Outcome.MISSING -> {
                         val accepted = shouldAcceptOrphanCoreCommit(
                             allowMissingTask = allowMissingTask,
                             operationState = recovery.state,
@@ -243,7 +244,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
                         accepted
                     }
 
-                    DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.BLOCKED -> {
+                    CoreCommitJournalRecovery.Outcome.BLOCKED -> {
                         NPLogger.w(
                             TAG,
                             "core metadata 已写入但 operation journal 被取消或阻止: " +

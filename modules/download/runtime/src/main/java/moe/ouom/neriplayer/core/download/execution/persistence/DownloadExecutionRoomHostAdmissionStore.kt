@@ -1,0 +1,97 @@
+package moe.ouom.neriplayer.core.download.execution.persistence
+
+import android.content.Context
+import androidx.room.withTransaction
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+
+internal class DownloadExecutionRoomHostAdmissionStore(
+    private val access: DownloadExecutionRoomAccess
+) {
+    internal suspend fun tryAcquireHostAdmissionImpl(
+        context: Context,
+        operationId: String,
+        capacity: Int,
+        nowMs: Long = System.currentTimeMillis(),
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): Boolean {
+        if (capacity <= 0 || operationId.isBlank()) return false
+        return database.withTransaction {
+            val dao = database.downloadOperationDao()
+            // Room 只在主进程使用，其他令牌留下的记录已经无法继续拥有系统宿主
+            dao.deleteHostAdmissionsFromOtherProcesses(HOST_ADMISSION_PROCESS_TOKEN)
+            dao.deleteExpiredHostAdmissions(
+                processToken = HOST_ADMISSION_PROCESS_TOKEN,
+                cutoffMs = (nowMs - HOST_ADMISSION_HANDOFF_LEASE_MS).coerceAtLeast(0L),
+                states = HOST_ADMISSION_EXPIRABLE_STATES
+            )
+            val operation = dao.findHeader(operationId) ?: return@withTransaction false
+            if (operation.hostProcessToken == HOST_ADMISSION_PROCESS_TOKEN) {
+                return@withTransaction true
+            }
+            if (
+                operation.stopRequestedByUser ||
+                    operation.state !in HOST_ADMISSION_HANDOFF_STATES
+            ) {
+                return@withTransaction false
+            }
+            if (access.hasOtherValidWaitingStorageMutation(database, operation)) {
+                return@withTransaction false
+            }
+            if (operation.state in PUMP_OPERATION_STATES && (
+                    (operation.nextRetryAtMs ?: 0L) > nowMs ||
+                        dao.findNextUnadmittedForPump(
+                            PUMP_OPERATION_STATES, HOST_ADMISSION_PROCESS_TOKEN
+                        ) != operationId
+                    )
+            ) {
+                return@withTransaction false
+            }
+            if (dao.countHostAdmissions(HOST_ADMISSION_PROCESS_TOKEN) >= capacity) {
+                return@withTransaction false
+            }
+            dao.setHostAdmission(
+                operationId = operationId,
+                processToken = HOST_ADMISSION_PROCESS_TOKEN,
+                admittedAtMs = nowMs
+            ) > 0
+        }
+    }
+
+    internal suspend fun releaseHostAdmissionsImpl(
+        context: Context,
+        operationIds: Collection<String>,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ) {
+        val ids = operationIds.map(String::trim).filter(String::isNotBlank).distinct()
+        if (ids.isEmpty()) return
+        ids.chunked(SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
+            database.downloadOperationDao().deleteHostAdmissions(chunk)
+        }
+    }
+
+    internal suspend fun currentHostAdmissionCountImpl(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): Int {
+        return database.withTransaction {
+            val dao = database.downloadOperationDao()
+            dao.deleteHostAdmissionsFromOtherProcesses(HOST_ADMISSION_PROCESS_TOKEN)
+            dao.deleteExpiredHostAdmissions(
+                processToken = HOST_ADMISSION_PROCESS_TOKEN,
+                cutoffMs = (nowMs - HOST_ADMISSION_HANDOFF_LEASE_MS).coerceAtLeast(0L),
+                states = HOST_ADMISSION_EXPIRABLE_STATES
+            )
+            dao.countHostAdmissions(HOST_ADMISSION_PROCESS_TOKEN)
+        }
+    }
+
+    suspend fun releaseHostAdmission(
+        context: Context,
+        operationId: String,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ) {
+        if (operationId.isBlank()) return
+        database.downloadOperationDao().deleteHostAdmission(operationId)
+    }
+}

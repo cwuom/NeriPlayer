@@ -59,14 +59,14 @@ class DownloadSourceAvailabilityContractTest {
     @Test
     fun `missing operation result releases the host song mapping`() {
         val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHost.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHostExecution.kt"
         ).readText()
         val resultBody = source.substringAfter("when (result) {")
             .substringBefore("if (clearBlockedResult)")
         val missingBody = resultBody.substringAfter("DownloadExecutionResult.MissingOperation -> {")
             .substringBefore('}')
 
-        assertTrue(missingBody.contains("operationIdsBySongKey.remove("))
+        assertTrue(missingBody.contains("ownership.removeSongOperation("))
     }
 
     @Test

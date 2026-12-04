@@ -1,11 +1,12 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.execution.recovery.isArtifactRecoveryAllowed
 import moe.ouom.neriplayer.core.download.policy.shouldDeferDownloadExecutionForNetwork
 import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
 import moe.ouom.neriplayer.core.download.manager.admission.awaitDownloadAdmissionTicket
@@ -48,7 +49,6 @@ import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRecoveryReadStore
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadStorageMutationDeferredException
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
@@ -137,7 +137,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
                 .findReadableOperationsBySongKeys(
                     context = appContext,
                     songKeys = listOf(songKey),
-                    states = DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                    states = IN_FLIGHT_OPERATION_STATES,
                     excludeUserStoppedOperations = true,
                     excludedOperationIds = cancellationOperationIdsForSong(songKey)
                 )[songKey]
@@ -219,7 +219,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
                 }
                 operationState = DownloadExecutionRoomStore.state(appContext, operationId)
             }
-            if (operationState in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES) {
+            if (operationState in IN_FLIGHT_OPERATION_STATES) {
                 inFlightRequestToRecover = persistedRequest
                 if (requiresDownloadFinalizationRecovery(operationState)) {
                     restorePostCoreDownloadTask(
@@ -234,7 +234,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
                 )
                 return@admission
             }
-            if (operationState !in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES) {
+            if (operationState !in REUSABLE_OPERATION_STATES) {
                 NPLogger.w(
                     TAG,
                     "单曲下载 operation 不可调度: song=${song.name}, state=$operationState"
@@ -358,7 +358,7 @@ internal suspend fun GlobalDownloadManager.restorePostCoreDownloadTask(
     expectedRetryAttemptId: Long? = null
 ): Long? {
     val songKey = request.song.stableKey()
-    val entry = PostCoreRecoveryReadStore.entries(context, listOf(request.operationId))
+    val entry = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, listOf(request.operationId))
         .singleOrNull { entry ->
             entry.request.song.stableKey() == songKey &&
                 entry.request.attemptId == request.attemptId
@@ -397,7 +397,7 @@ internal suspend fun GlobalDownloadManager.restorePostCoreDownloadTask(
         taskStore.removeDownloadTask(songKey, attemptId)
         return null
     }
-    val currentEntry = PostCoreRecoveryReadStore.entries(context, listOf(operationId))
+    val currentEntry = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, listOf(operationId))
         .singleOrNull { entry ->
             entry.request.song.stableKey() == songKey && entry.request.attemptId == attemptId
         }

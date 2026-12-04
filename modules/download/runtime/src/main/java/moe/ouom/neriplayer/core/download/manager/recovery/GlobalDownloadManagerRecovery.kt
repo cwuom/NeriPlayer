@@ -1,5 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.download.execution.persistence.CoreCommitJournalRecovery
+import moe.ouom.neriplayer.core.download.execution.persistence.DIRECT_CACHED_COMPLETION_SOURCE_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchRecoverySnapshot
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.ProgressEntry
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.StateEntry
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -70,7 +78,6 @@ import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactPublica
 import moe.ouom.neriplayer.core.download.artifact.finalizedPublicationLeaseOrNull
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.execution.recovery.isArtifactRecoveryAllowed
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecoveryWorker
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
@@ -333,7 +340,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                                                     coreMetadataDurable = true
                                                 )
                                             recovery.outcome ==
-                                                DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome.COMMITTED
+                                                CoreCommitJournalRecovery.Outcome.COMMITTED
                                         }
                                         if (!journalReady) {
                                             NPLogger.w(
@@ -1010,7 +1017,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresenta
         }
     }
     val consistentSnapshots = snapshots.filter(
-        DownloadExecutionRoomStore.DownloadBatchRecoverySnapshot::isConsistent
+        DownloadBatchRecoverySnapshot::isConsistent
     )
     if (consistentSnapshots.isEmpty()) {
         if (snapshots.isNotEmpty()) {
@@ -1053,7 +1060,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedBatchDownloadPresenta
             .mapTo(linkedSetOf()) { member -> member.stableKey }
         batchPresentations.bindDurableIdentity(
             presentationId,
-            DownloadExecutionRoomStore.DownloadBatchIdentity(
+            DownloadBatchIdentity(
                 batchId = snapshot.batch.batchId,
                 generation = snapshot.batch.generation
             )
@@ -1109,7 +1116,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadProgress(
         // 同时创建整批候选和临时映射
         val latestBySongKey = linkedMapOf<
             String,
-            DownloadExecutionRoomStore.ProgressEntry
+            ProgressEntry
         >()
         entries.forEach { entry ->
             val songKey = entry.request.song.stableKey()
@@ -1125,7 +1132,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadProgress(
             }
         }
         val latestEntries = latestBySongKey.values.sortedWith(
-            compareBy<DownloadExecutionRoomStore.ProgressEntry> { it.queueOrder }
+            compareBy<ProgressEntry> { it.queueOrder }
                 .thenBy { it.request.operationId }
         )
         if (latestEntries.isEmpty()) return
@@ -1313,8 +1320,8 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadArtifacts(
     val durableSongs = try {
         DownloadExecutionRoomStore.listByStatesAnyLibrary(
             context = context,
-            states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES +
-                DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES +
+            states = REUSABLE_OPERATION_STATES +
+                IN_FLIGHT_OPERATION_STATES +
                 listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE),
             excludeUserStoppedOperations = true
         ).map { entry -> entry.request.song }
@@ -1608,8 +1615,8 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
         // 这里只读已经绑定到当前目录的 operation，重绑定必须由上层准入区完成
         DownloadExecutionRoomStore.listByStates(
             context = context,
-            states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES +
-                DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES +
+            states = REUSABLE_OPERATION_STATES +
+                IN_FLIGHT_OPERATION_STATES +
                 listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE),
             excludeUserStoppedOperations = true
         )
@@ -1627,7 +1634,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
         .groupBy { entry -> entry.request.song.stableKey() }
         .mapNotNull { (songKey, entries) ->
             entries.maxWithOrNull(
-                compareBy<DownloadExecutionRoomStore.StateEntry> { it.updatedAtMs }
+                compareBy<StateEntry> { it.updatedAtMs }
                     .thenBy { durableOperationRecoveryPriority(it.state) }
                     .thenBy { it.request.operationId }
             )?.let { entry -> songKey to entry }
@@ -1639,7 +1646,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
     // 不能按 UUID 排序，否则重启后会改变下载顺序
     val durableQueueDownloads = durableOperationEntryBySongKey.values
         .sortedWith(
-            compareBy<DownloadExecutionRoomStore.StateEntry> { it.queueOrder }
+            compareBy<StateEntry> { it.queueOrder }
                 .thenBy { it.createdAtMs }
                 .thenBy { it.request.operationId }
         )
@@ -1656,7 +1663,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
         }
     val durableInFlightRequests = durableOperationEntryBySongKey.values
         .asSequence()
-        .filter { entry -> entry.state in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES }
+        .filter { entry -> entry.state in IN_FLIGHT_OPERATION_STATES }
         .map { entry -> entry.request }
         .toList()
     val cancelledOperationEntries = DownloadExecutionRoomStore.listByStatesAnyLibrary(
@@ -1671,7 +1678,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
         .externallyStoppedSongKeys(context)
     val durableNetworkPoliciesBySongKey = durableOperationEntryBySongKey.values
         .sortedWith(
-            compareBy<DownloadExecutionRoomStore.StateEntry> { it.updatedAtMs }
+            compareBy<StateEntry> { it.updatedAtMs }
                 .thenBy { durableOperationRecoveryPriority(it.state) }
                 .thenBy { it.request.operationId }
         )
@@ -1738,7 +1745,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
                 operationId?.let(settledOperationIds::add)
             }
             alreadyPresent && durableEntry?.state in
-                DownloadExecutionRoomStore.DIRECT_CACHED_COMPLETION_SOURCE_STATES -> {
+                DIRECT_CACHED_COMPLETION_SOURCE_STATES -> {
                 directSettlements += PendingDownloadRecoveryDirectSettlement(
                     song = song,
                     operationId = checkNotNull(operationId),
@@ -1749,7 +1756,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
                 resumableSongs += song
             }
             alreadyPresent && durableEntry?.state in
-                DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES +
+                IN_FLIGHT_OPERATION_STATES +
                     listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE) -> {
                 // post-core 或目录等待状态必须走各自的恢复路径，不能用缓存命中
                 // 捷径把 operation 从持久队列中抹掉

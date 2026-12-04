@@ -14,7 +14,6 @@ import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecover
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadsForWorkerImpl
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.PostCoreRecoveryReadStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -106,7 +105,7 @@ class PostCoreRecoveryReadStoreTest {
                 }
                 queries.clear()
                 if (size == 128) {
-                    DownloadExecutionRoomReadStore.listByStatesAnyLibrary(context, PostCoreRecoveryReadStore.states, true, db)
+                    DownloadExecutionRoomStore.listByStatesAnyLibrary(context, PostCoreRecoveryReadStore.states, true, db)
                     val oldReads = queries.count { it.contains("length(source_hint_json)") }
                     assertEquals(size, oldReads)
                     assertTrue(oldReads > 8)
@@ -120,9 +119,9 @@ class PostCoreRecoveryReadStoreTest {
                     assertTrue(headers.size <= 8)
                     if (headers.isEmpty()) break
                     val ids = headers.map { it.operationId }
-                    val entries = PostCoreRecoveryReadStore.entries(context, ids, db)
+                    val entries = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, ids, db)
                     assertEquals(ids.toSet(), entries.map { it.request.operationId }.toSet())
-                    assertEquals(ids.size, PostCoreRecoveryReadStore.entries(context, ids, db).size)
+                    assertEquals(ids.size, DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, ids, db).size)
                     ids.forEach { assertTrue(seen.add(it)); dao.delete(it) }
                     if (seen.size == 32) {
                         first32Reads = queries.count { it.contains("length(source_hint_json)") }

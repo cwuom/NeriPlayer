@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -696,7 +698,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
                     val batchId = request.batchId
                     val batchGeneration = request.batchGeneration
                     if (batchId != null && batchGeneration != null) {
-                        DownloadExecutionRoomStore.DownloadBatchIdentity(
+                        DownloadBatchIdentity(
                             batchId = batchId,
                             generation = batchGeneration
                         )
@@ -811,7 +813,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
             DownloadExecutionRoomStore.read(session.context, request.operationId)
         }.getOrNull()
         if (
-            latestState in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES &&
+            latestState in IN_FLIGHT_OPERATION_STATES &&
                 latestRequest?.song?.stableKey() == songKey
         ) {
             session.handedOffSongKeys += songKey
@@ -1014,7 +1016,7 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadScheduleFailure(
             DownloadExecutionRoomStore.read(context, request.operationId)
         }.getOrNull()
         if (
-            latestState in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES &&
+            latestState in IN_FLIGHT_OPERATION_STATES &&
                 latestRequest?.song?.stableKey() == songKey
         ) {
             return true

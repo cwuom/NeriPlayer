@@ -61,7 +61,6 @@ import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteI
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.core.download.execution.notification.DownloadExecutionNotificationController
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.DownloadStorageRecoveryWorker
@@ -625,7 +624,7 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
                 schedulePersistedTerminalTemporaryWriteCleanup(appContext)
             }
             val restoredCatalog = restorePersistedDownloadedSongs(appContext)
-            DownloadExecutionOperationStore().pruneTerminalOperations(
+            DownloadExecutionRoomStore.createOperationStore().pruneTerminalOperations(
                 context = appContext,
                 cutoffMs = System.currentTimeMillis() -
                     TERMINAL_OPERATION_RETENTION_MS,

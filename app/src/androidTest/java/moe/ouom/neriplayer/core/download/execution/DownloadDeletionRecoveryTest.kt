@@ -9,7 +9,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
 import moe.ouom.neriplayer.core.download.manager.admission.promoteWaitingStorageMutationsForRecovery
@@ -65,7 +64,7 @@ class DownloadDeletionRecoveryTest {
                 assertEquals(old.operationId, member.operationId)
                 assertEquals(0, member.terminalBits)
             }
-            assertEquals(waiting.operationIds, DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            assertEquals(waiting.operationIds, DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db
             ).requests.map { it.operationId })
         }
@@ -86,7 +85,7 @@ class DownloadDeletionRecoveryTest {
             DownloadExecutionRoomStore.purgeFullyClearedOperations(context, listOf(old.operationId), db)
             assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
             assertEquals("QUEUED", db.downloadOperationDao().find(replacement)!!.state)
-            assertEquals(listOf(replacement), DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            assertEquals(listOf(replacement), DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db
             ).requests.map { it.operationId })
         }

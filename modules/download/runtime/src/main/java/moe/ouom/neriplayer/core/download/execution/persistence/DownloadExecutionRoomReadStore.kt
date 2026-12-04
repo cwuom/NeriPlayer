@@ -1,27 +1,19 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
-import moe.ouom.neriplayer.core.download.execution.retry.isRetryDeadlineReady
-import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.settings.download.normalized
-
-import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import android.content.Context
 import androidx.room.withTransaction
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.HeaderRequestRead
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.OperationIdentity
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.OperationRequestMetadata
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.OperationSnapshot
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.ProgressCheckpoint
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.ProgressEntry
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.StateEntry
+import moe.ouom.neriplayer.core.download.execution.retry.isRetryDeadlineReady
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.DownloadOperationDao
-import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
-import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
+import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
+import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.settings.download.normalized
 import org.json.JSONObject
 
 /**
@@ -29,9 +21,13 @@ import org.json.JSONObject
  *
  * 读取大载荷时仍由 facade 的分段解码器处理，避免查询层重新引入 CursorWindow 风险
  */
-internal object DownloadExecutionRoomReadStore {
+
+internal class DownloadExecutionRoomReadStore(
+    private val access: DownloadExecutionRoomAccess,
+    private val networkPolicyCache: DownloadExecutionNetworkPolicyCache
+) {
     private val failedProgressStates = setOf("INVALID", METADATA_ACTION_REQUIRED_OPERATION_STATE)
-    private val progressRestoreStates = DownloadExecutionRoomStore.Access.PROGRESS_CHECKPOINT_OPERATION_STATES +
+    private val progressRestoreStates = access.PROGRESS_CHECKPOINT_OPERATION_STATES +
         listOf("COMMITTING", "CORE_COMMITTED", "ASSETS_ENRICHING", "DEGRADED_COMPLETE") +
         failedProgressStates
     suspend fun read(
@@ -42,7 +38,7 @@ internal object DownloadExecutionRoomReadStore {
         return database.withTransaction {
             val dao = database.downloadOperationDao()
             val header = dao.findHeader(operationId) ?: return@withTransaction null
-            DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header).request
+            access.readRequestFromHeader(dao, header).request
         }
     }
 
@@ -61,11 +57,11 @@ internal object DownloadExecutionRoomReadStore {
             return emptyMap()
         }
         val snapshots = linkedMapOf<String, OperationSnapshot>()
-        normalizedOperationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { operationIdChunk ->
+        normalizedOperationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { operationIdChunk ->
             val chunkSnapshots = database.withTransaction {
                 val dao = database.downloadOperationDao()
                 dao.findAllHeadersByOperationIds(operationIdChunk).map { header ->
-                    val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                    val decoded = access.readRequestFromHeader(dao, header)
                     val request = decoded.request
                     header to HeaderRequestRead(
                         request = request,
@@ -77,7 +73,7 @@ internal object DownloadExecutionRoomReadStore {
                 val request = decoded.request
                 if (request == null) {
                     if (decoded.payloadWasRead) {
-                        DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header)
+                        access.invalidateMalformedPayload(database, header)
                     }
                     return@forEach
                 }
@@ -104,7 +100,7 @@ internal object DownloadExecutionRoomReadStore {
             .toList()
         if (normalizedOperationIds.isEmpty()) return emptyMap()
         return normalizedOperationIds
-            .chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)
+            .chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)
             .flatMap { operationIdChunk ->
                 database.downloadOperationDao().findAllHeadersByOperationIds(operationIdChunk)
             }
@@ -126,11 +122,11 @@ internal object DownloadExecutionRoomReadStore {
         if (normalizedOperationIds.isEmpty()) return emptyMap()
         val metadata = linkedMapOf<String, OperationRequestMetadata>()
         val malformedHeaders = mutableListOf<DownloadOperationHeaderRow>()
-        normalizedOperationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { operationIdChunk ->
+        normalizedOperationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { operationIdChunk ->
             val chunkMetadata = database.withTransaction {
                 val dao = database.downloadOperationDao()
                 dao.findAllHeadersByOperationIds(operationIdChunk).mapNotNull { header ->
-                    val sourceHintJson = DownloadExecutionRoomStore.Access.readSourceHintJson(dao, header)
+                    val sourceHintJson = access.readSourceHintJson(dao, header)
                     val root = sourceHintJson?.let { json ->
                         runCatching { JSONObject(json) }.getOrNull()
                     }
@@ -138,12 +134,12 @@ internal object DownloadExecutionRoomReadStore {
                         ?.takeIf(String::isNotBlank)
                     val artifactLeaseId = root?.optString("artifactLeaseId")
                         ?.takeIf(String::isNotBlank)
-                    if (root != null && DownloadExecutionRoomStore.Access.isFutureJournalPayload(root)) {
+                    if (root != null && access.isFutureJournalPayload(root)) {
                         return@mapNotNull null
                     }
                     if (
                         root == null ||
-                            !DownloadExecutionRoomStore.Access.isSupportedJournalPayload(root) ||
+                            !access.isSupportedJournalPayload(root) ||
                             root.optJSONObject("song") == null ||
                             sourceStableKey != null && sourceStableKey != header.stableKey
                     ) {
@@ -181,7 +177,7 @@ internal object DownloadExecutionRoomReadStore {
             }
             chunkMetadata.forEach { item -> metadata[item.operationId] = item }
         }
-        malformedHeaders.forEach { header -> DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header) }
+        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
         return metadata
     }
 
@@ -206,7 +202,7 @@ internal object DownloadExecutionRoomReadStore {
         return database.withTransaction {
             val dao = database.downloadOperationDao()
             val headers = normalizedKeys
-                .chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)
+                .chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)
                 .flatMap { keyChunk ->
                     dao.findAllHeadersByStableKeysAnyLibrary(
                         stableKeys = keyChunk,
@@ -237,14 +233,14 @@ internal object DownloadExecutionRoomReadStore {
                 val page = dao.findByStatesAfterOperationIdHeaders(
                     states = states,
                     afterOperationId = afterOperationId,
-                    limit = DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE
+                    limit = access.OPERATION_QUERY_PAGE_SIZE
                 )
                 if (page.isEmpty()) break
                 headers += page
                 val nextOperationId = page.last().operationId
                 if (nextOperationId <= afterOperationId) break
                 afterOperationId = nextOperationId
-                if (page.size < DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE) break
+                if (page.size < access.OPERATION_QUERY_PAGE_SIZE) break
             }
             readLatestNetworkPolicies(
                 dao = dao,
@@ -274,17 +270,17 @@ internal object DownloadExecutionRoomReadStore {
             .associateBy(DownloadOperationHeaderRow::operationId)
         val policiesByOperationId = linkedMapOf<String, Boolean>()
         val uncachedOperationIds = latestHeadersByStableKey.values.mapNotNull { header ->
-            val cached = DownloadExecutionRoomStore.cachedNetworkPolicy(header.operationId)
+            val cached = networkPolicyCache.get(header.operationId)
                 ?: return@mapNotNull header.operationId
             policiesByOperationId[header.operationId] = cached
             null
         }
         val operationIdChunks = uncachedOperationIds
-            .chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)
+            .chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)
         for (operationIds in operationIdChunks) {
             for (policy in dao.findNetworkPoliciesByOperationIds(operationIds)) {
                 policiesByOperationId[policy.operationId] = policy.requiresWifiNetwork
-                DownloadExecutionRoomStore.cacheNetworkPolicy(
+                networkPolicyCache.put(
                     operationId = policy.operationId,
                     requiresWifiNetwork = policy.requiresWifiNetwork,
                     updatedAtMs = latestHeadersByOperationId[policy.operationId]
@@ -325,7 +321,7 @@ internal object DownloadExecutionRoomReadStore {
         return database.withTransaction {
             database.downloadOperationDao().promoteWaitingStorageMutations(
                 operationIds = normalizedOperationIds,
-                libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context),
+                libraryId = access.currentLibraryId(context),
                 updatedAtMs = System.currentTimeMillis()
             )
         }
@@ -345,7 +341,7 @@ internal object DownloadExecutionRoomReadStore {
             .toList()
         if (normalizedOperationIds.isEmpty()) return emptyMap()
         val identities = linkedMapOf<String, OperationIdentity>()
-        normalizedOperationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { operationIdChunk ->
+        normalizedOperationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { operationIdChunk ->
             database.downloadOperationDao().findAllHeadersByOperationIds(operationIdChunk)
                 .forEach { header ->
                     identities[header.operationId] = OperationIdentity(
@@ -375,12 +371,12 @@ internal object DownloadExecutionRoomReadStore {
             val header = dao.findHeader(operationId) ?: return@withTransaction false
             if (
                 header.stableKey != normalizedKey ||
-                    header.state !in DownloadExecutionRoomStore.Access.PROGRESS_CHECKPOINT_OPERATION_STATES ||
+                    header.state !in access.PROGRESS_CHECKPOINT_OPERATION_STATES ||
                     header.stopRequestedByUser
             ) {
                 return@withTransaction false
             }
-            val request = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header).request
+            val request = access.readRequestFromHeader(dao, header).request
                 ?: return@withTransaction false
             if (
                 request.attemptId != normalizedAttemptId ||
@@ -393,7 +389,7 @@ internal object DownloadExecutionRoomReadStore {
                 stableKey = normalizedKey,
                 bytesWritten = bytesWritten.coerceAtLeast(0L),
                 totalBytes = normalizedTotalBytes,
-                expectedStates = DownloadExecutionRoomStore.Access.PROGRESS_CHECKPOINT_OPERATION_STATES
+                expectedStates = access.PROGRESS_CHECKPOINT_OPERATION_STATES
             ) > 0
         }
     }
@@ -411,11 +407,11 @@ internal object DownloadExecutionRoomReadStore {
         val header = dao.findHeader(operationId) ?: return null
         if (
             header.stableKey != normalizedKey ||
-                header.state !in DownloadExecutionRoomStore.Access.PROGRESS_CHECKPOINT_OPERATION_STATES
+                header.state !in access.PROGRESS_CHECKPOINT_OPERATION_STATES
         ) {
             return null
         }
-        val request = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header).request ?: return null
+        val request = access.readRequestFromHeader(dao, header).request ?: return null
         if (
             request.attemptId != normalizedAttemptId ||
                 request.song.stableKey() != normalizedKey
@@ -447,7 +443,7 @@ internal object DownloadExecutionRoomReadStore {
     ): Int {
         if (states.isEmpty()) return 0
         return database.downloadOperationDao().countByStatesInLibrary(
-            libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context),
+            libraryId = access.currentLibraryId(context),
             states = states
         )
     }
@@ -460,12 +456,12 @@ internal object DownloadExecutionRoomReadStore {
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
         nowMs: Long = System.currentTimeMillis()
     ): DownloadExecutionPumpPage {
-        val boundedLimit = limit.coerceIn(1, DownloadExecutionRoomStore.Access.PUMP_QUERY_MAX_ITEMS)
+        val boundedLimit = limit.coerceIn(1, access.PUMP_QUERY_MAX_ITEMS)
         var blockedByRetry = false
         val (headers, decodedRequests, nextRetryAtMs) = database.withTransaction {
             val dao = database.downloadOperationDao()
             val page = dao.findSchedulableForPumpAfterCursorHeaders(
-                states = DownloadExecutionRoomStore.Access.PUMP_OPERATION_STATES,
+                states = access.PUMP_OPERATION_STATES,
                 afterQueueOrder = afterCursor?.queueOrder,
                 afterCreatedAtMs = afterCursor?.createdAtMs,
                 afterOperationId = afterCursor?.operationId,
@@ -478,11 +474,11 @@ internal object DownloadExecutionRoomReadStore {
             Triple(
                 headers,
                 headers.map { header ->
-                    header to DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                    header to access.readRequestFromHeader(dao, header)
                 },
                 // 每个 keyset 页都返回最早 retry 截止时间，避免前页没有可调度行时丢失定时器唤醒
                 dao.findEarliestFutureRetryDeadlineForPump(
-                    states = DownloadExecutionRoomStore.Access.PUMP_OPERATION_STATES,
+                    states = access.PUMP_OPERATION_STATES,
                     nowMs = nowMs
                 )
             )
@@ -510,7 +506,7 @@ internal object DownloadExecutionRoomReadStore {
                 decoded.request
             }
         }
-        malformedHeaders.forEach { header -> DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header) }
+        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
         return DownloadExecutionPumpPage(
             requests = requests,
             nextCursor = nextCursor,
@@ -525,7 +521,7 @@ internal object DownloadExecutionRoomReadStore {
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): List<StateEntry> {
         if (states.isEmpty()) return emptyList()
-        val libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val libraryId = access.currentLibraryId(context)
         val dao = database.downloadOperationDao()
         val entries = mutableListOf<StateEntry>()
         val malformedHeaders = mutableListOf<DownloadOperationHeaderRow>()
@@ -535,13 +531,13 @@ internal object DownloadExecutionRoomReadStore {
                 libraryId = libraryId,
                 states = states,
                 afterOperationId = afterOperationId,
-                limit = DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE,
+                limit = access.OPERATION_QUERY_PAGE_SIZE,
             )
             if (page.isEmpty()) {
                 break
             }
             page.forEach { header ->
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request == null) {
                     if (decoded.payloadWasRead) malformedHeaders += header
@@ -563,11 +559,11 @@ internal object DownloadExecutionRoomReadStore {
                 break
             }
             afterOperationId = nextOperationId
-            if (page.size < DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE) {
+            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) {
                 break
             }
         }
-        malformedHeaders.forEach { header -> DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header) }
+        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
         entries.sortWith(
             compareBy<StateEntry> { it.queueOrder }
                 .thenBy { it.updatedAtMs }
@@ -595,11 +591,11 @@ internal object DownloadExecutionRoomReadStore {
             val page = dao.findByStatesAfterOperationIdHeaders(
                 states = states,
                 afterOperationId = afterOperationId,
-                limit = DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE,
+                limit = access.OPERATION_QUERY_PAGE_SIZE,
             )
             if (page.isEmpty()) break
             page.forEach { header ->
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request == null) {
                     if (decoded.payloadWasRead) malformedHeaders += header
@@ -621,9 +617,9 @@ internal object DownloadExecutionRoomReadStore {
                 break
             }
             afterOperationId = nextOperationId
-            if (page.size < DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE) break
+            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) break
         }
-        malformedHeaders.forEach { header -> DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header) }
+        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
         entries.sortWith(
             compareBy<StateEntry> { it.queueOrder }
                 .thenBy { it.updatedAtMs }
@@ -648,8 +644,8 @@ internal object DownloadExecutionRoomReadStore {
     ): Int {
         return database.withTransaction {
             database.downloadOperationDao().rehomeOperationsLibrary(
-                libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context),
-                states = DownloadExecutionRoomStore.Access.ROOT_REHOME_OPERATION_STATES,
+                libraryId = access.currentLibraryId(context),
+                states = access.ROOT_REHOME_OPERATION_STATES,
                 updatedAtMs = System.currentTimeMillis()
             )
         }
@@ -662,7 +658,7 @@ internal object DownloadExecutionRoomReadStore {
         context: Context,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): List<ProgressEntry> {
-        val libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val libraryId = access.currentLibraryId(context)
         val dao = database.downloadOperationDao()
         val entries = mutableListOf<ProgressEntry>()
         val malformedHeaders = mutableListOf<DownloadOperationHeaderRow>()
@@ -673,11 +669,11 @@ internal object DownloadExecutionRoomReadStore {
                 libraryId = libraryId,
                 states = progressRestoreStates,
                 afterOperationId = afterOperationId,
-                limit = DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE,
+                limit = access.OPERATION_QUERY_PAGE_SIZE,
             )
             if (page.isEmpty()) break
             page.forEach { header ->
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request == null) {
                     if (decoded.payloadWasRead) malformedHeaders += header
@@ -707,9 +703,9 @@ internal object DownloadExecutionRoomReadStore {
                 break
             }
             afterOperationId = nextOperationId
-            if (page.size < DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE) break
+            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) break
         }
-        malformedHeaders.forEach { header -> DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header) }
+        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
         entries.sortWith(
             compareBy<ProgressEntry> { it.queueOrder }
                 .thenBy { it.updatedAtMs }
@@ -732,11 +728,11 @@ internal object DownloadExecutionRoomReadStore {
             val page = dao.findByStatesAfterOperationIdHeaders(
                 states = progressRestoreStates,
                 afterOperationId = afterOperationId,
-                limit = DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE,
+                limit = access.OPERATION_QUERY_PAGE_SIZE,
             )
             if (page.isEmpty()) break
             page.forEach { header ->
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request == null) {
                     if (decoded.payloadWasRead) malformedHeaders += header
@@ -766,9 +762,9 @@ internal object DownloadExecutionRoomReadStore {
                 break
             }
             afterOperationId = nextOperationId
-            if (page.size < DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE) break
+            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) break
         }
-        malformedHeaders.forEach { header -> DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header) }
+        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
         entries.sortWith(
             compareBy<ProgressEntry> { it.queueOrder }
                 .thenBy { it.updatedAtMs }
@@ -806,12 +802,12 @@ internal object DownloadExecutionRoomReadStore {
         context: Context,
         operationId: String,
         stableKey: String,
-        states: List<String> = DownloadExecutionRoomStore.Access.ACTIVE_OPERATION_STATES,
+        states: List<String> = access.ACTIVE_OPERATION_STATES,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): Boolean {
         val normalizedKey = stableKey.trim().takeIf(String::isNotBlank) ?: return false
         if (operationId.isBlank() || states.isEmpty()) return false
-        val currentLibraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val currentLibraryId = access.currentLibraryId(context)
         return database.withTransaction {
             val dao = database.downloadOperationDao()
             val header = dao.findHeader(operationId) ?: return@withTransaction false
@@ -822,15 +818,15 @@ internal object DownloadExecutionRoomReadStore {
             ) {
                 return@withTransaction false
             }
-            val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+            val decoded = access.readRequestFromHeader(dao, header)
             val request = decoded.request ?: run {
                 if (decoded.payloadWasRead) {
-                    DownloadExecutionRoomStore.Access.invalidateMalformedPayloadInTransaction(database, header)
+                    access.invalidateMalformedPayloadInTransaction(database, header)
                 }
                 return@withTransaction false
             }
             if (request.song.stableKey() != normalizedKey) {
-                DownloadExecutionRoomStore.Access.invalidateMalformedPayloadInTransaction(database, header)
+                access.invalidateMalformedPayloadInTransaction(database, header)
                 return@withTransaction false
             }
             if (header.libraryId == currentLibraryId) {
@@ -846,4 +842,29 @@ internal object DownloadExecutionRoomReadStore {
         }
     }
 
+    suspend fun readPostCoreRecoveryEntries(
+        context: Context,
+        ids: Collection<String>,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): List<StateEntry> {
+        if (ids.isEmpty()) return emptyList()
+        return database.withTransaction {
+            val dao = database.downloadOperationDao()
+            dao.findAllHeadersByOperationIds(ids.distinct()).mapNotNull { header ->
+                if (header.state !in PostCoreRecoveryReadStore.states || header.stopRequestedByUser) return@mapNotNull null
+                val decoded = access.readRequestFromHeader(dao, header)
+                val request = decoded.request
+                if (request == null) {
+                    if (decoded.payloadWasRead) {
+                        access.invalidateMalformedPayloadInTransaction(database, header)
+                    }
+                    return@mapNotNull null
+                }
+                StateEntry(
+                    request, header.queueOrder, header.createdAtMs, header.state, header.updatedAtMs,
+                    header.retryCount, header.nextRetryAtMs, header.lastErrorCode
+                )
+            }
+        }
+    }
 }

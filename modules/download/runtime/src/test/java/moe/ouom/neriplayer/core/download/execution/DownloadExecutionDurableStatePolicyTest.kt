@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.PUMP_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.execution.host.canScheduleDownloadOperation
 import moe.ouom.neriplayer.core.download.execution.host.shouldHandleHostStop
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.INTERRUPTED_DOWNLOAD_OPERATION_STATES
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.core.download.execution.persistence.resolveDownloadOperationState
@@ -36,14 +38,14 @@ class DownloadExecutionDurableStatePolicyTest {
     @Test
     fun `shared pump only includes reusable transfer states`() {
         assertEquals(
-            DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES,
-            DownloadExecutionRoomStore.PUMP_OPERATION_STATES
+            REUSABLE_OPERATION_STATES,
+            PUMP_OPERATION_STATES
         )
-        assertFalse("RUNNING" in DownloadExecutionRoomStore.PUMP_OPERATION_STATES)
-        assertFalse("COMMITTING" in DownloadExecutionRoomStore.PUMP_OPERATION_STATES)
-        assertFalse("CORE_COMMITTED" in DownloadExecutionRoomStore.PUMP_OPERATION_STATES)
-        assertFalse("ASSETS_ENRICHING" in DownloadExecutionRoomStore.PUMP_OPERATION_STATES)
-        assertFalse("DEGRADED_COMPLETE" in DownloadExecutionRoomStore.PUMP_OPERATION_STATES)
+        assertFalse("RUNNING" in PUMP_OPERATION_STATES)
+        assertFalse("COMMITTING" in PUMP_OPERATION_STATES)
+        assertFalse("CORE_COMMITTED" in PUMP_OPERATION_STATES)
+        assertFalse("ASSETS_ENRICHING" in PUMP_OPERATION_STATES)
+        assertFalse("DEGRADED_COMPLETE" in PUMP_OPERATION_STATES)
     }
 
     @Test
@@ -71,7 +73,7 @@ class DownloadExecutionDurableStatePolicyTest {
     fun `legacy completed pending recovery has a dedicated reopen path`() {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
-                "DownloadExecutionRoomStore.kt"
+                "DownloadExecutionRoomWriteStore.kt"
         )
         val text = source.readText()
         val method = moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
@@ -109,11 +111,11 @@ class DownloadExecutionDurableStatePolicyTest {
         )
         assertFalse(
             METADATA_ACTION_REQUIRED_OPERATION_STATE in
-                DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+                REUSABLE_OPERATION_STATES
         )
         assertFalse(
             METADATA_ACTION_REQUIRED_OPERATION_STATE in
-                DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES
+                IN_FLIGHT_OPERATION_STATES
         )
         assertFalse(canScheduleDownloadOperation(METADATA_ACTION_REQUIRED_OPERATION_STATE))
         assertFalse(shouldHandleHostStop(METADATA_ACTION_REQUIRED_OPERATION_STATE))

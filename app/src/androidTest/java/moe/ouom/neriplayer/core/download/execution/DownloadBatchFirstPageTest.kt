@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.deleteOperationsWithAdmissions
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -152,7 +154,7 @@ class DownloadBatchFirstPageTest {
     private suspend fun withBatch(
         count: Int,
         includeLyrics: Boolean = false,
-        block: suspend (List<SongItem>, DownloadExecutionRoomStore.DownloadBatchIdentity) -> Unit
+        block: suspend (List<SongItem>, DownloadBatchIdentity) -> Unit
     ) {
         // 固定队列状态供断言使用，避免应用启动恢复与测试准备并发消费同一批 fixture
         val gate = GlobalDownloadManager.downloadAdmissionGate
@@ -167,7 +169,7 @@ class DownloadBatchFirstPageTest {
     private suspend fun withQuiescentBatch(
         count: Int,
         includeLyrics: Boolean,
-        block: suspend (List<SongItem>, DownloadExecutionRoomStore.DownloadBatchIdentity) -> Unit
+        block: suspend (List<SongItem>, DownloadBatchIdentity) -> Unit
     ) {
         val previousParallelism = currentDownloadParallelism(context)
         val id = SystemClock.elapsedRealtimeNanos()
@@ -188,7 +190,7 @@ class DownloadBatchFirstPageTest {
             publishDownloadParallelism(previousParallelism)
             songs.forEach { GlobalDownloadManager.downloadCancellation.clearForceNew(it.stableKey()) }
             val ids = db.downloadBatchDao().listMembers(batch.batchId).mapNotNull { it.operationId }
-            DownloadExecutionRoomStore.deleteOperationsWithAdmissions(db, ids)
+            deleteOperationsWithAdmissions(db, ids)
             db.openHelper.writableDatabase.execSQL(
                 "DELETE FROM download_batch_member WHERE batch_id = ?", arrayOf(batch.batchId)
             )

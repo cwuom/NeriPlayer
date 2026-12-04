@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.canStartBatchForCurrentNetworkImpl
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -12,7 +13,6 @@ import moe.ouom.neriplayer.testing.awaitProcessDeathAtSeedCheckpoint
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.recovery.resetInvalidCoreDownloadForTransfer
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
@@ -101,7 +101,7 @@ class DownloadOrderedRecoveryTest {
             db.downloadOperationDao().upsert(row.copy(updatedAtMs = 9000L))
             db.close()
             db = Room.databaseBuilder(context, NeriUserDataDatabase::class.java, name).build()
-            val next = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            val next = DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, first.nextCursor, 10, database = db, nowMs = 1000L
             )
             assertEquals(listOf("old-second", "fresh-legacy-low-order"), next.requests.map { it.operationId })
@@ -189,7 +189,7 @@ class DownloadOrderedRecoveryTest {
             DownloadExecutionRoomStore.upsert(context, request, "QUEUED", database = db)
             assertFalse(DownloadExecutionRoomStore.read(context, request.operationId, db)!!.requiresWifiNetwork)
             val batch = db.downloadBatchDao().findBatch(identity.batchId, identity.generation)!!
-            assertTrue(DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(batch, 9L))
+            assertTrue(canStartBatchForCurrentNetworkImpl(batch, 9L))
             DownloadExecutionRoomStore.clearAllOpenBatchNetworkPolicyFences(context, 9L, database = db)
             DownloadExecutionRoomStore.upsert(context, request, "QUEUED", database = db)
             assertFalse(DownloadExecutionRoomStore.read(context, request.operationId, db)!!.requiresWifiNetwork)
@@ -257,7 +257,7 @@ class DownloadOrderedRecoveryTest {
     }
 
     private suspend fun page(db: NeriUserDataDatabase, limit: Int = 10) =
-        DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null, limit, db, nowMs = 1000L)
+        DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null, limit, db, nowMs = 1000L)
 
     @Test
     fun rejectedCoreCannotBecomeReusableAfterRestartOrStaleRequestRefresh() = runBlocking {

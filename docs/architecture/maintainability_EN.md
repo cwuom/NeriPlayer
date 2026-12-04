@@ -52,8 +52,9 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | State of four playback singletons moved into replaceable controllers, DLNA casting split by responsibility (#819) | 41.48 | 29.9 | 8.5 | 81.3 | 85.6 | 29.8 |
 | `LocalPlaylistRepository` split into state, persistence and editing collaborators (#820) | 43.43 | 34.6 | 8.5 | 81.6 | 85.6 | 29.8 |
 | First `PlayerManager` leaf extensions turned into classes with constructor dependencies (#821) | 44.91 | 38.1 | 9.1 | 81.6 | 85.7 | 29.8 |
-| The 27 nested types of `ManagedDownloadStorage` moved unchanged to the top level | 47.36 | 38.8 | 19.8 | 81.7 | 85.7 | 29.8 |
-| `ManagedDownloadStorage` split into storage collaborators | 54.88 | 55.9 | 20.4 | 83.4 | 86.4 | 31.1 |
+| The 27 nested types of `ManagedDownloadStorage` moved unchanged to the top level (#822) | 47.36 | 38.8 | 19.8 | 81.7 | 85.7 | 29.8 |
+| `ManagedDownloadStorage` split into storage collaborators (#824) | 54.88 | 55.9 | 20.4 | 83.4 | 86.4 | 31.1 |
+| `DownloadExecutionRoomStore` and `DefaultDownloadExecutionHost` split into private collaborators | 64.40 | 62.2 | 54.5 | 84.1 | 86.8 | 31.1 |
 
 ## Split conventions
 

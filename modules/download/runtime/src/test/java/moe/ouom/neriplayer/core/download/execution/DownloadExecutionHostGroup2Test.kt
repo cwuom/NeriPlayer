@@ -986,18 +986,15 @@ class DownloadExecutionHostGroup2Test : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `deferred scheduler cannot lose an enqueue while its worker exits`() {
-        val hostSource = projectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHost.kt"
+                "DownloadExecutionHostScheduling.kt"
         ).readText()
-        val pumpSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHostPump.kt"
-        ).readText()
-        val enqueueBody = methodBody(pumpSource, "enqueueDeferredSchedule")
-        val triggerBody = methodBody(pumpSource, "triggerDeferredSchedules")
+        val enqueueBody = methodBody(source, "enqueueDeferredSchedule")
+        val triggerBody = methodBody(source, "triggerDeferredSchedules")
 
-        assertTrue(hostSource.contains("internal val deferredSchedulingLock = Any()"))
+        assertTrue(source.contains("private val deferredSchedulingLock = Any()"))
+        assertTrue(source.substringAfter("fun <T> withDeferredSchedulingLock").substringBefore("fun ").contains("synchronized(deferredSchedulingLock"))
         assertTrue(enqueueBody.contains("withDeferredSchedulingLock"))
         assertTrue(triggerBody.contains("synchronized(deferredSchedulingLock)"))
         assertTrue(triggerBody.contains("deferredSchedulingRunning.set(false)"))

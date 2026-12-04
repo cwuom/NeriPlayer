@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.presentation
 
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
@@ -14,7 +16,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadTaskSummary
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 
 import kotlin.math.floor
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.entity.DOWNLOAD_BATCH_POST_CORE_PENDING_FRACTION_MILLI
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -491,7 +492,7 @@ internal fun resolveBatchOperationScheduleAction(
     if (operationState == null || !requestMatchesSong) {
         return BatchOperationScheduleAction.INVALID
     }
-    if (operationState in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES) {
+    if (operationState in IN_FLIGHT_OPERATION_STATES) {
         // Room 状态可能在进程死亡或宿主异常退出后滞留为 RUNNING。
         // 只有当前进程仍持有执行标记时才能把它当作已交接，否则必须重新入宿主。
         return if (isExecuting) {
@@ -500,7 +501,7 @@ internal fun resolveBatchOperationScheduleAction(
             BatchOperationScheduleAction.SCHEDULE
         }
     }
-    if (operationState in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES) {
+    if (operationState in REUSABLE_OPERATION_STATES) {
         return BatchOperationScheduleAction.SCHEDULE
     }
     if (operationState in setOf("CANCEL_REQUESTED", "CANCELLED", "STOPPED")) {
@@ -526,8 +527,8 @@ internal fun shouldPreserveBatchPreparationForHandedOffOperation(
 }
 
 internal fun canScheduleRecoveredDownloadOperation(operationState: String?): Boolean {
-    return operationState in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES ||
-        operationState in DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES
+    return operationState in REUSABLE_OPERATION_STATES ||
+        operationState in IN_FLIGHT_OPERATION_STATES
 }
 
 /** avoids handing the same durable operation to a second live execution host */

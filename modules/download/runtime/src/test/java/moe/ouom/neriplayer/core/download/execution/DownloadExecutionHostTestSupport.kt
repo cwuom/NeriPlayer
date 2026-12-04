@@ -141,8 +141,8 @@ abstract class DownloadExecutionHostTestSupport {
     internal fun methodBody(source: String, methodName: String): String {
         val signatureStart = sequenceOf(
             "override suspend fun $methodName(",
-            "internal suspend fun DefaultDownloadExecutionHost.$methodName(",
-            "internal fun DefaultDownloadExecutionHost.$methodName(",
+            "internal suspend fun $methodName(",
+            "internal fun $methodName(",
             "private suspend fun $methodName(",
             "private fun $methodName(",
             "suspend fun $methodName("

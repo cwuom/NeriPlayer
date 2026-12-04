@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.canStartBatchForCurrentNetworkImpl
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import java.io.File
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchEntity
@@ -23,7 +24,7 @@ class DownloadBatchClearingContractTest {
         )
 
         assertFalse(
-            DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(
+            canStartBatchForCurrentNetworkImpl(
                 batch = batch,
                 currentNetworkGeneration = null
             )
@@ -65,7 +66,7 @@ class DownloadBatchClearingContractTest {
     fun `direct cached settlement releases a stale host admission`() {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
-                "DownloadExecutionRoomStore.kt"
+                "DownloadExecutionRoomWriteStore.kt"
         )
         val body = methodBody(source, "markAlreadyDownloadedCompleted")
         assertTrue(body.contains("dao.deleteHostAdmission(normalizedOperationId)"))

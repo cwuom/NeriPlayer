@@ -43,7 +43,7 @@ class UidtStopCoordinatorTest {
 
         val hostSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHost.kt"
+                "DownloadExecutionHostCancellation.kt"
         ).readText()
         val prepareStop = methodBody(
             hostSource,

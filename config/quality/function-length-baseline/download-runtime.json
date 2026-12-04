@@ -6,30 +6,11 @@
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/cleanup/ManagedDownloadFullDeleteOwnership.kt": {
     "planOwnedFullLibraryDeletion(ManagedFullDeleteInventory,Collection<DownloadedSongDeleteTarget>,Collection<DownloadedSong>,Set<String>)": 153
   },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHost.kt": {
-    "DefaultDownloadExecutionHost.executeWithRecoveryObserver(Context,String,()->Unit)": 478,
-    "DefaultDownloadExecutionHost.pump(Context)": 337
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHostPump.kt": {
-    "DefaultDownloadExecutionHost.collectPumpCandidates(Context,Int,Set<String>,Set<String>,DownloadExecutionPumpCursor?,PumpPendingPage?)": 150
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHostScheduling.kt": {
-    "DefaultDownloadExecutionHost.scheduleWithTicket(Context,DownloadExecutionRequest,ScheduleTicket)": 287
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStoreFacadeBatch.kt": {
-    "DownloadExecutionRoomStore.reconcileCoreCommitJournalImpl(Context,String,String?,Long?,Boolean,NeriUserDataDatabase)": 157
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStoreFacadeRead.kt": {
-    "DownloadExecutionRoomStore.attachBatchIdentityImpl(Context,DownloadBatchIdentity,Collection<DownloadExecutionRequest>,NeriUserDataDatabase,Long)": 126
-  },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStoreFacadeWrite.kt": {
-    "DownloadExecutionRoomStore.tryStartImpl(Context,String,Boolean,Long?,NeriUserDataDatabase,Long)": 124
-  },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/ForegroundDownloadWorker.kt": {
     "ForegroundDownloadWorker.doWork()": 135
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/admission/GlobalDownloadManagerAdmission.kt": {
-    "GlobalDownloadManager.stageAndPromotePendingDownloadQueue(Context,List<SongItem>,Boolean,DownloadExecutionRoomStore.DownloadBatchIdentity?,Boolean?,suspend(pageIndex:Int,page:StagedPendingDownloadQueue)->Unit)": 146,
+    "GlobalDownloadManager.stageAndPromotePendingDownloadQueue(Context,List<SongItem>,Boolean,DownloadBatchIdentity?,Boolean?,suspend(pageIndex:Int,page:StagedPendingDownloadQueue)->Unit)": 146,
     "GlobalDownloadManager.stageAndPromotePendingDownloadQueuePage(Context,List<SongItem>,Boolean,DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult)": 196
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/batch/GlobalDownloadManagerBatchPrepare.kt": {
@@ -147,7 +128,7 @@
     "ManagedDownloadMigrationFinalizer.verifyMigratedEntriesDetailed(Context,ManagedDownloadRootHandle,List<CopiedMigrationEntry>,ManagedMigrationProgressReporter?,suspend(CopiedMigrationEntry)->Unit)": 125
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/DownloadRecoveryRoomStore.kt": {
-    "DownloadRecoveryRoomStore.upsertWaitingStorageMutationWithRequests(List<SongItem>,Long,Boolean,Boolean,DownloadAudioQualitySelection?,Collection<String>,Collection<String>,DownloadExecutionRoomStore.DownloadBatchIdentity?)": 226
+    "DownloadRecoveryRoomStore.upsertWaitingStorageMutationWithRequests(List<SongItem>,Long,Boolean,Boolean,DownloadAudioQualitySelection?,Collection<String>,Collection<String>,DownloadBatchIdentity?)": 226
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/snapshot/ManagedDownloadSnapshotIndex.kt": {
     "ManagedDownloadSnapshotIndex.compose(List<StoredEntry>,List<StoredEntry>,Map<String,DownloadedAudioMetadata>,List<StoredEntry>,List<StoredEntry>,Boolean,Boolean,List<StoredEntry>,Map<String,DownloadedAudioMetadata>,Boolean)": 145

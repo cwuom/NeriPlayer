@@ -16,7 +16,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
@@ -109,7 +108,7 @@ class DownloadMobileContinuationTest {
             assertEquals(before.createdAtMs, resumed.createdAtMs)
             assertEquals(512L, resumed.bytesWritten)
             assertNull(resumed.nextRetryAtMs)
-            val page = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null, 10, db)
+            val page = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null, 10, db)
             assertEquals(listOf(request.operationId, unrelated.operationId), page.requests.map { it.operationId })
             assertFalse(GlobalDownloadManager.mutateWifiBoundNetworkPolicyIfStillRequired(context, oldPolicyEpoch) {
                 throw AssertionError("stale network snapshot changed resumed tasks")
