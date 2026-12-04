@@ -498,9 +498,7 @@ internal class PlaybackTransport(
         playbackAttempt.advanceRequestToken()
         playbackAttempt.cancelPlayJob()
         playbackVolume.cancelVolumeFade(resetToFull = resetVolumeBeforePause)
-        val stackHint = Throwable().stackTrace.take(6).joinToString(" <- ") {
-            "${it.fileName}:${it.lineNumber}"
-        }
+        val stackHint = pauseStackHint(Throwable().stackTrace)
         NPLogger.d(
             "NERI-PlayerManager",
             "pauseInternal: reason=$debugReason, song=${currentSongNameForProgressLog()}, positionMs=$currentPosition, state=${playbackStateName(player.playbackState)}, playWhenReady=${player.playWhenReady}, forcePersist=$forcePersist, resetVolumeBeforePause=$resetVolumeBeforePause, restoreVolumeAfterPause=$restoreVolumeAfterPause, stack=[$stackHint]"
@@ -710,3 +708,9 @@ internal class PlaybackTransport(
 }
 
 internal fun hasNonBlankMediaUrl(url: String?): Boolean = !url.isNullOrBlank()
+
+// 宿主适配器只做一行转发，跳过它们的帧，日志才能看到真正发起暂停的入口
+internal fun pauseStackHint(frames: Array<StackTraceElement>): String = frames.asSequence()
+    .filterNot { it.fileName?.endsWith("HostPort.kt") == true }
+    .take(6)
+    .joinToString(" <- ") { "${it.fileName}:${it.lineNumber}" }

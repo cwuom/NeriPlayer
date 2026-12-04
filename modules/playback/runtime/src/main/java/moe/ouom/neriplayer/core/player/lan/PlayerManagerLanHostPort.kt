@@ -2,7 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lan
 
-import androidx.media3.datasource.DataSource
+import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
@@ -11,7 +11,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
-import okhttp3.Call
 
 internal object PlayerManagerLanHostPort : LanPlayerHost {
     override val application get() = PlayerManager.application
@@ -97,8 +96,7 @@ internal object PlayerManagerLanHostPort : LanPlayerHost {
 
     override fun currentShareableStreamUrls() = PlayerManager.currentListenTogetherShareableStreamUrls()
     override fun currentPlaybackCacheKeyForRecovery() = PlayerManager.currentPlaybackCacheKeyForRecovery()
-    override fun lanRelayDataSourceFactory(): ((Call.Factory) -> DataSource.Factory)? =
-        PlayerManager.conditionalHttpFactory?.let { it::forLanRelay }
+    override fun lanRelayDataSourceFactory(): ConditionalHttpDataSourceFactory? = PlayerManager.conditionalHttpFactory
 
     override suspend fun awaitPlaybackMediaCache() = PlayerManager.engine.awaitPlaybackMediaCache()
     override fun computeCacheKey(song: SongItem) = PlayerManager.computeCacheKey(song)

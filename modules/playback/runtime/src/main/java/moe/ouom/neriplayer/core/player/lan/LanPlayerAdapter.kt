@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lan
 
+import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lan.track.lanStreamSessionSong
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lan.queue.LanQueueProjection
@@ -15,7 +16,6 @@ import android.app.Application
 import android.os.Looper
 import androidx.media3.common.Format
 import androidx.media3.common.Player
-import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.Cache
 import java.io.File
 import kotlin.math.roundToLong
@@ -56,7 +56,6 @@ import moe.ouom.neriplayer.lanltw.media.LanPresentationCodec
 import moe.ouom.neriplayer.lanltw.playback.LanPlaybackPort
 import moe.ouom.neriplayer.lanltw.playback.LanPreparedSource
 import moe.ouom.neriplayer.lanltw.playback.LanScheduledAudioPort
-import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -130,7 +129,7 @@ internal interface LanPlayerHost {
 
     fun currentShareableStreamUrls(): List<String>
     fun currentPlaybackCacheKeyForRecovery(): String?
-    fun lanRelayDataSourceFactory(): ((Call.Factory) -> DataSource.Factory)?
+    fun lanRelayDataSourceFactory(): ConditionalHttpDataSourceFactory?
     suspend fun awaitPlaybackMediaCache(): Cache?
     fun computeCacheKey(song: SongItem): String
     val currentPlaybackCache: Cache?

@@ -74,6 +74,7 @@
 | Lyricon | `LyriconLyricsPlayerHost` | `integration/lyrics/PlayerManagerLyriconLyricsHostPort.kt` |
 | 一起听 | `ListenTogetherPlaybackHost`、`ListenTogetherStreamPlayerHost` | `ltw/PlayerManagerListenTogetherHostPort.kt` |
 | 播放看门狗 | `PlaybackWatchdogPort`、`PlaybackStartupWatchdogPort`、`PlaybackRuntimeWatchdogPort` | `watchdog/PlayerManagerWatchdogPort.kt` |
+| 播放失败恢复 | `PlaybackFailureRecoveryPort` | `PlayerManagerFailureRecoveryWiring.kt` |
 
 ## 约定
 

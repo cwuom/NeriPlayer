@@ -12,7 +12,6 @@ import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResume
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailover
-import moe.ouom.neriplayer.core.player.playback.playbackFailureRecoveryOwner
 import moe.ouom.neriplayer.core.player.playback.volume.PlaybackVolumeOwner
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner

@@ -107,7 +107,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
                     ?: error("SOURCE")
                 check(result.url == ref.resourceUrl()) { "SOURCE" }
                 val factory = checkNotNull(playerHost.lanRelayDataSourceFactory()) { "SOURCE" }
-                opened = LanRelayOrigin.openRemote(factory,
+                opened = LanRelayOrigin.openRemote(factory::forLanRelay,
                     PlayerDependencies.repositories.sharedOkHttpClient, result.url.toUri(),
                     playerHost.application.cacheDir, result.mimeType, invalidate)
                 result.audioInfo?.qualityKey
@@ -180,7 +180,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
                 val origin = stripListenTogetherStreamQualityMetadata(url)
                 if (!attempted.add(origin)) continue
                 try {
-                    onOpen(LanRelayOrigin.openRemote(factory,
+                    onOpen(LanRelayOrigin.openRemote(factory::forLanRelay,
                         PlayerDependencies.repositories.sharedOkHttpClient, origin.toUri(),
                         playerHost.application.cacheDir, onInvalidated = invalidate))
                     return url
@@ -218,7 +218,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
                         candidate.url.toUri(), candidate.mimeType).also(onOpen)
                 }
             } else {
-                LanRelayOrigin.openRemote(factory,
+                LanRelayOrigin.openRemote(factory::forLanRelay,
                     PlayerDependencies.repositories.sharedOkHttpClient, candidate.url.toUri(),
                     playerHost.application.cacheDir, candidate.mimeType, invalidate).also(onOpen)
             }

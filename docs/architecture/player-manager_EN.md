@@ -74,6 +74,7 @@ Features access the player through host interfaces. The adapters forward calls a
 | Lyricon | `LyriconLyricsPlayerHost` | `integration/lyrics/PlayerManagerLyriconLyricsHostPort.kt` |
 | Listen Together | `ListenTogetherPlaybackHost`, `ListenTogetherStreamPlayerHost` | `ltw/PlayerManagerListenTogetherHostPort.kt` |
 | Playback watchdogs | `PlaybackWatchdogPort`, `PlaybackStartupWatchdogPort`, `PlaybackRuntimeWatchdogPort` | `watchdog/PlayerManagerWatchdogPort.kt` |
+| Playback failure recovery | `PlaybackFailureRecoveryPort` | `PlayerManagerFailureRecoveryWiring.kt` |
 
 ## Conventions
 
