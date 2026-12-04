@@ -57,7 +57,7 @@ class LocalPlaylistRepositoryRoomStoreTest {
                 }.exceptionOrNull())
                 assertEquals(listOf(initial), repository.playlists.value)
                 assertEquals(listOf(initial), roomStore.readIfRoomPrimary())
-                assertTrue(repository.roomStorageEnabled)
+                assertTrue(repository.isRoomStorageEnabledForTest())
                 assertEquals(0L, syncStore.mutationVersion)
                 assertTrue(syncStore.applied.isEmpty())
             }

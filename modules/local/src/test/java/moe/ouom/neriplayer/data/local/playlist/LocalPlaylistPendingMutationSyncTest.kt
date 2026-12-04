@@ -75,8 +75,7 @@ class LocalPlaylistPendingMutationSyncTest : LocalPlaylistRepositoryTestSupport(
 
         withContext(Dispatchers.IO) {
             var followingEdit: Deferred<Unit>? = null
-            repository.playlistCommitMutex.lock()
-            val queued = try {
+            val queued = repository.withPlaylistCommitLockForTest {
                 val capture = async(start = CoroutineStart.UNDISPATCHED) {
                     repository.withCommittedSyncSnapshot {
                         val edit = async(start = CoroutineStart.UNDISPATCHED) { repository.createPlaylist("following") }
@@ -86,15 +85,13 @@ class LocalPlaylistPendingMutationSyncTest : LocalPlaylistRepositoryTestSupport(
                     }
                 }
                 assertFalse(capture.isCompleted)
-                repository.publishLocked(emptyList(), syncMutation = LocalPlaylistSyncMutation(
+                repository.publishLockedForTest(emptyList(), syncMutation = LocalPlaylistSyncMutation(
                     deletedPlaylistIds = listOf(7), clearedPlaylistDeletionIds = listOf(7)
                 ))
                 assertTrue(repository.syncMutationPending.value)
                 assertEquals(oldVersion + 1L, mutations.getSyncMutationVersion())
                 mutations.failure = null
                 capture
-            } finally {
-                repository.playlistCommitMutex.unlock()
             }
 
             val captured = queued.await()

@@ -52,11 +52,11 @@
   "LocalPlaylistRepository": {
     "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/playlist/LocalPlaylistRepository.kt",
     "budget": {
-      "mutableProperties": 5,
-      "exposedMutableState": 4,
-      "extensionFiles": 4,
-      "extensionMembers": 81,
-      "lines": 1429
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 565
     }
   },
   "LocalAudioImportManager": {
