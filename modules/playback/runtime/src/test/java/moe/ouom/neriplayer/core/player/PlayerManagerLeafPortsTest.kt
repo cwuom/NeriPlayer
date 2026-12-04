@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.lan.LanGuestPlaybackSnapshot
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
-import moe.ouom.neriplayer.core.player.lifecycle.PlayerManagerStorageCacheMaintenancePort
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerPlaybackBehaviorSettingsPort
 import moe.ouom.neriplayer.core.player.lyrics.PlayerManagerLyricOffsetEditorPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalMetadataBaselinePort
@@ -176,7 +175,7 @@ class PlayerManagerLeafPortsTest {
         val previousUrl = media.mediaUrl.value
         media.publishMediaUrl("${OFFLINE_CACHE_URL_PREFIX}recent-song")
         try {
-            assertEquals("recent-song", PlayerManagerStorageCacheMaintenancePort.currentPlaybackCacheKeyForRecovery())
+            assertEquals("recent-song", player.playbackUrlCache.currentPlaybackCacheKeyForRecovery())
         } finally {
             media.publishMediaUrl(previousUrl)
         }

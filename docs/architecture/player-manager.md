@@ -12,6 +12,10 @@
 | --- | --- | --- |
 | `engine` | `PlayerEngineHandles`（`lifecycle/runtime`） | `application`、`player`、播放缓存与条件 HTTP 工厂、初始化门控、状态文件、缓存上限、offload 回退标记 |
 | `runtimeSession` | `PlayerRuntimeSession`（`lifecycle/runtime`） | `ioScope` / `mainScope` 与每次初始化重建的 owner（统计、USB 路由与存活、音频设备路由、音效、传输、睡眠定时器），重建时带入上一轮的 USB 状态 |
+| `initialization` | `PlayerInitialization`（`lifecycle`） | 串联会话准备、偏好恢复、引擎初始化、设置订阅和失败回滚 |
+| `initialization` 的协作者 | `PlayerStartupPreferences` / `PlaybackEngineFactory` / `PlayerSettingsObservers` | 应用启动偏好、装配 Media3 引擎和数据源、订阅播放设置与已提交的歌词覆盖 |
+| `audioOffload` / `audioRouteControl` | `PlaybackAudioOffload` / `PlaybackAudioRouteControl` | 更新 offload 偏好、处理音频变嘈杂和 USB 独占设置及恢复取消 |
+| `cacheClearing` / `playerRelease` | `PlaybackCacheClearing` / `PlayerRelease` | 清理音频和图片缓存，按顺序释放播放会话与引擎 |
 | `playerPreferences` | `PlayerPreferencesOwner`（`preferences`） | 设置快照：音质、歌词来源、歌词输出、播放行为、输出路由；按主题原子更新，返回旧值供观察者比较 |
 | `playbackVolume` | `PlaybackVolumeOwner`（`playback/volume`） | 淡入淡出、延迟暂停、音频路由丢失时的静音与恢复 |
 | `playbackAttempt` | `PlaybackAttemptOwner`（`playback/attempt`） | 当前起播：请求令牌、`playJob`、待加载状态、候选地址、失败计数、位置代数、曲目结束去重 |
@@ -61,6 +65,6 @@
 
 - 新状态放进合适的 owner，或新建 owner。`PlayerManager.kt` 负责门面和依赖组装。门禁会拦下 `var`、非私有可变容器、扩展文件和行数的增长。
 - 读频繁的句柄在门面上保留只读 getter（`player`、`ioScope`、`initialized` 等），写入一律通过 owner 的方法。
-- 新增跨 owner 编排放进职责类，通过构造参数接收 owner。需要调用门面或尚未迁移的行为时，通过小接口接入。
+- `PlayerManager` 的生产实现已全部迁到职责类和门面成员，扩展成员为零。跨 owner 编排通过构造参数接收协作者，需要回调门面时通过小接口接入。
 - 测试改状态用 owner 上标了 `@VisibleForTesting` 的钩子（`installForTest`、`overrideForTest`、`restoreForTest` 等），不要反射 `PlayerManager` 的字段。
 - owner 类在 `config/quality/crap-scope/playback-runtime.json` 的范围内，新增方法要有单测，CRAP ≤ 9。

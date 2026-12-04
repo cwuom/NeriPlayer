@@ -1,8 +1,6 @@
 package moe.ouom.neriplayer.core.player
 
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
-import moe.ouom.neriplayer.core.player.lifecycle.PlayerManagerStorageCacheMaintenancePort
-import moe.ouom.neriplayer.core.player.lifecycle.StorageCacheMaintenance
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlaybackBehaviorSettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerPlaybackBehaviorSettingsPort
 import moe.ouom.neriplayer.core.player.lyrics.LyricOffsetEditor
@@ -27,7 +25,6 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
 import moe.ouom.neriplayer.core.player.state.LocalPlaylistsMirror
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
-import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
@@ -70,17 +67,6 @@ internal object PlayerManagerLeafWiring {
         refresh: PlaybackUrlRefreshState
     ): ServerPlayback = ServerPlayback(
         { PlayerDependencies.repositories.subsonicRepository }, engine, nowPlaying, refresh, PlayerManagerServerPlaybackPort
-    )
-
-    fun createStorageCacheMaintenance(
-        engine: PlayerEngineHandles,
-        nowPlaying: NowPlayingStateOwner,
-        media: CurrentPlaybackMediaOwner,
-        attempt: PlaybackAttemptOwner,
-        playbackLock: Any
-    ): StorageCacheMaintenance = StorageCacheMaintenance(
-        engine, nowPlaying, media, attempt, playbackLock,
-        { PlayerDependencies.repositories.playHistoryRepo }, PlayerManagerStorageCacheMaintenancePort
     )
 
     fun createLateLongFormResume(

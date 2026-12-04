@@ -4,10 +4,6 @@ package moe.ouom.neriplayer.core.player.usb.route
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.cancelUsbExclusiveRecovery
-import moe.ouom.neriplayer.core.player.lifecycle.clearUsbExclusiveInterruptedPlaybackIntent
-import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
-import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -45,7 +41,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         PlayerManager.cancelVolumeFade(resetToFull = true)
         PlayerManager.playbackVolume.clearAudioRouteMuteSuppression(reason = "usb_exclusive_release_start:$reason")
         PlayerManager.playbackResume.updateResumeRequested(false)
-        PlayerManager.clearUsbExclusiveInterruptedPlaybackIntent("usb_exclusive_disabled")
+        PlayerManager.usbInterruptedPlaybackOwner.clear("usb_exclusive_disabled")
     }
 
     override fun deferNativeOpen(reason: String, delayMs: Long) {
@@ -103,7 +99,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     override fun scheduleSinkReconfiguration(reason: String) {
-        PlayerManager.scheduleUsbAudioSinkReconfiguration(
+        PlayerManager.usbSinkRouteOwner.schedule(
             reason = reason,
             allowWhilePlaybackActive = true,
             bypassCooldown = true
@@ -111,7 +107,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     override fun resumeInterruptedPlayback(reason: String) {
-        PlayerManager.resumeInterruptedUsbExclusivePlaybackIfNeeded(reason)
+        PlayerManager.usbInterruptedPlaybackOwner.resumeOnSystemRouteIfNeeded(reason)
     }
 
     override fun resetSystemAudioPlayer(
@@ -181,7 +177,7 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
     }
 
     override fun clearInterruptedIntent(reason: String) {
-        PlayerManager.clearUsbExclusiveInterruptedPlaybackIntent(reason)
+        PlayerManager.usbInterruptedPlaybackOwner.clear(reason)
     }
 
     override fun finishToggle(reason: String) {

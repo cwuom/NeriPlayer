@@ -208,9 +208,7 @@ internal class LyricSettingsObservers(
 
     /**
      * B 站 CC 字幕歌词的开关与轨道偏好。
-     *
      * 两者都参与歌词来源决策，变化后清空歌词缓存并让当前歌曲重新取词。
-     * 独立成文件是为了让 PlayerManagerLifecycleExtensions 保持在源码行数预算内。
      */
     fun observeBiliSubtitleLyricsSettings() {
         session.ioScope.launch {

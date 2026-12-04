@@ -12,6 +12,10 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | --- | --- | --- |
 | `engine` | `PlayerEngineHandles` (`lifecycle/runtime`) | `application`, `player`, the playback cache and conditional HTTP factory, the initialization gate, state files, the cache limit, the offload fallback flag |
 | `runtimeSession` | `PlayerRuntimeSession` (`lifecycle/runtime`) | `ioScope` / `mainScope` and the owners rebuilt on every initialization (stats, USB routing and liveness, audio device route, sound, transport, sleep timer), carrying the previous USB state across rebuilds |
+| `initialization` | `PlayerInitialization` (`lifecycle`) | Session setup, preference restoration, engine initialization, settings subscriptions, and rollback |
+| Collaborators of `initialization` | `PlayerStartupPreferences` / `PlaybackEngineFactory` / `PlayerSettingsObservers` | Apply startup preferences, assemble the Media3 engine and data sources, and observe playback settings and committed lyric overrides |
+| `audioOffload` / `audioRouteControl` | `PlaybackAudioOffload` / `PlaybackAudioRouteControl` | Update offload preferences, handle audio becoming noisy and USB exclusive settings, and cancel USB recovery |
+| `cacheClearing` / `playerRelease` | `PlaybackCacheClearing` / `PlayerRelease` | Clear audio and image caches and release the playback session and engine in order |
 | `playerPreferences` | `PlayerPreferencesOwner` (`preferences`) | Settings snapshots: quality, lyric source, lyric outputs, playback behavior, output routing; atomic per-topic updates that return the previous value for observers |
 | `playbackVolume` | `PlaybackVolumeOwner` (`playback/volume`) | Fades, the delayed pause, and muting/restoring on audio route loss |
 | `playbackAttempt` | `PlaybackAttemptOwner` (`playback/attempt`) | The current start attempt: request token, `playJob`, pending load, URL candidates, failure count, position generation, track-end deduplication |
@@ -61,6 +65,6 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 
 - Put new state in an owner. `PlayerManager.kt` provides the facade and assembles dependencies. The gate rejects growth in `var` properties, non-private mutable holders, extension files and lines.
 - Frequently read handles keep read-only getters on the facade (`player`, `ioScope`, `initialized`, …); writes always go through owner methods.
-- Put new cross-owner orchestration in classes with explicit constructor dependencies. Use small ports for calls to the facade or to behavior that still needs to be migrated.
+- `PlayerManager` has zero production extension members. Classes coordinate owners through explicit constructor dependencies and use small ports to call back into the facade.
 - Tests change state through the owners' `@VisibleForTesting` hooks (`installForTest`, `overrideForTest`, `restoreForTest`, …), never by reflecting on `PlayerManager` fields.
 - Owner classes are in the CRAP scope (`config/quality/crap-scope/playback-runtime.json`); new methods need unit tests and CRAP ≤ 9.
