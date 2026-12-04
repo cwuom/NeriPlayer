@@ -43,8 +43,13 @@ class Function:
     composable: bool
 
 
-def mask(text):
-    """Blank comments and string contents so braces and keywords only come from code; keep newlines."""
+def mask(text, keep_template_code=False, templates=True):
+    """Blank comments and string contents so braces and keywords only come from code; keep newlines.
+
+    By default code inside string templates is blanked too; keep_template_code leaves it visible while
+    the template delimiters, string contents and comments stay blanked. templates=False treats ${...}
+    as plain string text, as in Java.
+    """
     out, stack, index, size = [], [["code", 0]], 0, len(text)
 
     def emit(segment, hidden):
@@ -52,12 +57,13 @@ def mask(text):
 
     while index < size:
         frame, nested = stack[-1], len(stack) > 1
+        hide = nested and not keep_template_code
         if frame[0] == "code":
             match = CODE_TOKEN.search(text, index)
             if match is None:
-                emit(text[index:], nested)
+                emit(text[index:], hide)
                 break
-            emit(text[index:match.start()], nested)
+            emit(text[index:match.start()], hide)
             token, index = match[0], match.end()
             if token == "//":
                 end = text.find("\n", index)
@@ -75,34 +81,35 @@ def mask(text):
                     index = inner.end()
                 out.append(re.sub(r'[^\n]', " ", text[match.start():index]))
             elif token in ('"""', '"'):
-                emit(token, nested)
+                emit(token, hide)
                 stack.append(["raw" if len(token) == 3 else "string"])
             elif token == "'":
                 cursor = index + 2 if text[index:index + 1] == "\\" else index + 1
                 end = text.find("'", cursor)
                 if end < 0 or "\n" in text[index:end]:
-                    emit(token, nested)
+                    emit(token, hide)
                 else:
-                    emit("'", nested)
+                    emit("'", hide)
                     emit(text[index:end], True)
-                    emit("'", nested)
+                    emit("'", hide)
                     index = end + 1
             elif token == "`":
                 end = text.find("`", index)
                 if end < 0 or "\n" in text[index:end]:
-                    emit(token, nested)
+                    emit(token, hide)
                 else:
-                    emit("`" + re.sub(r'[(){}\[\]<>]', "_", text[index:end]) + "`", nested)
+                    emit("`" + re.sub(r'[(){}\[\]<>]', "_", text[index:end]) + "`", hide)
                     index = end + 1
             elif token == "{":
                 frame[1] += 1
-                emit(token, nested)
+                emit(token, hide)
             elif nested and frame[1] == 0:
                 stack.pop()
-                emit(token, True)
+                # 保留模板代码时分隔符遮成空格，下划线会和相邻标识符连成一个词，让 \b 匹配失效
+                out.append(" " if keep_template_code else "_")
             else:
                 frame[1] -= 1
-                emit(token, nested)
+                emit(token, hide)
         else:
             pattern = STRING_TOKEN if frame[0] == "string" else RAW_STRING_TOKEN
             match = pattern.search(text, index)
@@ -115,8 +122,11 @@ def mask(text):
                 emit(text[match.start():index + 1], True)
                 index += 1
             elif token == "${":
-                emit(token, True)
-                stack.append(["code", 0])
+                if templates:
+                    out.append("  " if keep_template_code else "__")
+                    stack.append(["code", 0])
+                else:
+                    emit(token, True)
             elif token == "\n":
                 # 普通字符串不会跨行，遇到换行说明源码不完整，回到代码状态避免吞掉后续内容
                 stack.pop()
@@ -126,7 +136,7 @@ def mask(text):
                     while text[index:index + 1] == '"':
                         index += 1
                 stack.pop()
-                emit(text[match.start():index], len(stack) > 1)
+                emit(text[match.start():index], len(stack) > 1 and not keep_template_code)
     return "".join(out)
 
 
