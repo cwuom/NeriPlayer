@@ -42,6 +42,8 @@ internal class DownloadCancellationState {
 
     fun operationIds(songKey: String): Set<String>? = operationIdsBySongKey[songKey]
 
+    fun operationIdsOrEmpty(songKey: String): Set<String> = operationIds(songKey).orEmpty()
+
     fun putOperationIds(songKey: String, operationIds: Set<String>): Set<String>? =
         operationIdsBySongKey.put(songKey, operationIds)
 

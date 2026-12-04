@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -278,7 +279,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     private suspend fun awaitBatchConfirmation(
         songs: List<SongItem>,
         timeoutMs: Long = 10_000L
-    ): GlobalDownloadManager.TrafficRiskDownloadRequest =
+    ): TrafficRiskDownloadRequest =
         withTimeout(timeoutMs) {
             val confirmation = async(start = CoroutineStart.UNDISPATCHED) {
                 manager.trafficRiskDownloadRequests.first()

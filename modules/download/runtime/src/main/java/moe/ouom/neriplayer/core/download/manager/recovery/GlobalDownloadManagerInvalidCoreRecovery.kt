@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -12,9 +13,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.retry.DOWNLOAD_INTEGRITY_MAX_FAILURES
 import moe.ouom.neriplayer.core.download.manager.commit.inspectFinalizedDownloadedAudio
 import moe.ouom.neriplayer.core.download.manager.runtime.isRecoveryMetadataOwnedBySong
-import moe.ouom.neriplayer.core.download.manager.runtime.loadFinalizationRecoverySnapshot
-import moe.ouom.neriplayer.core.download.manager.batch.forgetPendingDownloadQueueEntriesForOperation
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
+import moe.ouom.neriplayer.core.download.manager.batch.request.forgetPendingDownloadQueueEntriesForOperation
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.policy.hasDownloadedAudioDurationMismatch
@@ -75,7 +74,7 @@ internal suspend fun GlobalDownloadManager.requeueInvalidCoreAudio(
         request.attemptId?.let { attemptId ->
             updateTaskStatus(song.stableKey(), DownloadStatus.QUEUED, expectedAttemptId = attemptId)
         }
-        wakeDownloadExecutionPump(context, reason = reason)
+        scheduling.wakeDownloadExecutionPump(context, reason = reason)
         return true
     } finally {
         directoryLease?.close()
@@ -157,7 +156,7 @@ internal suspend fun GlobalDownloadManager.requeueConfirmedMissingCoreAudio(
         if (!audioReference.isNullOrBlank() && evidence != ManagedDownloadReferenceLookup.Result.Missing) {
             return false
         }
-        val snapshot = loadFinalizationRecoverySnapshot(
+        val snapshot = scheduling.loadFinalizationRecoverySnapshot(
             context, forceRefresh = true, allowFreshCacheReuse = false
         ) ?: return false
         if (!snapshot.rootEntriesComplete) return false

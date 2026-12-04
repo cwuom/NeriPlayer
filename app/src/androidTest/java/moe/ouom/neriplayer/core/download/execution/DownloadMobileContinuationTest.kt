@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.MobileDataDownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.util.Log
@@ -18,7 +20,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
-import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
 import moe.ouom.neriplayer.core.download.manager.facade.continueDownloadsOnMobileDataAndWake
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
@@ -69,9 +70,9 @@ class DownloadMobileContinuationTest {
             DownloadExecutionRoomStore.upsert(context, unrelated, "QUEUED", queueOrder = 1, database = db)
             GlobalDownloadManager.networkPolicy.overrideMobileDataAllowedForTest(false)
             val oldPolicyEpoch = GlobalDownloadManager.networkPolicy.wifiBoundPolicyEpoch()
-            val confirmation = GlobalDownloadManager.MobileDataDownloadInterruptionRequest(
+            val confirmation = MobileDataDownloadInterruptionRequest(
                 id = 1L, networkType = TrafficNetworkType.MOBILE, taskCount = 1,
-                batchIdentities = listOf(GlobalDownloadManager.MobileDataDownloadBatchIdentity(identity.batchId, identity.generation)),
+                batchIdentities = listOf(MobileDataDownloadBatchIdentity(identity.batchId, identity.generation)),
                 networkGeneration = generation
             )
 
@@ -110,7 +111,7 @@ class DownloadMobileContinuationTest {
             assertNull(resumed.nextRetryAtMs)
             val page = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null, 10, db)
             assertEquals(listOf(request.operationId, unrelated.operationId), page.requests.map { it.operationId })
-            assertFalse(GlobalDownloadManager.mutateWifiBoundNetworkPolicyIfStillRequired(context, oldPolicyEpoch) {
+            assertFalse(GlobalDownloadManager.admission.mutateWifiBoundNetworkPolicyIfStillRequired(context, oldPolicyEpoch) {
                 throw AssertionError("stale network snapshot changed resumed tasks")
             })
         } finally {

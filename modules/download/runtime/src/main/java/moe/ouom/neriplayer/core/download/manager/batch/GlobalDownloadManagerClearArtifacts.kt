@@ -1,11 +1,12 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.DownloadClearSettlement
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility
@@ -73,7 +74,7 @@ private fun deferDownloadClearForDirectoryMutation(
         it.song.stableKey()
     }).filter(String::isNotBlank).toSet()
     NPLogger.w(
-        GlobalDownloadManager.TAG,
+        TAG,
         "目录迁移占用下载目录，延后清空物理清理: songs=${residualSongKeys.size}"
     )
     return DownloadClearSettlement(
@@ -122,7 +123,7 @@ private suspend fun GlobalDownloadManager.cleanupDownloadClearPendingArtifacts(
     // pending 音频和恢复元数据统一批量删除。逐 operation 扫描 staging 目录会把
     // 大批量清空退化为 O(歌曲数) 次目录遍历，且更容易撞上 SAF 瞬时失败。
     val clearProgressReporter = request.clearToken?.let { token ->
-        createDownloadClearProgressReporter(
+        clearProgress.createDownloadClearProgressReporter(
             token = token,
             affectedItemCount = activeKeys.size
         )
@@ -178,7 +179,7 @@ private suspend fun cleanupOrphanPendingArtifactsForClear(
     throw cancellation
 } catch (error: Throwable) {
     NPLogger.w(
-        GlobalDownloadManager.TAG,
+        TAG,
         "清空孤儿 pending 收敛异常，保留栅栏重试: ${error.message}",
         error
     )
@@ -198,7 +199,7 @@ private suspend fun scanDownloadClearPendingArtifacts(
     throw cancellation
 } catch (error: Throwable) {
     NPLogger.w(
-        GlobalDownloadManager.TAG,
+        TAG,
         "下载清空无法确认 pending artifact 快照，保持栅栏重试: " +
             error.message,
         error
@@ -285,7 +286,7 @@ private fun GlobalDownloadManager.publishBlockedDownloadClearArtifactProgress(
         totalItemCount = retainedTotalItemCount,
         resetItemWatermark = scanComplete
     )
-    persistDownloadClearProgress(
+    clearProgress.persistDownloadClearProgress(
         context = context,
         token = token
     )

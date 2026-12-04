@@ -7,7 +7,6 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactState
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.recovery.claimArtifactForRecovery
 import moe.ouom.neriplayer.core.download.policy.commit.finalizedPublicationRecoveryLeaseOwnerId
 import android.content.Context
 import androidx.room.Room
@@ -168,7 +167,7 @@ class DownloadArtifactRecoveryAdmissionTest {
                 )
             )
 
-            val claimed = GlobalDownloadManager.claimArtifactForRecovery(
+            val claimed = GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                 context = context,
                 song = song,
                 operationId = request.operationId,
@@ -227,7 +226,7 @@ class DownloadArtifactRecoveryAdmissionTest {
             )
 
             assertNull(
-                GlobalDownloadManager.claimArtifactForRecovery(
+                GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                     context = context,
                     song = song,
                     operationId = request.operationId,
@@ -268,7 +267,7 @@ class DownloadArtifactRecoveryAdmissionTest {
             )
 
             assertNull(
-                GlobalDownloadManager.claimArtifactForRecovery(
+                GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                     context = context,
                     song = song,
                     operationId = null,
@@ -304,7 +303,7 @@ class DownloadArtifactRecoveryAdmissionTest {
             )
 
             assertNull(
-                GlobalDownloadManager.claimArtifactForRecovery(
+                GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                     context = context,
                     song = song,
                     operationId = null,
@@ -353,7 +352,7 @@ class DownloadArtifactRecoveryAdmissionTest {
             )
 
             assertNull(
-                GlobalDownloadManager.claimArtifactForRecovery(
+                GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                     context = context,
                     song = song,
                     operationId = request.operationId,
@@ -406,7 +405,7 @@ class DownloadArtifactRecoveryAdmissionTest {
                 )
             )
 
-            val claimed = GlobalDownloadManager.claimArtifactForRecovery(
+            val claimed = GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                 context = context,
                 song = song,
                 operationId = request.operationId,
@@ -464,7 +463,7 @@ class DownloadArtifactRecoveryAdmissionTest {
             )
 
             assertNotNull(
-                GlobalDownloadManager.claimArtifactForRecovery(
+                GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                     context = context,
                     song = song,
                     operationId = request.operationId,
@@ -479,7 +478,7 @@ class DownloadArtifactRecoveryAdmissionTest {
             database.close()
             database = open()
             assertNotNull(
-                GlobalDownloadManager.claimArtifactForRecovery(
+                GlobalDownloadManager.recoveryLease.claimArtifactForRecovery(
                     context = context,
                     song = song,
                     operationId = request.operationId,

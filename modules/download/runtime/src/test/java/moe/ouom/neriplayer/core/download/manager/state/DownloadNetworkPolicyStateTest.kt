@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadInterruptionRequest
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.playback
 
+import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferenceRegistry
@@ -872,7 +873,7 @@ internal class AudioDownloadPlaybackCoordinator(
         }
         val reference = GlobalDownloadManager.findFastCachedDownloadedSongPlaybackUri(context, song)
             ?: return null
-        return GlobalDownloadManager.resolveStoredAudio(context, reference)
+        return resolveStoredAudio(context, reference)
     }
 
     private fun resolveRecentlyCommittedAudioReference(

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,12 +19,8 @@ import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirector
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.catalog.cancelScheduledDownloadedSongsCatalogPersist
 import moe.ouom.neriplayer.core.download.manager.catalog.persistConfirmedEmptyDownloadedSongsCatalog
 import moe.ouom.neriplayer.core.download.manager.catalog.persistDownloadedSongsCatalog
-import moe.ouom.neriplayer.core.download.manager.catalog.publishConfirmedDeleteRecoveryCatalog
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.core.download.policy.clear.DOWNLOAD_CLEAR_MAX_DURABLE_RETRY_ROUNDS
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
@@ -320,7 +317,7 @@ internal suspend fun GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog
         NPLogger.w(TAG, "无 catalog 全库删除引用失败: ${error.message}", error)
         return false
     }
-    publishConfirmedDeleteRecoveryCatalog(appContext, intent, deletedReferences)
+    deleteRecoveryCatalog.publishConfirmedDeleteRecoveryCatalog(appContext, intent, deletedReferences)
     val remainingReferences = requestedReferences - deletedReferences
     if (remainingReferences.isNotEmpty() || !plan.snapshotComplete) {
         updateProgress(
@@ -379,9 +376,9 @@ private suspend fun GlobalDownloadManager.finalizeFullLibraryDeleteReplay(appCon
         return false
     }
     synchronized(downloadedSongCatalog.mutationLock) {
-        publishDownloadedSongs(appContext, emptyList(), persistCatalog = false)
+        catalogPublication.publishDownloadedSongs(appContext, emptyList(), persistCatalog = false)
     }
-    cancelScheduledDownloadedSongsCatalogPersist()
+    catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
     val catalogPersisted = catalogPersistence.mutex.withLock {
         persistConfirmedEmptyDownloadedSongsCatalog(appContext)
     }
@@ -401,7 +398,7 @@ private suspend fun GlobalDownloadManager.finalizeFullLibraryDeleteReplay(appCon
     }
     clearPersistedDownloadClearProgress(appContext)
     finishReleasedTaskClearState(appContext)
-    wakeDownloadExecutionPump(appContext, "full_library_delete_released")
+    scheduling.wakeDownloadExecutionPump(appContext, "full_library_delete_released")
     return true
 }
 
@@ -409,7 +406,7 @@ internal suspend fun GlobalDownloadManager.finishUnconfirmedFullLibraryDelete(co
     val appContext = context.applicationContext
     if (!isFullLibraryDeleteCancellationSettled(appContext)) return false
     val clearEpoch = PersistentDownloadClearFenceStore.currentEpoch(appContext)
-    cancelScheduledDownloadedSongsCatalogPersist()
+    catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
     val catalogPersisted = catalogPersistence.mutex.withLock {
         persistDownloadedSongsCatalog(appContext, downloadedSongCatalog.songs.value)
     }
@@ -436,6 +433,6 @@ internal suspend fun GlobalDownloadManager.finishUnconfirmedFullLibraryDelete(co
     if (!fenceReleased) return false
     clearPersistedDownloadClearProgress(appContext)
     finishReleasedTaskClearState(appContext)
-    wakeDownloadExecutionPump(appContext, "full_library_delete_unconfirmed")
+    scheduling.wakeDownloadExecutionPump(appContext, "full_library_delete_unconfirmed")
     return true
 }

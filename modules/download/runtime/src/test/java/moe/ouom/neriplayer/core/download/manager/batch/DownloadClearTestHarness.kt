@@ -90,7 +90,7 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
 
     /** 模拟清空循环已经接管的歌曲：标记取消并失效请求代次，返回对应的取消代次 */
     fun captureCancellation(songKey: String): Map<String, Long?> {
-        manager.markSongCancelled(songKey)
+        manager.downloadCancellation.markCancelled(songKey)
         return manager.invalidateDownloadRequestGenerations(setOf(songKey)).generationsBySongKey
     }
 

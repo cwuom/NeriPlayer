@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import android.content.Context
 import kotlinx.coroutines.CancellationException
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
 import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
@@ -49,10 +49,10 @@ internal class GlobalDownloadManagerBatchMemberSettlementPort(
         }
         .mapTo(hashSetOf()) { task -> task.song.stableKey() }
 
-    override fun isClearFenceActive(context: Context): Boolean = manager.isDownloadClearFenceActive(context)
+    override fun isClearFenceActive(context: Context): Boolean = isDownloadClearFenceActive(context)
 
     override fun onPresentationCompleted(presentationId: Long) {
-        manager.scheduleCompletedBatchDownloadPresentationRemoval(presentationId)
+        manager.batchPresentation.scheduleCompletedBatchDownloadPresentationRemoval(presentationId)
     }
 }
 

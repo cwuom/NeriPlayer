@@ -34,7 +34,6 @@ import moe.ouom.neriplayer.core.download.artifact.DownloadCorePublicationCoordin
 import moe.ouom.neriplayer.core.download.bootstrap.ManagedLibraryRebuilder
 import moe.ouom.neriplayer.core.download.catalog.preview.LegacyPreviewClipCheck
 import moe.ouom.neriplayer.core.download.catalog.preview.LegacyPreviewClipCheckCodec
-import moe.ouom.neriplayer.core.download.manager.recovery.markLegacyPreviewClipsFromRoot
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.METADATA_EMBEDDING_UNSUPPORTED_CONTAINER_ERROR
 import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadOperation
@@ -343,7 +342,7 @@ class DownloadCorePublicationInstrumentedTest {
                 expectedCover = true, expectedLyric = true, expectedTranslatedLyric = true, expectedRomanizedLyric = true,
                 lyricContent = lyrics[0], translatedLyricContent = lyrics[1], romanizedLyricContent = lyrics[2]
             )
-            assertEquals(GlobalDownloadManager.MetadataPostProcessingResult.UNSUPPORTED_CONTAINER,
+            assertEquals(MetadataPostProcessingResult.UNSUPPORTED_CONTAINER,
                 GlobalDownloadManager.runDownloadedAudioMetadataPostProcessing(context, pending, song, sidecars))
             assertArrayEquals(original, read(pending.reference))
             assertTrue(DownloadedAudioMetadataStore(1, 0L, "PublicationTest").persist(
@@ -526,7 +525,7 @@ class DownloadCorePublicationInstrumentedTest {
             var check: LegacyPreviewClipCheck? = null
             while (check == null) {
                 while (GlobalDownloadManager.startupRecoveryState.legacyPreviewClipCheck.isActive) delay(20L)
-                GlobalDownloadManager.markLegacyPreviewClipsFromRoot(context)
+                GlobalDownloadManager.legacyPreviewClipRecovery.markLegacyPreviewClipsFromRoot(context)
                 while (GlobalDownloadManager.startupRecoveryState.legacyPreviewClipCheck.isActive) delay(20L)
                 check = LegacyPreviewClipCheckCodec.decode(
                     dao.getMigrationMetadata(LegacyPreviewClipCheckCodec.METADATA_KEY)?.value

@@ -44,7 +44,7 @@ class GlobalDownloadManagerCancellationSettlementTest {
             }
             GlobalDownloadManager.downloadCancellation.markCancelled(songKey)
 
-            assertTrue(GlobalDownloadManager.awaitSongCancellationSettled(
+            assertTrue(GlobalDownloadManager.downloadRuntime.awaitSongCancellationSettled(
                 songKey = songKey,
                 timeoutMs = 2_000L,
                 logProgress = false
@@ -88,7 +88,7 @@ class GlobalDownloadManagerCancellationSettlementTest {
             }
             GlobalDownloadManager.downloadCancellation.markCancelled(songKey)
 
-            assertTrue(GlobalDownloadManager.awaitSongCancellationSettled(
+            assertTrue(GlobalDownloadManager.downloadRuntime.awaitSongCancellationSettled(
                 songKey = songKey,
                 timeoutMs = 2_000L,
                 logProgress = false,
@@ -128,7 +128,7 @@ class GlobalDownloadManagerCancellationSettlementTest {
             withTimeout(2_000.milliseconds) { started.await() }
             GlobalDownloadManager.downloadCancellation.markCancelled(songKey)
 
-            assertFalse(GlobalDownloadManager.awaitSongCancellationSettled(
+            assertFalse(GlobalDownloadManager.downloadRuntime.awaitSongCancellationSettled(
                 songKey = songKey,
                 timeoutMs = 25L,
                 logProgress = false,
@@ -139,7 +139,7 @@ class GlobalDownloadManagerCancellationSettlementTest {
             assertTrue(coordinator.isActive(operationId))
             assertTrue(GlobalDownloadManager.isSongCancelled(songKey))
             releaseCleanup.complete(Unit)
-            assertTrue(GlobalDownloadManager.awaitSongCancellationSettled(
+            assertTrue(GlobalDownloadManager.downloadRuntime.awaitSongCancellationSettled(
                 songKey = songKey,
                 timeoutMs = 2_000L,
                 logProgress = false,

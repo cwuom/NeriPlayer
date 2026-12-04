@@ -3,8 +3,8 @@ package moe.ouom.neriplayer.core.download.manager.state
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.ActiveProgressCheckpointBinding
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PendingProgressCheckpoint
+import moe.ouom.neriplayer.core.download.ActiveProgressCheckpointBinding
+import moe.ouom.neriplayer.core.download.PendingProgressCheckpoint
 import moe.ouom.neriplayer.core.download.policy.PendingWorkingProgressSnapshot
 import moe.ouom.neriplayer.core.player.download.progress.DownloadProgressProjectionStore
 

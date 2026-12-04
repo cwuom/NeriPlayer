@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -7,14 +8,8 @@ import moe.ouom.neriplayer.core.download.policy.CompletedDownloadFinalizationAct
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.resolveCompletedDownloadFinalizationAction
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.admission.openDownloadAdmissionTicketOrNull
-import moe.ouom.neriplayer.core.download.manager.admission.scheduleStartupArtifactRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRetryable
 import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.presentation.shouldApplyTaskMutation
 import moe.ouom.neriplayer.core.download.policy.commit.shouldDemotePublishedAudioForFinalization
@@ -46,7 +41,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
     val appContext = context.applicationContext
     if (!admissionAlreadyHeld) {
         val effectiveAdmissionTicket = admissionTicket
-            ?: openDownloadAdmissionTicketOrNull(appContext)
+            ?: admission.openDownloadAdmissionTicketOrNull(appContext)
         if (effectiveAdmissionTicket == null) {
             NPLogger.d(
                 TAG,
@@ -54,7 +49,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
             )
             return
         }
-        val admitted = admitDownloadMutation(
+        val admitted = admission.admitDownloadMutation(
             context = appContext,
             admissionTicket = effectiveAdmissionTicket,
             stableKey = song.stableKey(),
@@ -86,7 +81,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
     }
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(
+            !admission.isDownloadAdmissionTicketCurrent(
                 context = appContext,
                 admissionTicket = admissionTicket,
                 stableKey = song.stableKey(),
@@ -146,7 +141,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
     }
     val storedAudio = storedAudioHint
         ?: completedAudio
-        ?: resolveStoredAudio(context, song)
+        ?: downloadRuntime.resolveStoredAudio(context, song)
         ?: ManagedDownloadStorage.findDownloadedAudio(context, song, forceRefresh = true)
     when (
         resolveCompletedDownloadFinalizationAction(
@@ -200,9 +195,9 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
                 leaseId = expectedArtifactLeaseId,
                 errorCode = "AUDIO_REFERENCE_MISSING"
             )
-            scheduleCatalogReconcile(context, forceRefresh = true)
-            scheduleStartupArtifactRecovery(appContext)
-            val pumpScheduled = wakeDownloadExecutionPump(
+            catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
+            admission.scheduleStartupArtifactRecovery(appContext)
+            val pumpScheduled = scheduling.wakeDownloadExecutionPump(
                 context = appContext,
                 reason = "completed_audio_reference_missing"
             )

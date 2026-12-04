@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.CoreCommitJournalRecovery
 import moe.ouom.neriplayer.core.download.execution.persistence.DIRECT_CACHED_COMPLETION_SOURCE_STATES
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
@@ -18,35 +19,22 @@ import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoveryCandidate
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.mergePendingDownloadRecoveryCandidates
-import moe.ouom.neriplayer.core.download.manager.admission.admitArtifactRecoveryMutation
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.completeStartupProgressRestoreReady
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.promoteWaitingStorageMutationsForRecovery
-import moe.ouom.neriplayer.core.download.manager.batch.findFastCompletedBatchSongKeys
 import moe.ouom.neriplayer.core.download.manager.batch.loadBatchCompletionCatalogIndex
-import moe.ouom.neriplayer.core.download.manager.batch.purgeSettledRecoveryEntries
+import moe.ouom.neriplayer.core.download.manager.batch.request.purgeSettledRecoveryEntries
 import moe.ouom.neriplayer.core.download.manager.batch.recoverInFlightDownloadOperations
 import moe.ouom.neriplayer.core.download.manager.batch.BatchMemberStallSettlement
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCatalogReconcile
-import moe.ouom.neriplayer.core.download.manager.batch.settlePendingDownloadRecoveryDirectHits
 import moe.ouom.neriplayer.core.download.manager.batch.startBatchDownload
 import moe.ouom.neriplayer.core.download.manager.catalog.buildSongFromDurableMetadata
-import moe.ouom.neriplayer.core.download.manager.catalog.hasBlockingActiveDownloadOperationsForRecovery
-import moe.ouom.neriplayer.core.download.manager.catalog.waitForActiveDownloadJobsToSettle
-import moe.ouom.neriplayer.core.download.manager.catalog.waitForQueuedTasksToAttachToBatch
 import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownload
 import moe.ouom.neriplayer.core.download.manager.commit.publishFinalizedDownload
 import moe.ouom.neriplayer.core.download.manager.commit.schedulePersistedTerminalTemporaryWriteCleanup
 import moe.ouom.neriplayer.core.download.manager.runtime.POST_CORE_DOWNLOAD_OPERATION_STATES
 import moe.ouom.neriplayer.core.download.manager.runtime.currentWaitingNetworkTaskSongs
 import moe.ouom.neriplayer.core.download.manager.runtime.deferPendingDownloadRecoveryForNetworkPolicyIfNeeded
-import moe.ouom.neriplayer.core.download.manager.runtime.publishOptimisticDownloadedSongs
 import moe.ouom.neriplayer.core.download.manager.runtime.removeObsoleteWaitingNetworkTasks
 import moe.ouom.neriplayer.core.download.manager.runtime.repairDownloadedCoverIfMissing
 import moe.ouom.neriplayer.core.download.manager.runtime.shouldSkipDownload
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.data.model.download.BatchDownloadPresentationState
 import moe.ouom.neriplayer.data.model.download.BatchDownloadTerminalState
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -61,9 +49,9 @@ import moe.ouom.neriplayer.core.download.policy.commit.finalizedPublicationRecov
 import moe.ouom.neriplayer.core.download.policy.recoveredDownloadTaskPresentation
 import moe.ouom.neriplayer.core.download.policy.commit.requiresFinalizedPublicationRecovery
 import moe.ouom.neriplayer.core.download.policy.resolveRecoveredDownloadProgress
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PendingDownloadRecoveryPlan
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PendingDownloadRecoveryDirectSettlement
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.RecoveryDirectSettlementResult
+import moe.ouom.neriplayer.core.download.PendingDownloadRecoveryPlan
+import moe.ouom.neriplayer.core.download.PendingDownloadRecoveryDirectSettlement
+import moe.ouom.neriplayer.core.download.RecoveryDirectSettlementResult
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +99,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
 ): PendingDownloadRecoverySummary {
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(context, admissionTicket)
+            !admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)
     ) {
         return PendingDownloadRecoverySummary(
             leaseAcquired = directoryMutationLeaseOwned
@@ -145,7 +133,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
             var cleanup = StartupRecoveryResult(
                 failedCount = cancelledOperations.size
             )
-            val cleanupAdmitted = admitArtifactRecoveryMutation(
+            val cleanupAdmitted = admission.admitArtifactRecoveryMutation(
                 context = context,
                 admissionTicket = admissionTicket
             ) {
@@ -263,7 +251,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                     if (index >= indexedPendingAudioWrites.size) break
                     if (
                         admissionTicket != null &&
-                            !isDownloadAdmissionTicketCurrent(context, admissionTicket)
+                            !admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)
                     ) {
                         break
                     }
@@ -290,7 +278,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingAudioWritesFromRoot(
                         } ?: return@runCatching
                         val song = buildSongFromDurableMetadata(pendingAudio, metadata)
                             ?: return@runCatching
-                        val mutationAdmitted = admitArtifactRecoveryMutation(
+                        val mutationAdmitted = admission.admitArtifactRecoveryMutation(
                             context = context,
                             admissionTicket = admissionTicket
                         ) {
@@ -522,7 +510,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
 ) {
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(context, admissionTicket)
+            !admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)
     ) {
         return
     }
@@ -545,7 +533,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
     for ((index, audio) in recoverableAudioEntries.withIndex()) {
         if (
             admissionTicket != null &&
-                !isDownloadAdmissionTicketCurrent(context, admissionTicket)
+                !admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)
         ) {
             return
         }
@@ -560,7 +548,7 @@ internal suspend fun GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromR
             ?: continue
         val song = buildSongFromDurableMetadata(audio, metadata) ?: continue
         runCatching {
-            val mutationAdmitted = admitArtifactRecoveryMutation(
+            val mutationAdmitted = admission.admitArtifactRecoveryMutation(
                 context = context,
                 admissionTicket = admissionTicket
             ) {
@@ -664,7 +652,7 @@ internal suspend fun GlobalDownloadManager.prepareFinalizedPublicationArtifactLe
     operationId: String?
 ): ManagedDownloadArtifactPublicationLease? {
     val normalizedOperationId = operationId?.trim()?.takeIf(String::isNotBlank)
-    val recoveryClaim = claimArtifactForRecovery(
+    val recoveryClaim = recoveryLease.claimArtifactForRecovery(
         context = context,
         song = song,
         operationId = normalizedOperationId
@@ -694,7 +682,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
         try {
             if (
                 admissionTicket == null ||
-                    !isDownloadAdmissionTicketCurrent(appContext, admissionTicket)
+                    !admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)
             ) {
                 return@launch
             }
@@ -712,7 +700,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
                 )
                 return@launch
             }
-            if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
+            if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
                 NPLogger.d(
                     TAG,
                     "下载清空栅栏在封面恢复取租约后生效，保留封面修复凭据"
@@ -756,7 +744,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
                             val candidate = candidates.getOrNull(nextCandidateIndex.getAndIncrement())
                                 ?: return@async
                             if (
-                                !isDownloadAdmissionTicketCurrent(
+                                !admission.isDownloadAdmissionTicketCurrent(
                                     appContext,
                                     admissionTicket
                                 )
@@ -764,7 +752,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
                                 return@async
                             }
                             val (song, audio) = candidate
-                            val mutationAdmitted = admitArtifactRecoveryMutation(
+                            val mutationAdmitted = admission.admitArtifactRecoveryMutation(
                                 context = appContext,
                                 admissionTicket = admissionTicket
                             ) {
@@ -790,7 +778,7 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
                                     )
                                     if (repaired.coverPath != beforeRepair.coverPath) {
                                         coverRepaired.set(true)
-                                        publishOptimisticDownloadedSongs(
+                                        downloadRuntime.publishOptimisticDownloadedSongs(
                                             appContext,
                                             listOf(repaired)
                                         )
@@ -806,11 +794,11 @@ internal fun GlobalDownloadManager.repairFinalizedDownloadedCoversFromRoot(
             }
             if (
                 !coverRepaired.get() ||
-                    !isDownloadAdmissionTicketCurrent(appContext, admissionTicket)
+                    !admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)
             ) {
                 return@launch
             }
-            scheduleCatalogReconcile(appContext, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
         } finally {
             directoryMutationLease?.close()
             startupRecoveryState.finalizedCoverRepair.finish()
@@ -837,7 +825,7 @@ internal fun GlobalDownloadManager.observeStorageStartupRecovery(context: Contex
                 TAG,
                 "后台下载启动清理完成，安排目录对账: cleaned=${result.cleanedCount}, failed=${result.failedCount}"
             )
-            scheduleCatalogReconcile(appContext, forceRefresh = true)
+            catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
         }
     }
 }
@@ -851,16 +839,16 @@ internal suspend fun GlobalDownloadManager.recoverPendingDownloadsForStartup(
         NPLogger.d(TAG, "清空期间跳过启动下载恢复")
         return
     }
-    if (!isDownloadAdmissionTicketCurrent(appContext, capturedAdmissionTicket)) {
+    if (!admission.isDownloadAdmissionTicketCurrent(appContext, capturedAdmissionTicket)) {
         NPLogger.d(TAG, "启动下载恢复票据已失效，跳过旧恢复请求")
         return
     }
     withPendingDownloadRecoverySlot("startup") {
-        if (!isDownloadAdmissionTicketCurrent(appContext, capturedAdmissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(appContext, capturedAdmissionTicket)) {
             NPLogger.d(TAG, "跳过启动下载恢复: 清空栅栏仍在生效")
             return@withPendingDownloadRecoverySlot
         }
-        promoteWaitingStorageMutationsForRecovery(
+        admission.promoteWaitingStorageMutationsForRecovery(
             context = appContext,
             admissionTicket = capturedAdmissionTicket
         )
@@ -871,12 +859,12 @@ internal suspend fun GlobalDownloadManager.recoverPendingDownloadsForStartup(
             context = appContext,
             admissionTicket = capturedAdmissionTicket
         )
-        if (!isDownloadAdmissionTicketCurrent(appContext, capturedAdmissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(appContext, capturedAdmissionTicket)) {
             return@withPendingDownloadRecoverySlot
         }
-        waitForActiveDownloadJobsToSettle()
-        waitForQueuedTasksToAttachToBatch()
-        if (hasBlockingActiveDownloadOperationsForRecovery()) {
+        batchPresentation.waitForActiveDownloadJobsToSettle()
+        batchPresentation.waitForQueuedTasksToAttachToBatch()
+        if (batchPresentation.hasBlockingActiveDownloadOperationsForRecovery()) {
             NPLogger.d(TAG, "延后启动下载恢复: 当前已有活动下载")
             return@withPendingDownloadRecoverySlot
         }
@@ -949,7 +937,7 @@ internal suspend fun GlobalDownloadManager.repairPersistedPostCoreBatchCompletio
     admissionTicket: Long?
 ) {
     val capturedAdmissionTicket = admissionTicket ?: return
-    if (!isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) return
+    if (!admission.isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) return
     val postCoreOperationIds = try {
         normalizedPostCoreRecoveryOperationIds(
             DownloadExecutionRoomStore.listByStatesAnyLibrary(
@@ -968,7 +956,7 @@ internal suspend fun GlobalDownloadManager.repairPersistedPostCoreBatchCompletio
         context = context,
         operationIds = postCoreOperationIds
     )
-    if (!isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) return
+    if (!admission.isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) return
     val repairedCount = try {
         DownloadExecutionRoomStore.repairPrematurePostCoreBatchCompletions(
             context = context,
@@ -1097,7 +1085,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadProgress(
             NPLogger.d(TAG, "清空期间跳过启动下载进度回填")
             return
         }
-        if (!isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) {
             NPLogger.d(TAG, "启动下载进度回填票据已失效，跳过旧恢复请求")
             return
         }
@@ -1303,7 +1291,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadProgress(
                 }}"
         )
     } finally {
-        completeStartupProgressRestoreReady()
+        startupRecoveryState.markStartupProgressRestoreReady()
     }
 }
 
@@ -1313,7 +1301,7 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadArtifacts(
 ) {
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(context, admissionTicket)
+            !admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)
     ) {
         return
     }
@@ -1350,12 +1338,12 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadArtifacts(
     if (songs.isEmpty()) return
     if (
         admissionTicket != null &&
-            !isDownloadAdmissionTicketCurrent(context, admissionTicket)
+            !admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)
     ) {
         return
     }
     runCatching {
-        admitArtifactRecoveryMutation(
+        admission.admitArtifactRecoveryMutation(
             context = context,
             admissionTicket = admissionTicket
         ) {
@@ -1379,7 +1367,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloads(
         NPLogger.d(TAG, "清空期间跳过未完成下载恢复: reason=$reason")
         return false
     }
-    if (!isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) {
+    if (!admission.isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) {
         NPLogger.d(TAG, "跳过未完成下载恢复: 清空栅栏仍在生效, reason=$reason")
         return false
     }
@@ -1404,20 +1392,20 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
     admissionTicket: Long
 ): Boolean {
     return try {
-        val rehomeAdmitted = admitDownloadMutation(context, admissionTicket) {
+        val rehomeAdmitted = admission.admitDownloadMutation(context, admissionTicket) {
             DownloadExecutionRoomStore.rehomeActiveOperationsToCurrentLibrary(context)
         }
         if (!rehomeAdmitted) {
             NPLogger.d(TAG, "清空使未完成下载恢复重绑定过期: reason=$reason")
             return false
         }
-        promoteWaitingStorageMutationsForRecovery(context, admissionTicket)
+        admission.promoteWaitingStorageMutationsForRecovery(context, admissionTicket)
         val recoveryPlan = resolvePendingDownloadRecoveryPlan(context)
-        if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
             NPLogger.d(TAG, "清空使未完成下载恢复计划过期: reason=$reason")
             return false
         }
-        val obsoleteTasksRemoved = admitDownloadMutation(context, admissionTicket) {
+        val obsoleteTasksRemoved = admission.admitDownloadMutation(context, admissionTicket) {
             removeObsoleteWaitingNetworkTasks(recoveryPlan.recoveryCandidateKeys)
         }
         if (!obsoleteTasksRemoved) {
@@ -1425,7 +1413,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
         }
         if (recoveryPlan.recoveryCandidates.isEmpty()) {
             if (recoveryPlan.pendingQueuedDownloads.isEmpty() && recoveryPlan.pendingDownloads.isEmpty()) {
-                val cancelledPurged = admitDownloadMutation(context, admissionTicket) {
+                val cancelledPurged = admission.admitDownloadMutation(context, admissionTicket) {
                     DownloadExecutionRoomStore.purgeAllCancelled(context)
                 }
                 if (!cancelledPurged) {
@@ -1435,7 +1423,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
             return false
         }
 
-        if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
             return false
         }
         var directSettlementResult = RecoveryDirectSettlementResult(
@@ -1443,8 +1431,8 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
             settledOperationIds = emptySet(),
             failedSongKeys = emptySet()
         )
-        val settledEntriesPurged = admitDownloadMutation(context, admissionTicket) {
-            directSettlementResult = settlePendingDownloadRecoveryDirectHits(
+        val settledEntriesPurged = admission.admitDownloadMutation(context, admissionTicket) {
+            directSettlementResult = batchRequests.settlePendingDownloadRecoveryDirectHits(
                 context = context,
                 settlements = recoveryPlan.directSettlements
             )
@@ -1486,10 +1474,10 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
             .filterNot { key -> key in antiJoinedResumableKeys }
             .toSet()
         if (finalizedRecoveryKeys.isNotEmpty()) {
-            if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+            if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
                 return false
             }
-            val finalizedEntriesPurged = admitDownloadMutation(context, admissionTicket) {
+            val finalizedEntriesPurged = admission.admitDownloadMutation(context, admissionTicket) {
                 purgeSettledRecoveryEntries(
                     context,
                     recoveryOperationIdsForKeys(
@@ -1517,7 +1505,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
         if (antiJoinedResumableSongs.isEmpty()) {
             return false
         }
-        if (!isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
+        if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket)) {
             NPLogger.d(TAG, "清空使未完成下载恢复请求过期: reason=$reason")
             return false
         }
@@ -1576,7 +1564,7 @@ internal suspend fun GlobalDownloadManager.recoverPendingResumableDownloadsLocke
         )
         val pumpNeeded = queuedOnlySongs.isNotEmpty() || inFlightRequests.isNotEmpty()
         val pumpScheduled = if (pumpNeeded) {
-            wakeDownloadExecutionPump(
+            scheduling.wakeDownloadExecutionPump(
                 context = context,
                 reason = "persisted_recovery"
             )
@@ -1723,7 +1711,7 @@ internal suspend fun GlobalDownloadManager.resolvePendingDownloadRecoveryPlan(
     val directSettlements = mutableListOf<PendingDownloadRecoveryDirectSettlement>()
     val explicitResumeKeys = mutableSetOf<String>()
     val batchCompletionCatalogIndex = loadBatchCompletionCatalogIndex(context)
-    val fastCompletedSongKeys = findFastCompletedBatchSongKeys(
+    val fastCompletedSongKeys = batchPresentation.findFastCompletedBatchSongKeys(
         context = context,
         songs = resolvedRecoveryCandidates.map(PendingDownloadRecoveryCandidate::song),
         catalogIndex = batchCompletionCatalogIndex

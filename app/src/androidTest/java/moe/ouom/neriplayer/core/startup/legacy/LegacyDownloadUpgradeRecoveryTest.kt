@@ -33,8 +33,6 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
-import moe.ouom.neriplayer.core.download.manager.catalog.cancelScheduledDownloadedSongsCatalogPersist
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
@@ -532,7 +530,7 @@ class LegacyDownloadUpgradeRecoveryTest {
             )
         )
         fixture.databaseInstanceField.set(null, database)
-        GlobalDownloadManager.publishDownloadedSongs(fixture.context, emptyList(), persistCatalog = false)
+        GlobalDownloadManager.catalogPublication.publishDownloadedSongs(fixture.context, emptyList(), persistCatalog = false)
         GlobalDownloadManager.downloadedSongCatalog.updateRootKey(
             ManagedDownloadStorage.currentSnapshotCacheKey(fixture.context)
         )
@@ -545,10 +543,10 @@ class LegacyDownloadUpgradeRecoveryTest {
                 GlobalDownloadManager.catalogPersistence.fastIndexJob?.join()
                 GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                 val fixturePersistJob = GlobalDownloadManager.catalogPersistence.persistJob
-                GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
+                GlobalDownloadManager.catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
                 fixturePersistJob?.join()
                 awaitSnapshotPersistence()
-                GlobalDownloadManager.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
                 restoreCatalog()
                 GlobalDownloadManager.catalogRefresh.overrideForTest(
                     refreshJob = previousRefreshJob,

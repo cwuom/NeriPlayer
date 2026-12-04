@@ -15,7 +15,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.admission.stageAndPromotePendingDownloadQueue
 import moe.ouom.neriplayer.core.player.download.network.currentDownloadParallelism
 import moe.ouom.neriplayer.core.player.download.network.publishDownloadParallelism
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -37,7 +36,7 @@ class DownloadBatchFirstPageTest {
             val pages = mutableListOf<List<String>>()
             var firstPageMs = 0L
             val started = SystemClock.elapsedRealtime()
-            val staged = GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+            val staged = GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                 context, songs, userInitiated = true, batchIdentity = batch
             ) { _, page ->
                 pages += page.operationIds
@@ -70,7 +69,7 @@ class DownloadBatchFirstPageTest {
             songKeys.forEach(GlobalDownloadManager.downloadCancellation::markForceNew)
             var handedOff = emptyList<String>()
             try {
-                GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+                GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                     context, songs, userInitiated = true, batchIdentity = batch
                 ) { _, page ->
                     handedOff = page.operationIds
@@ -102,7 +101,7 @@ class DownloadBatchFirstPageTest {
                 assertEquals(64, DownloadExecutionRoomStore.promoteWaitingStorageMutations(context, tail, reopened))
                 assertTrue(DownloadExecutionRoomStore.readOperationHeaders(context, operationIds, reopened)
                     .values.all { it.state == "QUEUED" })
-                val replay = GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+                val replay = GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                     context, songs, userInitiated = true, batchIdentity = batch
                 )
                 assertEquals("同进程中断后重入应复用已落库的整批任务", operationIds, replay.operationIds)
@@ -126,7 +125,7 @@ class DownloadBatchFirstPageTest {
                 }
             }
             try {
-                GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+                GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                     context, songs, userInitiated = true, batchIdentity = batch
                 ) { _, _ -> throw CancellationException("interrupt before reused tail promotion") }
             } catch (_: CancellationException) {

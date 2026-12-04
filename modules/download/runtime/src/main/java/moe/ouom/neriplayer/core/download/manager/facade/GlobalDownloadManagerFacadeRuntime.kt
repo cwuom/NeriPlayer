@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -7,7 +8,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
-import moe.ouom.neriplayer.core.download.manager.runtime.awaitSongCancellationSettled
 import moe.ouom.neriplayer.core.download.manager.runtime.scheduleUserDownload
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
@@ -53,7 +53,7 @@ internal fun GlobalDownloadManager.resumeDownloadTaskImpl(context: Context, song
                 songKey = songKey
             )
             if (
-                !awaitSongCancellationSettled(
+                !downloadRuntime.awaitSongCancellationSettled(
                     songKey = songKey,
                     clearCancellationWhenSettled = false,
                     logProgress = false

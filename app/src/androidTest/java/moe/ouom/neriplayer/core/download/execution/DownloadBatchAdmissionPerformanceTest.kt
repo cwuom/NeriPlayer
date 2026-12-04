@@ -16,7 +16,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.batch.ensureDurableBatchSnapshot
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -41,7 +40,7 @@ class DownloadBatchAdmissionPerformanceTest {
                 queries.reset()
                 val snapshotStartedNs = SystemClock.elapsedRealtimeNanos()
                 val batch = try {
-                    checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+                    checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                         context, presentationId, songs, database = db
                     )).identity)
                 } finally {

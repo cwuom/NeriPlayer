@@ -81,7 +81,7 @@ class GlobalDownloadManagerCatalogRaceTest {
         val body = methodBody(source, "publishOptimisticDownloadedSongs")
         val lockIndex = body.indexOf("synchronized(downloadedSongCatalog.mutationLock)")
         val readIndex = body.indexOf("downloadedSongCatalog.songs.value")
-        val publishIndex = body.indexOf("publishDownloadedSongs(")
+        val publishIndex = body.indexOf("catalogPublication.publishDownloadedSongs(")
 
         assertTrue(lockIndex >= 0)
         assertTrue(readIndex > lockIndex)
@@ -96,7 +96,7 @@ class GlobalDownloadManagerCatalogRaceTest {
         val body = methodBody(source, "publishOptimisticDownloadedSongs")
 
         assertTrue(body.contains("CatalogPublishMode.DELTA"))
-        assertTrue(body.contains("publishDownloadedSongs("))
+        assertTrue(body.contains("catalogPublication.publishDownloadedSongs("))
         assertTrue(!body.contains("scheduleCatalogReconcile"))
     }
 

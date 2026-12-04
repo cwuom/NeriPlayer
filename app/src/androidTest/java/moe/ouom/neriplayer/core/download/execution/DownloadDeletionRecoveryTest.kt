@@ -11,7 +11,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
-import moe.ouom.neriplayer.core.download.manager.admission.promoteWaitingStorageMutationsForRecovery
 import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.recovery.resetInvalidCoreDownloadForTransfer
@@ -46,15 +45,15 @@ class DownloadDeletionRecoveryTest {
             val deletingKey = songs.first().stableKey()
             GlobalDownloadManager.beginDownloadedSongDeletion(listOf(deletingKey))
             try {
-                assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+                assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
                 assertEquals(WAITING_STORAGE_MUTATION_OPERATION_STATE,
                     db.downloadOperationDao().find(before.first().operationId)!!.state)
                 assertEquals("QUEUED", db.downloadOperationDao().find(before.last().operationId)!!.state)
-                assertEquals(0, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+                assertEquals(0, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             } finally {
                 GlobalDownloadManager.endDownloadedSongDeletion(listOf(deletingKey))
             }
-            assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+            assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             assertTrue(store.listWaitingStorageMutations().isEmpty())
             before.forEach { old ->
                 val promoted = db.downloadOperationDao().find(old.operationId)!!
@@ -83,7 +82,7 @@ class DownloadDeletionRecoveryTest {
                 forceNewOperationForStableKeys = setOf(track.stableKey())
             ).operationIds.single()
             DownloadExecutionRoomStore.purgeFullyClearedOperations(context, listOf(old.operationId), db)
-            assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+            assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             assertEquals("QUEUED", db.downloadOperationDao().find(replacement)!!.state)
             assertEquals(listOf(replacement), DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db

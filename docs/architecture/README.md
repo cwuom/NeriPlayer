@@ -12,6 +12,7 @@
 | 各门禁的口径和命令 | [质量检查说明](../../tools_pub/quality/README.md) |
 | 清空下载的阶段与不变量 | [下载执行 README](../../modules/download/runtime/README.md) |
 | `PlayerManager` 的 owner 地图与约定 | [PlayerManager 与它的 owner](./player-manager.md) |
+| `GlobalDownloadManager` 的 owner 地图与约定 | [GlobalDownloadManager 与它的 owner](./global-download-manager.md) |
 | 可维护性评分、审查结论与拆分路线 | [可维护性评分](./maintainability.md) |
 
 ## 1. 改动落点

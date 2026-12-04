@@ -47,7 +47,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -130,7 +129,7 @@ class DownloadedCoverOfflineRenderingTest {
                     coverUrl = "https://offline-artwork.invalid/playlist.png"
                 )
                 val playlist = mutableStateOf(LocalPlaylist(song.id, "Downloaded playlist", mutableListOf(song)))
-                GlobalDownloadManager.publishDownloadedSongs(
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(
                     context,
                     listOf(DownloadedSong(
                         id = song.id,
@@ -211,7 +210,7 @@ class DownloadedCoverOfflineRenderingTest {
                     }
                 } finally {
                     ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
-                    GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                     check(ownedDirectory.deleteRecursively())
                 }
             }
@@ -274,7 +273,7 @@ class DownloadedCoverOfflineRenderingTest {
                 coverUrl = "https://offline-artwork.invalid/$token.png",
                 mediaUri = "https://music.youtube.com/watch?v=$token"
             )
-            GlobalDownloadManager.publishDownloadedSongs(
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(
                 context,
                 listOf(DownloadedSong(
                     id = song.id,
@@ -375,7 +374,7 @@ class DownloadedCoverOfflineRenderingTest {
                 ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
                 ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 LocalMediaHostAccess.replaceForTest(previousAccess)
-                GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                 check(ownedDirectory.deleteRecursively())
             }
         }

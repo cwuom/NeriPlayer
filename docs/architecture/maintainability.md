@@ -55,7 +55,8 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升�
 | `ManagedDownloadStorage` 的 27 个嵌套类型原样移到顶层（#822） | 47.36 | 38.8 | 19.8 | 81.7 | 85.7 | 29.8 |
 | `ManagedDownloadStorage` 拆成存储协作者（#824） | 54.88 | 55.9 | 20.4 | 83.4 | 86.4 | 31.1 |
 | `DownloadExecutionRoomStore` 和 `DefaultDownloadExecutionHost` 拆成私有协作者（#825） | 64.40 | 62.2 | 54.5 | 84.1 | 86.8 | 31.1 |
-| `PlayerManager` 第二批：持久化、队列、跳转、续播、心动模式、DLNA 衔接、一起听音源与歌曲元数据改为构造注入的类 | 67.51 | 69.0 | 55.9 | 84.4 | 87.0 | 31.5 |
+| `PlayerManager` 第二批：持久化、队列、跳转、续播、心动模式、DLNA 衔接、一起听音源与歌曲元数据改为构造注入的类（#826） | 67.51 | 69.0 | 55.9 | 84.4 | 87.0 | 31.5 |
+| `GlobalDownloadManager` 第一批：准入与批次展示两个枢纽及八个小文件改为构造注入的类 | 71.39 | 74.9 | 63.0 | 84.8 | 87.1 | 31.5 |
 
 ## 拆分约定
 

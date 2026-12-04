@@ -1,14 +1,11 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.openDownloadAdmissionTicketOrNull
-import moe.ouom.neriplayer.core.download.manager.batch.rememberPendingDownloadQueue
-import moe.ouom.neriplayer.core.download.manager.batch.reuseOrBeginDownloadRequestGeneration
+import moe.ouom.neriplayer.core.download.manager.batch.request.rememberPendingDownloadQueue
 import moe.ouom.neriplayer.core.download.manager.catalog.awaitDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadWaitingForDeleteCleanup
 import moe.ouom.neriplayer.core.download.manager.catalog.scheduleDeleteCleanupRetry
@@ -39,13 +36,13 @@ internal suspend fun GlobalDownloadManager.startDownloadImpl(
     preparedAttemptId: Long? = null
 ): DownloadExecutionResult {
     val songKey = song.stableKey()
-    val admissionTicket = openDownloadAdmissionTicketOrNull(
+    val admissionTicket = admission.openDownloadAdmissionTicketOrNull(
         context = context,
         stableKey = songKey,
         operationId = operationId
     )
         ?: return DownloadExecutionResult.Cancelled
-    if (!isDownloadAdmissionTicketCurrent(
+    if (!admission.isDownloadAdmissionTicketCurrent(
             context = context,
             admissionTicket = admissionTicket,
             stableKey = songKey,
@@ -75,13 +72,13 @@ internal suspend fun GlobalDownloadManager.executeDownloadOperationImpl(
     val appContext = context.applicationContext
     val songKey = song.stableKey()
     val capturedAdmissionTicket = admissionTicket
-        ?: openDownloadAdmissionTicketOrNull(
+        ?: admission.openDownloadAdmissionTicketOrNull(
             context = appContext,
             stableKey = songKey,
             operationId = operationId
         )
         ?: return DownloadExecutionResult.Cancelled
-    if (!isDownloadAdmissionTicketCurrent(
+    if (!admission.isDownloadAdmissionTicketCurrent(
             context = appContext,
             admissionTicket = capturedAdmissionTicket,
             stableKey = songKey,
@@ -159,7 +156,7 @@ internal suspend fun GlobalDownloadManager.executeDownloadOperationImpl(
     }
     downloadAdmissionGate.awaitOpen()
     if (!awaitDownloadedSongDeletion(setOf(songKey))) {
-        if (!isDownloadAdmissionTicketCurrent(
+        if (!admission.isDownloadAdmissionTicketCurrent(
                 context = appContext,
                 admissionTicket = capturedAdmissionTicket,
                 stableKey = songKey,
@@ -188,7 +185,7 @@ internal suspend fun GlobalDownloadManager.executeDownloadOperationImpl(
     var admittedPreserveStaging = false
     var admittedRequestGeneration: Long? = null
     // 清空快速阶段可能已经释放内存闸门，但持久栅栏仍会阻止旧请求回流
-    val admitted = admitDownloadMutation(
+    val admitted = admission.admitDownloadMutation(
         context = appContext,
         admissionTicket = capturedAdmissionTicket,
         stableKey = songKey,
@@ -264,7 +261,7 @@ internal suspend fun GlobalDownloadManager.executeDownloadOperationImpl(
             persistedPreserveStaging = persistedRequest.preserveStaging,
             preserveRequested = preserveStaging
         )
-        admittedRequestGeneration = reuseOrBeginDownloadRequestGeneration(
+        admittedRequestGeneration = batchRequests.reuseOrBeginDownloadRequestGeneration(
             song = song,
             attemptId = effectiveAttemptId
         )

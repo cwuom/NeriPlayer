@@ -15,8 +15,6 @@ import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceA
 import moe.ouom.neriplayer.core.download.manager.batch.replayFullLibraryDeleteWithoutCatalog
 import moe.ouom.neriplayer.core.download.manager.batch.clearPersistedDownloadClearProgress
 import moe.ouom.neriplayer.core.download.manager.batch.finishReleasedTaskClearState
-import moe.ouom.neriplayer.core.download.manager.catalog.cancelScheduledDownloadedSongsCatalogPersist
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -66,7 +64,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertFalse(result.physicalCleanupPending)
             assertTrue(fixture.pending.exists())
             assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-            assertFalse(GlobalDownloadManager.isDownloadClearFenceActive(context))
+            assertFalse(isDownloadClearFenceActive(context))
             assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
@@ -104,7 +102,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                 val song = DownloadedSong(1L, "replay", "artist", "album", audio.uri.toString(),
                     5L, 1L, stableKey = "replay")
                 val fixture = Fixture(audio, receipt, pending, song)
-                GlobalDownloadManager.publishDownloadedSongs(context, listOf(song), persistCatalog = false)
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, listOf(song), persistCatalog = false)
                 assertTrue(PersistentDownloadedSongDeleteIntentStore.begin(context,
                     ManagedDownloadStorage.currentSnapshotCacheKey(context), listOf(song)))
                 val fixtureIntent = requireNotNull(PersistentDownloadedSongDeleteIntentStore.read(context))
@@ -123,12 +121,12 @@ class ManagedDownloadPartialReplayCatalogTest {
                     withTimeout(20_000.milliseconds) {
                         while (GlobalDownloadManager.downloadClear.isDeferredFullDeleteRecoveryScheduled()) delay(25.milliseconds)
                     }
-                    GlobalDownloadManager.clearPersistedDownloadClearProgress(context)
+                    clearPersistedDownloadClearProgress(context)
                     GlobalDownloadManager.finishReleasedTaskClearState(context)
                     assertNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
                     GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
-                    GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
-                    GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                     GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)
                     GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                     ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)

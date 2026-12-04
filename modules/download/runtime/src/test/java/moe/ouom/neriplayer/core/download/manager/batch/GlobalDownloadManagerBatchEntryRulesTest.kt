@@ -14,11 +14,11 @@ class GlobalDownloadManagerBatchEntryRulesTest {
 
     @Test
     fun `initial downloaded audio must be a formal local file with content`() {
-        assertTrue(manager.isUsableInitialDownloadedAudio(entry("Song.mp3")))
-        assertTrue(manager.isUsableInitialDownloadedAudio(entry("Song.mp3", size = 0L, sizeKnown = false)))
-        assertFalse(manager.isUsableInitialDownloadedAudio(entry("Song.mp3", size = 0L)))
-        assertFalse(manager.isUsableInitialDownloadedAudio(entry(PENDING_NAME)))
-        assertFalse(manager.isUsableInitialDownloadedAudio(entry("Song.mp3", reference = "https://cdn/Song.mp3")))
+        assertTrue(isUsableInitialDownloadedAudio(entry("Song.mp3")))
+        assertTrue(isUsableInitialDownloadedAudio(entry("Song.mp3", size = 0L, sizeKnown = false)))
+        assertFalse(isUsableInitialDownloadedAudio(entry("Song.mp3", size = 0L)))
+        assertFalse(isUsableInitialDownloadedAudio(entry(PENDING_NAME)))
+        assertFalse(isUsableInitialDownloadedAudio(entry("Song.mp3", reference = "https://cdn/Song.mp3")))
     }
 
     @Test

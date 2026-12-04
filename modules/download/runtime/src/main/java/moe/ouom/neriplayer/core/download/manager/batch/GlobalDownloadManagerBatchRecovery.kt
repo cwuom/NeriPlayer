@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -8,13 +10,11 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactFinalized
 import moe.ouom.neriplayer.core.download.manager.catalog.markDownloadArtifactRetryable
 import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactAfterExecutionOwnershipLoss
 import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactClaim
 import moe.ouom.neriplayer.core.download.manager.recovery.resolveCoreRecoveryAudioCandidate
-import moe.ouom.neriplayer.core.download.manager.runtime.loadFinalizationRecoverySnapshot
 import moe.ouom.neriplayer.core.download.manager.runtime.publishDownloadStage
 import moe.ouom.neriplayer.core.download.manager.runtime.reclaimOrphanedTransferLeaseIfSafe
 import moe.ouom.neriplayer.core.download.manager.runtime.repairDownloadedCoverIfMissing
@@ -33,8 +33,8 @@ import moe.ouom.neriplayer.core.download.presentation.selectBatchArtifactLeaseFo
 import moe.ouom.neriplayer.core.download.presentation.shouldPreserveBatchPreparationForHandedOffOperation
 import moe.ouom.neriplayer.core.download.presentation.shouldRehandoffRecoveredDownloadOperation
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.BatchDownloadSession
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PreparedBatchArtifact
+import moe.ouom.neriplayer.core.download.BatchDownloadSession
+import moe.ouom.neriplayer.core.download.PreparedBatchArtifact
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -79,7 +79,7 @@ internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
     val artifactLeaseId = session.artifactLeaseIdsBySongKey[songKey]
         ?: operationRequest.artifactLeaseId
     val attemptId = session.preparedAttemptIds[songKey]
-    val preClaimRequestGenerationCurrent = isDownloadRequestGenerationCurrent(
+    val preClaimRequestGenerationCurrent = requestGenerationTracker.isCurrent(
         songKey,
         session.requestGeneration
     )
@@ -215,7 +215,7 @@ internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
         ?.leaseId
     val requiresTask = artifactClaim !is ManagedDownloadArtifactClaim.AlreadyDownloaded ||
         requiresFinalizationRecovery
-    val requestGenerationCurrent = isDownloadRequestGenerationCurrent(
+    val requestGenerationCurrent = requestGenerationTracker.isCurrent(
         songKey,
         session.requestGeneration
     )
@@ -315,7 +315,7 @@ internal suspend fun GlobalDownloadManager.settleFastCachedBatchDownload(
     }
     // 快索引的引用已经通过 Present 校验，但冷启动时 SongItem 可能没有本地路径。
     // 优先使用 catalog 的 filePath/mediaUri，避免尾项永远落回 Retry。
-    val storedAudio = resolveStoredAudio(session.context, song)
+    val storedAudio = downloadRuntime.resolveStoredAudio(session.context, song)
         ?: resolveStoredAudio(session.context, downloadedSong.filePath)
         ?: resolveStoredAudio(session.context, downloadedSong.mediaUri)
         ?: run {
@@ -375,7 +375,7 @@ internal suspend fun GlobalDownloadManager.settleFastCachedBatchDownload(
     )
     session.settledSongKeys += songKey
     session.settledAttemptIds[songKey] = attemptId
-    markBatchDownloadPresentationTerminal(
+    batchPresentation.markBatchDownloadPresentationTerminal(
         songKey = songKey,
         attemptId = attemptId,
         terminalState = BatchDownloadTerminalState.COMPLETED,
@@ -442,7 +442,7 @@ internal suspend fun GlobalDownloadManager.settleExistingBatchDownload(
     }
     session.settledSongKeys += songKey
     session.settledAttemptIds[songKey] = attemptId
-    markBatchDownloadPresentationTerminal(
+    batchPresentation.markBatchDownloadPresentationTerminal(
         songKey = songKey,
         attemptId = attemptId,
         terminalState = BatchDownloadTerminalState.COMPLETED,
@@ -491,7 +491,7 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadPreparationFailure
 
 internal suspend fun GlobalDownloadManager.cancelPreparedBatchDownloadSession(session: BatchDownloadSession) {
     val admitted = withContext(NonCancellable) {
-        admitDownloadMutation(
+        admission.admitDownloadMutation(
             context = session.context,
             admissionTicket = session.admissionTicket
         ) {
@@ -509,7 +509,7 @@ internal suspend fun GlobalDownloadManager.cancelPreparedBatchDownloadSessionAdm
     val cancelledSongKeys = mutableSetOf<String>()
     session.requestedSongs.forEach { song ->
         val songKey = song.stableKey()
-        if (!isDownloadRequestGenerationCurrent(songKey, session.requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(songKey, session.requestGeneration)) {
             return@forEach
         }
         selectBatchArtifactLeaseForCancellation(
@@ -533,7 +533,7 @@ internal suspend fun GlobalDownloadManager.cancelPreparedBatchDownloadSessionAdm
         }
         clearSongCancelled(songKey)
         session.preparedAttemptIds[songKey]?.let { attemptId ->
-            markBatchDownloadPresentationTerminal(
+            batchPresentation.markBatchDownloadPresentationTerminal(
                 songKey = songKey,
                 attemptId = attemptId,
                 terminalState = BatchDownloadTerminalState.CANCELLED,
@@ -543,7 +543,7 @@ internal suspend fun GlobalDownloadManager.cancelPreparedBatchDownloadSessionAdm
         }
         cancelledSongKeys += songKey
     }
-    forgetPendingDownloadQueueEntriesIfCurrent(
+    batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
         context = session.context,
         songKeys = cancelledSongKeys,
         generation = session.requestGeneration
@@ -555,7 +555,7 @@ internal suspend fun GlobalDownloadManager.failPreparedBatchDownloadSession(
     error: Exception
 ) {
     val admitted = withContext(NonCancellable) {
-        admitDownloadMutation(
+        admission.admitDownloadMutation(
             context = session.context,
             admissionTicket = session.admissionTicket
         ) {
@@ -564,7 +564,7 @@ internal suspend fun GlobalDownloadManager.failPreparedBatchDownloadSession(
                 val songKey = request.song.stableKey()
                 if (
                     songKey in session.handedOffSongKeys ||
-                        !isDownloadRequestGenerationCurrent(
+                        !requestGenerationTracker.isCurrent(
                             songKey,
                             session.requestGeneration
                         )
@@ -624,7 +624,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
         return true
     }
     try {
-        val admitted = admitDownloadMutation(
+        val admitted = admission.admitDownloadMutation(
             context = session.context,
             admissionTicket = session.admissionTicket,
             stableKey = songKey,
@@ -853,7 +853,7 @@ internal fun GlobalDownloadManager.recoverInFlightDownloadOperations(
             var schedule: DownloadExecutionSchedule? = null
             var handedOffPostCore = false
             val admitted = try {
-                admitDownloadMutation(
+                admission.admitDownloadMutation(
                     context = appContext,
                     admissionTicket = admissionTicket,
                     stableKey = candidate.song.stableKey(),
@@ -1112,7 +1112,7 @@ internal suspend fun GlobalDownloadManager.findPendingAudioForFinalization(
         return candidate.audio
     }
 
-    val snapshot = loadFinalizationRecoverySnapshot(
+    val snapshot = scheduling.loadFinalizationRecoverySnapshot(
         context = context,
         forceRefresh = true
     ) ?: return null
@@ -1268,7 +1268,7 @@ internal suspend fun GlobalDownloadManager.buildBatchDownloadLibrarySnapshot(
     val refreshedSnapshot = withTimeoutOrNull(
         STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS.milliseconds
     ) {
-        loadFinalizationRecoverySnapshot(
+        scheduling.loadFinalizationRecoverySnapshot(
             context = context,
             forceRefresh = true,
             allowFreshCacheReuse = false
@@ -1280,7 +1280,7 @@ internal suspend fun GlobalDownloadManager.buildBatchDownloadLibrarySnapshot(
             "批量下载未能在启动预算内取得完整目录快照: " +
                 "snapshot=" + (refreshedSnapshot != null)
         )
-        scheduleCatalogReconcile(context, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
     }
     return refreshedSnapshot
 }

@@ -2,8 +2,8 @@ package moe.ouom.neriplayer.core.download.manager.state
 
 import android.content.Context
 import kotlinx.coroutines.Job
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.ActiveProgressCheckpointBinding
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PendingProgressCheckpoint
+import moe.ouom.neriplayer.core.download.ActiveProgressCheckpointBinding
+import moe.ouom.neriplayer.core.download.PendingProgressCheckpoint
 import moe.ouom.neriplayer.core.download.policy.PendingWorkingProgressRecord
 import moe.ouom.neriplayer.core.download.policy.PendingWorkingProgressSnapshot
 import moe.ouom.neriplayer.core.download.policy.buildPendingWorkingProgressSnapshot

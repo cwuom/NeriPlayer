@@ -62,11 +62,11 @@ class GlobalDownloadManagerMetadataSyncBoundaryTest {
     @Test
     fun `successful metadata task keeps its outcome`(): Unit = runBlocking {
         val outcome = runDownloadedSongMetadataSyncSafely(
-            block = { GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.SUCCESS },
+            block = { DownloadedSongMetadataSyncOutcome.SUCCESS },
             onFailure = { error -> throw AssertionError("unexpected failure", error) }
         )
 
-        assertEquals(GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.SUCCESS, outcome)
+        assertEquals(DownloadedSongMetadataSyncOutcome.SUCCESS, outcome)
     }
 
     @Test

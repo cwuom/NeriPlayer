@@ -1,12 +1,21 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.manager.batch.presentation.GlobalDownloadManagerBatchPresentationPort
+import moe.ouom.neriplayer.core.download.manager.batch.network.GlobalDownloadManagerNetworkPolicyPausePort
+import moe.ouom.neriplayer.core.download.manager.batch.cancellation.DownloadCancellationRecovery
+import moe.ouom.neriplayer.core.download.manager.batch.cancellation.GlobalDownloadManagerCancellationRecoveryPort
+import moe.ouom.neriplayer.core.download.manager.batch.presentation.DownloadBatchMemberPersistence
+import moe.ouom.neriplayer.core.download.manager.batch.request.DownloadBatchRequests
+import moe.ouom.neriplayer.core.download.manager.batch.request.GlobalDownloadManagerBatchRequestsPort
+import moe.ouom.neriplayer.core.download.manager.recovery.DownloadRecoveryLease
+import moe.ouom.neriplayer.core.download.manager.recovery.GlobalDownloadManagerLegacyPreviewClipsPort
+import moe.ouom.neriplayer.core.download.manager.recovery.LegacyPreviewClips
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongBuilder
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogStore
 import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
 import moe.ouom.neriplayer.core.download.generation.DownloadRequestGenerationTracker
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
-import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoveryCandidate
 import moe.ouom.neriplayer.core.download.policy.runNonCancellableDownloadRollback
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
@@ -36,8 +45,6 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility
 import moe.ouom.neriplayer.core.download.policy.commit.shouldPreserveAudioForCancellationRollback
-import moe.ouom.neriplayer.core.download.cleanup.DownloadedSongDeleteVisibility
-import moe.ouom.neriplayer.core.download.presentation.QueuedDownloadRequest
 import moe.ouom.neriplayer.core.download.presentation.aggregateBatchDownloadProgress
 import moe.ouom.neriplayer.core.download.presentation.hasActiveDownloadOperations
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -69,7 +76,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -78,12 +84,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
-import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogDelta
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogIndex
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongDeleteFailureDismissalStore
 import moe.ouom.neriplayer.core.download.enrichment.AssetEnrichmentCoordinator
@@ -91,7 +95,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
-import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexRebuildToken
 import moe.ouom.neriplayer.core.download.metadata.RestorableMetadataClearPolicy
 import moe.ouom.neriplayer.core.download.reconcile.ManagedLibraryReconciler
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
@@ -100,31 +103,22 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.common.units.DAY_MS
 import java.io.File
 import moe.ouom.neriplayer.core.download.storage.operation.content.metadataReferenceForAudio
 
+internal const val DOWNLOAD_MANAGER_TAG = "GlobalDownloadManager"
+
 /**
  * 全局下载管理器, 统一维护下载任务和本地下载列表
  */
 object GlobalDownloadManager {
-    internal const val TAG = "GlobalDownloadManager"
     internal const val DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE = "DOWNLOAD_SOURCE_UNAVAILABLE"
     internal const val DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE = "DOWNLOAD_SOURCE_PREVIEW_ONLY"
     internal const val DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE = "NETWORK_UNAVAILABLE"
     internal const val DOWNLOAD_TRANSIENT_FAILURE_ERROR_CODE = "DOWNLOAD_TRANSIENT_FAILURE"
     internal const val DOWNLOAD_CATALOG_CACHE_FILE_NAME = "downloaded_song_catalog_v4.json"
-    internal const val DOWNLOAD_CATALOG_PERSIST_DEBOUNCE_MS = 1_200L
-    internal const val DOWNLOAD_CATALOG_DELTA_MAX_ENTRIES = 2_048
-    internal const val DOWNLOAD_TASK_COMPLETED_RETENTION_MS = 800L
-    internal const val DOWNLOAD_CATALOG_RECONCILE_DELAY_MS = 1_200L
-    /** 批量 operation 持久化使用有界页，避免单个 Room 事务占满大批选择 */
-    internal const val BATCH_OPERATION_STAGE_PAGE_SIZE = 64
-    /** 首次选择只对有限索引窗口做同步 Present 校验，余量交给共享泵对账 */
-    internal const val BATCH_FAST_COMPLETION_PROBE_CHUNK_SIZE = 64
-    internal const val DOWNLOAD_CANCEL_SETTLE_TIMEOUT_MS = 5_000L
     internal const val DOWNLOAD_CANCEL_FAST_SETTLE_TIMEOUT_MS = 1_200L
     /** 任务展示应在这个预算内消失，Provider 清理转到后台 */
     internal const val DOWNLOAD_CLEAR_PRESENTATION_BUDGET_MS = 500L
@@ -137,35 +131,20 @@ object GlobalDownloadManager {
     internal const val DOWNLOAD_CANCEL_JOURNAL_RETRY_DELAY_MS = 150L
     internal const val DOWNLOAD_CANCEL_DURABLE_RETRY_DELAY_MS = 1_000L
     internal const val DOWNLOAD_CANCEL_CONVERGENCE_MAX_ATTEMPTS = 8
-    /** 取消入口固定旧 operation 身份的最长等待时间 */
-    internal const val DOWNLOAD_CANCEL_OPERATION_SNAPSHOT_TIMEOUT_MS = 2_000L
     internal const val DOWNLOAD_CLEAR_FENCE_WAIT_POLL_MS = 100L
     internal const val DOWNLOAD_CLEAR_FENCE_WAIT_TIMEOUT_MS = 2_000L
     /** 单轮 Provider 清理只等待有限时间，未结束的工作继续持有目录 lease */
     internal const val DOWNLOAD_CLEAR_PROVIDER_CLEANUP_WAIT_TIMEOUT_MS = 1_500L
     internal const val DOWNLOAD_CANCEL_CLEANUP_PARALLELISM = 4
-    internal const val DOWNLOAD_CLEAR_PROGRESS_UPDATE_INTERVAL_MS = 100L
-    internal const val DOWNLOAD_CLEAR_PROGRESS_UPDATE_BATCH_SIZE = 8
-    internal const val DOWNLOAD_CLEAR_PROGRESS_PERSIST_INTERVAL_MS = 500L
-    internal const val DOWNLOAD_CLEAR_PROGRESS_PERSIST_BATCH_SIZE = 32
-    internal const val DOWNLOADED_SONG_DELETE_BARRIER_POLL_MS = 25L
     /** 删除屏障只允许短暂等待，超时由持久恢复流程重试 */
     internal const val DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS = 1_500L
-    internal const val DOWNLOAD_RECOVERY_QUEUE_ATTACH_GRACE_MS = 300L
-    internal const val DOWNLOAD_RECOVERY_QUEUE_ATTACH_POLL_MS = 50L
     internal const val DOWNLOADED_SONG_BUILD_PARALLELISM = 4
     internal const val DOWNLOAD_LIBRARY_SCAN_TARGET_MS = 3_000L
     internal const val STARTUP_RECOVERY_MAX_ATTEMPTS = 3
     internal const val STARTUP_RECOVERY_RETRY_DELAY_MS = 350L
-    /** 首个真实传输的条件化启动预算，超时只触发一次有界再唤醒 */
-    internal const val STARTUP_FIRST_TRANSFER_DEADLINE_MS = 5_000L
-    internal const val STARTUP_WATCHDOG_RECHECK_DELAY_MS = 5_000L
     internal const val STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS =
         DOWNLOAD_LIBRARY_SCAN_TARGET_MS
-    internal const val STARTUP_ARTIFACT_RECOVERY_HANDOFF_DELAY_MS = 250L
     internal const val STARTUP_ARTIFACT_RECOVERY_YIELD_BATCH_SIZE = 16
-    /** core 收尾共享一次短时目录快照，避免并发 operation 重复扫描 SAF */
-    internal const val FINALIZATION_RECOVERY_SNAPSHOT_TTL_MS = 750L
     internal const val DOWNLOADED_PLAYBACK_RESOLUTION_ATTEMPTS = 6
     internal const val DOWNLOADED_PLAYBACK_RETRY_BASE_DELAY_MS = 50L
     internal const val DOWNLOADED_PLAYBACK_RETRY_MAX_DELAY_MS = 250L
@@ -174,7 +153,6 @@ object GlobalDownloadManager {
     internal const val METADATA_POST_PROCESSING_MAX_ATTEMPTS = 3
     internal const val METADATA_POST_PROCESSING_RETRY_DELAY_MS = 350L
     internal const val DOWNLOAD_TASK_PROGRESS_EMIT_INTERVAL_NS = 450_000_000L
-    internal const val DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS = 120L
     internal const val METADATA_POST_PROCESSING_PARALLELISM = 2
     internal const val ASSET_ENRICHMENT_PARALLELISM = moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
     internal const val ASSET_ENRICHMENT_MAX_ACTIVE_JOBS = ASSET_ENRICHMENT_PARALLELISM
@@ -215,192 +193,11 @@ object GlobalDownloadManager {
     internal val downloadedSongBuildDispatcher =
         Dispatchers.IO.limitedParallelism(DOWNLOADED_SONG_BUILD_PARALLELISM)
 
-    internal data class FastIndexPersistenceRequest(
-        val snapshot: DownloadLibrarySnapshot,
-        val rebuildToken: ManagedLibraryFastIndexRebuildToken
-    )
-
     internal val catalogPersistence = DownloadCatalogPersistenceState<FastIndexPersistenceRequest>()
-
-    internal data class DownloadClearSettlement(
-        val activeSongKeys: Set<String>,
-        val activeOperationIds: Set<String>,
-        val batchJobsSettled: Boolean,
-        val residualWorkingSongKeys: Set<String> = emptySet(),
-        val residualPendingArtifactSongKeys: Set<String> = emptySet(),
-        val residualPendingArtifactCount: Int = 0,
-        val providerCleanupInFlight: Boolean = false
-    ) {
-        val isSettled: Boolean
-            get() = activeSongKeys.isEmpty() &&
-                activeOperationIds.isEmpty() &&
-                batchJobsSettled &&
-                residualWorkingSongKeys.isEmpty() &&
-                residualPendingArtifactCount <= 0 &&
-                !providerCleanupInFlight
-    }
-
-    internal data class CancelledPendingCleanupOutcome(
-        val residualSongKeys: Set<String> = emptySet(),
-        val failedCount: Int = 0
-    )
-
-    internal data class DownloadTaskCancellationEntry(
-        val songKey: String,
-        val task: DownloadTask?,
-        val cancellationGeneration: Long?,
-        val operationIds: Set<String> = emptySet()
-    )
-
-    internal data class DownloadClearOwnershipCapture(
-        val operationIdentities: List<moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity>,
-        val pendingWorkingDownloads: List<PendingResumableDownload>
-    ) {
-        val operationIds: Set<String>
-            get() = operationIdentities.mapTo(linkedSetOf()) { it.operationId }
-
-        val stableKeys: Set<String>
-            get() = buildSet {
-                operationIdentities.forEach { identity ->
-                    add(identity.stableKey)
-                }
-                pendingWorkingDownloads.forEach { entry ->
-                    add(entry.song.stableKey())
-                }
-            }
-    }
-
-    internal data class ActiveProgressCheckpointBinding(
-        val operationId: String,
-        val attemptId: Long,
-        val admissionTicket: Long? = null
-    )
-
-    internal data class PendingProgressCheckpoint(
-        val context: Context,
-        val progress: DownloadProgress,
-        val binding: ActiveProgressCheckpointBinding
-    )
-
-    internal data class FinalizedManagedAudioSnapshot(
-        val snapshot: DownloadLibrarySnapshot,
-        val audio: StoredEntry,
-        val metadata: DownloadedAudioMetadata
-    )
-
-    internal data class CoreRecoveryAudioCandidate(
-        val audio: StoredEntry,
-        val metadata: DownloadedAudioMetadata?,
-        val operationMatches: Boolean,
-        val identityMatches: Boolean
-    )
-
-    internal data class FinalizationRecoverySnapshotCache(
-        val cacheKey: String,
-        val snapshot: DownloadLibrarySnapshot?,
-        val loadedAtElapsedMs: Long,
-        val forceRefreshed: Boolean
-    )
-
-    internal data class PlayableManagedAudioSnapshot(
-        val snapshot: DownloadLibrarySnapshot,
-        val audio: StoredEntry,
-        val metadata: DownloadedAudioMetadata?
-    ) {
-        val reference: String?
-            get() = ManagedDownloadStorage.resolveStoredEntryPlaybackUri(
-                entry = audio,
-                allowPending = audio.isPendingAudioWrite
-            )
-    }
-
-    internal data class DownloadedPlaybackResolution(
-        val snapshot: DownloadLibrarySnapshot?,
-        val audio: StoredEntry?,
-        val reference: String
-    )
-
-    internal data class DownloadedSongReferenceProbe(
-        val reference: String? = null,
-        val sawMissing: Boolean = false,
-        val sawUncertain: Boolean = false
-    )
-
-    internal data class DownloadedSongDeleteSession(
-        val deleteId: Long,
-        val targetSongs: List<DownloadedSong>,
-        val previousSongs: List<DownloadedSong>,
-        val deletionKeys: Set<String>,
-        val visibilityToken: DownloadedSongDeleteVisibility.Token,
-        val clearJob: Job?,
-        val fullLibraryDelete: Boolean,
-        val deleteIntentDurable: Boolean
-    )
-
-    enum class DownloadedSongMetadataSyncOutcome {
-        SUCCESS,
-        NOT_DOWNLOADED,
-        FAILED
-    }
-
-    internal enum class MetadataPostProcessingResult {
-        EMBEDDED_VERIFIED,
-        UNSUPPORTED_CONTAINER,
-        RETRYABLE_FAILURE
-    }
-
-    internal enum class CatalogPublishMode {
-        FULL,
-        DELTA
-    }
-
-    internal data class PendingCatalogPersistRequest(
-        val expectedRevision: Long,
-        val full: Boolean,
-        val delta: DownloadedSongCatalogDelta?
-    )
-
-    data class TrafficRiskDownloadRequest(
-        val id: Long,
-        val songs: List<SongItem>,
-        val networkType: TrafficNetworkType,
-        val isBatch: Boolean
-    ) {
-        val songCount: Int
-            get() = songs.size
-    }
 
     internal val networkPolicy = DownloadNetworkPolicyState()
     val trafficRiskDownloadRequests: SharedFlow<TrafficRiskDownloadRequest> =
         networkPolicy.trafficRiskDownloadRequests
-
-    data class MobileDataDownloadBatchIdentity(
-        val batchId: String,
-        val generation: Long
-    )
-
-    internal data class WifiBoundNetworkPolicySnapshot(
-        val policyBoundTasks: List<DownloadTask>,
-        val displayWaitingTasks: List<DownloadTask>,
-        val waitingSongs: List<SongItem>,
-        val durableSongKeys: Set<String>,
-        val policyBoundSongKeys: Set<String>,
-        val affectedSongKeys: Set<String>,
-        val batchIdentities: List<MobileDataDownloadBatchIdentity>
-    ) {
-        val taskCount: Int
-            get() = affectedSongKeys.size
-    }
-
-    data class MobileDataDownloadInterruptionRequest(
-        val id: Long,
-        val networkType: TrafficNetworkType,
-        val taskCount: Int,
-        /** 用户确认只对捕获时仍在等待的批次身份生效 */
-        val batchIdentities: List<MobileDataDownloadBatchIdentity> = emptyList(),
-        /** 保存提示出现时的网络代次，确认只作用于该提示捕获的批次 */
-        val networkGeneration: Long = 0L
-    )
 
     val mobileDataDownloadInterruptionRequest:
         StateFlow<MobileDataDownloadInterruptionRequest?> =
@@ -418,16 +215,16 @@ object GlobalDownloadManager {
     internal val downloadedSongCatalogStore = DownloadedSongCatalogStore(
         cacheFileName = DOWNLOAD_CATALOG_CACHE_FILE_NAME,
         snapshotCacheKeyProvider = ManagedDownloadStorage::currentSnapshotCacheKey,
-        loggerTag = TAG
+        loggerTag = DOWNLOAD_MANAGER_TAG
     )
     internal val downloadedAudioMetadataStore = DownloadedAudioMetadataStore(
         maxWriteAttempts = METADATA_WRITE_MAX_ATTEMPTS,
         writeRetryDelayMs = METADATA_WRITE_RETRY_DELAY_MS,
-        loggerTag = TAG
+        loggerTag = DOWNLOAD_MANAGER_TAG
     )
     internal val downloadedSongBuilder = DownloadedSongBuilder(
         metadataStore = downloadedAudioMetadataStore,
-        loggerTag = TAG
+        loggerTag = DOWNLOAD_MANAGER_TAG
     )
     internal val managedDownloadArtifactCoordinator = ManagedDownloadArtifactCoordinator()
     internal val assetEnrichmentCoordinator = AssetEnrichmentCoordinator(
@@ -443,11 +240,12 @@ object GlobalDownloadManager {
     internal const val RECOVERED_BATCH_DOWNLOAD_PRESENTATION_ID = Long.MIN_VALUE
     internal const val RECOVERED_DURABLE_BATCH_PRESENTATION_ID_START = Long.MIN_VALUE + 1L
     internal val batchPresentations = DownloadBatchPresentationRegistry()
+    private val progressProjection = DownloadProgressProjection(progressCheckpoints)
     val downloadTasks: StateFlow<List<DownloadTask>> = combine(
         taskStore.downloadTasks,
         latestProgressByOperation
     ) { tasks, latestProgress ->
-        overlayLatestProgress(tasks, latestProgress)
+        progressProjection.overlayLatestProgress(tasks, latestProgress)
     }.stateIn(
         scope = downloadPresentationScope,
         started = SharingStarted.Eagerly,
@@ -564,6 +362,124 @@ object GlobalDownloadManager {
         executionState.consumeManualRetryTransferBoost(operationId)
     internal val downloadAdmissionGate = DownloadAdmissionGate()
 
+    internal val admission = DownloadAdmission(
+        scope = scope,
+        downloadAdmissionGate = downloadAdmissionGate,
+        startupRecoveryState = startupRecoveryState,
+        networkPolicy = networkPolicy,
+        downloadCancellation = downloadCancellation,
+        downloadedSongDeletes = downloadedSongDeletes,
+        port = GlobalDownloadManagerAdmissionPort
+    )
+
+    private val batchMemberPersistence = DownloadBatchMemberPersistence(
+        scope = scope,
+        batchPresentations = batchPresentations
+    )
+
+    internal val batchPresentation = DownloadBatchPresentation(
+        scope = scope,
+        batchPresentations = batchPresentations,
+        taskStore = taskStore,
+        downloadCancellation = downloadCancellation,
+        downloadedSongCatalog = downloadedSongCatalog,
+        managedDownloadArtifactCoordinator = managedDownloadArtifactCoordinator,
+        members = batchMemberPersistence,
+        applicationContext = { DownloadHosts.environment.applicationContext },
+        currentNetworkGeneration = { AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration() },
+        port = GlobalDownloadManagerBatchPresentationPort
+    )
+
+    internal val batchRequests = DownloadBatchRequests(
+        scope = scope,
+        admission = admission,
+        taskStore = taskStore,
+        requestGenerationTracker = requestGenerationTracker,
+        port = GlobalDownloadManagerBatchRequestsPort
+    )
+
+    internal val cancellationRecovery = DownloadCancellationRecovery(
+        scope = scope,
+        downloadCancellation = downloadCancellation,
+        requestGenerationTracker = requestGenerationTracker,
+        applicationContext = { DownloadHosts.environment.applicationContext },
+        port = GlobalDownloadManagerCancellationRecoveryPort
+    )
+
+    internal val catalogPublication = DownloadCatalogPublication(
+        scope = scope,
+        downloadedSongCatalog = downloadedSongCatalog,
+        downloadedSongDeletes = downloadedSongDeletes,
+        catalogPersistence = catalogPersistence,
+        downloadedSongCatalogStore = downloadedSongCatalogStore,
+        port = GlobalDownloadManagerCatalogPublicationPort
+    )
+
+    internal val progressController = DownloadProgressController(
+        scope = scope,
+        taskStore = taskStore,
+        progressCheckpoints = progressCheckpoints,
+        admission = admission,
+        batchPresentation = batchPresentation,
+        members = batchMemberPersistence,
+        applicationContext = { DownloadHosts.environment.applicationContext },
+        audioProgress = { AudioDownloadManager.progressStore },
+        stallSettlementPort = GlobalDownloadManagerBatchMemberSettlementPort(this)
+    )
+
+    internal val scheduling = DownloadScheduling(
+        scope = scope,
+        startupRecoveryState = startupRecoveryState,
+        downloadAdmissionGate = downloadAdmissionGate,
+        admission = admission,
+        port = GlobalDownloadManagerSchedulingPort
+    )
+
+    internal val downloadRuntime = DownloadRuntime(
+        scope = scope,
+        executionState = executionState,
+        downloadCancellation = downloadCancellation,
+        downloadedSongCatalog = downloadedSongCatalog,
+        catalogPublication = catalogPublication,
+        audioOperations = { AudioDownloadManager.operationRegistry },
+        assetEnrichmentCoordinator = assetEnrichmentCoordinator,
+        port = GlobalDownloadManagerRuntimePort
+    )
+
+    internal val clearProgress = DownloadClearProgress(
+        downloadClear = downloadClear,
+        applicationContext = { DownloadHosts.environment.applicationContext }
+    )
+
+    internal val legacyPreviewClipRecovery = LegacyPreviewClips(
+        scope = scope,
+        downloadAdmissionGate = downloadAdmissionGate,
+        startupRecoveryState = startupRecoveryState,
+        downloadedSongCatalog = downloadedSongCatalog,
+        admission = admission,
+        port = GlobalDownloadManagerLegacyPreviewClipsPort
+    )
+
+    internal val networkPolicyPause = DownloadNetworkPolicyPause(
+        networkPolicy = networkPolicy,
+        taskStore = taskStore,
+        admission = admission,
+        scheduling = scheduling,
+        audioOperations = { AudioDownloadManager.operationRegistry },
+        currentNetworkGeneration = { AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration() },
+        pauseAudioDownloads = { AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(it) },
+        port = GlobalDownloadManagerNetworkPolicyPausePort
+    )
+
+    internal val recoveryLease = DownloadRecoveryLease(
+        managedDownloadArtifactCoordinator = managedDownloadArtifactCoordinator
+    )
+
+    internal val deleteRecoveryCatalog = DeleteRecoveryCatalog(
+        downloadedSongCatalog = downloadedSongCatalog,
+        catalogPublication = catalogPublication
+    )
+
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
         reason: String,
@@ -571,14 +487,6 @@ object GlobalDownloadManager {
     ): Boolean {
         return this.onWifiBoundDownloadNetworkRestoredImpl(context, reason, networkGeneration)
     }
-
-    /** 队列持久化完成前不让新 operation 进入运行态 */
-    internal data class StagedPendingDownloadQueue(
-        val operationIds: List<String>,
-        val skippedSongKeys: Set<String>,
-        val operationIdsBySongKey: Map<String, String> = emptyMap(),
-        val operationRequestsBySongKey: Map<String, DownloadExecutionRequest> = emptyMap()
-    )
 
     /** 本批次刚写入的 request 尚未重新从 Room 解码时，仍可安全参与提升 */
     internal fun resolveBatchWaitingOperationStableKey(
@@ -600,7 +508,7 @@ object GlobalDownloadManager {
 
     /** 存储空间恢复 worker 使用同一套栅栏提升等待意图，避免绕过迁移和清空保护 */
     internal suspend fun promoteWaitingStorageMutationsForDownloadPump(context: Context): Int {
-        return promoteWaitingStorageMutationsForRecovery(context.applicationContext)
+        return admission.promoteWaitingStorageMutationsForRecovery(context.applicationContext)
     }
 
     internal fun recoverPendingDownloadsAfterStorageMutation(context: Context) {
@@ -613,14 +521,14 @@ object GlobalDownloadManager {
         crossinline block: suspend () -> T
     ): T {
         return startupRecoveryState.pendingDownloadRecoverySlot.withLock {
-            NPLogger.d(TAG, "下载恢复进入串行槽位: reason=$reason")
+            NPLogger.d(DOWNLOAD_MANAGER_TAG, "下载恢复进入串行槽位: reason=$reason")
             block()
         }
     }
 
     /** legacy 队列导入完成后立即触发泵，避免等下一次网络回调才恢复 */
     fun wakeDownloadExecutionPumpAfterLegacyQueueBootstrap(context: Context) {
-        wakeDownloadExecutionPump(
+        scheduling.wakeDownloadExecutionPump(
             context = context,
             reason = "legacy_queue_bootstrap"
         )
@@ -689,41 +597,6 @@ object GlobalDownloadManager {
     internal const val TERMINAL_OPERATION_RETENTION_MS = 7 * DAY_MS
     internal const val TERMINAL_OPERATION_PRUNE_LIMIT = 64
 
-    internal data class PendingDownloadRecoveryPlan(
-        val pendingQueuedDownloads: List<PendingDownloadQueueEntry>,
-        val pendingDownloads: List<PendingResumableDownload>,
-        val recoveryCandidates: List<PendingDownloadRecoveryCandidate>,
-        val recoveryCandidateKeys: Set<String>,
-        val resumableSongs: List<SongItem>,
-        val directSettlements: List<PendingDownloadRecoveryDirectSettlement>,
-        val settledSongKeys: Set<String>,
-        val settledOperationIds: Set<String>,
-        val workingFilesToDelete: List<File>,
-        val explicitResumeKeys: Set<String>,
-        val durableInFlightRequests: List<DownloadExecutionRequest>
-    )
-
-    internal data class PendingDownloadRecoveryDirectSettlement(
-        val song: SongItem,
-        val operationId: String,
-        val attemptId: Long?,
-        val workingFile: File?
-    )
-
-    internal data class RecoveryDirectSettlementResult(
-        val settledSongKeys: Set<String>,
-        val settledOperationIds: Set<String>,
-        val failedSongKeys: Set<String>
-    )
-
-    internal fun MobileDataDownloadBatchIdentity.toRoomBatchIdentity():
-        moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity {
-        return moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity(
-            batchId = batchId,
-            generation = generation
-        )
-    }
-
     fun recoverPendingDownloadsForNetworkRestored(context: Context, reason: String) {
         return this.recoverPendingDownloadsForNetworkRestoredImpl(context, reason)
     }
@@ -757,11 +630,6 @@ object GlobalDownloadManager {
     ): DownloadedSongCatalogIndex {
         return moe.ouom.neriplayer.core.download.catalog.buildDownloadedSongCatalogIndex(songs)
     }
-
-    internal data class FinalizedDownloadedAudioProbe(
-        val readable: Boolean,
-        val durationMs: Long?
-    )
 
     fun scanLocalFiles(context: Context, forceRefresh: Boolean = false) {
         val appContext = context.applicationContext
@@ -838,7 +706,7 @@ object GlobalDownloadManager {
         context: Context,
         song: SongItem
     ): ManagedDownloadRestorableMetadata? = withContext(Dispatchers.IO) {
-        val storedAudio = resolveStoredAudio(context, song)
+        val storedAudio = downloadRuntime.resolveStoredAudio(context, song)
             ?: ManagedDownloadStorage.findDownloadedAudio(context, song)
             ?: return@withContext null
         val snapshot = ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
@@ -954,7 +822,7 @@ object GlobalDownloadManager {
         operationId: String? = null
     ) = runNonCancellableDownloadRollback {
         val appContext = context.applicationContext
-        val resolvedStoredAudio = storedAudio ?: resolveStoredAudio(appContext, song)
+        val resolvedStoredAudio = storedAudio ?: downloadRuntime.resolveStoredAudio(appContext, song)
         val resolvedMetadata = resolvedStoredAudio?.let { audio ->
             readDownloadedMetadata(appContext, audio)
         }
@@ -968,7 +836,7 @@ object GlobalDownloadManager {
             )
         ) {
             NPLogger.d(
-                TAG,
+                DOWNLOAD_MANAGER_TAG,
                 "跳过无法证明所有权的音频取消回滚: " +
                     "song=${song.name}, state=${resolvedMetadata?.artifactState}, " +
                     "metadataReadable=${resolvedMetadata != null}, operationId=$operationId"
@@ -1001,7 +869,7 @@ object GlobalDownloadManager {
         )
 
         NPLogger.d(
-            TAG,
+            DOWNLOAD_MANAGER_TAG,
             "回滚已取消下载: song=${song.name}, audio=${audioForRemoval?.reference}, baseNames=$candidateBaseNames, sidecars=$explicitReferences"
         )
 
@@ -1019,12 +887,12 @@ object GlobalDownloadManager {
                 matchesDownloadedSong(song, downloaded)
         }
         if (updatedSongs != currentSongs) {
-            publishDownloadedSongs(appContext, updatedSongs, persistCatalog = true)
+            catalogPublication.publishDownloadedSongs(appContext, updatedSongs, persistCatalog = true)
         } else {
-            notifyDownloadPresenceChanged()
+            downloadedSongCatalog.bumpPresenceVersion()
         }
-        scheduleCatalogReconcile(appContext, forceRefresh = false)
-        NPLogger.d(TAG, "回滚已取消下载完成: ${song.name}")
+        catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = false)
+        NPLogger.d(DOWNLOAD_MANAGER_TAG, "回滚已取消下载完成: ${song.name}")
     }
 
     suspend fun deleteDownloadedSongsWithResult(
@@ -1109,78 +977,9 @@ object GlobalDownloadManager {
         return this.cancelDownloadOperationFromHostImpl(songKey, operationId)
     }
 
-    internal data class PreparedConfirmedDownload(
-        val artifactClaim: ManagedDownloadArtifactClaim?,
-        val requiresFinalizationRecovery: Boolean,
-        val acquiredLeaseId: String?,
-        val attemptId: Long,
-        val userInitiated: Boolean,
-        val isBatchOperation: Boolean,
-        val requiresFreshTransfer: Boolean
-    )
-
     fun startBatchDownload(context: Context, songs: List<SongItem>) {
         startBatchDownload(context, songs, skipTrafficRiskPrompt = false)
     }
-
-    internal class BatchDownloadSession(
-        val context: Context,
-        val requestedSongs: List<SongItem>,
-        val sourceSongCount: Int,
-        val cleanupBeforeStart: Boolean,
-        val requestGeneration: Long,
-        val admissionTicket: Long,
-        val deferForNetworkPolicy: Boolean,
-        val userInitiated: Boolean,
-        val operationIdsBySongKey: Map<String, String>,
-        val operationRequestsBySongKey: Map<String, DownloadExecutionRequest>,
-        val batchPresentationId: Long,
-        val durableBatchIdentity: moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity? = null,
-        val initialDownloadLibrarySnapshot:
-            DownloadLibrarySnapshot? = null
-    ) {
-        val pendingSongs = mutableListOf<QueuedDownloadRequest>()
-        val handedOffSongKeys = mutableSetOf<String>()
-        val scheduledSongKeys = mutableSetOf<String>()
-        val operationStatesBySongKey = linkedMapOf<String, String>()
-        var shouldYieldToSharedPump = false
-        val artifactClaims = linkedMapOf<String, ManagedDownloadArtifactClaim?>()
-        val artifactLeaseIdsBySongKey = linkedMapOf<String, String>()
-        val scheduleMetadataBySongKey = linkedMapOf<String, BatchOperationScheduleMetadata>()
-        val preparedAttemptIds = linkedMapOf<String, Long>()
-        val settledSongKeys = mutableSetOf<String>()
-        val settledAttemptIds = linkedMapOf<String, Long>()
-        val optimisticDownloadedSongs = mutableListOf<DownloadedSong>()
-        var skippedLocalSongs = 0
-        var preparedQueuedSongs = 0
-
-        fun enqueue(song: SongItem, attemptId: Long, operationId: String) {
-            preparedQueuedSongs++
-            pendingSongs += QueuedDownloadRequest(
-                song = song,
-                attemptId = attemptId,
-                operationId = operationId
-            )
-        }
-    }
-
-    internal data class PreparedBatchArtifact(
-        val operationId: String,
-        val artifactClaim: ManagedDownloadArtifactClaim?,
-        val requiresFinalizationRecovery: Boolean,
-        val acquiredLeaseId: String?,
-        val attemptId: Long?
-    )
-
-    internal data class BatchOperationScheduleMetadata(
-        val operationId: String,
-        val preserveStaging: Boolean,
-        val requiresWifiNetwork: Boolean,
-        val attemptId: Long?,
-        val artifactLeaseId: String,
-        val userInitiated: Boolean,
-        val downloadAudioQuality: DownloadAudioQualitySelection?
-    )
 
     fun confirmTrafficRiskDownload(
         context: Context,
@@ -1221,7 +1020,7 @@ object GlobalDownloadManager {
     internal fun invalidateDownloadRequestGenerations(songKeys: Collection<String>) =
         requestGenerationTracker.snapshotAndInvalidate(songKeys).also { snapshot ->
             if (snapshot.invalidatedCount > 0) {
-                NPLogger.d(TAG, "失效下载请求代际: songs=${snapshot.invalidatedCount}")
+                NPLogger.d(DOWNLOAD_MANAGER_TAG, "失效下载请求代际: songs=${snapshot.invalidatedCount}")
             }
         }
 
@@ -1266,7 +1065,7 @@ object GlobalDownloadManager {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w(TAG, "清空失败任务未完成，保留任务供重试: ${error.message}", error)
+                NPLogger.w(DOWNLOAD_MANAGER_TAG, "清空失败任务未完成，保留任务供重试: ${error.message}", error)
             }
         }
     }
@@ -1301,7 +1100,7 @@ object GlobalDownloadManager {
         if (networkPolicy.currentInterruptionRequest?.id != request.id) {
             return
         }
-        dismissMobileDataDownloadInterruptionRequest()
+        networkPolicy.dismissInterruptionRequest()
         cancelAllDownloadTasks()
     }
 
@@ -1324,43 +1123,9 @@ object GlobalDownloadManager {
         songKey: String,
         block: suspend () -> T
     ): T {
-        val mutex = songExecutionMutex(songKey)
+        val mutex = executionState.songExecutionMutex(songKey)
         return mutex.withLock {
             block()
-        }
-    }
-
-    /**
-     * 允许长网络阶段暂时让出歌曲锁
-     *
-     * 同一首歌的状态检查仍在锁内进行，但 DNS、socket 读取和旧任务取消收敛不能
-     * 占住这把锁，否则取消后的新代次会一直等到旧网络超时才有机会开始
-     */
-    internal class ReleasableSongExecutionLockScope(
-        private val mutex: Mutex
-    ) {
-        private var held = true
-
-        suspend fun <T> withoutSongExecutionLock(block: suspend () -> T): T {
-            check(held) { "song execution lock is already released" }
-            mutex.unlock()
-            held = false
-            return try {
-                block()
-            } finally {
-                // 取消也必须先重新取得锁，保证外层 finally 不会把新代次留在无序状态
-                withContext(NonCancellable) {
-                    mutex.lock()
-                    held = true
-                }
-            }
-        }
-
-        fun close() {
-            if (held) {
-                held = false
-                mutex.unlock()
-            }
         }
     }
 

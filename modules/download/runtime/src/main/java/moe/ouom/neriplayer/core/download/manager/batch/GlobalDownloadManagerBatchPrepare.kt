@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.manager.batch.request.forgetPendingDownloadQueueEntriesForOperation
 import moe.ouom.neriplayer.core.download.execution.persistence.DIRECT_CACHED_COMPLETION_SOURCE_STATES
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_STATES
@@ -14,16 +16,8 @@ import moe.ouom.neriplayer.core.download.policy.PreExistingDownloadedAudioAction
 import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.resolvePreExistingDownloadedAudioAction
 import moe.ouom.neriplayer.core.download.policy.shouldDeferQueuedDownloadStartForNetwork
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutationForStableKeys
-import moe.ouom.neriplayer.core.download.manager.admission.awaitDownloadAdmissionTicketForStableKeys
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrentForStableKeys
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.openDownloadAdmissionTicketForStableKeysOrNull
-import moe.ouom.neriplayer.core.download.manager.admission.promoteUserInitiatedInFlightRequests
 import moe.ouom.neriplayer.core.download.manager.admission.resolveOperationRequestsForBatchBinding
-import moe.ouom.neriplayer.core.download.manager.admission.stageAndPromotePendingDownloadQueue
 import moe.ouom.neriplayer.core.download.manager.catalog.awaitDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.catalog.deferDownloadForDeleteCleanup
 import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifactClaim
@@ -32,19 +26,17 @@ import moe.ouom.neriplayer.core.download.manager.commit.finalizeCompletedDownloa
 import moe.ouom.neriplayer.core.download.manager.runtime.deferQueuedDownloadStartForNetworkPolicyIfNeeded
 import moe.ouom.neriplayer.core.download.manager.runtime.findExistingDownloadedAudio
 import moe.ouom.neriplayer.core.download.manager.runtime.findFastCachedDownloadedSong
-import moe.ouom.neriplayer.core.download.manager.runtime.publishOptimisticDownloadedSongs
 import moe.ouom.neriplayer.core.download.manager.runtime.settleAlreadyDownloadedOperation
 import moe.ouom.neriplayer.core.download.manager.runtime.settleAndRemoveRecoveredTask
 import moe.ouom.neriplayer.core.download.manager.runtime.shouldSkipDownload
-import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.data.model.download.BatchDownloadTerminalState
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.presentation.QueuedDownloadRequest
 import moe.ouom.neriplayer.core.download.presentation.selectBatchDownloadCandidates
 import moe.ouom.neriplayer.core.download.policy.commit.isDownloadFinalizationDurablySettled
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.BatchDownloadSession
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PreparedBatchArtifact
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.BatchOperationScheduleMetadata
+import moe.ouom.neriplayer.core.download.BatchDownloadSession
+import moe.ouom.neriplayer.core.download.PreparedBatchArtifact
+import moe.ouom.neriplayer.core.download.BatchOperationScheduleMetadata
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -104,7 +96,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
     logStartupPhase("requested", requestedSongs.size)
     // 在等待其它批次准备前固定票据，避免旧请求跨过一次清空后获取新代次
     val capturedAdmissionTicket = requestedAdmissionTicket
-        ?: openDownloadAdmissionTicketForStableKeysOrNull(
+        ?: admission.openDownloadAdmissionTicketForStableKeysOrNull(
             context = appContext,
             stableKeys = requestedSongKeys
         )
@@ -121,7 +113,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             if (!deletionSettled) {
                 val networkType = appContext.currentDownloadNetworkTypeOrNull()
                 if (capturedAdmissionTicket != null &&
-                    isDownloadAdmissionTicketCurrentForStableKeys(
+                    admission.isDownloadAdmissionTicketCurrentForStableKeys(
                         context = appContext,
                         admissionTicket = capturedAdmissionTicket,
                         stableKeys = requestedSongKeys
@@ -164,7 +156,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             }
             capturedAdmissionTicket
                 ?: if (awaitAdmissionWhenUnavailable) {
-                    awaitDownloadAdmissionTicketForStableKeys(
+                    admission.awaitDownloadAdmissionTicketForStableKeys(
                         context = appContext,
                         stableKeys = requestedSongKeys
                     )
@@ -177,7 +169,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 }
         }
     ) startup@{ admissionTicket ->
-        if (!isDownloadAdmissionTicketCurrentForStableKeys(
+        if (!admission.isDownloadAdmissionTicketCurrentForStableKeys(
                 context = appContext,
                 admissionTicket = admissionTicket,
                 stableKeys = requestedSongKeys
@@ -194,7 +186,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
         val preflightProbe = BatchDownloadPreflightProbe { reference ->
             ManagedDownloadReferenceLookup.inspectWithSize(appContext, reference)
         }
-        val strictlyCompletedSongKeys = findStrictlyCompletedBatchSongKeys(
+        val strictlyCompletedSongKeys = batchPresentation.findStrictlyCompletedBatchSongKeys(
             songs = requestedSongs,
             snapshot = initialDownloadLibrarySnapshot
         )
@@ -203,7 +195,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
         // Present 校验，避免第二次全选在 snapshot=false 时重新创建整批 operation
         // （完整目录对账仍在后台继续，未知条目绝不乐观跳过）
         var initiallyCompletedSongKeys = strictlyCompletedSongKeys +
-            findFastCompletedBatchSongKeys(
+            batchPresentation.findFastCompletedBatchSongKeys(
                 context = appContext,
                 songs = requestedSongs,
                 alreadyCompletedSongKeys = strictlyCompletedSongKeys,
@@ -214,7 +206,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
         var durableBatchIdentity: DownloadBatchIdentity? = null
         var trafficRiskConfirmationRequested = false
         var requiresWifiNetwork = true
-        val batchCreated = admitDownloadMutationForStableKeys(
+        val batchCreated = admission.admitDownloadMutationForStableKeys(
             context = appContext,
             admissionTicket = admissionTicket,
             stableKeys = requestedSongKeys
@@ -239,20 +231,20 @@ internal fun GlobalDownloadManager.startBatchDownload(
             requiresWifiNetwork = !userInitiated ||
                 networkType == null || networkType == TrafficNetworkType.WIFI
             // 显式恢复可能释放旧 owner，必须在新批次归属查询前完成
-            if (userInitiated && !clearSongCancellationForFreshStart(
+            if (userInitiated && !cancellationRecovery.clearSongCancellationForFreshStart(
                     context = appContext,
                     songKeys = admittedSongs.map(SongItem::stableKey)
                 )
             ) {
                 return@snapshotAdmission
             }
-            preparedSnapshot = ensureDurableBatchSnapshot(
+            preparedSnapshot = batchPresentation.ensureDurableBatchSnapshot(
                 context = appContext,
                 presentationId = batchPresentationId,
                 songs = requestedSongs,
                 initiallyCompletedSongKeys = initiallyCompletedSongKeys,
                 excludedOperationIds = requestedSongKeys.flatMap { key ->
-                    cancellationOperationIdsForSong(key)
+                    downloadCancellation.operationIdsOrEmpty(key)
                 }.toSet()
             )
             val prepared = preparedSnapshot ?: return@snapshotAdmission
@@ -261,11 +253,11 @@ internal fun GlobalDownloadManager.startBatchDownload(
             requestedSongKeys = requestedSongs.mapTo(linkedSetOf(), SongItem::stableKey)
             initiallyCompletedSongKeys = initiallyCompletedSongKeys.intersect(requestedSongKeys)
             if (durableBatchIdentity != null) {
-                beginBatchDownloadPresentation(
+                batchPresentation.beginBatchDownloadPresentation(
                     songs = requestedSongs,
                     batchId = batchPresentationId
                 )
-                seedInitialBatchDownloadPresentation(
+                batchPresentation.seedInitialBatchDownloadPresentation(
                     context = appContext,
                     batchId = batchPresentationId,
                     songs = requestedSongs,
@@ -298,7 +290,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             return@startup
         }
         var existingRequestsToRecover = emptyList<DownloadExecutionRequest>()
-        val admitted = admitDownloadMutationForStableKeys(
+        val admitted = admission.admitDownloadMutationForStableKeys(
             context = appContext,
             admissionTicket = admissionTicket,
             stableKeys = requestedSongKeys
@@ -309,7 +301,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             }
             val rejectedSongKeys = requestedSongKeys - admittedSongKeys
             if (rejectedSongKeys.isNotEmpty()) {
-                cancelBatchDownloadPresentationMembers(
+                batchPresentation.cancelBatchDownloadPresentationMembers(
                     batchId = batchPresentationId,
                     songKeys = rejectedSongKeys,
                     identity = checkNotNull(durableBatchIdentity)
@@ -356,7 +348,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             }
             if (admittedSongs.isEmpty()) {
                 logStartupPhase("preflight_done", initiallyCompletedSongKeys.size)
-                scheduleCompletedBatchDownloadPresentationRemoval(batchPresentationId)
+                batchPresentation.scheduleCompletedBatchDownloadPresentationRemoval(batchPresentationId)
                 NPLogger.d(
                     TAG,
                     "批量下载选择全部命中已完成音频，跳过建队: " +
@@ -373,11 +365,11 @@ internal fun GlobalDownloadManager.startBatchDownload(
                     excludeUserStoppedOperations = true,
                     excludedOperationIds = admittedSongs
                         .flatMap { song ->
-                            cancellationOperationIdsForSong(song.stableKey())
+                            downloadCancellation.operationIdsOrEmpty(song.stableKey())
                         }
                         .toSet()
                 )
-            val inFlightOperationRequests = promoteUserInitiatedInFlightRequests(
+            val inFlightOperationRequests = admission.promoteUserInitiatedInFlightRequests(
                 context = appContext,
                 requests = admittedSongs.mapNotNull { song ->
                     val songKey = song.stableKey()
@@ -396,7 +388,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 identity = checkNotNull(durableBatchIdentity),
                 requests = inFlightOperationRequests
             )
-            bindBatchDownloadPresentationAttempts(
+            batchPresentation.bindBatchDownloadPresentationAttempts(
                 batchId = batchPresentationId,
                 attemptIdsBySongKey = taskStore.currentTasks()
                     .asSequence()
@@ -425,7 +417,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             val candidateSongKeys = candidateSongs.mapTo(linkedSetOf()) { song ->
                 song.stableKey()
             }
-            if (!clearSongCancellationForFreshStart(appContext, candidateSongKeys)) {
+            if (!cancellationRecovery.clearSongCancellationForFreshStart(appContext, candidateSongKeys)) {
                 NPLogger.w(
                     TAG,
                     "批量下载暂缓，旧取消 operation 快照尚未完成: " +
@@ -444,12 +436,12 @@ internal fun GlobalDownloadManager.startBatchDownload(
                     excludeUserStoppedOperations = true,
                     excludedOperationIds = candidateSongs
                         .flatMap { song ->
-                            cancellationOperationIdsForSong(song.stableKey())
+                            downloadCancellation.operationIdsOrEmpty(song.stableKey())
                         }
                         .toSet()
                 )
             val postClearInFlightOperationRequests =
-                promoteUserInitiatedInFlightRequests(
+                admission.promoteUserInitiatedInFlightRequests(
                     context = appContext,
                     requests = candidateSongs.mapNotNull { song ->
                         val songKey = song.stableKey()
@@ -508,13 +500,13 @@ internal fun GlobalDownloadManager.startBatchDownload(
             if (initialDownloadLibrarySnapshot == null ||
                 !initialDownloadLibrarySnapshot.rootEntriesComplete
             ) {
-                scheduleCatalogReconcile(appContext, forceRefresh = true)
+                catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
                 // 不阻塞首个传输；完整快照在后台有界刷新并与 fast index 合并
                 scope.launch {
                     buildBatchDownloadLibrarySnapshot(appContext)
                 }
             }
-            val fastCompletedSongKeys = findFastCompletedBatchSongKeys(
+            val fastCompletedSongKeys = batchPresentation.findFastCompletedBatchSongKeys(
                 context = appContext,
                 songs = stageCandidateSongs,
                 alreadyCompletedSongKeys = initiallyCompletedSongKeys,
@@ -523,7 +515,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             )
             initiallyCompletedSongKeys = initiallyCompletedSongKeys + fastCompletedSongKeys
             logStartupPhase("preflight_done", initiallyCompletedSongKeys.size)
-            seedInitialBatchDownloadPresentation(
+            batchPresentation.seedInitialBatchDownloadPresentation(
                 context = appContext,
                 batchId = batchPresentationId,
                 songs = requestedSongs,
@@ -576,7 +568,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 )
             }
             if (songsToStage.isEmpty()) {
-                scheduleCompletedBatchDownloadPresentationRemoval(batchPresentationId)
+                batchPresentation.scheduleCompletedBatchDownloadPresentationRemoval(batchPresentationId)
                 return@admission
             }
             val canStartFirstDurablePageImmediately = cleanupBeforeStart &&
@@ -586,7 +578,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                     deferForNetworkPolicy = deferForNetworkPolicy
                 )
             var firstDurablePagePumpScheduled = false
-            val stagedQueue = stageAndPromotePendingDownloadQueue(
+            val stagedQueue = admission.stageAndPromotePendingDownloadQueue(
                 context = appContext,
                 songs = songsToStage,
                 userInitiated = userInitiated,
@@ -600,7 +592,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                             canStartFirstDurablePageImmediately &&
                             page.operationIds.isNotEmpty()
                     ) {
-                        firstDurablePagePumpScheduled = wakeDownloadExecutionPump(
+                        firstDurablePagePumpScheduled = scheduling.wakeDownloadExecutionPump(
                             context = appContext,
                             reason = "batch_first_durable_page"
                         )
@@ -654,7 +646,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 }
                 .keys
             if (handedOffSongKeys.isNotEmpty()) {
-                bindBatchDownloadPresentationAttempts(
+                batchPresentation.bindBatchDownloadPresentationAttempts(
                     batchId = batchPresentationId,
                     attemptIdsBySongKey = taskStore.currentTasks()
                         .asSequence()
@@ -686,7 +678,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
                 }
                 return@admission
             }
-            val requestGeneration = beginDownloadRequestGeneration(schedulableSongs)
+            val requestGeneration = batchRequests.beginDownloadRequestGeneration(schedulableSongs)
             startBatchDownloadConfirmed(
                 context = appContext,
                 songs = schedulableSongs,
@@ -771,7 +763,7 @@ internal suspend fun GlobalDownloadManager.runBatchDownloadSession(
 ) {
     val requestedSongs = songs.distinctBy(SongItem::stableKey)
         .filter { song ->
-            isDownloadRequestGenerationCurrent(song.stableKey(), requestGeneration)
+            requestGenerationTracker.isCurrent(song.stableKey(), requestGeneration)
         }
     if (requestedSongs.isEmpty()) {
         NPLogger.d(TAG, "忽略过期批量下载启动: generation=$requestGeneration")
@@ -804,7 +796,7 @@ internal suspend fun GlobalDownloadManager.runBatchDownloadSession(
 }
 
 internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSession(session: BatchDownloadSession) {
-    if (!isDownloadAdmissionTicketCurrentForStableKeys(
+    if (!admission.isDownloadAdmissionTicketCurrentForStableKeys(
             context = session.context,
             admissionTicket = session.admissionTicket,
             stableKeys = session.requestedSongs.map(SongItem::stableKey)
@@ -852,9 +844,9 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
         )
     if (downloadLibrarySnapshot == null || !downloadLibrarySnapshot.rootEntriesComplete) {
         // 冷 SAF 目录快照缺失时保留未知状态，完整扫描只在后台对账，不阻塞首个 operation
-        scheduleCatalogReconcile(session.context, forceRefresh = true)
+        catalogPublication.scheduleCatalogReconcile(session.context, forceRefresh = true)
     }
-    seedInitialBatchDownloadPresentation(
+    batchPresentation.seedInitialBatchDownloadPresentation(
         context = session.context,
         batchId = session.batchPresentationId,
         songs = session.requestedSongs,
@@ -865,7 +857,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             REUSABLE_OPERATION_STATES
     }
     if (songsToPrepare.isNotEmpty()) {
-        val artifactsPrepared = admitDownloadMutationForStableKeys(
+        val artifactsPrepared = admission.admitDownloadMutationForStableKeys(
             context = session.context,
             admissionTicket = session.admissionTicket,
             stableKeys = songsToPrepare.map(SongItem::stableKey)
@@ -887,12 +879,12 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             }
         }
         if (!artifactsPrepared) {
-            clearBatchDownloadPresentationWithoutOutstandingWork(session)
+            batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
             return
         }
     }
     for (song in claimableWindow) {
-        if (!isDownloadAdmissionTicketCurrent(
+        if (!admission.isDownloadAdmissionTicketCurrent(
                 context = session.context,
                 admissionTicket = session.admissionTicket,
                 stableKey = song.stableKey(),
@@ -903,11 +895,11 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
                 TAG,
                 "清空使批量下载准备提前结束: ticket=${session.admissionTicket}"
             )
-            clearBatchDownloadPresentationWithoutOutstandingWork(session)
+            batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
             return
         }
         if (!prepareBatchDownloadSong(session, song, downloadLibrarySnapshot)) {
-            clearBatchDownloadPresentationWithoutOutstandingWork(session)
+            batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
             return
         }
         if (!deferEarlyHandoffForNetwork && !session.shouldYieldToSharedPump) {
@@ -924,7 +916,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
                     pendingAttemptIds = mapOf(request.song.stableKey() to request.attemptId)
                 )
                 if (!admitted) {
-                    clearBatchDownloadPresentationWithoutOutstandingWork(session)
+                    batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
                     return
                 }
             }
@@ -948,7 +940,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
     val settledAdmitted = if (session.settledSongKeys.isEmpty()) {
         true
     } else {
-        admitDownloadMutationForStableKeys(
+        admission.admitDownloadMutationForStableKeys(
             context = session.context,
             admissionTicket = session.admissionTicket,
             stableKeys = session.settledSongKeys
@@ -956,9 +948,9 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             val settledAttemptIds = session.settledAttemptIds.filterKeys { songKey ->
                 songKey in session.settledSongKeys
             }
-            removeDownloadTasks(settledAttemptIds)
-            publishOptimisticDownloadedSongs(session.context, session.optimisticDownloadedSongs)
-            forgetPendingDownloadQueueEntriesIfCurrent(
+            taskStore.removeDownloadTasks(settledAttemptIds)
+            downloadRuntime.publishOptimisticDownloadedSongs(session.context, session.optimisticDownloadedSongs)
+            batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(
                 context = session.context,
                 songKeys = session.settledSongKeys,
                 generation = session.requestGeneration
@@ -967,7 +959,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
     }
     if (!settledAdmitted) {
         NPLogger.d(TAG, "清空使批量下载收尾发布过期")
-        clearBatchDownloadPresentationWithoutOutstandingWork(session)
+        batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
         return
     }
     if (session.pendingSongs.isEmpty()) {
@@ -975,7 +967,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             ForegroundDownloadWorker.schedulePump(session.context)
             return
         }
-        clearBatchDownloadPresentationWithoutOutstandingWork(session)
+        batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
         NPLogger.d(
             TAG,
             "没有新的批量下载任务: requested=${session.requestedSongs.size}, " +
@@ -989,7 +981,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
         request.song.stableKey() to request.attemptId
     }
     var deferredSongKeys = emptySet<String>()
-    val deferredAdmitted = admitDownloadMutationForStableKeys(
+    val deferredAdmitted = admission.admitDownloadMutationForStableKeys(
         context = session.context,
         admissionTicket = session.admissionTicket,
         stableKeys = session.pendingSongs.map { request -> request.song.stableKey() }
@@ -1005,7 +997,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
     }
     if (!deferredAdmitted) {
         NPLogger.d(TAG, "清空使批量下载网络策略收尾过期")
-        clearBatchDownloadPresentationWithoutOutstandingWork(session)
+        batchPresentation.clearBatchDownloadPresentationWithoutOutstandingWork(session)
         return
     }
     val schedulableRequests = session.pendingSongs.filterNot { request ->
@@ -1050,7 +1042,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadTasks(
     songs: List<SongItem>
 ): Boolean {
     var preparedAttemptIds = emptyMap<String, Long>()
-    val admitted = admitDownloadMutationForStableKeys(
+    val admitted = admission.admitDownloadMutationForStableKeys(
         context = session.context,
         admissionTicket = session.admissionTicket,
         stableKeys = songs.map(SongItem::stableKey)
@@ -1076,7 +1068,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadTasks(
             val operationId = session.operationIdsBySongKey[songKey]
                 ?: return@songFilter false
             if (
-                !isDownloadRequestGenerationCurrent(songKey, session.requestGeneration)
+                !requestGenerationTracker.isCurrent(songKey, session.requestGeneration)
             ) {
                 return@songFilter false
             }
@@ -1126,7 +1118,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadTasks(
             durableAttemptIds = durableAttemptIds
         )
         session.preparedAttemptIds.putAll(preparedAttemptIds)
-        bindBatchDownloadPresentationAttempts(
+        batchPresentation.bindBatchDownloadPresentationAttempts(
             batchId = session.batchPresentationId,
             attemptIdsBySongKey = preparedAttemptIds,
             operationIdsBySongKey = session.operationIdsBySongKey
@@ -1147,7 +1139,7 @@ internal suspend fun GlobalDownloadManager.findClaimableBatchDownloadSongs(
     session: BatchDownloadSession
 ): List<SongItem> {
     val currentRequestedSongs = session.requestedSongs.filter { song ->
-        isDownloadRequestGenerationCurrent(song.stableKey(), session.requestGeneration)
+        requestGenerationTracker.isCurrent(song.stableKey(), session.requestGeneration)
     }
     if (currentRequestedSongs.isEmpty()) {
         NPLogger.d(
@@ -1180,7 +1172,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSong(
     song: SongItem,
     downloadLibrarySnapshot: DownloadLibrarySnapshot?
 ): Boolean {
-    val admitted = admitDownloadMutation(
+    val admitted = admission.admitDownloadMutation(
         context = session.context,
         admissionTicket = session.admissionTicket,
         stableKey = song.stableKey(),
@@ -1209,7 +1201,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
 ) {
     val songKey = song.stableKey()
     try {
-        if (!isDownloadAdmissionTicketCurrent(
+        if (!admission.isDownloadAdmissionTicketCurrent(
                 context = session.context,
                 admissionTicket = session.admissionTicket,
                 stableKey = songKey,
@@ -1218,11 +1210,11 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
         ) {
             return
         }
-        if (!isDownloadRequestGenerationCurrent(songKey, session.requestGeneration)) {
+        if (!requestGenerationTracker.isCurrent(songKey, session.requestGeneration)) {
             session.settledSongKeys += songKey
             session.preparedAttemptIds[songKey]?.let { attemptId ->
                 session.settledAttemptIds[songKey] = attemptId
-                markBatchDownloadPresentationTerminal(
+                batchPresentation.markBatchDownloadPresentationTerminal(
                     songKey = songKey,
                     attemptId = attemptId,
                     terminalState = BatchDownloadTerminalState.CANCELLED,
@@ -1269,7 +1261,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
                     session.settledSongKeys += songKey
                     preparedArtifact.attemptId?.let { attemptId ->
                         session.settledAttemptIds[songKey] = attemptId
-                        markBatchDownloadPresentationTerminal(
+                        batchPresentation.markBatchDownloadPresentationTerminal(
                             songKey = songKey,
                             attemptId = attemptId,
                             terminalState = BatchDownloadTerminalState.COMPLETED,
@@ -1346,7 +1338,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
             }
             session.settledSongKeys += songKey
             session.settledAttemptIds[songKey] = attemptId
-            markBatchDownloadPresentationTerminal(
+            batchPresentation.markBatchDownloadPresentationTerminal(
                 songKey = songKey,
                 attemptId = attemptId,
                 terminalState = BatchDownloadTerminalState.COMPLETED,
@@ -1418,7 +1410,7 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
             }
             session.settledSongKeys += songKey
             session.settledAttemptIds[songKey] = attemptId
-            markBatchDownloadPresentationTerminal(
+            batchPresentation.markBatchDownloadPresentationTerminal(
                 songKey = songKey,
                 attemptId = attemptId,
                 terminalState = BatchDownloadTerminalState.FAILED,
@@ -1548,7 +1540,7 @@ internal suspend fun GlobalDownloadManager.tryFinalizePreparedBatchArtifact(
             attemptId
         )?.let { settledAttemptId ->
         session.settledAttemptIds[songKey] = settledAttemptId
-        markBatchDownloadPresentationTerminal(
+        batchPresentation.markBatchDownloadPresentationTerminal(
             songKey = songKey,
             attemptId = settledAttemptId,
             terminalState = BatchDownloadTerminalState.COMPLETED,

@@ -1,28 +1,16 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.toRoomBatchIdentity
 import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
 import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.policy.shouldDeferDownloadExecutionForNetwork
-import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
-import moe.ouom.neriplayer.core.download.manager.admission.awaitDownloadAdmissionTicket
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.admission.isWifiBoundNetworkPolicyStillRequired
-import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
-import moe.ouom.neriplayer.core.download.manager.admission.openDownloadAdmissionTicketOrNull
-import moe.ouom.neriplayer.core.download.manager.admission.promoteUserInitiatedInFlightRequests
-import moe.ouom.neriplayer.core.download.manager.admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired
-import moe.ouom.neriplayer.core.download.manager.admission.scheduleStartupArtifactRecovery
-import moe.ouom.neriplayer.core.download.manager.admission.stageAndPromotePendingDownloadQueue
-import moe.ouom.neriplayer.core.download.manager.batch.cancellationOperationIdsForSong
-import moe.ouom.neriplayer.core.download.manager.batch.clearSongCancellationForFreshStart
 import moe.ouom.neriplayer.core.download.manager.batch.findPendingAudioForFinalization
-import moe.ouom.neriplayer.core.download.manager.batch.isDownloadRequestGenerationCurrent
-import moe.ouom.neriplayer.core.download.manager.batch.markBatchDownloadPresentationTerminal
 import moe.ouom.neriplayer.core.download.manager.batch.maybeRequestTrafficRiskDownloadConfirmation
 import moe.ouom.neriplayer.core.download.manager.batch.recoverInFlightDownloadOperations
 import moe.ouom.neriplayer.core.download.manager.catalog.awaitDownloadedSongDeletion
@@ -37,9 +25,8 @@ import moe.ouom.neriplayer.core.download.presentation.BatchOperationScheduleActi
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.core.download.presentation.resolveBatchOperationScheduleAction
 import moe.ouom.neriplayer.core.download.policy.commit.isDownloadFinalizationDurablySettled
-import moe.ouom.neriplayer.core.download.manager.recovery.claimArtifactForRecovery
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.MobileDataDownloadBatchIdentity
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -76,7 +63,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
     // 请求创建时记录代次，清空开始后旧协程只能退出不能重新登记任务
     val songKey = song.stableKey()
     val capturedAdmissionTicket = requestedAdmissionTicket
-        ?: openDownloadAdmissionTicketOrNull(
+        ?: admission.openDownloadAdmissionTicketOrNull(
             context = appContext,
             stableKey = songKey
         )
@@ -104,19 +91,19 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
             return@launch
         }
         val admissionTicket = capturedAdmissionTicket
-            ?: awaitDownloadAdmissionTicket(
+            ?: admission.awaitDownloadAdmissionTicket(
                 context = appContext,
                 stableKey = songKey
             )
         var inFlightRequestToRecover: DownloadExecutionRequest? = null
         var inFlightStateToRecover: String? = null
         var operationPersisted = false
-        val admitted = admitDownloadMutation(
+        val admitted = admission.admitDownloadMutation(
             context = appContext,
             admissionTicket = admissionTicket,
             stableKey = songKey
         ) admission@{
-            if (!clearSongCancellationForFreshStart(appContext, setOf(songKey))) {
+            if (!cancellationRecovery.clearSongCancellationForFreshStart(appContext, setOf(songKey))) {
                 NPLogger.w(
                     TAG,
                     "单曲下载暂缓，旧取消 operation 快照尚未完成: song=${song.name}"
@@ -139,11 +126,11 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
                     songKeys = listOf(songKey),
                     states = IN_FLIGHT_OPERATION_STATES,
                     excludeUserStoppedOperations = true,
-                    excludedOperationIds = cancellationOperationIdsForSong(songKey)
+                    excludedOperationIds = downloadCancellation.operationIdsOrEmpty(songKey)
                 )[songKey]
                 ?.takeIf { request -> request.song.stableKey() == songKey }
             if (existingInFlightRequest != null) {
-                inFlightRequestToRecover = promoteUserInitiatedInFlightRequests(
+                inFlightRequestToRecover = admission.promoteUserInitiatedInFlightRequests(
                     context = appContext,
                     requests = listOf(existingInFlightRequest),
                     userInitiated = true
@@ -166,7 +153,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
                 )
                 return@admission
             }
-            val stagedQueue = stageAndPromotePendingDownloadQueue(
+            val stagedQueue = admission.stageAndPromotePendingDownloadQueue(
                 context = appContext,
                 songs = listOf(song),
                 userInitiated = true
@@ -339,7 +326,7 @@ internal fun GlobalDownloadManager.scheduleUserDownload(
             if (operationPersisted) {
                 // 新 operation 已经落盘后立即唤醒共享泵，避免依赖下一次
                 // 网络回调或 WorkManager 的不确定调度延迟
-                wakeDownloadExecutionPump(
+                scheduling.wakeDownloadExecutionPump(
                     context = appContext,
                     reason = "user_download_queued"
                 )
@@ -367,7 +354,7 @@ internal suspend fun GlobalDownloadManager.restorePostCoreDownloadTask(
     val persistedRequest = entry.request
     val song = persistedRequest.song
     val operationId = persistedRequest.operationId
-    if (!isDownloadAdmissionTicketCurrent(context, admissionTicket, songKey, operationId) ||
+    if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket, songKey, operationId) ||
         isSongCancelled(songKey) ||
         !DownloadExecutionRoomStore.isArtifactRecoveryAllowed(
             context, operationId, respectRetryDeadline = false
@@ -401,7 +388,7 @@ internal suspend fun GlobalDownloadManager.restorePostCoreDownloadTask(
         .singleOrNull { entry ->
             entry.request.song.stableKey() == songKey && entry.request.attemptId == attemptId
         }
-    if (!isDownloadAdmissionTicketCurrent(context, admissionTicket, songKey, operationId) ||
+    if (!admission.isDownloadAdmissionTicketCurrent(context, admissionTicket, songKey, operationId) ||
         isSongCancelled(songKey) || currentEntry == null
     ) {
         taskStore.removeDownloadTask(songKey, attemptId)
@@ -564,7 +551,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
         }
         // 收尾不再经过传输入口，必须独立解除旧网络暂停，且不能覆盖新的断网或取消
         val networkReady = synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
-            if (!isDownloadAdmissionTicketCurrent(
+            if (!admission.isDownloadAdmissionTicketCurrent(
                     context, admissionTicket,
                     stableKey = song.stableKey(), operationId = operationId
                 ) ||
@@ -583,7 +570,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
             }
         }
         if (!networkReady) return@withSongExecutionLock
-        val recoveryClaim = claimArtifactForRecovery(
+        val recoveryClaim = recoveryLease.claimArtifactForRecovery(
             context = context,
             song = song,
             operationId = operationId,
@@ -596,7 +583,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 "core operation 的 artifact 正由其它 owner 收尾，等待下一轮恢复: " +
                     "song=${song.name}, operationId=$operationId"
             )
-            scheduleStartupArtifactRecovery(context)
+            admission.scheduleStartupArtifactRecovery(context)
             return@withSongExecutionLock
         }
         val request = recoveryClaim.request
@@ -640,7 +627,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 "core operation 暂未找到可确认音频，保留恢复凭据: " +
                     "song=${song.name}, operationId=$operationId"
             )
-            scheduleStartupArtifactRecovery(context)
+            admission.scheduleStartupArtifactRecovery(context)
         } else {
             val finalizationAttemptId = restoredAttemptId
             try {
@@ -708,7 +695,7 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
                         "expectedAttemptId=$finalizationAttemptId"
                 )
             } else {
-                markBatchDownloadPresentationTerminal(
+                batchPresentation.markBatchDownloadPresentationTerminal(
                     songKey = song.stableKey(),
                     attemptId = settledTaskAttemptId ?: matchingCompletedTask?.attemptId ?: finalizationAttemptId,
                     terminalState = BatchDownloadTerminalState.COMPLETED,
@@ -833,7 +820,7 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
         ?.takeIf { attemptId -> attemptId > 0L }
         ?.let { attemptId -> mapOf(songKey to attemptId) }
         ?: emptyMap()
-    if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
+    if (!admission.isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
         NPLogger.d(
             TAG,
             "执行宿主网络策略已过期，保留 WIFI 恢复路径: operationId=${request.operationId}"
@@ -841,7 +828,7 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
         return false
     }
     var effectiveAttemptId: Long? = null
-    val waitingStateCommitted = mutateWifiBoundNetworkPolicyIfStillRequired(
+    val waitingStateCommitted = admission.mutateWifiBoundNetworkPolicyIfStillRequired(
         context = context,
         snapshotEpoch = networkPolicyEpoch
     ) {
@@ -909,8 +896,8 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
             )
         }
     }
-    if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
-        recoverWifiBoundDownloadsIfNetworkPolicyExpired(
+    if (!admission.isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
+        admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired(
             context = context,
             snapshotEpoch = networkPolicyEpoch,
             reason = "execution_network_policy_stale"
@@ -932,7 +919,7 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
             networkGeneration = networkGeneration
         )
     }
-    recoverWifiBoundDownloadsIfNetworkPolicyExpired(
+    admission.recoverWifiBoundDownloadsIfNetworkPolicyExpired(
         context = context,
         snapshotEpoch = networkPolicyEpoch,
         reason = "execution_network_policy_publish_stale"
@@ -959,7 +946,7 @@ internal suspend fun GlobalDownloadManager.admitDownloadTransferStart(
         if (
             isDownloadClearFenceActive(appContext, stableKey = songKey) ||
                 downloadAdmissionGate.openTicketOrNull() != effectiveAdmissionTicket ||
-                !isDownloadRequestGenerationCurrent(songKey, requestGeneration) ||
+                !requestGenerationTracker.isCurrent(songKey, requestGeneration) ||
                 isSongCancelled(songKey) ||
                 !taskStore.isDownloadAttemptCurrent(songKey, attemptId) ||
                 (operationId != null &&
@@ -1066,7 +1053,7 @@ internal suspend fun GlobalDownloadManager.reclaimOrphanedTransferLeaseIfSafe(
         "ASSETS_ENRICHING"
     )
     val normalizedOperationId = operationId?.trim()?.takeIf(String::isNotBlank)
-    val explicitlyCancelledOperationIds = cancellationOperationIdsForSong(stableKey)
+    val explicitlyCancelledOperationIds = downloadCancellation.operationIdsOrEmpty(stableKey)
     // source_hint_json 可能因历史大载荷而无法解码。表头仍足以判断它是否
     // 真正处于活动态；缺失表头则表示 operation 已被清空，可以安全回收 lease。
     val headers = try {

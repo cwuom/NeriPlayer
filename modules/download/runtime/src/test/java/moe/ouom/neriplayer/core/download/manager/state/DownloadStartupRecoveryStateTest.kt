@@ -5,7 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.FinalizationRecoverySnapshotCache
+import moe.ouom.neriplayer.core.download.FinalizationRecoverySnapshotCache
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame

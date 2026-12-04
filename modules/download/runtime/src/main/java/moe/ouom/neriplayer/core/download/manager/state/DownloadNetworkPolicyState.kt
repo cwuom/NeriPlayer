@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.MobileDataDownloadInterruptionRequest
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 
