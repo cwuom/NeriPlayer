@@ -151,7 +151,7 @@ internal suspend fun GlobalDownloadManager.requeueConfirmedMissingCoreAudio(
     val directoryLease = ManagedDownloadDirectoryMutationFence.acquireCommitLeaseOrNull(context, operationId)
         ?: throw DownloadStorageMutationDeferredException(operationId)
     try {
-        if (downloadedSongDeletionCounts.containsKey(song.stableKey())) return false
+        if (downloadedSongDeletes.isDeleting(song.stableKey())) return false
         val evidence = ManagedDownloadReferenceLookup.inspect(context, audioReference)
         if (!audioReference.isNullOrBlank() && evidence != ManagedDownloadReferenceLookup.Result.Missing) {
             return false

@@ -78,8 +78,8 @@ class GlobalDownloadManagerCatalogRaceTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "publishOptimisticDownloadedSongs")
-        val lockIndex = body.indexOf("synchronized(downloadedSongCatalogMutationLock)")
-        val readIndex = body.indexOf("downloadedSongsMutable.value")
+        val lockIndex = body.indexOf("synchronized(downloadedSongCatalog.mutationLock)")
+        val readIndex = body.indexOf("downloadedSongCatalog.songs.value")
         val publishIndex = body.indexOf("publishDownloadedSongs(")
 
         assertTrue(lockIndex >= 0)
@@ -134,7 +134,7 @@ class GlobalDownloadManagerCatalogRaceTest {
 
         assertTrue(reloadBody.contains("catalogRevisionAtScanStart"))
         assertTrue(reloadBody.contains("publishScannedDownloadedSongsIfCurrent("))
-        assertTrue(helperBody.contains("synchronized(downloadedSongCatalogMutationLock)"))
+        assertTrue(helperBody.contains("synchronized(downloadedSongCatalog.mutationLock)"))
         assertTrue(helperBody.contains("expectedCatalogRevision"))
         assertTrue(helperBody.contains("expectedMetadataRevision"))
         assertTrue(helperBody.contains("publishDownloadedSongs(context, songs"))
@@ -155,8 +155,8 @@ class GlobalDownloadManagerCatalogRaceTest {
         ).readText()
         val body = methodBody(source, "playDownloadedSong")
 
-        assertTrue(body.contains("downloadedPlaybackRequestGeneration.incrementAndGet()"))
-        assertTrue(body.contains("downloadedPlaybackJob?.cancel()"))
+        assertTrue(body.contains("downloadedPlayback.nextRequestGeneration()"))
+        assertTrue(body.contains("downloadedPlayback.replaceJob {"))
         assertTrue(body.contains("isLatestDownloadedPlaybackRequest(requestGeneration)"))
         assertTrue(body.contains("Dispatchers.Main.immediate"))
     }

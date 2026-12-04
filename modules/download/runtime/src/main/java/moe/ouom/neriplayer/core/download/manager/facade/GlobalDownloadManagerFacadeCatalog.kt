@@ -72,14 +72,14 @@ internal suspend fun GlobalDownloadManager.scanLocalFilesAwaitImpl(
     val waiter = CompletableDeferred<ManagedLibraryRefreshOutcome>()
     val appContext = context.applicationContext
     synchronized(this) {
-        refreshWaiters += waiter
+        catalogRefresh.addWaiter(waiter)
         requestLocalScanLocked(appContext, forceRefresh)
     }
     try {
         return waiter.await()
     } finally {
         synchronized(this) {
-            refreshWaiters.remove(waiter)
+            catalogRefresh.removeWaiter(waiter)
         }
     }
 }
@@ -90,7 +90,7 @@ internal fun GlobalDownloadManager.refreshDownloadDirectoryImpl(
     onResult: suspend (ManagedLibraryRefreshOutcome) -> Unit
 ): Deferred<Unit> {
     val appContext = context.applicationContext
-    synchronized(this) { directoryRefreshOperations += operationId }
+    synchronized(this) { catalogRefresh.addDirectoryRefreshOperation(operationId) }
     return scope.async {
         try {
             onResult(scanLocalFilesAwait(appContext, forceRefresh = true))
@@ -104,7 +104,7 @@ internal fun GlobalDownloadManager.refreshDownloadDirectoryImpl(
     }.also { task ->
         task.invokeOnCompletion {
             synchronized(this@refreshDownloadDirectoryImpl) {
-                directoryRefreshOperations.remove(operationId)
+                catalogRefresh.removeDirectoryRefreshOperation(operationId)
             }
         }
     }
@@ -115,7 +115,7 @@ internal fun GlobalDownloadManager.shouldCompleteProcessingAfterCatalogPublishIm
     migrationRequestActive: Boolean
 ): Boolean {
     val operationId = state.operationId
-    if (operationId != null && synchronized(this) { operationId in directoryRefreshOperations }) return false
+    if (operationId != null && synchronized(this) { catalogRefresh.isDirectoryRefreshOperation(operationId) }) return false
     // 迁移由 Worker 校验目标后结束，直接切换目录的等待态可由后续扫描收敛
     return when (state) {
         is ManagedLibraryProcessingState.Running ->
@@ -194,7 +194,7 @@ internal fun GlobalDownloadManager.deleteDownloadedSongsImpl(context: Context, s
                 return@launch
             }
             withContext(Dispatchers.IO) {
-                downloadedSongDeleteMutex.withLock {
+                downloadedSongDeletes.mutex.withLock {
                     deleteDownloadedSongsOnIo(appContext, session)
                 }
             }
@@ -227,12 +227,14 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
             deleteEntireLibrary = deleteEntireLibrary
         )
     } catch (error: Exception) {
-        downloadedSongDeleteProgressMutable.value = DownloadedSongDeleteProgress(
-            deleteId = downloadedSongDeleteIdGenerator.incrementAndGet(),
-            phase = DownloadedSongDeletePhase.FAILED,
-            requestedSongCount = targetSongs.size,
-            failedReferenceCount = targetSongs.size,
-            fullLibraryDelete = deleteEntireLibrary
+        downloadedSongDeletes.publishProgress(
+            DownloadedSongDeleteProgress(
+                deleteId = downloadedSongDeletes.nextDeleteId(),
+                phase = DownloadedSongDeletePhase.FAILED,
+                requestedSongCount = targetSongs.size,
+                failedReferenceCount = targetSongs.size,
+                fullLibraryDelete = deleteEntireLibrary
+            )
         )
         NPLogger.e(TAG, "建立下载删除会话失败: ${error.message}", error)
         scheduleCatalogReconcile(appContext, forceRefresh = true)
@@ -257,7 +259,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
                     )
                 }
                 try {
-                    downloadedSongDeleteMutex.withLock {
+                    downloadedSongDeletes.mutex.withLock {
                         deleteDownloadedSongsOnIo(appContext, session)
                     }
                 } finally {
@@ -276,9 +278,8 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsWithResultImpl(
 
 internal fun GlobalDownloadManager.playDownloadedSongImpl(context: Context, song: DownloadedSong) {
     val appContext = context.applicationContext
-    val requestGeneration = downloadedPlaybackRequestGeneration.incrementAndGet()
-    val job = synchronized(downloadedPlaybackJobLock) {
-        downloadedPlaybackJob?.cancel()
+    val requestGeneration = downloadedPlayback.nextRequestGeneration()
+    val job = downloadedPlayback.replaceJob {
         scope.launch {
         try {
             if (!isLatestDownloadedPlaybackRequest(requestGeneration)) {
@@ -416,16 +417,9 @@ internal fun GlobalDownloadManager.playDownloadedSongImpl(context: Context, song
             NPLogger.e(TAG, "播放下载文件失败: ${error.message}", error)
         }
         }
-        .also { launchedJob ->
-            downloadedPlaybackJob = launchedJob
-        }
     }
     job.invokeOnCompletion {
-        synchronized(downloadedPlaybackJobLock) {
-            if (downloadedPlaybackJob === job) {
-                downloadedPlaybackJob = null
-            }
-        }
+        downloadedPlayback.clearJobIfCurrent(job)
     }
 }
 
@@ -504,9 +498,9 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
     clearRestorableOverrides: RestorableMetadataClearPolicy =
         RestorableMetadataClearPolicy()
 ): DownloadedSongMetadataSyncOutcome = withContext(Dispatchers.IO) {
-    downloadedSongMetadataSyncMutex.withLock {
+    downloadedSongCatalog.metadataSyncMutex.withLock {
         val context = DownloadHosts.environment.applicationContext
-        val currentSongs = downloadedSongsMutable.value
+        val currentSongs = downloadedSongCatalog.songs.value
         val catalogSong = findDownloadedSongCatalogMatch(song, currentSongs)
         val metadataSong = catalogSong
             ?.let { existing -> projectDownloadedSongMetadata(existing, song) }
@@ -586,7 +580,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
             return@withLock DownloadedSongMetadataSyncOutcome.FAILED
         }
 
-        downloadedSongMetadataRevision.incrementAndGet()
+        downloadedSongCatalog.advanceMetadataRevision()
         val snapshot = ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
             context = context,
             restorePersisted = false
@@ -665,7 +659,7 @@ internal suspend fun GlobalDownloadManager.syncDownloadedSongMetadataNowImpl(
         }
         val refreshedSongs = upsertDownloadedSongCatalog(currentSongs, refreshedSong)
         publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
-        downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+        downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
         updateFastIndexAfterMetadataEdit(
             context = context,
             song = metadataSong,

@@ -64,12 +64,12 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
     val networkType = context.currentDownloadNetworkTypeOrNull()
     if (!shouldDeferPendingDownloadRecoveryForNetwork(
             networkType = networkType,
-            mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed
+            mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed
         )
     ) {
         return emptySet()
     }
-    val networkPolicyEpoch = wifiBoundNetworkPolicyEpoch.get()
+    val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
     val networkGeneration = AudioDownloadManager.currentDownloadNetworkGeneration()
 
     val rehomeAdmitted = admitDownloadMutation(context, admissionTicket) {
@@ -172,7 +172,7 @@ internal suspend fun GlobalDownloadManager.deferPendingDownloadRecoveryForNetwor
             taskStore.applyWaitingNetworkStatus(
                 taskStore.currentTasks().filter { it.song.stableKey() in waitingSongKeys }
             )
-            mobileDataDownloadOverrideAllowed = false
+            networkPolicy.revokeMobileDataOverride()
         }
     }
     if (!waitingStateAdmitted || !waitingStateCommitted) {
@@ -455,8 +455,8 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForNetworkPolicyI
     if (networkType == TrafficNetworkType.WIFI) {
         return false
     }
-    val interruptionSnapshotEpoch = mobileDataDownloadInterruptionEpoch.get()
-    val networkPolicyEpoch = wifiBoundNetworkPolicyEpoch.get()
+    val interruptionSnapshotEpoch = networkPolicy.interruptionEpoch()
+    val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
     val capturedNetworkGeneration = networkGeneration
         ?: AudioDownloadManager.currentDownloadNetworkGeneration()
     val policySnapshot = captureWifiBoundNetworkPolicySnapshot(
@@ -527,7 +527,7 @@ internal suspend fun GlobalDownloadManager.pauseActiveDownloadsForUnknownNetwork
         }
         return admitted && paused
     }
-    val networkPolicyEpoch = wifiBoundNetworkPolicyEpoch.get()
+    val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
     if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
         return false
     }
@@ -561,13 +561,13 @@ internal suspend fun GlobalDownloadManager.deferQueuedDownloadStartForNetworkPol
     if (
         !shouldDeferQueuedDownloadStartForNetwork(
             networkType = networkType,
-            mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed,
+            mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed,
             deferForNetworkPolicy = deferForNetworkPolicy
         )
     ) {
         return emptySet()
     }
-    val networkPolicyEpoch = wifiBoundNetworkPolicyEpoch.get()
+    val networkPolicyEpoch = networkPolicy.wifiBoundPolicyEpoch()
     val networkGeneration = AudioDownloadManager.currentDownloadNetworkGeneration()
 
     val eligibleSongs = songs
@@ -603,7 +603,7 @@ internal suspend fun GlobalDownloadManager.deferQueuedDownloadStartForNetworkPol
                 expectedAttemptId = attemptIdsBySongKey[songKey]
             )
         }
-        mobileDataDownloadOverrideAllowed = false
+        networkPolicy.revokeMobileDataOverride()
     }
     if (!waitingStateCommitted) {
         NPLogger.d(TAG, "排队启动网络策略已过期，保留 WIFI 恢复路径: reason=$reason")
@@ -661,7 +661,7 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
     batchIdentities: Collection<MobileDataDownloadBatchIdentity> = emptyList(),
     networkGeneration: Long = AudioDownloadManager.currentDownloadNetworkGeneration()
 ) {
-    mobileDataDownloadInterruptionRequestMutex.withLock {
+    networkPolicy.interruptionRequestMutex.withLock {
         val capturedBatchIdentities = batchIdentities
             .distinct()
             .sortedWith(
@@ -672,10 +672,10 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
             return@withLock
         }
         val publicationEpoch = interruptionSnapshotEpoch
-            ?: mobileDataDownloadInterruptionEpoch.get()
+            ?: networkPolicy.interruptionEpoch()
         if (!isMobileDataDownloadInterruptionSnapshotCurrent(
                 snapshotEpoch = publicationEpoch,
-                currentEpoch = mobileDataDownloadInterruptionEpoch.get()
+                currentEpoch = networkPolicy.interruptionEpoch()
             )
         ) {
             NPLogger.d(TAG, "移动网络下载提示统计已过期: reason=$reason")
@@ -684,7 +684,7 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
         if (isDownloadClearFenceActive(context.applicationContext)) {
             return@withLock
         }
-        val existingRequest = mobileDataDownloadInterruptionRequestMutable.value
+        val existingRequest = networkPolicy.currentInterruptionRequest
         val requestScopeChanged = existingRequest != null &&
             (existingRequest.networkGeneration != networkGeneration ||
                 existingRequest.batchIdentities != capturedBatchIdentities)
@@ -728,7 +728,7 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
         if (
             !isMobileDataDownloadInterruptionSnapshotCurrent(
                 snapshotEpoch = publicationEpoch,
-                currentEpoch = mobileDataDownloadInterruptionEpoch.get()
+                currentEpoch = networkPolicy.interruptionEpoch()
             ) ||
                 isDownloadClearFenceActive(context.applicationContext)
         ) {
@@ -755,17 +755,15 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
                 val updatedRequest = existingRequest.copy(
                     taskCount = normalizedTaskCount
                 )
-                mobileDataDownloadInterruptionRequestMutable.value = updatedRequest
+                networkPolicy.publishInterruptionRequest(updatedRequest)
                 if (
                     !isMobileDataDownloadInterruptionSnapshotCurrent(
                         snapshotEpoch = publicationEpoch,
-                        currentEpoch = mobileDataDownloadInterruptionEpoch.get()
+                        currentEpoch = networkPolicy.interruptionEpoch()
                     ) ||
                         isDownloadClearFenceActive(context.applicationContext)
                 ) {
-                    if (mobileDataDownloadInterruptionRequestMutable.value?.id == updatedRequest.id) {
-                        mobileDataDownloadInterruptionRequestMutable.value = null
-                    }
+                    networkPolicy.withdrawInterruptionRequestIfCurrent(updatedRequest.id)
                     return@withLock
                 }
             }
@@ -777,23 +775,21 @@ internal suspend fun GlobalDownloadManager.publishMobileDataDownloadInterruption
             return@withLock
         }
         val request = MobileDataDownloadInterruptionRequest(
-            id = mobileDataInterruptionRequestIdGenerator.incrementAndGet(),
+            id = networkPolicy.nextInterruptionRequestId(),
             networkType = networkType,
             taskCount = normalizedTaskCount,
             batchIdentities = capturedBatchIdentities,
             networkGeneration = networkGeneration
         )
-        mobileDataDownloadInterruptionRequestMutable.value = request
+        networkPolicy.publishInterruptionRequest(request)
         if (
             !isMobileDataDownloadInterruptionSnapshotCurrent(
                 snapshotEpoch = publicationEpoch,
-                currentEpoch = mobileDataDownloadInterruptionEpoch.get()
+                currentEpoch = networkPolicy.interruptionEpoch()
             ) ||
             isDownloadClearFenceActive(context.applicationContext)
         ) {
-            if (mobileDataDownloadInterruptionRequestMutable.value?.id == request.id) {
-                mobileDataDownloadInterruptionRequestMutable.value = null
-            }
+            networkPolicy.withdrawInterruptionRequestIfCurrent(request.id)
             return@withLock
         }
         NPLogger.w(

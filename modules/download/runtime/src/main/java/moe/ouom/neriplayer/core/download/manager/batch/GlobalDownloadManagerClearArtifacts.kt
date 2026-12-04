@@ -213,7 +213,7 @@ private fun GlobalDownloadManager.reportBlockedDownloadClearArtifacts(
     val blockingArtifactCount = pendingArtifactScan.blockingCount
     // 阻塞只表示仍有残留待重试，不会把已经完成的目录扫描降级为未知
     val scanComplete = pendingArtifactScan.isComplete
-    val artifactProgress = downloadClearVisibility.resolveArtifactProgress(
+    val artifactProgress = downloadClear.visibility.resolveArtifactProgress(
         artifactCount = blockingArtifactCount,
         scanComplete = scanComplete,
         cleanupFailed = pendingArtifacts.cleanupFailed
@@ -256,7 +256,7 @@ private fun GlobalDownloadManager.publishBlockedDownloadClearArtifactProgress(
     artifactProgress: DownloadClearVisibility.ArtifactProgress,
     scanComplete: Boolean
 ) {
-    val currentProgress = downloadClearVisibility.progress.value
+    val currentProgress = downloadClear.visibility.progress.value
     // 完整扫描已经给出当前目录的真实待清理数量，不能再带入
     // 上一轮任务总数，否则目录只剩少量文件时进度仍无法收敛
     val retainedTotalItemCount = resolveDownloadClearRetainedTotalItemCount(
@@ -264,7 +264,7 @@ private fun GlobalDownloadManager.publishBlockedDownloadClearArtifactProgress(
         artifactTotalItemCount = artifactProgress.totalItemCount,
         scanComplete = scanComplete
     )
-    downloadClearVisibility.update(
+    downloadClear.visibility.update(
         token = token,
         phase = DownloadClearVisibility.ClearPhase.CLEANING,
         completedSteps = 2,

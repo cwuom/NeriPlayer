@@ -43,12 +43,8 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
             .substringBefore("} else {")
         assertTrue(externalWaitBody.contains("failedAttempt = 0"))
         assertFalse(externalWaitBody.contains("delay("))
-        assertFalse(
-            schedulingBody.contains(
-                "terminalTemporaryWriteCleanupMutex.withLock {\n" +
-                    "                            delay("
-            )
-        )
+        // 清理锁只在 owner 方法内短暂持有，调度体不能直接拿锁后挂起等待
+        assertFalse(schedulingBody.contains("terminalTemporaryWriteCleanup.mutex"))
     }
 
     @Test
@@ -70,7 +66,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
                 "targetNames: Collection<String> = emptyList()"
             )
         )
-        assertTrue(schedulingBody.contains("terminalTemporaryWriteCleanupWakeRequested = true"))
+        assertTrue(schedulingBody.contains("terminalTemporaryWriteCleanup.enqueue(targetNames)"))
         assertTrue(schedulingBody.contains("cleanupRequested || retryPending"))
     }
 

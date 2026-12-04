@@ -50,7 +50,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactState
@@ -1081,24 +1080,14 @@ internal fun GlobalDownloadManager.schedulePersistedTerminalTemporaryWriteCleanu
 ) {
     val appContext = context.applicationContext
     scope.launch {
-        terminalTemporaryWriteCleanupMutex.withLock {
-            terminalTemporaryWriteCleanupBatch.addAll(targetNames)
-            terminalTemporaryWriteCleanupWakeRequested = true
-            if (terminalTemporaryWriteCleanupJob?.isActive == true) {
-                return@withLock
-            }
-            terminalTemporaryWriteCleanupJob = scope.launch cleanupLoop@{
+        terminalTemporaryWriteCleanup.enqueue(targetNames) {
+            scope.launch cleanupLoop@{
                 delay(TERMINAL_TEMPORARY_WRITE_CLEANUP_COALESCE_MS.milliseconds)
                 var failedAttempt = 0
                 var retryPending = false
                 while (true) {
                     val (targets, cleanupRequested) =
-                        terminalTemporaryWriteCleanupMutex.withLock {
-                            val targets = terminalTemporaryWriteCleanupBatch.takeAll()
-                            val requested = terminalTemporaryWriteCleanupWakeRequested
-                            terminalTemporaryWriteCleanupWakeRequested = false
-                            targets to requested
-                        }
+                        terminalTemporaryWriteCleanup.takePending()
                     if (cleanupRequested || retryPending) {
                         val cleanupResult = try {
                             ManagedDownloadStorage
@@ -1162,17 +1151,7 @@ internal fun GlobalDownloadManager.schedulePersistedTerminalTemporaryWriteCleanu
                         retryPending = false
                     }
                     val hasMoreCleanupRequests =
-                        terminalTemporaryWriteCleanupMutex.withLock {
-                            if (
-                                terminalTemporaryWriteCleanupBatch.isEmpty() &&
-                                    !terminalTemporaryWriteCleanupWakeRequested
-                            ) {
-                                terminalTemporaryWriteCleanupJob = null
-                                false
-                            } else {
-                                true
-                            }
-                        }
+                        terminalTemporaryWriteCleanup.retireIfIdle()
                     if (!hasMoreCleanupRequests) return@cleanupLoop
                 }
             }
@@ -1300,7 +1279,7 @@ internal suspend fun GlobalDownloadManager.runDownloadedAudioMetadataPostProcess
                 return MetadataPostProcessingResult.RETRYABLE_FAILURE
             }
             val writeResult = runCatching {
-                metadataPostProcessingSemaphore.withPermit {
+                executionState.metadataPostProcessingSemaphore.withPermit {
                     val standardizedLyricEmbeddingEnabled =
                         isStandardizedLyricEmbeddingEnabled(context)
                     DownloadedAudioTagWriter.write(
@@ -1467,7 +1446,7 @@ internal suspend fun GlobalDownloadManager.handleCancelledCompletedDownload(
         }
     }
     expectedArtifactLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     removeDownloadTask(
         songKey,

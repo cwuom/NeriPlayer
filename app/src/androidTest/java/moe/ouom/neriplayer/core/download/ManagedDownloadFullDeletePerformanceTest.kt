@@ -83,12 +83,12 @@ class ManagedDownloadFullDeletePerformanceTest {
 
     @Test
     fun publicFullDeleteFinishesThousandSongsAndDurableCleanupWithinBudget() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 val fixture = seedLibrary()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-                val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-                val previousReconcile = GlobalDownloadManager.catalogReconcileJob
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+                val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
+                val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
                     GlobalDownloadManager.publishDownloadedSongs(context, fixture.songs, persistCatalog = false)
                     val startedAt = SystemClock.elapsedRealtime()
@@ -104,18 +104,18 @@ class ManagedDownloadFullDeletePerformanceTest {
                     assertTrue(result.failedSongs.isEmpty())
                     assertFalse(result.physicalCleanupPending)
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                    assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertPhysicalDeletion(fixture)
                     assertTrue(
                         "public full deletion exceeded ${publicFullDeleteBudgetMs()} ms: $report",
                         elapsedMs <= publicFullDeleteBudgetMs()
                     )
                 } finally {
-                    if (GlobalDownloadManager.catalogReconcileJob !== previousReconcile) {
-                        GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
+                        GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                 }
             }
         }

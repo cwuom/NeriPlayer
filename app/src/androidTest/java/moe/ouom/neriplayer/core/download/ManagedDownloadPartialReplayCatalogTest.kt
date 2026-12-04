@@ -39,7 +39,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertTrue(fixture.pending.exists())
             assertTrue(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
             assertTrue("successful audio deletion must update the visible catalog before residual cleanup",
-                GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
 
@@ -50,7 +50,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertFalse(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
             assertTrue(fixture.pending.exists())
             assertTrue("an empty execution plan must not restore already missing audio",
-                GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
 
@@ -67,7 +67,7 @@ class ManagedDownloadPartialReplayCatalogTest {
             assertTrue(fixture.pending.exists())
             assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
             assertFalse(GlobalDownloadManager.isDownloadClearFenceActive(context))
-            assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+            assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
         }
     }
 
@@ -79,14 +79,14 @@ class ManagedDownloadPartialReplayCatalogTest {
     )
 
     private suspend fun withFixture(block: suspend (Fixture) -> Unit) {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 check(!PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                 val previousRoot = ManagedDownloadStorage.configuredDirectoryUri()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-                val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-                val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalogRootKey
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+                val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
+                val previousCatalogRoot = GlobalDownloadManager.downloadedSongCatalog.rootKey
                 context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 ManagedDownloadStorage.updateCustomDirectoryUri(treeUri.toString())
                 val root = requireNotNull(DocumentFile.fromTreeUri(context, treeUri))
@@ -111,7 +111,7 @@ class ManagedDownloadPartialReplayCatalogTest {
                 try {
                     block(fixture)
                 } finally {
-                    GlobalDownloadManager.downloadedSongDeleteMutex.withLock {
+                    GlobalDownloadManager.downloadedSongDeletes.mutex.withLock {
                         PersistentDownloadedSongDeleteIntentStore.read(context)?.let { currentIntent ->
                             check(currentIntent.rootKey == fixtureIntent.rootKey &&
                                 currentIntent.requestedAtMs == fixtureIntent.requestedAtMs &&
@@ -121,16 +121,16 @@ class ManagedDownloadPartialReplayCatalogTest {
                         }
                     }
                     withTimeout(20_000.milliseconds) {
-                        while (GlobalDownloadManager.deferredFullDeleteRecoveryScheduled.get()) delay(25.milliseconds)
+                        while (GlobalDownloadManager.downloadClear.isDeferredFullDeleteRecoveryScheduled()) delay(25.milliseconds)
                     }
                     GlobalDownloadManager.clearPersistedDownloadClearProgress(context)
                     GlobalDownloadManager.finishReleasedTaskClearState(context)
                     assertNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
-                    GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
                     GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongCatalogRootKey = previousCatalogRoot
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                    GlobalDownloadManager.downloadedSongCatalog.updateRootKey(previousCatalogRoot)
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                     ManagedDownloadStorage.updateCustomDirectoryUri(previousRoot)
                     context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 }

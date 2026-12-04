@@ -85,7 +85,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
         song.stableKey()
     }
     // 先分配 UI id，但不发布卡片。批次和成员必须先在同一条 Room 事务中落盘，避免出现只有内存总数的短暂批次
-    val batchPresentationId = batchDownloadPresentationIdGenerator.incrementAndGet()
+    val batchPresentationId = batchPresentations.nextPresentationId()
     fun logStartupPhase(phase: String, count: Int) {
         val elapsedMs = elapsedMillisSince(startupStartedAtNs).coerceAtLeast(0L)
         NPLogger.d(
@@ -575,7 +575,7 @@ internal fun GlobalDownloadManager.startBatchDownload(
             val canStartFirstDurablePageImmediately = cleanupBeforeStart &&
                 !shouldDeferQueuedDownloadStartForNetwork(
                     networkType = appContext.currentDownloadNetworkTypeOrNull(),
-                    mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed,
+                    mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed,
                     deferForNetworkPolicy = deferForNetworkPolicy
                 )
             var firstDurablePagePumpScheduled = false
@@ -784,7 +784,7 @@ internal suspend fun GlobalDownloadManager.runBatchDownloadSession(
         operationRequestsBySongKey = operationRequestsBySongKey,
         batchPresentationId = batchPresentationId,
         durableBatchIdentity = durableBatchIdentity
-            ?: durableBatchIdentityByPresentationId[batchPresentationId],
+            ?: batchPresentations.durableIdentity(batchPresentationId),
         initialDownloadLibrarySnapshot = initialDownloadLibrarySnapshot
     )
     try {
@@ -835,7 +835,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
     }
     val deferEarlyHandoffForNetwork = shouldDeferQueuedDownloadStartForNetwork(
         networkType = session.context.currentDownloadNetworkTypeOrNull(),
-        mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed,
+        mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed,
         deferForNetworkPolicy = session.deferForNetworkPolicy
     )
     val downloadLibrarySnapshot = session.initialDownloadLibrarySnapshot
@@ -875,7 +875,7 @@ internal suspend fun GlobalDownloadManager.prepareAndScheduleBatchDownloadSessio
             claims.forEach { (songKey, claim) ->
                 session.artifactClaims[songKey] = claim
                 claim.artifact.leaseId?.let { leaseId ->
-                    managedDownloadArtifactLeases[songKey] = leaseId
+                    executionState.bindArtifactLease(songKey, leaseId)
                 }
             }
         }

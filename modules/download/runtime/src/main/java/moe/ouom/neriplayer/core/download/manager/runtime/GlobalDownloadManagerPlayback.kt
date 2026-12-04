@@ -84,7 +84,7 @@ internal suspend fun GlobalDownloadManager.findExistingDownloadedAudio(
 internal fun GlobalDownloadManager.findFastCachedDownloadedSong(
     context: Context,
     song: SongItem,
-    catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalogIndex,
+    catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalog.index,
     observeReference: (String) -> ManagedDownloadReferenceLookup.Observation? = { reference ->
         ManagedDownloadReferenceLookup.inspectWithSize(context, reference)
     }
@@ -623,7 +623,7 @@ internal fun GlobalDownloadManager.batchOperationIdForAttempt(
     attemptId: Long?
 ): String? {
     if (attemptId == null || attemptId <= 0L) return null
-    val candidates = batchDownloadPresentationsMutable.value.values
+    val candidates = batchPresentations.presentations.value.values
         .mapNotNull { presentation ->
             if (presentation.memberAttemptIds[songKey] != attemptId) return@mapNotNull null
             presentation.memberOperationIds[songKey]

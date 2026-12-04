@@ -530,9 +530,9 @@ class DownloadCorePublicationInstrumentedTest {
         return withTimeout(30_000L) {
             var check: LegacyPreviewClipCheck? = null
             while (check == null) {
-                while (GlobalDownloadManager.legacyPreviewClipCheckActive.get()) delay(20L)
+                while (GlobalDownloadManager.startupRecoveryState.legacyPreviewClipCheck.isActive) delay(20L)
                 GlobalDownloadManager.markLegacyPreviewClipsFromRoot(context)
-                while (GlobalDownloadManager.legacyPreviewClipCheckActive.get()) delay(20L)
+                while (GlobalDownloadManager.startupRecoveryState.legacyPreviewClipCheck.isActive) delay(20L)
                 check = LegacyPreviewClipCheckCodec.decode(
                     dao.getMigrationMetadata(LegacyPreviewClipCheckCodec.METADATA_KEY)?.value
                 )[reference]
@@ -763,8 +763,8 @@ class DownloadCorePublicationInstrumentedTest {
             "pr396-finalization-performance.log"
         )
         performanceEvidence.delete()
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 awaitConcurrentCatalogReadersIdle()
                 for (size in listOf(0, 64, 512, 850, 4096, 8192)) withStorage(
                     saf = true,
@@ -833,12 +833,12 @@ class DownloadCorePublicationInstrumentedTest {
 
     /** 后台终态清理会在退避重试时枚举目录，测量窗口内暂停它，避免把清理的查询算进发布路径 */
     private suspend fun <T> withTerminalTemporaryWriteCleanupPaused(block: suspend () -> T): T {
-        val cleanupMutex = GlobalDownloadManager.terminalTemporaryWriteCleanupMutex
+        val cleanupMutex = GlobalDownloadManager.terminalTemporaryWriteCleanup.mutex
         withTimeout(60_000.milliseconds) {
             while (true) {
-                GlobalDownloadManager.terminalTemporaryWriteCleanupJob?.join()
+                GlobalDownloadManager.terminalTemporaryWriteCleanup.currentJob?.join()
                 cleanupMutex.lock()
-                if (GlobalDownloadManager.terminalTemporaryWriteCleanupJob?.isActive != true) break
+                if (GlobalDownloadManager.terminalTemporaryWriteCleanup.currentJob?.isActive != true) break
                 cleanupMutex.unlock()
             }
         }
@@ -852,9 +852,9 @@ class DownloadCorePublicationInstrumentedTest {
     private suspend fun awaitConcurrentCatalogReadersIdle() {
         withTimeout(15_000.milliseconds) {
             while (
-                GlobalDownloadManager.finalizedCoverRepairActive.get() ||
-                    GlobalDownloadManager.catalogReconcileJob?.isActive == true ||
-                    GlobalDownloadManager.refreshJob?.isActive == true
+                GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive ||
+                    GlobalDownloadManager.catalogPersistence.reconcileJob?.isActive == true ||
+                    GlobalDownloadManager.catalogRefresh.refreshJob?.isActive == true
             ) {
                 delay(25.milliseconds)
             }
@@ -863,8 +863,8 @@ class DownloadCorePublicationInstrumentedTest {
 
     @Test
     fun safPreparedFinalizationRecoveryScansEachRootOnlyOnce() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 awaitConcurrentCatalogReadersIdle()
                 withStorage(saf = true, startupRecoveryLockHeld = true) {
                     withTerminalTemporaryWriteCleanupPaused {
@@ -1752,7 +1752,7 @@ class DownloadCorePublicationInstrumentedTest {
         if (startupRecoveryLockHeld) {
             runFixture()
         } else {
-            GlobalDownloadManager.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 runFixture()
             }
         }

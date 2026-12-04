@@ -162,7 +162,7 @@ class ManagedDownloadCommitSnapshotRetryTest {
     }
 
     private suspend fun withStorage(block: suspend Fixture.() -> Unit) =
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val base = InstrumentationRegistry.getInstrumentation().targetContext
             val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()
             val directory = File(base.cacheDir, "commit-snapshot-retry-${UUID.randomUUID()}")

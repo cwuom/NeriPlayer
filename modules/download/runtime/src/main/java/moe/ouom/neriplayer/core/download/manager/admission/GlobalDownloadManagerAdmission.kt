@@ -38,9 +38,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 
 internal fun GlobalDownloadManager.completeStartupProgressRestoreReady() {
-    if (!startupProgressRestoreReady.isCompleted) {
-        startupProgressRestoreReady.complete(Unit)
-    }
+    startupRecoveryState.markStartupProgressRestoreReady()
 }
 
 internal fun GlobalDownloadManager.isDownloadClearFenceActive(
@@ -159,14 +157,14 @@ internal suspend fun GlobalDownloadManager.admitDownloadMutationForStableKeys(
 
 internal fun GlobalDownloadManager.scheduleStartupArtifactRecovery(context: Context) {
     val appContext = context.applicationContext
-    if (!startupArtifactRecoveryActive.compareAndSet(false, true)) {
+    if (!startupRecoveryState.startupArtifactRecovery.tryBegin()) {
         NPLogger.d(TAG, "跳过重复的启动 artifact 收尾调度")
         return
     }
     scope.launch {
         try {
             delay(STARTUP_ARTIFACT_RECOVERY_HANDOFF_DELAY_MS.milliseconds)
-            startupRecoveryMutex.withLock {
+            startupRecoveryState.startupRecoveryMutex.withLock {
                 val admissionTicket = downloadAdmissionGate.openTicketOrNull()
                 if (
                     admissionTicket == null ||
@@ -222,14 +220,13 @@ internal fun GlobalDownloadManager.scheduleStartupArtifactRecovery(context: Cont
                 error
             )
         } finally {
-            startupArtifactRecoveryActive.set(false)
+            startupRecoveryState.startupArtifactRecovery.finish()
         }
     }
 }
 
 internal fun GlobalDownloadManager.dismissMobileDataDownloadInterruptionRequest() {
-    mobileDataDownloadInterruptionEpoch.incrementAndGet()
-    mobileDataDownloadInterruptionRequestMutable.value = null
+    networkPolicy.dismissInterruptionRequest()
 }
 
 internal fun GlobalDownloadManager.isWifiBoundNetworkPolicyStillRequired(
@@ -239,7 +236,7 @@ internal fun GlobalDownloadManager.isWifiBoundNetworkPolicyStillRequired(
     return !isDownloadClearFenceActive(context) &&
         isWifiBoundNetworkPolicyObservationCurrent(
             snapshotEpoch = snapshotEpoch,
-            currentEpoch = wifiBoundNetworkPolicyEpoch.get(),
+            currentEpoch = networkPolicy.wifiBoundPolicyEpoch(),
             currentNetworkType = context.applicationContext.currentDownloadNetworkTypeOrNull()
         )
 }
@@ -249,7 +246,7 @@ internal inline fun GlobalDownloadManager.mutateWifiBoundNetworkPolicyIfStillReq
     snapshotEpoch: Long,
     mutation: () -> Unit
 ): Boolean {
-    return synchronized(wifiBoundNetworkPolicyMutationLock) {
+    return synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
         if (!isWifiBoundNetworkPolicyStillRequired(context, snapshotEpoch)) {
             false
         } else {
@@ -385,7 +382,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
     val operationCreatedAtMs = nextDownloadOperationCreatedAtMs(
         requestedAtMs = System.currentTimeMillis(),
         cancellationCutoffs = distinctSongs.mapNotNull { song ->
-            cancellationOperationSnapshotCutoffs[song.stableKey()]
+            downloadCancellation.snapshotCutoff(song.stableKey())
         }
     )
     val appContext = context.applicationContext
@@ -395,7 +392,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
         .toSet()
     val forceNewOperationForStableKeys = distinctSongs
         .map(SongItem::stableKey)
-        .filter(cancellationForceNewSongKeys::contains)
+        .filter(downloadCancellation::requiresForceNew)
         .toSet()
     val currentNetworkType = appContext.currentDownloadNetworkTypeOrNull()
     val requiresWifiNetwork = requiresWifiNetworkOverride ?: (
@@ -463,7 +460,7 @@ internal suspend fun GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
     // 已落库的替代任务不再需要强制新建，尾部准备中断后也应复用这一代
     forceNewOperationForStableKeys
         .filter(waitingRequestsBySongKey::containsKey)
-        .forEach(cancellationForceNewSongKeys::remove)
+        .forEach(downloadCancellation::clearForceNew)
     val operationIds = linkedSetOf<String>()
     val skippedSongKeys = linkedSetOf<String>()
     val operationIdsBySongKey = linkedMapOf<String, String>()
@@ -723,7 +720,7 @@ internal suspend fun GlobalDownloadManager.settleSupersededCancellationOperation
     excludedOperationIds: Collection<String>
 ) {
     val boundaries = songKeys.mapNotNull { songKey ->
-        cancellationOperationSnapshotCutoffs[songKey]
+        downloadCancellation.snapshotCutoff(songKey)
             ?.let { cutoff ->
                 DownloadExecutionRoomStore.CancellationBoundary(
                     stableKey = songKey,
@@ -835,7 +832,7 @@ internal suspend fun GlobalDownloadManager.promoteWaitingStorageMutationsForReco
     var promotedCount = 0
     val admitted = admitDownloadMutation(appContext, capturedAdmissionTicket) {
         waitingEntries.forEach { entry ->
-            if (downloadedSongDeletionCounts.containsKey(entry.request.song.stableKey())) {
+            if (downloadedSongDeletes.isDeleting(entry.request.song.stableKey())) {
                 return@forEach
             }
             if (

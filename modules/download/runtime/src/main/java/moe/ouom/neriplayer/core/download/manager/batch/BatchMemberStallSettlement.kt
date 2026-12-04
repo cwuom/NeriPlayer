@@ -5,17 +5,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
+import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.model.download.BatchDownloadOverallProgress
@@ -29,7 +28,7 @@ internal const val STALLED_BATCH_SETTLEMENT_GRACE_MS = 3_000L
 
 /** 停滞收敛只需要批次展示、仍在执行的歌曲、清空栅栏和完成后的移除调度，不直接依赖整个下载管理器 */
 internal interface BatchMemberSettlementPort {
-    val batchPresentations: MutableStateFlow<Map<Long, BatchDownloadPresentationState>>
+    val batchPresentations: DownloadBatchPresentationRegistry
     fun liveSongKeys(): Set<String>
     fun isClearFenceActive(context: Context): Boolean
     fun onPresentationCompleted(presentationId: Long)
@@ -38,8 +37,8 @@ internal interface BatchMemberSettlementPort {
 internal class GlobalDownloadManagerBatchMemberSettlementPort(
     private val manager: GlobalDownloadManager
 ) : BatchMemberSettlementPort {
-    override val batchPresentations: MutableStateFlow<Map<Long, BatchDownloadPresentationState>>
-        get() = manager.batchDownloadPresentationsMutable
+    override val batchPresentations: DownloadBatchPresentationRegistry
+        get() = manager.batchPresentations
 
     override fun liveSongKeys(): Set<String> = manager.taskStore.currentTasks()
         .filter { task ->
@@ -120,7 +119,7 @@ internal class BatchMemberStallSettlement(private val port: BatchMemberSettlemen
     private suspend fun applyPersistedTerminals(context: Context): Int {
         val liveSongKeys = port.liveSongKeys()
         var applied = 0
-        port.batchPresentations.value.values.forEach { presentation ->
+        port.batchPresentations.presentations.value.values.forEach { presentation ->
             val pendingKeys = presentation.memberAttemptIds.keys.filter { songKey ->
                 presentation.terminalStates[songKey] == null && songKey !in liveSongKeys
             }

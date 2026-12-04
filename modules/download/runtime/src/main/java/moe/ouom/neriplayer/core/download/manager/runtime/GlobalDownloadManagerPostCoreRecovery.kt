@@ -143,7 +143,7 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
         if (!dao.hasPostCoreBacklog(POST_CORE_DOWNLOAD_OPERATION_STATES)) return PostCoreDownloadRecoveryResult.SETTLED
         val network = appContext.currentDownloadNetworkTypeOrNull()
         if (network == null || (network != TrafficNetworkType.WIFI &&
-                !mobileDataDownloadOverrideAllowed && !dao.hasMobilePostCoreBacklog(POST_CORE_DOWNLOAD_OPERATION_STATES))) {
+                !networkPolicy.mobileDataOverrideAllowed && !dao.hasMobilePostCoreBacklog(POST_CORE_DOWNLOAD_OPERATION_STATES))) {
             return PostCoreDownloadRecoveryResult.WAITING_NETWORK
         }
         val remaining = DownloadExecutionRoomStore.readOperationHeaders(appContext, observedOperationIds)
@@ -195,7 +195,7 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
             database = database,
             capacity = availableCapacity,
             excluded = attemptedOperationIds + assetEnrichmentCoordinator.activeOperationIds(),
-            allowWifi = currentNetworkType == TrafficNetworkType.WIFI || mobileDataDownloadOverrideAllowed,
+            allowWifi = currentNetworkType == TrafficNetworkType.WIFI || networkPolicy.mobileDataOverrideAllowed,
             isExecuting = DownloadExecutionHosts.default::isExecuting
         )
         if (selectedHeaders.isEmpty()) {
@@ -218,7 +218,7 @@ private suspend fun GlobalDownloadManager.recoverPostCoreDownloadsWindow(
                 !isPostCoreRecoveryNetworkEligible(
                     entry.request.requiresWifiNetwork,
                     appContext.currentDownloadNetworkTypeOrNull(),
-                    mobileDataDownloadOverrideAllowed
+                    networkPolicy.mobileDataOverrideAllowed
                 )) return@forEach
             dispatchedEntries += entry
             try {
@@ -302,7 +302,7 @@ private suspend fun GlobalDownloadManager.settlePostCoreRecoveryAttempts(
         if (!isPostCoreRecoveryNetworkEligible(
                 requiresWifiNetwork = currentEntry.request.requiresWifiNetwork,
                 currentNetworkType = context.currentDownloadNetworkTypeOrNull(),
-                mobileDataOverrideAllowed = mobileDataDownloadOverrideAllowed
+                mobileDataOverrideAllowed = networkPolicy.mobileDataOverrideAllowed
             )
         ) {
             // 断网和 Wi-Fi 策略等待不消耗资产失败次数
@@ -399,7 +399,7 @@ private suspend fun GlobalDownloadManager.settleExhaustedPostCoreRecovery(
     )
     if (!terminalPersisted) return
 
-    durableLeaseId?.let { leaseId -> managedDownloadArtifactLeases.remove(songKey, leaseId) }
+    durableLeaseId?.let { leaseId -> executionState.releaseArtifactLease(songKey, leaseId) }
     forgetPendingDownloadQueueEntriesForOperation(
         context = context,
         songKey = songKey,

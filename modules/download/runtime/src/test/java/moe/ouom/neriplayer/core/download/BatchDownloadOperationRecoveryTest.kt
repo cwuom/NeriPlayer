@@ -392,7 +392,7 @@ class BatchDownloadOperationRecoveryTest {
         assertTrue(snapshotBody.contains("allowFreshCacheReuse"))
         assertTrue(snapshotBody.contains("includeMetadataLessAudioForLegacyUpgrade = true"))
         assertTrue(recoveryBody.contains("preferredAudioReference"))
-        assertTrue(source.contains("downloadedSongCatalogIndex.find(song)"))
+        assertTrue(source.contains("downloadedSongCatalog.index.find(song)"))
         assertTrue(recoveryBody.contains("snapshot.audioEntriesByLookupKey"))
         assertTrue(source.contains("return !audio.isDirectory"))
         assertTrue(source.contains("tryFinalizePreparedBatchArtifact"))

@@ -106,11 +106,11 @@ internal fun GlobalDownloadManager.updateTaskStatusImpl(
 
 internal fun GlobalDownloadManager.clearBatchDownloadPresentationImpl(batchId: Long? = null) {
     if (batchId == null) {
-        durableBatchIdentityByPresentationId.clear()
+        batchPresentations.forgetAllDurableIdentities()
     } else {
-        durableBatchIdentityByPresentationId.remove(batchId)
+        batchPresentations.forgetDurableIdentity(batchId)
     }
-    batchDownloadPresentationsMutable.update { presentations ->
+    batchPresentations.update { presentations ->
         if (batchId == null) {
             emptyMap()
         } else {
@@ -128,7 +128,7 @@ internal fun GlobalDownloadManager.interruptDownloadsForWifiDisconnectedImpl(
         ?: AudioDownloadManager.currentDownloadNetworkGeneration()
     val initialNetworkType = appContext.currentDownloadNetworkTypeOrNull()
     if (callbackNetworkType == null || initialNetworkType == null) {
-        mobileDataDownloadOverrideAllowed = false
+        networkPolicy.revokeMobileDataOverride()
         scope.launch {
             pauseActiveDownloadsForUnknownNetwork(
                 context = appContext,
@@ -149,7 +149,7 @@ internal fun GlobalDownloadManager.interruptDownloadsForWifiDisconnectedImpl(
         )
         return
     }
-    mobileDataDownloadOverrideAllowed = false
+    networkPolicy.revokeMobileDataOverride()
     scope.launch {
         val currentNetworkType = appContext.currentDownloadNetworkTypeOrNull()
         if (currentNetworkType == null) {
@@ -200,8 +200,8 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
 ): Boolean {
     val appContext = context.applicationContext
     var accepted = false
-    mobileDataDownloadInterruptionRequestMutex.withLock {
-        val currentRequest = mobileDataDownloadInterruptionRequestMutable.value
+    networkPolicy.interruptionRequestMutex.withLock {
+        val currentRequest = networkPolicy.currentInterruptionRequest
         if (request.batchIdentities.isEmpty() &&
             (currentRequest?.id != request.id ||
                 currentRequest.networkGeneration != request.networkGeneration)
@@ -243,20 +243,20 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
             return@withLock
         }
         if (identities.isEmpty()) {
-            synchronized(wifiBoundNetworkPolicyMutationLock) {
+            synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
                 if (appContext.currentDownloadNetworkTypeOrNull() == currentNetworkType &&
                     AudioDownloadManager.currentDownloadNetworkGeneration() == currentGeneration
                 ) {
-                    wifiBoundNetworkPolicyEpoch.incrementAndGet()
-                    mobileDataDownloadOverrideAllowed = true
+                    networkPolicy.advanceWifiBoundPolicyEpoch()
+                    networkPolicy.allowMobileDataOverride()
                     dismissMobileDataDownloadInterruptionRequest()
                     accepted = true
                 }
             }
         } else {
-            synchronized(wifiBoundNetworkPolicyMutationLock) {
+            synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
                 // 使确认之前捕获的断网快照失效，不能在新下载开始后再写回等待状态
-                wifiBoundNetworkPolicyEpoch.incrementAndGet()
+                networkPolicy.advanceWifiBoundPolicyEpoch()
                 if (currentRequest?.id == request.id ||
                     currentRequest?.batchIdentities == request.batchIdentities
                 ) {
@@ -280,11 +280,11 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
 }
 
 internal fun GlobalDownloadManager.waitDownloadsForWifiImpl(request: MobileDataDownloadInterruptionRequest) {
-    if (mobileDataDownloadInterruptionRequestMutable.value?.id != request.id) {
+    if (networkPolicy.currentInterruptionRequest?.id != request.id) {
         return
     }
     dismissMobileDataDownloadInterruptionRequest()
-    mobileDataDownloadOverrideAllowed = false
+    networkPolicy.revokeMobileDataOverride()
     scope.launch {
         val appContext = DownloadHosts.environment.applicationContext
         val policySnapshot = captureWifiBoundNetworkPolicySnapshot(

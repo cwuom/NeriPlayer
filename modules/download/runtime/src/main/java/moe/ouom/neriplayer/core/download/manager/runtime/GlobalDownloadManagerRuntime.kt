@@ -31,7 +31,6 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.identity.remoteSourceIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
-import java.security.MessageDigest
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 
@@ -123,16 +122,8 @@ internal suspend fun GlobalDownloadManager.awaitSongCancellationSettled(
     return true
 }
 
-internal fun GlobalDownloadManager.songExecutionMutex(songKey: String): Mutex {
-    val digest = MessageDigest.getInstance("SHA-256")
-        .digest(songKey.toByteArray(Charsets.UTF_8))
-    val stripeValue = ((digest[0].toLong() and 0xffL) shl 24) or
-        ((digest[1].toLong() and 0xffL) shl 16) or
-        ((digest[2].toLong() and 0xffL) shl 8) or
-        (digest[3].toLong() and 0xffL)
-    val index = (stripeValue % songExecutionLocks.size).toInt()
-    return songExecutionLocks[index]
-}
+internal fun GlobalDownloadManager.songExecutionMutex(songKey: String): Mutex =
+    executionState.songExecutionMutex(songKey)
 
 internal suspend fun GlobalDownloadManager.resolveStoredAudio(
     context: Context,
@@ -416,12 +407,12 @@ internal fun GlobalDownloadManager.publishOptimisticDownloadedSongs(
         return
     }
 
-    synchronized(downloadedSongCatalogMutationLock) {
-        var mergedSongs = downloadedSongsMutable.value
+    synchronized(downloadedSongCatalog.mutationLock) {
+        var mergedSongs = downloadedSongCatalog.songs.value
         songs.forEach { song ->
             mergedSongs = upsertDownloadedSongCatalog(mergedSongs, song)
         }
-        if (mergedSongs != downloadedSongsMutable.value) {
+        if (mergedSongs != downloadedSongCatalog.songs.value) {
             publishDownloadedSongs(
                 context = context,
                 songs = mergedSongs,

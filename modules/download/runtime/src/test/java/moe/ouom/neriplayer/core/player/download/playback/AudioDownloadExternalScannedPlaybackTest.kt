@@ -76,7 +76,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     private lateinit var context: Context
     private lateinit var audio: File
     private lateinit var metadata: File
-    private val previousRefreshJob = GlobalDownloadManager.refreshJob
+    private val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
     private val completedReferences = AudioDownloadReferenceRegistry(30_000L, 16)
     private val coordinator = AudioDownloadPlaybackCoordinator(
         completedReferences,
@@ -172,7 +172,7 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @After
     fun tearDown() = runBlocking {
-        GlobalDownloadManager.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
+        GlobalDownloadManager.catalogRefresh.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
         ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
         ManagedDownloadStorage.snapshotCacheStore.invalidate()
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
@@ -265,13 +265,13 @@ class AudioDownloadExternalScannedPlaybackTest {
         val song = scannedSong()
         configureSelectedRootWithBridge(song)
         val key = song.stableKey()
-        val added = GlobalDownloadManager.cancelledSongKeys.add(key)
+        val added = GlobalDownloadManager.downloadCancellation.markCancelled(key)
         val previousQueries = audioQueries.get()
         try {
             assertUnknown(coordinator.resolvePermittedLocalPlayback(context, song, song.mediaUri))
             assertEquals(previousQueries, audioQueries.get())
         } finally {
-            if (added) GlobalDownloadManager.cancelledSongKeys.remove(key)
+            if (added) GlobalDownloadManager.downloadCancellation.unmarkCancelled(key)
         }
     }
 
@@ -700,7 +700,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     fun `cancelled explicit source stays blocked without probing the provider`() = runBlocking {
         val scanned = scannedSong()
         val key = scanned.stableKey()
-        val added = GlobalDownloadManager.cancelledSongKeys.add(key)
+        val added = GlobalDownloadManager.downloadCancellation.markCancelled(key)
         val previousAudioQueries = audioQueries.get()
         try {
             val result = coordinator.resolvePermittedLocalPlayback(context, scanned, scanned.mediaUri)
@@ -708,7 +708,7 @@ class AudioDownloadExternalScannedPlaybackTest {
             assertTrue(result !is LocalPlaybackReferenceResolution.Playable)
             assertEquals(previousAudioQueries, audioQueries.get())
         } finally {
-            if (added) GlobalDownloadManager.cancelledSongKeys.remove(key)
+            if (added) GlobalDownloadManager.downloadCancellation.unmarkCancelled(key)
         }
     }
 

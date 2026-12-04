@@ -494,7 +494,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
             coreAudioCommitted = true
         )
         artifactLeaseForCommit?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         scheduleStartupArtifactRecovery(context)
         return
@@ -535,7 +535,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
             )
     ) {
         artifactLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         NPLogger.d(
             TAG,
@@ -572,7 +572,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
 
     fun abandonStaleEnrichmentRegistration(stage: String) {
         artifactLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         NPLogger.d(
             TAG,
@@ -774,7 +774,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
             },
             onCompletion = {
                 artifactLeaseId?.let { leaseId ->
-                    managedDownloadArtifactLeases.remove(songKey, leaseId)
+                    executionState.releaseArtifactLease(songKey, leaseId)
                 }
                 PostCoreDownloadRecoveryWorker.schedule(context)
             }
@@ -782,7 +782,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
         if (enrichmentJob == null) {
             releaseEnrichmentMemoryOwnership()
             artifactLeaseId?.let { leaseId ->
-                managedDownloadArtifactLeases.remove(songKey, leaseId)
+                executionState.releaseArtifactLease(songKey, leaseId)
             }
             updateTaskStatus(
                 songKey = songKey,
@@ -810,7 +810,7 @@ internal suspend fun GlobalDownloadManager.completeCoreDownloadAndEnqueueEnrichm
         PostCoreDownloadRecoveryWorker.schedule(context)
     } catch (error: Throwable) {
         artifactLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         throw error
     }

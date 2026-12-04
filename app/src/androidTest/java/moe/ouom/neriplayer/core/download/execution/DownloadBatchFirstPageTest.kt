@@ -65,7 +65,7 @@ class DownloadBatchFirstPageTest {
     fun interruptedHandoffKeepsTheWholeSelectionRecoverable() = runBlocking {
         withBatch(70) { songs, batch ->
             val songKeys = songs.map(SongItem::stableKey)
-            GlobalDownloadManager.cancellationForceNewSongKeys.addAll(songKeys)
+            songKeys.forEach(GlobalDownloadManager.downloadCancellation::markForceNew)
             var handedOff = emptyList<String>()
             try {
                 GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
@@ -79,7 +79,7 @@ class DownloadBatchFirstPageTest {
             }
             assertEquals(6, handedOff.size)
             assertFalse("整批新意图落库后不能遗留尾部的强制新建标记",
-                songKeys.any(GlobalDownloadManager.cancellationForceNewSongKeys::contains))
+                songKeys.any(GlobalDownloadManager.downloadCancellation::requiresForceNew))
             val db = NeriUserDataDatabase.getInstance(context)
             val reopened = Room.databaseBuilder(context, NeriUserDataDatabase::class.java,
                 checkNotNull(db.openHelper.databaseName)).build()
@@ -186,7 +186,7 @@ class DownloadBatchFirstPageTest {
             block(songs, batch)
         } finally {
             publishDownloadParallelism(previousParallelism)
-            songs.forEach { GlobalDownloadManager.cancellationForceNewSongKeys.remove(it.stableKey()) }
+            songs.forEach { GlobalDownloadManager.downloadCancellation.clearForceNew(it.stableKey()) }
             val ids = db.downloadBatchDao().listMembers(batch.batchId).mapNotNull { it.operationId }
             DownloadExecutionRoomStore.deleteOperationsWithAdmissions(db, ids)
             db.openHelper.writableDatabase.execSQL(

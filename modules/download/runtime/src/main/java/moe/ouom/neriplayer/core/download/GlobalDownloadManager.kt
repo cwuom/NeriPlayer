@@ -63,9 +63,9 @@ import moe.ouom.neriplayer.core.download.manager.batch.*
 import moe.ouom.neriplayer.core.download.manager.catalog.*
 import moe.ouom.neriplayer.core.download.manager.facade.*
 import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.state.*
 import moe.ouom.neriplayer.core.download.policy.*
 import android.content.Context
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -74,17 +74,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
@@ -104,18 +99,12 @@ import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAs
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.progress.DownloadProgressProjectionStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.common.units.DAY_MS
 import java.io.File
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 全局下载管理器, 统一维护下载任务和本地下载列表
@@ -219,15 +208,10 @@ object GlobalDownloadManager {
         ).distinct()
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val startupWatchdogLock = Any()
-    internal var startupWatchdogJob: Job? = null
+    internal val startupRecoveryState = DownloadStartupRecoveryState()
     internal val downloadPresentationScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default.limitedParallelism(1)
     )
-    internal val pendingWorkingProgressSnapshotLock = Any()
-    internal val pendingWorkingProgressSnapshotLoaded = AtomicBoolean(false)
-    @Volatile
-    internal var pendingWorkingProgressSnapshot = PendingWorkingProgressSnapshot.Empty
     internal val downloadedSongBuildDispatcher =
         Dispatchers.IO.limitedParallelism(DOWNLOADED_SONG_BUILD_PARALLELISM)
 
@@ -236,9 +220,7 @@ object GlobalDownloadManager {
         val rebuildToken: ManagedLibraryFastIndexRebuildToken
     )
 
-    internal val fastIndexPersistenceLock = Any()
-    internal var pendingFastIndexPersistence: FastIndexPersistenceRequest? = null
-    internal var fastIndexPersistenceJob: Job? = null
+    internal val catalogPersistence = DownloadCatalogPersistenceState<FastIndexPersistenceRequest>()
 
     internal data class DownloadClearSettlement(
         val activeSongKeys: Set<String>,
@@ -388,13 +370,9 @@ object GlobalDownloadManager {
             get() = songs.size
     }
 
-    internal val trafficRiskDownloadRequestsMutable =
-        MutableSharedFlow<TrafficRiskDownloadRequest>(
-            extraBufferCapacity = 1,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
+    internal val networkPolicy = DownloadNetworkPolicyState()
     val trafficRiskDownloadRequests: SharedFlow<TrafficRiskDownloadRequest> =
-        trafficRiskDownloadRequestsMutable
+        networkPolicy.trafficRiskDownloadRequests
 
     data class MobileDataDownloadBatchIdentity(
         val batchId: String,
@@ -424,19 +402,14 @@ object GlobalDownloadManager {
         val networkGeneration: Long = 0L
     )
 
-    internal val mobileDataDownloadInterruptionRequestMutable =
-        MutableStateFlow<MobileDataDownloadInterruptionRequest?>(null)
     val mobileDataDownloadInterruptionRequest:
         StateFlow<MobileDataDownloadInterruptionRequest?> =
-        mobileDataDownloadInterruptionRequestMutable.asStateFlow()
+        networkPolicy.mobileDataDownloadInterruptionRequest
 
-    internal val latestProgressProjectionStore =
-        DownloadProgressProjectionStore()
+    internal val progressCheckpoints = DownloadProgressCheckpointState()
     internal val latestProgressByOperation: StateFlow<
         Map<String, DownloadProgress>
-        > = latestProgressProjectionStore.snapshot
-    internal val activeProgressCheckpointBindings =
-        ConcurrentHashMap<String, ActiveProgressCheckpointBinding>()
+        > = progressCheckpoints.latestProgressStore.snapshot
 
     internal val taskStore = DownloadTaskStore(
         scope = scope,
@@ -467,15 +440,10 @@ object GlobalDownloadManager {
     internal val managedLibraryReconciler = ManagedLibraryReconciler()
     internal val corePublicationCoordinator = DownloadCorePublicationCoordinator()
     internal val requestGenerationTracker = DownloadRequestGenerationTracker()
-    internal val batchDownloadPresentationIdGenerator = AtomicLong(0L)
     /** 进程重启后用固定 id 回填持久 operation，避免重复创建恢复横幅 */
     internal const val RECOVERED_BATCH_DOWNLOAD_PRESENTATION_ID = Long.MIN_VALUE
     internal const val RECOVERED_DURABLE_BATCH_PRESENTATION_ID_START = Long.MIN_VALUE + 1L
-    /** UI 临时 id 只用于渲染；用户批次身份始终以 Room 的 id 和 generation 为准 */
-    internal val durableBatchIdentityByPresentationId =
-        ConcurrentHashMap<Long, DownloadExecutionRoomStore.DownloadBatchIdentity>()
-    internal val batchDownloadPresentationsMutable =
-        MutableStateFlow<Map<Long, BatchDownloadPresentationState>>(emptyMap())
+    internal val batchPresentations = DownloadBatchPresentationRegistry()
     val downloadTasks: StateFlow<List<DownloadTask>> = combine(
         taskStore.downloadTasks,
         latestProgressByOperation
@@ -498,7 +466,7 @@ object GlobalDownloadManager {
         initialValue = false
     )
     val batchDownloadProgressFlow: StateFlow<BatchDownloadOverallProgress?> = combine(
-        batchDownloadPresentationsMutable,
+        batchPresentations.presentations,
         downloadTasks
     ) { presentations: Map<Long, BatchDownloadPresentationState>, tasks: List<DownloadTask> ->
         aggregateBatchDownloadProgress(presentations.values, tasks)
@@ -507,22 +475,13 @@ object GlobalDownloadManager {
         started = SharingStarted.Eagerly,
         initialValue = null
     )
-    internal val downloadClearVisibility = DownloadClearVisibility()
-    internal val deferredTaskClearRecoveryScheduled = AtomicBoolean(false)
-    internal val taskClearHardDeadlineScheduled = AtomicBoolean(false)
-    internal val lastEscalatedTaskClearEpoch = AtomicLong(-1L)
-    internal val deferredFullDeleteRecoveryScheduled = AtomicBoolean(false)
-    internal val deferredFullDeleteProviderCleanupRecoveryLock = Any()
-    internal var deferredFullDeleteProviderCleanup: Deferred<DownloadClearSettlement>? = null
-    internal val deferredFullDeleteProviderCleanupRecoveryPending = AtomicBoolean(false)
-    internal val downloadClearProviderCleanupCoordinator =
-        DownloadClearProviderCleanupCoordinator<Long, DownloadClearSettlement>(scope)
+    internal val downloadClear = DownloadClearState<DownloadClearSettlement>(scope)
     val isClearingDownloadTasks: StateFlow<Boolean> =
-        downloadClearVisibility.isTaskProgressClearing
+        downloadClear.visibility.isTaskProgressClearing
     val isDownloadTaskClearPresentationActive: StateFlow<Boolean> =
         combine(
             taskStore.isClearPresentationActive,
-            downloadClearVisibility.isTaskProgressClearing
+            downloadClear.visibility.isTaskProgressClearing
         ) { presentationActive, taskProgressClearing ->
             presentationActive && taskProgressClearing
         }.stateIn(
@@ -532,8 +491,8 @@ object GlobalDownloadManager {
         )
     val isDownloadTaskClearPresentationCleared: StateFlow<Boolean> =
         combine(
-            downloadClearVisibility.isTaskPresentationCleared,
-            downloadClearVisibility.isTaskProgressClearing
+            downloadClear.visibility.isTaskPresentationCleared,
+            downloadClear.visibility.isTaskProgressClearing
         ) { presentationCleared, taskProgressClearing ->
             presentationCleared && taskProgressClearing
         }.stateIn(
@@ -542,175 +501,69 @@ object GlobalDownloadManager {
             initialValue = false
         )
     val downloadClearProgress: StateFlow<DownloadClearVisibility.ClearProgress?> =
-        downloadClearVisibility.progress
+        downloadClear.visibility.progress
 
-    internal val downloadedSongsMutable = MutableStateFlow<List<DownloadedSong>>(emptyList())
-    val downloadedSongs: StateFlow<List<DownloadedSong>> = downloadedSongsMutable.asStateFlow()
-    internal val legacyPreviewClipsMutable = MutableStateFlow<Map<String, Long>>(emptyMap())
+    internal val downloadedSongCatalog = DownloadedSongCatalogState()
+    val downloadedSongs: StateFlow<List<DownloadedSong>> = downloadedSongCatalog.songs
     /** 旧版保存的试听片段：音频引用到文件大小，大小不一致说明已重新下载 */
-    val legacyPreviewClips: StateFlow<Map<String, Long>> = legacyPreviewClipsMutable.asStateFlow()
-    internal val downloadPresenceVersionMutable = MutableStateFlow(0)
-    val downloadPresenceVersion: StateFlow<Int> = downloadPresenceVersionMutable.asStateFlow()
+    val legacyPreviewClips: StateFlow<Map<String, Long>> = downloadedSongCatalog.legacyPreviewClips
+    val downloadPresenceVersion: StateFlow<Int> = downloadedSongCatalog.presenceVersion
 
-    internal val isRefreshingMutable = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = isRefreshingMutable.asStateFlow()
+    internal val catalogRefresh = DownloadCatalogRefreshState()
+    val isRefreshing: StateFlow<Boolean> = catalogRefresh.isRefreshing
 
-    internal val cancelledSongKeys = Collections.synchronizedSet(mutableSetOf<String>())
-    /** 取消收敛只允许触碰取消请求创建时已经存在的 operation */
-    internal val cancellationOperationIdsBySongKey = ConcurrentHashMap<String, Set<String>>()
-    /** 取消请求与新请求可以交错，但旧 operation 的清理不能被新代次抹掉 */
-    internal val cancellationCleanupActiveSongKeys = ConcurrentHashMap.newKeySet<String>()
-    /** 取消入口先固定 operation 身份，后续新请求只能使用新的 operation */
-    internal val cancellationOperationSnapshotJobs =
-        ConcurrentHashMap<String, Deferred<Set<String>>>()
-    /** 记录取消入口的时间边界，延迟查询也不能把替代 operation 纳入旧清理 */
-    internal val cancellationOperationSnapshotCutoffs = ConcurrentHashMap<String, Long>()
-    /** 只有查询成功返回后才允许把空快照当作没有旧 operation */
-    internal val cancellationOperationSnapshotResolvedKeys =
-        ConcurrentHashMap.newKeySet<String>()
-    /** 快照超时也不能丢掉用户新请求，首次替代入队时强制换用新 operation */
-    internal val cancellationForceNewSongKeys = ConcurrentHashMap.newKeySet<String>()
-    internal val catalogPersistenceLock = Any()
-    internal val catalogPersistenceMutex = Mutex()
-    internal val downloadedSongCatalogMutationLock = Any()
-    internal val downloadedSongMetadataSyncMutex = Mutex()
-    internal val downloadedSongDeleteMutex = Mutex()
-    internal val terminalTemporaryWriteCleanupMutex = Mutex()
-    internal val terminalTemporaryWriteCleanupBatch = TerminalTemporaryWriteCleanupBatch()
-    internal var terminalTemporaryWriteCleanupWakeRequested = false
-    internal val downloadedSongDeletionCounts = ConcurrentHashMap<String, AtomicInteger>()
-    internal val downloadedSongDeleteVisibility = DownloadedSongDeleteVisibility()
-    internal val downloadedSongDeleteIdGenerator = AtomicLong(0L)
-    internal val downloadedSongDeleteProgressMutable =
-        MutableStateFlow<DownloadedSongDeleteProgress?>(null)
+    internal val downloadCancellation = DownloadCancellationState()
+    internal val terminalTemporaryWriteCleanup = TerminalTemporaryWriteCleanupState()
+    internal val downloadedSongDeletes = DownloadedSongDeleteState()
     val downloadedSongDeleteProgress: StateFlow<DownloadedSongDeleteProgress?> =
-        downloadedSongDeleteProgressMutable.asStateFlow()
-    private val downloadedSongDeleteFailureDismissedMutable = MutableStateFlow(false)
+        downloadedSongDeletes.progress
     val downloadedSongDeleteFailureDismissed: StateFlow<Boolean> =
-        downloadedSongDeleteFailureDismissedMutable.asStateFlow()
+        downloadedSongDeletes.failureDismissed
 
     fun dismissDownloadedSongDeleteFailure(context: Context, deleteId: Long) {
-        synchronized(downloadedSongCatalogMutationLock) {
-            val progress = downloadedSongDeleteProgressMutable.value
+        synchronized(downloadedSongCatalog.mutationLock) {
+            val progress = downloadedSongDeletes.progress.value
             if (progress == null || progress.deleteId != deleteId ||
                 progress.phase != DownloadedSongDeletePhase.FAILED
             ) {
                 return
             }
-            downloadedSongDeleteFailureDismissedMutable.value = true
+            downloadedSongDeletes.updateFailureDismissed(true)
             DownloadedSongDeleteFailureDismissalStore.write(context, true)
         }
     }
 
     internal fun restoreDownloadedSongDeleteFailureDismissal(context: Context) {
-        downloadedSongDeleteFailureDismissedMutable.value =
+        downloadedSongDeletes.updateFailureDismissed(
             DownloadedSongDeleteFailureDismissalStore.read(context)
+        )
     }
 
     internal fun resetDownloadedSongDeleteFailureDismissal(context: Context) {
-        synchronized(downloadedSongCatalogMutationLock) {
-            downloadedSongDeleteFailureDismissedMutable.value = false
+        synchronized(downloadedSongCatalog.mutationLock) {
+            downloadedSongDeletes.updateFailureDismissed(false)
             DownloadedSongDeleteFailureDismissalStore.write(context, false)
         }
     }
 
-    internal val downloadedSongCatalogPersistenceRevision = AtomicLong(0L)
-    internal val downloadedSongMetadataRevision = AtomicLong(0L)
-    internal val emptyScanSequence = AtomicLong(0L)
-    internal var refreshJob: Job? = null
-    internal val refreshWaiters =
-        mutableSetOf<CompletableDeferred<ManagedLibraryRefreshOutcome>>()
-    internal val directoryRefreshOperations = mutableSetOf<String>()
-    internal var activeRefreshForceRefresh = false
-    internal var catalogPersistJob: Job? = null
-    internal val catalogPersistGeneration = AtomicLong(0L)
-    internal val pendingCatalogDeltaByKey = linkedMapOf<String, DownloadedSong>()
-    internal val pendingCatalogDeltaRemovedStableKeys = linkedSetOf<String>()
-    internal var pendingCatalogPersistRequiresFull = false
-    internal var catalogReconcileJob: Job? = null
-    internal var terminalTemporaryWriteCleanupJob: Job? = null
-    internal var pendingCatalogReconcileForceRefresh = false
-    internal val metadataPostProcessingSemaphore = Semaphore(METADATA_POST_PROCESSING_PARALLELISM)
-    internal val downloadedPlaybackRequestGeneration = AtomicLong(0L)
-    internal val downloadedPlaybackJobLock = Any()
-    internal var downloadedPlaybackJob: Job? = null
+    internal val downloadedPlayback = DownloadedPlaybackRequestState()
 
-    @Volatile
-    internal var downloadedSongCatalogIndex = DownloadedSongCatalogIndex.EMPTY
-
-    @Volatile
-    internal var downloadedSongCatalogReady = false
-
-    // 当前内存 catalog 所属的存储 root 标识 (restore/扫描发布时更新)
-    // 用于把"切换/重置目录后扫描新目录得到的真空"与"同目录 SAF 瞬时空列举失败"区分开:
-    // 前者 scanRootKey != catalogRootKey, 应放行清空; 后者相等, 才启用 #D4 可疑空保护
-    @Volatile
-    internal var downloadedSongCatalogRootKey: String? = null
-
-    @Volatile
-    internal var pendingRefresh = false
-
-    @Volatile
-    internal var pendingForceRefresh = false
-
-    /** Application 可能从多个入口同时初始化，初始化流程只能注册一次观察者和泵 */
-    internal val initializationStarted = AtomicBoolean(false)
-    internal val startupProgressRestoreReady = CompletableDeferred<Unit>()
-    internal val trafficRiskRequestIdGenerator = AtomicLong(0L)
-    internal val mobileDataInterruptionRequestIdGenerator = AtomicLong(0L)
-    internal val mobileDataDownloadInterruptionEpoch = AtomicLong(0L)
-    internal val wifiBoundNetworkPolicyEpoch = AtomicLong(0L)
-    internal val wifiBoundNetworkPolicyMutationLock = Any()
-    internal val mobileDataDownloadInterruptionRequestMutex = Mutex()
-    internal val songExecutionLocks = Array(SONG_EXECUTION_LOCK_STRIPES) { Mutex() }
-    internal val pendingDownloadRecoveryMutex = Mutex()
-    internal val wifiRecoveryProbeLock = Any()
-    internal var wifiRecoveryProbeJob: Job? = null
-    internal val startupRecoveryMutex = Mutex()
-    internal val finalizationRecoverySnapshotMutex = Mutex()
-    @Volatile
-    internal var finalizationRecoverySnapshotCache: FinalizationRecoverySnapshotCache? = null
-    internal val startupArtifactRecoveryActive = AtomicBoolean(false)
-    internal val finalizedCoverRepairActive = AtomicBoolean(false)
-    internal val legacyPreviewClipCheckActive = AtomicBoolean(false)
-    internal val activeBatchDownloadJobs = Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())
-    /** 磁盘确实耗尽时只启动一轮全局取消，避免多个并发 operation 重复建清空栅栏 */
-    internal val storageExhaustionCancellationScheduled = AtomicBoolean(false)
-    internal val managedDownloadArtifactLeases = ConcurrentHashMap<String, String>()
-    internal val manualRetryTransferBoosts = ConcurrentHashMap<String, Long>()
-    internal val immediatePumpRunning = AtomicBoolean(false)
+    internal val executionState = DownloadExecutionState(
+        songExecutionLockStripes = SONG_EXECUTION_LOCK_STRIPES,
+        metadataPostProcessingParallelism = METADATA_POST_PROCESSING_PARALLELISM,
+        manualRetryBoostTtlNs = MANUAL_RETRY_TRANSFER_BOOST_TTL_NS
+    )
 
     internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) {
-        val operationId = request.operationId.trim().takeIf(String::isNotBlank) ?: return
-        val requestedAtNs = System.nanoTime()
-        manualRetryTransferBoosts[operationId] = requestedAtNs
-        if (AudioDownloadManager.promoteWaitingTransferForManualRetry(operationId)) {
-            manualRetryTransferBoosts.remove(operationId, requestedAtNs)
-        }
+        executionState.requestManualRetryTransferBoost(
+            request.operationId,
+            AudioDownloadManager::promoteWaitingTransferForManualRetry
+        )
     }
 
-    internal fun consumeManualRetryTransferBoost(operationId: String): Boolean {
-        val normalizedOperationId = operationId.trim().takeIf(String::isNotBlank) ?: return false
-        val requestedAtNs = manualRetryTransferBoosts.remove(normalizedOperationId) ?: return false
-        val ageNs = (System.nanoTime() - requestedAtNs).coerceAtLeast(0L)
-        return ageNs <= MANUAL_RETRY_TRANSFER_BOOST_TTL_NS
-    }
-    internal data class CancellationConvergenceEntry(
-        val generation: Long?,
-        val operationIds: Set<String>,
-        val job: Job
-    )
-    internal val cancellationConvergenceJobs =
-        ConcurrentHashMap<String, CancellationConvergenceEntry>()
-    internal val progressCheckpointLock = Any()
-    internal val pendingProgressCheckpoints = linkedMapOf<String, PendingProgressCheckpoint>()
-    internal var progressCheckpointWriterJob: Job? = null
+    internal fun consumeManualRetryTransferBoost(operationId: String): Boolean =
+        executionState.consumeManualRetryTransferBoost(operationId)
     internal val downloadAdmissionGate = DownloadAdmissionGate()
-    /** 启动和网络回调可能同时触发恢复，挂起槽位会排队后续请求而不是丢弃 */
-    internal val pendingDownloadRecoverySlot = Mutex()
-
-    @Volatile
-    internal var mobileDataDownloadOverrideAllowed = false
 
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
@@ -760,7 +613,7 @@ object GlobalDownloadManager {
         reason: String,
         crossinline block: suspend () -> T
     ): T {
-        return pendingDownloadRecoverySlot.withLock {
+        return startupRecoveryState.pendingDownloadRecoverySlot.withLock {
             NPLogger.d(TAG, "下载恢复进入串行槽位: reason=$reason")
             block()
         }
@@ -952,15 +805,14 @@ object GlobalDownloadManager {
     }
 
     internal fun consumePendingRefreshRequest(): Boolean? = synchronized(this) {
-        val shouldRefreshAgain = pendingRefresh
-        val shouldForceRefresh = pendingForceRefresh
-        pendingRefresh = false
-        pendingForceRefresh = false
+        val shouldRefreshAgain = catalogRefresh.pendingRefresh
+        val shouldForceRefresh = catalogRefresh.pendingForceRefresh
+        catalogRefresh.clearPendingRefresh()
         if (!shouldRefreshAgain) {
-            activeRefreshForceRefresh = false
+            catalogRefresh.updateActiveForceRefresh(false)
             return null
         }
-        activeRefreshForceRefresh = shouldForceRefresh
+        catalogRefresh.updateActiveForceRefresh(shouldForceRefresh)
         shouldForceRefresh
     }
 
@@ -1162,7 +1014,7 @@ object GlobalDownloadManager {
             useCachedSnapshotOnly = false
         )
 
-        val currentSongs = downloadedSongsMutable.value
+        val currentSongs = downloadedSongCatalog.songs.value
         val updatedSongs = currentSongs.filterNot { downloaded ->
             (audioForRemoval != null && downloaded.filePath == audioForRemoval.reference) ||
                 matchesDownloadedSong(song, downloaded)
@@ -1193,11 +1045,11 @@ object GlobalDownloadManager {
     }
 
     fun findDownloadedSongCached(song: SongItem): DownloadedSong? {
-        return downloadedSongCatalogIndex.find(song)
+        return downloadedSongCatalog.index.find(song)
     }
 
     fun isDownloadedSongCatalogReady(): Boolean {
-        return downloadedSongCatalogReady
+        return downloadedSongCatalog.ready
     }
 
     fun findAccessibleDownloadedSongPlaybackUri(context: Context, song: SongItem): String? {
@@ -1375,7 +1227,7 @@ object GlobalDownloadManager {
         }
 
     fun clearSongCancelled(songKey: String) {
-        cancelledSongKeys.remove(songKey)
+        downloadCancellation.unmarkCancelled(songKey)
     }
 
     fun cancelDownloadTask(songKey: String) {
@@ -1447,7 +1299,7 @@ object GlobalDownloadManager {
     }
 
     fun cancelAllDownloadsForMobileData(request: MobileDataDownloadInterruptionRequest) {
-        if (mobileDataDownloadInterruptionRequestMutable.value?.id != request.id) {
+        if (networkPolicy.currentInterruptionRequest?.id != request.id) {
             return
         }
         dismissMobileDataDownloadInterruptionRequest()
@@ -1462,7 +1314,7 @@ object GlobalDownloadManager {
     }
 
     fun isSongCancelled(songKey: String): Boolean {
-        return cancelledSongKeys.contains(songKey)
+        return downloadCancellation.isCancelled(songKey)
     }
 
     internal fun isDownloadAttemptCurrent(songKey: String, attemptId: Long?): Boolean {

@@ -26,7 +26,6 @@ import moe.ouom.neriplayer.core.download.policy.shouldRetainUnresolvedCancellati
 import moe.ouom.neriplayer.core.download.policy.clear.withDownloadClearRoomTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadTaskCancellationEntry
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadClearOwnershipCapture
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.CancellationConvergenceEntry
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -70,10 +69,10 @@ internal fun GlobalDownloadManager.requestDownloadTaskCancellation(songKeys: Col
     }
     if (cancellationKeys.isEmpty()) return null
     cancellationKeys.forEach(::markSongCancelled)
-    cancellationCleanupActiveSongKeys.addAll(cancellationKeys)
+    downloadCancellation.markCleanupActive(cancellationKeys)
     val cancellationSnapshotAtMs = System.currentTimeMillis()
     cancellationKeys.forEach { songKey ->
-        cancellationOperationSnapshotCutoffs.putIfAbsent(
+        downloadCancellation.putSnapshotCutoffIfAbsent(
             songKey,
             cancellationSnapshotAtMs
         )
@@ -95,16 +94,10 @@ internal fun GlobalDownloadManager.requestDownloadTaskCancellation(songKeys: Col
             ?.trim()
             ?.takeIf(String::isNotBlank)
         if (taskOperationId != null) {
-            cancellationOperationIdsBySongKey.merge(
-                songKey,
-                setOf(taskOperationId)
-            ) { previous, current -> previous + current }
+            downloadCancellation.mergeOperationIds(songKey, setOf(taskOperationId))
         }
         if (knownOperationId != null) {
-            cancellationOperationIdsBySongKey.merge(
-                songKey,
-                setOf(knownOperationId)
-            ) { previous, current -> previous + current }
+            downloadCancellation.mergeOperationIds(songKey, setOf(knownOperationId))
         }
         requestCancellationOperationSnapshot(
             context = appContext,
@@ -208,7 +201,7 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskDurably(
         )
     }
     if (capturedOperationIds.isNotEmpty()) {
-        cancellationOperationIdsBySongKey[songKey] = capturedOperationIds
+        downloadCancellation.putOperationIds(songKey, capturedOperationIds)
     }
     if (
         shouldRetainUnresolvedCancellationSnapshot(
@@ -400,34 +393,15 @@ internal fun GlobalDownloadManager.scheduleCancellationConvergence(
             operationIds = targetOperationIds
         )
     }
-    val shouldStart = synchronized(cancellationConvergenceJobs) {
-        val previous = cancellationConvergenceJobs[songKey]
-        if (previous?.let { entry ->
-                entry.generation == cancellationGeneration &&
-                    entry.operationIds == targetOperationIds &&
-                    entry.job.isActive
-            } == true
-        ) {
-            convergenceJob.cancel()
-            false
-        } else {
-            previous?.job?.cancel()
-            cancellationConvergenceJobs[songKey] = CancellationConvergenceEntry(
-                generation = cancellationGeneration,
-                operationIds = targetOperationIds,
-                job = convergenceJob
-            )
-            true
-        }
-    }
+    val shouldStart = downloadCancellation.installConvergence(
+        songKey = songKey,
+        generation = cancellationGeneration,
+        operationIds = targetOperationIds,
+        job = convergenceJob
+    )
     if (shouldStart) {
         convergenceJob.invokeOnCompletion {
-            synchronized(cancellationConvergenceJobs) {
-                val current = cancellationConvergenceJobs[songKey]
-                if (current?.job == convergenceJob) {
-                    cancellationConvergenceJobs.remove(songKey)
-                }
-            }
+            downloadCancellation.releaseConvergence(songKey, convergenceJob)
         }
         convergenceJob.start()
     }
@@ -451,7 +425,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
             targetOperationIds.isEmpty() &&
                 hasCancellationSnapshotBoundary(songKey) &&
                 !isCancellationSnapshotResolved(songKey) &&
-                cancellationOperationSnapshotJobs[songKey] == null
+                downloadCancellation.snapshotJob(songKey) == null
         ) {
             requestCancellationOperationSnapshot(
                 context = context,
@@ -581,7 +555,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
                         )
                     }
                     clearSongCancelled(songKey)
-                    if (!downloadedSongDeletionCounts.containsKey(songKey)) {
+                    if (!downloadedSongDeletes.isDeleting(songKey)) {
                         wakeDownloadExecutionPump(context, "single_cancel_converged")
                     }
                     NPLogger.d(TAG, "取消收敛完成: songKey=$songKey")
@@ -667,7 +641,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
             awaitDownloadClearFenceRelease(appContext)
         }
     }
-    val activeBatchJobsAtClearStart = activeBatchDownloadJobs.toSet()
+    val activeBatchJobsAtClearStart = batchPresentations.activeJobsSnapshot().toSet()
     val persistedClearOwnership = if (hadPersistedClearFence) {
         PersistentDownloadClearFenceStore.ownership(appContext)
     } else {
@@ -683,7 +657,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
         persistedClearOwnership?.stableKeys?.size ?: 0
     )
     // 先发布高水位，再切换任务展示，避免页面出现 0% (0项)
-    downloadClearVisibility.begin(
+    downloadClear.visibility.begin(
         token = clearToken,
         affectedItemCount = initialClearItemCount,
         totalItemCount = 0,
@@ -730,7 +704,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
             fenceActivatedImmediately
         if (fenceActivatedImmediately && !hadPersistedClearFence) {
             // 栅栏确认后立即保存高水位，进程被回收时页面仍能恢复细分进度
-            downloadClearVisibility.markFencePersisted(clearToken)
+            downloadClear.visibility.markFencePersisted(clearToken)
             persistDownloadClearProgress(appContext, clearToken)
         }
         var retainClearVisibility = false
@@ -747,8 +721,8 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                     )
                     clearBatchDownloadPresentation()
                     taskStore.clearAllTasks()
-                    downloadClearVisibility.markFencePersisted(clearToken)
-                    downloadClearVisibility.update(
+                    downloadClear.visibility.markFencePersisted(clearToken)
+                    downloadClear.visibility.update(
                         token = clearToken,
                         phase = DownloadClearVisibility.ClearPhase.CLEANING,
                         completedSteps = 2,
@@ -789,7 +763,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                     )
                 } else {
                     retainClearVisibility = true
-                    downloadClearVisibility.update(
+                    downloadClear.visibility.update(
                         token = clearToken,
                         phase = DownloadClearVisibility.ClearPhase.CANCELLING,
                         completedSteps = 0,
@@ -847,10 +821,10 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
             if (purpose == DownloadClearPurpose.TASK_PROGRESS) {
                 scheduleTaskClearHardDeadline(appContext)
             }
-            downloadClearVisibility.markFencePersisted(clearToken)
+            downloadClear.visibility.markFencePersisted(clearToken)
             if (!startFastClearUndispatched) {
                 persistDownloadClearProgress(appContext, clearToken)
-                downloadClearVisibility.update(
+                downloadClear.visibility.update(
                     token = clearToken,
                     phase = DownloadClearVisibility.ClearPhase.CANCELLING,
                     completedSteps = 1,
@@ -901,14 +875,14 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                 }
                 if (captureWithBatchOwners == null) {
                     retainClearVisibility = true
-                    val currentProgress = downloadClearVisibility.progress.value
+                    val currentProgress = downloadClear.visibility.progress.value
                     val captureProgressTotal = maxOf(
                         currentProgress?.totalItemCount ?: 0,
                         clearOwnerStableKeys.size,
                         preClearedTasks?.size ?: 0,
                         1
                     )
-                    downloadClearVisibility.update(
+                    downloadClear.visibility.update(
                         token = clearToken,
                         phase = DownloadClearVisibility.ClearPhase.CLEANING,
                         completedSteps = 2,
@@ -954,14 +928,14 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                 } ?: false
                 if (!ownershipPersisted) {
                     retainClearVisibility = true
-                    val currentProgress = downloadClearVisibility.progress.value
+                    val currentProgress = downloadClear.visibility.progress.value
                     val captureProgressTotal = maxOf(
                         currentProgress?.totalItemCount ?: 0,
                         clearOwnerStableKeys.size,
                         preClearedTasks?.size ?: 0,
                         1
                     )
-                    downloadClearVisibility.update(
+                    downloadClear.visibility.update(
                         token = clearToken,
                         phase = DownloadClearVisibility.ClearPhase.CLEANING,
                         completedSteps = 2,
@@ -1070,7 +1044,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                     failedItemCount: Int
                 ) {
                     clearDeferredForRetry = true
-                    val previousProgress = downloadClearVisibility.progress.value
+                    val previousProgress = downloadClear.visibility.progress.value
                     val totalItems = maxOf(
                         previousProgress?.totalItemCount ?: 0,
                         failedItemCount.coerceAtLeast(1)
@@ -1079,7 +1053,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                         previousProgress?.completedItemCount ?: 0,
                         (totalItems - failedItemCount).coerceAtLeast(0)
                     ).coerceAtMost(totalItems)
-                    downloadClearVisibility.update(
+                    downloadClear.visibility.update(
                         token = clearToken,
                         phase = DownloadClearVisibility.ClearPhase.CLEANING,
                         completedSteps = 2,
@@ -1212,7 +1186,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                                 initiallyVisibleTasks.size,
                                 1
                             )
-                            downloadClearVisibility.update(
+                            downloadClear.visibility.update(
                                 token = clearToken,
                                 phase = DownloadClearVisibility.ClearPhase.CLEANING,
                                 completedSteps = 2,
@@ -1267,7 +1241,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                         )
                         clearSongKeys.forEach(AudioDownloadManager::cancelSongDownload)
                         taskStore.clearAllTasks()
-                        downloadClearVisibility.update(
+                        downloadClear.visibility.update(
                             token = clearToken,
                             phase = DownloadClearVisibility.ClearPhase.CLEANING,
                             completedSteps = 2,
@@ -1355,7 +1329,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                             delay(DOWNLOAD_CANCEL_DURABLE_RETRY_DELAY_MS.milliseconds)
                             continue
                         }
-                        downloadClearVisibility.update(
+                        downloadClear.visibility.update(
                             token = clearToken,
                             phase = DownloadClearVisibility.ClearPhase.PURGING,
                             completedSteps = 3,
@@ -1478,7 +1452,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
             )
             if (!fenceReleased) {
                 retainClearVisibility = true
-                val previousProgress = downloadClearVisibility.progress.value
+                val previousProgress = downloadClear.visibility.progress.value
                 val affectedItemCount = maxOf(
                     previousProgress?.affectedItemCount ?: 0,
                     preClearedTasks?.size ?: 0,
@@ -1493,7 +1467,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                     previousProgress?.failedItemCount ?: 0,
                     1
                 ).coerceAtMost(totalItemCount)
-                downloadClearVisibility.update(
+                downloadClear.visibility.update(
                     token = clearToken,
                     phase = DownloadClearVisibility.ClearPhase.CLEANING,
                     completedSteps = 3,
@@ -1512,9 +1486,9 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                 )
                 return@launch
             }
-            val finalProgress = downloadClearVisibility.progress.value
+            val finalProgress = downloadClear.visibility.progress.value
             val finalItemCount = finalProgress?.totalItemCount ?: 0
-            downloadClearVisibility.update(
+            downloadClear.visibility.update(
                 token = clearToken,
                 phase = DownloadClearVisibility.ClearPhase.PURGING,
                 completedSteps = 4,
@@ -1545,7 +1519,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
             ) {
                 persistDownloadClearProgress(appContext, clearToken)
             } else {
-                downloadClearVisibility.finish(clearToken)
+                downloadClear.visibility.finish(clearToken)
             }
             if (!durableTaskClearFenceActive) {
                 taskStore.finishClearPresentation(taskPresentationToken) {

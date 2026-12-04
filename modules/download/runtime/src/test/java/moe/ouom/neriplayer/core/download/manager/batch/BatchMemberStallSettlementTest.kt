@@ -147,21 +147,20 @@ class BatchMemberStallSettlementTest {
         identity: DownloadExecutionRoomStore.DownloadBatchIdentity,
         songs: List<SongItem>
     ) {
-        manager.batchDownloadPresentationsMutable.value = mapOf(
-            PRESENTATION_ID to BatchDownloadPresentationState(
-                id = PRESENTATION_ID,
-                memberAttemptIds = songs.associate { song -> song.stableKey() to null },
-                batchId = identity.batchId,
-                batchGeneration = identity.generation
-            )
+        val presentation = BatchDownloadPresentationState(
+            id = PRESENTATION_ID,
+            memberAttemptIds = songs.associate { song -> song.stableKey() to null },
+            batchId = identity.batchId,
+            batchGeneration = identity.generation
         )
+        manager.batchPresentations.update { mapOf(PRESENTATION_ID to presentation) }
     }
 
     private fun presentation(): BatchDownloadPresentationState =
-        checkNotNull(manager.batchDownloadPresentationsMutable.value[PRESENTATION_ID])
+        checkNotNull(manager.batchPresentations.presentations.value[PRESENTATION_ID])
 
     private fun currentProgress() = aggregateBatchDownloadProgress(
-        manager.batchDownloadPresentationsMutable.value.values,
+        manager.batchPresentations.presentations.value.values,
         manager.taskStore.currentTasks()
     )
 

@@ -44,6 +44,7 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `master@cc5accdff` | 23.09 | 0.0 | 0.0 | 73.2 | 84.5 | 0.0 |
 | #810 + #811 | 25.98 | 0.0 | 0.0 | 73.2 | 84.5 | 28.9 |
+| `GlobalDownloadManager` state moved into owners | 27.47 | 3.7 | 0.0 | 73.3 | 84.5 | 28.9 |
 
 ## Split conventions
 

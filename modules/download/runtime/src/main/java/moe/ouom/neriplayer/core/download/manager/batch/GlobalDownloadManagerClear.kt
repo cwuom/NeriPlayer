@@ -144,9 +144,9 @@ private suspend fun GlobalDownloadManager.reconcileEarlierProviderCleanup(
     activeKeys: Set<String>,
     providerCleanupKey: Long
 ): DownloadClearSettlement? {
-    val activeCleanup = downloadClearProviderCleanupCoordinator.activeOrNull() ?: return null
+    val activeCleanup = downloadClear.providerCleanupCoordinator.activeOrNull() ?: return null
     if (activeCleanup.key != providerCleanupKey && activeCleanup.operation.isCompleted) {
-        downloadClearProviderCleanupCoordinator.acknowledge(activeCleanup)
+        downloadClear.providerCleanupCoordinator.acknowledge(activeCleanup)
         return null
     }
     if (activeCleanup.key != providerCleanupKey) {
@@ -160,7 +160,7 @@ private suspend fun GlobalDownloadManager.reconcileEarlierProviderCleanup(
         timeoutMs = DOWNLOAD_CLEAR_PROVIDER_CLEANUP_WAIT_TIMEOUT_MS
     )
     if (completedCleanup != null) {
-        downloadClearProviderCleanupCoordinator.acknowledge(activeCleanup)
+        downloadClear.providerCleanupCoordinator.acknowledge(activeCleanup)
         return completedCleanup
     }
     NPLogger.d(
@@ -289,7 +289,7 @@ private suspend fun GlobalDownloadManager.awaitDownloadClearProviderCleanupRound
     providerCleanupKey: Long
 ): DownloadClearSettlement {
     val cleanupRequest = request.copy(awaitProviderCleanup = false)
-    val cleanup = downloadClearProviderCleanupCoordinator.getOrStart(
+    val cleanup = downloadClear.providerCleanupCoordinator.getOrStart(
         key = providerCleanupKey
     ) {
         runDownloadClearSettlement(cleanupRequest)
@@ -305,7 +305,7 @@ private suspend fun GlobalDownloadManager.awaitDownloadClearProviderCleanupRound
         timeoutMs = DOWNLOAD_CLEAR_PROVIDER_CLEANUP_WAIT_TIMEOUT_MS
     )
     if (completedCleanup != null) {
-        downloadClearProviderCleanupCoordinator.acknowledge(cleanup)
+        downloadClear.providerCleanupCoordinator.acknowledge(cleanup)
         return completedCleanup
     }
     NPLogger.d(

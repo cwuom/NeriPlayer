@@ -31,7 +31,6 @@ import moe.ouom.neriplayer.core.download.presentation.selectBatchArtifactLeaseFo
 import moe.ouom.neriplayer.core.download.presentation.shouldPreserveBatchPreparationForHandedOffOperation
 import moe.ouom.neriplayer.core.download.presentation.shouldRehandoffRecoveredDownloadOperation
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.BatchDownloadSession
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.PreparedBatchArtifact
 import android.content.Context
@@ -202,7 +201,7 @@ internal suspend fun GlobalDownloadManager.claimAndPrepareBatchArtifact(
     val canFinalizePreparedArtifact = requiresFinalizationRecovery
     if (artifactClaim is ManagedDownloadArtifactClaim.Acquired) {
         artifactClaim.artifact.leaseId?.let { leaseId ->
-            managedDownloadArtifactLeases[songKey] = leaseId
+            executionState.bindArtifactLease(songKey, leaseId)
         }
     }
     val acquiredLeaseId = (artifactClaim as? ManagedDownloadArtifactClaim.Acquired)
@@ -364,7 +363,7 @@ internal suspend fun GlobalDownloadManager.settleFastCachedBatchDownload(
         return false
     }
     acquiredLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     val repairedSong = repairDownloadedCoverIfMissing(
         context = session.context,
@@ -436,7 +435,7 @@ internal suspend fun GlobalDownloadManager.settleExistingBatchDownload(
         return false
     }
     acquiredLeaseId?.let { leaseId ->
-        managedDownloadArtifactLeases.remove(songKey, leaseId)
+        executionState.releaseArtifactLease(songKey, leaseId)
     }
     session.settledSongKeys += songKey
     session.settledAttemptIds[songKey] = attemptId
@@ -678,7 +677,7 @@ internal suspend fun GlobalDownloadManager.schedulePendingBatchDownload(
 
                 BatchOperationScheduleAction.SETTLED -> {
                     batchArtifactLeaseId(session, songKey)?.let { leaseId ->
-                        managedDownloadArtifactLeases.remove(songKey, leaseId)
+                        executionState.releaseArtifactLease(songKey, leaseId)
                     }
                     NPLogger.d(
                         TAG,
@@ -962,11 +961,9 @@ internal fun GlobalDownloadManager.recoverInFlightDownloadOperations(
 }
 
 internal fun GlobalDownloadManager.registerActiveBatchDownloadJob(job: Job) {
-    activeBatchDownloadJobs += job
-    taskStore.setActiveBatchDownloadJobCount(activeBatchDownloadJobs.size)
+    taskStore.setActiveBatchDownloadJobCount(batchPresentations.registerActiveJob(job))
     job.invokeOnCompletion {
-        activeBatchDownloadJobs.remove(job)
-        taskStore.setActiveBatchDownloadJobCount(activeBatchDownloadJobs.size)
+        taskStore.setActiveBatchDownloadJobCount(batchPresentations.unregisterActiveJob(job))
     }
 }
 
@@ -1030,7 +1027,7 @@ internal suspend fun GlobalDownloadManager.handleBatchDownloadScheduleFailure(
     )
     runCatching {
         expectedArtifactLeaseId?.let { leaseId ->
-            managedDownloadArtifactLeases.remove(songKey, leaseId)
+            executionState.releaseArtifactLease(songKey, leaseId)
         }
         markDownloadArtifactRetryable(
             context = context,
@@ -1069,13 +1066,10 @@ internal suspend fun GlobalDownloadManager.maybeRequestTrafficRiskDownloadConfir
         return false
     }
 
-    trafficRiskDownloadRequestsMutable.emit(
-        TrafficRiskDownloadRequest(
-            id = trafficRiskRequestIdGenerator.incrementAndGet(),
-            songs = distinctSongs,
-            networkType = networkType,
-            isBatch = isBatch
-        )
+    networkPolicy.emitTrafficRiskRequest(
+        songs = distinctSongs,
+        networkType = networkType,
+        isBatch = isBatch
     )
     return true
 }
@@ -1291,8 +1285,8 @@ internal suspend fun GlobalDownloadManager.buildBatchDownloadLibrarySnapshot(
 internal fun GlobalDownloadManager.loadBatchCompletionCatalogIndex(
     context: Context
 ): DownloadedSongCatalogIndex {
-    if (downloadedSongCatalogReady) {
-        return downloadedSongCatalogIndex
+    if (downloadedSongCatalog.ready) {
+        return downloadedSongCatalog.index
     }
     val restoredSongs = runCatching {
         downloadedSongCatalogStore.restore(context.applicationContext)
@@ -1304,5 +1298,5 @@ internal fun GlobalDownloadManager.loadBatchCompletionCatalogIndex(
         )
     }.getOrNull()
     return restoredSongs?.let(::buildDownloadedSongCatalogIndex)
-        ?: downloadedSongCatalogIndex
+        ?: downloadedSongCatalog.index
 }

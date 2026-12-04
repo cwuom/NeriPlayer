@@ -57,7 +57,6 @@ import androidx.core.net.toUri
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -137,9 +136,9 @@ internal fun GlobalDownloadManager.beginDownloadedSongDeleteSession(
     var visibilityToken: DownloadedSongDeleteVisibility.Token? = null
     var deleteIntentDurable = true
     return try {
-        synchronized(downloadedSongCatalogMutationLock) {
-            val previousSongs = downloadedSongsMutable.value
-            val currentVisibilityToken = downloadedSongDeleteVisibility.begin(targetSongs)
+        synchronized(downloadedSongCatalog.mutationLock) {
+            val previousSongs = downloadedSongCatalog.songs.value
+            val currentVisibilityToken = downloadedSongDeletes.visibility.begin(targetSongs)
             visibilityToken = currentVisibilityToken
             val currentRootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
             val pendingIntentExists =
@@ -178,7 +177,7 @@ internal fun GlobalDownloadManager.beginDownloadedSongDeleteSession(
                     }
                 }
             }
-            val visibleSongs = downloadedSongDeleteVisibility.filterVisible(previousSongs)
+            val visibleSongs = downloadedSongDeletes.visibility.filterVisible(previousSongs)
             if (visibleSongs != previousSongs) {
                 publishDownloadedSongs(context, visibleSongs, persistCatalog = false)
             }
@@ -196,7 +195,7 @@ internal fun GlobalDownloadManager.beginDownloadedSongDeleteSession(
                 null
             }
             DownloadedSongDeleteSession(
-                deleteId = downloadedSongDeleteIdGenerator.incrementAndGet(),
+                deleteId = downloadedSongDeletes.nextDeleteId(),
                 targetSongs = targetSongs,
                 previousSongs = previousSongs,
                 deletionKeys = deletionKeys,
@@ -205,16 +204,18 @@ internal fun GlobalDownloadManager.beginDownloadedSongDeleteSession(
                 fullLibraryDelete = deletesEntireCatalog,
                 deleteIntentDurable = deleteIntentDurable
             ).also { session ->
-                downloadedSongDeleteProgressMutable.value = DownloadedSongDeleteProgress(
-                    deleteId = session.deleteId,
-                    phase = DownloadedSongDeletePhase.PREPARING,
-                    requestedSongCount = targetSongs.size,
-                    fullLibraryDelete = deletesEntireCatalog
+                downloadedSongDeletes.publishProgress(
+                    DownloadedSongDeleteProgress(
+                        deleteId = session.deleteId,
+                        phase = DownloadedSongDeletePhase.PREPARING,
+                        requestedSongCount = targetSongs.size,
+                        fullLibraryDelete = deletesEntireCatalog
+                    )
                 )
             }
         }
     } catch (error: Throwable) {
-        visibilityToken?.let(downloadedSongDeleteVisibility::finish)
+        visibilityToken?.let(downloadedSongDeletes.visibility::finish)
         endDownloadedSongDeletion(deletionKeys)
         throw error
     }
@@ -243,9 +244,7 @@ internal fun selectDeletionCancellationKeys(
 
 internal fun GlobalDownloadManager.beginDownloadedSongDeletion(songKeys: Collection<String>) {
     songKeys.forEach { songKey ->
-        downloadedSongDeletionCounts.compute(songKey) { _, current ->
-            (current ?: AtomicInteger()).apply { incrementAndGet() }
-        }
+        downloadedSongDeletes.beginDeletion(songKey)
     }
 }
 
@@ -254,13 +253,11 @@ internal fun GlobalDownloadManager.endDownloadedSongDeletion(
     context: Context? = null
 ) {
     songKeys.forEach { songKey ->
-        downloadedSongDeletionCounts.computeIfPresent(songKey) { _, count ->
-            count.takeIf { it.decrementAndGet() > 0 }
-        }
+        downloadedSongDeletes.endDeletion(songKey)
     }
     if (context != null) {
         scheduleDeleteCleanupRetry(context, songKeys, downloadAdmissionGate.openTicketOrNull())
-        if (downloadedSongDeletionCounts.isEmpty() &&
+        if (!downloadedSongDeletes.hasDeletions() &&
             !PersistentDownloadClearFenceStore.isActive(context)
         ) {
             wakeDownloadExecutionPump(context, "download_deletion_settled")
@@ -276,7 +273,7 @@ internal suspend fun GlobalDownloadManager.awaitDownloadedSongDeletion(
         return true
     }
     val settled = withTimeoutOrNull(DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS.milliseconds) {
-        while (keys.any(downloadedSongDeletionCounts::containsKey)) {
+        while (keys.any(downloadedSongDeletes::isDeleting)) {
             delay(DOWNLOADED_SONG_DELETE_BARRIER_POLL_MS.milliseconds)
         }
         true
@@ -313,8 +310,8 @@ internal suspend fun GlobalDownloadManager.awaitAllDownloadedSongDeletions(): Bo
 }
 
 internal fun GlobalDownloadManager.isDownloadedSongDeletionActive(): Boolean {
-    return downloadedSongDeletionCounts.isNotEmpty() ||
-        downloadedSongDeleteVisibility.hasActiveDeletions()
+    return downloadedSongDeletes.hasDeletions() ||
+        downloadedSongDeletes.visibility.hasActiveDeletions()
 }
 
 internal suspend fun GlobalDownloadManager.deferDownloadForDeleteCleanup(
@@ -386,7 +383,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
     val operationCreatedAtMs = nextDownloadOperationCreatedAtMs(
         requestedAtMs = System.currentTimeMillis(),
         cancellationCutoffs = songKeys.mapNotNull { songKey ->
-            cancellationOperationSnapshotCutoffs[songKey]
+            downloadCancellation.snapshotCutoff(songKey)
         }
     )
     var batchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null
@@ -396,7 +393,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             .toSet()
         val forceNewOperationForStableKeys = distinctSongs
             .map(SongItem::stableKey)
-            .filter(cancellationForceNewSongKeys::contains)
+            .filter(downloadCancellation::requiresForceNew)
             .toSet()
         val quality = resolveDownloadAudioQualitySelection(appContext)
         val database = NeriUserDataDatabase.getInstance(appContext)
@@ -474,7 +471,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
             )
             if (batchPresentationId != null) {
                 batchIdentity?.let { identity ->
-                    durableBatchIdentityByPresentationId[batchPresentationId] = identity
+                    batchPresentations.bindDurableIdentity(batchPresentationId, identity)
                     beginBatchDownloadPresentation(
                         songs = snapshots.values.map { it.request.song },
                         batchId = batchPresentationId
@@ -653,22 +650,22 @@ internal fun GlobalDownloadManager.settleDownloadedSongDeleteSession(
     restoredSongs: List<DownloadedSong>
 ): List<DownloadedSong> {
     var shouldPersistCatalog = false
-    val settledSongs = synchronized(downloadedSongCatalogMutationLock) {
-        downloadedSongDeleteVisibility.recordDeleted(
+    val settledSongs = synchronized(downloadedSongCatalog.mutationLock) {
+        downloadedSongDeletes.visibility.recordDeleted(
             token = session.visibilityToken,
             songs = deletedSongs
         )
         val ownedDeletedSongs = deletedSongs.filter { song ->
-            downloadedSongDeleteVisibility.owns(session.visibilityToken, song)
+            downloadedSongDeletes.visibility.owns(session.visibilityToken, song)
         }
         val ownedRestoredSongs = restoredSongs.filter { song ->
-            downloadedSongDeleteVisibility.owns(session.visibilityToken, song) &&
-                !downloadedSongDeleteVisibility.wasPhysicallyDeleted(
+            downloadedSongDeletes.visibility.owns(session.visibilityToken, song) &&
+                !downloadedSongDeletes.visibility.wasPhysicallyDeleted(
                     session.visibilityToken,
                     song
                 )
         }
-        val currentSongs = downloadedSongsMutable.value
+        val currentSongs = downloadedSongCatalog.songs.value
         val restorationSourceSongs = (
             session.previousSongs +
                 session.visibilityToken.baselineSongsByIdentity.values
@@ -682,12 +679,12 @@ internal fun GlobalDownloadManager.settleDownloadedSongDeleteSession(
         shouldPersistCatalog = ownedDeletedSongs.isNotEmpty() ||
             ownedRestoredSongs.isNotEmpty() ||
             deletedSongs.any { song ->
-                downloadedSongDeleteVisibility.wasPhysicallyDeleted(
+                downloadedSongDeletes.visibility.wasPhysicallyDeleted(
                     session.visibilityToken,
                     song
                 )
             }
-        downloadedSongDeleteVisibility.finish(session.visibilityToken)
+        downloadedSongDeletes.visibility.finish(session.visibilityToken)
         if (mergedSongs != currentSongs) {
             publishDownloadedSongs(context, mergedSongs, persistCatalog = false)
         }
@@ -865,7 +862,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
         NPLogger.d(
             TAG,
             "批量删除下载开始: songs=${targetSongs.size}, references=${requestedReferences.size}, " +
-                "visible=${downloadedSongsMutable.value.size}"
+                "visible=${downloadedSongCatalog.songs.value.size}"
         )
         updateDownloadedSongDeleteProgress(
             session = session,
@@ -1171,7 +1168,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
             // settle 阶段只合并 catalog 写入，先确认新 catalog 已落盘
             // 再清理删除意图，避免进程在两者之间死亡后恢复出白色歌曲
             cancelScheduledDownloadedSongsCatalogPersist()
-            val catalogPersisted = catalogPersistenceMutex.withLock {
+            val catalogPersisted = catalogPersistence.mutex.withLock {
                 persistConfirmedEmptyDownloadedSongsCatalog(appContext)
             }
             val deleteIntentCleared = catalogPersisted &&
@@ -1303,7 +1300,7 @@ internal fun GlobalDownloadManager.updateDownloadedSongDeleteProgress(
     completedReferenceCount: Int? = null,
     failedReferenceCount: Int? = null
 ) {
-    downloadedSongDeleteProgressMutable.update { current ->
+    downloadedSongDeletes.updateProgress { current ->
         if (current?.deleteId != session.deleteId) {
             current
         } else {
@@ -1474,7 +1471,7 @@ internal suspend fun GlobalDownloadManager.resolveDownloadedPlaybackWithRetry(
 internal fun GlobalDownloadManager.isLatestDownloadedPlaybackRequest(requestGeneration: Long): Boolean {
     return shouldApplyDownloadedPlaybackRequest(
         requestGeneration = requestGeneration,
-        latestGeneration = downloadedPlaybackRequestGeneration.get()
+        latestGeneration = downloadedPlayback.latestRequestGeneration()
     )
 }
 
@@ -1548,7 +1545,7 @@ internal fun GlobalDownloadManager.removeMissingDownloadedSongEntry(
     context: Context,
     song: DownloadedSong
 ) {
-    val previousSongs = downloadedSongsMutable.value
+    val previousSongs = downloadedSongCatalog.songs.value
     val updatedSongs = previousSongs.filterNot { candidate ->
         matchesDownloadedSongCatalogEntry(candidate, song)
     }
@@ -1655,7 +1652,7 @@ internal suspend fun GlobalDownloadManager.restorePersistedDownloadedSongs(conte
         NPLogger.w(TAG, "回填下载 artifact 索引失败: ${error.message}")
     }
     // Room 恢复会拒绝其他根目录的 catalog，因此访问 SAF 前先发布当前 catalog
-    downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+    downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     return true
 }
 
@@ -1674,7 +1671,7 @@ internal suspend fun GlobalDownloadManager.restoreFastIndexPreview(context: Cont
     ))
     if (songs.isEmpty()) return false
     publishDownloadedSongs(context, songs, persistCatalog = false)
-    downloadedSongCatalogRootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
+    downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
     NPLogger.d(TAG, "从 Managed SAF fast index 恢复预览: songs=${songs.size}")
     return true
 }

@@ -66,7 +66,7 @@ class PostCoreRecoveryReadStoreTest {
         assertNull(offline.currentDownloadNetworkTypeOrNull())
         val operationId = "offline-post-core-${java.util.UUID.randomUUID()}"
         val dao = NeriUserDataDatabase.getInstance(context).downloadOperationDao()
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             assertTrue(GlobalDownloadManager.assetEnrichmentCoordinator.activeOperationIds().isEmpty())
             try {
                 DownloadExecutionRoomStore.upsert(context, DownloadExecutionRequest(

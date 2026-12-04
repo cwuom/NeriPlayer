@@ -86,12 +86,12 @@ internal fun GlobalDownloadManager.onWifiBoundDownloadNetworkRestoredImpl(
 ): Boolean {
     val appContext = context.applicationContext
     val capturedNetworkGeneration = networkGeneration.coerceAtLeast(0L)
-    synchronized(wifiBoundNetworkPolicyMutationLock) {
+    synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
         if (appContext.currentDownloadNetworkTypeOrNull() != TrafficNetworkType.WIFI) {
             return false
         }
-        wifiBoundNetworkPolicyEpoch.incrementAndGet()
-        mobileDataDownloadOverrideAllowed = false
+        networkPolicy.advanceWifiBoundPolicyEpoch()
+        networkPolicy.revokeMobileDataOverride()
         dismissMobileDataDownloadInterruptionRequest()
     }
     scope.launch {
@@ -353,7 +353,7 @@ internal fun GlobalDownloadManager.wakeDownloadExecutionPumpAfterParallelismChan
 }
 
 internal fun GlobalDownloadManager.initializeImpl(context: Context) {
-    if (!initializationStarted.compareAndSet(false, true)) return
+    if (!startupRecoveryState.tryStartInitialization()) return
     val appContext = context.applicationContext
     restoreDownloadedSongDeleteFailureDismissal(appContext)
     val previousStartup = DownloadStartupRecoveryJournal.read(appContext)
@@ -386,7 +386,7 @@ internal fun GlobalDownloadManager.initializeImpl(context: Context) {
                 it.reason == ManagedLibraryProcessingReason.DIRECTORY_CHANGE
             }
             ?.operationId
-        startupRecoveryMutex.withLock recovery@{
+        startupRecoveryState.startupRecoveryMutex.withLock recovery@{
             // 物理删除已经完成但 catalog 或 intent 尚未同时落盘时
             // 上一进程可能先释放了下载栅栏，重新启动时以 intent 为准
             // 先重建 FULL 栅栏，再进入统一回放路径
@@ -728,7 +728,7 @@ internal suspend fun GlobalDownloadManager.reconcileMaterializedLegacyDownloadsI
     val appContext = context.applicationContext
     val admissionTicket = downloadAdmissionGate.openTicketOrNull()
         ?: return ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS)
-    return startupRecoveryMutex.withLock {
+    return startupRecoveryState.startupRecoveryMutex.withLock {
         if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
             return@withLock ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.DOWNLOAD_CLEAR_IN_PROGRESS)
         }
@@ -785,7 +785,7 @@ internal suspend fun GlobalDownloadManager.reconcilePendingDownloadsBeforeMigrat
     directoryMutationLeaseOwned: Boolean = false
 ): PendingDownloadRecoverySummary {
     val appContext = context.applicationContext
-    return startupRecoveryMutex.withLock {
+    return startupRecoveryState.startupRecoveryMutex.withLock {
         fun emptySummary(): PendingDownloadRecoverySummary {
             return PendingDownloadRecoverySummary(
                 leaseAcquired = directoryMutationLeaseOwned
@@ -933,7 +933,7 @@ internal fun GlobalDownloadManager.recoverPendingDownloadsForNetworkRestoredImpl
     }
     scope.launch {
         // 网络回调会早于启动恢复，先恢复持久任务，避免目录查询抢在 Room 进度前执行
-        startupProgressRestoreReady.await()
+        startupRecoveryState.awaitStartupProgressRestore()
         withPendingDownloadRecoverySlot("network:$reason") {
             if (!isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {
                 return@withPendingDownloadRecoverySlot
@@ -1039,11 +1039,8 @@ internal fun GlobalDownloadManager.scheduleWifiRecoveryProbeImpl(context: Contex
         NPLogger.d(TAG, "清空期间跳过 WIFI 恢复探测: reason=$reason")
         return
     }
-    synchronized(wifiRecoveryProbeLock) {
-        if (wifiRecoveryProbeJob?.isActive == true) {
-            return
-        }
-        wifiRecoveryProbeJob = scope.launch {
+    networkPolicy.startWifiRecoveryProbeIfIdle {
+        scope.launch {
             try {
                 repeat(WIFI_RECOVERY_PROBE_ATTEMPTS) { attempt ->
                     if (attempt > 0) {
@@ -1084,9 +1081,7 @@ internal fun GlobalDownloadManager.scheduleWifiRecoveryProbeImpl(context: Contex
                     }
                 }
             } finally {
-                synchronized(wifiRecoveryProbeLock) {
-                    wifiRecoveryProbeJob = null
-                }
+                networkPolicy.clearWifiRecoveryProbe()
             }
         }
     }
@@ -1155,9 +1150,9 @@ internal fun GlobalDownloadManager.requestPendingDownloadRecoveryDecisionIfNeede
                 TAG,
                 "复查移动网络下载恢复: reason=$reason, networkType=$networkType, " +
                     "waiting=$waitingTaskCount, active=$activeTaskCount, " +
-                    "batchJobs=${activeBatchDownloadJobs.size}, " +
+                    "batchJobs=${batchPresentations.activeJobCount}, " +
                     "single=${taskStore.isSingleDownloading}, " +
-                    "pendingDialog=${mobileDataDownloadInterruptionRequestMutable.value != null}"
+                    "pendingDialog=${networkPolicy.currentInterruptionRequest != null}"
             )
             if (networkType == null) {
                 pauseActiveDownloadsForUnknownNetwork(

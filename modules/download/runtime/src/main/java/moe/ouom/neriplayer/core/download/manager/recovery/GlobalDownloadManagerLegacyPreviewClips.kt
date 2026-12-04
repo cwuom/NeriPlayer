@@ -25,7 +25,7 @@ internal fun GlobalDownloadManager.markLegacyPreviewClipsFromRoot(
     admissionTicket: Long? = downloadAdmissionGate.openTicketOrNull()
 ) {
     val appContext = context.applicationContext
-    if (!legacyPreviewClipCheckActive.compareAndSet(false, true)) {
+    if (!startupRecoveryState.legacyPreviewClipCheck.tryBegin()) {
         return
     }
     scope.launch {
@@ -42,7 +42,7 @@ internal fun GlobalDownloadManager.markLegacyPreviewClipsFromRoot(
         } catch (error: Throwable) {
             NPLogger.w(TAG, "旧版下载试听片段检查失败，等待下次启动: ${error.message}")
         } finally {
-            legacyPreviewClipCheckActive.set(false)
+            startupRecoveryState.legacyPreviewClipCheck.finish()
         }
     }
 }
@@ -52,7 +52,7 @@ private suspend fun GlobalDownloadManager.checkLegacyPreviewClips(context: Conte
     val stored = LegacyPreviewClipCheckCodec.decode(
         dao.getMigrationMetadata(LegacyPreviewClipCheckCodec.METADATA_KEY)?.value
     )
-    legacyPreviewClipsMutable.value = legacyPreviewClipSizes(stored)
+    downloadedSongCatalog.updateLegacyPreviewClips(legacyPreviewClipSizes(stored))
     val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(
         context = context,
         forceRefresh = false
@@ -79,7 +79,7 @@ private suspend fun GlobalDownloadManager.checkLegacyPreviewClips(context: Conte
         )
     }
     val previewClips = legacyPreviewClipSizes(result.checks)
-    legacyPreviewClipsMutable.value = previewClips
+    downloadedSongCatalog.updateLegacyPreviewClips(previewClips)
     NPLogger.d(
         TAG,
         "旧版下载试听片段检查: probed=${result.probedCount}, previewClips=${previewClips.size}, " +

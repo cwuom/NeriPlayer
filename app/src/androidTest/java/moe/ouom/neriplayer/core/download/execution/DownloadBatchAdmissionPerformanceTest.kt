@@ -37,7 +37,7 @@ class DownloadBatchAdmissionPerformanceTest {
         listOf(false, true).forEach { includeLyrics ->
             withDatabase { db, queries ->
                 val songs = (1L..850L).map { id -> song(id, includeLyrics) }
-                val presentationId = GlobalDownloadManager.batchDownloadPresentationIdGenerator.incrementAndGet()
+                val presentationId = GlobalDownloadManager.batchPresentations.nextPresentationId()
                 queries.reset()
                 val snapshotStartedNs = SystemClock.elapsedRealtimeNanos()
                 val batch = try {
@@ -45,7 +45,7 @@ class DownloadBatchAdmissionPerformanceTest {
                         context, presentationId, songs, database = db
                     )).identity)
                 } finally {
-                    GlobalDownloadManager.durableBatchIdentityByPresentationId.remove(presentationId)
+                    GlobalDownloadManager.batchPresentations.forgetDurableIdentity(presentationId)
                 }
                 val snapshotNs = SystemClock.elapsedRealtimeNanos() - snapshotStartedNs
                 val snapshotMetrics = queries.snapshot()

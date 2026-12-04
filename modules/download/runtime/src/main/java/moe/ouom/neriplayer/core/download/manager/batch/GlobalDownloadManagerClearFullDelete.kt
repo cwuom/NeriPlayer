@@ -5,7 +5,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,35 +30,21 @@ import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 
 internal fun GlobalDownloadManager.scheduleFullLibraryDeleteRecoveryAfterProviderCleanup(context: Context): Boolean {
-    val cleanup = downloadClearProviderCleanupCoordinator.activeOrNull()
+    val cleanup = downloadClear.providerCleanupCoordinator.activeOrNull()
         ?.takeUnless { it.operation.isCompleted } ?: return false
-    val shouldObserve = synchronized(deferredFullDeleteProviderCleanupRecoveryLock) {
-        if (deferredFullDeleteProviderCleanup === cleanup.operation) {
-            false
-        } else {
-            deferredFullDeleteProviderCleanup = cleanup.operation
-            true
-        }
-    }
+    val shouldObserve = downloadClear.observeFullDeleteProviderCleanup(cleanup.operation)
     if (!shouldObserve) {
         return true
     }
     val appContext = context.applicationContext
     cleanup.operation.invokeOnCompletion {
-        val shouldResume = synchronized(deferredFullDeleteProviderCleanupRecoveryLock) {
-            if (deferredFullDeleteProviderCleanup === cleanup.operation) {
-                deferredFullDeleteProviderCleanup = null
-                true
-            } else {
-                false
-            }
-        }
+        val shouldResume = downloadClear.releaseFullDeleteProviderCleanup(cleanup.operation)
         if (
             shouldResume &&
                 PersistentDownloadClearFenceStore.isActive(appContext) &&
                 PersistentDownloadedSongDeleteIntentStore.hasPending(appContext)
         ) {
-            deferredFullDeleteProviderCleanupRecoveryPending.set(true)
+            downloadClear.markFullDeleteProviderCleanupRecoveryPending()
             scheduleDeferredFullLibraryDeleteRecovery(appContext)
         }
     }
@@ -67,7 +52,7 @@ internal fun GlobalDownloadManager.scheduleFullLibraryDeleteRecoveryAfterProvide
 }
 
 internal suspend fun GlobalDownloadManager.isFullLibraryDeleteCancellationSettled(context: Context): Boolean {
-    if (downloadClearProviderCleanupCoordinator.hasUnfinishedCleanup()) {
+    if (downloadClear.providerCleanupCoordinator.hasUnfinishedCleanup()) {
         return false
     }
     if (assetEnrichmentCoordinator.activeOperationIds().isNotEmpty()) {
@@ -90,13 +75,13 @@ internal suspend fun GlobalDownloadManager.isFullLibraryDeleteCancellationSettle
 }
 
 internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(context: Context) {
-    if (!deferredFullDeleteRecoveryScheduled.compareAndSet(false, true)) {
+    if (!downloadClear.tryScheduleDeferredFullDeleteRecovery()) {
         return
     }
-    deferredFullDeleteProviderCleanupRecoveryPending.set(false)
+    downloadClear.clearFullDeleteProviderCleanupRecoveryPending()
     val appContext = context.applicationContext
     scope.launch {
-        var recoveryProgressId = downloadedSongDeleteProgressMutable.value
+        var recoveryProgressId = downloadedSongDeletes.progress.value
             ?.takeIf { it.fullLibraryDelete }?.deleteId
         try {
             delay(100L.milliseconds)
@@ -161,7 +146,7 @@ internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(con
                     replayFullLibraryDeleteWithoutCatalog(appContext)
                 }
                 if (recoveryProgressId == null) {
-                    recoveryProgressId = downloadedSongDeleteProgressMutable.value
+                    recoveryProgressId = downloadedSongDeletes.progress.value
                         ?.takeIf { it.fullLibraryDelete }?.deleteId
                 }
                 if (replayed) {
@@ -196,14 +181,14 @@ internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(con
                 error
             )
         } finally {
-            deferredFullDeleteRecoveryScheduled.set(false)
+            downloadClear.finishDeferredFullDeleteRecovery()
             if (PersistentDownloadedSongDeleteIntentStore.hasPending(appContext) &&
-                !downloadClearProviderCleanupCoordinator.hasUnfinishedCleanup()
+                !downloadClear.providerCleanupCoordinator.hasUnfinishedCleanup()
             ) {
                 markFullLibraryDeleteRecoveryFailed(recoveryProgressId)
             }
             if (
-                deferredFullDeleteProviderCleanupRecoveryPending.compareAndSet(true, false)
+                downloadClear.consumeFullDeleteProviderCleanupRecoveryPending()
             ) {
                 scheduleDeferredFullLibraryDeleteRecovery(appContext)
             }
@@ -220,7 +205,7 @@ internal fun GlobalDownloadManager.scheduleDeferredFullLibraryDeleteRecovery(con
 private suspend fun GlobalDownloadManager.runWithFullLibraryDeleteLease(
     context: Context,
     block: suspend () -> Boolean
-): Boolean = downloadedSongDeleteMutex.withLock {
+): Boolean = downloadedSongDeletes.mutex.withLock {
     val lease = ManagedDownloadDirectoryMutationFence.acquireDeleteLeaseOrNull(context)
         ?: return@withLock false
     try {
@@ -232,7 +217,7 @@ private suspend fun GlobalDownloadManager.runWithFullLibraryDeleteLease(
 
 /** 只把本轮恢复跟踪的全库删除进度标为失败，之后新开始的删除不受影响 */
 private fun GlobalDownloadManager.markFullLibraryDeleteRecoveryFailed(recoveryProgressId: Long?) {
-    downloadedSongDeleteProgressMutable.update { progress ->
+    downloadedSongDeletes.updateProgress { progress ->
         progress?.takeIf { it.fullLibraryDelete && it.deleteId == recoveryProgressId }
             ?.copy(phase = DownloadedSongDeletePhase.FAILED) ?: progress
     }
@@ -274,21 +259,21 @@ private suspend fun GlobalDownloadManager.releaseFinishedFullLibraryDeleteFence(
 internal suspend fun GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context: Context): Boolean {
     val appContext = context.applicationContext
     val intent = PersistentDownloadedSongDeleteIntentStore.read(appContext) ?: return false
-    val progress = downloadedSongDeleteProgressMutable.value
+    val progress = downloadedSongDeletes.progress.value
         ?.takeIf { it.fullLibraryDelete }
         ?: DownloadedSongDeleteProgress(
-            deleteId = downloadedSongDeleteIdGenerator.incrementAndGet(),
+            deleteId = downloadedSongDeletes.nextDeleteId(),
             phase = DownloadedSongDeletePhase.READING_DELETE_PLAN,
             requestedSongCount = intent.targets.size,
             fullLibraryDelete = true
-        ).also { downloadedSongDeleteProgressMutable.value = it }
+        ).also { downloadedSongDeletes.publishProgress(it) }
     fun updateProgress(
         phase: DownloadedSongDeletePhase,
         total: Int? = null,
         completed: Int = 0,
         failed: Int = 0
     ) {
-        downloadedSongDeleteProgressMutable.update { current ->
+        downloadedSongDeletes.updateProgress { current ->
             if (current?.deleteId != progress.deleteId) current else current.copy(
                 phase = phase,
                 totalReferenceCount = total,
@@ -393,11 +378,11 @@ private suspend fun GlobalDownloadManager.finalizeFullLibraryDeleteReplay(appCon
     if (!fastIndexCleared) {
         return false
     }
-    synchronized(downloadedSongCatalogMutationLock) {
+    synchronized(downloadedSongCatalog.mutationLock) {
         publishDownloadedSongs(appContext, emptyList(), persistCatalog = false)
     }
     cancelScheduledDownloadedSongsCatalogPersist()
-    val catalogPersisted = catalogPersistenceMutex.withLock {
+    val catalogPersisted = catalogPersistence.mutex.withLock {
         persistConfirmedEmptyDownloadedSongsCatalog(appContext)
     }
     if (!catalogPersisted) {
@@ -425,8 +410,8 @@ internal suspend fun GlobalDownloadManager.finishUnconfirmedFullLibraryDelete(co
     if (!isFullLibraryDeleteCancellationSettled(appContext)) return false
     val clearEpoch = PersistentDownloadClearFenceStore.currentEpoch(appContext)
     cancelScheduledDownloadedSongsCatalogPersist()
-    val catalogPersisted = catalogPersistenceMutex.withLock {
-        persistDownloadedSongsCatalog(appContext, downloadedSongsMutable.value)
+    val catalogPersisted = catalogPersistence.mutex.withLock {
+        persistDownloadedSongsCatalog(appContext, downloadedSongCatalog.songs.value)
     }
     if (!catalogPersisted ||
         !PersistentDownloadedSongDeleteIntentStore.archiveUnconfirmed(appContext, clearEpoch)
