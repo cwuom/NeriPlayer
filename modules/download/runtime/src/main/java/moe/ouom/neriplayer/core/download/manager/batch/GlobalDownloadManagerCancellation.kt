@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.admission.dismissMobileDataDownloadInterruptionRequest
@@ -42,7 +42,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.stableKey
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -469,7 +468,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
                     DownloadExecutionHosts.default.cancel(context, operationId)
                     DownloadExecutionOperationStore().requestCancel(context, operationId)
                 }
-                AudioDownloadManager.cancelOperationDownload(songKey, targetOperationIds)
+                AudioDownloadManager.cancellation.cancelOperationDownload(songKey, targetOperationIds)
             }
         }.onFailure { error ->
             NPLogger.w(
@@ -480,7 +479,7 @@ internal suspend fun GlobalDownloadManager.runCancellationConvergence(
             )
         }
         val settled = if (snapshotBoundary && targetOperationIds.isEmpty()) {
-            !AudioDownloadManager.isSongDownloadActive(songKey)
+            !AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)
         } else {
             awaitSongCancellationSettled(
                 songKey = songKey,
@@ -1239,7 +1238,7 @@ internal fun GlobalDownloadManager.requestAllDownloadTaskCancellation(
                             batchJobs = clearBatchJobs,
                             reason = "cancel all download tasks"
                         )
-                        clearSongKeys.forEach(AudioDownloadManager::cancelSongDownload)
+                        clearSongKeys.forEach(AudioDownloadManager.cancellation::cancelSongDownload)
                         taskStore.clearAllTasks()
                         downloadClear.visibility.update(
                             token = clearToken,

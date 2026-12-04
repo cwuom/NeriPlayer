@@ -47,7 +47,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.observability.DownloadStartupTrace
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.core.download.policy.shouldRequireExplicitResume
 import moe.ouom.neriplayer.core.player.download.network.currentDownloadParallelism
 import moe.ouom.neriplayer.data.model.stableKey
@@ -67,7 +67,7 @@ class DefaultDownloadExecutionHost(
         ::currentDownloadParallelism,
     internal val pendingUidtGraceDelayProvider: ((Context, DownloadExecutionRequest) -> Long)? = null,
     internal val transferPermitOwnersProvider: () -> Set<String> = {
-        AudioDownloadManager.transferPermitSnapshot().heldPermitOwners
+        AudioDownloadManager.transferPermitRegistry.snapshot().heldPermitOwners
     },
     internal val retryDeadlineWakeCoordinator: DownloadRetryDeadlineWakeCoordinator =
         DownloadRetryDeadlineWakeCoordinator { context, delayMs ->
@@ -391,11 +391,11 @@ class DefaultDownloadExecutionHost(
             }
         }
         // 先于 Job/Worker 的取消建立保留标记，避免宿主回调与下载收尾并发时删除 staging
-        if (AudioDownloadManager.isCoreCommittedOperation(normalizedId)) {
+        if (AudioDownloadManager.operationRegistry.isCoreCommitted(normalizedId)) {
             // core 已经提交后，onStopJob 只能中断宿主，不得撤销增强阶段的引用所有权
-            AudioDownloadManager.clearOperationPauseForExecutionHost(normalizedId)
+            AudioDownloadManager.cancellation.clearOperationPauseForExecutionHost(normalizedId)
         } else {
-            AudioDownloadManager.pauseOperationDownloadForExecutionHost(normalizedId)
+            AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost(normalizedId)
         }
     }
 
@@ -937,7 +937,7 @@ class DefaultDownloadExecutionHost(
                     operationId = normalizedId,
                     allowExistingRunning = true,
                     currentNetworkGeneration =
-                        AudioDownloadManager.currentDownloadNetworkGeneration()
+                        AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
                 )
             ) {
                 return@withContext resolveClaimFailureResult(

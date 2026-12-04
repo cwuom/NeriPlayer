@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.util.Log
 import androidx.room.Room
@@ -20,7 +21,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
 import moe.ouom.neriplayer.core.download.manager.facade.continueDownloadsOnMobileDataAndWake
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.SongItem
@@ -62,7 +62,7 @@ class DownloadMobileContinuationTest {
             val dao = db.downloadOperationDao()
             val before = dao.find(request.operationId)!!
             dao.upsert(before.copy(bytesWritten = 512L, nextRetryAtMs = Long.MAX_VALUE))
-            val generation = AudioDownloadManager.currentDownloadNetworkGeneration()
+            val generation = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
             DownloadExecutionRoomStore.markBatchesNetworkWaiting(
                 context, listOf(identity), generation, expectedNetworkGeneration = null, database = db
             )

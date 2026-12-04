@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import android.graphics.Bitmap
 import android.graphics.Color
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.ui.viewmodel.buildLocalOriginalSongInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.resolveEditSongLyricsForSave
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
@@ -56,7 +56,7 @@ class DownloadedM4aStagingRegressionTest {
                 ManagedDownloadStorage.StoredEntry(file.name, uri, uri, file.absolutePath, file.length(), file.lastModified()),
                 SongItem(id = 5L, name = "failed title", artist = "artist", album = "album", albumId = 0L,
                     durationMs = 1000L, coverUrl = null, mediaUri = uri),
-                AudioDownloadManager.DownloadedSidecarReferences(
+                DownloadedSidecarReferences(
                     expectedCover = true, coverReference = if (missingReference) null else File(file.parentFile, "missing.png").toURI().toString()
                 ), true
             )
@@ -232,7 +232,7 @@ class DownloadedM4aStagingRegressionTest {
                     albumId = 0L, durationMs = 1000L, coverUrl = null, mediaUri = uri,
                     matchedLyric = "[00:00.00]original", matchedTranslatedLyric = "[00:00.00]translation",
                     matchedRomanizedLyric = "[00:00.00]romanized"),
-                AudioDownloadManager.DownloadedSidecarReferences(
+                DownloadedSidecarReferences(
                     coverReference = cover.toURI().toString(), expectedCover = true,
                     expectedLyric = true, expectedTranslatedLyric = true, expectedRomanizedLyric = true,
                     lyricContent = "[00:00.00]new original",

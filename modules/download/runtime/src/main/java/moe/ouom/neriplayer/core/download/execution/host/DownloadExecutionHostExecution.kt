@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.execution.host
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
-
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
@@ -12,7 +12,6 @@ import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecution
 import android.content.Context
 import android.os.Build
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.stableKey
 
 
@@ -37,7 +36,7 @@ internal fun DefaultDownloadExecutionHost.stopInternal(
         if (!shouldHandleHostStop(currentState)) {
             // onStopJob 可能先于这里建立暂停标记。核心已提交时只清掉
             // 这个过期标记，不能让后台资产收尾被误判为用户取消
-            AudioDownloadManager.pauseOperationDownloadForExecutionHost(
+            AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost(
                 operationId = normalizedId,
                 durableState = currentState
             )

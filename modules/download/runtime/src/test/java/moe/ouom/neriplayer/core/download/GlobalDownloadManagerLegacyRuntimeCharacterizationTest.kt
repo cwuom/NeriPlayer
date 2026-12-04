@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +19,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         val body = methodBody(source, "startDownloadConfirmed")
         val transferIndex = body.indexOf("val transferredAudio = try")
         val downloadIndex = body.indexOf(
-            "AudioDownloadManager.downloadSongWithResult(",
+            "AudioDownloadManager.songExecution.downloadSongOnIo(",
             transferIndex
         )
         val hintIndex = body.indexOf("storedAudioHint = transferredAudio", downloadIndex)
@@ -68,7 +68,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         )
         val rejectionIndex = body.indexOf("if (!artifactCommitted)", artifactCommittedIndex)
         val bridgeIndex = body.indexOf(
-            "AudioDownloadManager.rememberCompletedAudioReference(",
+            "AudioDownloadManager.references.rememberCompletedAudioReference(",
             rejectionIndex
         )
         val activeTaskIndex = body.indexOf(
@@ -228,7 +228,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
-        val bridgeIndex = body.indexOf("AudioDownloadManager.rememberCompletedAudioReference(")
+        val bridgeIndex = body.indexOf("AudioDownloadManager.references.rememberCompletedAudioReference(")
         val activeTaskIndex = body.indexOf("status = DownloadStatus.DOWNLOADING")
         val stageIndex = body.indexOf(
             "stage = DownloadStage.ASSETS_ENRICHING"

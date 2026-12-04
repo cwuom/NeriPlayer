@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.policy.CompletedDownloadFinalizationAction
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -24,7 +25,6 @@ import moe.ouom.neriplayer.core.download.execution.recovery.isArtifactRecoveryAl
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadStorageMutationDeferredException
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 
@@ -105,7 +105,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
         NPLogger.d(TAG, "持久下载状态禁止自动收尾: operationId=$operationId")
         return
     }
-    val sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null
+    val sidecarReferences: DownloadedSidecarReferences? = null
     val currentTask = taskStore.findTask(songKey)
     if (
         (currentTask == null && !allowMissingTask) ||
@@ -124,7 +124,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
             operationId = operationId
         )
         storedAudioHint?.let { staleAudio ->
-            AudioDownloadManager.releaseCompletedAudioReference(
+            AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(
                 songKey = songKey,
                 expectedAudio = staleAudio
             )
@@ -132,7 +132,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
         return
     }
     // core 音频已通过完整性校验，完成回调开始后的收尾阶段仍需保留引用供首播复用
-    val completedAudio = AudioDownloadManager.peekCompletedAudioReference(song)
+    val completedAudio = AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(song)
     if (expectedArtifactLeaseId != null) {
         runCatching {
             managedDownloadArtifactCoordinator.markCommitting(
@@ -232,7 +232,7 @@ internal suspend fun GlobalDownloadManager.finalizeCompletedDownload(
             expectedArtifactLeaseId = expectedArtifactLeaseId
         )
     ) {
-        AudioDownloadManager.releaseCompletedAudioReference(
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(
             songKey = songKey,
             expectedAudio = completedAudio ?: resolvedStoredAudio
         )

@@ -149,7 +149,7 @@ class AudioDownloadTransferPolicyTest {
         )
 
         assertEquals(
-            moe.ouom.neriplayer.core.player.download.AudioDownloadManager.ParsedContentRange(10L, 19L, 100L),
+            ParsedContentRange(10L, 19L, 100L),
             parse(" BYTES 10-19/100 ")
         )
         assertNull(parse(null))

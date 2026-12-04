@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
 import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +15,13 @@ class PreparedPipelineRemovalTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         )
         sourceFiles.forEach { path ->
-            val source = sourceFamilyFile(path).readText()
+            val source = if (path.contains("/core/player/download/")) {
+                val directory = checkNotNull(projectFile(path).parentFile)
+                directory.walkTopDown().filter { it.isFile && it.extension == "kt" }
+                    .joinToString("\n") { it.readText() }
+            } else {
+                sourceFamilyFile(path).readText()
+            }
             assertFalse(
                 "$path still references the removed prepared pipeline",
                 source.contains("PreparedDownloadArtifacts")
@@ -57,12 +64,12 @@ class PreparedPipelineRemovalTest {
     @Test
     fun `sidecar references do not retain the removed prepared marker`() {
         val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/DownloadedSidecarReferences.kt"
         ).readText()
 
         assertFalse(
             "DownloadedSidecarReferences still exposes the removed prepared marker",
-            source.contains("DownloadedSidecarReferences(\n        val prepared:")
+            source.contains("DownloadedSidecarReferences(\n    val prepared:")
         )
     }
 

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
@@ -24,7 +25,6 @@ import moe.ouom.neriplayer.core.download.manager.catalog.publishConfirmedDeleteR
 import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
 import moe.ouom.neriplayer.core.download.policy.clear.DOWNLOAD_CLEAR_MAX_DURABLE_RETRY_ROUNDS
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
@@ -70,7 +70,7 @@ internal suspend fun GlobalDownloadManager.isFullLibraryDeleteCancellationSettle
     }
     return cancellationIdentities.none { identity ->
         DownloadExecutionHosts.default.isExecuting(identity.operationId) ||
-            AudioDownloadManager.isSongDownloadActive(identity.stableKey)
+            AudioDownloadManager.operationRegistry.isSongDownloadActive(identity.stableKey)
     }
 }
 

@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.local.media.metadata.isStandaloneContentMetadataTarget
-
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -25,7 +25,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.testing.ManualInstrumentedTest
 import org.junit.Assume.assumeTrue
@@ -213,7 +212,7 @@ class TagLibM4aWriteProbeTest {
                     localFileName = work.name,
                     localFilePath = work.absolutePath
                 ),
-                sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+                sidecarReferences = DownloadedSidecarReferences(
                     coverReference = cover.toURI().toString(),
                     expectedCover = true,
                     expectedLyric = true,

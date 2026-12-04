@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download
 
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.presentation.BatchOperationScheduleAction
 import moe.ouom.neriplayer.core.download.presentation.resolveBatchOperationScheduleAction
 import moe.ouom.neriplayer.core.download.presentation.resolveDownloadPreserveStaging
@@ -789,13 +788,13 @@ class BatchDownloadOperationRecoveryTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val audioSource = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttemptFailure.kt"
         ).readText()
         val cancellationBody = methodBody(
             managerSource,
             "requestStorageExhaustionCancellation"
         )
-        val failureBody = methodBody(audioSource, "handleDownloadAttemptFailure")
+        val failureBody = methodBody(audioSource, "handleStorageContention")
 
         assertTrue(failureBody.contains("storageFailureKind.isDefinitive"))
         assertTrue(failureBody.contains("cancelAllDownloads = true"))

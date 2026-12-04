@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.os.SystemClock
 import kotlin.time.Duration.Companion.milliseconds
@@ -19,7 +20,6 @@ import moe.ouom.neriplayer.core.download.manager.catalog.releaseDownloadArtifact
 import moe.ouom.neriplayer.core.download.manager.commit.cleanupCancelledDownloadArtifacts
 import moe.ouom.neriplayer.core.download.manager.runtime.awaitSongCancellationSettled
 import moe.ouom.neriplayer.core.download.policy.shouldRetainUnresolvedCancellationSnapshot
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadTask
@@ -77,7 +77,7 @@ internal suspend fun GlobalDownloadManager.runFastTaskClearPhase(
         .coerceIn(0, songKeys.size)
     var lastPublishedCancellationCount = -1
     songKeys.forEachIndexed { index, songKey ->
-        AudioDownloadManager.cancelSongDownload(songKey)
+        AudioDownloadManager.cancellation.cancelSongDownload(songKey)
         val completedCount = minOf(index + 1, acknowledgedCancellationCount)
         val shouldPublish = completedCount != lastPublishedCancellationCount && (
             completedCount == acknowledgedCancellationCount ||
@@ -221,11 +221,11 @@ internal fun GlobalDownloadManager.stopDownloadExecutionImmediately(
     runDownloadClearStopAction("取消音频下载") {
         when {
             !ownedKeys.isNullOrEmpty() -> ownedKeys.forEach { songKey ->
-                AudioDownloadManager.cancelSongDownload(songKey)
+                AudioDownloadManager.cancellation.cancelSongDownload(songKey)
             }
 
             ownedKeys == null && ownedOperationIds == null ->
-                AudioDownloadManager.cancelDownload()
+                AudioDownloadManager.cancellation.cancelDownload()
         }
     }
 }
@@ -260,9 +260,9 @@ internal suspend fun GlobalDownloadManager.cancelDownloadTaskInBackground(
         requestOperationCancellation(setOf(songKey))
     }
     if (operationIds.isNotEmpty()) {
-        AudioDownloadManager.cancelOperationDownload(songKey, operationIds)
+        AudioDownloadManager.cancellation.cancelOperationDownload(songKey, operationIds)
     } else if (!hasCancellationSnapshotBoundary(songKey)) {
-        AudioDownloadManager.cancelSongDownload(songKey)
+        AudioDownloadManager.cancellation.cancelSongDownload(songKey)
     }
     val settled = awaitSongCancellationSettled(
         songKey = songKey,

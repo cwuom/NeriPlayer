@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,8 +103,8 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
         val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
         assertTrue(enrichmentBody.contains("val clearBlocked = isDownloadClearFenceActive"))
         assertTrue(enrichmentBody.contains("val canRetry = !clearBlocked"))
-        assertTrue(!enrichmentBody.contains("AudioDownloadManager.isAllDownloadsCancelled()"))
-        assertTrue(!source.contains("allDownloadsCancelled = AudioDownloadManager.isAllDownloadsCancelled()"))
+        assertTrue(!enrichmentBody.contains("AudioDownloadManager.cancellation.isAllDownloadsCancelled()"))
+        assertTrue(!source.contains("allDownloadsCancelled = AudioDownloadManager.cancellation.isAllDownloadsCancelled()"))
     }
 
     @Test

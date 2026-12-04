@@ -32,11 +32,11 @@
   "AudioDownloadManager": {
     "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt",
     "budget": {
-      "mutableProperties": 13,
-      "exposedMutableState": 3,
-      "extensionFiles": 7,
-      "extensionMembers": 77,
-      "lines": 1791
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 531
     }
   },
   "LocalMediaSupport": {

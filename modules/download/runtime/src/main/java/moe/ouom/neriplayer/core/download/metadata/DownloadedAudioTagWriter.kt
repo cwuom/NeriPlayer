@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.metadata
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import com.kyant.taglib.Picture
 import com.kyant.taglib.PropertyMap
@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.normalizeManagedDownloadAlbumName
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.media.EmbeddedMetadataPropertyPlan
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
@@ -72,7 +71,7 @@ internal object DownloadedAudioTagWriter {
         context: Context,
         audio: ManagedDownloadStorage.StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         standardizedLyricEmbeddingEnabled: Boolean
     ): DownloadedAudioTagWriteOutcome {
         if (!supportsEmbeddedTags(audio.logicalName)) {
@@ -100,7 +99,7 @@ internal object DownloadedAudioTagWriter {
         context: Context,
         audio: ManagedDownloadStorage.StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         standardizedLyricEmbeddingEnabled: Boolean
     ): DownloadedAudioTagWriteOutcome = withContext(Dispatchers.IO) {
         val sourceReference = writableDescriptorReference(audio)
@@ -173,7 +172,7 @@ internal object DownloadedAudioTagWriter {
     private suspend fun enrichSongWithSidecarLyrics(
         context: Context,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?
+        sidecarReferences: DownloadedSidecarReferences?
     ): SongItem {
         if (sidecarReferences == null) return song
         val resolved = resolveEmbeddedLyrics(
@@ -398,7 +397,7 @@ internal object DownloadedAudioTagWriter {
     }
 
     internal fun shouldLoadEmbeddedPictures(
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         audioExtension: String? = null
     ): Boolean {
         if (sidecarReferences?.coverReference.isNullOrBlank()) {
@@ -466,7 +465,7 @@ internal object DownloadedAudioTagWriter {
     internal fun hasRequiredEmbeddedMetadata(
         propertyMap: PropertyMap,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         audioExtension: String
     ): Boolean {
         if (!hasRequiredEmbeddedMetadata(propertyMap, song)) return false

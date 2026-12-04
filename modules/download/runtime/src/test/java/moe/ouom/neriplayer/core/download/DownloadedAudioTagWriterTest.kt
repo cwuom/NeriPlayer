@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import com.kyant.taglib.Picture
 import com.kyant.taglib.PropertyMap
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter as MetadataDownloadedAudioTagWriter
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.storage.metadata.MAX_COVER_PIXELS
 import moe.ouom.neriplayer.core.download.storage.metadata.isCoverPixelBudgetWithin
 import org.junit.Assert.assertEquals
@@ -270,7 +270,7 @@ class DownloadedAudioTagWriterTest {
             "LYRICS:TRANSLATION" to arrayOf("[00:01.00]你好"),
             "NERI_LYRICS_ROMANIZED" to arrayOf("[00:01.00]ni hao")
         )
-        val sidecars = AudioDownloadManager.DownloadedSidecarReferences(
+        val sidecars = DownloadedSidecarReferences(
             expectedLyric = true,
             expectedTranslatedLyric = true,
             expectedRomanizedLyric = true
@@ -298,7 +298,7 @@ class DownloadedAudioTagWriterTest {
             "LYRICS" to arrayOf("[00:01.00]hello"),
             "LYRICS:TRANSLATION" to arrayOf("[00:01.00]你好")
         )
-        val sidecars = AudioDownloadManager.DownloadedSidecarReferences(
+        val sidecars = DownloadedSidecarReferences(
             expectedLyric = true,
             expectedTranslatedLyric = true,
             expectedRomanizedLyric = true
@@ -443,14 +443,14 @@ class DownloadedAudioTagWriterTest {
         )
         assertFalse(
             MetadataDownloadedAudioTagWriter.shouldLoadEmbeddedPictures(
-                sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+                sidecarReferences = DownloadedSidecarReferences(
                     coverReference = "   "
                 )
             )
         )
         assertTrue(
             MetadataDownloadedAudioTagWriter.shouldLoadEmbeddedPictures(
-                sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+                sidecarReferences = DownloadedSidecarReferences(
                     coverReference = "content://covers/song.jpg"
                 )
             )
@@ -459,7 +459,7 @@ class DownloadedAudioTagWriterTest {
 
     @Test
     fun `roleless covr containers skip loading existing pictures`() {
-        val sidecars = AudioDownloadManager.DownloadedSidecarReferences(
+        val sidecars = DownloadedSidecarReferences(
             coverReference = "content://covers/song.jpg"
         )
 

@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.playback.getLyricsBundleFastImpl
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadSongDeletePlan
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -77,7 +78,6 @@ import moe.ouom.neriplayer.core.download.manager.batch.bindBatchDownloadPresenta
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.isReadableManagedAudioPlaybackAllowed
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
@@ -414,7 +414,7 @@ private suspend fun GlobalDownloadManager.persistDownloadWaitingForDeleteCleanup
                     context = appContext,
                     songs = requests.map { it.song },
                     clearEpoch = PersistentDownloadClearFenceStore.currentEpoch(appContext),
-                    networkGeneration = AudioDownloadManager.currentDownloadNetworkGeneration(),
+                    networkGeneration = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration(),
                     database = database
                 )
                 DownloadExecutionRoomStore.attachBatchIdentity(
@@ -788,7 +788,7 @@ internal suspend fun GlobalDownloadManager.deleteDownloadedSongsOnIo(
                     task.song.stableKey() to task.status
                 }
                 val activeKeys = session.deletionKeys.filterTo(linkedSetOf()) { songKey ->
-                    AudioDownloadManager.isSongDownloadActive(songKey)
+                    AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)
                 }
                 selectDeletionCancellationKeys(
                     requestedKeys = session.deletionKeys,
@@ -1364,7 +1364,7 @@ internal fun GlobalDownloadManager.scheduleDownloadedSongReferenceReconcile(
     if (!probe.sawMissing) return
     val songKey = song.remoteSourceStableKeyOrNull()
         ?: song.stableKey?.trim()?.takeIf(String::isNotBlank)
-    val hasActiveDownload = songKey?.let(AudioDownloadManager::isSongDownloadActive)
+    val hasActiveDownload = songKey?.let(AudioDownloadManager.operationRegistry::isSongDownloadActive)
         ?: true
     if (
         shouldEvictMissingDownloadedSongCatalogEntry(
@@ -1414,10 +1414,10 @@ internal suspend fun GlobalDownloadManager.resolveDownloadedPlaybackWithRetry(
                 )
             }
         }
-        val bridgedAudio = AudioDownloadManager.peekCompletedAudioReference(sourceSong)
+        val bridgedAudio = AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(sourceSong)
         val storedAudio = verifiedAudio?.audio ?: cachedAudio ?: bridgedAudio
         val localReference = verifiedAudio?.reference
-            ?: AudioDownloadManager.getLocalPlaybackUri(
+            ?: AudioDownloadManager.playbackCoordinator.getLocalPlaybackUri(
                 context = context,
                 song = sourceSong
             )
@@ -1482,9 +1482,9 @@ internal fun GlobalDownloadManager.hydrateDownloadedSidecarLyricsFast(
 ): SongItem {
     val lyrics = runCatching {
         if (refreshIfMissing) {
-            AudioDownloadManager.getLyricsBundle(context, song)
+            ManagedDownloadStorage.readLyricsBundle(context, song)
         } else {
-            AudioDownloadManager.getLyricsBundleFast(
+            getLyricsBundleFastImpl(
                 context = context,
                 song = song,
                 allowColdSafProbe = false

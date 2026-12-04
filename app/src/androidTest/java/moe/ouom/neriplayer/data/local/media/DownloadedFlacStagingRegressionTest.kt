@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaExtractor
@@ -17,7 +18,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.testing.ManualInstrumentedTest
 import org.junit.Assert.assertArrayEquals
@@ -97,7 +97,7 @@ class DownloadedFlacStagingRegressionTest {
                         coverUrl = null,
                         mediaUri = "https://example.invalid/synthetic-hires"
                     ),
-                    sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+                    sidecarReferences = DownloadedSidecarReferences(
                         coverReference = Uri.fromFile(cover).toString(),
                         expectedCover = true,
                         expectedLyric = true,

@@ -1,9 +1,8 @@
 package moe.ouom.neriplayer.core.player.download.progress
 
+import moe.ouom.neriplayer.core.player.download.PublishedProgressState
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.presentation.mergeDownloadProgress
 import java.util.concurrent.atomic.AtomicLong
 
@@ -22,7 +21,7 @@ internal object AudioDownloadProgressPolicy {
     private const val PROGRESS_EMIT_MIN_BYTES_DELTA = 256L * 1024L
 
     internal fun shouldPublishAudioDownloadProgress(
-        previous: AudioDownloadManager.PublishedProgressState?,
+        previous: PublishedProgressState?,
         progress: DownloadProgress,
         nowNs: Long,
         force: Boolean = false

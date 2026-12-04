@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.policy.shouldPauseDownloadsForWifiDisconnect
@@ -39,7 +40,6 @@ import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecoveryWorker
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
@@ -125,7 +125,7 @@ internal fun GlobalDownloadManager.interruptDownloadsForWifiDisconnectedImpl(
 ) {
     val appContext = DownloadHosts.environment.applicationContext
     val capturedNetworkGeneration = networkGeneration
-        ?: AudioDownloadManager.currentDownloadNetworkGeneration()
+        ?: AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
     val initialNetworkType = appContext.currentDownloadNetworkTypeOrNull()
     if (callbackNetworkType == null || initialNetworkType == null) {
         networkPolicy.revokeMobileDataOverride()
@@ -209,7 +209,7 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
             return@withLock
         }
         val currentNetworkType = appContext.currentDownloadNetworkTypeOrNull()
-        val currentGeneration = AudioDownloadManager.currentDownloadNetworkGeneration()
+        val currentGeneration = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
         val identities = request.batchIdentities
             .distinct()
             .map { identity -> identity.toRoomBatchIdentity() }
@@ -245,7 +245,7 @@ internal suspend fun GlobalDownloadManager.continueDownloadsOnMobileDataAndWake(
         if (identities.isEmpty()) {
             synchronized(networkPolicy.wifiBoundPolicyMutationLock) {
                 if (appContext.currentDownloadNetworkTypeOrNull() == currentNetworkType &&
-                    AudioDownloadManager.currentDownloadNetworkGeneration() == currentGeneration
+                    AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration() == currentGeneration
                 ) {
                     networkPolicy.advanceWifiBoundPolicyEpoch()
                     networkPolicy.allowMobileDataOverride()

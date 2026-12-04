@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
@@ -13,7 +14,6 @@ import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClear
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.core.download.policy.awaitBatchDownloadJobsSettled
 import moe.ouom.neriplayer.core.download.policy.awaitDownloadClearProviderCleanup
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -192,12 +192,12 @@ private suspend fun GlobalDownloadManager.awaitDownloadClearExecutionSettled(
         when {
             songKey !in activeKeys -> null
             task.status == DownloadStatus.DOWNLOADING -> songKey
-            AudioDownloadManager.isSongDownloadActive(songKey) -> songKey
+            AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey) -> songKey
             else -> null
         }
     }
     currentCancellationKeys
-        .filter(AudioDownloadManager::isSongDownloadActive)
+        .filter(AudioDownloadManager.operationRegistry::isSongDownloadActive)
         .forEach(activeDownloadTaskKeys::add)
     val activeSongKeys = awaitDownloadCancellationsSettled(activeDownloadTaskKeys)
     val batchJobsSettled = awaitBatchDownloadJobsAfterCancellation(
@@ -342,12 +342,12 @@ internal suspend fun GlobalDownloadManager.awaitDownloadCancellationsSettled(son
     }
     val deadlineAt = System.currentTimeMillis() + DOWNLOAD_CANCEL_SETTLE_TIMEOUT_MS
     while (System.currentTimeMillis() < deadlineAt) {
-        if (songKeys.none(AudioDownloadManager::isSongDownloadActive)) {
+        if (songKeys.none(AudioDownloadManager.operationRegistry::isSongDownloadActive)) {
             break
         }
         delay(50L.milliseconds)
     }
-    val stuckKeys = songKeys.filter(AudioDownloadManager::isSongDownloadActive)
+    val stuckKeys = songKeys.filter(AudioDownloadManager.operationRegistry::isSongDownloadActive)
     if (stuckKeys.isNotEmpty()) {
         NPLogger.w(TAG, "等待批量取消清理超时: count=${stuckKeys.size}")
     }

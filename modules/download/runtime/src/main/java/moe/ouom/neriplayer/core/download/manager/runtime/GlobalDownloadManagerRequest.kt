@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.execution.recovery.isArtifactRecoveryAllowed
@@ -56,7 +56,6 @@ import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirector
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
 import moe.ouom.neriplayer.core.download.execution.retry.ARTIFACT_LEASE_CONTENDED_ERROR_CODE
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -578,8 +577,8 @@ internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation(
             ) {
                 false
             } else {
-                AudioDownloadManager.clearNetworkPolicyPause(setOf(song.stableKey()))
-                AudioDownloadManager.clearOperationPauseForExecutionHost(operationId)
+                AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(song.stableKey()))
+                AudioDownloadManager.cancellation.clearOperationPauseForExecutionHost(operationId)
                 true
             }
         }
@@ -818,7 +817,7 @@ internal suspend fun GlobalDownloadManager.deferDownloadOperationExecutionForNet
     preparedAttemptId: Long?
 ): Boolean {
     val networkType = context.currentDownloadNetworkTypeOrNull()
-    val networkGeneration = AudioDownloadManager.currentDownloadNetworkGeneration()
+    val networkGeneration = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
     if (!shouldDeferDownloadExecutionForNetwork(
             requiresWifiNetwork = request.requiresWifiNetwork,
             networkType = networkType,
@@ -989,7 +988,7 @@ internal suspend fun GlobalDownloadManager.admitDownloadTransferStart(
                 return
             }
             // 注册与取消标志重置放在同一把闸门内，清空开始后不会被旧协程重新打开
-            AudioDownloadManager.resetCancelFlag()
+            AudioDownloadManager.cancellation.resetCancelFlag()
             registrationSucceeded = true
             transferRegistered = true
         } finally {

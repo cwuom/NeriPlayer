@@ -72,7 +72,7 @@ class DownloadSourceAvailabilityContractTest {
     @Test
     fun `missing source uses durable retry instead of multiplying resolver retry loops`() {
         val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
         ).readText()
         val attemptBody = methodBody(source, "executeDownloadAttempt")
         val retryableIndex = attemptBody.indexOf("throw RetryableDownloadFailureException(")

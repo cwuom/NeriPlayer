@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.core.download.resource
 
+import moe.ouom.neriplayer.core.player.download.DownloadExecutionAttemptState
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.runtime.TRANSIENT_DOWNLOAD_MAX_ATTEMPTS
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -9,9 +11,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
-import moe.ouom.neriplayer.core.player.download.runtime.handleDownloadAttemptFailure
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import org.junit.Assert.assertArrayEquals
@@ -36,18 +36,18 @@ class DownloadStorageSpaceGuardInstrumentedTest {
         AudioDownloadManager.operationRegistry.beginSongDownloadOperation(track.stableKey(), operationId, attemptId)
         try {
             for (knownSpace in listOf(false, true)) {
-                val state = AudioDownloadManager.DownloadExecutionAttemptState(
-                    tempFile = partial, attemptNumber = AudioDownloadManager.TRANSIENT_DOWNLOAD_MAX_ATTEMPTS - 1
+                val state = DownloadExecutionAttemptState(
+                    tempFile = partial, attemptNumber = TRANSIENT_DOWNLOAD_MAX_ATTEMPTS - 1
                 )
                 val failure = DownloadStorageSpaceException(
                     rootPath = context.cacheDir.path, usableBytes = 100L, reservedBytes = 100L,
                     requestedBytes = 20L, minimumFreeBytes = 1L, usableSpaceKnown = knownSpace
                 )
-                suspend fun failAttempt() = AudioDownloadManager.handleDownloadAttemptFailure(
+                suspend fun failAttempt() = AudioDownloadManager.failure.handleDownloadAttemptFailure(
                     context, track, null, attemptId, operationId, false, state, failure
                 )
                 failAttempt()
-                assertEquals(AudioDownloadManager.TRANSIENT_DOWNLOAD_MAX_ATTEMPTS, state.attemptNumber)
+                assertEquals(TRANSIENT_DOWNLOAD_MAX_ATTEMPTS, state.attemptNumber)
                 val error = runCatching { failAttempt() }.exceptionOrNull()
                 assertTrue(error is RetryableDownloadFailureException)
                 error as RetryableDownloadFailureException
@@ -58,7 +58,7 @@ class DownloadStorageSpaceGuardInstrumentedTest {
             }
         } finally {
             AudioDownloadManager.operationRegistry.endSongDownloadOperation(track.stableKey(), operationId)
-            AudioDownloadManager.clearVisibleProgressForSong(track.stableKey(), attemptId, operationId)
+            AudioDownloadManager.progressStore.clearVisibleProgressForSong(track.stableKey(), attemptId, operationId)
             GlobalDownloadManager.taskStore.removeDownloadTask(track.stableKey(), attemptId)
             partial.delete()
         }

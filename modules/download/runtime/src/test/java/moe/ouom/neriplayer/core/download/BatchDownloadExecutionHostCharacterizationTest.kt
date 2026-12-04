@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,7 +16,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
         assertFalse(
             "batch path still calls the legacy playlist transfer loop",
-            source.contains("AudioDownloadManager.downloadPlaylist")
+            source.contains("AudioDownloadManager.batchCoordinator.downloadPlaylist")
         )
     }
 
@@ -153,7 +153,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
         assertTrue(stageBody.contains("updateDownloadProgress("))
         assertTrue(stageBody.contains("DownloadProgress("))
-        assertFalse(stageBody.contains("AudioDownloadManager.publishStageProgress("))
+        assertFalse(stageBody.contains("AudioDownloadManager.progressPublisher.publishStageProgress("))
     }
 
     private fun methodBody(source: String, methodName: String): String {

@@ -6,7 +6,7 @@ import unittest
 
 from function_length import mask
 from maintainability_score import (
-    CONFIG, Signals, check, dimension_scores, internal_reach, non_public_members, overall,
+    CONFIG, Signals, check, dimension_scores, internal_reach, non_public_members, overall, re_exports,
 )
 
 
@@ -71,6 +71,33 @@ class InternalReachTest(unittest.TestCase):
         self.assertEqual(0, internal_reach(sources, {"Manager": {"path": MANAGER}}))
 
 
+class ReExportTest(unittest.TestCase):
+    def test_flags_top_level_aliases_of_registered_object_members(self):
+        sources = {
+            CALLER: mask(textwrap.dedent('''\
+                internal val cancellation get() = Manager.cancellation
+                internal val typed: Store get() = Manager.store
+                private val eager = Manager.store
+                internal fun registry(): Registry = Manager.registry
+                val other get() = Unrelated.store
+                internal val computed get() = Manager.store.snapshot()
+                class Holder {
+                    val store get() = Manager.store
+                }
+                // internal val commented get() = Manager.store
+            ''')),
+        }
+        self.assertEqual(
+            [
+                f"{CALLER}:1: cancellation re-exports Manager.cancellation",
+                f"{CALLER}:2: typed re-exports Manager.store",
+                f"{CALLER}:3: eager re-exports Manager.store",
+                f"{CALLER}:4: registry() re-exports Manager.registry",
+            ],
+            re_exports(sources, {"Manager": {"path": MANAGER}}),
+        )
+
+
 class ScoreTest(unittest.TestCase):
     def test_reference_dimensions_score_the_share_of_debt_that_is_gone(self):
         scores = dimension_scores(
@@ -97,7 +124,7 @@ class CheckTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         self.write(MANAGER, "object Manager {\n    internal val store = 0\n}\n")
-        self.write(CALLER, "fun call() = Manager.store\n\nfun Manager.extra() = Unit\n")
+        self.write(CALLER, "fun call(offset: Int) = Manager.store + offset\n\nfun Manager.extra() = Unit\n")
         self.write("gradle/owned-modules.txt", ":sample\n")
         self.write("config/quality/function-length.json",
                    json.dumps({"limits": {"default": 120, "composable": 200}, "exempt": []}))
@@ -139,6 +166,15 @@ class CheckTest(unittest.TestCase):
         self.configure(floor=76.0)
         errors = check(self.root)[0]
         self.assertEqual(["Maintainability score fell more than 0.20 below the floor 76.00"], errors)
+
+    def test_fails_on_a_top_level_re_export(self):
+        self.configure(floor=0)
+        self.write(CALLER, "internal val store get() = Manager.store\n\nfun Manager.extra() = Unit\n")
+        self.assertEqual(
+            [f"{CALLER}:1: store re-exports Manager.store; inject the owner through a constructor or read the "
+             "member where it is used"],
+            check(self.root)[0],
+        )
 
     def test_tighten_raises_the_floor_but_never_lowers_it(self):
         self.configure(floor=10)

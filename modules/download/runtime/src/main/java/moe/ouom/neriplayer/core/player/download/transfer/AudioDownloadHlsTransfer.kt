@@ -1,23 +1,8 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
+import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
+import moe.ouom.neriplayer.core.player.download.HlsResumeState
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.runtime.clearHlsResumeState
-import moe.ouom.neriplayer.core.player.download.runtime.deleteWorkingFile
-import moe.ouom.neriplayer.core.player.download.runtime.digestHexSnapshot
-import moe.ouom.neriplayer.core.player.download.runtime.executeTrackedCall
-import moe.ouom.neriplayer.core.player.download.runtime.hasHlsResumeState
-import moe.ouom.neriplayer.core.player.download.runtime.markTransferNetworkActivity
-import moe.ouom.neriplayer.core.player.download.runtime.publishProgress
-import moe.ouom.neriplayer.core.player.download.runtime.rememberHlsResumeState
-import moe.ouom.neriplayer.core.player.download.runtime.resolveHlsResumeState
-import moe.ouom.neriplayer.core.player.download.runtime.resolveWorkingFileBytes
-import moe.ouom.neriplayer.core.player.download.runtime.sha256FilePrefix
-import moe.ouom.neriplayer.core.player.download.runtime.sha256FilePrefixDigest
-import moe.ouom.neriplayer.core.player.download.runtime.storageSpaceOwnerKey
-import moe.ouom.neriplayer.core.player.download.runtime.truncateWorkingFile
-import moe.ouom.neriplayer.core.player.download.sidecar.ensureDownloadNotCancelled
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -42,6 +27,7 @@ import okio.sink
  */
 internal class AudioDownloadHlsTransfer(
     private val hooks: Hooks,
+    private val hlsResumeStore: AudioHlsResumeStore,
     private val maxPlaylistBytes: Long,
     private val maxSegmentBytes: Long,
     private val readBufferBytes: Int
@@ -89,10 +75,10 @@ internal class AudioDownloadHlsTransfer(
             destFile: File,
             playlistFingerprint: String,
             operationId: String
-        ): AudioDownloadManager.HlsResumeState?
+        ): HlsResumeState?
 
         fun isHlsResumeStateCompatible(
-            state: AudioDownloadManager.HlsResumeState,
+            state: HlsResumeState,
             actualFileLength: Long,
             actualPrefixSha256: String,
             segmentCount: Int
@@ -157,7 +143,7 @@ internal class AudioDownloadHlsTransfer(
         attemptId: Long? = null,
         operationId: String = "",
         transferGeneration: Long? = null
-    ): AudioDownloadManager.DownloadedPayloadSummary = withContext(Dispatchers.IO) {
+    ): DownloadedPayloadSummary = withContext(Dispatchers.IO) {
         val startNs = System.nanoTime()
         NPLogger.d(TAG, "开始 HLS 下载文件: ${destFile.name}, songId=$songId")
 
@@ -199,7 +185,7 @@ internal class AudioDownloadHlsTransfer(
         if (segmentUrls.isEmpty()) {
             throw IllegalStateException("HLS playlist contains no segments")
         }
-        val playlistFingerprint = AudioDownloadManager.buildHlsPlaylistFingerprint(
+        val playlistFingerprint = hlsResumeStore.buildPlaylistFingerprint(
             segmentUrls,
             playlistText
         )
@@ -419,7 +405,7 @@ internal class AudioDownloadHlsTransfer(
             "HLS 下载完成: ${destFile.name}, 实际大小: $downloadedBytes bytes, " +
                 "segments=${segmentUrls.size}, songId=$songId"
         )
-        return@withContext AudioDownloadManager.DownloadedPayloadSummary(
+        return@withContext DownloadedPayloadSummary(
             actualBytes = downloadedBytes,
             expectedBytes = null
         )

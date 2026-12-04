@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.download.runtime
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.platform.bilibili.api.stream.isBiliStreamHost
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
@@ -10,8 +9,8 @@ internal fun buildBiliAudioDownloadRequest(url: String, cookies: Map<String, Str
     val cookieHeader = cookies.entries.joinToString("; ") { (key, value) -> "$key=$value" }
     return Request.Builder()
         .url(target)
-        .header("User-Agent", AudioDownloadManager.BILI_UA)
-        .header("Referer", AudioDownloadManager.BILI_REFERER)
+        .header("User-Agent", BILI_UA)
+        .header("Referer", BILI_REFERER)
         .apply {
             if (target.isHttps && isBiliStreamHost(target.host) && cookieHeader.isNotBlank()) {
                 header("Cookie", cookieHeader)
@@ -19,3 +18,7 @@ internal fun buildBiliAudioDownloadRequest(url: String, cookies: Map<String, Str
         }
         .build()
 }
+
+internal const val BILI_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+internal const val BILI_REFERER = "https://www.bilibili.com"

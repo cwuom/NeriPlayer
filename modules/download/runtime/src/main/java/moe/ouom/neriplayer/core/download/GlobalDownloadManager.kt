@@ -98,7 +98,7 @@ import moe.ouom.neriplayer.core.download.reconcile.ManagedLibraryReconciler
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
@@ -176,7 +176,7 @@ object GlobalDownloadManager {
     internal const val DOWNLOAD_TASK_PROGRESS_EMIT_INTERVAL_NS = 450_000_000L
     internal const val DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS = 120L
     internal const val METADATA_POST_PROCESSING_PARALLELISM = 2
-    internal const val ASSET_ENRICHMENT_PARALLELISM = AudioDownloadManager.MAX_CONCURRENT_DOWNLOADS_LIMIT
+    internal const val ASSET_ENRICHMENT_PARALLELISM = moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
     internal const val ASSET_ENRICHMENT_MAX_ACTIVE_JOBS = ASSET_ENRICHMENT_PARALLELISM
     internal const val POST_CORE_RECOVERY_MAX_WINDOWS = 4
     internal const val POST_CORE_RECOVERY_MAX_OPERATIONS = 32
@@ -557,7 +557,7 @@ object GlobalDownloadManager {
     internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) {
         executionState.requestManualRetryTransferBoost(
             request.operationId,
-            AudioDownloadManager::promoteWaitingTransferForManualRetry
+            AudioDownloadManager.transferPermitRegistry::promoteWaitingOperation
         )
     }
 
@@ -568,7 +568,7 @@ object GlobalDownloadManager {
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
         reason: String,
-        networkGeneration: Long = AudioDownloadManager.currentDownloadNetworkGeneration()
+        networkGeneration: Long = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
     ): Boolean {
         return this.onWifiBoundDownloadNetworkRestoredImpl(context, reason, networkGeneration)
     }
@@ -907,7 +907,7 @@ object GlobalDownloadManager {
         context: Context,
         audio: ManagedDownloadStorage.StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null,
+        sidecarReferences: DownloadedSidecarReferences? = null,
         downloadFinalized: Boolean = true,
         metadataEmbeddingState: DownloadedAudioEmbeddingState? = null,
         resolveExistingSidecars: Boolean = true,
@@ -951,7 +951,7 @@ object GlobalDownloadManager {
         context: Context,
         song: SongItem,
         storedAudio: ManagedDownloadStorage.StoredEntry?,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null,
+        sidecarReferences: DownloadedSidecarReferences? = null,
         operationId: String? = null
     ) = runNonCancellableDownloadRollback {
         val appContext = context.applicationContext
@@ -1252,7 +1252,7 @@ object GlobalDownloadManager {
                     } == true
                 }
                 val activeKeys = currentFailedAttempts.keys.filterTo(linkedSetOf()) { songKey ->
-                    songKey in durableKeys || AudioDownloadManager.isSongDownloadActive(songKey)
+                    songKey in durableKeys || AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)
                 }
                 val terminalAttempts = currentFailedAttempts.filterKeys { songKey ->
                     songKey !in activeKeys
@@ -1379,7 +1379,7 @@ object GlobalDownloadManager {
     internal fun buildOptimisticDownloadedSong(
         song: SongItem,
         storedAudio: ManagedDownloadStorage.StoredEntry,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null
+        sidecarReferences: DownloadedSidecarReferences? = null
     ): DownloadedSong {
         return this.buildOptimisticDownloadedSongImpl(song, storedAudio, sidecarReferences)
     }

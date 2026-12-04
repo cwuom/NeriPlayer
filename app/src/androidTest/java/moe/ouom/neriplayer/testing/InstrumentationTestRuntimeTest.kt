@@ -20,6 +20,6 @@ class InstrumentationTestRuntimeTest {
     @Test
     fun networkRecoveryCallbackDoesNotRunAgainstSharedSafFixtures() {
         AudioDownloadManager.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
-        assertFalse(AudioDownloadManager.networkRecoveryMonitorRegistered)
+        assertFalse(AudioDownloadManager.networkRecovery.isRegistered)
     }
 }

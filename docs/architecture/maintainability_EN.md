@@ -45,7 +45,8 @@ The check fails only when the score falls more than 0.2 points below `floor`, so
 | `master@cc5accdff` | 23.09 | 0.0 | 0.0 | 73.2 | 84.5 | 0.0 |
 | #810 + #811 | 25.98 | 0.0 | 0.0 | 73.2 | 84.5 | 28.9 |
 | `GlobalDownloadManager` state moved into owners (#813) | 27.47 | 3.7 | 0.0 | 73.3 | 84.5 | 28.9 |
-| `LocalAudioImportManager` dissolved into stateless helpers grouped by responsibility | 29.29 | 7.7 | 0.3 | 74.0 | 84.8 | 28.9 |
+| `LocalAudioImportManager` dissolved into stateless helpers grouped by responsibility (#814) | 29.29 | 7.7 | 0.3 | 74.0 | 84.8 | 28.9 |
+| `AudioDownloadManager` split into owners with constructor dependencies | 32.25 | 12.6 | 4.6 | 74.5 | 85.0 | 28.9 |
 
 ## Split conventions
 
@@ -54,7 +55,7 @@ People and AI agents change code by these rules, and reviews check them:
 1. **A god object is only a facade and a composition root**: public commands and read-only state are one-line delegations, and `internal val` properties hold the owners and coordinators built in that file. No `var`, no exposed mutable holders.
 2. **Behavior lives in classes**: orchestration across owners is an `internal class XxxCoordinator(...)` whose dependencies all come through the constructor: owner instances, other coordinators, or a small interface (port). Do not pass the god object itself, and do not write `GodObject.` inside the class.
 3. **No new `fun GodObject.xxx` extensions**: move old extensions into coordinators by responsibility, then delete them. Delete extensions that only forward to an owner and let callers call the owner.
-4. **Do not read internals across files**: when another file needs an owner, inject it through the constructor. Move data types nested in a god object to their own files. Objects that adapt a port live in `<Name>*Port.kt` or `<Name>*Wiring.kt`; those files only adapt and wire, they hold no behavior.
+4. **Do not read internals across files**: when another file needs an owner, inject it through the constructor. Move data types nested in a god object to their own files. Objects that adapt a port live in `<Name>*Port.kt` or `<Name>*Wiring.kt`; those files only adapt and wire, they hold no behavior, and they never re-export a member through a top-level alias such as `val x get() = Name.member`. That is a service locator: the dependency stays hidden, and `maintainability_score.py` rejects it. Callers that are not split yet keep writing `Name.member` until their own split injects it.
 5. **Moves do not change behavior**: only move code, change receivers and pass dependencies explicitly; keep locks, coroutine scopes, threads and call order as they are. Where that is not possible, stop and say so instead of changing logic on the way.
 6. **Tests use fake dependencies**: build coordinators with fake ports or real owners, never reflection. Before moving weakly covered paths, add characterization tests and make them pass on the old code first.
 7. **Size**: files at most 1000 lines, functions at most 120 lines (200 for Composables).

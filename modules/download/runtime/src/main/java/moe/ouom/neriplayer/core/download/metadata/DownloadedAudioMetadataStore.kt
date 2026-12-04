@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.metadata
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.download.storage.metadata.serialization.toJson
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +22,6 @@ import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseName
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -134,7 +133,7 @@ internal fun mergeRestorableCoverAssetRefs(
 }
 
 internal suspend fun resolveDownloadedMetadataCoverAsset(
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     coverReference: String?,
     inspect: suspend (String) -> ManagedDownloadCoverAssetStore.MaterializedCover?,
     materialize: suspend (String) -> ManagedDownloadCoverAssetStore.MaterializedCover?
@@ -166,7 +165,7 @@ internal class DownloadedAudioMetadataStore(
         context: Context,
         audio: ManagedDownloadStorage.StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null,
+        sidecarReferences: DownloadedSidecarReferences? = null,
         downloadFinalized: Boolean = true,
         metadataEmbeddingState: DownloadedAudioEmbeddingState? = null,
         resolveExistingSidecars: Boolean = true,
@@ -505,7 +504,7 @@ internal class DownloadedAudioMetadataStore(
         context: Context,
         audio: ManagedDownloadStorage.StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         existingMetadata: DownloadedAudioMetadata?,
         resolveExistingSidecars: Boolean
     ): DownloadedMetadataSidecarReferences {

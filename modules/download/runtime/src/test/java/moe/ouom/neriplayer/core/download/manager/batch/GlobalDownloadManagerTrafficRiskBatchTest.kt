@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.ConnectivityManager
@@ -29,7 +30,6 @@ import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.recovery.restorePersistedBatchDownloadPresentations
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -123,7 +123,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             }.associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(createdTasks)
             createdTasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)
-            AudioDownloadManager.clearNetworkPolicyPause(createdTasks.keys)
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(createdTasks.keys)
             manager.clearBatchDownloadPresentation()
         } finally {
             DownloadHosts.replaceForTest(previousHosts)

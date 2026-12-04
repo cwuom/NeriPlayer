@@ -203,6 +203,7 @@ python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 - `domain_dependency_budget.py --tighten`：删除白名单条目后降低预算，不会放宽
 - `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器、本地媒体与歌单单例等，`object` 和 `class` 都可登记）变小后降低预算，不会放宽。指标：对象体内的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
 - `reflection_budget.py --tighten`：测试里的反射减少后降低 `config/quality/test-reflection-budget.json` 的模块预算，降到 0 的模块从配置中删除，不会放宽。统计 `src/test`、`src/androidTest`、`src/testFixtures` 下 Kotlin/Java 代码中的 `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor`（含复数形式）与 `declaredFields`、`declaredMemberProperties` 等调用，注释和字符串内容不计，Kotlin 字符串模板 `${...}` 里的代码照常计入；未登记的模块预算为 0。被测类需要在测试中替换状态时，给它加 `@VisibleForTesting` 钩子（例如全局宿主的 `replaceForTest`），不要放宽预算
+- `maintainability_score.py` 还会拒绝顶层重导出：`val x get() = 对象.成员`、`val x = 对象.成员` 或无参 `fun x() = 对象.成员` 只是把注册对象的成员换个名字暴露出去，等于服务定位器，报错给出文件和行号
 - `maintainability_score.py --tighten`：评分上升后把 `config/quality/maintainability.json` 的 `floor` 提到当前分数，不会降低。分数比下限低出 `tolerance`（0.2 分）以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前应收紧一次
 - `module_graph.py --write`：重新生成模块依赖图
 

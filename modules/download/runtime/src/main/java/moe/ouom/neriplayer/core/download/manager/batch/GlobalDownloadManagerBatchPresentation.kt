@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.admission.admitDownloadMutation
@@ -46,7 +46,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_M
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -241,7 +240,7 @@ internal suspend fun GlobalDownloadManager.ensureDurableBatchSnapshot(
                     songs = newSongs,
                     initiallyCompletedSongKeys = initiallyCompletedSongKeys,
                     clearEpoch = PersistentDownloadClearFenceStore.currentEpoch(appContext),
-                    networkGeneration = AudioDownloadManager.currentDownloadNetworkGeneration(),
+                    networkGeneration = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration(),
                     database = database
                 )
             }

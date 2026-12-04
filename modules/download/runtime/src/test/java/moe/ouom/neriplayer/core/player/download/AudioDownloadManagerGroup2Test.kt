@@ -1,12 +1,19 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.core.player.download.cover.AudioDownloadCoverCoordinator
+import moe.ouom.neriplayer.core.player.download.lyrics.AudioDownloadLyricsCoordinator
+import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
+import moe.ouom.neriplayer.core.player.download.network.normalizeDownloadParallelism
+import moe.ouom.neriplayer.core.player.download.network.resolveBatchDownloadWorkerCountImpl
+import moe.ouom.neriplayer.core.player.download.runtime.cancelYouTubeCalls
+import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecarPolicy
+import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.player.download.source.AudioDownloadSourceResolver
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
 import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.core.player.download.network.INITIAL_DOWNLOAD_PARALLELISM
-import moe.ouom.neriplayer.core.player.download.runtime.hasHlsResumeState
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadIntegrityException
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadRangeRestartRequiredException
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
@@ -31,10 +38,10 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `transfer cycle releases permit only after core commit and wakes the pump`() {
         val attemptSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerAttempt.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
         ).readText()
         val assetsSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/sidecar/AudioDownloadManagerAssets.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadTransferCycle.kt"
         ).readText()
         val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt")
         val transferIndex = transferBody.indexOf("transferWatchdog.run(")
@@ -87,18 +94,15 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
         val runtimeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt"
         ).readText()
         val assetsSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/sidecar/AudioDownloadManagerAssets.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/sidecar/AudioDownloadSidecars.kt"
         ).readText()
         val attemptSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerAttempt.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
         ).readText()
-        val playbackFacadeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/facade/AudioDownloadManagerFacadePlayback.kt"
-        ).readText()
-        val allManagerSources = managerSource + runtimeSource + assetsSource + attemptSource + playbackFacadeSource
+        val allManagerSources = managerSource + runtimeSource + assetsSource + attemptSource
         val trackedCallBody = methodBody(runtimeSource, "executeTrackedCall")
         val cancellationGuardBody = methodBody(runtimeSource, "ensureSongDownloadNotCancelled")
         val transferSource = projectFile(
@@ -173,19 +177,20 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `completed bridge is retained until a real transport starts`() {
         val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
         ).readText()
         val executionBody = methodBody(source, "executeDownloadSong")
         val cachedLookupIndex = executionBody.indexOf(
             "findFastCachedManagedDownloadForStart(context, song)"
         )
-        val bridgeClearIndex = executionBody.indexOf(
-            "clearCompletedAudioReference(songKey)"
-        )
-        val transportIndex = executionBody.indexOf("downloadPayloadForTransport(")
+        val transferBody = methodBody(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt").readText(), "transferAndCommitDownloadAttempt")
+        val preparationIndex = executionBody.indexOf("runDownloadAttempts(")
+        val bridgeClearIndex = transferBody.indexOf("clearCompletedAudioReference(songKey,")
+        val transportIndex = transferBody.indexOf("downloadPayloadForTransport(")
 
         assertTrue(cachedLookupIndex >= 0)
-        assertTrue(bridgeClearIndex > cachedLookupIndex)
+        assertTrue(preparationIndex > cachedLookupIndex)
+        assertTrue(bridgeClearIndex >= 0)
         assertTrue(transportIndex > bridgeClearIndex)
     }
 
@@ -195,7 +200,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
         val executionSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
         ).readText()
         val executionBody = methodBody(executionSource, "executeDownloadSong")
 
@@ -203,7 +208,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         assertTrue(
             executionBody.contains(
                 "if (!forceFreshTransfer) {\n" +
-                    "            val cachedAudio = findFastCachedManagedDownloadForStart(context, song)"
+                    "                val cachedAudio = playbackCoordinator.value.findFastCachedManagedDownloadForStart(context, song)"
             )
         )
         assertTrue(facadeSource.contains("forceFreshTransfer = forceFreshTransfer"))
@@ -233,7 +238,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val innertubeCall = FakeCall("https://youtubei.googleapis.com/youtubei/v1/player")
         val unrelatedCall = FakeCall("https://example.com/audio")
 
-        val canceled = AudioDownloadManager.cancelYouTubeCalls(
+        val canceled = cancelYouTubeCalls(
             listOf(youtubeCall, innertubeCall, unrelatedCall)
         )
 
@@ -246,13 +251,13 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `batch download parallelism keeps default six and caps at eight workers`() {
         assertEquals(6, AudioDownloadManager.DEFAULT_MAX_CONCURRENT_DOWNLOADS)
-        assertEquals(8, AudioDownloadManager.MAX_CONCURRENT_DOWNLOADS_LIMIT)
-        assertEquals(1, AudioDownloadManager.clampBatchDownloadParallelism(0))
-        assertEquals(4, AudioDownloadManager.clampBatchDownloadParallelism(4))
-        assertEquals(8, AudioDownloadManager.clampBatchDownloadParallelism(9))
-        assertEquals(0, AudioDownloadManager.resolveBatchDownloadWorkerCount(0, 6))
-        assertEquals(2, AudioDownloadManager.resolveBatchDownloadWorkerCount(2, 6))
-        assertEquals(8, AudioDownloadManager.resolveBatchDownloadWorkerCount(20, 9))
+        assertEquals(8, MAX_DOWNLOAD_PARALLELISM)
+        assertEquals(1, normalizeDownloadParallelism(0))
+        assertEquals(4, normalizeDownloadParallelism(4))
+        assertEquals(8, normalizeDownloadParallelism(9))
+        assertEquals(0, resolveBatchDownloadWorkerCountImpl(0, 6))
+        assertEquals(2, resolveBatchDownloadWorkerCountImpl(2, 6))
+        assertEquals(8, resolveBatchDownloadWorkerCountImpl(20, 9))
     }
 
     @Test
@@ -272,31 +277,31 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `shouldFetchRemoteLyricForDownload only fetches when local override is absent`() {
-        assertEquals(true, AudioDownloadManager.shouldFetchRemoteLyricForDownload(null))
-        assertEquals(false, AudioDownloadManager.shouldFetchRemoteLyricForDownload(""))
-        assertEquals(false, AudioDownloadManager.shouldFetchRemoteLyricForDownload("   "))
+        assertEquals(true, AudioDownloadLyricsCoordinator.shouldFetchRemoteLyric(null))
+        assertEquals(false, AudioDownloadLyricsCoordinator.shouldFetchRemoteLyric(""))
+        assertEquals(false, AudioDownloadLyricsCoordinator.shouldFetchRemoteLyric("   "))
         assertEquals(
             false,
-            AudioDownloadManager.shouldFetchRemoteLyricForDownload("[00:00.00]local lyric")
+            AudioDownloadLyricsCoordinator.shouldFetchRemoteLyric("[00:00.00]local lyric")
         )
     }
 
     @Test
     fun `romanized lyric download only piggybacks on an existing lyric request`() {
         assertFalse(
-            AudioDownloadManager.shouldFetchRomanizedLyricForDownload(
+            AudioDownloadLyricsCoordinator.shouldFetchRomanizedLyric(
                 shouldFetchPrimaryLyric = false,
                 shouldFetchTranslatedLyric = false
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldFetchRomanizedLyricForDownload(
+            AudioDownloadLyricsCoordinator.shouldFetchRomanizedLyric(
                 shouldFetchPrimaryLyric = true,
                 shouldFetchTranslatedLyric = false
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldFetchRomanizedLyricForDownload(
+            AudioDownloadLyricsCoordinator.shouldFetchRomanizedLyric(
                 shouldFetchPrimaryLyric = false,
                 shouldFetchTranslatedLyric = true
             )
@@ -305,11 +310,11 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `sidecar merge preserves expected lyric artifacts across retries`() {
-        val merged = AudioDownloadManager.mergeDownloadedSidecarReferences(
-            existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val merged = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(
+            existing = DownloadedSidecarReferences(
                 expectedLyric = true
             ),
-            incoming = AudioDownloadManager.DownloadedSidecarReferences(
+            incoming = DownloadedSidecarReferences(
                 expectedTranslatedLyric = true,
                 expectedRomanizedLyric = true
             )
@@ -323,22 +328,22 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `resolveLocalLyricForDownload keeps explicit lyrics and preserves cleared state separately`() {
-        assertEquals(null, AudioDownloadManager.resolveLocalLyricForDownload(null))
-        assertEquals(null, AudioDownloadManager.resolveLocalLyricForDownload(""))
-        assertEquals(null, AudioDownloadManager.resolveLocalLyricForDownload("   "))
+        assertEquals(null, AudioDownloadLyricsCoordinator.resolveLocalLyric(null))
+        assertEquals(null, AudioDownloadLyricsCoordinator.resolveLocalLyric(""))
+        assertEquals(null, AudioDownloadLyricsCoordinator.resolveLocalLyric("   "))
         assertEquals(
             "[00:00.00]translated",
-            AudioDownloadManager.resolveLocalLyricForDownload("[00:00.00]translated")
+            AudioDownloadLyricsCoordinator.resolveLocalLyric("[00:00.00]translated")
         )
     }
 
     @Test
     fun `transient download retry delay grows and stays capped`() {
-        assertEquals(1_000L, AudioDownloadManager.resolveTransientDownloadRetryDelayMs(1))
-        assertEquals(2_000L, AudioDownloadManager.resolveTransientDownloadRetryDelayMs(2))
-        assertEquals(4_000L, AudioDownloadManager.resolveTransientDownloadRetryDelayMs(3))
-        assertEquals(5_000L, AudioDownloadManager.resolveTransientDownloadRetryDelayMs(4))
-        assertEquals(5_000L, AudioDownloadManager.resolveTransientDownloadRetryDelayMs(9))
+        assertEquals(1_000L, AudioDownloadTransferPolicy.resolveTransientDownloadRetryDelayMs(1))
+        assertEquals(2_000L, AudioDownloadTransferPolicy.resolveTransientDownloadRetryDelayMs(2))
+        assertEquals(4_000L, AudioDownloadTransferPolicy.resolveTransientDownloadRetryDelayMs(3))
+        assertEquals(5_000L, AudioDownloadTransferPolicy.resolveTransientDownloadRetryDelayMs(4))
+        assertEquals(5_000L, AudioDownloadTransferPolicy.resolveTransientDownloadRetryDelayMs(9))
     }
 
     @Test
@@ -379,7 +384,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         assertEquals(AudioDownloadSourceResolver.NeteaseDownloadLookup.ExplicitlyUnavailable, unavailable)
         assertEquals(AudioDownloadSourceResolver.NeteaseDownloadLookup.Missing, missing)
         assertFalse(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 DownloadSourceUnavailableException("no permission")
             )
         )
@@ -420,7 +425,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             json.replace("ABCDEF0123456789ABCDEF0123456789", "not-a-checksum"), 1897084202L
         ) as AudioDownloadSourceResolver.NeteaseDownloadLookup.Resolved
         assertNull(invalid.source.contentMd5)
-        assertFalse(AudioDownloadManager.shouldRetryTransientDownloadFailure(
+        assertFalse(AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
             DownloadIntegrityException("DOWNLOAD_INTEGRITY_CHECKSUM_MISMATCH", "mismatch")
         ))
     }
@@ -447,32 +452,32 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `transient download failure detection only retries unstable network failures`() {
         assertTrue(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 UnknownHostException("Unable to resolve host")
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 SocketException("Software caused connection abort")
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 IllegalStateException("HTTP 503")
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 DownloadRangeRestartRequiredException()
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 IllegalStateException("HTTP 403")
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldRetryTransientDownloadFailure(
+            AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(
                 IOException("磁盘写入失败")
             )
         )
@@ -497,29 +502,29 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `youtube download failures refresh source for signed url status codes`() {
         assertTrue(
-            AudioDownloadManager.shouldRefreshYouTubeDownloadSourceOnFailure(
+            AudioDownloadTransferPolicy.shouldRefreshYouTubeDownloadSourceOnFailure(
                 IllegalStateException("HTTP 403")
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldRefreshYouTubeDownloadSourceOnFailure(
+            AudioDownloadTransferPolicy.shouldRefreshYouTubeDownloadSourceOnFailure(
                 IllegalStateException("HTTP 416")
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldRetryDownloadFailureForSource(
+            AudioDownloadTransferPolicy.shouldRetryDownloadFailureForSource(
                 IllegalStateException("HTTP 403"),
                 isYouTubeMusic = true
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldRetryDownloadFailureForSource(
+            AudioDownloadTransferPolicy.shouldRetryDownloadFailureForSource(
                 IllegalStateException("HTTP 403"),
                 isYouTubeMusic = false
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldRefreshYouTubeDownloadSourceOnFailure(
+            AudioDownloadTransferPolicy.shouldRefreshYouTubeDownloadSourceOnFailure(
                 IOException("磁盘写入失败")
             )
         )
@@ -528,16 +533,16 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `forbidden download failure is detected for 403 only`() {
         // 403(含 ChunkRequestIOException)才触发"改走 HLS", 其余可刷新码不触发
-        assertTrue(AudioDownloadManager.isForbiddenYouTubeDownloadFailure(IllegalStateException("HTTP 403")))
-        assertTrue(AudioDownloadManager.isForbiddenYouTubeDownloadFailure(ChunkRequestIOException(403, "forbidden")))
-        assertFalse(AudioDownloadManager.isForbiddenYouTubeDownloadFailure(ChunkRequestIOException(429, "rate")))
-        assertFalse(AudioDownloadManager.isForbiddenYouTubeDownloadFailure(IllegalStateException("HTTP 416")))
-        assertFalse(AudioDownloadManager.isForbiddenYouTubeDownloadFailure(IOException("磁盘写入失败")))
+        assertTrue(AudioDownloadTransferPolicy.isForbiddenYouTubeDownloadFailure(IllegalStateException("HTTP 403")))
+        assertTrue(AudioDownloadTransferPolicy.isForbiddenYouTubeDownloadFailure(ChunkRequestIOException(403, "forbidden")))
+        assertFalse(AudioDownloadTransferPolicy.isForbiddenYouTubeDownloadFailure(ChunkRequestIOException(429, "rate")))
+        assertFalse(AudioDownloadTransferPolicy.isForbiddenYouTubeDownloadFailure(IllegalStateException("HTTP 416")))
+        assertFalse(AudioDownloadTransferPolicy.isForbiddenYouTubeDownloadFailure(IOException("磁盘写入失败")))
     }
 
     @Test
     fun `youtube download resolve plan starts with short shared probe then isolates refresh`() {
-        val attempts = AudioDownloadManager.resolveYouTubeDownloadResolveAttempts(forceRefresh = false)
+        val attempts = AudioDownloadTransferPolicy.resolveYouTubeDownloadResolveAttempts(forceRefresh = false)
 
         assertEquals(4, attempts.size)
         assertEquals("shared_direct", attempts[0].logLabel)
@@ -562,7 +567,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `youtube download resolve plan skips shared probes after forced refresh`() {
-        val attempts = AudioDownloadManager.resolveYouTubeDownloadResolveAttempts(forceRefresh = true)
+        val attempts = AudioDownloadTransferPolicy.resolveYouTubeDownloadResolveAttempts(forceRefresh = true)
 
         assertEquals(2, attempts.size)
         assertEquals(listOf("fresh_direct", "fresh_playable"), attempts.map { it.logLabel })
@@ -591,7 +596,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
                 "https://example.com/cover.jpg",
                 "https://example.com/original.jpg"
             ),
-            AudioDownloadManager.buildCoverDownloadCandidateUrls(song)
+            AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song)
         )
     }
 
@@ -611,7 +616,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
         assertEquals(
             listOf("https://example.com/original.jpg"),
-            AudioDownloadManager.buildCoverDownloadCandidateUrls(song)
+            AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song)
         )
     }
 
@@ -634,21 +639,21 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
                 "https://example.com/cover.jpg",
                 "https://example.com/original.jpg"
             ),
-            AudioDownloadManager.buildCoverDownloadCandidateUrls(song)
+            AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song)
         )
     }
 
     @Test
     fun `cover sidecar file names include stable song identity`() {
-        val firstCoverName = AudioDownloadManager.buildCoverSidecarFileName(
+        val firstCoverName = AudioDownloadCoverCoordinator.buildCoverSidecarFileName(
             baseName = "Artist - Song",
             songKey = "1|netease|"
         )
-        val sameNameSecondCoverName = AudioDownloadManager.buildCoverSidecarFileName(
+        val sameNameSecondCoverName = AudioDownloadCoverCoordinator.buildCoverSidecarFileName(
             baseName = "Artist - Song",
             songKey = "2|netease|"
         )
-        val numberedDuplicateCoverName = AudioDownloadManager.buildCoverSidecarFileName(
+        val numberedDuplicateCoverName = AudioDownloadCoverCoordinator.buildCoverSidecarFileName(
             baseName = "Artist - Song (1)",
             songKey = "2|netease|"
         )
@@ -659,11 +664,11 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `cover sidecar identity uses a collision resistant digest`() {
-        val first = AudioDownloadManager.buildCoverSidecarFileName(
+        val first = AudioDownloadCoverCoordinator.buildCoverSidecarFileName(
             baseName = "Artist - Song",
             songKey = "FB"
         )
-        val second = AudioDownloadManager.buildCoverSidecarFileName(
+        val second = AudioDownloadCoverCoordinator.buildCoverSidecarFileName(
             baseName = "Artist - Song",
             songKey = "Ea"
         )
@@ -674,25 +679,25 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `transfer size completeness rejects short payloads while allowing bounded provider drift`() {
-        assertTrue(AudioDownloadManager.isTransferSizeComplete(null, 128L))
-        assertTrue(AudioDownloadManager.isTransferSizeComplete(0L, 128L))
-        assertTrue(AudioDownloadManager.isTransferSizeComplete(256L, 256L))
-        assertTrue(AudioDownloadManager.isTransferSizeComplete(256L, 257L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(1_000_000L, 999_000L))
-        assertTrue(AudioDownloadManager.isTransferSizeComplete(1_000_000L, 1_001_000L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(null, 0L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(256L, 258L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(1_000_000L, 998_999L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(1_000_000L, 1_001_001L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(256L, 512L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(256L, 128L))
-        assertFalse(AudioDownloadManager.isTransferSizeComplete(3_758_751L, 5_129_657L))
+        assertTrue(AudioDownloadTransferPolicy.isTransferSizeComplete(null, 128L))
+        assertTrue(AudioDownloadTransferPolicy.isTransferSizeComplete(0L, 128L))
+        assertTrue(AudioDownloadTransferPolicy.isTransferSizeComplete(256L, 256L))
+        assertTrue(AudioDownloadTransferPolicy.isTransferSizeComplete(256L, 257L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(1_000_000L, 999_000L))
+        assertTrue(AudioDownloadTransferPolicy.isTransferSizeComplete(1_000_000L, 1_001_000L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(null, 0L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(256L, 258L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(1_000_000L, 998_999L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(1_000_000L, 1_001_001L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(256L, 512L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(256L, 128L))
+        assertFalse(AudioDownloadTransferPolicy.isTransferSizeComplete(3_758_751L, 5_129_657L))
     }
 
     @Test
     fun `commit size validation drops transfer expectation after metadata changes file`() {
         assertNull(
-            AudioDownloadManager.resolveAudioCommitExpectedSize(
+            AudioDownloadTransferPolicy.resolveAudioCommitExpectedSize(
                 transferExpectedBytes = 5_129_657L,
                 bytesBeforeMetadata = 5_129_657L,
                 bytesAtCommit = 4_551_323L
@@ -700,21 +705,21 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         )
         assertEquals(
             3_758_751L,
-            AudioDownloadManager.resolveAudioCommitExpectedSize(
+            AudioDownloadTransferPolicy.resolveAudioCommitExpectedSize(
                 transferExpectedBytes = 3_758_751L,
                 bytesBeforeMetadata = 3_758_751L,
                 bytesAtCommit = 3_758_751L
             )
         )
         assertNull(
-            AudioDownloadManager.resolveAudioCommitExpectedSize(
+            AudioDownloadTransferPolicy.resolveAudioCommitExpectedSize(
                 transferExpectedBytes = null,
                 bytesBeforeMetadata = 1_024L,
                 bytesAtCommit = 1_024L
             )
         )
         assertNull(
-            AudioDownloadManager.resolveAudioCommitExpectedSize(
+            AudioDownloadTransferPolicy.resolveAudioCommitExpectedSize(
                 transferExpectedBytes = 3_758_751L,
                 bytesBeforeMetadata = 5_129_657L,
                 bytesAtCommit = 4_551_323L
@@ -724,8 +729,8 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `resume range header starts from completed bytes`() {
-        assertEquals(null, AudioDownloadManager.buildResumeRangeHeader(0L))
-        assertEquals("bytes=1024-", AudioDownloadManager.buildResumeRangeHeader(1_024L))
+        assertEquals(null, AudioDownloadTransferPolicy.buildResumeRangeHeader(0L))
+        assertEquals("bytes=1024-", AudioDownloadTransferPolicy.buildResumeRangeHeader(1_024L))
     }
 
     @Test
@@ -740,7 +745,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             expectedContentLength = 4_096L
         )
 
-        val resumedRequest = AudioDownloadManager.buildResumeRequest(
+        val resumedRequest = AudioDownloadTransferPolicy.buildResumeRequest(
             request = request,
             completedBytes = 1_024L,
             fingerprint = fingerprint
@@ -762,7 +767,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             expectedContentLength = 4_096L
         )
 
-        val resumedRequest = AudioDownloadManager.buildResumeRequest(
+        val resumedRequest = AudioDownloadTransferPolicy.buildResumeRequest(
             request = request,
             completedBytes = 1_024L,
             fingerprint = fingerprint
@@ -786,11 +791,11 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val weakOnly = weakWithDate.copy(lastModified = null)
 
         assertNull(
-            AudioDownloadManager.buildResumeRequest(request, 1_024L, weakWithDate)
+            AudioDownloadTransferPolicy.buildResumeRequest(request, 1_024L, weakWithDate)
                 .header("If-Range")
         )
         assertNull(
-            AudioDownloadManager.buildResumeRequest(request, 1_024L, weakOnly)
+            AudioDownloadTransferPolicy.buildResumeRequest(request, 1_024L, weakOnly)
                 .header("If-Range")
         )
     }
@@ -802,7 +807,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             .header("If-Range", "W/\"weak\"")
             .build()
 
-        val resumedRequest = AudioDownloadManager.buildResumeRequest(
+        val resumedRequest = AudioDownloadTransferPolicy.buildResumeRequest(
             request = request,
             completedBytes = 1_024L,
             fingerprint = null
@@ -818,7 +823,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             .header("If-Range", "Wed, 15 Jul 2026 12:00:00 GMT")
             .build()
 
-        val chunkRequest = AudioDownloadManager.buildChunkResumeRequest(
+        val chunkRequest = AudioDownloadTransferPolicy.buildChunkResumeRequest(
             request = request,
             start = 1_024L,
             length = 4_096L,
@@ -841,14 +846,14 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
         assertEquals(
             latest,
-            AudioDownloadManager.resolveLatestResumeFingerprint(
+            AudioDownloadTransferPolicy.resolveLatestResumeFingerprint(
                 fallback = fallback,
                 latest = latest
             )
         )
         assertEquals(
             fallback,
-            AudioDownloadManager.resolveLatestResumeFingerprint(
+            AudioDownloadTransferPolicy.resolveLatestResumeFingerprint(
                 fallback = fallback,
                 latest = null
             )
@@ -888,37 +893,37 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         )
 
         assertFalse(
-            AudioDownloadManager.shouldDiscardWorkingFileForResume(
+            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 requestUrl = "https://cdn.bilivideo.com/audio.m4a?token=new",
                 fingerprint = fingerprint
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldDiscardWorkingFileForResume(
+            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 requestUrl = "https://cdn.bilivideo.com/audio.m4a?token=new",
                 fingerprint = fingerprint.copy(etag = null, lastModified = null)
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldDiscardWorkingFileForResume(
+            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 requestUrl = "https://cdn.bilivideo.com/other.m4a?token=new",
                 fingerprint = fingerprint.copy(etag = null, lastModified = null)
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldDiscardWorkingFileForResume(
+            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 requestUrl = "https://cdn.bilivideo.com/audio.m4a?token=old",
                 fingerprint = fingerprint
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldDiscardWorkingFileForResume(
+            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 requestUrl = "https://cdn.bilivideo.com/audio.m4a?quality=low",
                 fingerprint = fingerprint.copy(etag = null, lastModified = null)
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldDiscardWorkingFileForResume(
+            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 requestUrl = "https://example.com/audio.m4a",
                 fingerprint = null
             )
@@ -931,7 +936,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
         assertEquals(
             4_096L,
-            AudioDownloadManager.resolveResponseExpectedBytes(
+            AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
                 requestUrl = "https://example.com/audio.m4a",
                 headers = headers,
                 bodyLength = 3_072L,
@@ -946,28 +951,28 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val validHeaders = mapOf("Content-Range" to listOf("bytes 1024-4095/4096"))
         assertEquals(
             4_096L,
-            AudioDownloadManager.validatePartialContentRange(
+            AudioDownloadTransferPolicy.validatePartialContentRange(
                 headers = validHeaders,
                 expectedStart = 1_024L,
                 bodyLength = 3_072L
             ).total
         )
         assertThrows(IOException::class.java) {
-            AudioDownloadManager.validatePartialContentRange(
+            AudioDownloadTransferPolicy.validatePartialContentRange(
                 headers = validHeaders,
                 expectedStart = 1_025L,
                 bodyLength = 3_072L
             )
         }
         assertThrows(IOException::class.java) {
-            AudioDownloadManager.validatePartialContentRange(
+            AudioDownloadTransferPolicy.validatePartialContentRange(
                 headers = mapOf("Content-Range" to listOf("bytes 1024-4095/*")),
                 expectedStart = 1_024L,
                 bodyLength = 3_072L
             )
         }
         assertThrows(IOException::class.java) {
-            AudioDownloadManager.validatePartialContentRange(
+            AudioDownloadTransferPolicy.validatePartialContentRange(
                 headers = validHeaders,
                 expectedStart = 1_024L,
                 bodyLength = 3_071L
@@ -975,14 +980,14 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         }
         assertEquals(
             4_096L,
-            AudioDownloadManager.validatePartialContentRange(
+            AudioDownloadTransferPolicy.validatePartialContentRange(
                 headers = mapOf("Content-Range" to listOf("bytes 0-4095/4096")),
                 expectedStart = 0L,
                 bodyLength = 4_096L
             ).total
         )
         assertThrows(IOException::class.java) {
-            AudioDownloadManager.validatePartialContentRange(
+            AudioDownloadTransferPolicy.validatePartialContentRange(
                 headers = mapOf("Content-Range" to listOf("bytes 1-4095/4096")),
                 expectedStart = 0L,
                 bodyLength = 4_095L
@@ -999,28 +1004,28 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         val headers = mapOf("ETag" to listOf("\"stable\""))
 
         assertTrue(
-            AudioDownloadManager.isResumeResponseCompatible(
+            AudioDownloadTransferPolicy.isResumeResponseCompatible(
                 fingerprint,
                 headers,
                 4_096L
             )
         )
         assertFalse(
-            AudioDownloadManager.isResumeResponseCompatible(
+            AudioDownloadTransferPolicy.isResumeResponseCompatible(
                 fingerprint,
                 mapOf("ETag" to listOf("\"rotated\"")),
                 4_096L
             )
         )
         assertFalse(
-            AudioDownloadManager.isResumeResponseCompatible(
+            AudioDownloadTransferPolicy.isResumeResponseCompatible(
                 fingerprint,
                 headers,
                 4_097L
             )
         )
         assertFalse(
-            AudioDownloadManager.isResumeResponseCompatible(
+            AudioDownloadTransferPolicy.isResumeResponseCompatible(
                 fingerprint,
                 mapOf("ETag" to listOf("W/\"stable\"")),
                 4_096L
@@ -1031,16 +1036,16 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `range not satisfiable is accepted only at exact total`() {
         val headers = mapOf("Content-Range" to listOf("bytes */4096"))
-        assertTrue(AudioDownloadManager.isExactRangeEnd(headers, 4_096L))
-        assertFalse(AudioDownloadManager.isExactRangeEnd(headers, 4_095L))
+        assertTrue(AudioDownloadTransferPolicy.isExactRangeEnd(headers, 4_096L))
+        assertFalse(AudioDownloadTransferPolicy.isExactRangeEnd(headers, 4_095L))
         assertTrue(
-            AudioDownloadManager.isExactRangeEnd(
+            AudioDownloadTransferPolicy.isExactRangeEnd(
                 mapOf("Content-Range" to listOf("bytes */0")),
                 0L
             )
         )
         assertFalse(
-            AudioDownloadManager.isExactRangeEnd(
+            AudioDownloadTransferPolicy.isExactRangeEnd(
                 mapOf("Content-Range" to listOf("bytes */4096")),
                 4_097L
             )
@@ -1053,7 +1058,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
         assertEquals(
             5_129_657L,
-            AudioDownloadManager.resolveResponseExpectedBytes(
+            AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
                 requestUrl = "https://m801.music.126.net/audio.mp3?clen=3758751",
                 headers = headers,
                 bodyLength = 5_129_657L,
@@ -1066,7 +1071,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `non youtube query length is ignored when response length is unavailable`() {
         assertNull(
-            AudioDownloadManager.resolveResponseExpectedBytes(
+            AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
                 requestUrl = "https://m801.music.126.net/audio.mp3?clen=3758751",
                 headers = emptyMap(),
                 bodyLength = -1L,
@@ -1080,7 +1085,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     fun `google video query length remains a fallback when response length is unavailable`() {
         assertEquals(
             3_758_751L,
-            AudioDownloadManager.resolveResponseExpectedBytes(
+            AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
                 requestUrl = "https://rr1---sn-abcd.googlevideo.com/videoplayback?clen=3758751&source=youtube",
                 headers = emptyMap(),
                 bodyLength = -1L,
@@ -1103,22 +1108,22 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             .build()
 
         assertEquals(
-            AudioDownloadManager.DownloadTransportKind.CHUNKED_RANGE,
-            AudioDownloadManager.resolveDownloadTransportKind(
+            DownloadTransportKind.CHUNKED_RANGE,
+            AudioDownloadTransferPolicy.resolveDownloadTransportKind(
                 YouTubePlayableStreamType.DIRECT,
                 chunkedRequest
             )
         )
         assertEquals(
-            AudioDownloadManager.DownloadTransportKind.DIRECT,
-            AudioDownloadManager.resolveDownloadTransportKind(
+            DownloadTransportKind.DIRECT,
+            AudioDownloadTransferPolicy.resolveDownloadTransportKind(
                 YouTubePlayableStreamType.DIRECT,
                 directRequest
             )
         )
         assertEquals(
-            AudioDownloadManager.DownloadTransportKind.DIRECT,
-            AudioDownloadManager.resolveDownloadTransportKind(
+            DownloadTransportKind.DIRECT,
+            AudioDownloadTransferPolicy.resolveDownloadTransportKind(
                 YouTubePlayableStreamType.DIRECT,
                 explicitRangeRequest
             )
@@ -1137,8 +1142,8 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             .build()
 
         assertEquals(
-            AudioDownloadManager.DownloadTransportKind.CHUNKED_RANGE,
-            AudioDownloadManager.resolveDownloadTransportKind(
+            DownloadTransportKind.CHUNKED_RANGE,
+            AudioDownloadTransferPolicy.resolveDownloadTransportKind(
                 YouTubePlayableStreamType.DIRECT,
                 seekableWebRemixRequest
             )
@@ -1148,29 +1153,29 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `partial download preservation requires bytes and hls checkpoint when needed`() {
         assertTrue(
-            AudioDownloadManager.shouldPreservePartialDownloadForRetry(
-                transportKind = AudioDownloadManager.DownloadTransportKind.DIRECT,
+            AudioDownloadTransferPolicy.shouldPreservePartialDownloadForRetry(
+                transportKind = DownloadTransportKind.DIRECT,
                 existingBytes = 4_096L,
                 hasHlsResumeState = false
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldPreservePartialDownloadForRetry(
-                transportKind = AudioDownloadManager.DownloadTransportKind.CHUNKED_RANGE,
+            AudioDownloadTransferPolicy.shouldPreservePartialDownloadForRetry(
+                transportKind = DownloadTransportKind.CHUNKED_RANGE,
                 existingBytes = 4_096L,
                 hasHlsResumeState = false
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldPreservePartialDownloadForRetry(
-                transportKind = AudioDownloadManager.DownloadTransportKind.HLS,
+            AudioDownloadTransferPolicy.shouldPreservePartialDownloadForRetry(
+                transportKind = DownloadTransportKind.HLS,
                 existingBytes = 4_096L,
                 hasHlsResumeState = false
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldPreservePartialDownloadForRetry(
-                transportKind = AudioDownloadManager.DownloadTransportKind.HLS,
+            AudioDownloadTransferPolicy.shouldPreservePartialDownloadForRetry(
+                transportKind = DownloadTransportKind.HLS,
                 existingBytes = 4_096L,
                 hasHlsResumeState = true
             )
@@ -1179,7 +1184,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `hls resume state serialization round trips`() {
-        val state = AudioDownloadManager.HlsResumeState(
+        val state = HlsResumeState(
             playlistFingerprint = "a".repeat(64),
             nextSegmentIndex = 12,
             downloadedBytes = 34_567L,
@@ -1188,29 +1193,29 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             mediaSequence = 42L
         )
 
-        val restored = AudioDownloadManager.deserializeHlsResumeState(
-            AudioDownloadManager.serializeHlsResumeState(state)
+        val restored = AudioDownloadManager.hlsResumeStore.deserialize(
+            AudioDownloadManager.hlsResumeStore.serialize(state)
         )
 
         assertEquals(state, restored)
         assertTrue(
-            AudioDownloadManager.serializeHlsResumeState(state)
+            AudioDownloadManager.hlsResumeStore.serialize(state)
                 .contains("playlistDigestSha256")
         )
         assertTrue(
-            AudioDownloadManager.serializeHlsResumeState(state)
+            AudioDownloadManager.hlsResumeStore.serialize(state)
                 .contains("operationId")
         )
-        assertEquals(null, AudioDownloadManager.deserializeHlsResumeState("{"))
+        assertEquals(null, AudioDownloadManager.hlsResumeStore.deserialize("{"))
         assertEquals(
             null,
-            AudioDownloadManager.deserializeHlsResumeState(
+            AudioDownloadManager.hlsResumeStore.deserialize(
                 """{"playlistFingerprint":1,"nextSegmentIndex":2,"downloadedBytes":3}"""
             )
         )
         assertEquals(
             null,
-            AudioDownloadManager.deserializeHlsResumeState(
+            AudioDownloadManager.hlsResumeStore.deserialize(
                 """{"playlistDigestSha256":"${"a".repeat(64)}","nextSegmentIndex":-1,"downloadedBytes":3}"""
             )
         )

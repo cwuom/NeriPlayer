@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
-import moe.ouom.neriplayer.core.player.download.runtime.beginSongDownloadOperation
-import moe.ouom.neriplayer.core.player.download.runtime.endSongDownloadOperation
+import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecarPolicy
 import moe.ouom.neriplayer.core.player.download.cover.CoverDownloadFlightKey
 import moe.ouom.neriplayer.core.player.download.cover.CoverDownloadSingleFlight
 import moe.ouom.neriplayer.core.player.download.playback.resolveVisibleDownloadFileName
@@ -25,34 +24,34 @@ class AudioDownloadManagerSidecarReferenceTest {
     fun `full delete can inspect created sidecars after cancellation revokes write ownership`() {
         val songKey = "full-delete-revoked-sidecar-test"
         val operationId = "full-delete-revoked-sidecar-operation"
-        AudioDownloadManager.beginSongDownloadOperation(songKey, operationId, null)
+        AudioDownloadManager.operationRegistry.beginSongDownloadOperation(songKey, operationId, null)
         try {
-            val created = AudioDownloadManager.DownloadedSidecarReferences(
+            val created = DownloadedSidecarReferences(
                 coverReference = "content://covers/new.jpg",
                 createdCover = true
             )
             AudioDownloadManager.operationRegistry.revokeReference(songKey, setOf(operationId))
-            AudioDownloadManager.rememberPartialSidecarReferences(songKey, created, operationId)
+            AudioDownloadManager.references.rememberPartialSidecarReferences(songKey, created, operationId)
 
             assertEquals(created,
-                AudioDownloadManager.peekPartialSidecarReferences(songKey, operationId))
-            assertNull(AudioDownloadManager.peekPartialSidecarReferences(songKey, "other-operation"))
+                AudioDownloadManager.references.peekPartialSidecarReferences(songKey, operationId))
+            assertNull(AudioDownloadManager.references.peekPartialSidecarReferences(songKey, "other-operation"))
             assertEquals(created,
-                AudioDownloadManager.consumePartialSidecarReferences(songKey, operationId))
+                AudioDownloadManager.references.consumePartialSidecarReferences(songKey, operationId))
         } finally {
             AudioDownloadManager.completedAudioReferenceRegistry.clearPartialSidecarReferences(songKey)
-            AudioDownloadManager.endSongDownloadOperation(songKey, operationId)
+            AudioDownloadManager.operationRegistry.endSongDownloadOperation(songKey, operationId)
         }
     }
 
     @Test
     fun `full delete records only newly created sidecars across completed and partial stages`() {
-        val completed = AudioDownloadManager.DownloadedSidecarReferences(
+        val completed = DownloadedSidecarReferences(
             coverReference = "content://covers/reused.jpg",
             lyricReference = "content://lyrics/original.lrc",
             createdLyric = true
         )
-        val partial = AudioDownloadManager.DownloadedSidecarReferences(
+        val partial = DownloadedSidecarReferences(
             translatedLyricReference = "content://lyrics/translated.lrc",
             romanizedLyricReference = "content://lyrics/romanized.lrc",
             createdTranslatedLyric = true,
@@ -177,14 +176,14 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `mergeDownloadedSidecarReferences keeps earlier files when later stage adds new refs`() {
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             lyricReference = "content://lyrics/song.lrc"
         )
-        val incoming = AudioDownloadManager.DownloadedSidecarReferences(
+        val incoming = DownloadedSidecarReferences(
             coverReference = "content://covers/song.jpg"
         )
 
-        val merged = AudioDownloadManager.mergeDownloadedSidecarReferences(existing, incoming)
+        val merged = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(existing, incoming)
 
         assertEquals("content://covers/song.jpg", merged.coverReference)
         assertEquals("content://lyrics/song.lrc", merged.lyricReference)
@@ -193,14 +192,14 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `mergeDownloadedSidecarReferences ignores empty updates and keeps translated lyric`() {
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             lyricReference = "content://lyrics/song.lrc",
             translatedLyricReference = "content://lyrics/song_trans.lrc"
         )
 
-        val merged = AudioDownloadManager.mergeDownloadedSidecarReferences(
+        val merged = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(
             existing,
-            AudioDownloadManager.DownloadedSidecarReferences()
+            DownloadedSidecarReferences()
         )
 
         assertEquals(existing, merged)
@@ -208,16 +207,16 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `mergeDownloadedSidecarReferences preserves created ownership for same reference`() {
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             coverReference = "content://covers/song.jpg",
             createdCover = true
         )
-        val incoming = AudioDownloadManager.DownloadedSidecarReferences(
+        val incoming = DownloadedSidecarReferences(
             coverReference = "content://covers/song.jpg",
             createdCover = false
         )
 
-        val merged = AudioDownloadManager.mergeDownloadedSidecarReferences(existing, incoming)
+        val merged = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(existing, incoming)
 
         assertEquals("content://covers/song.jpg", merged.coverReference)
         assertEquals(true, merged.createdCover)
@@ -225,12 +224,12 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `expected sidecar state survives merge`() {
-        val expected = AudioDownloadManager.DownloadedSidecarReferences(
+        val expected = DownloadedSidecarReferences(
             expectedCover = true,
             expectedLyric = true
         )
 
-        val merged = AudioDownloadManager.mergeDownloadedSidecarReferences(
+        val merged = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(
             existing = null,
             incoming = expected
         )
@@ -242,34 +241,34 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `retainCreatedOnly keeps only created romanized lyric`() {
-        val created = AudioDownloadManager.DownloadedSidecarReferences(
+        val created = DownloadedSidecarReferences(
             romanizedLyricReference = "content://lyrics/song_roma.lrc",
             createdRomanizedLyric = true
         )
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             romanizedLyricReference = "content://library/song_roma.lrc",
             createdRomanizedLyric = false
         )
 
         assertEquals(created, created.retainCreatedOnly())
         assertEquals(
-            AudioDownloadManager.DownloadedSidecarReferences(),
+            DownloadedSidecarReferences(),
             existing.retainCreatedOnly()
         )
     }
 
     @Test
     fun `mergeDownloadedSidecarReferences uses incoming ownership when reference changes`() {
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             coverReference = "content://covers/old.jpg",
             createdCover = true
         )
-        val incoming = AudioDownloadManager.DownloadedSidecarReferences(
+        val incoming = DownloadedSidecarReferences(
             coverReference = "content://covers/new.jpg",
             createdCover = false
         )
 
-        val merged = AudioDownloadManager.mergeDownloadedSidecarReferences(existing, incoming)
+        val merged = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(existing, incoming)
 
         assertEquals("content://covers/new.jpg", merged.coverReference)
         assertEquals(false, merged.createdCover)
@@ -277,22 +276,22 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `sidecar lyric content follows its reference and avoids stale reuse`() {
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             lyricReference = "content://lyrics/old.lrc",
             lyricContent = "old"
         )
-        val changed = AudioDownloadManager.mergeDownloadedSidecarReferences(
+        val changed = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(
             existing = existing,
-            incoming = AudioDownloadManager.DownloadedSidecarReferences(
+            incoming = DownloadedSidecarReferences(
                 lyricReference = "content://lyrics/new.lrc"
             )
         )
         assertEquals("content://lyrics/new.lrc", changed.lyricReference)
         assertNull(changed.lyricContent)
 
-        val same = AudioDownloadManager.mergeDownloadedSidecarReferences(
+        val same = AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(
             existing = existing,
-            incoming = AudioDownloadManager.DownloadedSidecarReferences(
+            incoming = DownloadedSidecarReferences(
                 lyricReference = "content://lyrics/old.lrc"
             )
         )
@@ -301,14 +300,14 @@ class AudioDownloadManagerSidecarReferenceTest {
 
     @Test
     fun `retainCreatedOnly keeps inline lyric content only for created sidecar`() {
-        val created = AudioDownloadManager.DownloadedSidecarReferences(
+        val created = DownloadedSidecarReferences(
             lyricReference = "content://lyrics/song.lrc",
             createdLyric = true,
             lyricContent = "[00:01.00]hello"
         )
         assertEquals("[00:01.00]hello", created.retainCreatedOnly().lyricContent)
 
-        val existing = AudioDownloadManager.DownloadedSidecarReferences(
+        val existing = DownloadedSidecarReferences(
             lyricReference = "content://lyrics/song.lrc",
             createdLyric = false,
             lyricContent = "must not leak"
@@ -319,7 +318,7 @@ class AudioDownloadManagerSidecarReferenceTest {
     @Test
     fun `completed audio reference is consumed once`() {
         val songKey = "song-key"
-        AudioDownloadManager.consumeCompletedAudioReference(songKey)
+        AudioDownloadManager.completedAudioReferenceRegistry.consumeCompletedAudioReference(songKey)
         val storedEntry = ManagedDownloadStorage.StoredEntry(
             name = "Artist - Song.mp3",
             reference = "/downloads/Artist - Song.mp3",
@@ -329,16 +328,16 @@ class AudioDownloadManagerSidecarReferenceTest {
             lastModifiedMs = 42L
         )
 
-        AudioDownloadManager.rememberCompletedAudioReference(songKey, storedEntry)
+        AudioDownloadManager.references.rememberCompletedAudioReference(songKey, storedEntry)
 
-        assertEquals(storedEntry, AudioDownloadManager.consumeCompletedAudioReference(songKey))
-        assertNull(AudioDownloadManager.consumeCompletedAudioReference(songKey))
+        assertEquals(storedEntry, AudioDownloadManager.completedAudioReferenceRegistry.consumeCompletedAudioReference(songKey))
+        assertNull(AudioDownloadManager.completedAudioReferenceRegistry.consumeCompletedAudioReference(songKey))
     }
 
     @Test
     fun `completed audio reference stays available for the completion callback race`() {
         val songKey = "race-song-key"
-        AudioDownloadManager.releaseCompletedAudioReference(songKey)
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey)
         val storedEntry = ManagedDownloadStorage.StoredEntry(
             name = "Race - Song.mp3",
             reference = "/downloads/Race - Song.mp3",
@@ -348,17 +347,17 @@ class AudioDownloadManagerSidecarReferenceTest {
             lastModifiedMs = 43L
         )
 
-        AudioDownloadManager.rememberCompletedAudioReference(songKey, storedEntry)
+        AudioDownloadManager.references.rememberCompletedAudioReference(songKey, storedEntry)
 
-        assertEquals(storedEntry, AudioDownloadManager.peekCompletedAudioReference(songKey))
-        AudioDownloadManager.releaseCompletedAudioReference(songKey, storedEntry)
-        assertNull(AudioDownloadManager.peekCompletedAudioReference(songKey))
+        assertEquals(storedEntry, AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(songKey))
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey, storedEntry)
+        assertNull(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(songKey))
     }
 
     @Test
     fun `completed audio reference is found by local URI when queue identity changes`() {
         val songKey = "download-origin-key"
-        AudioDownloadManager.releaseCompletedAudioReference(songKey)
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey)
         val storedEntry = ManagedDownloadStorage.StoredEntry(
             name = "Race - Song.mp3",
             reference = "/downloads/Race - Song.mp3",
@@ -379,11 +378,11 @@ class AudioDownloadManagerSidecarReferenceTest {
             localFilePath = storedEntry.localFilePath
         )
 
-        AudioDownloadManager.rememberCompletedAudioReference(songKey, storedEntry)
+        AudioDownloadManager.references.rememberCompletedAudioReference(songKey, storedEntry)
 
-        assertEquals(storedEntry, AudioDownloadManager.peekCompletedAudioReference(queuedSong))
-        AudioDownloadManager.releaseCompletedAudioReference(songKey, storedEntry)
-        assertNull(AudioDownloadManager.peekCompletedAudioReference(queuedSong))
+        assertEquals(storedEntry, AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(queuedSong))
+        AudioDownloadManager.completedAudioReferenceRegistry.releaseCompletedAudioReference(songKey, storedEntry)
+        assertNull(AudioDownloadManager.completedAudioReferenceRegistry.peekCompletedAudioReference(queuedSong))
     }
 
 }

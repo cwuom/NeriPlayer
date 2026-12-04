@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPolicy
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.batch.BatchMemberStallSettlement
@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.core.download.catalog.applyDownloadedSongCatalogDelta
 import moe.ouom.neriplayer.core.download.catalog.buildDownloadedSongCatalogDelta
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -231,16 +230,16 @@ internal fun GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist(
 internal fun GlobalDownloadManager.observeDownloadProgress() {
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
         // 启动时只回放一次快照，运行中消费增量，避免每次更新扫描全量 operation
-        AudioDownloadManager.latestProgressSnapshot().forEach { progress ->
+        AudioDownloadManager.progressStore.latestProgressSnapshot().forEach { progress ->
             updateDownloadProgress(progress)
         }
-        AudioDownloadManager.latestProgressEvents.collect { progress ->
+        AudioDownloadManager.progressStore.latestProgressEvents.collect { progress ->
             updateDownloadProgress(progress)
         }
     }
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
         // 增量事件可能在高峰期丢弃，低频快照负责有界补偿而不是忙等
-        AudioDownloadManager.latestProgressByOperation.collect {
+        AudioDownloadManager.progressStore.latestProgressByOperation.collect {
             latestProgress ->
             latestProgress.values.forEach { progress ->
                 updateDownloadProgress(progress)
@@ -265,7 +264,7 @@ internal fun GlobalDownloadManager.overlayLatestProgress(
     return tasks.map { task ->
         val matchingProgress = latestProgressForTask(task, latestProgress)
             ?: return@map task
-        val mergedProgress = AudioDownloadManager.mergeLatestProgress(
+        val mergedProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
             task.progress,
             matchingProgress
         )
@@ -411,7 +410,7 @@ internal suspend fun GlobalDownloadManager.persistLatestProgressCheckpointNow(
 ) {
     val currentBinding = progressCheckpoints.binding(songKey)
     if (currentBinding != binding) return
-    val progress = AudioDownloadManager.latestProgressForSong(
+    val progress = AudioDownloadManager.progressStore.latestProgressForSong(
         songKey = songKey,
         attemptId = binding.attemptId,
         operationId = binding.operationId

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.host.media
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import java.io.File
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -8,7 +9,6 @@ import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadFileName
 import moe.ouom.neriplayer.core.download.naming.parseManagedDownloadBaseName
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
 import moe.ouom.neriplayer.core.download.storage.snapshot.CURRENT_SNAPSHOT_CACHE_FILE_NAME
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
 import moe.ouom.neriplayer.data.model.SongItem
@@ -55,7 +55,7 @@ object AndroidLocalMediaDownloads : LocalMediaDownloadAccess {
 }
 
 object AndroidLocalMediaCovers : LocalMediaCoverAccess {
-    override fun peekLocalCoverUri(song: SongItem): String? = AudioDownloadManager.peekLocalCoverUri(song)
+    override fun peekLocalCoverUri(song: SongItem): String? = AudioDownloadManager.playbackCoordinator.peekLocalCoverUri(song)
     override fun getLocalCoverUri(context: Context, song: SongItem, resolveLocalMediaFallback: Boolean): String? =
-        AudioDownloadManager.getLocalCoverUri(context, song, resolveLocalMediaFallback)
+        AudioDownloadManager.playbackCoordinator.getLocalCoverUri(context, song, resolveLocalMediaFallback)
 }

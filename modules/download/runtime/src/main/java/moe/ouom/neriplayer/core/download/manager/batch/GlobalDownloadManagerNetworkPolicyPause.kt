@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -10,7 +11,6 @@ import moe.ouom.neriplayer.core.download.manager.admission.isWifiBoundNetworkPol
 import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
 import moe.ouom.neriplayer.core.download.manager.runtime.scheduleWifiBoundDownloadWakeTasks
 import moe.ouom.neriplayer.core.download.manager.runtime.wakeDownloadExecutionPump
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 
@@ -25,7 +25,7 @@ internal suspend fun GlobalDownloadManager.pauseDownloadTasksForNetworkPolicy(
     context: Context,
     policySnapshot: WifiBoundNetworkPolicySnapshot,
     networkPolicyEpoch: Long = networkPolicy.wifiBoundPolicyEpoch(),
-    networkGeneration: Long = AudioDownloadManager.currentDownloadNetworkGeneration()
+    networkGeneration: Long = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
 ): Boolean {
     if (!isWifiBoundNetworkPolicyStillRequired(context, networkPolicyEpoch)) {
         return false
@@ -37,13 +37,13 @@ internal suspend fun GlobalDownloadManager.pauseDownloadTasksForNetworkPolicy(
         context = context,
         snapshotEpoch = networkPolicyEpoch
     ) {
-        AudioDownloadManager.pauseDownloadsForNetworkPolicy(
+        AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(
             policySnapshot.policyBoundSongKeys
         )
         taskStore.applyWaitingNetworkStatus(policySnapshot.displayWaitingTasks)
         policySnapshot.policyBoundTasks.filter { task ->
             task.status == DownloadStatus.DOWNLOADING ||
-                AudioDownloadManager.isSongDownloadActive(task.song.stableKey())
+                AudioDownloadManager.operationRegistry.isSongDownloadActive(task.song.stableKey())
         }.forEach { task ->
             DownloadExecutionHosts.default.stopForSong(
                 context = context.applicationContext,
