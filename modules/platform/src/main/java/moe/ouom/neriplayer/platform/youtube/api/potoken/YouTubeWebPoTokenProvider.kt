@@ -402,8 +402,9 @@ class YouTubeWebPoTokenProvider(
                                 "WebPoClient mint failed (attempt=${attempt + 1}): ${result?.error.orEmpty()}"
                             )
                             // 整页重建一次还铸不出来就不会因为多试几轮变好，
-                            // 每次失败都重跑会让单次调用累积十几秒
-                            if (rebuiltPageForMint) {
+                            // 每次失败都重跑会让单次调用累积十几秒；
+                            // 渲染进程退出后页面已释放（持锁期间只有释放会清空它），这次请求也不重建，留给下一次请求重新创建
+                            if (rebuiltPageForMint || webView == null) {
                                 return@withLock null
                             }
                             rebuiltPageForMint = true
@@ -753,6 +754,8 @@ class YouTubeWebPoTokenProvider(
         return try {
             withContext(Dispatchers.Main) {
                 if (requestGeneration != sessionGeneration || webView !== activeWebView) {
+                    // 实例在登记之后才被释放时，清理逻辑已经结束，这里自己收尾
+                    result.complete(null)
                     return@withContext
                 }
                 activeWebView.evaluateJavascript(script) { raw ->
@@ -779,6 +782,7 @@ class YouTubeWebPoTokenProvider(
         return try {
             withContext(Dispatchers.Main) {
                 if (requestGeneration != sessionGeneration || webView !== activeWebView) {
+                    deferred.complete("")
                     return@withContext
                 }
                 activeWebView.evaluateJavascript(

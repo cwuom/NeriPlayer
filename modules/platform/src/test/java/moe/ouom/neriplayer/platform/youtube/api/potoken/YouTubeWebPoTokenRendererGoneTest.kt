@@ -9,8 +9,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
@@ -18,6 +22,7 @@ import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -96,6 +101,31 @@ class YouTubeWebPoTokenRendererGoneTest {
         assertNull(provider.webViewForTest)
     }
 
+    @Test
+    fun `a renderer exit while minting ends the request without rebuilding the page`() = runTest {
+        val provider = provider()
+        val request = async { provider.getWebRemixGvsPoToken("video", "visitor", "music.youtube.com") }
+
+        val webView = awaitScript(provider) { "readyState" in it && BRIDGE_NAME !in it }
+        shadowOf(webView).lastEvaluatedJavascriptCallback.onReceiveValue(JSONObject.quote(READY_PAGE_SNAPSHOT))
+        awaitScript(provider) { BRIDGE_NAME in it }
+        shadowOf(webView).webViewClient.onRenderProcessGone(webView, rendererGone(didCrash = false))
+
+        assertNull(request.await())
+        assertNull(provider.webViewForTest)
+    }
+
+    private fun TestScope.awaitScript(provider: YouTubeWebPoTokenProvider, matches: (String) -> Boolean): WebView {
+        repeat(SCRIPT_POLL_LIMIT) {
+            val webView = provider.webViewForTest
+            val script = webView?.let { shadowOf(it).lastEvaluatedJavascript }
+            if (webView != null && script != null && matches(script)) return webView
+            advanceTimeBy(SCRIPT_POLL_STEP_MS)
+            runCurrent()
+        }
+        error("expected script was never evaluated")
+    }
+
     private fun provider() = YouTubeWebPoTokenProvider(
         context = RuntimeEnvironment.getApplication(),
         authProvider = { YouTubeAuthBundle() },
@@ -107,6 +137,14 @@ class YouTubeWebPoTokenRendererGoneTest {
             `when`(detail.didCrash()).thenReturn(didCrash)
             `when`(detail.rendererPriorityAtExit()).thenReturn(WebView.RENDERER_PRIORITY_WAIVED)
         }
+
+    private companion object {
+        const val BRIDGE_NAME = "__NERI_YT_WEBPO_BRIDGE__"
+        const val SCRIPT_POLL_LIMIT = 200
+        const val SCRIPT_POLL_STEP_MS = 100L
+        const val READY_PAGE_SNAPSHOT = """{"readyState":"complete","hasYtcfg":true,"hasWebPoClient":true,""" +
+            """"visitorData":"visitor","dataSyncId":"","bindsGvsTokenToVideoId":false}"""
+    }
 
     private object IdleWebSession : YouTubeWebSession {
         override val isForegroundLoginActive: Boolean = false
