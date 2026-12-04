@@ -37,9 +37,13 @@ class NeteaseYdDeviceTokenProvider(
     private val context: Context
 ) {
 
-    suspend fun getCommentToken(): String = getSnapshot(forComment = true).token
+    suspend fun getCommentToken(): String = getSnapshot(watchmanBusinessId = COMMENT_WATCHMAN_BUSINESS_ID).token
 
-    internal suspend fun getSnapshot(forComment: Boolean = false): NeteaseYdDeviceSnapshot {
+    /** 网页手机号登录提交的 checkToken，与评论同一个易盾产品、不同业务 ID */
+    internal suspend fun getLoginSnapshot(): NeteaseYdDeviceSnapshot =
+        getSnapshot(watchmanBusinessId = LOGIN_WATCHMAN_BUSINESS_ID)
+
+    internal suspend fun getSnapshot(watchmanBusinessId: String? = null): NeteaseYdDeviceSnapshot {
         NPLogger.d(NETEASE_YD_TOKEN_TAG, "getToken start")
         val pageLoaded = CompletableDeferred<Unit>()
         val tokenResult = CompletableDeferred<NeteaseYdDeviceSnapshot>()
@@ -52,13 +56,13 @@ class NeteaseYdDeviceTokenProvider(
                 return NeteaseYdDeviceSnapshot()
             }
 
-            val apiReady = waitFingerprintApiReady(webView, forComment)
+            val apiReady = waitFingerprintApiReady(webView, useWatchman = watchmanBusinessId != null)
             if (!apiReady) {
                 NPLogger.w(NETEASE_YD_TOKEN_TAG, "getToken aborted because createNEFingerprint is unavailable")
                 return NeteaseYdDeviceSnapshot(cookies = readCookieMap())
             }
 
-            requestToken(webView, forComment)
+            requestToken(webView, watchmanBusinessId)
             val snapshot = withTimeoutOrNull(NETEASE_YD_TOKEN_TIMEOUT_MS.milliseconds) {
                 tokenResult.await()
             } ?: NeteaseYdDeviceSnapshot(cookies = readCookieMap())
@@ -166,12 +170,12 @@ class NeteaseYdDeviceTokenProvider(
         return loaded
     }
 
-    private suspend fun waitFingerprintApiReady(webView: WebView, forComment: Boolean): Boolean {
+    private suspend fun waitFingerprintApiReady(webView: WebView, useWatchman: Boolean): Boolean {
         val deadline = System.currentTimeMillis() + NETEASE_YD_READY_TIMEOUT_MS
         var attempt = 0
         while (System.currentTimeMillis() < deadline) {
             attempt += 1
-            val script = if (forComment) COMMENT_READY_SCRIPT else READY_CHECK_SCRIPT
+            val script = if (useWatchman) WATCHMAN_READY_SCRIPT else READY_CHECK_SCRIPT
             val ready = evaluateJson(webView, script)?.optBoolean("ready") == true
             NPLogger.d(NETEASE_YD_TOKEN_TAG, "waitFingerprintApiReady attempt=$attempt ready=$ready")
             if (ready) {
@@ -182,9 +186,10 @@ class NeteaseYdDeviceTokenProvider(
         return false
     }
 
-    private suspend fun requestToken(webView: WebView, forComment: Boolean) {
+    private suspend fun requestToken(webView: WebView, watchmanBusinessId: String?) {
         NPLogger.d(NETEASE_YD_TOKEN_TAG, "requestToken start")
-        evaluateRaw(webView, if (forComment) COMMENT_TOKEN_SCRIPT else buildRequestTokenScript())
+        val script = watchmanBusinessId?.let { buildWatchmanTokenScript(it) } ?: buildRequestTokenScript()
+        evaluateRaw(webView, script)
     }
 
     private fun readCookieMap(): Map<String, String> {
@@ -278,8 +283,11 @@ class NeteaseYdDeviceTokenProvider(
     }
 
     private companion object {
-        // 评论校验与二维码登录使用不同业务令牌，沿用网页评论的获取方式
-        private val COMMENT_READY_SCRIPT = """
+        // 评论校验与二维码登录使用不同业务令牌，沿用网页的 watchman 获取方式
+        private const val COMMENT_WATCHMAN_BUSINESS_ID = "bd5d2f973ef74cd2a61325a412ae54d9"
+        private const val LOGIN_WATCHMAN_BUSINESS_ID = "0b0cdd23ed1144a0b78de049edc09824"
+
+        private val WATCHMAN_READY_SCRIPT = """
             (function() {
               if (window.WM && typeof window.WM.getToken === 'function') {
                 return JSON.stringify({ready: true});
@@ -299,14 +307,14 @@ class NeteaseYdDeviceTokenProvider(
             })();
         """.trimIndent()
 
-        private val COMMENT_TOKEN_SCRIPT = """
+        private fun buildWatchmanTokenScript(businessId: String): String = """
             (function() {
               try {
-                window.WM.getToken('bd5d2f973ef74cd2a61325a412ae54d9', function(token) {
+                window.WM.getToken('$businessId', function(token) {
                   window.$NETEASE_YD_TOKEN_BRIDGE.onToken(JSON.stringify({token: token || ''}));
                 });
               } catch (error) {
-                window.$NETEASE_YD_TOKEN_BRIDGE.onToken(JSON.stringify({error: 'comment token unavailable'}));
+                window.$NETEASE_YD_TOKEN_BRIDGE.onToken(JSON.stringify({error: 'watchman token unavailable'}));
               }
             })();
         """.trimIndent()

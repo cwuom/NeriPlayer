@@ -287,6 +287,12 @@ private fun youTubeSessionRenewalSummary(): String {
     return stringResource(status, formatSyncTime(state.lastRotatedAtMs))
 }
 
+/** 追加在“扫码 / Cookie”之后的登录方式；[content] 通过 requestLogin 走同一套存储确认 */
+internal class SettingsLoginExtraTab(
+    val label: String,
+    val content: @Composable ColumnScope.(requestLogin: (() -> Unit) -> Unit, loginEnabled: Boolean) -> Unit
+)
+
 @Composable
 internal fun SettingsCookieLoginSheet(
     title: String,
@@ -302,10 +308,12 @@ internal fun SettingsCookieLoginSheet(
     onSaveCookie: (String) -> Unit,
     requiresCompatibilityStorageWarning: Boolean = false,
     isAuthStoragePersistent: Boolean = true,
-    isAuthStorageReady: Boolean = true
+    isAuthStorageReady: Boolean = true,
+    extraTab: SettingsLoginExtraTab? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    val lastTab = if (extraTab == null) 1 else 2
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, lastTab)) }
     var rawCookie by remember { mutableStateOf("") }
     val storageGate = remember { AuthLoginStorageGate() }
     LaunchedEffect(inlineMsg, storageGate.submitted) {
@@ -357,9 +365,10 @@ internal fun SettingsCookieLoginSheet(
                 }
 
                 MiuixSettingsSegmentedTabs(
-                    labels = listOf(
+                    labels = listOfNotNull(
                         browserTabLabel,
-                        stringResource(CoreCommonR.string.login_paste_cookie)
+                        stringResource(CoreCommonR.string.login_paste_cookie),
+                        extraTab?.label
                     ),
                     selectedIndex = selectedTab,
                     onSelectedIndexChange = { selectedTab = it }
@@ -395,6 +404,12 @@ internal fun SettingsCookieLoginSheet(
                                     Text(browserButtonLabel)
                                 }
                             }
+
+                            2 -> extraTab?.content?.invoke(
+                                this,
+                                ::requestLogin,
+                                isAuthStorageReady && !storageGate.submitted
+                            )
 
                             else -> {
                                 MiuixSettingsTextField(

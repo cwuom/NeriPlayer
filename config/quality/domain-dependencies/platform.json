@@ -349,7 +349,11 @@
       "java.nio.charset.CharacterCodingException",
       "java.nio.charset.CharsetDecoder",
       "java.nio.charset.CodingErrorAction",
-      "kotlin.internal.ProgressionUtilKt"
+      "kotlin.internal.ProgressionUtilKt",
+      "java.util.UUID",
+      "kotlinx.coroutines.sync.Mutex",
+      "kotlinx.coroutines.sync.MutexKt",
+      "java.lang.Appendable"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -360,7 +364,11 @@
       "java.nio.charset.CharacterCodingException": "同上，非法 UTF-8 时转成 IOException",
       "java.nio.charset.CharsetDecoder": "同上，与网页端 decodeURIComponent 一样拒绝非法 UTF-8",
       "java.nio.charset.CodingErrorAction": "同上，设置解码器遇到非法输入时报错",
-      "kotlin.internal.ProgressionUtilKt": "海外搜索解密按 64 字节分组遍历（step）"
+      "kotlin.internal.ProgressionUtilKt": "海外搜索解密按 64 字节分组遍历（step）",
+      "java.util.UUID": "手机号登录拿不到易盾 checkToken 时，按网页端行为用随机串占位",
+      "kotlinx.coroutines.sync.Mutex": "手机号登录各步骤共用一个 Cookie 罐，必须串行，否则会互相清空会话",
+      "kotlinx.coroutines.sync.MutexKt": "同上，Mutex.withLock 的扩展函数",
+      "java.lang.Appendable": "String.filter 生成的 StringBuilder 调用，用于规整手机号"
     }
   },
   {
