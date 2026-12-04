@@ -183,6 +183,7 @@
       "android.content.Context",
       "android.webkit.CookieManager",
       "android.webkit.JavascriptInterface",
+      "android.webkit.RenderProcessGoneDetail",
       "android.webkit.ValueCallback",
       "android.webkit.WebChromeClient",
       "android.webkit.WebSettings",
@@ -345,7 +346,10 @@
       "org.json.JSONObject"
     ],
     "bridges": {},
-    "descriptor_only": []
+    "descriptor_only": [],
+    "reasons": {
+      "android.webkit.RenderProcessGoneDetail": "Comment tokens run this headless WebView in the main process, which shares one renderer with the YouTube background WebViews, and QR login runs it in :netease_login; it must handle onRenderProcessGone or a renderer kill ends the whole process."
+    }
   },
   {
     "name": "platform-youtube-client",
