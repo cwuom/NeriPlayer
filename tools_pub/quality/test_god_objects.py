@@ -71,6 +71,18 @@ class CountStateTest(unittest.TestCase):
         ''')
         self.assertEqual((1, 0), count_state(source, "Manager"))
 
+    def test_counts_class_body_after_constructor_default_lambdas(self):
+        source = textwrap.dedent('''\
+            class Manager private constructor(
+                internal val provider: () -> Int = { 0 },
+                var fromConstructor: Int = 0
+            ) : Base {
+                internal var counter = 0
+                internal val jobs = ConcurrentHashMap<String, Int>()
+            }
+        ''')
+        self.assertEqual((1, 1), count_state(source, "Manager"))
+
     def test_rejects_missing_object(self):
         with self.assertRaises(ValueError):
             count_state("class Manager", "Manager")

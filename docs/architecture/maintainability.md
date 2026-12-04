@@ -1,0 +1,60 @@
+[English](./maintainability_EN.md) | [中文](./maintainability.md)
+
+# 可维护性评分
+
+`tools_pub/quality/maintainability_score.py` 用仓库里能数出来的信号给可维护性打分（0–100），`verifyModularization` 和 CI ratchet 都会检查它，分数只能升不能降。目标是 90。
+
+## 审查结论（基线 `master@cc5accdff`）
+
+| 问题 | 现状 | 影响 |
+| --- | --- | --- |
+| 上帝对象 | 13 个对象累计 1902 个耦合点：1692 个扩展成员，210 个 `var` 或非私有可变容器 | `fun X.foo()` 扩展能读写 `X` 的全部内部，改一处要先读懂整张共享状态和调用关系；`PlayerManager` 虽然没有 `var`，但 46 个文件里的 407 个扩展仍是这种形态 |
+| 跨对象读内部 | 其他文件 717 处直接读上帝对象的非公开属性或嵌套类型（`AudioDownloadManager.hlsResumeStore`） | 依赖关系藏在调用点里，看不出一个类到底依赖什么；下载的三个管理器互相读对方的 owner |
+| 大文件 | 96 个生产文件超过 1000 行，16 个卡在 1900–1999 行；26.8% 的生产代码行在超过 1000 行的文件里 | 人和 AI 都要分多次读完一个文件，改动容易漏看同文件的其他分支 |
+| 长函数 | 15.5% 的函数代码行在超过长度上限的函数里，Composable 的 P99 是 471 行 | 分支多、难单测，CRAP 门禁覆盖不到 |
+| 测试隔离 | 测试里还有 167 次按名字反射查找非公开成员（#810 前是 235） | 改字段名要到运行时才发现测试坏了 |
+| 全局状态 | `DlnaCastManager` 38 个 `var`，`FloatingLyricsOverlayManager` 22 个，`LyriconManager` 16 个，`AudioReactive` 11 个 | 单例里的私有可变状态无法在测试里重建，也无法按会话隔离 |
+
+## 评分口径
+
+总分是五个维度的加权平均，每个维度 0–100：
+
+| 维度 | 权重 | 算法 | 基准值 |
+| --- | ---: | --- | --- |
+| `godObjects` | 40 | 已消除的上帝对象耦合占基准的比例。耦合 = `god-objects.json` 中每个对象的扩展成员数 + `var` 数 + 非私有可变容器数 | 1902 |
+| `internalReach` | 20 | 已消除的“跨文件读内部”占基准的比例：其他生产文件里 `对象.成员` 形式引用 `object` 单例的非公开属性或嵌套类型的次数。调用它的函数算正常 API，不计入；对象自己的文件和 `<对象名>*Port.kt`、`<对象名>*Wiring.kt` 适配器属于组装根，也不计入 | 717 |
+| `fileSize` | 20 | 生产 Kotlin 代码行中，位于不超过 1000 行文件里的比例 | — |
+| `functionSize` | 10 | 函数代码行中，位于不超过长度上限（普通 120、Composable 200）函数里的比例 | — |
+| `testIsolation` | 10 | 已消除的测试反射查找占基准的比例 | 235 |
+
+基准值都取自 `master@cc5accdff`，写在 `config/quality/maintainability.json` 的 `reference` 里，之后不再改动。
+
+上帝对象的登记标准：在其他文件里被声明了 40 个以上扩展成员，或者是带 10 个以上 `var`、可变容器的单例。登记表在 `config/quality/god-objects.json`，`god_objects.py` 同时按对象检查预算。
+
+```bash
+python3 -B tools_pub/quality/maintainability_score.py            # 打印各信号、各维度和总分
+python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升后把 floor 提到当前分数
+```
+
+分数比 `floor` 低 0.2 分以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前收紧一次。
+
+## 进度
+
+| 节点 | 总分 | godObjects | internalReach | fileSize | functionSize | testIsolation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `master@cc5accdff` | 23.09 | 0.0 | 0.0 | 73.2 | 84.5 | 0.0 |
+| #810 + #811 | 25.98 | 0.0 | 0.0 | 73.2 | 84.5 | 28.9 |
+
+## 拆分约定
+
+人和 AI 都按这几条改，评审也按这几条看：
+
+1. **上帝对象只做门面和组装**：对外的命令和只读状态写成一行委托，`internal val` 持有在本文件里构造的 owner 和协调器。不加 `var`，不暴露可变容器。
+2. **行为放进类**：跨 owner 的编排写成 `internal class XxxCoordinator(...)`，依赖全部走构造参数：owner 实例、其他协调器或者一个小接口（port）。不要把上帝对象本身传进去，类里也不写 `上帝对象.`。
+3. **不新增 `fun 上帝对象.xxx` 扩展**：旧扩展按职责迁进协调器后删除；只是转发给 owner 的扩展直接删掉，调用方改为调用 owner。
+4. **不跨文件读内部**：其他文件需要某个 owner 时由构造参数注入；嵌在上帝对象里的数据类型挪到独立文件。适配 port 的对象放在 `<对象名>*Port.kt` 或 `<对象名>*Wiring.kt` 里，这些文件只做适配和组装，不放行为。
+5. **搬迁不改行为**：只搬代码、改接收者、显式传依赖；锁、协程作用域、线程和调用顺序保持原样。做不到的地方停下来说明，不要顺手改逻辑。
+6. **测试用假依赖**：协调器用 fake port 或真实 owner 构造，不反射；迁移前覆盖薄弱的路径先补特征测试，在旧代码上跑通再迁移。
+7. **体量**：文件不超过 1000 行，函数不超过 120 行（Composable 200 行）。
+
+`PlayerManager` 的 owner 地图见 [PlayerManager 与它的 owner](./player-manager.md)。

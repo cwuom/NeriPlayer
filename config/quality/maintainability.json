@@ -1,0 +1,18 @@
+{
+  "target": 90,
+  "floor": 25.98,
+  "tolerance": 0.2,
+  "fileLineLimit": 1000,
+  "weights": {
+    "godObjects": 40,
+    "internalReach": 20,
+    "fileSize": 20,
+    "functionSize": 10,
+    "testIsolation": 10
+  },
+  "reference": {
+    "godObjectCoupling": 1902,
+    "internalReach": 717,
+    "testReflection": 235
+  }
+}

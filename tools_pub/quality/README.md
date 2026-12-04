@@ -17,6 +17,7 @@
 | `verifyFunctionLength` | 新增 Kotlin 函数不得超过行数上限，基线中的超长函数只能变短 |
 | `verifyDomainDependencyBudget` | 字节码依赖白名单中没有理由的条目只减不增 |
 | `verifyTestReflectionBudget` | 各模块测试里按名字查找非公开成员的次数只减不增 |
+| `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
 
 ## 运行
 
@@ -191,6 +192,7 @@ python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B tools_pub/quality/god_objects.py
 python3 -B tools_pub/quality/reflection_budget.py
+python3 -B tools_pub/quality/maintainability_score.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
 
@@ -199,10 +201,11 @@ python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 - `function_length.py --update-baseline`：函数变短或删除后降低、移除基线条目，不会新增或放宽
 - `function_length.py --stats`：输出函数长度分布（P50/P90/P95/P99/最大值）
 - `domain_dependency_budget.py --tighten`：删除白名单条目后降低预算，不会放宽
-- `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器等）变小后降低预算，不会放宽。指标：对象体内的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
+- `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器、本地媒体与歌单单例等，`object` 和 `class` 都可登记）变小后降低预算，不会放宽。指标：对象体内的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
 - `reflection_budget.py --tighten`：测试里的反射减少后降低 `config/quality/test-reflection-budget.json` 的模块预算，降到 0 的模块从配置中删除，不会放宽。统计 `src/test`、`src/androidTest`、`src/testFixtures` 下 Kotlin/Java 代码中的 `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor`（含复数形式）与 `declaredFields`、`declaredMemberProperties` 等调用，注释和字符串内容不计，Kotlin 字符串模板 `${...}` 里的代码照常计入；未登记的模块预算为 0。被测类需要在测试中替换状态时，给它加 `@VisibleForTesting` 钩子（例如全局宿主的 `replaceForTest`），不要放宽预算
+- `maintainability_score.py --tighten`：评分上升后把 `config/quality/maintainability.json` 的 `floor` 提到当前分数，不会降低。分数比下限低出 `tolerance`（0.2 分）以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前应收紧一次
 - `module_graph.py --write`：重新生成模块依赖图
 
-CI 通过 `.github/scripts/quality_ratchets.py` 运行这五个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。
+CI 通过 `.github/scripts/quality_ratchets.py` 运行这六个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。
 
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。

@@ -38,5 +38,95 @@
       "extensionMembers": 77,
       "lines": 1791
     }
+  },
+  "LocalMediaSupport": {
+    "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupport.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 2,
+      "extensionFiles": 10,
+      "extensionMembers": 241,
+      "lines": 1936
+    }
+  },
+  "LocalPlaylistRepository": {
+    "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/playlist/LocalPlaylistRepository.kt",
+    "budget": {
+      "mutableProperties": 5,
+      "exposedMutableState": 4,
+      "extensionFiles": 4,
+      "extensionMembers": 81,
+      "lines": 1429
+    }
+  },
+  "LocalAudioImportManager": {
+    "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 1,
+      "extensionFiles": 4,
+      "extensionMembers": 75,
+      "lines": 1309
+    }
+  },
+  "DownloadExecutionRoomStore": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 1,
+      "extensionFiles": 6,
+      "extensionMembers": 60,
+      "lines": 1739
+    }
+  },
+  "DefaultDownloadExecutionHost": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHost.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 15,
+      "extensionFiles": 3,
+      "extensionMembers": 43,
+      "lines": 1870
+    }
+  },
+  "DlnaCastManager": {
+    "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastManager.kt",
+    "budget": {
+      "mutableProperties": 38,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 1975
+    }
+  },
+  "FloatingLyricsOverlayManager": {
+    "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/FloatingLyricsOverlayManager.kt",
+    "budget": {
+      "mutableProperties": 22,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 749
+    }
+  },
+  "LyriconManager": {
+    "path": "modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/lyricon/LyriconManager.kt",
+    "budget": {
+      "mutableProperties": 16,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 413
+    }
+  },
+  "AudioReactive": {
+    "path": "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/reactive/AudioReactive.kt",
+    "budget": {
+      "mutableProperties": 11,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 273
+    }
   }
 }

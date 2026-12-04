@@ -19,6 +19,7 @@ CHECKS = (
     "tools_pub/quality/god_objects.py",
     "tools_pub/quality/module_graph.py",
     "tools_pub/quality/reflection_budget.py",
+    "tools_pub/quality/maintainability_score.py",
 )
 # 行号随无关改动漂移，比较时只看文件、符号和数值
 LINE_NUMBER = re.compile(r"(\.\w+):\d+:")

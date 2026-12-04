@@ -12,6 +12,7 @@
 | 各门禁的口径和命令 | [质量检查说明](../../tools_pub/quality/README.md) |
 | 清空下载的阶段与不变量 | [下载执行 README](../../modules/download/runtime/README.md) |
 | `PlayerManager` 的 owner 地图与约定 | [PlayerManager 与它的 owner](./player-manager.md) |
+| 可维护性评分、审查结论与拆分路线 | [可维护性评分](./maintainability.md) |
 
 ## 1. 改动落点
 
@@ -38,6 +39,7 @@ python3 -B tools_pub/quality/function_length.py
 python3 -B tools_pub/quality/domain_dependency_budget.py
 python3 -B tools_pub/quality/god_objects.py
 python3 -B tools_pub/quality/reflection_budget.py
+python3 -B tools_pub/quality/maintainability_score.py
 python3 -B tools_pub/quality/module_graph.py
 
 # 分钟级：受影响模块
@@ -57,6 +59,7 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 | CRAP | ≤ 9 | 补测试或降低复杂度 |
 | 上帝对象（`config/quality/god-objects.json`） | `var`、非私有可变容器、扩展文件/成员、行数只减不增 | 新状态放进 owner 类，新行为写成 owner 的方法；变小后 `god_objects.py --tighten` |
 | 字节码依赖白名单 | 新增条目必须在 domain 的 `reasons` 写理由 | 优先去掉依赖 |
+| 可维护性评分（`config/quality/maintainability.json`） | 不得比 `floor` 低 0.2 分以上 | 拆大文件、长函数，把上帝对象的行为移进 owner；评分上升后 `maintainability_score.py --tighten` |
 | 测试反射（`config/quality/test-reflection-budget.json`） | 每个模块测试里 `getDeclared*`、`declared*` 查找次数只减不增 | 给被测类加 `@VisibleForTesting` 钩子；减少后 `reflection_budget.py --tighten` |
 | 包名 | 与目录一致 | 移动文件时同步包名与引用 |
 
