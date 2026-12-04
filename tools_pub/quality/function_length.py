@@ -43,11 +43,12 @@ class Function:
     composable: bool
 
 
-def mask(text, keep_template_code=False):
+def mask(text, keep_template_code=False, templates=True):
     """Blank comments and string contents so braces and keywords only come from code; keep newlines.
 
     By default code inside string templates is blanked too; keep_template_code leaves it visible while
-    the template delimiters, string contents and comments stay blanked.
+    the template delimiters, string contents and comments stay blanked. templates=False treats ${...}
+    as plain string text, as in Java.
     """
     out, stack, index, size = [], [["code", 0]], 0, len(text)
 
@@ -104,7 +105,8 @@ def mask(text, keep_template_code=False):
                 emit(token, hide)
             elif nested and frame[1] == 0:
                 stack.pop()
-                emit(token, True)
+                # 保留模板代码时分隔符遮成空格，下划线会和相邻标识符连成一个词，让 \b 匹配失效
+                out.append(" " if keep_template_code else "_")
             else:
                 frame[1] -= 1
                 emit(token, hide)
@@ -120,8 +122,11 @@ def mask(text, keep_template_code=False):
                 emit(text[match.start():index + 1], True)
                 index += 1
             elif token == "${":
-                emit(token, True)
-                stack.append(["code", 0])
+                if templates:
+                    out.append("  " if keep_template_code else "__")
+                    stack.append(["code", 0])
+                else:
+                    emit(token, True)
             elif token == "\n":
                 # 普通字符串不会跨行，遇到换行说明源码不完整，回到代码状态避免吞掉后续内容
                 stack.pop()

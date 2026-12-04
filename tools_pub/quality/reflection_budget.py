@@ -35,7 +35,7 @@ def source_files(root):
 
 def count_lookups(text, kotlin=True):
     # Kotlin 字符串模板 ${...} 里的代码同样会执行反射，计数时保留它；Java 没有模板，${...} 只是字符串文本
-    return len(LOOKUP.findall(mask(text, keep_template_code=kotlin)))
+    return len(LOOKUP.findall(mask(text, keep_template_code=kotlin, templates=kotlin)))
 
 
 def measure(root):

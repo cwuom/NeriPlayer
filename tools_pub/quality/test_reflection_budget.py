@@ -37,10 +37,21 @@ class CountLookupsTest(unittest.TestCase):
         ''')
         self.assertEqual(2, count_lookups(source))
 
+    def test_counts_lookups_that_touch_template_delimiters(self):
+        source = textwrap.dedent('''\
+            val a = "${getDeclaredFields()}"
+            val b = "x${String::class.java.declaredFields}y"
+        ''')
+        self.assertEqual(2, count_lookups(source))
+
     def test_java_strings_have_no_templates(self):
         source = 'String message = "${Holder.class.getDeclaredFields()}";\n'
         self.assertEqual(0, count_lookups(source, kotlin=False))
         self.assertEqual(1, count_lookups(source))
+
+    def test_java_template_text_does_not_hide_later_lookups(self):
+        source = 'String open = "${"; Field f = Holder.class.getDeclaredField("x"); String close = "}";\n'
+        self.assertEqual(1, count_lookups(source, kotlin=False))
 
 
 class BudgetTest(unittest.TestCase):

@@ -39,8 +39,12 @@ class MaskTest(unittest.TestCase):
         source = 'val a = "x${f("y")}z" // ${g()}\nval b = """ ${h { it }} """\n'
         comment = " " * len(" // ${g()}")
         self.assertEqual(f'val a = "___________"{comment}\nval b = """_____________"""\n', mask(source))
-        self.assertEqual(f'val a = "___f("_")__"{comment}\nval b = """___h {{ it }}__"""\n',
+        self.assertEqual(f'val a = "_  f("_") _"{comment}\nval b = """_  h {{ it }} _"""\n',
                          mask(source, keep_template_code=True))
+
+    def test_can_treat_template_syntax_as_plain_string_text(self):
+        source = 'String a = "${"; f(); String b = "x}";\n'
+        self.assertEqual('String a = "__"; f(); String b = "__";\n', mask(source, templates=False))
 
     def test_keeps_code_after_raw_string_with_trailing_quotes(self):
         masked = mask('val a = """x""""\nfun f() {}\n')
