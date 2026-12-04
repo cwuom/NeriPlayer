@@ -50,7 +50,7 @@ class LocalAudioImportMediaStoreCoverClearingTest {
             localFilePath = audio.absolutePath
         )
 
-        val result = LocalAudioImportManager.hydrateLocalSongCoverMetadataResult(context, song)
+        val result = hydrateLocalSongCoverMetadataResult(context, song)
 
         assertEquals(song.copy(coverUrl = null, originalCoverUrl = null), result.song)
         assertEquals("   ", result.song.customCoverUrl)

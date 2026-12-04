@@ -263,7 +263,7 @@ class LocalAudioImportManagerTest {
             fileName = "new-copy.mp3"
         )
 
-        val merged = LocalAudioImportManager.mergeFolderScanResults(
+        val merged = mergeFolderScanResults(
             mediaStoreResult = LocalAudioImportResult(listOf(indexed), 0),
             safResult = LocalAudioImportResult(listOf(indexedFromSaf, safOnly), 0)
         )
@@ -784,7 +784,7 @@ class LocalAudioImportManagerTest {
             .`when`(resolver)
             .openInputStream(uri)
 
-        LocalAudioImportManager.copyExternalAudioToTarget(context, uri, target, 5L)
+        copyExternalAudioToTarget(context, uri, target, 5L)
 
         assertEquals("fresh", target.readText())
         assertEquals("recoverable", backup.readText())
@@ -796,19 +796,19 @@ class LocalAudioImportManagerTest {
             writeBytes(ByteArray(100))
         }
 
-        assertFalse(LocalAudioImportManager.shouldCopyExternalAudio(target, 100L))
-        assertTrue(LocalAudioImportManager.shouldCopyExternalAudio(target, 99L))
-        assertTrue(LocalAudioImportManager.shouldCopyExternalAudio(target, 101L))
-        assertFalse(LocalAudioImportManager.shouldCopyExternalAudio(target, null))
+        assertFalse(shouldCopyExternalAudio(target, 100L))
+        assertTrue(shouldCopyExternalAudio(target, 99L))
+        assertTrue(shouldCopyExternalAudio(target, 101L))
+        assertFalse(shouldCopyExternalAudio(target, null))
     }
 
     @Test
     fun `external audio copy rejects tolerated short or empty streams`() {
-        assertTrue(LocalAudioImportManager.isExternalAudioCopySizeComplete(100L, 100L))
-        assertFalse(LocalAudioImportManager.isExternalAudioCopySizeComplete(100L, 99L))
-        assertFalse(LocalAudioImportManager.isExternalAudioCopySizeComplete(100L, 0L))
-        assertTrue(LocalAudioImportManager.isExternalAudioCopySizeComplete(null, 100L))
-        assertFalse(LocalAudioImportManager.isExternalAudioCopySizeComplete(null, 0L))
+        assertTrue(isExternalAudioCopySizeComplete(100L, 100L))
+        assertFalse(isExternalAudioCopySizeComplete(100L, 99L))
+        assertFalse(isExternalAudioCopySizeComplete(100L, 0L))
+        assertTrue(isExternalAudioCopySizeComplete(null, 100L))
+        assertFalse(isExternalAudioCopySizeComplete(null, 0L))
     }
 
     @Test

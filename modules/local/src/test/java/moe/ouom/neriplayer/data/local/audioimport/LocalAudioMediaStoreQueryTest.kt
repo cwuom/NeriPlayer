@@ -83,7 +83,7 @@ class LocalAudioMediaStoreQueryTest {
     }
 
     private suspend fun query(): MediaStoreQueryResult? =
-        LocalAudioImportManager.queryMediaStoreWithProgress(
+        queryMediaStoreWithProgress(
             context,
             uri,
             projection,

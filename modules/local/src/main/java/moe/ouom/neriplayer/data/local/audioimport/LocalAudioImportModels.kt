@@ -174,10 +174,10 @@ fun shouldHydrateLocalSongFastIdentity(
     val source = song.localMediaUri()
     if (source != null) {
         return !isMediaStoreUri(source) ||
-            LocalAudioImportManager.needsLocalIdentityMetadataProbe(song)
+            needsLocalIdentityMetadataProbe(song)
     }
     return if (isMediaStoreSourceReference(song.mediaUri)) {
-        LocalAudioImportManager.needsLocalIdentityMetadataProbe(song)
+        needsLocalIdentityMetadataProbe(song)
     } else {
         true
     }

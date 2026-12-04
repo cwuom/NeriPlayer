@@ -34,7 +34,7 @@ internal fun isRawId3IdentityCandidate(song: SongItem): Boolean {
     return name.substringAfterLast('.', "").equals("mp3", ignoreCase = true)
 }
 
-internal fun LocalAudioImportManager.hydrateLocalSongRawId3Identity(
+internal fun hydrateLocalSongRawId3Identity(
     song: SongItem,
     metadata: LocalMediaSupport.ContainerMetadata?,
     originalSnapshot: SongItem
@@ -59,7 +59,7 @@ internal fun LocalAudioImportManager.hydrateLocalSongRawId3Identity(
     )
 }
 
-internal fun LocalAudioImportManager.resolveImportedOriginalText(
+internal fun resolveImportedOriginalText(
     original: String?,
     quickValue: String,
     detailedValue: String?,
@@ -100,7 +100,7 @@ internal fun readRawId3Identity(context: Context, song: SongItem): LocalMediaSup
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        NPLogger.d(LocalAudioImportManager.TAG, "raw ID3 identity unavailable for $uri: ${error.message}")
+        NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "raw ID3 identity unavailable for $uri: ${error.message}")
         null
     }
 }
