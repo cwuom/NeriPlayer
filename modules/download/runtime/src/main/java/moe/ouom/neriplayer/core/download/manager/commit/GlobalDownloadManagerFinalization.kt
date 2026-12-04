@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -27,7 +28,6 @@ import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferenceRegistry
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 
 private data class FinalizationAudio(
@@ -49,7 +49,7 @@ internal class DownloadFinalization(
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
     private val scheduling: DownloadScheduling,
     private val taskStore: DownloadTaskStore,
-    private val port: DownloadFinalizationPort
+    private val taskPresentationUpdates: DownloadTaskPresentationUpdates
 ) {
     internal suspend fun finalizeCompletedDownload(
         context: Context,
@@ -148,7 +148,7 @@ internal class DownloadFinalization(
         expectedAttemptId: Long?
     ) {
         NPLogger.w(TAG, "下载完成但暂未找到音频引用，保留任务等待自动恢复: ${song.name}")
-        port.updateTaskStatus(
+        taskPresentationUpdates.updateTaskStatusImpl(
             songKey,
             DownloadStatus.QUEUED,
             expectedAttemptId = expectedAttemptId
@@ -373,15 +373,4 @@ internal class DownloadFinalization(
             directoryCommitLease?.close()
         }
     }
-}
-
-internal interface DownloadFinalizationPort {
-    fun updateTaskStatus(
-        songKey: String,
-        status: DownloadStatus,
-        expectedAttemptId: Long? = null,
-        settleBatchPresentation: Boolean = true,
-        operationId: String? = null,
-        failureReason: DownloadFailureReason? = null
-    )
 }

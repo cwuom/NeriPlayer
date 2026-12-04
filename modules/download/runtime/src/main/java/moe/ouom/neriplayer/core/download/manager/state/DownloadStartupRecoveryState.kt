@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.state
 
+import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -60,5 +63,16 @@ internal class DownloadStartupRecoveryState {
 
     fun storeFinalizationRecoverySnapshot(cache: FinalizationRecoverySnapshotCache) {
         finalizationRecoverySnapshotCache = cache
+    }
+
+    /** 串行处理所有持久恢复触发请求，调用方会挂起直到当前恢复释放槽位 */
+    internal suspend inline fun <T> withPendingDownloadRecoverySlot(
+        reason: String,
+        crossinline block: suspend () -> T
+    ): T {
+        return pendingDownloadRecoverySlot.withLock {
+            NPLogger.d(DOWNLOAD_MANAGER_TAG, "下载恢复进入串行槽位: reason=$reason")
+            block()
+        }
     }
 }

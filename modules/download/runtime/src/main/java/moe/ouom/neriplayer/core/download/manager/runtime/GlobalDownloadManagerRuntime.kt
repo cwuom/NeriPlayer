@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.facade.resolveSongLocationImpl
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -175,8 +178,18 @@ internal class DownloadRuntime(
     private val catalogPublication: DownloadCatalogPublication,
     private val audioOperations: () -> AudioDownloadOperationRegistry,
     private val assetEnrichmentCoordinator: AssetEnrichmentCoordinator,
-    private val port: DownloadRuntimePort
+    private val optimisticCatalogEntry: DownloadOptimisticCatalogEntry
 ) {
+    internal suspend fun <T> withSongExecutionLock(
+        songKey: String,
+        block: suspend () -> T
+    ): T {
+        val mutex = executionState.songExecutionMutex(songKey)
+        return mutex.withLock {
+            block()
+        }
+    }
+
     suspend fun <T> withSongExecutionLock(
         songKey: String,
         releasable: Boolean,
@@ -268,7 +281,7 @@ internal class DownloadRuntime(
         context: Context,
         song: SongItem
     ): StoredEntry? {
-        resolveStoredAudio(context, port.resolveSongLocation(song))?.let { return it }
+        resolveStoredAudio(context, resolveSongLocationImpl(song))?.let { return it }
         return ManagedDownloadStorage.findDownloadedAudio(context, song)
     }
 
@@ -280,7 +293,7 @@ internal class DownloadRuntime(
         state: String = "FINALIZED"
     ) {
         LocalMediaSupport.invalidateSongAssetCaches(song)
-        val optimisticSong = port.buildOptimisticDownloadedSong(
+        val optimisticSong = optimisticCatalogEntry.buildOptimisticDownloadedSongImpl(
             song = song,
             storedAudio = storedAudio,
             sidecarReferences = sidecarReferences
@@ -434,14 +447,4 @@ internal class DownloadRuntime(
             }
         }
     }
-}
-
-internal interface DownloadRuntimePort {
-    fun resolveSongLocation(song: SongItem): String?
-
-    fun buildOptimisticDownloadedSong(
-        song: SongItem,
-        storedAudio: StoredEntry,
-        sidecarReferences: DownloadedSidecarReferences?
-    ): DownloadedSong
 }

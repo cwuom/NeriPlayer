@@ -14,13 +14,13 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "startDownloadConfirmed")
+        val body = downloadManagerWorkflowBody(source, "startDownloadConfirmed")
         val transferIndex = body.indexOf("val transferredAudio = try")
         val downloadIndex = body.indexOf(
-            "AudioDownloadManager.songExecution.downloadSongOnIo(",
+            "audioSongExecution.downloadSongOnIo(",
             transferIndex
         )
-        val hintIndex = body.indexOf("storedAudioHint = transferredAudio", downloadIndex)
+        val hintIndex = body.indexOf("storedAudioHint = transferredAudio.audio", downloadIndex)
 
         assertTrue(transferIndex >= 0)
         assertTrue(downloadIndex > transferIndex)
@@ -213,7 +213,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val wakeBody = methodBody(source, "wakeDownloadExecutionPumpAfterCoreCommit")
+        val wakeBody = downloadManagerWorkflowBody(source, "wakeDownloadExecutionPumpAfterCoreCommit")
         assertTrue(wakeBody.contains("runCatching"))
         assertTrue(wakeBody.contains("wakeDownloadExecutionPump("))
         assertTrue(wakeBody.contains("保留持久队列"))
@@ -302,7 +302,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val coreCommitBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
-        val initializeBody = methodBody(source, "initialize")
+        val initializeBody = downloadManagerWorkflowBody(source, "initialize")
         val scanIndex = initializeBody.indexOf("catalogScan.scanLocalFilesAwaitImpl(")
         val deferredRecoveryIndex = initializeBody.indexOf(
             "scheduleStartupArtifactRecovery(appContext)",
@@ -324,7 +324,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val resultBody = methodBody(source, "executionResultForOperation")
+        val resultBody = downloadManagerWorkflowBody(source, "executionResultForOperation")
 
         assertTrue(
             Regex(

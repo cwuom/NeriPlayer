@@ -19,9 +19,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecoveryWorker
-import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadOperation
 import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecoveryResult
-import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadsForWorkerImpl
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -165,7 +163,7 @@ class DownloadPostCoreNetworkRecoveryTest {
                 assertTrue(coordinator.availableCapacity() > 0)
                 val dao = NeriUserDataDatabase.getInstance(context).downloadOperationDao()
                 val before = requireNotNull(dao.find(old.operationId))
-                val recovery = async { GlobalDownloadManager.recoverPostCoreDownloadsForWorkerImpl(context) }
+                val recovery = async { GlobalDownloadManager.recoverPostCoreDownloadsForWorker(context) }
                 try {
                     withTimeout(5_000.milliseconds) {
                         while (dao.find(old.operationId) == before) delay(20.milliseconds)

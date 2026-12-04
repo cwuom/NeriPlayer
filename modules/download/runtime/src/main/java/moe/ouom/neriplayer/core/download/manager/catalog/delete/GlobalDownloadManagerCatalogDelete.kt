@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.core.download.manager.catalog.delete
 
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadTaskCancellation
 import android.content.Context
 import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -72,7 +72,7 @@ internal class DownloadCatalogDeleteFiles(
     private val downloadedSongCatalog: DownloadedSongCatalogState,
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
     private val taskStore: DownloadTaskStore,
-    private val port: DownloadCatalogDeleteFilesPort
+    private val taskCancellation: DownloadTaskCancellation
 ) {
     internal suspend fun deleteDownloadedSongsOnIo(
         appContext: Context,
@@ -257,7 +257,7 @@ internal class DownloadCatalogDeleteFiles(
                 NPLogger.w(TAG, "删除前读取下载 owner 失败，保守取消目标任务: ${error.message}", error)
                 session.deletionKeys
             }
-            port.requestDownloadTaskCancellation(cancellationKeys)?.join()
+            taskCancellation.requestDownloadTaskCancellation(cancellationKeys)?.join()
             val activeCancellationKeys =
                 clearCoordinator.awaitDownloadCancellationsSettled(cancellationKeys)
             if (activeCancellationKeys.isNotEmpty()) {
@@ -782,8 +782,4 @@ internal class DownloadCatalogDeleteFiles(
         )
         return deletionResult.copy(physicalCleanupPending = cleanupPending)
     }
-}
-
-internal interface DownloadCatalogDeleteFilesPort {
-    fun requestDownloadTaskCancellation(songKeys: Collection<String>): Job?
 }

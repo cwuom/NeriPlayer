@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch.request
 
+import moe.ouom.neriplayer.core.download.manager.runtime.settleAlreadyDownloadedOperation
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -149,8 +150,7 @@ internal class DownloadBatchRequests(
     private val scope: CoroutineScope,
     private val admission: DownloadAdmission,
     private val taskStore: DownloadTaskStore,
-    private val requestGenerationTracker: DownloadRequestGenerationTracker,
-    private val port: DownloadBatchRequestsPort
+    private val requestGenerationTracker: DownloadRequestGenerationTracker
 ) {
     fun scheduleCompletedTaskRemoval(
         context: Context,
@@ -222,7 +222,7 @@ internal class DownloadBatchRequests(
         val settledOperationIds = linkedSetOf<String>()
         val failedSongKeys = linkedSetOf<String>()
         settlements.forEach { settlement ->
-            val settled = port.settleAlreadyDownloadedOperation(
+            val settled = settleAlreadyDownloadedOperation(
                 context = context,
                 song = settlement.song,
                 operationId = settlement.operationId,
@@ -266,14 +266,4 @@ internal class DownloadBatchRequests(
         }
         forgetPendingDownloadQueueEntries(context, currentKeys)
     }
-}
-
-internal interface DownloadBatchRequestsPort {
-    suspend fun settleAlreadyDownloadedOperation(
-        context: Context,
-        song: SongItem,
-        operationId: String?,
-        expectedAttemptId: Long?,
-        reason: String
-    ): Boolean
 }

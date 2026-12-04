@@ -9,7 +9,8 @@ import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
 import moe.ouom.neriplayer.core.download.policy.shouldRequireExplicitResume
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
 import moe.ouom.neriplayer.data.model.stableKey
@@ -26,7 +27,9 @@ internal class DownloadExecutionHostCancellation(
     private val sdkInt: Int,
     private val admission: DownloadExecutionAdmission,
     private val ownership: DownloadExecutionScheduleOwnership,
-    private val scheduling: DownloadExecutionHostScheduling
+    private val scheduling: DownloadExecutionHostScheduling,
+    private val audioOperations: () -> AudioDownloadOperationRegistry,
+    private val audioCancellation: () -> AudioDownloadCancellation
 ) {
     fun cancel(
         context: Context,
@@ -194,11 +197,11 @@ internal class DownloadExecutionHostCancellation(
             }
         }
         // 先于 Job/Worker 的取消建立保留标记，避免宿主回调与下载收尾并发时删除 staging
-        if (AudioDownloadManager.operationRegistry.isCoreCommitted(normalizedId)) {
+        if (audioOperations().isCoreCommitted(normalizedId)) {
             // core 已经提交后，onStopJob 只能中断宿主，不得撤销增强阶段的引用所有权
-            AudioDownloadManager.cancellation.clearOperationPauseForExecutionHost(normalizedId)
+            audioCancellation().clearOperationPauseForExecutionHost(normalizedId)
         } else {
-            AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost(normalizedId)
+            audioCancellation().pauseOperationDownloadForExecutionHost(normalizedId)
         }
     }
 
@@ -261,7 +264,7 @@ internal class DownloadExecutionHostCancellation(
             if (!shouldHandleHostStop(currentState)) {
                 // onStopJob 可能先于这里建立暂停标记。核心已提交时只清掉
                 // 这个过期标记，不能让后台资产收尾被误判为用户取消
-                AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost(
+                audioCancellation().pauseOperationDownloadForExecutionHost(
                     operationId = normalizedId,
                     durableState = currentState
                 )

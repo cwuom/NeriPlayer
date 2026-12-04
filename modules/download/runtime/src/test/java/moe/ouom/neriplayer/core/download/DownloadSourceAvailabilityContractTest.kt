@@ -19,10 +19,10 @@ class DownloadSourceAvailabilityContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val startBody = methodBody(source, "startDownloadConfirmed")
-        val settlementBody = methodBody(source, "settleUnavailableDownloadSourceFailure")
-        val resultBody = methodBody(source, "executionResultForOperation")
-        val unfinishedLeaseBody = methodBody(source, "settleUnfinishedDownloadArtifactLease")
+        val startBody = downloadManagerWorkflowBody(source, "startDownloadConfirmed")
+        val settlementBody = downloadManagerWorkflowBody(source, "settleUnavailableDownloadSourceFailure")
+        val resultBody = downloadManagerWorkflowBody(source, "executionResultForOperation")
+        val unfinishedLeaseBody = downloadManagerWorkflowBody(source, "settleUnfinishedDownloadArtifactLease")
 
         val retryableCatch = startBody.indexOf(
             "catch (error: RetryableDownloadFailureException)"
@@ -54,6 +54,119 @@ class DownloadSourceAvailabilityContractTest {
         assertTrue(settlementBody.contains("reason = \"download_source_unavailable\""))
         assertTrue(resultBody.contains("\"INVALID\" -> return DownloadExecutionResult.MissingOperation"))
         assertTrue(unfinishedLeaseBody.contains("ManagedDownloadArtifactState.FAILED_RETRYABLE"))
+
+        val settlementSource = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/" +
+                "DownloadOperationSettlement.kt"
+        ).readText()
+        val settlementCaller = methodBody(settlementSource, "settleUnavailableDownloadSourceFailure")
+        for (helper in listOf("settleUnavailableDownloadArtifact", "persistUnavailableDownloadBatchFailure")) {
+            assertTrue(
+                Regex("""if\s*\(!$helper\([^)]*\)\)\s*\{\s*return false""").containsMatchIn(settlementCaller)
+            )
+        }
+    }
+
+    @Test
+    fun `confirmed download exits when preparation or final transfer admission rejects it`() {
+        val runtime = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/"
+        val preparation = sourceFamilyFile(runtime + "GlobalDownloadManagerOperation.kt").readText()
+        val transfer = sourceFamilyFile(runtime + "DownloadConfirmedTransfer.kt").readText()
+        val prepareBody = methodBody(preparation, "prepareConfirmedDownload")
+        val executorBody = methodBody(transfer, "executePreparedConfirmedDownload")
+        val transferBody = methodBody(transfer, "executeConfirmedTransfer")
+
+        assertTrue(
+            Regex("""if\s*\(!canClaimConfirmedDownload\([^)]*\)\)\s*\{\s*return@admission""")
+                .containsMatchIn(prepareBody)
+        )
+        assertTrue(
+            Regex("""settleBeforeConfirmedTransfer\([^)]*\)\s*\?:\s*return@withSongExecutionLock""")
+                .containsMatchIn(executorBody)
+        )
+        assertTrue(
+            Regex("""if\s*\(!(?:\w+\.)?admitConfirmedTransfer\([^)]*\)\s*\)\s*return@withSongExecutionLock""")
+                .containsMatchIn(executorBody)
+        )
+        assertTrue(
+            Regex("""transferConfirmedAudioIfCurrent\([^)]*\)\s*\?:\s*return\b""")
+                .containsMatchIn(transferBody)
+        )
+    }
+
+    @Test
+    fun `prepared transfer skips network work after an audio settlement`() {
+        val source = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/" +
+                "DownloadTransferPreparation.kt"
+        ).readText()
+        val body = methodBody(source, "settleBeforeConfirmedTransfer")
+        for (helper in listOf(
+            "recoverConfirmedDownloadFinalization",
+            "settleSkippedLocalDownload",
+            "settleCachedConfirmedDownload"
+        )) {
+            assertTrue(Regex("""$helper\([^)]*\)\s*return null\s*}""").containsMatchIn(body))
+        }
+        assertTrue(Regex("""if\s*\(settleExistingConfirmedDownloadIfPresent\([^)]*\)\s*\)\s*return null""")
+            .containsMatchIn(body))
+    }
+
+    @Test
+    fun `retryable failure leaves the task unchanged when durable state does not persist`() {
+        val source = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/" +
+                "DownloadOperationSettlement.kt"
+        ).readText()
+        val body = methodBody(source, "deferRetryableDownloadFailure")
+        val failureExit = Regex(
+            """val operationRetryPersisted\s*=\s*persistRetryableDownloadFailure\([^)]*\)\s*if\s*\(!operationRetryPersisted\)\s*return\b"""
+        ).find(body)
+        val statusUpdate = body.indexOf("updateTaskStatusImpl(")
+
+        assertTrue(failureExit != null && statusUpdate > failureExit.range.last)
+    }
+
+    @Test
+    fun `host admission exits for a settled post core result or a rejected persisted request`() {
+        val source = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/facade/" +
+                "GlobalDownloadManagerFacadeExecution.kt"
+        ).readText()
+        val body = methodBody(source, "executeDownloadOperation")
+        val postCoreExit = Regex(
+            """recoverExecutionPostCoreIfPresent\([^)]*\)\?\.let\s*\{\s*return it\s*}"""
+        ).find(body)
+        val rejectIndex = body.indexOf("DownloadOperationAdmission.Rejected -> return persisted.result")
+
+        assertTrue(postCoreExit != null && postCoreExit.range.last < body.indexOf("downloadAdmissionGate.awaitOpen()"))
+        assertTrue(rejectIndex >= 0 && rejectIndex < body.indexOf("startDownloadConfirmed("))
+    }
+
+    @Test
+    fun `user request and orphan transfer lease keep their admission exits`() {
+        val runtime = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/"
+        val request = sourceFamilyFile(runtime + "GlobalDownloadManagerRequest.kt").readText()
+        val admission = sourceFamilyFile(runtime + "DownloadTransferAdmission.kt").readText()
+        val requestBody = methodBody(request, "scheduleUserDownload")
+        val stagedBody = methodBody(request, "stageUserDownload")
+        val reclaimBody = methodBody(admission, "reclaimOrphanedTransferLeaseIfSafe")
+
+        assertTrue(
+            Regex("""if\s*\(!prepareUserDownloadAdmission\([^)]*\)\)\s*\{\s*return@admission""")
+                .containsMatchIn(requestBody)
+        )
+        assertTrue(
+            Regex("""if\s*\(reuseInFlightUserDownload\([^)]*\)\s*\)\s*\{\s*return@admission""")
+                .containsMatchIn(requestBody)
+        )
+        assertTrue(Regex("""return@admission\s+stageUserDownload\([^)]*\)\s*}""").containsMatchIn(requestBody))
+        assertTrue(Regex("""return\s+enqueueUserDownload\([^)]*\)\s*}$""").containsMatchIn(stagedBody))
+        assertTrue(
+            Regex("""hasLiveDownloadTransferLeaseOwner\([^)]*\)\s*\?:\s*return artifactClaim""")
+                .containsMatchIn(reclaimBody)
+        )
+        assertTrue(reclaimBody.contains("if (hasLiveOwner) return artifactClaim"))
     }
 
     @Test

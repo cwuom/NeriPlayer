@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadExistingAudio
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -76,7 +77,7 @@ internal class DownloadCommitArtifacts(
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
     private val taskStore: DownloadTaskStore,
     private val terminalTemporaryWriteCleanup: TerminalTemporaryWriteCleanupState,
-    private val port: DownloadCommitArtifactsPort
+    private val existingAudio: DownloadExistingAudio
 ) {
     internal suspend fun cleanupFinalizedPendingArtifacts(
         context: Context,
@@ -317,7 +318,7 @@ internal class DownloadCommitArtifacts(
         } else {
             NPLogger.d(TAG, "下载最终入库阶段检测到取消，开始回滚: ${song.name}")
             runCatching {
-                port.rollbackCancelledDownload(
+                existingAudio.rollbackCancelledDownload(
                     context = context,
                     song = song,
                     storedAudio = storedAudio,
@@ -387,7 +388,7 @@ internal class DownloadCommitArtifacts(
             return
         }
         runCatching {
-            port.rollbackCancelledDownload(
+            existingAudio.rollbackCancelledDownload(
                 context = context,
                 song = song,
                 storedAudio = storedAudio,
@@ -409,7 +410,7 @@ internal class DownloadCommitArtifacts(
         val songKey = song.stableKey()
         deletePendingWorkingDownloadArtifacts(appContext, setOf(songKey))
         if (preserveExistingAudio) return
-        port.cleanupUnfinalizedDownloadForRetry(
+        existingAudio.cleanupUnfinalizedDownloadForRetry(
             context = appContext,
             song = song,
             forceStorageRefresh = forceStorageRefresh
@@ -586,20 +587,4 @@ internal class DownloadCommitArtifacts(
             failedCount = result.failedCount
         )
     }
-}
-
-internal interface DownloadCommitArtifactsPort {
-    suspend fun rollbackCancelledDownload(
-        context: Context,
-        song: SongItem,
-        storedAudio: StoredEntry?,
-        sidecarReferences: DownloadedSidecarReferences? = null,
-        operationId: String? = null
-    )
-
-    suspend fun cleanupUnfinalizedDownloadForRetry(
-        context: Context,
-        song: SongItem,
-        forceStorageRefresh: Boolean
-    )
 }

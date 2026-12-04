@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,9 +10,7 @@ import org.junit.Test
 class BatchDownloadExecutionHostCharacterizationTest {
     @Test
     fun `batch production path does not bypass the OS execution host`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
 
         assertFalse(
             "batch path still calls the legacy playlist transfer loop",
@@ -22,9 +20,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch reuses the durable queue operation instead of creating a second identity`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val preparationBody = methodBody(source, "prepareBatchDownloadTasks")
         val schedulingBody = methodBody(source, "schedulePendingBatchDownload")
 
@@ -44,9 +40,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch artifact lease is owned by the durable queue operation`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val artifactBody = methodBody(source, "claimAndPrepareBatchArtifact")
 
         assertTrue(
@@ -63,9 +57,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch does not cache in flight artifact ownership across preparation retries`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val artifactBody = methodBody(source, "claimAndPrepareBatchArtifact")
 
         assertTrue(
@@ -81,10 +73,8 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `orphan reclaim does not let the current retry operation self lock`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val reclaimBody = methodBody(source, "reclaimOrphanedTransferLeaseIfSafe")
+        val source = batchDownloadManagerSource()
+        val reclaimBody = downloadManagerWorkflowBody(source, "reclaimOrphanedTransferLeaseIfSafe")
 
         assertTrue(reclaimBody.contains("candidateId == normalizedOperationId"))
         assertTrue(reclaimBody.contains("readOperationHeaders("))
@@ -93,9 +83,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `terminal callbacks settle batches by operation identity when task state is gone`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val taskStatusBody = methodBody(source, "updateTaskStatus")
         val terminalBody = methodBody(source, "persistBatchMemberTerminal")
         val presentationBody = methodBody(source, "markBatchDownloadPresentationTerminal")
@@ -108,9 +96,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `batch launch delegates preparation and scheduling out of its coroutine lambda`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val launchBody = methodBody(source, "startBatchDownloadConfirmed")
 
         assertTrue(
@@ -129,9 +115,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `schedule rejection keeps the durable operation journal`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val schedulingBody = methodBody(source, "schedulePendingBatchDownload")
         val rejectionBlocks = Regex(
             "DownloadExecutionSchedule\\.Rejected[\\s\\S]{0,700}"
@@ -146,9 +130,7 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     fun `queued host stages publish through the durable task projection`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
+        val source = batchDownloadManagerSource()
         val stageBody = methodBody(source, "publishDownloadStage")
 
         assertTrue(stageBody.contains("updateDownloadProgress("))
@@ -156,10 +138,90 @@ class BatchDownloadExecutionHostCharacterizationTest {
         assertFalse(stageBody.contains("AudioDownloadManager.progressPublisher.publishStageProgress("))
     }
 
-    private fun methodBody(source: String, methodName: String): String {
-        return moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
-            source,
-            methodName
+    @Test
+    fun `batch scheduling stops after the first admission expires`() {
+        val source = batchDownloadManagerSource()
+        val batchBody = methodBody(source, "schedulePendingBatchDownloads")
+        val callIndex = batchBody.indexOf("val admitted = schedulePendingBatchDownload(")
+        val breakIndex = batchBody.indexOf("break", callIndex)
+        val signatureIndex = source.indexOf(
+            "internal suspend fun schedulePendingBatchDownload("
+        )
+        val returnTypeIndex = source.indexOf("): Boolean {", signatureIndex)
+
+        assertTrue(callIndex >= 0)
+        assertTrue(breakIndex > callIndex)
+        assertTrue(signatureIndex >= 0)
+        assertTrue(returnTypeIndex > signatureIndex)
+    }
+
+    @Test
+    fun `batch clears stale cancellation identities before reading in flight operations`() {
+        val source = batchDownloadManagerSource()
+        val batchBody = methodBody(source, "startBatchDownload")
+        val admittedIndex = batchBody.indexOf("val admittedSongs =")
+        val clearIndex = batchBody.indexOf(
+            "clearSongCancellationForFreshStart(",
+            admittedIndex
+        )
+        val inFlightIndex = batchBody.indexOf("val inFlightOperationsBySongKey =", admittedIndex)
+
+        assertTrue(admittedIndex >= 0)
+        assertTrue("fresh-start fence must precede in-flight reuse", clearIndex > admittedIndex)
+        assertTrue("in-flight lookup must follow the fresh-start fence", inFlightIndex > clearIndex)
+    }
+
+    @Test
+    fun `batch staging stops when preflight rejects a stage`() {
+        val source = batchDownloadManagerSource()
+        val stagingBody = functionBody(source, "stageAdmittedBatchSongs")
+
+        listOf(
+            "findAdmittedBatchCandidates",
+            "findBatchStageCandidatesAfterCancellation",
+            "settlePreviouslyCompletedBatchSongs"
+        ).forEach { step ->
+            assertTrue(
+                "$step must terminate staging on a null result",
+                Regex("""\b$step\([^)]*\)\s*\?: return\b""").containsMatchIn(stagingBody)
+            )
+        }
+    }
+
+    @Test
+    fun `batch preparation exits before continuing after a handled artifact or rejected window`() {
+        val source = batchDownloadManagerSource()
+        val preparationBody = functionBody(source, "prepareAndScheduleBatchDownloadSession")
+        val songBody = functionBody(source, "prepareBatchDownloadSongAdmitted")
+
+        assertTrue(
+            Regex(
+                """if\s*\(!prepareBatchSessionArtifactClaims\([^)]*\)\)\s*\{\s*""" +
+                    """batchPresentation\.clearBatchDownloadPresentationWithoutOutstandingWork\(session\)\s*return\b"""
+            ).containsMatchIn(preparationBody)
+        )
+        assertTrue(exitsWhenBatchStepReturns(preparationBody, "!prepareClaimableBatchWindow"))
+        assertTrue(exitsWhenBatchStepReturns(songBody, "settleClaimedBatchArtifactIfPossible"))
+        assertTrue(exitsWhenBatchStepReturns(songBody, "settlePreparedBatchAudioIfPresent"))
+    }
+
+    @Test
+    fun `batch host admission exits before request creation when scheduling is disallowed`() {
+        val schedulingBody = functionBody(batchDownloadManagerSource(), "schedulePendingBatchDownload")
+        val exitedAdmission = Regex(
+            """if\s*\(!canSchedulePreparedBatchRequest\([^)]*\)\s*\)\s*\{\s*return@scheduleAdmission\b"""
+        ).find(schedulingBody)
+
+        assertTrue("rejected scheduling must exit the admission callback", exitedAdmission != null)
+        assertTrue(
+            schedulingBody.indexOf("buildPreparedBatchExecutionRequest(") >
+                checkNotNull(exitedAdmission).range.last
         )
     }
+
+    private fun exitsWhenBatchStepReturns(body: String, step: String): Boolean =
+        Regex("""if\s*\(${Regex.escape(step)}\([^)]*\)\s*\)\s*\{\s*return\b""").containsMatchIn(body)
+
+    private fun methodBody(source: String, methodName: String): String =
+        downloadManagerWorkflowBody(source, methodName)
 }

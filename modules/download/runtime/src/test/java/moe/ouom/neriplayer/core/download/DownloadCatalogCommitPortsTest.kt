@@ -8,18 +8,11 @@ import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.manager.batch.GlobalDownloadManagerClearCoordinatorPort
 import moe.ouom.neriplayer.core.download.manager.batch.GlobalDownloadManagerClearRecoveryPort
-import moe.ouom.neriplayer.core.download.manager.catalog.delete.GlobalDownloadManagerCatalogDeleteFilesPort
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.GlobalDownloadManagerCatalogDeletionPort
-import moe.ouom.neriplayer.core.download.manager.catalog.delete.GlobalDownloadManagerDeleteWaitingTasksPort
-import moe.ouom.neriplayer.core.download.manager.catalog.metadata.GlobalDownloadManagerCatalogMetadataPort
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.GlobalDownloadManagerCatalogScanPort
 import moe.ouom.neriplayer.core.download.manager.catalog.playback.GlobalDownloadManagerCatalogPlaybackPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerCommitArtifactsPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerCoreCommitPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerCorePublicationRecoveryPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerEnrichmentPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerFinalizationPort
-import moe.ouom.neriplayer.core.download.manager.commit.GlobalDownloadManagerFinalizedPublicationPort
+import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -47,6 +40,12 @@ class DownloadCatalogCommitPortsTest {
     private val harness = DownloadClearTestHarness(directory)
     private val manager get() = harness.manager
     private val song = testSong(8_416L)
+    private val optimisticCatalogEntry by lazy { DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog) }
+    private val taskPresentationUpdates by lazy {
+        DownloadTaskPresentationUpdates(
+            manager.batchPresentation, manager.batchPresentations, manager.progressController, manager.taskStore
+        )
+    }
 
     @Before
     fun setUp() = harness.setUp()
@@ -84,7 +83,7 @@ class DownloadCatalogCommitPortsTest {
     @Test
     fun `delete adapters ignore empty cancellation and retry requests`() {
         val unusedContext = mock(Context::class.java)
-        assertNull(GlobalDownloadManagerCatalogDeleteFilesPort.requestDownloadTaskCancellation(emptyList()))
+        assertNull(GlobalDownloadManager.requestDownloadTaskCancellation(emptyList()))
         GlobalDownloadManagerCatalogDeletionPort.scheduleDeleteCleanupRetry(unusedContext, emptyList(), null)
         verifyNoInteractions(unusedContext)
     }
@@ -98,9 +97,9 @@ class DownloadCatalogCommitPortsTest {
     }
 
     @Test
-    fun `catalog metadata adapter projects the stored audio reference`() {
+    fun `optimistic catalog entry projects the stored audio reference`() {
         val entry = StoredEntry("song.mp3", "/music/song.mp3", "", "/music/song.mp3", 120L, 15L)
-        val downloaded = GlobalDownloadManagerCatalogMetadataPort.buildOptimisticDownloadedSong(song, entry, null)
+        val downloaded = optimisticCatalogEntry.buildOptimisticDownloadedSongImpl(song, entry, null)
 
         assertEquals(entry.reference, downloaded.filePath)
         assertEquals(entry.sizeBytes, downloaded.fileSize)
@@ -114,11 +113,11 @@ class DownloadCatalogCommitPortsTest {
     }
 
     @Test
-    fun `delete wait adapter publishes progress for the operation`() {
+    fun `task presentation publishes delete wait progress for the operation`() {
         val operationId = "delete-wait-port-test"
         val progress = manager.progressCheckpoints.latestProgressStore
         try {
-            GlobalDownloadManagerDeleteWaitingTasksPort.publishDownloadStage(
+            taskPresentationUpdates.publishDownloadStage(
                 song, DownloadStage.WAITING_DELETE_CLEANUP, operationId, 9L, 0L, 0L
             )
             assertEquals(DownloadStage.WAITING_DELETE_CLEANUP, progress.latest(operationId)?.stage)
@@ -129,14 +128,12 @@ class DownloadCatalogCommitPortsTest {
     }
 
     @Test
-    fun `commit and finalization adapters update the same task attempt`() {
+    fun `facade and shared presentation update the same task attempt`() {
         val songKey = song.stableKey()
         val attemptId = checkNotNull(manager.taskStore.prepareDownloadTask(song))
         val updates = listOf(
-            GlobalDownloadManagerCoreCommitPort::updateTaskStatus,
-            GlobalDownloadManagerCorePublicationRecoveryPort::updateTaskStatus,
-            GlobalDownloadManagerFinalizedPublicationPort::updateTaskStatus,
-            GlobalDownloadManagerFinalizationPort::updateTaskStatus
+            GlobalDownloadManager::updateTaskStatus,
+            taskPresentationUpdates::updateTaskStatusImpl
         )
         try {
             for (update in updates) {
@@ -150,19 +147,19 @@ class DownloadCatalogCommitPortsTest {
     }
 
     @Test
-    fun `enrichment adapter leaves a missing operation alone`() = runBlocking {
-        assertFalse(GlobalDownloadManagerEnrichmentPort.requeueInvalidCoreAudio(
+    fun `invalid core recovery leaves a missing operation alone`() = runBlocking {
+        assertFalse(GlobalDownloadManager.requeueInvalidCoreAudio(
             harness.context, song, "missing-enrichment-operation", null, null,
             "CORE_AUDIO_IDENTITY_MISMATCH", directoryLeaseOwned = true
         ))
     }
 
     @Test
-    fun `artifact cleanup adapter leaves the task when there is no audio to clean`() = runBlocking {
+    fun `artifact cleanup leaves the task when there is no audio to clean`() = runBlocking {
         val songKey = song.stableKey()
         val attemptId = checkNotNull(manager.taskStore.prepareDownloadTask(song))
         try {
-            GlobalDownloadManagerCommitArtifactsPort.cleanupUnfinalizedDownloadForRetry(
+            GlobalDownloadManager.cleanupUnfinalizedDownloadForRetry(
                 harness.context, song, forceStorageRefresh = false
             )
             assertEquals(attemptId, manager.taskStore.findTask(songKey)?.attemptId)

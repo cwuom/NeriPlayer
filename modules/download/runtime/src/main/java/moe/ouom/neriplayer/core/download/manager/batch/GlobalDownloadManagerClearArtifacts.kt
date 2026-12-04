@@ -1,5 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.artifact.*
+import moe.ouom.neriplayer.core.download.manager.admission.*
+import moe.ouom.neriplayer.core.download.manager.catalog.*
+import moe.ouom.neriplayer.core.download.manager.facade.*
+import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.state.*
+import moe.ouom.neriplayer.core.download.policy.*
+import moe.ouom.neriplayer.core.player.download.*
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -24,6 +32,14 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deletePendi
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+
+/** 清空时仍需保留 lease 身份，等待后台完成提交边界收敛 */
+internal val CLEAR_LEASE_RELEASE_OPERATION_STATES = setOf(
+    "COMMITTING",
+    "CORE_COMMITTED",
+    "ASSETS_ENRICHING",
+    "DEGRADED_COMPLETE"
+)
 
 /** pending 产物清理和目录复查的结果，决定本轮能否继续删除工作文件 */
 internal data class DownloadClearPendingArtifactState(

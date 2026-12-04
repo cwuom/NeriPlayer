@@ -12,10 +12,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
 import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
+import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.model.download.BatchDownloadOverallProgress
@@ -35,13 +35,12 @@ internal interface BatchMemberSettlementPort {
     fun onPresentationCompleted(presentationId: Long)
 }
 
-internal class GlobalDownloadManagerBatchMemberSettlementPort(
-    private val manager: GlobalDownloadManager
+internal class DownloadBatchMemberSettlement(
+    override val batchPresentations: DownloadBatchPresentationRegistry,
+    private val taskStore: DownloadTaskStore,
+    private val batchPresentation: DownloadBatchPresentation
 ) : BatchMemberSettlementPort {
-    override val batchPresentations: DownloadBatchPresentationRegistry
-        get() = manager.batchPresentations
-
-    override fun liveSongKeys(): Set<String> = manager.taskStore.currentTasks()
+    override fun liveSongKeys(): Set<String> = taskStore.currentTasks()
         .filter { task ->
             task.status == DownloadStatus.QUEUED ||
                 task.status == DownloadStatus.DOWNLOADING ||
@@ -52,7 +51,7 @@ internal class GlobalDownloadManagerBatchMemberSettlementPort(
     override fun isClearFenceActive(context: Context): Boolean = isDownloadClearFenceActive(context)
 
     override fun onPresentationCompleted(presentationId: Long) {
-        manager.batchPresentation.scheduleCompletedBatchDownloadPresentationRemoval(presentationId)
+        batchPresentation.scheduleCompletedBatchDownloadPresentationRemoval(presentationId)
     }
 }
 
@@ -63,8 +62,6 @@ internal class GlobalDownloadManagerBatchMemberSettlementPort(
  * 不收口的话进度卡会一直停在未完成
  */
 internal class BatchMemberStallSettlement(private val port: BatchMemberSettlementPort) {
-
-    constructor(manager: GlobalDownloadManager) : this(GlobalDownloadManagerBatchMemberSettlementPort(manager))
 
     fun observe(
         scope: CoroutineScope,

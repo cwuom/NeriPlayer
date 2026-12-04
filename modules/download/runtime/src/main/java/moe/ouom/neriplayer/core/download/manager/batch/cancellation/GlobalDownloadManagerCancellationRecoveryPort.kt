@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download.manager.batch.cancellation
 
 import android.content.Context
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.batch.scheduleCancellationConvergence
 
 internal object GlobalDownloadManagerCancellationRecoveryPort : DownloadCancellationRecoveryPort {
     override fun scheduleCancellationConvergence(

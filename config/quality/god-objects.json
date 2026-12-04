@@ -14,9 +14,9 @@
     "budget": {
       "mutableProperties": 0,
       "exposedMutableState": 0,
-      "extensionFiles": 16,
-      "extensionMembers": 135,
-      "lines": 1139
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 1105
     }
   },
   "ManagedDownloadStorage": {
@@ -86,7 +86,7 @@
       "exposedMutableState": 0,
       "extensionFiles": 0,
       "extensionMembers": 0,
-      "lines": 157
+      "lines": 156
     }
   },
   "DlnaCastManager": {

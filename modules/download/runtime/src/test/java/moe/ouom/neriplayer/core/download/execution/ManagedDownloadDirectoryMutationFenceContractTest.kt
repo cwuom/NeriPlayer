@@ -83,7 +83,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val managerSource = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val recoveryBody = methodBody(
+        val recoveryBody = downloadManagerWorkflowBody(
             managerSource,
             "reconcilePendingDownloadsBeforeMigrationDetailed"
         )
@@ -189,7 +189,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val managerSource = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val recoveryBody = methodBody(managerSource, "recoverPendingAudioWritesFromRoot")
+        val recoveryBody = downloadManagerWorkflowBody(managerSource, "recoverPendingAudioWritesFromRoot")
         val sourceRootIndex = recoveryBody.indexOf("sourceRootRecovery")
         val rootReadIndex = recoveryBody.indexOf("readDownloadedMetadataFromRoot(")
         val promotionIndex = recoveryBody.indexOf("promoteCoreCommittedPendingAudio(")
@@ -347,7 +347,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val body = methodBody(source, "recoverPendingAudioWritesFromRoot")
+        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
         val sourceBranch = body.substringAfter("if (sourceRootRecovery) {")
             .substringBefore("val promoted = ManagedDownloadStorage.promoteCoreCommittedPendingAudio(")
 
@@ -371,7 +371,7 @@ class ManagedDownloadDirectoryMutationFenceContractTest {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         )
-        val deferralCatch = source
+        val deferralCatch = downloadManagerWorkflowBody(source, "startDownloadConfirmed")
             .substringAfter("catch (error: DownloadStorageMutationDeferredException)")
             .substringBefore("catch (_: CancellationException)")
 

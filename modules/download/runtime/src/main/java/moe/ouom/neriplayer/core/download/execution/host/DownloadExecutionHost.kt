@@ -8,8 +8,9 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.recovery.ExistingDownloadOperationEntryPoint
 import moe.ouom.neriplayer.core.download.execution.scheduling.deadline.DownloadRetryDeadlineWakeCoordinator
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.network.currentDownloadParallelism
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadHostCollaborators
+import moe.ouom.neriplayer.core.player.download.wiring.buildTransferPermitOwnersProvider
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
@@ -24,9 +25,7 @@ class DefaultDownloadExecutionHost(
     downloadParallelismProvider: (Context) -> Int =
         ::currentDownloadParallelism,
     pendingUidtGraceDelayProvider: ((Context, DownloadExecutionRequest) -> Long)? = null,
-    transferPermitOwnersProvider: () -> Set<String> = {
-        AudioDownloadManager.transferPermitRegistry.snapshot().heldPermitOwners
-    },
+    transferPermitOwnersProvider: () -> Set<String> = buildTransferPermitOwnersProvider(),
     retryDeadlineWakeCoordinator: DownloadRetryDeadlineWakeCoordinator =
         DownloadRetryDeadlineWakeCoordinator { context, delayMs ->
             ForegroundDownloadWorker.schedulePump(context, initialDelayMs = delayMs)
@@ -42,9 +41,13 @@ class DefaultDownloadExecutionHost(
     private val transfers = DownloadExecutionTransferSlots(
         operationStore, admission, transferOwnership, scheduling, transferPermitOwnersProvider
     )
-    private val cancellation = DownloadExecutionHostCancellation(operationStore, sdkInt, admission, ownership, scheduling)
+    private val audio = buildAudioDownloadHostCollaborators()
+    private val cancellation = DownloadExecutionHostCancellation(
+        operationStore, sdkInt, admission, ownership, scheduling, audio.operationRegistry, audio.cancellation
+    )
     private val runner = DownloadExecutionHostExecution(
-        operationStore, entryPoint, admission, ownership, transferOwnership, scheduling, tickets, transfers
+        operationStore, entryPoint, admission, ownership, transferOwnership, scheduling, tickets, transfers,
+        audio.networkRecovery
     )
     private val pump = DownloadExecutionHostPump(
         retryDeadlineWakeCoordinator,
@@ -127,14 +130,10 @@ class DefaultDownloadExecutionHost(
 
     override fun markUserRequestedProcessExitOperations(context: Context): Set<String> = processExit.markUserRequestedProcessExitOperations(context)
 
-    override suspend fun execute(
-        context: Context,
-        operationId: String
-    ): DownloadExecutionResult = runner.execute(context, operationId)
+    override suspend fun execute(context: Context, operationId: String): DownloadExecutionResult =
+        runner.execute(context, operationId)
 
-    override suspend fun pump(
-        context: Context
-    ): DownloadExecutionPumpResult = pump.pump(context)
+    override suspend fun pump(context: Context): DownloadExecutionPumpResult = pump.pump(context)
 
     internal fun releaseHandoffAdmissionIfIdle(
         context: Context,

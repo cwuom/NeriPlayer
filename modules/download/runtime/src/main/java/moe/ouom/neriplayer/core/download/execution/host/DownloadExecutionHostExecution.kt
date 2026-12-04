@@ -13,7 +13,7 @@ import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeW
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTraceToken
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.network.DownloadNetworkRecoveryMonitor
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
@@ -29,7 +29,8 @@ internal class DownloadExecutionHostExecution(
     private val transferOwnership: DownloadExecutionTransferOwnership,
     private val scheduling: DownloadExecutionHostScheduling,
     private val tickets: DownloadExecutionScheduleTickets,
-    private val transfers: DownloadExecutionTransferSlots
+    private val transfers: DownloadExecutionTransferSlots,
+    private val audioNetworkRecovery: () -> DownloadNetworkRecoveryMonitor
 ) {
     suspend fun execute(
         context: Context,
@@ -246,7 +247,7 @@ internal class DownloadExecutionHostExecution(
                 operationId = normalizedId,
                 allowExistingRunning = true,
                 currentNetworkGeneration =
-                    AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
+                    audioNetworkRecovery().currentDownloadNetworkGeneration()
             )
         ) {
             return resolveClaimFailureResult(

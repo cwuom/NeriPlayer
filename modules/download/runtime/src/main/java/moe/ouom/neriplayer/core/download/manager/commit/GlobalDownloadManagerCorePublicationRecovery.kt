@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
+import moe.ouom.neriplayer.core.download.manager.recovery.DownloadCoreAudioLookup
 import android.content.Context
 import java.util.Locale
 import java.util.UUID
@@ -31,7 +33,6 @@ import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellatio
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -105,7 +106,8 @@ internal class DownloadCorePublicationRecovery(
     private val downloadedAudioMetadataStore: DownloadedAudioMetadataStore,
     private val managedDownloadArtifactCoordinator: ManagedDownloadArtifactCoordinator,
     private val requestGenerationTracker: DownloadRequestGenerationTracker,
-    private val port: DownloadCorePublicationRecoveryPort
+    private val coreAudioLookup: DownloadCoreAudioLookup,
+    private val taskPresentationUpdates: DownloadTaskPresentationUpdates
 ) {
     internal suspend fun recoverCorePublicationAfterExecutionCancellation(
         context: Context,
@@ -161,7 +163,7 @@ internal class DownloadCorePublicationRecovery(
             ) {
                 return@withContext false
             }
-            val recoveryCandidate = port.resolveCoreRecoveryAudioCandidate(
+            val recoveryCandidate = coreAudioLookup.resolveCoreRecoveryAudioCandidate(
                 context = appContext,
                 song = song,
                 operationId = normalizedOperationId,
@@ -339,14 +341,14 @@ internal class DownloadCorePublicationRecovery(
         } else {
             DownloadStatus.WAITING_NETWORK
         }
-        port.updateTaskStatus(
+        taskPresentationUpdates.updateTaskStatusImpl(
             songKey = song.stableKey(),
             status = taskStatus,
             expectedAttemptId = expectedAttemptId,
             settleBatchPresentation = false
         )
         if (taskStatus == DownloadStatus.DOWNLOADING) {
-            port.publishDownloadStage(
+            taskPresentationUpdates.publishDownloadStage(
                 song = song,
                 stage = DownloadStage.WAITING_RETRY,
                 operationId = normalizedOperationId,
@@ -540,13 +542,13 @@ internal class DownloadCorePublicationRecovery(
                 )
             }
             audioCancellation.markCoreCommittedOperation(recoveryOperationId)
-            port.updateTaskStatus(
+            taskPresentationUpdates.updateTaskStatusImpl(
                 songKey = song.stableKey(),
                 status = DownloadStatus.WAITING_NETWORK,
                 expectedAttemptId = expectedAttemptId,
                 settleBatchPresentation = false
             )
-            port.publishDownloadStage(
+            taskPresentationUpdates.publishDownloadStage(
                 song = song,
                 stage = DownloadStage.WAITING_RETRY,
                 operationId = recoveryOperationId,
@@ -636,7 +638,7 @@ internal class DownloadCorePublicationRecovery(
             coreAudioCommitted, operationState
         ) ?: return
         val taskStatus = resolvePostCoreEnrichmentTaskStatus(coreAudioCommitted = committedCore)
-        port.updateTaskStatus(
+        taskPresentationUpdates.updateTaskStatusImpl(
             songKey = song.stableKey(),
             status = taskStatus,
             expectedAttemptId = expectedAttemptId,
@@ -644,7 +646,7 @@ internal class DownloadCorePublicationRecovery(
             operationId = normalizedOperationId
         )
         if (taskStatus == DownloadStatus.QUEUED) {
-            port.publishDownloadStage(
+            taskPresentationUpdates.publishDownloadStage(
                 song = song,
                 stage = DownloadStage.WAITING_RETRY,
                 operationId = normalizedOperationId,
@@ -880,31 +882,4 @@ internal class DownloadCorePublicationRecovery(
             )
         }
     }
-}
-
-internal interface DownloadCorePublicationRecoveryPort {
-    suspend fun resolveCoreRecoveryAudioCandidate(
-        context: Context,
-        song: SongItem,
-        operationId: String?,
-        allowFormalAudio: Boolean = false
-    ): CoreRecoveryAudioCandidate?
-
-    fun updateTaskStatus(
-        songKey: String,
-        status: DownloadStatus,
-        expectedAttemptId: Long? = null,
-        settleBatchPresentation: Boolean = true,
-        operationId: String? = null,
-        failureReason: DownloadFailureReason? = null
-    )
-
-    fun publishDownloadStage(
-        song: SongItem,
-        stage: DownloadStage,
-        operationId: String? = null,
-        attemptId: Long? = null,
-        bytesRead: Long = 0L,
-        totalBytes: Long = 0L
-    )
 }

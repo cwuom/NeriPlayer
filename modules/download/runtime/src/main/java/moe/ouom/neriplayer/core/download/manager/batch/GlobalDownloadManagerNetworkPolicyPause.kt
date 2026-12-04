@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.manager.runtime.scheduleWifiBoundDownloadWakeTasks
 import android.content.Context
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
@@ -22,8 +23,7 @@ internal class DownloadNetworkPolicyPause(
     private val scheduling: DownloadScheduling,
     private val audioOperations: () -> AudioDownloadOperationRegistry,
     private val currentNetworkGeneration: () -> Long,
-    private val pauseAudioDownloads: (Collection<String>) -> Unit,
-    private val port: DownloadNetworkPolicyPausePort
+    private val pauseAudioDownloads: (Collection<String>) -> Unit
 ) {
     fun recoverPendingDownloadsOnCurrentNetwork(context: Context) {
         val appContext = context.applicationContext
@@ -85,11 +85,7 @@ internal class DownloadNetworkPolicyPause(
                 )
             }
         }
-        port.scheduleWifiBoundDownloadWakeTasks(context, policySnapshot.affectedSongKeys)
+        scheduleWifiBoundDownloadWakeTasks(context, policySnapshot.affectedSongKeys)
         return true
     }
-}
-
-internal interface DownloadNetworkPolicyPausePort {
-    fun scheduleWifiBoundDownloadWakeTasks(context: Context, songKeys: Set<String>)
 }

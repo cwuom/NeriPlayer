@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.policy.DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
+import moe.ouom.neriplayer.core.download.policy.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -29,7 +31,7 @@ class DownloadFailureReasonTest {
             )
         }
         assertEquals(
-            GlobalDownloadManager.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE,
+            DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE,
             downloadSourceUnavailableErrorCode(DownloadFailureReason.SOURCE_UNAVAILABLE)
         )
         assertNull(downloadFailureReasonForErrorCode("DOWNLOAD_INTEGRITY_CHECKSUM_MISMATCH"))
@@ -44,7 +46,7 @@ class DownloadFailureReasonTest {
                 operationState = "INVALID",
                 stopRequestedByUser = false,
                 batchStateBits = null,
-                lastErrorCode = GlobalDownloadManager.DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
+                lastErrorCode = DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
             )?.failureReason
         )
         assertEquals(
@@ -53,7 +55,7 @@ class DownloadFailureReasonTest {
                 operationState = "INVALID",
                 stopRequestedByUser = false,
                 batchStateBits = null,
-                lastErrorCode = GlobalDownloadManager.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
+                lastErrorCode = DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
             )?.failureReason
         )
         assertNull(

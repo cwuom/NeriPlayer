@@ -1,12 +1,19 @@
 package moe.ouom.neriplayer.core.download.policy
 
+import moe.ouom.neriplayer.core.download.artifact.*
+import moe.ouom.neriplayer.core.download.manager.admission.*
+import moe.ouom.neriplayer.core.download.manager.batch.*
+import moe.ouom.neriplayer.core.download.manager.catalog.*
+import moe.ouom.neriplayer.core.download.manager.facade.*
+import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.state.*
+import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.core.download.DownloadedSongMetadataSyncOutcome
 import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.runtime.POST_CORE_DOWNLOAD_OPERATION_STATES
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -36,6 +43,14 @@ import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
+
+internal const val DOWNLOAD_TRANSIENT_FAILURE_ERROR_CODE = "DOWNLOAD_TRANSIENT_FAILURE"
+
+internal const val DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE = "NETWORK_UNAVAILABLE"
+
+internal const val DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE = "DOWNLOAD_SOURCE_PREVIEW_ONLY"
+
+internal const val DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE = "DOWNLOAD_SOURCE_UNAVAILABLE"
 
 internal fun shouldRebuildDownloadedLibrarySnapshot(recoveredArtifactCount: Int): Boolean {
     return recoveredArtifactCount > 0
@@ -486,16 +501,16 @@ internal data class RecoveredDownloadTaskPresentation(
 internal fun downloadSourceUnavailableErrorCode(reason: DownloadFailureReason): String =
     when (reason) {
         DownloadFailureReason.PREVIEW_ONLY ->
-            GlobalDownloadManager.DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
+            DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
         DownloadFailureReason.SOURCE_UNAVAILABLE ->
-            GlobalDownloadManager.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
+            DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
     }
 
 internal fun downloadFailureReasonForErrorCode(errorCode: String?): DownloadFailureReason? =
     when (errorCode?.trim()) {
-        GlobalDownloadManager.DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE ->
+        DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE ->
             DownloadFailureReason.PREVIEW_ONLY
-        GlobalDownloadManager.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE ->
+        DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE ->
             DownloadFailureReason.SOURCE_UNAVAILABLE
         else -> null
     }
@@ -522,7 +537,7 @@ internal fun recoveredDownloadTaskPresentation(
     val waitsForNetwork =
         (batchStateBits ?: 0) and DownloadBatchState.NETWORK_WAIT != 0 ||
             normalizedErrorCode == "NETWORK_POLICY_WAITING" ||
-            normalizedErrorCode == GlobalDownloadManager.DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE
+            normalizedErrorCode == DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE
     if (waitsForNetwork) {
         return RecoveredDownloadTaskPresentation(
             status = DownloadStatus.WAITING_NETWORK,

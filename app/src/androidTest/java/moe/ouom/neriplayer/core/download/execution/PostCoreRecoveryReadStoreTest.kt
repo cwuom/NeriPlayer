@@ -11,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecoveryResult
-import moe.ouom.neriplayer.core.download.manager.runtime.recoverPostCoreDownloadsForWorkerImpl
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -74,7 +73,7 @@ class PostCoreRecoveryReadStoreTest {
                 ), "CORE_COMMITTED")
                 val before = requireNotNull(dao.find(operationId))
                 assertEquals(PostCoreDownloadRecoveryResult.WAITING_NETWORK,
-                    GlobalDownloadManager.recoverPostCoreDownloadsForWorkerImpl(offline))
+                    GlobalDownloadManager.recoverPostCoreDownloadsForWorker(offline))
                 assertEquals(before, dao.find(operationId))
                 assertTrue(GlobalDownloadManager.assetEnrichmentCoordinator.activeOperationIds().isEmpty())
             } finally { DownloadExecutionRoomStore.delete(context, operationId) }

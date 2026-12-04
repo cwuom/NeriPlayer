@@ -52,7 +52,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val initializationBody = methodBody(source, "initialize")
+        val initializationBody = downloadManagerWorkflowBody(source, "initialize")
         val schedulingBody = methodBody(source, "schedulePersistedTerminalTemporaryWriteCleanup")
 
         assertTrue(initializationBody.contains("startupRecovery.failedCount > 0"))
@@ -75,7 +75,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val observerBody = methodBody(source, "observeStorageStartupRecovery")
+        val observerBody = downloadManagerWorkflowBody(source, "observeStorageStartupRecovery")
 
         assertTrue(observerBody.contains("if (result.failedCount > 0)"))
         assertTrue(

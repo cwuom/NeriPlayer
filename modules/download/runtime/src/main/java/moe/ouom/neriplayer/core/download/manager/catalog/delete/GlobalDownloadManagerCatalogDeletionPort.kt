@@ -4,7 +4,6 @@ import android.content.Context
 import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.download.DownloadedSongDeleteSession
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.batch.requestAllDownloadTaskCancellation
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 

@@ -25,6 +25,21 @@ internal class DownloadBatchPresentationRegistry {
         presentationsState.asStateFlow()
     private val activeJobs = Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())
 
+    internal fun clearBatchDownloadPresentation(batchId: Long? = null) {
+        if (batchId == null) {
+            forgetAllDurableIdentities()
+        } else {
+            forgetDurableIdentity(batchId)
+        }
+        update { presentations ->
+            if (batchId == null) {
+                emptyMap()
+            } else {
+                presentations - batchId
+            }
+        }
+    }
+
     fun nextPresentationId(): Long = presentationIds.incrementAndGet()
 
     fun durableIdentity(presentationId: Long): DownloadBatchIdentity? =

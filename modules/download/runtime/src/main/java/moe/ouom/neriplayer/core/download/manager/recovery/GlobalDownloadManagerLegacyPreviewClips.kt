@@ -1,14 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
+import moe.ouom.neriplayer.core.download.manager.commit.inspectFinalizedDownloadedAudio
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
-import moe.ouom.neriplayer.core.download.FinalizedDownloadedAudioProbe
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.catalog.preview.LegacyPreviewClipCheckCodec
 import moe.ouom.neriplayer.core.download.catalog.preview.legacyPreviewClipCandidate
@@ -26,8 +25,7 @@ internal class LegacyPreviewClips(
     private val downloadAdmissionGate: DownloadAdmissionGate,
     private val startupRecoveryState: DownloadStartupRecoveryState,
     private val downloadedSongCatalog: DownloadedSongCatalogState,
-    private val admission: DownloadAdmission,
-    private val port: LegacyPreviewClipsPort
+    private val admission: DownloadAdmission
 ) {
     /**
      * 旧版把网易云试听片段当作完整歌曲保存；这里只做标记，不改动音频文件和 sidecar
@@ -80,7 +78,7 @@ internal class LegacyPreviewClips(
                 }
             },
             probeDurationMs = { reference ->
-                audioByReference[reference]?.let { audio -> port.inspectFinalizedDownloadedAudio(context, audio).durationMs }
+                audioByReference[reference]?.let { audio -> inspectFinalizedDownloadedAudio(context, audio).durationMs }
             }
         )
         if (result.changed) {
@@ -100,8 +98,4 @@ internal class LegacyPreviewClips(
                 "remaining=${result.remainingCount}"
         )
     }
-}
-
-internal interface LegacyPreviewClipsPort {
-    suspend fun inspectFinalizedDownloadedAudio(context: Context, audio: StoredEntry): FinalizedDownloadedAudioProbe
 }

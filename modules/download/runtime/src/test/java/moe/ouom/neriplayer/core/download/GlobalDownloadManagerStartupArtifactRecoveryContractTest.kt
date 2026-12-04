@@ -16,7 +16,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val initializeBody = methodBody(source, "initialize")
+        val initializeBody = downloadManagerWorkflowBody(source, "initialize")
         val scanIndex = initializeBody.indexOf("catalogScan.scanLocalFilesAwaitImpl(")
         val publishedBranchIndex = initializeBody.indexOf(
             "if (refreshOutcome is ManagedLibraryRefreshOutcome.Published)"
@@ -49,7 +49,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val initializeBody = methodBody(source, "initialize")
+        val initializeBody = downloadManagerWorkflowBody(source, "initialize")
         val migrationProbe = initializeBody.indexOf(
             "ManagedDownloadMigrationWorker.hasPersistedMigrationRecovery(appContext)"
         )
@@ -140,10 +140,10 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         assertTrue(publishedIndex > pendingIndex)
         assertTrue(schedulerCloseIndex > publishedIndex)
 
-        val coverBody = methodBody(source, "repairFinalizedDownloadedCoversFromRoot")
+        val coverBody = downloadManagerWorkflowBody(source, "repairFinalizedDownloadedCoversFromRoot")
         val coverLeaseIndex = coverBody.indexOf("acquireRecoveryLeaseOrNull(")
         val snapshotIndex = coverBody.indexOf("buildDownloadLibrarySnapshot(")
-        val readIndex = coverBody.indexOf("readDownloadedMetadata(")
+        val readIndex = coverBody.indexOf("downloadedAudioMetadataStore.read(")
         val writeIndex = coverBody.indexOf("publishOptimisticDownloadedSongs(")
         val coverCloseIndex = coverBody.lastIndexOf("directoryMutationLease?.close()")
 
@@ -160,8 +160,8 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
-        val publishedBody = methodBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
+        val pendingBody = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
+        val publishedBody = downloadManagerWorkflowBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
 
         listOf(pendingBody, publishedBody).forEach { body ->
             assertTrue(body.contains("withIndex()"))
@@ -180,8 +180,8 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         ).readText()
         val resumeBody = methodBody(source, "resumePostCoreDownloadsAfterProgressRestore")
         val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
-        val repairBody = methodBody(source, "repairPersistedPostCoreBatchCompletions")
-        val inFlightRecoveryBody = methodBody(source, "recoverInFlightDownloadOperations")
+        val repairBody = downloadManagerWorkflowBody(source, "repairPersistedPostCoreBatchCompletions")
+        val inFlightRecoveryBody = downloadManagerWorkflowBody(source, "recoverInFlightDownloadOperations")
         val workerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/" +
                 "PostCoreDownloadRecoveryWorker.kt"
@@ -207,7 +207,7 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val initializeBody = methodBody(source, "initialize")
+        val initializeBody = downloadManagerWorkflowBody(source, "initialize")
         val batchRestoreIndex = initializeBody.indexOf(
             "restorePersistedBatchDownloadPresentations(appContext)"
         )
@@ -234,8 +234,8 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val wifiBody = methodBody(source, "onWifiBoundDownloadNetworkRestored")
-        val recoveryBody = methodBody(source, "recoverPendingDownloadsForNetworkRestored")
+        val wifiBody = downloadManagerWorkflowBody(source, "onWifiBoundDownloadNetworkRestored")
+        val recoveryBody = downloadManagerWorkflowBody(source, "recoverPendingDownloadsForNetworkRestored")
 
         val clearIndex = wifiBody.indexOf("clearAllOpenBatchNetworkPolicyFences(")
         val rearmIndex = wifiBody.indexOf(
@@ -256,8 +256,8 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
-        val publishedBody = methodBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
+        val pendingBody = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
+        val publishedBody = downloadManagerWorkflowBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
         val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val coreDeclarationStart = source.indexOf(
             "internal suspend fun completeCoreDownloadAndEnqueueEnrichment("
@@ -356,9 +356,9 @@ class GlobalDownloadManagerStartupArtifactRecoveryContractTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val pendingBody = methodBody(source, "recoverPendingAudioWritesFromRoot")
-        val publishedBody = methodBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
-        val leaseBody = methodBody(source, "prepareFinalizedPublicationArtifactLease")
+        val pendingBody = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
+        val publishedBody = downloadManagerWorkflowBody(source, "recoverUnfinalizedPublishedAudioFromRoot")
+        val leaseBody = downloadManagerWorkflowBody(source, "prepareFinalizedPublicationArtifactLease")
         val recoveryLeaseSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/recovery/" +
                 "GlobalDownloadManagerRecoveryLease.kt"

@@ -464,7 +464,7 @@ internal class DownloadClearCoordinator(
             .filter(String::isNotBlank)
             .toSet()
         songKeys.forEach(downloadCancellation::markCancelled)
-        port.clearBatchDownloadPresentation()
+        batchPresentations.clearBatchDownloadPresentation()
         runDownloadClearStopAction("取消共享下载泵") {
             DownloadExecutionHosts.cancelAllOwned(context)
         }
@@ -754,8 +754,6 @@ internal class DownloadClearCoordinator(
 }
 
 internal interface DownloadClearCoordinatorPort {
-    fun clearBatchDownloadPresentation(batchId: Long? = null)
-
     fun requestAllDownloadTaskCancellation(
         purpose: DownloadClearPurpose = DownloadClearPurpose.TASK_PROGRESS,
         forceConvergence: Boolean = false

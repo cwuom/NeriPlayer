@@ -1,29 +1,124 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerCatalogWiring
-import moe.ouom.neriplayer.core.download.manager.catalog.delete.removeManagedDownloadArtifacts
-import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DOWNLOADED_SONG_BUILD_PARALLELISM
-import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DOWNLOAD_LIBRARY_SCAN_TARGET_MS
-import moe.ouom.neriplayer.core.download.manager.catalog.metadata.resolveDurableMetadataPlaybackReferenceImpl
-import moe.ouom.neriplayer.core.download.manager.batch.presentation.GlobalDownloadManagerBatchPresentationPort
-import moe.ouom.neriplayer.core.download.manager.batch.network.GlobalDownloadManagerNetworkPolicyPausePort
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
+import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility
+import moe.ouom.neriplayer.core.download.artifact.*
+import moe.ouom.neriplayer.core.download.artifact.DownloadCorePublicationCoordinator
+import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
+import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
+import moe.ouom.neriplayer.core.download.catalog.DownloadedSongBuilder
+import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogIndex
+import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogStore
+import moe.ouom.neriplayer.core.download.catalog.buildDownloadedSongCatalogIndex
+import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
+import moe.ouom.neriplayer.core.download.enrichment.AssetEnrichmentCoordinator
+import moe.ouom.neriplayer.core.download.generation.DownloadRequestGenerationTracker
+import moe.ouom.neriplayer.core.download.host.DownloadHosts
+import moe.ouom.neriplayer.core.download.manager.admission.*
+import moe.ouom.neriplayer.core.download.manager.admission.DownloadAdmission
+import moe.ouom.neriplayer.core.download.manager.admission.GlobalDownloadManagerAdmissionPort
+import moe.ouom.neriplayer.core.download.manager.batch.*
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadBatchPresentation
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearProgress
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadNetworkPolicyPause
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadBatchMemberSettlement
 import moe.ouom.neriplayer.core.download.manager.batch.cancellation.DownloadCancellationRecovery
 import moe.ouom.neriplayer.core.download.manager.batch.cancellation.GlobalDownloadManagerCancellationRecoveryPort
 import moe.ouom.neriplayer.core.download.manager.batch.presentation.DownloadBatchMemberPersistence
+import moe.ouom.neriplayer.core.download.manager.batch.presentation.GlobalDownloadManagerBatchPresentationPort
 import moe.ouom.neriplayer.core.download.manager.batch.request.DownloadBatchRequests
-import moe.ouom.neriplayer.core.download.manager.batch.request.GlobalDownloadManagerBatchRequestsPort
+import moe.ouom.neriplayer.core.download.manager.catalog.*
+import moe.ouom.neriplayer.core.download.manager.catalog.DeleteRecoveryCatalog
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublication
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadProgressController
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadProgressProjection
+import moe.ouom.neriplayer.core.download.manager.catalog.GlobalDownloadManagerCatalogPublicationPort
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DOWNLOADED_SONG_BUILD_PARALLELISM
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.resolveDurableMetadataPlaybackReferenceImpl
+import moe.ouom.neriplayer.core.download.manager.facade.*
+import moe.ouom.neriplayer.core.download.manager.facade.isBatchWaitingOperationReadableImpl
+import moe.ouom.neriplayer.core.download.manager.facade.matchesExpectedDownloadFileNameImpl
+import moe.ouom.neriplayer.core.download.manager.facade.resolveBatchWaitingOperationStableKeyImpl
+import moe.ouom.neriplayer.core.download.manager.facade.resolveSongLocationImpl
+import moe.ouom.neriplayer.core.download.manager.facade.shouldRestartPostCoreOperationForFreshTransferImpl
 import moe.ouom.neriplayer.core.download.manager.recovery.DownloadRecoveryLease
-import moe.ouom.neriplayer.core.download.manager.recovery.GlobalDownloadManagerLegacyPreviewClipsPort
 import moe.ouom.neriplayer.core.download.manager.recovery.LegacyPreviewClips
-import moe.ouom.neriplayer.core.download.catalog.DownloadedSongBuilder
-import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogStore
-import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
-import moe.ouom.neriplayer.core.download.generation.DownloadRequestGenerationTracker
+import moe.ouom.neriplayer.core.download.manager.recovery.METADATA_POST_PROCESSING_PARALLELISM
+import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadRuntime
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadScheduling
+import moe.ouom.neriplayer.core.download.manager.runtime.GlobalDownloadManagerSchedulingPort
+import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecoveryResult
+// 使用别名，避免门面调用同名成员自身
+import moe.ouom.neriplayer.core.download.manager.runtime.resolveManagedRestorableCoverReference as resolveRestorableCoverReferenceOnIo
+import moe.ouom.neriplayer.core.download.manager.state.*
+import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
+import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadCatalogPersistenceState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadCatalogRefreshState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadClearState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadExecutionState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadNetworkPolicyState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadProgressCheckpointState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadStartupRecoveryState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadedPlaybackRequestState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongDeleteState
+import moe.ouom.neriplayer.core.download.manager.state.TerminalTemporaryWriteCleanupState
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerCatalogWiring
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
-import moe.ouom.neriplayer.core.download.policy.runNonCancellableDownloadRollback
+import moe.ouom.neriplayer.core.download.metadata.RestorableMetadataClearPolicy
+import moe.ouom.neriplayer.core.download.policy.*
+import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoverySummary
+import moe.ouom.neriplayer.core.download.presentation.aggregateBatchDownloadProgress
+import moe.ouom.neriplayer.core.download.presentation.hasActiveDownloadOperations
+import moe.ouom.neriplayer.core.download.reconcile.ManagedLibraryReconciler
+import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
-import moe.ouom.neriplayer.core.download.host.DownloadHosts
+import moe.ouom.neriplayer.core.player.download.*
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.BatchDownloadOverallProgress
+import moe.ouom.neriplayer.data.model.download.BatchDownloadPresentationState
+import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
+import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
+import moe.ouom.neriplayer.data.model.download.DownloadProgress
+import moe.ouom.neriplayer.data.model.download.DownloadStage
+import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.download.DownloadTask
+import moe.ouom.neriplayer.data.model.download.DownloadTaskSummary
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.data.model.download.DownloadedSong
+import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
+import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
+import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
+import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
+import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -47,71 +142,6 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
  * Updated: 2026/3/24
  */
 
-import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
-import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility
-import moe.ouom.neriplayer.core.download.policy.commit.shouldPreserveAudioForCancellationRollback
-import moe.ouom.neriplayer.core.download.presentation.aggregateBatchDownloadProgress
-import moe.ouom.neriplayer.core.download.presentation.hasActiveDownloadOperations
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.model.download.BatchDownloadOverallProgress
-import moe.ouom.neriplayer.data.model.download.BatchDownloadPresentationState
-import moe.ouom.neriplayer.data.model.download.DownloadProgress
-import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
-import moe.ouom.neriplayer.data.model.download.DownloadStatus
-import moe.ouom.neriplayer.data.model.download.DownloadTask
-import moe.ouom.neriplayer.data.model.download.DownloadTaskSummary
-import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
-import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.data.model.download.DownloadedSong
-import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
-import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
-import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
-import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
-import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
-import moe.ouom.neriplayer.core.download.artifact.*
-import moe.ouom.neriplayer.core.download.manager.admission.*
-import moe.ouom.neriplayer.core.download.manager.batch.*
-import moe.ouom.neriplayer.core.download.manager.catalog.*
-import moe.ouom.neriplayer.core.download.manager.facade.*
-import moe.ouom.neriplayer.core.download.manager.runtime.*
-import moe.ouom.neriplayer.core.download.manager.state.*
-import moe.ouom.neriplayer.core.download.policy.*
-import android.content.Context
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
-import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
-import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogIndex
-import moe.ouom.neriplayer.core.download.catalog.DownloadedSongDeleteFailureDismissalStore
-import moe.ouom.neriplayer.core.download.enrichment.AssetEnrichmentCoordinator
-import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
-import moe.ouom.neriplayer.core.download.metadata.RestorableMetadataClearPolicy
-import moe.ouom.neriplayer.core.download.reconcile.ManagedLibraryReconciler
-import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
-import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.*
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
-import moe.ouom.neriplayer.common.units.DAY_MS
-import java.io.File
-import moe.ouom.neriplayer.core.download.storage.operation.content.metadataReferenceForAudio
 
 internal const val DOWNLOAD_MANAGER_TAG = "GlobalDownloadManager"
 
@@ -119,51 +149,14 @@ internal const val DOWNLOAD_MANAGER_TAG = "GlobalDownloadManager"
  * 全局下载管理器, 统一维护下载任务和本地下载列表
  */
 object GlobalDownloadManager {
-    internal const val DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE = "DOWNLOAD_SOURCE_UNAVAILABLE"
-    internal const val DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE = "DOWNLOAD_SOURCE_PREVIEW_ONLY"
-    internal const val DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE = "NETWORK_UNAVAILABLE"
-    internal const val DOWNLOAD_TRANSIENT_FAILURE_ERROR_CODE = "DOWNLOAD_TRANSIENT_FAILURE"
     internal const val DOWNLOAD_CATALOG_CACHE_FILE_NAME = "downloaded_song_catalog_v4.json"
-    internal const val DOWNLOAD_CANCEL_CONVERGENCE_MAX_ATTEMPTS = 8
-    internal const val DOWNLOAD_CANCEL_CLEANUP_PARALLELISM = 4
-    internal const val STARTUP_RECOVERY_MAX_ATTEMPTS = 3
-    internal const val STARTUP_RECOVERY_RETRY_DELAY_MS = 350L
-    internal const val STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS =
-        DOWNLOAD_LIBRARY_SCAN_TARGET_MS
-    internal const val STARTUP_ARTIFACT_RECOVERY_YIELD_BATCH_SIZE = 16
     internal const val METADATA_WRITE_MAX_ATTEMPTS = 3
     internal const val METADATA_WRITE_RETRY_DELAY_MS = 200L
     internal const val DOWNLOAD_TASK_PROGRESS_EMIT_INTERVAL_NS = 450_000_000L
-    internal const val METADATA_POST_PROCESSING_PARALLELISM = 2
     internal const val ASSET_ENRICHMENT_PARALLELISM = moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
     internal const val ASSET_ENRICHMENT_MAX_ACTIVE_JOBS = ASSET_ENRICHMENT_PARALLELISM
-    internal const val POST_CORE_RECOVERY_MAX_WINDOWS = 4
-    internal const val POST_CORE_RECOVERY_MAX_OPERATIONS = 32
-    internal const val POST_CORE_RECOVERY_WINDOW_WAIT_MS = 125_000L
-    internal const val POST_CORE_ENRICHMENT_MAX_AUTO_RETRIES = 6
-    internal const val POST_CORE_ENRICHMENT_RETRY_EXHAUSTED_ERROR =
-        "POST_CORE_ENRICHMENT_RETRY_EXHAUSTED"
-    internal const val WIFI_RECOVERY_PROBE_ATTEMPTS = 6
-    internal const val WIFI_RECOVERY_PROBE_DELAY_MS = 300L
-    /** 清空后残留的传输 lease 只在确认没有 durable owner 后回收 */
-    internal const val ORPHANED_TRANSFER_LEASE_MIN_AGE_MS = 2_000L
     internal const val MANUAL_RETRY_TRANSFER_BOOST_TTL_NS = 5L * 60L * 1_000_000_000L
     internal const val SONG_EXECUTION_LOCK_STRIPES = 256
-    internal const val PLAYBACK_METADATA_HYDRATION_DELAY_MS = 1_500L
-    internal const val LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS = 4_000L
-
-    /** 清空时仍需保留 lease 身份，等待后台完成提交边界收敛 */
-    internal val CLEAR_LEASE_RELEASE_OPERATION_STATES = setOf(
-        "COMMITTING",
-        "CORE_COMMITTED",
-        "ASSETS_ENRICHING",
-        "DEGRADED_COMPLETE"
-    )
-    internal val NETWORK_POLICY_OPERATION_STATES = (
-        moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES +
-            moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES +
-            WAITING_STORAGE_MUTATION_OPERATION_STATE
-        ).distinct()
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val startupRecoveryState = DownloadStartupRecoveryState()
@@ -216,9 +209,6 @@ object GlobalDownloadManager {
     internal val managedLibraryReconciler = ManagedLibraryReconciler()
     internal val corePublicationCoordinator = DownloadCorePublicationCoordinator()
     internal val requestGenerationTracker = DownloadRequestGenerationTracker()
-    /** 进程重启后用固定 id 回填持久 operation，避免重复创建恢复横幅 */
-    internal const val RECOVERED_BATCH_DOWNLOAD_PRESENTATION_ID = Long.MIN_VALUE
-    internal const val RECOVERED_DURABLE_BATCH_PRESENTATION_ID_START = Long.MIN_VALUE + 1L
     internal val batchPresentations = DownloadBatchPresentationRegistry()
     private val progressProjection = DownloadProgressProjection(progressCheckpoints)
     val downloadTasks: StateFlow<List<DownloadTask>> = combine(
@@ -297,31 +287,14 @@ object GlobalDownloadManager {
     val downloadedSongDeleteFailureDismissed: StateFlow<Boolean> =
         downloadedSongDeletes.failureDismissed
 
-    fun dismissDownloadedSongDeleteFailure(context: Context, deleteId: Long) {
-        synchronized(downloadedSongCatalog.mutationLock) {
-            val progress = downloadedSongDeletes.progress.value
-            if (progress == null || progress.deleteId != deleteId ||
-                progress.phase != DownloadedSongDeletePhase.FAILED
-            ) {
-                return
-            }
-            downloadedSongDeletes.updateFailureDismissed(true)
-            DownloadedSongDeleteFailureDismissalStore.write(context, true)
-        }
-    }
+    fun dismissDownloadedSongDeleteFailure(context: Context, deleteId: Long) =
+        runtimeWiring.downloadMigrationRecovery.dismissDownloadedSongDeleteFailure(context, deleteId)
 
-    internal fun restoreDownloadedSongDeleteFailureDismissal(context: Context) {
-        downloadedSongDeletes.updateFailureDismissed(
-            DownloadedSongDeleteFailureDismissalStore.read(context)
-        )
-    }
+    internal fun restoreDownloadedSongDeleteFailureDismissal(context: Context) =
+        runtimeWiring.downloadStartup.restoreDownloadedSongDeleteFailureDismissal(context)
 
-    internal fun resetDownloadedSongDeleteFailureDismissal(context: Context) {
-        synchronized(downloadedSongCatalog.mutationLock) {
-            downloadedSongDeletes.updateFailureDismissed(false)
-            DownloadedSongDeleteFailureDismissalStore.write(context, false)
-        }
-    }
+    internal fun resetDownloadedSongDeleteFailureDismissal(context: Context) =
+        runtimeWiring.downloadMigrationRecovery.resetDownloadedSongDeleteFailureDismissal(context)
 
     internal val downloadedPlayback = DownloadedPlaybackRequestState()
 
@@ -331,12 +304,8 @@ object GlobalDownloadManager {
         manualRetryBoostTtlNs = MANUAL_RETRY_TRANSFER_BOOST_TTL_NS
     )
 
-    internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) {
-        executionState.requestManualRetryTransferBoost(
-            request.operationId,
-            AudioDownloadManager.transferPermitRegistry::promoteWaitingOperation
-        )
-    }
+    internal fun requestManualRetryTransferBoost(request: DownloadExecutionRequest) =
+        runtimeWiring.downloadTransferAdmission.requestManualRetryTransferBoost(request)
 
     internal fun consumeManualRetryTransferBoost(operationId: String): Boolean =
         executionState.consumeManualRetryTransferBoost(operationId)
@@ -366,7 +335,7 @@ object GlobalDownloadManager {
         managedDownloadArtifactCoordinator = managedDownloadArtifactCoordinator,
         members = batchMemberPersistence,
         applicationContext = { DownloadHosts.environment.applicationContext },
-        currentNetworkGeneration = { AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration() },
+        currentNetworkGeneration = { audio.networkRecovery.currentDownloadNetworkGeneration() },
         port = GlobalDownloadManagerBatchPresentationPort
     )
 
@@ -374,8 +343,7 @@ object GlobalDownloadManager {
         scope = scope,
         admission = admission,
         taskStore = taskStore,
-        requestGenerationTracker = requestGenerationTracker,
-        port = GlobalDownloadManagerBatchRequestsPort
+        requestGenerationTracker = requestGenerationTracker
     )
 
     internal val cancellationRecovery = DownloadCancellationRecovery(
@@ -395,6 +363,8 @@ object GlobalDownloadManager {
         port = GlobalDownloadManagerCatalogPublicationPort
     )
 
+    private val batchMemberSettlement = DownloadBatchMemberSettlement(batchPresentations, taskStore, batchPresentation)
+
     internal val progressController = DownloadProgressController(
         scope = scope,
         taskStore = taskStore,
@@ -403,8 +373,8 @@ object GlobalDownloadManager {
         batchPresentation = batchPresentation,
         members = batchMemberPersistence,
         applicationContext = { DownloadHosts.environment.applicationContext },
-        audioProgress = { AudioDownloadManager.progressStore },
-        stallSettlementPort = GlobalDownloadManagerBatchMemberSettlementPort(this)
+        audioProgress = { audio.progressStore },
+        stallSettlementPort = batchMemberSettlement
     )
 
     internal val scheduling = DownloadScheduling(
@@ -415,15 +385,17 @@ object GlobalDownloadManager {
         port = GlobalDownloadManagerSchedulingPort
     )
 
+    private val optimisticCatalogEntry = DownloadOptimisticCatalogEntry(downloadedSongCatalog)
+
     internal val downloadRuntime = DownloadRuntime(
         scope = scope,
         executionState = executionState,
         downloadCancellation = downloadCancellation,
         downloadedSongCatalog = downloadedSongCatalog,
         catalogPublication = catalogPublication,
-        audioOperations = { AudioDownloadManager.operationRegistry },
+        audioOperations = { audio.operationRegistry },
         assetEnrichmentCoordinator = assetEnrichmentCoordinator,
-        port = GlobalDownloadManagerRuntimePort
+        optimisticCatalogEntry = optimisticCatalogEntry
     )
 
     internal val clearProgress = DownloadClearProgress(
@@ -436,8 +408,7 @@ object GlobalDownloadManager {
         downloadAdmissionGate = downloadAdmissionGate,
         startupRecoveryState = startupRecoveryState,
         downloadedSongCatalog = downloadedSongCatalog,
-        admission = admission,
-        port = GlobalDownloadManagerLegacyPreviewClipsPort
+        admission = admission
     )
 
     internal val networkPolicyPause = DownloadNetworkPolicyPause(
@@ -445,10 +416,9 @@ object GlobalDownloadManager {
         taskStore = taskStore,
         admission = admission,
         scheduling = scheduling,
-        audioOperations = { AudioDownloadManager.operationRegistry },
-        currentNetworkGeneration = { AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration() },
-        pauseAudioDownloads = { AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(it) },
-        port = GlobalDownloadManagerNetworkPolicyPausePort
+        audioOperations = { audio.operationRegistry },
+        currentNetworkGeneration = { audio.networkRecovery.currentDownloadNetworkGeneration() },
+        pauseAudioDownloads = { audio.cancellation.pauseDownloadsForNetworkPolicy(it) }
     )
 
     internal val recoveryLease = DownloadRecoveryLease(
@@ -460,7 +430,9 @@ object GlobalDownloadManager {
         catalogPublication = catalogPublication
     )
 
-    private val catalogWiring = GlobalDownloadManagerCatalogWiring()
+    private val audio = buildAudioDownloadCollaborators()
+    private val runtimeDependencies = DownloadRuntimeDependencies(audio, optimisticCatalogEntry)
+    private val catalogWiring = GlobalDownloadManagerCatalogWiring(audio, runtimeDependencies)
     internal val catalogPlayback = catalogWiring.catalogPlayback
     internal val catalogScan = catalogWiring.catalogScan
     private val catalogMetadata = catalogWiring.catalogMetadata
@@ -478,52 +450,56 @@ object GlobalDownloadManager {
     internal val catalogDeletion = catalogWiring.catalogDeletion
     internal val deleteWaitingTasks = catalogWiring.deleteWaitingTasks
     internal val catalogDeleteFiles = catalogWiring.catalogDeleteFiles
+    private val runtimeWiring = GlobalDownloadManagerRuntimeWiring(
+        audio, runtimeDependencies, catalogWiring.existingAudio, catalogWiring.taskCancellation
+    )
 
     internal fun onWifiBoundDownloadNetworkRestored(
         context: Context,
         reason: String,
-        networkGeneration: Long = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
-    ): Boolean {
-        return this.onWifiBoundDownloadNetworkRestoredImpl(context, reason, networkGeneration)
-    }
+        networkGeneration: Long = audio.networkRecovery.currentDownloadNetworkGeneration()
+    ): Boolean =
+        runtimeWiring.downloadRecoveryTriggers.onWifiBoundDownloadNetworkRestoredImpl(context, reason, networkGeneration)
 
     /** 本批次刚写入的 request 尚未重新从 Room 解码时，仍可安全参与提升 */
     internal fun resolveBatchWaitingOperationStableKey(
         directRequest: DownloadExecutionRequest?,
         metadataStableKey: String?,
         identityStableKey: String?
-    ): String? {
-        return this.resolveBatchWaitingOperationStableKeyImpl(directRequest, metadataStableKey, identityStableKey)
-    }
+    ): String? =
+        resolveBatchWaitingOperationStableKeyImpl(directRequest, metadataStableKey, identityStableKey)
 
     internal fun isBatchWaitingOperationReadable(
         directRequest: DownloadExecutionRequest?,
         metadataAvailable: Boolean,
         stableKey: String?,
         identityStableKey: String?
-    ): Boolean {
-        return this.isBatchWaitingOperationReadableImpl(directRequest, metadataAvailable, stableKey, identityStableKey)
-    }
+    ): Boolean =
+        isBatchWaitingOperationReadableImpl(directRequest, metadataAvailable, stableKey, identityStableKey)
+
+    internal fun launchDownloadRecovery(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
+    internal suspend fun awaitStartupDownloadProgressRestore() = startupRecoveryState.awaitStartupProgressRestore()
+
+    internal fun openDownloadRecoveryTicket(): Long? = downloadAdmissionGate.openTicketOrNull()
+
+    internal fun isDownloadRecoveryTicketCurrent(context: Context, ticket: Long): Boolean =
+        admission.isDownloadAdmissionTicketCurrent(context, ticket)
 
     /** 存储空间恢复 worker 使用同一套栅栏提升等待意图，避免绕过迁移和清空保护 */
     internal suspend fun promoteWaitingStorageMutationsForDownloadPump(context: Context): Int {
         return admission.promoteWaitingStorageMutationsForRecovery(context.applicationContext)
     }
 
-    internal fun recoverPendingDownloadsAfterStorageMutation(context: Context) {
-        return this.recoverPendingDownloadsAfterStorageMutationImpl(context)
-    }
+    internal fun recoverPendingDownloadsAfterStorageMutation(context: Context) =
+        runtimeWiring.downloadRecoveryTriggers.recoverPendingDownloadsAfterStorageMutationImpl(context)
 
     /** 串行处理所有持久恢复触发请求，调用方会挂起直到当前恢复释放槽位 */
     internal suspend inline fun <T> withPendingDownloadRecoverySlot(
         reason: String,
         crossinline block: suspend () -> T
-    ): T {
-        return startupRecoveryState.pendingDownloadRecoverySlot.withLock {
-            NPLogger.d(DOWNLOAD_MANAGER_TAG, "下载恢复进入串行槽位: reason=$reason")
-            block()
-        }
-    }
+    ): T =
+        startupRecoveryState.withPendingDownloadRecoverySlot(reason, block)
 
     /** legacy 队列导入完成后立即触发泵，避免等下一次网络回调才恢复 */
     fun wakeDownloadExecutionPumpAfterLegacyQueueBootstrap(context: Context) {
@@ -539,34 +515,28 @@ object GlobalDownloadManager {
         operationId: String? = null,
         attemptId: Long? = null,
         transferOwnerToken: Long? = null
-    ): Boolean {
-        return this.wakeDownloadExecutionPumpAfterCoreCommitImpl(context, operationId, attemptId, transferOwnerToken)
-    }
+    ): Boolean =
+        runtimeWiring.downloadRecoveryTriggers.wakeDownloadExecutionPumpAfterCoreCommitImpl(context, operationId, attemptId, transferOwnerToken)
 
     /** transfer owner 争抢失败后立即让共享泵重新扫描，而不是等待退避窗口 */
-    internal fun wakeDownloadExecutionPumpAfterTransferAdmissionDeferred(context: Context) {
-        return this.wakeDownloadExecutionPumpAfterTransferAdmissionDeferredImpl(context)
-    }
+    internal fun wakeDownloadExecutionPumpAfterTransferAdmissionDeferred(context: Context) =
+        runtimeWiring.downloadRecoveryTriggers.wakeDownloadExecutionPumpAfterTransferAdmissionDeferredImpl(context)
 
     /** 并行数提高后立即让共享水泵补足空出的 transfer lane */
-    internal fun wakeDownloadExecutionPumpAfterParallelismChanged(context: Context) {
-        return this.wakeDownloadExecutionPumpAfterParallelismChangedImpl(context)
-    }
+    internal fun wakeDownloadExecutionPumpAfterParallelismChanged(context: Context) =
+        runtimeWiring.downloadRecoveryTriggers.wakeDownloadExecutionPumpAfterParallelismChangedImpl(context)
 
-    fun initialize(context: Context) {
-        return this.initializeImpl(context)
-    }
+    fun initialize(context: Context) =
+        runtimeWiring.downloadStartup.initializeImpl(context)
 
     internal suspend fun recoverPostCoreDownloadsForWorker(
         context: Context,
         expectedAdmissionTicket: Long? = null
-    ): PostCoreDownloadRecoveryResult {
-        return this.recoverPostCoreDownloadsForWorkerImpl(context, expectedAdmissionTicket)
-    }
+    ): PostCoreDownloadRecoveryResult =
+        runtimeWiring.downloadPostCoreRecovery.recoverPostCoreDownloadsForWorkerImpl(context, expectedAdmissionTicket)
 
-    suspend fun reconcileMaterializedLegacyDownloads(context: Context): ManagedLibraryRefreshOutcome {
-        return this.reconcileMaterializedLegacyDownloadsImpl(context)
-    }
+    suspend fun reconcileMaterializedLegacyDownloads(context: Context): ManagedLibraryRefreshOutcome =
+        runtimeWiring.downloadMigrationRecovery.reconcileMaterializedLegacyDownloadsImpl(context)
 
     /**
      * 迁移前发现 pending 时只收敛下载提交凭据，避免 durable 迁移请求把通用恢复挡住
@@ -576,9 +546,8 @@ object GlobalDownloadManager {
     internal suspend fun reconcilePendingDownloadsAfterMigrationBlocked(
         context: Context,
         sourceDirectoryUri: String? = null
-    ) {
-        return this.reconcilePendingDownloadsAfterMigrationBlockedImpl(context, sourceDirectoryUri)
-    }
+    ) =
+        runtimeWiring.downloadMigrationRecovery.reconcilePendingDownloadsAfterMigrationBlockedImpl(context, sourceDirectoryUri)
 
     /**
      * 在迁移状态占位前收敛 pending 音频，避免恢复路径被自己的状态机挡住
@@ -589,35 +558,27 @@ object GlobalDownloadManager {
         context: Context,
         sourceDirectoryUri: String? = null,
         directoryMutationLeaseOwned: Boolean = false
-    ): PendingDownloadRecoverySummary {
-        return this.reconcilePendingDownloadsBeforeMigrationDetailedImpl(context, sourceDirectoryUri, directoryMutationLeaseOwned)
-    }
+    ): PendingDownloadRecoverySummary =
+        runtimeWiring.downloadMigrationRecovery.reconcilePendingDownloadsBeforeMigrationDetailedImpl(context, sourceDirectoryUri, directoryMutationLeaseOwned)
 
-    internal const val TERMINAL_OPERATION_RETENTION_MS = 7 * DAY_MS
-    internal const val TERMINAL_OPERATION_PRUNE_LIMIT = 64
-
-    fun recoverPendingDownloadsForNetworkRestored(context: Context, reason: String) {
-        return this.recoverPendingDownloadsForNetworkRestoredImpl(context, reason)
-    }
+    fun recoverPendingDownloadsForNetworkRestored(context: Context, reason: String) =
+        runtimeWiring.downloadRecoveryTriggers.recoverPendingDownloadsForNetworkRestoredImpl(context, reason)
 
     /**
      * WIFI 刚恢复时 provider 和 Connectivity callback 可能仍在收敛，
      * 用短窗口串行探测，避免一次过早回调把恢复机会丢掉。
      */
-    internal fun scheduleWifiRecoveryProbe(context: Context, reason: String) {
-        return this.scheduleWifiRecoveryProbeImpl(context, reason)
-    }
+    internal fun scheduleWifiRecoveryProbe(context: Context, reason: String) =
+        runtimeWiring.downloadRecoveryTriggers.scheduleWifiRecoveryProbeImpl(context, reason)
 
-    fun hasPendingRecoveryCandidates(context: Context): Boolean {
-        return this.hasPendingRecoveryCandidatesImpl(context)
-    }
+    fun hasPendingRecoveryCandidates(context: Context): Boolean =
+        runtimeDependencies.downloadRecoveryCandidates.hasPendingRecoveryCandidatesImpl(context)
 
     fun requestPendingDownloadRecoveryDecisionIfNeeded(
         context: Context,
         reason: String
-    ) {
-        return this.requestPendingDownloadRecoveryDecisionIfNeededImpl(context, reason)
-    }
+    ) =
+        runtimeWiring.downloadRecoveryTriggers.requestPendingDownloadRecoveryDecisionIfNeededImpl(context, reason)
 
     fun hasActiveDownloadOperations(): Boolean {
         return taskStore.hasActiveDownloadOperations() ||
@@ -683,41 +644,15 @@ object GlobalDownloadManager {
     suspend fun readManagedRestorableMetadata(
         context: Context,
         song: SongItem
-    ): ManagedDownloadRestorableMetadata? = withContext(Dispatchers.IO) {
-        val storedAudio = downloadRuntime.resolveStoredAudio(context, song)
-            ?: ManagedDownloadStorage.findDownloadedAudio(context, song)
-            ?: return@withContext null
-        val snapshot = ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
-            context = context,
-            restorePersisted = false
-        ) ?: return@withContext null
-        resolveFinalizedManagedAudioSnapshot(snapshot, storedAudio)
-            ?.metadata
-            ?.restorableMetadata
-    }
+    ): ManagedDownloadRestorableMetadata? =
+        runtimeWiring.downloadExistingAudio.readManagedRestorableMetadata(context, song)
 
     suspend fun resolveManagedRestorableCoverReference(
         context: Context,
         metadata: ManagedDownloadRestorableMetadata,
         baseline: Boolean
-    ): String? = withContext(Dispatchers.IO) {
-        resolveRestorableCoverReference(
-            metadata = metadata,
-            baseline = baseline,
-            fingerprintReference = { reference ->
-                ManagedDownloadCoverAssetStore.inspect(
-                    context = context,
-                    reference = reference
-                )
-            },
-            findManagedReferenceByName = { fileName ->
-                ManagedDownloadStorage.findCoverReferenceByFileName(context, fileName)
-            },
-            findContentAddressedReference = { hash ->
-                ManagedDownloadStorage.findCoverReferenceByAssetHash(context, hash)
-            }
-        )
-    }
+    ): String? =
+        resolveRestorableCoverReferenceOnIo(context, metadata, baseline)
 
     suspend fun syncDownloadedSongMetadataNow(
         song: SongItem,
@@ -796,80 +731,8 @@ object GlobalDownloadManager {
         storedAudio: StoredEntry?,
         sidecarReferences: DownloadedSidecarReferences? = null,
         operationId: String? = null
-    ) = runNonCancellableDownloadRollback {
-        val appContext = context.applicationContext
-        val resolvedStoredAudio = storedAudio ?: downloadRuntime.resolveStoredAudio(appContext, song)
-        val resolvedMetadata = resolvedStoredAudio?.let { audio ->
-            readDownloadedMetadata(appContext, audio)
-        }
-        if (resolvedStoredAudio != null && shouldPreserveAudioForCancellationRollback(
-                audioIsPending = resolvedStoredAudio.isPendingAudioWrite,
-                metadataReadable = resolvedMetadata != null,
-                downloadFinalized = resolvedMetadata?.downloadFinalized,
-                artifactState = resolvedMetadata?.artifactState,
-                metadataOperationId = resolvedMetadata?.operationId,
-                operationId = operationId
-            )
-        ) {
-            NPLogger.d(
-                DOWNLOAD_MANAGER_TAG,
-                "跳过无法证明所有权的音频取消回滚: " +
-                    "song=${song.name}, state=${resolvedMetadata?.artifactState}, " +
-                    "metadataReadable=${resolvedMetadata != null}, operationId=$operationId"
-            )
-            return@runNonCancellableDownloadRollback
-        }
-        val candidateBaseNames = buildList {
-            resolvedStoredAudio?.nameWithoutExtension
-                ?.takeIf(String::isNotBlank)
-                ?.let(::add)
-            addAll(ManagedDownloadStorage.buildCandidateBaseNames(song))
-        }.distinct()
-        val directOrphanAudio = if (resolvedStoredAudio == null) {
-            ManagedDownloadStorage.findDownloadedAudioByCandidateBaseNames(
-                context = appContext,
-                candidateBaseNames = candidateBaseNames
-            )?.takeUnless { audio ->
-                readDownloadedMetadata(appContext, audio)?.downloadFinalized == true
-            }
-        } else {
-            null
-        }
-        val audioForRemoval = resolvedStoredAudio ?: directOrphanAudio
-        val explicitReferences = listOfNotNull(
-            audioForRemoval?.let(::metadataReferenceForAudio),
-            sidecarReferences?.coverReference,
-            sidecarReferences?.lyricReference,
-            sidecarReferences?.translatedLyricReference,
-            sidecarReferences?.romanizedLyricReference
-        )
-
-        NPLogger.d(
-            DOWNLOAD_MANAGER_TAG,
-            "回滚已取消下载: song=${song.name}, audio=${audioForRemoval?.reference}, baseNames=$candidateBaseNames, sidecars=$explicitReferences"
-        )
-
-        removeManagedDownloadArtifacts(
-            context = appContext,
-            songName = song.name,
-            storedAudio = audioForRemoval,
-            explicitReferences = explicitReferences,
-            useCachedSnapshotOnly = false
-        )
-
-        val currentSongs = downloadedSongCatalog.songs.value
-        val updatedSongs = currentSongs.filterNot { downloaded ->
-            (audioForRemoval != null && downloaded.filePath == audioForRemoval.reference) ||
-                matchesDownloadedSong(song, downloaded)
-        }
-        if (updatedSongs != currentSongs) {
-            catalogPublication.publishDownloadedSongs(appContext, updatedSongs, persistCatalog = true)
-        } else {
-            downloadedSongCatalog.bumpPresenceVersion()
-        }
-        catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = false)
-        NPLogger.d(DOWNLOAD_MANAGER_TAG, "回滚已取消下载完成: ${song.name}")
-    }
+    ) =
+        runtimeWiring.downloadExistingAudio.rollbackCancelledDownload(context, song, storedAudio, sidecarReferences, operationId)
 
     suspend fun deleteDownloadedSongsWithResult(
         context: Context,
@@ -900,7 +763,7 @@ object GlobalDownloadManager {
         catalogPlayback.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
 
     fun startDownload(context: Context, song: SongItem) {
-        scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
+        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
     }
 
     suspend fun startDownload(
@@ -909,9 +772,8 @@ object GlobalDownloadManager {
         operationId: String,
         preserveStaging: Boolean = false,
         preparedAttemptId: Long? = null
-    ): DownloadExecutionResult {
-        return this.startDownloadImpl(context, song, operationId, preserveStaging, preparedAttemptId)
-    }
+    ): DownloadExecutionResult =
+        runtimeWiring.downloadExecution.startDownloadImpl(context, song, operationId, preserveStaging, preparedAttemptId)
 
     internal suspend fun executeDownloadOperation(
         context: Context,
@@ -920,16 +782,14 @@ object GlobalDownloadManager {
         preserveStaging: Boolean = false,
         preparedAttemptId: Long? = null,
         admissionTicket: Long? = null
-    ): DownloadExecutionResult {
-        return this.executeDownloadOperationImpl(context, song, operationId, preserveStaging, preparedAttemptId, admissionTicket)
-    }
+    ): DownloadExecutionResult =
+        runtimeWiring.downloadExecution.executeDownloadOperationImpl(context, song, operationId, preserveStaging, preparedAttemptId, admissionTicket)
 
     internal fun shouldRestartPostCoreOperationForFreshTransfer(
         operationState: String?,
         artifactClaim: ManagedDownloadArtifactClaim
-    ): Boolean {
-        return this.shouldRestartPostCoreOperationForFreshTransferImpl(operationState, artifactClaim)
-    }
+    ): Boolean =
+        shouldRestartPostCoreOperationForFreshTransferImpl(operationState, artifactClaim)
 
     internal fun stopDownloadOperation(
         context: Context,
@@ -938,27 +798,24 @@ object GlobalDownloadManager {
         rememberForRetry: Boolean,
         operationId: String? = null,
         knownOperationState: String? = null
-    ) {
-        return this.stopDownloadOperationImpl(context, songKey, expectedAttemptId, rememberForRetry, operationId, knownOperationState)
-    }
+    ) =
+        runtimeWiring.downloadExecution.stopDownloadOperationImpl(context, songKey, expectedAttemptId, rememberForRetry, operationId, knownOperationState)
 
     internal fun cancelDownloadOperationFromHost(
         songKey: String,
         operationId: String? = null
-    ) {
-        return this.cancelDownloadOperationFromHostImpl(songKey, operationId)
-    }
+    ) =
+        runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
     fun startBatchDownload(context: Context, songs: List<SongItem>) {
-        startBatchDownload(context, songs, skipTrafficRiskPrompt = false)
+        runtimeWiring.downloadBatchStartup.startBatchDownload(context, songs, skipTrafficRiskPrompt = false)
     }
 
     fun confirmTrafficRiskDownload(
         context: Context,
         request: TrafficRiskDownloadRequest
-    ) {
-        return this.confirmTrafficRiskDownloadImpl(context, request)
-    }
+    ) =
+        runtimeWiring.downloadUserRequests.confirmTrafficRiskDownloadImpl(context, request)
 
     fun updateTaskStatus(
         songKey: String,
@@ -967,16 +824,14 @@ object GlobalDownloadManager {
         settleBatchPresentation: Boolean = true,
         operationId: String? = null,
         failureReason: DownloadFailureReason? = null
-    ) {
-        return this.updateTaskStatusImpl(
-            songKey,
-            status,
-            expectedAttemptId,
-            settleBatchPresentation,
-            operationId,
-            failureReason
-        )
-    }
+    ) = runtimeDependencies.downloadTaskPresentationUpdates.updateTaskStatusImpl(
+        songKey,
+        status,
+        expectedAttemptId,
+        settleBatchPresentation,
+        operationId,
+        failureReason
+    )
 
     fun removeDownloadTask(songKey: String, expectedAttemptId: Long? = null) {
         taskStore.removeDownloadTask(
@@ -985,88 +840,43 @@ object GlobalDownloadManager {
         )
     }
 
-    internal fun clearBatchDownloadPresentation(batchId: Long? = null) {
-        return this.clearBatchDownloadPresentationImpl(batchId)
-    }
+    internal fun clearBatchDownloadPresentation(batchId: Long? = null) =
+        batchPresentations.clearBatchDownloadPresentation(batchId)
 
     internal fun invalidateDownloadRequestGenerations(songKeys: Collection<String>) =
-        requestGenerationTracker.snapshotAndInvalidate(songKeys).also { snapshot ->
-            if (snapshot.invalidatedCount > 0) {
-                NPLogger.d(DOWNLOAD_MANAGER_TAG, "失效下载请求代际: songs=${snapshot.invalidatedCount}")
-            }
-        }
+        catalogWiring.taskCancellation.invalidateDownloadRequestGenerations(songKeys)
 
     fun clearSongCancelled(songKey: String) {
         downloadCancellation.unmarkCancelled(songKey)
     }
 
     fun cancelDownloadTask(songKey: String) {
-        requestDownloadTaskCancellation(setOf(songKey))
+        catalogWiring.taskCancellation.requestDownloadTaskCancellation(setOf(songKey))
     }
 
-    fun clearFailedDownloadTasks() {
-        val failedAttempts = taskStore.currentTasks()
-            .filter { task -> task.status == DownloadStatus.FAILED }
-            .associate { task -> task.song.stableKey() to task.attemptId }
-        if (failedAttempts.isEmpty()) return
-        val requestedAtMs = System.currentTimeMillis()
-        scope.launch {
-            try {
-                val appContext = DownloadHosts.environment.applicationContext
-                val durableKeys = DownloadExecutionRoomStore
-                    .listOperationIdentitiesForStableKeys(appContext, failedAttempts.keys)
-                    .mapTo(linkedSetOf()) { identity -> identity.stableKey }
-                val currentFailedAttempts = failedAttempts.filter { (songKey, attemptId) ->
-                    taskStore.findTask(songKey)?.let { task ->
-                        task.status == DownloadStatus.FAILED && task.attemptId == attemptId
-                    } == true
-                }
-                val activeKeys = currentFailedAttempts.keys.filterTo(linkedSetOf()) { songKey ->
-                    songKey in durableKeys || AudioDownloadManager.operationRegistry.isSongDownloadActive(songKey)
-                }
-                val terminalAttempts = currentFailedAttempts.filterKeys { songKey ->
-                    songKey !in activeKeys
-                }
-                DownloadExecutionRoomStore.dismissFailedProgressOperations(
-                    appContext,
-                    currentFailedAttempts.keys,
-                    updatedBeforeMs = requestedAtMs
-                )
-                taskStore.removeFailedDownloadTasks(terminalAttempts)
-                requestDownloadTaskCancellation(activeKeys)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                NPLogger.w(DOWNLOAD_MANAGER_TAG, "清空失败任务未完成，保留任务供重试: ${error.message}", error)
-            }
-        }
-    }
+    fun clearFailedDownloadTasks() =
+        catalogWiring.taskCancellation.clearFailedDownloadTasks()
 
-    fun clearAllDownloadTasks() {
-        cancelAllDownloadTasks()
-    }
+    fun clearAllDownloadTasks() = cancelAllDownloadTasks()
 
     fun cancelAllDownloadTasks() {
-        requestAllDownloadTaskCancellation()
+        runtimeWiring.downloadTaskClear.requestAllDownloadTaskCancellation()
     }
 
     fun interruptDownloadsForWifiDisconnected(
         callbackNetworkType: TrafficNetworkType?,
         networkGeneration: Long? = null
-    ) {
-        return this.interruptDownloadsForWifiDisconnectedImpl(callbackNetworkType, networkGeneration)
-    }
+    ) =
+        runtimeWiring.downloadInteraction.interruptDownloadsForWifiDisconnectedImpl(callbackNetworkType, networkGeneration)
 
     fun continueDownloadsOnMobileData(
         context: Context,
         request: MobileDataDownloadInterruptionRequest
-    ) {
-        return this.continueDownloadsOnMobileDataImpl(context, request)
-    }
+    ) =
+        runtimeWiring.downloadInteraction.continueDownloadsOnMobileDataImpl(context, request)
 
-    fun waitDownloadsForWifi(request: MobileDataDownloadInterruptionRequest) {
-        return this.waitDownloadsForWifiImpl(request)
-    }
+    fun waitDownloadsForWifi(request: MobileDataDownloadInterruptionRequest) =
+        runtimeWiring.downloadInteraction.waitDownloadsForWifiImpl(request)
 
     fun cancelAllDownloadsForMobileData(request: MobileDataDownloadInterruptionRequest) {
         if (networkPolicy.currentInterruptionRequest?.id != request.id) {
@@ -1079,9 +889,8 @@ object GlobalDownloadManager {
     internal suspend fun recoverPendingDownloadsFromWifiWake(
         context: Context,
         admissionTicket: Long? = downloadAdmissionGate.openTicketOrNull()
-    ): Boolean {
-        return this.recoverPendingDownloadsFromWifiWakeImpl(context, admissionTicket)
-    }
+    ): Boolean =
+        runtimeWiring.downloadInteraction.recoverPendingDownloadsFromWifiWakeImpl(context, admissionTicket)
 
     fun isSongCancelled(songKey: String): Boolean {
         return downloadCancellation.isCancelled(songKey)
@@ -1094,35 +903,27 @@ object GlobalDownloadManager {
     internal suspend fun <T> withSongExecutionLock(
         songKey: String,
         block: suspend () -> T
-    ): T {
-        val mutex = executionState.songExecutionMutex(songKey)
-        return mutex.withLock {
-            block()
-        }
-    }
+    ): T =
+        downloadRuntime.withSongExecutionLock(songKey, block)
 
     internal fun isDownloadAttemptActive(
         songKey: String,
         expectedAttemptId: Long? = null
-    ): Boolean {
-        return this.isDownloadAttemptActiveImpl(songKey, expectedAttemptId)
-    }
+    ): Boolean =
+        taskStore.isDownloadAttemptActive(songKey, expectedAttemptId)
 
-    fun resumeDownloadTask(context: Context, songKey: String) {
-        return this.resumeDownloadTaskImpl(context, songKey)
-    }
+    fun resumeDownloadTask(context: Context, songKey: String) =
+        runtimeWiring.downloadTaskInteraction.resumeDownloadTaskImpl(context, songKey)
 
     internal fun buildOptimisticDownloadedSong(
         song: SongItem,
         storedAudio: StoredEntry,
         sidecarReferences: DownloadedSidecarReferences? = null
-    ): DownloadedSong {
-        return this.buildOptimisticDownloadedSongImpl(song, storedAudio, sidecarReferences)
-    }
+    ): DownloadedSong =
+        runtimeDependencies.downloadOptimisticCatalogEntry.buildOptimisticDownloadedSongImpl(song, storedAudio, sidecarReferences)
 
-    internal fun resolveSongLocation(song: SongItem): String? {
-        return this.resolveSongLocationImpl(song)
-    }
+    internal fun resolveSongLocation(song: SongItem): String? =
+        resolveSongLocationImpl(song)
 
     internal fun inspectDownloadedAudioDetails(
         context: Context,
@@ -1132,8 +933,173 @@ object GlobalDownloadManager {
     internal fun matchesExpectedDownloadFileName(
         song: SongItem,
         audio: StoredEntry
-    ): Boolean {
-        return this.matchesExpectedDownloadFileNameImpl(song, audio)
-    }
+    ): Boolean =
+        matchesExpectedDownloadFileNameImpl(song, audio)
 
+    internal suspend fun cleanupUnfinalizedDownloadForRetry(
+        context: Context,
+        song: SongItem,
+        forceStorageRefresh: Boolean
+    ) =
+        runtimeWiring.downloadExistingAudio.cleanupUnfinalizedDownloadForRetry(context, song, forceStorageRefresh)
+
+    internal suspend fun continueDownloadsOnMobileDataAndWake(
+        context: Context,
+        request: MobileDataDownloadInterruptionRequest,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): Boolean =
+        runtimeWiring.downloadInteraction.continueDownloadsOnMobileDataAndWake(context, request, database)
+
+    internal suspend fun deferQueuedDownloadStartForNetworkPolicyIfNeeded(
+        context: Context,
+        songs: List<SongItem>,
+        attemptIdsBySongKey: Map<String, Long>,
+        requestGeneration: Long,
+        reason: String,
+        deferForNetworkPolicy: Boolean
+    ): Set<String> =
+        runtimeWiring.downloadNetworkPolicy.deferQueuedDownloadStartForNetworkPolicyIfNeeded(
+            context,
+            songs,
+            attemptIdsBySongKey,
+            requestGeneration,
+            reason,
+            deferForNetworkPolicy
+        )
+
+    internal fun findFastCachedDownloadedSong(
+        context: Context,
+        song: SongItem,
+        catalogIndex: DownloadedSongCatalogIndex = downloadedSongCatalog.index,
+        observeReference: (String) -> ManagedDownloadReferenceLookup.Observation? = { reference ->
+            ManagedDownloadReferenceLookup.inspectWithSize(context, reference)
+        }
+    ): DownloadedSong? =
+        runtimeWiring.downloadExistingAudio.findFastCachedDownloadedSong(context, song, catalogIndex, observeReference)
+
+    internal suspend fun invalidCoreAudioReason(
+        context: Context,
+        song: SongItem,
+        audio: StoredEntry,
+        operationId: String
+    ): String? =
+        runtimeDependencies.downloadInvalidCoreRecovery.invalidCoreAudioReason(context, song, audio, operationId)
+
+    internal fun publishDownloadStage(
+        song: SongItem,
+        stage: DownloadStage,
+        operationId: String? = null,
+        attemptId: Long? = null,
+        bytesRead: Long = 0L,
+        totalBytes: Long = 0L
+    ) =
+        runtimeDependencies.downloadTaskPresentationUpdates.publishDownloadStage(song, stage, operationId, attemptId, bytesRead, totalBytes)
+
+    internal suspend fun reclaimOrphanedTransferLeaseIfSafe(
+        context: Context,
+        song: SongItem,
+        operationId: String?,
+        leaseOwnerId: String?,
+        artifactClaim: ManagedDownloadArtifactClaim?,
+        userInitiated: Boolean
+    ): ManagedDownloadArtifactClaim? =
+        runtimeWiring.downloadTransferAdmission.reclaimOrphanedTransferLeaseIfSafe(context, song, operationId, leaseOwnerId, artifactClaim, userInitiated)
+
+    internal suspend fun recoverPendingAudioWritesFromRoot(
+        context: Context,
+        directoryMutationLeaseOwned: Boolean = false,
+        directoryUri: String? = null,
+        admissionTicket: Long? = downloadAdmissionGate.openTicketOrNull()
+    ): PendingDownloadRecoverySummary =
+        runtimeWiring.downloadArtifactRecovery.recoverPendingAudioWritesFromRoot(context, directoryMutationLeaseOwned, directoryUri, admissionTicket)
+
+    internal suspend fun recoverPostCoreDownloadOperation(
+        context: Context,
+        song: SongItem,
+        operationId: String,
+        expectedAttemptId: Long?,
+        admissionTicket: Long,
+        expeditedAssetEnrichment: Boolean = false
+    ): Boolean =
+        runtimeWiring.downloadPostCoreOperationRecovery.recoverPostCoreDownloadOperation(
+            context,
+            song,
+            operationId,
+            expectedAttemptId,
+            admissionTicket,
+            expeditedAssetEnrichment
+        )
+
+    internal suspend fun recoverUnfinalizedPublishedAudioFromRoot(
+        context: Context,
+        admissionTicket: Long? = downloadAdmissionGate.openTicketOrNull()
+    ) =
+        runtimeWiring.downloadArtifactRecovery.recoverUnfinalizedPublishedAudioFromRoot(context, admissionTicket)
+
+    internal fun requestAllDownloadTaskCancellation(
+        purpose: DownloadClearPurpose = DownloadClearPurpose.TASK_PROGRESS,
+        forceConvergence: Boolean = false
+    ): Job =
+        runtimeWiring.downloadTaskClear.requestAllDownloadTaskCancellation(purpose, forceConvergence)
+
+    internal fun requestDownloadTaskCancellation(songKeys: Collection<String>): Job? =
+        catalogWiring.taskCancellation.requestDownloadTaskCancellation(songKeys)
+
+    internal suspend fun requeueInvalidCoreAudio(
+        context: Context,
+        song: SongItem,
+        operationId: String,
+        audioReference: String?,
+        expectedLeaseId: String?,
+        reason: String,
+        directoryLeaseOwned: Boolean = false
+    ): Boolean =
+        runtimeDependencies.downloadInvalidCoreRecovery.requeueInvalidCoreAudio(context, song, operationId, audioReference, expectedLeaseId, reason, directoryLeaseOwned)
+
+    internal suspend fun resolveCoreRecoveryAudioCandidate(
+        context: Context,
+        song: SongItem,
+        operationId: String?,
+        forceRefreshSnapshot: Boolean = false,
+        allowFormalAudio: Boolean = false,
+        preferredAudioName: String? = null
+    ): CoreRecoveryAudioCandidate? =
+        runtimeDependencies.downloadCoreAudioLookup.resolveCoreRecoveryAudioCandidate(context, song, operationId, forceRefreshSnapshot, allowFormalAudio, preferredAudioName)
+
+    internal fun scheduleCancellationConvergence(
+        context: Context,
+        songKey: String,
+        cancellationGeneration: Long?,
+        operationIds: Set<String> = emptySet()
+    ) =
+        catalogWiring.taskCancellation.scheduleCancellationConvergence(context, songKey, cancellationGeneration, operationIds)
+
+    internal fun startBatchDownload(
+        context: Context,
+        songs: List<SongItem>,
+        skipTrafficRiskPrompt: Boolean,
+        cleanupBeforeStart: Boolean = true,
+        deferForNetworkPolicy: Boolean = false,
+        userInitiated: Boolean = true,
+        requestedAdmissionTicket: Long? = null,
+        awaitAdmissionWhenUnavailable: Boolean = true
+    ): Job? =
+        runtimeWiring.downloadBatchStartup.startBatchDownload(
+            context,
+            songs,
+            skipTrafficRiskPrompt,
+            cleanupBeforeStart,
+            deferForNetworkPolicy,
+            userInitiated,
+            requestedAdmissionTicket,
+            awaitAdmissionWhenUnavailable
+        )
+
+    internal suspend fun validateExistingDownloadedAudio(
+        context: Context,
+        song: SongItem,
+        audio: StoredEntry,
+        snapshotMetadata: DownloadedAudioMetadata? = null
+    ): StoredEntry? =
+        runtimeWiring.downloadExistingAudio.validateExistingDownloadedAudio(context, song, audio, snapshotMetadata)
 }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.catalog.metadata
 
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,6 @@ import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.metadata.RestorableMetadataClearPolicy
 import moe.ouom.neriplayer.core.download.policy.remoteSourceStableKeyOrNull
 import moe.ouom.neriplayer.core.download.policy.runDownloadedSongMetadataSyncSafely
-import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
@@ -110,7 +110,7 @@ internal class DownloadCatalogMetadata(
     private val downloadedAudioMetadataStore: DownloadedAudioMetadataStore,
     private val downloadedSongBuilder: DownloadedSongBuilder,
     private val downloadedSongCatalog: DownloadedSongCatalogState,
-    private val port: DownloadCatalogMetadataPort
+    private val optimisticCatalogEntry: DownloadOptimisticCatalogEntry
 ) {
     internal suspend fun publishDownloadedSongMetadataFallback(
         context: Context,
@@ -122,7 +122,7 @@ internal class DownloadCatalogMetadata(
     ): Boolean {
         val projectedSong = catalogSong
             ?.let { existing -> projectDownloadedSongMetadata(existing, song) }
-            ?: storedAudio?.let { audio -> port.buildOptimisticDownloadedSong(song, audio) }
+            ?: storedAudio?.let { audio -> optimisticCatalogEntry.buildOptimisticDownloadedSongImpl(song, audio) }
             ?: return false
         val refreshedSongs = upsertDownloadedSongCatalog(currentSongs, projectedSong)
         catalogPublication.publishDownloadedSongs(context, refreshedSongs, persistCatalog = true)
@@ -348,12 +348,4 @@ internal class DownloadCatalogMetadata(
         )
         return DownloadedSongMetadataSyncOutcome.SUCCESS
     }
-}
-
-internal interface DownloadCatalogMetadataPort {
-    fun buildOptimisticDownloadedSong(
-        song: SongItem,
-        storedAudio: StoredEntry,
-        sidecarReferences: DownloadedSidecarReferences? = null
-    ): DownloadedSong
 }
