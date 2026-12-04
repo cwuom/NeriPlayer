@@ -1134,6 +1134,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
         var appGlobalDialogVisible by remember { mutableStateOf(true) }
+        var appUpdatePromptAllowed by remember { mutableStateOf(false) }
         val reduceRefreshUnderPressure =
             rememberSystemPowerPressure().reduceOptionalEffects
         LaunchedEffect(reduceRefreshUnderPressure) {
@@ -1178,7 +1179,11 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             },
             canShowGlobalDialogs = externalStartupDialogsAvailable &&
                 appGlobalDialogVisible,
-            onLanguageChanged = onLanguageChanged
+            onLanguageChanged = onLanguageChanged,
+            // 更新提醒出现在应用就绪之后，放进应用主题才能用上用户的主题色和界面风格
+            themedOverlay = {
+                StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
+            }
         )
         val startupDialogsAvailable = externalStartupDialogsAvailable &&
             !appGlobalDialogVisible
@@ -1192,10 +1197,9 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             canShowDialog = startupDialogsAvailable &&
                 !debugBuildWarningPending && !previewThemePromptPending
         )
-        StartupAppUpdatePrompt(
-            canShowDialog = startupDialogsAvailable &&
-                !debugBuildWarningPending && !previewThemePromptPending
-        )
+        val appUpdatePromptReady = startupDialogsAvailable &&
+            !debugBuildWarningPending && !previewThemePromptPending
+        SideEffect { appUpdatePromptAllowed = appUpdatePromptReady }
     }
 
     /** 一起听会话变化时同步状态提示，房间结束后清理邀请缓存，房间通知按版本去重后提示 */

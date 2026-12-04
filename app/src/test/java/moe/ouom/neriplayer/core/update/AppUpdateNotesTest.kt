@@ -39,11 +39,14 @@ class AppUpdateNotesTest {
             ),
             sections
         )
-        assertEquals(listOf("📺 DLNA / UPnP 投送", "💓 网易云心动模式"), AppUpdateNotes.headlines(sections))
+        assertEquals(
+            AppUpdateNoteSummary(listOf("📺 DLNA / UPnP 投送", "💓 网易云心动模式"), hiddenCount = 0),
+            AppUpdateNotes.summarize(sections)
+        )
     }
 
     @Test
-    fun `generated notes fall back to the first changes as headlines`() {
+    fun `generated notes fall back to the first changes and count the rest`() {
         val body = """
             ## What's Changed
             * fix(player): keep cover round by @someone in https://github.com/cwuom/NeriPlayer/pull/761
@@ -52,10 +55,53 @@ class AppUpdateNotesTest {
             **Full Changelog**: https://github.com/cwuom/NeriPlayer/compare/a...b
         """.trimIndent()
 
-        val headlines = AppUpdateNotes.headlines(AppUpdateNotes.parse(body), limit = 1)
+        val summary = AppUpdateNotes.summarize(AppUpdateNotes.parse(body), limit = 1)
 
-        assertEquals(listOf("fix(player): keep cover round"), headlines)
+        assertEquals(AppUpdateNoteSummary(listOf("fix(player): keep cover round"), hiddenCount = 1), summary)
         assertTrue(AppUpdateNotes.parse("").isEmpty())
+    }
+
+    @Test
+    fun `generated notes with new contributors summarize changes instead of template headings`() {
+        // b8855dfd.12020034 的弹窗曾只显示 What's Changed 和 New Contributors 两个模板标题
+        val body = """
+            ## What’s Changed
+            * fix(playback): fall back when SAF grants are lost by @cwuom in https://github.com/cwuom/NeriPlayer/pull/756
+            * perf(startup): add baseline profiles by @cwuom in https://github.com/cwuom/NeriPlayer/pull/754
+            * docs: add Turkish README translation by @Burakceliks in https://github.com/cwuom/NeriPlayer/pull/758
+
+            ## New Contributors
+            * @Burakceliks made their first contribution in https://github.com/cwuom/NeriPlayer/pull/758
+
+            **Full Changelog**: https://github.com/cwuom/NeriPlayer/compare/a...b
+
+            ## Commits
+            - b8855dfd fix(widget): improve sizing (#782)
+        """.trimIndent()
+
+        val sections = AppUpdateNotes.parse(body)
+
+        assertEquals(
+            listOf(
+                AppUpdateNoteSection(
+                    "",
+                    listOf(
+                        "fix(playback): fall back when SAF grants are lost",
+                        "perf(startup): add baseline profiles",
+                        "docs: add Turkish README translation"
+                    )
+                ),
+                AppUpdateNoteSection("New Contributors", listOf("@Burakceliks made their first contribution"))
+            ),
+            sections
+        )
+        assertEquals(
+            AppUpdateNoteSummary(
+                listOf("fix(playback): fall back when SAF grants are lost", "perf(startup): add baseline profiles"),
+                hiddenCount = 1
+            ),
+            AppUpdateNotes.summarize(sections, limit = 2)
+        )
     }
 
     @Test

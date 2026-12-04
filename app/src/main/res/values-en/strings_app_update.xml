@@ -51,7 +51,6 @@
     <string name="app_update_preview_manual_hint">Preview channels are never checked automatically. Check manually when you want an update</string>
     <string name="app_update_prompt_title">New version available</string>
     <string name="app_update_prompt_update">Update now</string>
-    <string name="app_update_prompt_later">Later</string>
     <string name="app_update_prompt_skip">Skip this version</string>
     <string name="app_update_prompt_background">Continue in background</string>
     <string name="onboarding_update_title">Check for updates automatically</string>

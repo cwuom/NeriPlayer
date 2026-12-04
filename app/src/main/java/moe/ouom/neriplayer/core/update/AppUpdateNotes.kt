@@ -2,16 +2,22 @@ package moe.ouom.neriplayer.core.update
 
 internal data class AppUpdateNoteSection(val title: String, val items: List<String>)
 
+/** 摘要只放前几条，[hiddenCount] 是没放进去的条数，避免让人以为只有这些改动 */
+internal data class AppUpdateNoteSummary(val lines: List<String>, val hiddenCount: Int)
+
 /**
  * Reads the Markdown release notes into sections. Only headings, bullets and paragraphs are
  * kept; the commit list and build metadata appended by the release workflow are dropped.
  */
 internal object AppUpdateNotes {
     private val stopHeadings = listOf("commits", "build metadata", "full changelog")
+    // GitHub 自动生成的说明里这两个是模板标题，本身不是改动
+    private val containerHeadings = setOf("what's changed")
+    private val acknowledgementHeadings = setOf("new contributors")
     private val heading = Regex("^#{2,4}\\s+")
     private val bullet = Regex("^[*-]\\s+")
     private val link = Regex("\\[([^]]+)]\\([^)]+\\)")
-    private val pullRequestSuffix = Regex("\\s+by @\\S+ in https://\\S+$")
+    private val pullRequestSuffix = Regex("(\\s+by @\\S+)?\\s+in https://\\S+$")
     private val referenceSuffix = Regex("\\s*[（(][^（）()]*#\\d+[^（）()]*[）)]\\s*$")
 
     fun parse(body: String): List<AppUpdateNoteSection> {
@@ -29,7 +35,9 @@ internal object AppUpdateNotes {
                 heading.containsMatchIn(line) || line.startsWith("**Full Changelog") -> {
                     flush()
                     title = clean(line.replace(heading, ""))
-                    if (stopHeadings.any { title.lowercase().contains(it) }) return sections
+                    val key = normalized(title)
+                    if (stopHeadings.any { key.contains(it) }) return sections
+                    if (key in containerHeadings) title = ""
                 }
                 else -> items += clean(line.replace(bullet, ""))
             }
@@ -38,16 +46,19 @@ internal object AppUpdateNotes {
         return sections
     }
 
-    /** 弹窗只放几条：有分节标题就用标题，否则用前几条变更 */
-    fun headlines(sections: List<AppUpdateNoteSection>, limit: Int = 4): List<String> {
-        val titled = sections.filter { it.title.isNotBlank() }
+    /** 有两个以上分节标题时用标题概括，否则用前几条变更；致谢分节不算改动 */
+    fun summarize(sections: List<AppUpdateNoteSection>, limit: Int = 4): AppUpdateNoteSummary {
+        val changes = sections.filterNot { normalized(it.title) in acknowledgementHeadings }
+        val titled = changes.filter { it.title.isNotBlank() }
         val lines = if (titled.size >= 2) {
             titled.map { it.title.replace(referenceSuffix, "") }
         } else {
-            sections.flatMap { it.items }
-        }
-        return lines.filter(String::isNotBlank).take(limit)
+            changes.flatMap { it.items }
+        }.filter(String::isNotBlank)
+        return AppUpdateNoteSummary(lines.take(limit), (lines.size - limit).coerceAtLeast(0))
     }
+
+    private fun normalized(title: String): String = title.lowercase().replace('’', '\'')
 
     private fun clean(text: String): String = text
         .replace(link, "$1")

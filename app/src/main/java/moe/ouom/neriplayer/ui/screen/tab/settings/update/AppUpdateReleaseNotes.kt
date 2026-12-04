@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -40,11 +41,11 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickabl
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 
-/** 先给出各分节标题，完整日志按需展开，长日志不会把操作按钮挤出屏幕 */
+/** 先给出摘要和未列出的条数，完整日志按需展开，长日志不会把操作按钮挤出屏幕 */
 @Composable
 internal fun AppUpdateReleaseNotes(notes: String) {
     val sections = remember(notes) { AppUpdateNotes.parse(notes) }
-    val headlines = remember(sections) { AppUpdateNotes.headlines(sections) }
+    val summary = remember(sections) { AppUpdateNotes.summarize(sections) }
     if (sections.isEmpty()) return
     var expanded by rememberSaveable(notes) { mutableStateOf(false) }
 
@@ -57,7 +58,16 @@ internal fun AppUpdateReleaseNotes(notes: String) {
             color = MaterialTheme.colorScheme.onSurface
         )
         if (!expanded) {
-            headlines.forEach { AppUpdateNoteBullet(it) }
+            summary.lines.forEach { AppUpdateNoteBullet(it) }
+            if (summary.hiddenCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.app_update_notes_more, summary.hiddenCount, summary.hiddenCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 与圆点（5dp）加间距（10dp）后的正文对齐
+                    modifier = Modifier.padding(start = 15.dp)
+                )
+            }
         }
         AnimatedVisibility(
             visible = expanded,
@@ -108,7 +118,7 @@ private fun AppUpdateNoteSectionView(section: AppUpdateNoteSection) {
 }
 
 @Composable
-internal fun AppUpdateNoteBullet(text: String) {
+private fun AppUpdateNoteBullet(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             modifier = Modifier
