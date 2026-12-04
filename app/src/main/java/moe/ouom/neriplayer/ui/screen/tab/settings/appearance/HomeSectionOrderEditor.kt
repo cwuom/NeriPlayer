@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
@@ -65,7 +64,7 @@ import sh.calvin.reorderable.ReorderableColumn
 import sh.calvin.reorderable.ReorderableColumnScope
 import sh.calvin.reorderable.ReorderableListItemScope
 
-private val ReorderLiftShape = RoundedCornerShape(16.dp)
+private val ReorderLiftCornerRadius = 16.dp
 private const val ReorderLiftScale = 0.025f
 private val UnboundedDragRange = Float.NEGATIVE_INFINITY..Float.POSITIVE_INFINITY
 
@@ -164,7 +163,8 @@ internal fun ReorderableListItemScope.HomeReorderHandleIcon(
 }
 
 /**
- * 被拖动的行浮起：放大一点、加阴影和底色，松手后落回。
+ * 被拖动的行浮起：放大一点、垫一块圆角底色，松手后落回。
+ * 不加阴影：背景图上的玻璃卡片是半透明的，阴影会透过来变成一圈黑框。
  * 同时把这一行能拖动的范围交给里面的手柄，被拖行不会越出列表、被外层卡片裁掉。
  */
 @Composable
@@ -198,9 +198,6 @@ internal fun ReorderDragLift(
                 val scale = 1f + ReorderLiftScale * lift
                 scaleX = scale
                 scaleY = scale
-                shadowElevation = 10.dp.toPx() * lift
-                shape = ReorderLiftShape
-                clip = false
             }
             .drawBehind {
                 // 拿起时底色直接不透明，否则会透出下面那行的文字；只在落下时淡出
@@ -208,7 +205,7 @@ internal fun ReorderDragLift(
                 if (backgroundAlpha > 0f) {
                     drawRoundRect(
                         color = liftColor.copy(alpha = liftColor.alpha * backgroundAlpha),
-                        cornerRadius = CornerRadius(16.dp.toPx())
+                        cornerRadius = CornerRadius(ReorderLiftCornerRadius.toPx())
                     )
                 }
             }
