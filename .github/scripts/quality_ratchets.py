@@ -23,6 +23,8 @@ CHECKS = (
 )
 # 行号随无关改动漂移，比较时只看文件、符号和数值
 LINE_NUMBER = re.compile(r"(\.\w+):\d+:")
+# 分数门禁的报错不带当前分数，基线和 PR 都跌破下限时报错相同，要另比 stdout 里的分数，防止继续下降
+SCORE = re.compile(r"^(?P<name>[A-Z][\w ]* score): (?P<value>-?\d+(?:\.\d+)?)\b", re.MULTILINE)
 
 
 def run_check(root: Path, check: str) -> tuple[int, str, str]:
@@ -37,6 +39,16 @@ def violations(stderr: str) -> set[str]:
 
 def introduced(head_stderr: str, base_stderr: str) -> set[str]:
     return violations(head_stderr) - violations(base_stderr)
+
+
+def scores(stdout: str) -> dict[str, float]:
+    return {match["name"]: float(match["value"]) for match in SCORE.finditer(stdout)}
+
+
+def score_drops(head_stdout: str, base_stdout: str) -> set[str]:
+    head, base = scores(head_stdout), scores(base_stdout)
+    return {f"{name} fell from {base[name]:.2f} to {value:.2f}"
+            for name, value in head.items() if name in base and value < base[name]}
 
 
 def base_checkout(root: Path, base_ref: str, directory: Path) -> Path:
@@ -56,23 +68,26 @@ def main(argv=None, run=run_check) -> int:
         sys.stdout.write(stdout)
         sys.stderr.write(stderr)
         if code:
-            failed[check] = code, stderr
+            failed[check] = code, stdout, stderr
     if not failed:
         return 0
-    if not args.base_ref or any(code != 1 for code, _ in failed.values()):
+    if not args.base_ref or any(code != 1 for code, _, _ in failed.values()):
         return 1
     result = 0
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary) / "base"
         try:
             base_checkout(args.root, args.base_ref, base)
-            for check, (_, head_stderr) in failed.items():
+            for check, (_, head_stdout, head_stderr) in failed.items():
                 if not (base / check).is_file():
                     print(f"::error::{check} is new in this pull request and fails", flush=True)
                     result = 1
                     continue
-                base_code, _, base_stderr = run(base, check)
-                new = introduced(head_stderr, base_stderr) if base_code == 1 else violations(head_stderr)
+                base_code, base_stdout, base_stderr = run(base, check)
+                if base_code == 1:
+                    new = introduced(head_stderr, base_stderr) | score_drops(head_stdout, base_stdout)
+                else:
+                    new = violations(head_stderr)
                 if new:
                     print(f"::error::{check} fails because of this pull request:", flush=True)
                     for line in sorted(new):

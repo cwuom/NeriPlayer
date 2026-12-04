@@ -20,6 +20,8 @@ MUTABLE_HOLDER = re.compile(
     r'\b(?:Mutable(?:State|Shared)Flow|MutableList|MutableMap|MutableSet|mutable(?:List|Map|Set)Of|'
     r'Concurrent(?:HashMap|LinkedQueue)|Atomic(?:Reference|Long|Integer|Boolean)|LruCache|Channel)\b'
 )
+# 声明头可以跨行：上一行以 , 或 : 结尾，或下一行以 : , { . where 开头时仍属于同一个声明
+HEADER_CONTINUES = re.compile(r'\s*(?:[:,{.]|where\b)')
 METRICS = ("mutableProperties", "exposedMutableState", "extensionFiles", "extensionMembers", "lines")
 
 
@@ -33,7 +35,7 @@ class Measurement:
 
 
 def body_open(masked, start):
-    """Return the offset of the first '{' outside parentheses, so a constructor's default lambdas are skipped."""
+    """Return the offset of the declaration's '{', skipping a constructor's default lambdas, or None without a body."""
     parentheses = 0
     for index in range(start, len(masked)):
         char = masked[index]
@@ -41,17 +43,30 @@ def body_open(masked, start):
             parentheses += 1
         elif char == ")":
             parentheses -= 1
-        elif char == "{" and parentheses == 0:
+        elif parentheses:
+            continue
+        elif char == "{":
             return index
+        elif char in ";}":
+            return None
+        elif char == "\n" and not (masked[start:index].rstrip().endswith((",", ":"))
+                                   or HEADER_CONTINUES.match(masked, index + 1)):
+            # 声明头在这一行结束，后面的 { 属于下一个声明
+            return None
     return None
 
 
 def object_body(masked, name):
-    """Return (start, end) offsets of the object's or class's braces, or None when it is not declared."""
+    """Return (start, end) offsets of the object's or class's braces, or None when it is not declared.
+
+    A declaration without a body yields an empty range, so it has no members instead of borrowing the next body.
+    """
     declaration = re.search(rf'\b(?:object|class)\s+{re.escape(name)}\b', masked)
-    opening = None if declaration is None else body_open(masked, declaration.end())
-    if opening is None:
+    if declaration is None:
         return None
+    opening = body_open(masked, declaration.end())
+    if opening is None:
+        return declaration.end(), declaration.end()
     depth = 0
     for index in range(opening, len(masked)):
         if masked[index] == "{":
@@ -64,8 +79,12 @@ def object_body(masked, name):
 
 
 def member_lines(masked, start, end):
-    """Yield (masked line, offset) for lines that start directly inside the object body."""
-    depth, line_start, at_line_start = 0, start + 1, True
+    """Yield (masked line, offset) for lines that start directly inside the object body.
+
+    Lines inside parentheses belong to a nested declaration's constructor or to a call, not to the body.
+    """
+    depth = parentheses = 0
+    line_start, at_line_start = start + 1, True
     for index in range(start + 1, end):
         char = masked[index]
         if char == "\n":
@@ -73,13 +92,17 @@ def member_lines(masked, start, end):
             continue
         if at_line_start and not char.isspace():
             at_line_start = False
-            if depth == 0:
+            if depth == 0 and parentheses == 0:
                 line_end = masked.find("\n", index)
                 yield masked[line_start:end if line_end < 0 else min(line_end, end)], line_start
         if char == "{":
             depth += 1
         elif char == "}":
             depth -= 1
+        elif char == "(":
+            parentheses += 1
+        elif char == ")":
+            parentheses -= 1
 
 
 def declaration_text(masked, offset):

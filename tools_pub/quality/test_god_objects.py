@@ -83,9 +83,39 @@ class CountStateTest(unittest.TestCase):
         ''')
         self.assertEqual((1, 1), count_state(source, "Manager"))
 
+    def test_skips_constructor_parameters_of_nested_classes(self):
+        source = textwrap.dedent('''\
+            class Manager {
+                val shared = 1
+                class Nested(
+                    private var secret: Int,
+                    val jobs: MutableList<Int>
+                )
+            }
+        ''')
+        self.assertEqual((0, 0), count_state(source, "Manager"))
+
+    def test_declaration_without_body_does_not_borrow_the_next_body(self):
+        for source in ("class Manager(val x: Int)\nclass Other {\n    var y = 1\n}\n",
+                       "class Manager(val x: Int)\n"):
+            with self.subTest(source=source):
+                self.assertEqual((0, 0), count_state(source, "Manager"))
+
+    def test_header_may_wrap_before_the_body(self):
+        source = textwrap.dedent('''\
+            class Manager(
+                val x: Int
+            ) : Base(),
+                Other
+            {
+                var y = 1
+            }
+        ''')
+        self.assertEqual((1, 0), count_state(source, "Manager"))
+
     def test_rejects_missing_object(self):
         with self.assertRaises(ValueError):
-            count_state("class Manager", "Manager")
+            count_state("class Other {\n    var y = 1\n}\n", "Manager")
 
 
 class CheckTest(unittest.TestCase):

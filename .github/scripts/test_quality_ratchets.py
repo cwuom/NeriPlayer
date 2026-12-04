@@ -13,7 +13,7 @@ ratchets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ratchets)
 
 CHECK = "tools_pub/quality/fake_ratchet.py"
-# 假检查从工作树读违规清单，模拟真实 ratchet 的退出码和 stderr
+# 假检查从工作树读违规清单，模拟真实 ratchet 的退出码和 stderr；stdout: 开头的行写到 stdout
 FAKE_RATCHET = """import argparse, pathlib, sys
 parser = argparse.ArgumentParser()
 parser.add_argument("--root", type=pathlib.Path)
@@ -22,9 +22,13 @@ text = (root / "violations.txt").read_text()
 if text.startswith("invalid"):
     print("inputs invalid", file=sys.stderr)
     sys.exit(2)
-print(text, end="", file=sys.stderr)
-sys.exit(1 if text.strip() else 0)
+lines = text.splitlines(keepends=True)
+errors = "".join(line for line in lines if not line.startswith("stdout:"))
+print("".join(line[len("stdout:"):] for line in lines if line.startswith("stdout:")), end="")
+print(errors, end="", file=sys.stderr)
+sys.exit(1 if errors.strip() else 0)
 """
+BELOW_FLOOR = "Maintainability score fell more than 0.20 below the floor 25.98\n"
 
 
 class RatchetComparisonTest(unittest.TestCase):
@@ -37,6 +41,14 @@ class RatchetComparisonTest(unittest.TestCase):
         head = "GlobalDownloadManager.extensionFiles grew to 41, budget 39\n"
         base = "GlobalDownloadManager.extensionFiles grew to 40, budget 39\n"
         self.assertEqual(ratchets.introduced(head, base), {head.strip()})
+
+    def test_only_a_lower_score_counts_as_a_drop(self):
+        base = "fileSize=73.2\nMaintainability score: 25.70 (target 90)\n"
+        self.assertEqual(ratchets.score_drops("Maintainability score: 25.00 (target 90)\n", base),
+                         {"Maintainability score fell from 25.70 to 25.00"})
+        self.assertEqual(ratchets.score_drops("Maintainability score: 25.70 (target 90)\n", base), set())
+        self.assertEqual(ratchets.score_drops("Maintainability score: 26.10 (target 90)\n", base), set())
+        self.assertEqual(ratchets.score_drops("Maintainability score: 25.00 (target 90)\n", ""), set())
 
 
 class BaseRelativeRatchetTest(unittest.TestCase):
@@ -89,6 +101,17 @@ class BaseRelativeRatchetTest(unittest.TestCase):
                 self.commit(head)
                 self.assertEqual(self.run_main(), 1)
                 self.assertIn("fails because of this pull request", self.stdout.getvalue())
+
+    def test_score_below_the_floor_on_both_sides_must_not_fall_further(self):
+        for head, expected in [("25.00", 1), ("25.70", 0), ("25.90", 0)]:
+            with self.subTest(head=head):
+                self.commit(f"stdout:Maintainability score: 25.70 (target 90)\n{BELOW_FLOOR}")
+                self.commit(f"stdout:Maintainability score: {head} (target 90)\n{BELOW_FLOOR}")
+                self.assertEqual(self.run_main(), expected)
+                if expected:
+                    self.assertIn("fell from 25.70 to 25.00", self.stdout.getvalue())
+                else:
+                    self.assertIn("already fails on the base branch", self.stdout.getvalue())
 
     def test_push_builds_and_invalid_inputs_never_use_the_base(self):
         self.commit("Budget grew to 40, budget 39\n")

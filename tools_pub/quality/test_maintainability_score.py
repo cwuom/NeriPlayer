@@ -38,6 +38,17 @@ class NonPublicMembersTest(unittest.TestCase):
         '''))
         self.assertEqual({"store", "counter", "Nested"}, non_public_members(source, "Manager"))
 
+    def test_ignores_constructor_parameters_of_nested_classes(self):
+        source = mask(textwrap.dedent('''\
+            object Manager {
+                val secret = 42
+                internal class Nested(
+                    private val secret: Int
+                )
+            }
+        '''))
+        self.assertEqual({"Nested"}, non_public_members(source, "Manager"))
+
     def test_rejects_missing_declaration(self):
         with self.assertRaises(ValueError):
             non_public_members("object Other {}", "Manager")
@@ -81,6 +92,10 @@ class ReExportTest(unittest.TestCase):
                 internal fun registry(): Registry = Manager.registry
                 val other get() = Unrelated.store
                 internal val computed get() = Manager.store.snapshot()
+                val label = Manager.store
+                    .toString()
+                val safe = Manager.store
+                    ?.size
                 class Holder {
                     val store get() = Manager.store
                 }
