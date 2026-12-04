@@ -28,9 +28,7 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
-import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,24 +46,18 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -86,8 +78,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
@@ -105,7 +95,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
-import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -121,7 +110,6 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -129,12 +117,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.favoriteId
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
-import moe.ouom.neriplayer.util.format.formatDuration
-import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.util.search.playlistSearchValues
-
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
@@ -946,264 +930,5 @@ private fun EmptyBlock(text: String) {
             text = text,
             color = playlistModernListSecondaryContentColor()
         )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun YouTubeMusicSongRow(
-    downloadPresenceVersion: Int,
-    index: Int,
-    song: SongItem,
-    isCurrentSong: Boolean,
-    animatePlayingIndicator: Boolean,
-    isFavorite: Boolean,
-    onFavoriteToggle: (SongItem, Boolean) -> Unit,
-    snackbarHostState: SnackbarHostState,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelect: () -> Unit,
-    onLongPress: () -> Unit,
-    onClick: () -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    onDownload: () -> Unit,
-    offlineMode: Boolean
-) {
-    val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    var showMenu by remember { mutableStateOf(false) }
-    val displayName = song.displayName()
-    val displayArtist = song.displayArtist()
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = hapticRowAction(context, onClick),
-                onLongClick = hapticRowAction(context, onLongPress)
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        YouTubeMusicSongRowLeading(
-            index = index,
-            selectionMode = selectionMode,
-            selected = selected,
-            onToggleSelect = onToggleSelect
-        )
-        PlaylistSongRowThumbnail(
-            coverUrl = rememberOnlineSongRowCoverUrl(song, downloadPresenceVersion),
-            contentDescription = displayName,
-            offlineMode = offlineMode
-        )
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = displayName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = playlistModernListPrimaryContentColor()
-            )
-            Text(
-                text = youTubeMusicSongSubtitle(displayArtist, song.album),
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        YouTubeMusicSongRowTrailing(
-            isCurrentSong = isCurrentSong,
-            animatePlayingIndicator = animatePlayingIndicator,
-            durationMs = song.durationMs
-        )
-
-        if (!selectionMode) {
-            YouTubeMusicSongRowMenu(
-                expanded = showMenu,
-                onExpandedChange = { showMenu = it },
-                song = song,
-                isFavorite = isFavorite,
-                onFavoriteToggle = onFavoriteToggle,
-                onPlayNext = onPlayNext,
-                onAddToQueueEnd = onAddToQueueEnd,
-                onDownload = onDownload,
-                onCopySongInfo = copySongInfoAction(
-                    scope = scope,
-                    clipboard = clipboard,
-                    snackbarHostState = snackbarHostState,
-                    resources = composeResources,
-                    songInfo = "${displayName}-${displayArtist}"
-                )
-            )
-        }
-    }
-}
-
-internal fun youTubeMusicSongSubtitle(displayArtist: String, album: String): String =
-    listOfNotNull(
-        displayArtist.takeIf { it.isNotBlank() },
-        album.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
-
-@Composable
-private fun YouTubeMusicSongRowLeading(
-    index: Int,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelect: () -> Unit
-) {
-    Box(
-        modifier = Modifier.width(48.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (selectionMode) {
-            androidx.compose.material3.Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() }
-            )
-        } else {
-            Text(
-                text = index.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                color = playlistModernListTertiaryContentColor(),
-                maxLines = 1
-            )
-        }
-    }
-}
-
-
-@Composable
-private fun YouTubeMusicSongRowTrailing(
-    isCurrentSong: Boolean,
-    animatePlayingIndicator: Boolean,
-    durationMs: Long
-) {
-    if (isCurrentSong) {
-        PlayingIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            animate = animatePlayingIndicator
-        )
-    } else {
-        Text(
-            text = formatDuration(durationMs),
-            style = MaterialTheme.typography.bodySmall,
-            color = playlistModernListSecondaryContentColor()
-        )
-    }
-}
-
-@Composable
-private fun YouTubeMusicSongRowMenu(
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    song: SongItem,
-    isFavorite: Boolean,
-    onFavoriteToggle: (SongItem, Boolean) -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    onDownload: () -> Unit,
-    onCopySongInfo: () -> Unit
-) {
-    Box {
-        IconButton(onClick = { onExpandedChange(true) }) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(CoreCommonR.string.common_more_actions),
-                tint = playlistModernListSecondaryContentColor()
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) }
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.local_playlist_play_next)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onPlayNext()
-                    onExpandedChange(false)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.playlist_add_to_end)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onAddToQueueEnd()
-                    onExpandedChange(false)
-                }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (isFavorite) {
-                                CoreCommonR.string.favorite_remove
-                            } else {
-                                CoreCommonR.string.favorite_add
-                            }
-                        )
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (isFavorite) {
-                            Icons.Filled.Favorite
-                        } else {
-                            Icons.Outlined.FavoriteBorder
-                        },
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onFavoriteToggle(song, isFavorite)
-                    onExpandedChange(false)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.download_to_local)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Download,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onDownload()
-                    onExpandedChange(false)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.action_copy_song_info)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onCopySongInfo()
-                    onExpandedChange(false)
-                }
-            )
-        }
     }
 }
