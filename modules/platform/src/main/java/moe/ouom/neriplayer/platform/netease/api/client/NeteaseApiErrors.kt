@@ -71,6 +71,16 @@ fun decodeNeteaseAbroadSearchResponse(raw: String): String {
     return root.put("result", result).toString()
 }
 
+// 网页端 cloudsearch 未登录时只回 {"code":50000005}，带齐设备 Cookie 也一样（2026-12 实测）；
+// PC 客户端的 eapi cloudsearch 匿名可用、结果结构相同
+private const val NETEASE_WEB_SEARCH_LOGIN_REQUIRED_CODE = 50000005
+
+internal fun isNeteaseWebSearchLoginRequired(response: String): Boolean = try {
+    JSONObject(response).optInt("code") == NETEASE_WEB_SEARCH_LOGIN_REQUIRED_CODE
+} catch (_: JSONException) {
+    false
+}
+
 private fun String.looksLikeHexPayload(): Boolean =
     length >= 128 && length % 128 == 0 && all { Character.digit(it, 16) >= 0 }
 
