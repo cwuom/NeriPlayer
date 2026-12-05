@@ -123,6 +123,49 @@ internal object AudioDownloadTransferPolicy {
         return responseHeaderValue(headers, "ETag")?.let(::isStrongEtag) == true
     }
 
+    /**
+     * googlevideo 的媒体响应从不带 ETag，但签名直链里的 lmt 和 clen 已经钉住了媒体版本和长度，
+     * 带这两个参数的直链可以把多个 Range 响应拼成一个文件
+     */
+    internal fun signedGoogleVideoTotalBytes(requestUrl: String): Long? {
+        if (!YouTubeGoogleVideoRangeSupport.shouldUseChunkedRangeForDownload(requestUrl)) {
+            return null
+        }
+        queryParameter(requestUrl, "lmt")?.toLongOrNull()?.takeIf { it > 0L } ?: return null
+        return queryParameter(requestUrl, "clen")?.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    /** 已有前缀能否续传：强 ETag，或同一媒体版本的 googlevideo 签名直链 */
+    internal fun hasResumeValidator(
+        requestUrl: String,
+        fingerprint: WorkingResumeFingerprint?
+    ): Boolean {
+        if (!resolveResumeValidatorHeader(fingerprint).isNullOrBlank()) {
+            return true
+        }
+        return fingerprint != null && isSameSignedGoogleVideoVersion(fingerprint, requestUrl)
+    }
+
+    private fun isSameSignedGoogleVideoVersion(
+        fingerprint: WorkingResumeFingerprint,
+        requestUrl: String
+    ): Boolean {
+        val recordedUrl = fingerprint.sourceUrl?.trim()?.takeIf(String::isNotBlank) ?: return false
+        val total = signedGoogleVideoTotalBytes(requestUrl) ?: return false
+        return signedGoogleVideoTotalBytes(recordedUrl) == total &&
+            fingerprint.expectedContentLength == total &&
+            GOOGLE_VIDEO_VERSION_KEYS.all { key ->
+                queryParameter(recordedUrl, key) == queryParameter(requestUrl, key)
+            }
+    }
+
+    private fun queryParameter(url: String, name: String): String? {
+        val rawQuery = runCatching { java.net.URI(url).rawQuery }.getOrNull() ?: return null
+        return rawQuery.split('&').firstNotNullOfOrNull { part ->
+            part.takeIf { it.substringBefore('=') == name }?.substringAfter('=', "")
+        }?.takeIf(String::isNotBlank)
+    }
+
     internal fun buildSingleResponseRequest(request: Request): Request {
         return request.newBuilder()
             .removeHeader("Range")
@@ -555,6 +598,9 @@ internal object AudioDownloadTransferPolicy {
 internal const val DOWNLOAD_READ_BUFFER_BYTES = 64L * 1024L
 
 internal const val YOUTUBE_DOWNLOAD_PREFERRED_CHUNK_SIZE_BYTES = 4L * 1024L * 1024L
+
+/** 判定 googlevideo 签名直链是否同一媒体版本的字段，其余字段随每次解析变化 */
+private val GOOGLE_VIDEO_VERSION_KEYS = listOf("itag", "lmt", "clen")
 
 internal const val MAX_HLS_PLAYLIST_BYTES = 1L * 1024L * 1024L
 

@@ -59,7 +59,7 @@
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt": {
     "AudioDownloadFileTransfer.downloadChunk(OkHttpClient,Request,Long,Long,WorkingResumeFingerprint?,BufferedSink,String,Long,String,File,Long,Long,Long,Long,Long,Long?,Long?,String?,Long?,Long?)": 210,
-    "AudioDownloadFileTransfer.downloadChunked(OkHttpClient,Request,File,String,Long,String,Long?,Long?,String?,Long?)": 247,
+    "AudioDownloadFileTransfer.downloadChunked(OkHttpClient,Request,File,String,Long,String,Long?,Long?,String?,Long?)": 234,
     "AudioDownloadFileTransfer.downloadResponse(Response,Request,File,String,Long,String,Long?,Long?,String?,Long?,Long,WorkingResumeFingerprint?,Long,Boolean)": 239
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadHlsTransfer.kt": {

@@ -31,8 +31,19 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorking
 internal class AudioDownloadFileTransfer(
     private val hooks: Hooks,
     private val readBufferBytes: Long,
-    private val preferredChunkSizeBytes: Long
+    private val preferredChunkSizeBytes: Long,
+    parallelSliceBytes: Long = YOUTUBE_DOWNLOAD_PARALLEL_SLICE_BYTES,
+    parallelWorkers: Int = YOUTUBE_DOWNLOAD_PARALLEL_WORKERS,
+    parallelHedging: SliceHedging? = YOUTUBE_DOWNLOAD_SLICE_HEDGING
 ) {
+    private val parallelTransfer = AudioDownloadParallelRangeTransfer(
+        hooks = hooks,
+        readBufferBytes = readBufferBytes,
+        sliceBytes = parallelSliceBytes,
+        workers = parallelWorkers,
+        hedging = parallelHedging
+    )
+
     internal interface Hooks {
         fun ensureDownloadNotCancelled(
             songId: Long,
@@ -454,31 +465,18 @@ internal class AudioDownloadFileTransfer(
             operationId
         )
 
-        var resumedBytes = workingFileBytes(destFile)
         val resumeFingerprint = readWorkingResumeFingerprint(destFile)
-        if (
-            resumedBytes > 0L &&
-            AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
-                request.url.toString(),
-                resumeFingerprint
+        val resumedBytes = resolveChunkedResumeBytes(
+            request, destFile, resumeFingerprint, songKey, batchSessionId, attemptId, operationId
+        )
+        AudioDownloadTransferPolicy.signedGoogleVideoTotalBytes(request.url.toString())?.let { signedTotal ->
+            return@withContext parallelTransfer.download(
+                AudioDownloadParallelRangeTransfer.Spec(
+                    client, request, destFile, displayFileName, songId, songKey, batchSessionId, attemptId,
+                    operationId, transferGeneration, startNs, resumedBytes, signedTotal,
+                    expectedLastModified = resumeFingerprint?.lastModified?.takeIf { resumedBytes > 0L }
+                )
             )
-        ) {
-            hooks.withWorkingFileMutation(
-                songKey,
-                "chunked_resume_reset",
-                batchSessionId,
-                attemptId,
-                operationId
-            ) {
-                hooks.deleteWorkingFile(destFile)
-            }
-            resumedBytes = 0L
-        } else if (
-            resumedBytes > 0L &&
-            AudioDownloadTransferPolicy.resolveResumeValidatorHeader(resumeFingerprint).isNullOrBlank()
-        ) {
-            AudioDownloadLog.d("分块续传缺少 If-Range 校验符，回退整文件重下: ${destFile.name}")
-            resumedBytes = 0L
         }
 
         var downloadedBytes = resumedBytes
@@ -682,6 +680,32 @@ internal class AudioDownloadFileTransfer(
             expectedBytes = expectedBytes,
             resumeMetadataAvailable = resumeMetadataAvailable
         )
+    }
+
+    /** 工作文件前缀能否接着下；版本对不上就删掉，缺校验符就从头覆盖 */
+    private fun resolveChunkedResumeBytes(
+        request: Request,
+        destFile: File,
+        resumeFingerprint: WorkingResumeFingerprint?,
+        songKey: String,
+        batchSessionId: Long?,
+        attemptId: Long?,
+        operationId: String?
+    ): Long {
+        val workingBytes = workingFileBytes(destFile)
+        if (workingBytes <= 0L) return workingBytes
+        val requestUrl = request.url.toString()
+        if (AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(requestUrl, resumeFingerprint)) {
+            hooks.withWorkingFileMutation(songKey, "chunked_resume_reset", batchSessionId, attemptId, operationId) {
+                hooks.deleteWorkingFile(destFile)
+            }
+            return 0L
+        }
+        if (!AudioDownloadTransferPolicy.hasResumeValidator(requestUrl, resumeFingerprint)) {
+            AudioDownloadLog.d("分块续传缺少 If-Range 校验符，回退整文件重下: ${destFile.name}")
+            return 0L
+        }
+        return workingBytes
     }
 
     private fun downloadChunk(
