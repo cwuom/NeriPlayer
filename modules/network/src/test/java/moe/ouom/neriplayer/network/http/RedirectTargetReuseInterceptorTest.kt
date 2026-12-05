@@ -81,9 +81,29 @@ class RedirectTargetReuseInterceptorTest {
         enqueueRedirect(path = "/other")
         target.enqueue(partial())
         repeat(2) {
-            client.newCall(Request.Builder().url(origin.url("/other")).build()).execute().close()
+            client.newCall(
+                Request.Builder().url(origin.url("/other")).header("Range", "bytes=0-3").build()
+            ).execute().close()
         }
         assertEquals(4, origin.requestCount)
+    }
+
+    @Test
+    fun `a request without a range asks the original address and keeps the learned target`() {
+        enqueueRedirect()
+        target.enqueue(partial())
+        enqueueRedirect()
+        target.enqueue(MockResponse.Builder().code(200).body("data").build())
+        target.enqueue(partial())
+        val client = client()
+
+        client.newCall(mediaRequest("bytes=0-3")).execute().close()
+        client.newCall(Request.Builder().url(origin.url("/videoplayback?id=track&lmt=1")).build())
+            .execute().use { assertEquals(200, it.code) }
+        client.newCall(mediaRequest("bytes=4-7")).execute().use { assertEquals(206, it.code) }
+
+        assertEquals(2, origin.requestCount)
+        assertEquals(3, target.requestCount)
     }
 
     @Test
