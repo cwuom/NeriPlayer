@@ -12,7 +12,11 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
+import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
@@ -27,7 +31,10 @@ import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 
 internal class PlaybackEngineFactory(
     private val engine: PlayerEngineHandles,
@@ -42,9 +49,10 @@ internal class PlaybackEngineFactory(
 ) {
     fun initializePlaybackEngine(app: Application, effectiveMaxCacheSize: Long?) {
         val mediaSourceFactory = createPlaybackMediaSourceFactory(app, effectiveMaxCacheSize)
-        engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory))
+        val routeMonitor = AudioOutputRouteMonitor(app, audioEffectsOwner::onRouteChanged)
+        engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory, routeMonitor))
         engine.player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(neteaseInputFormat))
-        attachPlaybackAudioOutput(app)
+        attachPlaybackAudioOutput(routeMonitor)
         nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
         nowPlaying.publishPlayerPlaybackState(engine.player.playbackState)
         audioOffload.observeAudioOffloadPreferences()
@@ -86,14 +94,15 @@ internal class PlaybackEngineFactory(
 
     private fun buildPlaybackPlayer(
         app: Application,
-        mediaSourceFactory: DefaultMediaSourceFactory
+        mediaSourceFactory: DefaultMediaSourceFactory,
+        routeMonitor: AudioOutputRouteMonitor
     ): ExoPlayer {
         // USB 独占优先保留解码器的原生整数 PCM, 别在进入 native USB 前强行改成 float
         val enableFloatOutput = shouldEnableFloatPlaybackOutput(
             runtimeSession.playbackSoundOwner.highResolutionEnabled,
             playerPreferences.output.usbExclusivePlaybackEnabled
         )
-        val renderersFactory = ReactiveRenderersFactory(app)
+        val renderersFactory = ReactiveRenderersFactory(app, routeMonitor::onTrackPlayback)
             .setEnableAudioFloatOutput(enableFloatOutput)
             // 硬解初始化失败时允许 Media3 尝试低优先级的兼容解码器
             .setEnableDecoderFallback(true)
@@ -107,11 +116,20 @@ internal class PlaybackEngineFactory(
             .build()
     }
 
-    private fun attachPlaybackAudioOutput(app: Application) {
+    private fun attachPlaybackAudioOutput(routeMonitor: AudioOutputRouteMonitor) {
         runtimeSession.playbackTransportOwner.applyInitialWakeMode()
         runtimeSession.playbackSoundOwner.attachPlayer(engine.player)
         runtimeSession.playbackSoundOwner.applyConfig(runtimeSession.playbackSoundOwner.config, persist = false)
-        runtimeSession.startAudioOutputRouteMonitor(app, audioEffectsOwner::onRouteChanged)
+        runtimeSession.startAudioOutputRouteMonitor(routeMonitor)
+        runtimeSession.mainScope.launch {
+            UsbExclusiveSessionController.state.map { state ->
+                if (state.opened && state.source == "player_pcm") {
+                    // 独占会话在产品名缺失时用总线路径展示设备；路径会在重连后变化。
+                    val name = state.selectedDeviceName?.takeUnless { it.startsWith("/dev/") }
+                    AudioEffectsOutput.fromProductName(AudioOutputRoute.USB, name)
+                } else null
+            }.distinctUntilChanged().collect(routeMonitor::onNativeOutputChanged)
+        }
         runtimeSession.playbackTransportOwner.applyAudioFocusPolicy()
         runtimeSession.usbPlaybackRouteOwner.applyPolicy()
     }

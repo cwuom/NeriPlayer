@@ -44,13 +44,13 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.R as AppR
 
 /** 所有音效修改都按当前输出设备写入对应配置，并由播放器统一防抖保存 */
-internal class AudioEffectsEditor(private val route: AudioOutputRoute) {
+internal class AudioEffectsEditor(private val route: AudioOutputRoute, private val deviceKey: String? = null) {
     fun settings(transform: (AudioEffectsSettings) -> AudioEffectsSettings) {
         PlayerManager.updateAudioEffects(transform = transform)
     }
 
     fun profile(transform: (AudioEffectsProfile) -> AudioEffectsProfile) {
-        settings { it.updateProfileFor(route, transform) }
+        settings { it.updateProfileFor(route, deviceKey, transform) }
     }
 
     /** 手动调任意音色参数都会自动开启音效并标记为自定义 */

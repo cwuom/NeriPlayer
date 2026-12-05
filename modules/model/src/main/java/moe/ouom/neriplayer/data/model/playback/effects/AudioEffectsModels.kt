@@ -27,6 +27,23 @@ enum class AudioOutputRoute(val storageValue: String) {
     }
 }
 
+/** 当前媒体输出。没有可可靠匹配的设备时仅保留类别。 */
+data class AudioEffectsOutput(
+    val route: AudioOutputRoute,
+    val displayName: String? = null
+) {
+    val deviceKey: String? = displayName?.let { "${route.storageValue}:$it" }
+
+    companion object {
+        fun fromProductName(route: AudioOutputRoute, productName: CharSequence?): AudioEffectsOutput {
+            val name = productName?.toString()?.trim()
+            if (route != AudioOutputRoute.BLUETOOTH && route != AudioOutputRoute.USB) return AudioEffectsOutput(route)
+            if (name.isNullOrEmpty()) return AudioEffectsOutput(route)
+            return AudioEffectsOutput(route, name)
+        }
+    }
+}
+
 enum class AudioEffectsPowerMode(val storageValue: String, val nativeValue: Int) {
     ECO("eco", 0),
     BALANCED("balanced", 1),
@@ -156,7 +173,8 @@ data class AudioEffectsSettings(
     val speedPitchLinked: Boolean = true,
     val speedEnabled: Boolean = true,
     val storedSpeed: Float = 1f,
-    val storedPitch: Float = 1f
+    val storedPitch: Float = 1f,
+    val deviceProfiles: Map<String, AudioEffectsProfile> = emptyMap()
 )
 
 /** 运行时 DSP 的实时负载与保护状态，由播放线程按秒刷新 */
