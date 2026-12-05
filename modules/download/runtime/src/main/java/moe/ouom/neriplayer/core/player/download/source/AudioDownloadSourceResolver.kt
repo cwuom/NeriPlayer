@@ -263,6 +263,19 @@ internal object AudioDownloadSourceResolver {
         )
     }
 
+    /**
+     * 下载撞上 403 后把被拒的直链交回解析端
+     *
+     * 两个 repository 都可能给过这首歌的流 (共享在途解析走播放那个), 都要丢掉对应缓存和 pot
+     * @return 能定位到具体视频时为 true
+     */
+    internal fun reportRejectedYouTubeMusicSource(song: SongItem, streamUrl: String): Boolean {
+        val videoId = extractYouTubeMusicVideoId(song.mediaUri) ?: return false
+        DownloadHosts.sources.youtubeMusicPlaybackRepository.reportRejectedStream(videoId, streamUrl)
+        DownloadHosts.sources.youtubeMusicDownloadPlaybackRepository.reportRejectedStream(videoId, streamUrl)
+        return true
+    }
+
     private suspend fun resolveYouTubeMusicDownloadAudio(
         videoId: String,
         attempt: YouTubeDownloadResolveAttempt,

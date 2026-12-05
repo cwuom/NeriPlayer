@@ -162,6 +162,9 @@ internal class AudioDownloadAttempts(
             )
         }
         state.forceRefreshYouTubeSource = false
+        if (isYouTubeMusic) {
+            state.activeYouTubeSourceUrl = resolved.url
+        }
         DownloadOperationTrace.mark(
             traceToken,
             DownloadOperationTracePhase.PREPARE_STARTED

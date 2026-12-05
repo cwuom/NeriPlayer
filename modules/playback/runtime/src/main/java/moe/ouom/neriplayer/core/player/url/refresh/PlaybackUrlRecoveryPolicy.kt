@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.url.refresh
 
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.StuckPlayerException
+import androidx.media3.datasource.HttpDataSource
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
@@ -127,9 +128,18 @@ internal fun resolveYouTubePlaybackRecoveryStrategy(
         requireDirect = shouldRequireDirectOnYouTubeRecovery(error, isOfflineCache),
         preferM4a = true,
         allowUnverifiedDirectFallback =
-            error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+            error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        rejectedStreamUrl = error.forbiddenStreamUrl()
     )
 }
+
+private fun PlaybackException.forbiddenStreamUrl(): String? =
+    generateSequence(cause) { it.cause }
+        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+        .firstOrNull { it.responseCode == 403 }
+        ?.dataSpec
+        ?.uri
+        ?.toString()
 
 internal fun youtubePlaybackRecoveryStrategyForSeek(): YouTubePlaybackRecoveryStrategy {
     return YouTubePlaybackRecoveryStrategy(

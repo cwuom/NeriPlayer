@@ -104,7 +104,10 @@ class YouTubeWebPoTokenRendererGoneTest {
     @Test
     fun `a renderer exit while minting ends the request without rebuilding the page`() = runTest {
         val provider = provider()
-        val request = async { provider.getWebRemixGvsPoToken("video", "visitor", "music.youtube.com") }
+        val request = async { provider.getWebRemixGvsPoToken(
+            "video",
+            YouTubeGvsPoTokenSession(visitorData = "visitor", remoteHost = "music.youtube.com")
+        ) }
 
         val webView = awaitScript(provider) { "readyState" in it && BRIDGE_NAME !in it }
         shadowOf(webView).lastEvaluatedJavascriptCallback.onReceiveValue(JSONObject.quote(READY_PAGE_SNAPSHOT))
@@ -143,7 +146,7 @@ class YouTubeWebPoTokenRendererGoneTest {
         const val SCRIPT_POLL_LIMIT = 200
         const val SCRIPT_POLL_STEP_MS = 100L
         const val READY_PAGE_SNAPSHOT = """{"readyState":"complete","hasYtcfg":true,"hasWebPoClient":true,""" +
-            """"visitorData":"visitor","dataSyncId":"","bindsGvsTokenToVideoId":false}"""
+            """"bindsGvsTokenToVideoId":false}"""
     }
 
     private object IdleWebSession : YouTubeWebSession {

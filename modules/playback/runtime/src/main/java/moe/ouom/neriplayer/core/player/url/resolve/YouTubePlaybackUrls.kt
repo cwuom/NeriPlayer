@@ -64,6 +64,9 @@ internal class YouTubePlaybackUrls(
             val requireDirect = resolveYouTubeRequireDirect(youtubeRecoveryStrategy, requireDirectOverride)
             // 首播保留用户选择; 出错恢复或 DLNA 投送时切到兼容性更高的 m4a 直链
             val preferM4a = youtubeRecoveryStrategy?.preferM4a ?: preferM4aOverride
+            youtubeRecoveryStrategy?.rejectedStreamUrl?.let { rejectedUrl ->
+                youtubeMusicPlaybackRepository().reportRejectedStream(videoId, rejectedUrl)
+            }
             val resolvedPlayableAudio = youtubeMusicPlaybackRepository().getBestPlayableAudio(
                 videoId = videoId,
                 preferredQualityOverride = preferredQuality,

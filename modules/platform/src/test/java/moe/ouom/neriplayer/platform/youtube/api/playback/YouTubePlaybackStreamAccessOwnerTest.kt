@@ -4,6 +4,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackBootstrap
+import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubeGvsPoTokenSession
+import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubePoTokenProvider
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -116,6 +119,78 @@ class YouTubePlaybackStreamAccessOwnerTest {
         assertEquals(YouTubePoTokenUnavailableReason.TIMEOUT, result.unavailableReason)
         assertTrue(System.currentTimeMillis() - startedAtMs < 500L)
     }
+
+    @Test
+    fun `gvs token binds to the bootstrap session and ignores a logged-out DATASYNC_ID`() {
+        val loggedIn = bootstrap(loggedIn = true, dataSyncId = "account||session").gvsPoTokenSession()
+        // 游客态页面也带 "V…||" 形式的 DATASYNC_ID, 拿它当身份 googlevideo 不认
+        val loggedOut = bootstrap(loggedIn = false, dataSyncId = "Vvisitor||").gvsPoTokenSession()
+
+        assertEquals("account||session", loggedIn.identity)
+        assertEquals("", loggedOut.dataSyncId)
+        assertEquals("visitor", loggedOut.identity)
+        assertEquals("203.0.113.7", loggedOut.remoteHost)
+    }
+
+    @Test
+    fun `tail probe targets the last byte only when the length is known`() {
+        assertEquals(3_586_687L, streamTailProbeOffset(3_586_688L))
+        assertNull(streamTailProbeOffset(null))
+        assertNull(streamTailProbeOffset(1L))
+    }
+
+    @Test
+    fun `reporting a rejected stream drops the token it carried`() {
+        val invalidated = mutableListOf<String>()
+        val reportingOwner = YouTubePlaybackStreamAccessOwner(
+            okHttpClient = OkHttpClient(),
+            poTokenProvider = object : YouTubePoTokenProvider {
+                override suspend fun warmSession() = Unit
+                override suspend fun getWebRemixGvsPoToken(
+                    videoId: String,
+                    session: YouTubeGvsPoTokenSession,
+                    forceRefresh: Boolean
+                ): String? = null
+                // 和真实 provider 一样, 空 token 不算作废
+                override fun invalidateGvsPoToken(token: String) {
+                    if (token.isNotBlank()) invalidated += token
+                }
+            },
+            scope = CoroutineScope(Dispatchers.Unconfined)
+        )
+        val stream = "https://rr1---sn.googlevideo.com/videoplayback?id=demo&c=WEB_REMIX"
+        YouTubeStreamRejections.reset()
+
+        reportingOwner.reportRejectedStream("demo", "$stream&pot=bad-token")
+        reportingOwner.reportRejectedStream("demo", stream)
+
+        assertEquals(listOf("bad-token"), invalidated)
+        assertEquals(setOf("WEB_REMIX"), YouTubeStreamRejections.deprioritizedClients("demo"))
+        YouTubeStreamRejections.reset()
+    }
+
+    private fun bootstrap(loggedIn: Boolean, dataSyncId: String) = YouTubePlaybackBootstrap(
+        apiKey = "api-key",
+        webRemixClientVersion = "1.0",
+        visitorData = "visitor",
+        playerJsUrl = "https://player/base.js",
+        authFingerprint = "fingerprint",
+        sessionIndex = "0",
+        userAgent = "ua",
+        remoteHost = "203.0.113.7",
+        signatureTimestamp = 20655,
+        appInstallData = "",
+        coldConfigData = "",
+        coldHashData = "",
+        hotHashData = "",
+        deviceExperimentId = "",
+        rolloutToken = "",
+        dataSyncId = dataSyncId,
+        delegatedSessionId = "",
+        userSessionId = "",
+        loggedIn = loggedIn,
+        fetchedAtMs = 0L
+    )
 
     private fun streaming(data: String): JSONObject = JSONObject("""{"streamingData":$data}""")
 }

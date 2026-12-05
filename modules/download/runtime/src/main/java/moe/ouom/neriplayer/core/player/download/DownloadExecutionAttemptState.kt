@@ -14,5 +14,8 @@ internal class DownloadExecutionAttemptState(
     var activeWorkingFileName: String? = null,
     var resumeMetadataAvailable: Boolean = true,
     var forceRefreshYouTubeSource: Boolean = false,
-    var avoidYouTubeDirectSource: Boolean = false
+    var avoidYouTubeDirectSource: Boolean = false,
+    /** 本次正在传输的 YouTube 来源, 403 时据此告诉解析端是哪条流被拒 */
+    var activeYouTubeSourceUrl: String? = null,
+    var youTubeSourceRejectedBefore: Boolean = false
 )

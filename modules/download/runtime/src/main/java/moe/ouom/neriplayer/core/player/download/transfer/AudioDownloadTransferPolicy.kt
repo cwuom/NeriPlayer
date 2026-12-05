@@ -481,11 +481,20 @@ internal object AudioDownloadTransferPolicy {
         return isRefreshableYouTubeDownloadStatusCode(statusCode)
     }
 
-    // 403 表示服务端拒绝该直链: WEB_REMIX web-GVS 直链在脏 IP 下即便带 pot 也常被 403
-    // (同一直链能 range 播放却下不了) ; 据此让下载重试改走不需 pot 的 HLS 兜底
     internal fun isForbiddenYouTubeDownloadFailure(error: Throwable): Boolean {
         return extractYouTubeDownloadHttpStatus(error) == 403
     }
+
+    /**
+     * 403 之后要不要放弃所有直链改走 HLS
+     *
+     * 被拒的流已经交回解析端时, 只是那个 client 往后排, 其余不需要 token 的直链还能用;
+     * 交不回去 (不知道是哪条流) 或同一次下载已经被拒过一次, 才整体退到 HLS
+     */
+    internal fun shouldAvoidYouTubeDirectAfterForbidden(
+        rejectionReported: Boolean,
+        rejectedBefore: Boolean
+    ): Boolean = !rejectionReported || rejectedBefore
 
     private fun extractYouTubeDownloadHttpStatus(error: Throwable): Int? {
         if (error is java.util.concurrent.CancellationException) {
