@@ -9,6 +9,27 @@ import org.junit.Test
 class YouTubeHostMatcherTest {
 
     @Test
+    fun sharedRequestAuthLeavesTheAccountsHostToTheRotator() {
+        assertTrue(shouldApplyYouTubeRequestAuth("music.youtube.com"))
+        assertTrue(shouldApplyYouTubeRequestAuth("rr1---sn.googlevideo.com"))
+        assertTrue(shouldApplyYouTubeRequestAuth("youtubei.googleapis.com"))
+        // 轮换请求自带精挑的 cookie, 改写成整份存档后响应会被拦截器抢先落盘
+        assertFalse(shouldApplyYouTubeRequestAuth("accounts.youtube.com"))
+        assertFalse(shouldApplyYouTubeRequestAuth("Accounts.YouTube.com."))
+        assertFalse(shouldApplyYouTubeRequestAuth("accounts.google.com"))
+    }
+
+    @Test
+    fun recognizesOnlyTheSessionRotationEndpoints() {
+        assertTrue(isYouTubeSessionRotationRequest("accounts.youtube.com", "/RotateCookies"))
+        assertTrue(isYouTubeSessionRotationRequest("accounts.youtube.com", "/RotateCookiesPage"))
+        assertTrue(isYouTubeSessionRotationRequest("accounts.google.com", "/RotateCookies/"))
+        assertFalse(isYouTubeSessionRotationRequest("accounts.youtube.com", "/accounts/SetSID"))
+        assertFalse(isYouTubeSessionRotationRequest("music.youtube.com", "/RotateCookies"))
+        assertFalse(isYouTubeSessionRotationRequest(null, null))
+    }
+
+    @Test
     fun isYouTubePageHost_acceptsExactAndSubdomainMatchesOnly() {
         assertTrue(isYouTubePageHost("youtube.com"))
         assertTrue(isYouTubePageHost("music.youtube.com"))

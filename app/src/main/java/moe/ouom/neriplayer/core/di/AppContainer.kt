@@ -120,6 +120,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeStreamRequ
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeInnertubeHost
+import moe.ouom.neriplayer.platform.youtube.api.transport.shouldApplyYouTubeRequestAuth
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureDisabledException
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -370,6 +371,9 @@ object AppContainer {
                 }
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
+                }
+                if (!shouldApplyYouTubeRequestAuth(host)) {
+                    return@addInterceptor chain.proceed(request)
                 }
 
                 val authSnapshot = youtubeAuthRepo.captureAuthSnapshot()
