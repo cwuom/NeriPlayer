@@ -35,6 +35,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute
@@ -55,6 +56,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildBootstrapAuthFing
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeBootstrapHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.resolveBootstrapUserAgent
 import moe.ouom.neriplayer.platform.youtube.api.web.installYouTubeBackgroundWebViewGuard
+import moe.ouom.neriplayer.platform.youtube.api.web.interceptYouTubeSessionRotation
 import moe.ouom.neriplayer.platform.youtube.api.web.removeYouTubeBackgroundWebViewGuard
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.security.isAllowedMainFrameRequest
@@ -940,6 +942,9 @@ class YouTubeWebPoTokenProvider(
             }
             return false
         }
+
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+            interceptYouTubeSessionRotation(request) ?: super.shouldInterceptRequest(view, request)
 
         // 应用内的 WebView 共用渲染进程，这里返回 false 时渲染进程被回收或崩溃会连带结束整个应用
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
