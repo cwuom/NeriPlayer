@@ -2,19 +2,28 @@
 
 package moe.ouom.neriplayer.core.player.engine
 
+import android.media.AudioTrack
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.HIGH_RATE_PCM_SAMPLE_RATE_HZ
 import java.nio.ByteBuffer
 
-internal class TimedHighRatePcmOutputProvider(delegate: AudioOutputProvider) :
+internal class TimedHighRatePcmOutputProvider(
+    delegate: AudioOutputProvider,
+    private val onTrackPlayback: ((AudioTrack, Boolean) -> Unit)? = null
+) :
     ForwardingAudioOutputProvider(delegate) {
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val output = super.getAudioOutput(config)
+        val systemOutput = super.getAudioOutput(config)
+        val callback = onTrackPlayback
+        val output = if (callback != null && systemOutput is AudioTrackAudioOutput) {
+            RoutedAudioOutput(systemOutput, callback)
+        } else systemOutput
         return if (config.sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ &&
             Util.isEncodingLinearPcm(config.encoding)
         ) {
@@ -29,6 +38,21 @@ internal class TimedHighRatePcmOutputProvider(delegate: AudioOutputProvider) :
         } else {
             output
         }
+    }
+}
+
+private class RoutedAudioOutput(
+    private val output: AudioTrackAudioOutput,
+    private val onPlayback: (AudioTrack, Boolean) -> Unit
+) : ForwardingAudioOutput(output) {
+    override fun play() {
+        super.play()
+        onPlayback(output.audioTrack, true)
+    }
+
+    override fun release() {
+        onPlayback(output.audioTrack, false)
+        super.release()
     }
 }
 

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.lifecycle.runtime
 
-import android.app.Application
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +34,6 @@ import moe.ouom.neriplayer.core.player.usb.route.UsbPlaybackRouteOwner
 import moe.ouom.neriplayer.core.player.usb.route.UsbRouteTransitionOwner
 import moe.ouom.neriplayer.core.player.usb.route.UsbSinkRouteOwner
 import moe.ouom.neriplayer.core.player.usb.route.UsbSystemAudioRouteOwner
-import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 
 internal interface PlayerRuntimeSessionPort {
     fun onUsbToggleTimeout(reason: String)
@@ -130,9 +128,9 @@ internal class PlayerRuntimeSession(
         sleepTimerManager = newSleepTimerManager()
     }
 
-    fun startAudioOutputRouteMonitor(app: Application, onRouteChanged: (AudioOutputRoute) -> Unit) {
+    fun startAudioOutputRouteMonitor(monitor: AudioOutputRouteMonitor) {
         audioOutputRouteMonitor?.stop()
-        audioOutputRouteMonitor = AudioOutputRouteMonitor(app, onRouteChanged).also { it.start() }
+        audioOutputRouteMonitor = monitor.also { it.start() }
     }
 
     fun stopAudioOutputRouteMonitor() {
