@@ -133,6 +133,64 @@ class YouTubeStreamRejectionsTest {
     }
 
     @Test
+    fun `a stream rejected for lacking a token sends every video to tokenless clients first`() {
+        reject("video-a", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, false, 30)
+
+        val loggedInOrder = listOf(
+            YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+            YOUTUBE_PLAYER_TV_CLIENT_NAME,
+            YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+            YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME,
+            YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME
+        )
+        assertEquals(
+            listOf(
+                YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME,
+                YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+                YOUTUBE_PLAYER_TV_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME
+            ),
+            reorderPlayerClientsAfterStreamRejection(
+                loggedInOrder, { it }, YouTubeStreamRejections.deprioritizedClients("video-b", nowMs)
+            )
+        )
+        // 和带 token 被拒的冷却分开计: 不影响冷却计数, 半小时后自动恢复登录态顺序
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-b", nowMs + 31 * minuteMs).isEmpty())
+    }
+
+    @Test
+    fun `a tokenless client rejection does not reorder other videos`() {
+        reject("video-a", YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME, false, 31)
+
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-b", nowMs).isEmpty())
+    }
+
+    @Test
+    fun `a token the session could not mint sends later songs to tokenless clients first`() {
+        val oldSession = YouTubeStreamRejections.currentGeneration()
+        YouTubeStreamRejections.reset()
+        YouTubeStreamRejections.recordGvsTokenUnavailable(nowMs, expectedGeneration = oldSession)
+        assertTrue("换会话前的结论不能带进新会话", YouTubeStreamRejections.deprioritizedClients("video-a", nowMs).isEmpty())
+
+        YouTubeStreamRejections.recordGvsTokenUnavailable(
+            nowMs, expectedGeneration = YouTubeStreamRejections.currentGeneration()
+        )
+
+        assertEquals(
+            setOf(
+                YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+                YOUTUBE_PLAYER_TV_CLIENT_NAME
+            ),
+            YouTubeStreamRejections.deprioritizedClients("video-a", nowMs)
+        )
+        YouTubeStreamRejections.reset()
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-a", nowMs).isEmpty())
+    }
+
+    @Test
     fun `a rejected WEB_CREATOR token counts toward the same cooldown`() {
         // 登录态实测: WEB_CREATOR 挂的是同一个会话 GVS token, 被拒说明 WEB_REMIX 的也不会被认
         reject("video-a", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, true, 20)

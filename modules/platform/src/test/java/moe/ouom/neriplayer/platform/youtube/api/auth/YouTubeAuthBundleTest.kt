@@ -3,6 +3,7 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_DEFAULT_WEB_USER_AGENT
+import moe.ouom.neriplayer.platform.youtube.api.transport.accountSessionIdentity
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildAuthCacheFingerprint
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildBootstrapAuthFingerprint
 import org.junit.Assert.assertEquals
@@ -226,5 +227,24 @@ class YouTubeAuthBundleTest {
             desktopAuth.buildBootstrapAuthFingerprint(),
             mobileAuth.buildBootstrapAuthFingerprint()
         )
+    }
+
+    @Test
+    fun buildBootstrapAuthFingerprint_signedOutIgnoresPerResponseVisitorCookies() {
+        val base = YouTubeAuthBundle(
+            cookieHeader = "VISITOR_INFO1_LIVE=visitor-a; YSC=ysc-a; __Secure-ROLLOUT_TOKEN=rollout-a",
+            userAgent = YOUTUBE_DEFAULT_WEB_USER_AGENT
+        )
+        // 实测游客态每次播放后连 VISITOR_INFO1_LIVE 都会被响应换掉，指纹跟着变会让每次播放都重建会话
+        val churned = base.copy(
+            cookieHeader = "VISITOR_INFO1_LIVE=visitor-b; YSC=ysc-b; " +
+                "__Secure-ROLLOUT_TOKEN=rollout-b; VISITOR_PRIVACY_METADATA=privacy"
+        )
+        val signedIn = base.copy(cookieHeader = "SAPISID=sap-value; VISITOR_INFO1_LIVE=visitor-a")
+
+        assertEquals(base.buildBootstrapAuthFingerprint(), churned.buildBootstrapAuthFingerprint())
+        assertNotEquals(base.buildBootstrapAuthFingerprint(), signedIn.buildBootstrapAuthFingerprint())
+        assertEquals(base.accountSessionIdentity(), churned.accountSessionIdentity())
+        assertNotEquals(base.accountSessionIdentity(), signedIn.accountSessionIdentity())
     }
 }

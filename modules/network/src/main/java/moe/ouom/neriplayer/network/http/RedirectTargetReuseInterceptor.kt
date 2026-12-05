@@ -29,7 +29,11 @@ class RedirectTargetReuseInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (!shouldReuse(request.url) || request.tag(FreshRedirectRoute::class.java) != null) {
+        // 只有分块请求每块都要重走跳转；整文件请求只跳一次，照旧走原地址
+        if (request.header("Range") == null ||
+            !shouldReuse(request.url) ||
+            request.tag(FreshRedirectRoute::class.java) != null
+        ) {
             return chain.proceed(request)
         }
         proceedToKnownTarget(chain, request)?.let { return it }

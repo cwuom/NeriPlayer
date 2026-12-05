@@ -47,6 +47,7 @@ private const val WEB_REMIX_PO_TOKEN_PREFETCH_JOIN_TIMEOUT_MS = 150L
 private const val WEB_REMIX_PO_TOKEN_RECOVERY_JOIN_TIMEOUT_MS = 1_500L
 private const val YOUTUBE_PLAYBACK_DIAG_PREFIX = "[YT-DIAG-20260530]"
 private const val HTTP_PARTIAL_CONTENT = 206
+private const val MAX_WARMED_STREAM_URLS = 16
 private const val HTTP_FORBIDDEN = 403
 
 private fun YouTubePlayableAudio.missingPoTokenDiagnosticMetadata(clientName: String): String {
@@ -139,17 +140,55 @@ class YouTubePlaybackStreamAccessOwner(
         scope.launch { warmSession(provider, reason) }
     }
 
+    private val warmedStreamUrls = LinkedHashSet<String>()
+
+    /**
+     * 直链交给播放器之前先发一个 0-0 请求
+     *
+     * 播放器装载媒体项要在主线程上花零点几秒到一秒，这段时间先把 DNS、TLS 和 googlevideo 的跳转走完，
+     * 播放器打开时就能直接用连接池里到目标节点的连接；同一条直链只预热一次
+     */
+    fun warmStreamConnectionAsync(playableAudio: YouTubePlayableAudio?, auth: YouTubeAuthBundle) {
+        val streamUrl = playableAudio
+            ?.takeIf { it.streamType == YouTubePlayableStreamType.DIRECT && isYouTubeGoogleVideoStream(it.url) }
+            ?.url
+            ?: return
+        if (!claimStreamWarmup(streamUrl)) return
+        scope.launch {
+            val startedAtMs = System.currentTimeMillis()
+            val code = probeStreamByte(streamUrl, 0L, auth)
+            NPLogger.d(
+                "YouTubeMusicPlayback",
+                "stream connection warmed: code=$code, elapsedMs=${playbackElapsedMs(startedAtMs)}"
+            )
+        }
+    }
+
+    private fun claimStreamWarmup(streamUrl: String): Boolean = synchronized(warmedStreamUrls) {
+        if (!warmedStreamUrls.add(streamUrl)) return false
+        if (warmedStreamUrls.size > MAX_WARMED_STREAM_URLS) {
+            warmedStreamUrls.remove(warmedStreamUrls.first())
+        }
+        true
+    }
+
     private suspend fun warmSession(provider: YouTubePoTokenProvider, reason: String) {
         val startedAtMs = System.currentTimeMillis()
-        try {
+        val generation = YouTubeStreamRejections.currentGeneration()
+        val ready = try {
             provider.warmSession()
         } catch (error: Throwable) {
             logSessionWarmFailure(reason, error)
             return
         }
+        // 页面缺 ytcfg/WebPoClient 时 token 要么铸不出、要么要等好几秒 (实测 6.6s), 首首歌就先走 VISIONOS
+        if (ready == false) {
+            YouTubeStreamRejections.recordGvsTokenUnavailable(expectedGeneration = generation)
+        }
         NPLogger.d(
             "YouTubeMusicPlayback",
-            "Warm WebPo session finished in background: reason=$reason, elapsedMs=${playbackElapsedMs(startedAtMs)}"
+            "Warm WebPo session finished in background: reason=$reason, ready=$ready, " +
+                "elapsedMs=${playbackElapsedMs(startedAtMs)}"
         )
     }
 
@@ -536,6 +575,7 @@ class YouTubePlaybackStreamAccessOwner(
         prefetchedPoToken: Deferred<String?>?,
         allowBlockingAcquisition: Boolean
     ): String {
+        val generation = YouTubeStreamRejections.currentGeneration()
         val prefetchedToken = awaitPrefetchedWebRemixPoToken(
             videoId = videoId,
             prefetchedPoToken = prefetchedPoToken,
@@ -555,7 +595,10 @@ class YouTubePlaybackStreamAccessOwner(
             )
             return ""
         }
-        return mintWebRemixToken(videoId, bootstrap, forceRefresh)
+        // 快速路径没等 token, 拿不到说明不了什么; 肯等还是落空才说明会话铸不出来. 直链和 HLS 清单都经过这里
+        return mintWebRemixToken(videoId, bootstrap, forceRefresh).also { token ->
+            if (token.isBlank()) YouTubeStreamRejections.recordGvsTokenUnavailable(expectedGeneration = generation)
+        }
     }
 
     private suspend fun mintWebRemixToken(
