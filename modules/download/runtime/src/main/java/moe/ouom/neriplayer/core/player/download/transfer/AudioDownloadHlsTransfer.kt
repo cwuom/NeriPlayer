@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
 import moe.ouom.neriplayer.core.player.download.HlsResumeState
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -272,7 +271,7 @@ internal class AudioDownloadHlsTransfer(
                 attemptId = attemptId,
                 operationId = operationId
             ) {
-                FileOutputStream(destFile, resumeSegmentIndex > 0)
+                AudioDownloadTransferPolicy.openWorkingFileOutput(destFile, resumeSegmentIndex > 0)
             }
             val guardedOutput = DownloadStorageSpaceGuard.global.guardOutput(
                 output = output,

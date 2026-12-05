@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.download.transfer
 
 import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -308,6 +309,12 @@ internal object AudioDownloadTransferPolicy {
         return headers.entries.firstOrNull { (key, _) ->
             key.equals(name, ignoreCase = true)
         }?.value?.firstOrNull()?.takeIf(String::isNotBlank)
+    }
+
+    /** 续传重置删除工作文件时会顺带删掉空的 operation 暂存目录，重新打开前要补回 */
+    internal fun openWorkingFileOutput(destFile: File, append: Boolean): FileOutputStream {
+        destFile.parentFile?.mkdirs()
+        return FileOutputStream(destFile, append)
     }
 
     internal fun updateWorkingResumeFingerprint(

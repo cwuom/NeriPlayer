@@ -231,6 +231,18 @@ class AudioDownloadTransferPolicyTest {
     }
 
     @Test
+    fun `working file output recreates an operation directory removed by a resume reset`() {
+        val operationDirectory = File(tempFolder.newFolder("download_staging"), "operation-a")
+        val workingFile = File(operationDirectory, "npdl_operation-a_song.m4a.download")
+
+        AudioDownloadTransferPolicy.openWorkingFileOutput(workingFile, append = false).use { output ->
+            output.write(byteArrayOf(1, 2, 3))
+        }
+
+        assertEquals(3L, workingFile.length())
+    }
+
+    @Test
     fun `fingerprint write failure reports false instead of throwing`() {
         val blockingFile = tempFolder.newFile("not-a-directory")
         val workingFile = File(blockingFile, "npdl_song.m4a.download")
