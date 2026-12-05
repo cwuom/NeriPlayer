@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.playlist.LOCAL_PLAYLIST_ACTIONS_KEY
@@ -266,6 +267,7 @@ internal fun PlaylistModernDetailFrame(
                 keyboardController?.show()
             }
             Scaffold(
+                contentWindowInsets = NavigationHostPageContentWindowInsets,
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
                 snackbarHost = {

@@ -94,6 +94,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailAdaptiveLayout
@@ -320,6 +321,7 @@ fun LocalArtistDetailScreen(
 
     Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
         Scaffold(
+            contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             snackbarHost = {
                 NeriSnackbarHost(
