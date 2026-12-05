@@ -907,7 +907,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 15. 修改桌面小组件、启动器快捷方式或全局反馈
 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
-2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。
+2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
 4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。

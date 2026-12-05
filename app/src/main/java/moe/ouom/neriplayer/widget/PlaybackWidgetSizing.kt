@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.widget
 
 import android.appwidget.AppWidgetManager
-import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import kotlin.math.roundToInt
@@ -88,7 +87,8 @@ internal fun playbackWidgetSizeVariantsFromOptions(
         ).coerceIn(1, 1_000),
     )
     val boundsSizes = listOf(fallback, landscape).distinct()
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return boundsSizes
+    if (PlaybackWidgetHostCompat.usesSingleRemoteViews) return boundsSizes.take(1)
+    if (!usesResponsivePlaybackWidgetRemoteViews()) return boundsSizes
     @Suppress("DEPRECATION")
     val hostSizes = options?.getParcelableArrayList<SizeF>(
         AppWidgetManager.OPTION_APPWIDGET_SIZES,
