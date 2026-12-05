@@ -194,22 +194,22 @@ class YouTubePlaybackStreamAccessOwner(
         allowUnverifiedDirectFallback: Boolean
     ): YouTubePlayableAudio? {
         val startedAtMs = System.currentTimeMillis()
-        val streamUrl = playableAudio.url
-        if (hasDirectPoToken(streamUrl)) {
+        val existingPoToken = extractStreamQueryParameter(playableAudio.url, "pot").orEmpty()
+        if (existingPoToken.isNotBlank()) {
             NPLogger.d(
                 "YouTubeMusicPlayback",
                 "reuse existing stream PO token: videoId=$videoId, elapsedMs=${playbackElapsedMs(startedAtMs)}, forceRefresh=$forceRefresh"
             )
-            return playableAudio
+            // 链接里原本就带的 pot 同样可能不被认, 和新拼上的走同一次尾字节校验
+            return verifyTokenizedDirect(
+                playableAudio, profile.clientName, existingPoToken, videoId, buildBootstrapRequestAuth(auth, bootstrap)
+            )
         }
         return attachMissingGvsPoToken(
             playableAudio, profile, videoId, auth, bootstrap, startedAtMs, forceRefresh,
             prefetchedPoToken, allowBlockingAcquisition, allowUnverifiedDirectFallback
         )
     }
-
-    private fun hasDirectPoToken(streamUrl: String): Boolean =
-        extractStreamQueryParameter(streamUrl, "pot").orEmpty().isNotBlank()
 
     private suspend fun attachMissingGvsPoToken(
         playableAudio: YouTubePlayableAudio,

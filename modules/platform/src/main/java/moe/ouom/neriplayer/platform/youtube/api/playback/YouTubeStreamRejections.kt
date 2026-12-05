@@ -41,6 +41,8 @@ internal object YouTubeStreamRejections {
                 rejectedClientsByVideo[videoId] = clients
                 trimOldest(rejectedClientsByVideo.keys, MAX_TRACKED_VIDEOS)
             }
+            // 探测可能在冷却到期后才回 403, 先把到期的计数清掉, 否则这一次会直接续上半小时
+            isGvsCoolingDownLocked(nowMs)
             if (hadPoToken && clientName == YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME &&
                 ++gvsRejections >= GVS_REJECTION_THRESHOLD
             ) {
@@ -51,9 +53,9 @@ internal object YouTubeStreamRejections {
     }
 
     /** token 通过了校验, 连续被拒的计数从头算 */
-    fun recordGvsAccepted() {
+    fun recordGvsAccepted(nowMs: Long = System.currentTimeMillis()) {
         synchronized(lock) {
-            if (gvsCoolingDownUntilMs == 0L) gvsRejections = 0
+            if (!isGvsCoolingDownLocked(nowMs)) gvsRejections = 0
         }
     }
 

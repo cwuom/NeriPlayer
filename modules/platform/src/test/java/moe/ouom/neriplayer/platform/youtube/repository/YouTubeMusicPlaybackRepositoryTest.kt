@@ -3926,6 +3926,7 @@ class YouTubeMusicPlaybackRepositoryTest {
         playerResponses: Map<String, String> = emptyMap(),
         cipherSolved: Boolean = true,
         tailProbeCode: Int = 206,
+        embeddedWebRemixPot: String? = null,
         onPlayerRequest: (String) -> Unit = {}
     ): MissingPotFallbackFixture {
         val bootstrapHtml = """
@@ -3950,7 +3951,7 @@ class YouTubeMusicPlaybackRepositoryTest {
                 "adaptiveFormats":[
                   {
                     "mimeType":"audio/webm; codecs=\"opus\"",
-                    "url":"https://rr1---sn.googlevideo.com/videoplayback?id=audio-web-remix-direct&source=youtube&c=WEB_REMIX&n=resolved-web&sig=web-signature",
+                    "url":"https://rr1---sn.googlevideo.com/videoplayback?id=audio-web-remix-direct&source=youtube&c=WEB_REMIX&n=resolved-web&sig=web-signature${embeddedWebRemixPot?.let { "&pot=$it" }.orEmpty()}",
                     "bitrate":149000,
                     "audioSampleRate":"48000",
                     "contentLength":"3586688",
@@ -4130,6 +4131,33 @@ class YouTubeMusicPlaybackRepositoryTest {
             YouTubeStreamRejections.deprioritizedClients("demo-video")
                 .contains(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME)
         )
+    }
+
+    @Test
+    fun getBestPlayableAudio_tailProbeAlsoChecksPotAlreadyInPlayerUrl() = runBlocking {
+        // 链接自带 pot 时不用新铸, 但一样可能只放行开头 1MB
+        val poTokenProvider = FakePoTokenProvider()
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = poTokenProvider,
+            playerResponses = mapOf("101" to visionOsDirectResponse()),
+            tailProbeCode = 403,
+            embeddedWebRemixPot = "embedded-token"
+        )
+
+        val playableAudio = fixture.repository.getBestPlayableAudio(
+            videoId = "demo-video",
+            forceRefresh = true,
+            requireDirect = true
+        )
+
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-visionos-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        assertEquals(listOf("embedded-token"), poTokenProvider.invalidatedTokens)
+        // 换 locale 还是同一条带坏 pot 的直链, 不该再请求一次 /player 再探一次
+        assertEquals(1, fixture.playerRequestClientIds.count { it == "67" })
     }
 
     @Test

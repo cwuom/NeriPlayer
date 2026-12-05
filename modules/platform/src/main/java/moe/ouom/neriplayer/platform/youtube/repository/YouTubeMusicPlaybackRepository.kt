@@ -1469,8 +1469,8 @@ class YouTubeMusicPlaybackRepository(
         if (profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) return false
         if (directPlayableAudio != null || hlsPlayableAudio != null) return false
         if (parsedDirectPlayableAudio?.streamType == YouTubePlayableStreamType.DIRECT) {
-            // 解析出 direct 候选但缺 pot: 播放路径跳过阻塞校验后回退, 无需再试其他 locale
-            return isWebRemixDirectMissingPoToken(parsedDirectPlayableAudio)
+            // 缺 pot 的已经回退, 自带 pot 的没过尾字节校验; 换 locale 拿到的还是同一条直链
+            return isYouTubeGoogleVideoStream(parsedDirectPlayableAudio.url)
         }
         // 候选因 n 解不出被 #Y4 丢弃时 parsedDirect 为 null:
         // 若原始响应本就是 googlevideo direct 音频, 换 locale 无益, 直接切下一 client 省一次 player 请求

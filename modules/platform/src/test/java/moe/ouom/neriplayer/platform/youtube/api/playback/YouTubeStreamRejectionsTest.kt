@@ -62,6 +62,17 @@ class YouTubeStreamRejectionsTest {
     }
 
     @Test
+    fun `a rejection that lands after the cooldown expired starts a fresh count`() {
+        reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 13)
+        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 14)
+
+        // 探测在冷却到期前发出、到期后才回 403, 中间没人查过冷却状态
+        reject("video-c", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 15, at = nowMs + 31 * minuteMs)
+
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs + 31 * minuteMs))
+    }
+
+    @Test
     fun `an accepted token in between keeps WEB_REMIX in front`() {
         reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 6)
         YouTubeStreamRejections.recordGvsAccepted()
