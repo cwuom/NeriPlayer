@@ -907,7 +907,7 @@ Verification commands:
 #### 15. Modify home-screen widgets, launcher shortcuts, or global feedback
 
 1. The widget entry is `widget/PlaybackWidgetProviders.kt`, and state and color extraction are in `PlaybackWidgetState.kt` and `PlaybackWidgetVisuals.kt`.
-2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent.
+2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews.
 3. Playback actions end up in `AudioPlayerService`. A new action needs a check of foreground-service start policy, MediaSession state refresh, and feedback when there is no song or it is buffering.
 4. Launcher shortcuts are mapped by `navigation/LauncherShortcuts.kt`. When adding one, update `res/xml/shortcuts.xml`, localized strings, and `LauncherShortcutsTest`.
 5. Global Snackbars go through `AppFeedback` / `ViewSnackbar`. Pages do not each hold a SnackbarHost that cannot show across overlays.

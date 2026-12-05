@@ -13,7 +13,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.SizeF
@@ -115,7 +114,7 @@ internal object PlaybackWidgetUpdater {
                             transparent = widget.transparent,
                         )
                     } else {
-                        val size = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val size = if (usesResponsivePlaybackWidgetRemoteViews()) {
                             playbackWidgetContentSize(sizes.first(), hasProgress = true)
                         } else sizes.first()
                         val views = buildPlaybackWidgetProgressRemoteViews(
@@ -275,7 +274,7 @@ internal object PlaybackWidgetUpdater {
         includeBitmapPayload: Boolean = true,
         transparent: Boolean = false,
     ): RemoteViews {
-        val contentSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val contentSize = if (usesResponsivePlaybackWidgetRemoteViews()) {
             playbackWidgetContentSize(size, isPlaybackWidgetWithProgress(layoutRes),
                 isStrip = layoutRes == R.layout.widget_playback_4x1)
         } else size
@@ -565,8 +564,8 @@ internal object PlaybackWidgetUpdater {
         sizes: List<PlaybackWidgetSize>,
         build: (PlaybackWidgetSize) -> RemoteViews,
     ): RemoteViews {
-        if (sizes.size == 1) return build(sizes.first())
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (sizes.size == 1 || PlaybackWidgetHostCompat.usesSingleRemoteViews) return build(sizes.first())
+        if (!usesResponsivePlaybackWidgetRemoteViews()) {
             return RemoteViews(build(sizes.last()), build(sizes.first()))
         }
         return RemoteViews(sizes.associate { size ->
@@ -704,7 +703,7 @@ internal object PlaybackWidgetUpdater {
         widthDp: Int?,
         heightDp: Int?,
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (!usesResponsivePlaybackWidgetRemoteViews()) {
             return
         }
         widthDp?.let {
@@ -760,7 +759,7 @@ internal object PlaybackWidgetUpdater {
         enabled: Boolean,
     ) {
         views.setBoolean(viewId, "setEnabled", enabled)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (usesResponsivePlaybackWidgetRemoteViews()) {
             views.setFloat(viewId, "setAlpha", if (enabled) 1f else 0.5f)
         }
     }
