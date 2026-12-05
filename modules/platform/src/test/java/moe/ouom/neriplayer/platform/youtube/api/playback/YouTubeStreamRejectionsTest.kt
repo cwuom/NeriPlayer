@@ -44,7 +44,7 @@ class YouTubeStreamRejectionsTest {
     }
 
     @Test
-    fun `two tokenized WEB_REMIX rejections push WEB_REMIX back for every video`() {
+    fun `two tokenized WEB_REMIX rejections push every token client back for every video`() {
         reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 3)
         assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
 
@@ -52,7 +52,11 @@ class YouTubeStreamRejectionsTest {
 
         assertTrue(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
         assertEquals(
-            setOf(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME),
+            setOf(
+                YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+                YOUTUBE_PLAYER_TV_CLIENT_NAME
+            ),
             YouTubeStreamRejections.deprioritizedClients("video-c", nowMs)
         )
         // 冷却结束后重新计数, 单独一次拒绝不会立刻再冷却
@@ -119,13 +123,22 @@ class YouTubeStreamRejectionsTest {
     }
 
     @Test
-    fun `rejections without a token or from other clients do not cool WEB_REMIX down`() {
+    fun `rejections without a token or from tokenless clients do not start a cooldown`() {
         reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, false, 8)
-        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, false, 9)
-        reject("video-c", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, true, 10)
-        reject("video-d", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, true, 11)
+        reject("video-b", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, false, 9)
+        reject("video-c", YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME, true, 10)
+        reject("video-d", YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME, true, 11)
 
         assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+    }
+
+    @Test
+    fun `a rejected WEB_CREATOR token counts toward the same cooldown`() {
+        // 登录态实测: WEB_CREATOR 挂的是同一个会话 GVS token, 被拒说明 WEB_REMIX 的也不会被认
+        reject("video-a", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, true, 20)
+        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 21)
+
+        assertTrue(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
     }
 
     @Test

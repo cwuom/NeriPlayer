@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubePoTokenProvider
 import moe.ouom.neriplayer.platform.youtube.api.potoken.appendWebRemixManifestPoToken
 import moe.ouom.neriplayer.platform.youtube.api.potoken.carryForwardWebRemixManifestPoToken
 import moe.ouom.neriplayer.platform.youtube.api.potoken.hasWebRemixManifestPoToken
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubeHlsAudioPlaylist
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YouTubeMusicHlsManifestParser
@@ -201,8 +202,8 @@ class YouTubePlaybackStreamAccessOwner(
                 "reuse existing stream PO token: videoId=$videoId, elapsedMs=${playbackElapsedMs(startedAtMs)}, forceRefresh=$forceRefresh"
             )
             // 链接里原本就带的 pot 同样可能不被认, 和新拼上的走同一次尾字节校验
-            return verifyTokenizedDirect(
-                playableAudio, profile.clientName, existingPoToken, videoId, buildBootstrapRequestAuth(auth, bootstrap)
+            return verifyDirectTail(
+                playableAudio, profile.clientName, videoId, buildBootstrapRequestAuth(auth, bootstrap), existingPoToken
             )
         }
         return attachMissingGvsPoToken(
@@ -248,48 +249,74 @@ class YouTubePlaybackStreamAccessOwner(
         allowUnverifiedDirectFallback: Boolean,
         poToken: String
     ): YouTubePlayableAudio? {
-        if (poToken.isBlank()) return withoutGvsPoToken(
-            playableAudio, profile, videoId, startedAtMs,
-            forceRefresh, allowBlockingAcquisition, allowUnverifiedDirectFallback
-        )
-        val tokenized = attachResolvedGvsPoToken(playableAudio, poToken, videoId, forceRefresh, startedAtMs)
-        return verifyTokenizedDirect(
-            tokenized, profile.clientName, poToken, videoId, buildBootstrapRequestAuth(auth, bootstrap)
+        if (poToken.isNotBlank()) {
+            val tokenized = attachResolvedGvsPoToken(playableAudio, poToken, videoId, forceRefresh, startedAtMs)
+            return verifyDirectTail(
+                tokenized, profile.clientName, videoId, buildBootstrapRequestAuth(auth, bootstrap), poToken
+            )
+        }
+        if (allowUnverifiedDirectFallback && profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) {
+            // 不带 pot 的 WEB_CREATOR 直链实测同样只放行开头约 1MB, 登录态冷启动 token 还没铸好时会走到这里;
+            // TV 没有实测证据, 维持原来不经探测直接交出去
+            if (profile.clientName != YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME) return playableAudio
+            return verifyDirectTail(
+                playableAudio, profile.clientName, videoId, buildBootstrapRequestAuth(auth, bootstrap), poToken = null
+            )
+        }
+        return withoutGvsPoToken(
+            playableAudio, profile, videoId, startedAtMs, forceRefresh, allowBlockingAcquisition
         )
     }
 
     /**
-     * pot 不被认时 googlevideo 只放行开头一段 (实测约 1MB), 往后的区间一律 403
+     * pot 不被认 (或干脆没有) 时 googlevideo 只放行开头一段 (实测约 1MB), 往后的区间一律 403
      *
      * 0-0 乃至 1MB 处的单字节探测照样 206, 只有探末尾才看得出来; 交出去之前探一次,
      * 免得下载第一个分片就 403、播放放到一分钟左右开始卡
+     *
+     * @param poToken 链接上挂的 pot; 为 null 时链接没带 token
      */
-    private fun verifyTokenizedDirect(
+    private fun verifyDirectTail(
         playableAudio: YouTubePlayableAudio,
         clientName: String,
-        poToken: String,
         videoId: String,
-        requestAuth: YouTubeAuthBundle
+        requestAuth: YouTubeAuthBundle,
+        poToken: String?
     ): YouTubePlayableAudio? {
         val lastByte = streamTailProbeOffset(playableAudio.contentLength) ?: return playableAudio
         // 探测期间可能 clearSession(), 旧会话的结论不能写进新会话的记录
         val generation = YouTubeStreamRejections.currentGeneration()
         val startedAtMs = System.currentTimeMillis()
         val code = probeStreamByte(playableAudio.url, lastByte, requestAuth)
-        if (code == HTTP_PARTIAL_CONTENT) YouTubeStreamRejections.recordGvsAccepted(expectedGeneration = generation)
-        // 只认明确的 403; 超时或断网说明不了 token 不好
+        // 没带 pot 的流被放行说明不了 token 好不好, 不能清掉连续被拒的计数
+        if (code == HTTP_PARTIAL_CONTENT && poToken != null) {
+            YouTubeStreamRejections.recordGvsAccepted(expectedGeneration = generation)
+        }
+        // 只认明确的 403; 超时或断网说明不了链接不好
         if (code != HTTP_FORBIDDEN) return playableAudio
-        poTokenProvider?.invalidateGvsPoToken(poToken)
+        recordTailRejection(playableAudio.url, clientName, videoId, poToken, generation, startedAtMs)
+        return null
+    }
+
+    private fun recordTailRejection(
+        streamUrl: String,
+        clientName: String,
+        videoId: String,
+        poToken: String?,
+        generation: Long,
+        startedAtMs: Long
+    ) {
+        poToken?.let { poTokenProvider?.invalidateGvsPoToken(it) }
         YouTubeStreamRejections.record(
-            videoId, clientName, hadPoToken = true, streamUrl = playableAudio.url, expectedGeneration = generation
+            videoId, clientName, hadPoToken = poToken != null, streamUrl = streamUrl, expectedGeneration = generation
         )
+        val event = if (poToken != null) "gvs_po_token_rejected_by_tail_probe" else "missing_pot_direct_rejected_by_tail_probe"
         NPLogger.w(
             "YouTubeMusicPlayback",
-            "$YOUTUBE_PLAYBACK_DIAG_PREFIX gvs_po_token_rejected_by_tail_probe videoId=$videoId client=$clientName " +
-                "itag=${diagnosticItag(playableAudio.url)} elapsedMs=${playbackElapsedMs(startedAtMs)} " +
+            "$YOUTUBE_PLAYBACK_DIAG_PREFIX $event videoId=$videoId client=$clientName " +
+                "itag=${diagnosticItag(streamUrl)} elapsedMs=${playbackElapsedMs(startedAtMs)} " +
                 "gvsCoolingDown=${YouTubeStreamRejections.isGvsCoolingDown()}"
         )
-        return null
     }
 
     /** @return 响应码, 请求没发出去时为 -1 */
@@ -328,12 +355,8 @@ class YouTubePlaybackStreamAccessOwner(
         videoId: String,
         startedAtMs: Long,
         forceRefresh: Boolean,
-        allowBlockingAcquisition: Boolean,
-        allowUnverifiedDirectFallback: Boolean
+        allowBlockingAcquisition: Boolean
     ): YouTubePlayableAudio? {
-        if (allowUnverifiedDirectFallback && profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) {
-            return playableAudio
-        }
         if (!allowBlockingAcquisition) {
             NPLogger.d(
                 "YouTubeMusicPlayback",

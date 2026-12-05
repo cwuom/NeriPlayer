@@ -1,14 +1,13 @@
 package moe.ouom.neriplayer.platform.youtube.api.playback
 
-import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
-
 /**
  * googlevideo 拒绝直链 (403) 的记录
  *
  * 播放和下载各用一个 repository 实例, 一边撞上的结论另一边也该看到, 所以放在进程级.
- * 某首歌某个 client 的流被拒后, 这首歌先问别的 client; 带 pot 的 WEB_REMIX 流连续被拒,
+ * 某首歌某个 client 的流被拒后, 这首歌先问别的 client; 带 pot 的流连续被拒,
  * 说明这个会话铸出的 token 普遍不被认, 一段时间内整体先问不需要 token 的 client,
- * 省得每首歌都白付一次铸造、校验和回退
+ * 省得每首歌都白付一次铸造、校验和回退. WEB_REMIX、WEB_CREATOR、TV 挂的是同一个会话 token,
+ * 哪个 client 被拒都算数
  */
 internal object YouTubeStreamRejections {
     private const val GVS_REJECTION_THRESHOLD = 2
@@ -53,7 +52,7 @@ internal object YouTubeStreamRejections {
             }
             // 探测可能在冷却到期后才回 403, 先把到期的计数清掉, 否则这一次会直接续上半小时
             isGvsCoolingDownLocked(nowMs)
-            if (hadPoToken && clientName == YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME &&
+            if (hadPoToken && clientName in DIRECT_CLIENTS_REQUIRING_PO_TOKEN &&
                 ++gvsRejections >= GVS_REJECTION_THRESHOLD
             ) {
                 gvsCoolingDownUntilMs = nowMs + GVS_COOLDOWN_MS
@@ -77,7 +76,7 @@ internal object YouTubeStreamRejections {
             clients?.entries?.removeAll { it.value <= nowMs }
             if (clients != null && clients.isEmpty()) rejectedClientsByVideo.remove(videoId)
             val rejected = clients?.keys?.toSet().orEmpty()
-            if (isGvsCoolingDownLocked(nowMs)) rejected + YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME else rejected
+            if (isGvsCoolingDownLocked(nowMs)) rejected + DIRECT_CLIENTS_REQUIRING_PO_TOKEN else rejected
         }
 
     fun isGvsCoolingDown(nowMs: Long = System.currentTimeMillis()): Boolean =

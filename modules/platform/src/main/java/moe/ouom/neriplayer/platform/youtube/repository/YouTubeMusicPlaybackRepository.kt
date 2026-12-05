@@ -1170,7 +1170,7 @@ class YouTubeMusicPlaybackRepository(
                                 null
                             }
                             shouldContinueWithNextPlayerClient =
-                                shouldSkipRemainingLocalesAfterWebRemixDirectFallback(
+                                shouldSkipRemainingLocalesAfterDirectFallback(
                                     profile = profile,
                                     root = root,
                                     parsedDirectPlayableAudio = parsedDirectPlayableAudio,
@@ -1459,19 +1459,20 @@ class YouTubeMusicPlaybackRepository(
         logOrder = logOrder
     )
 
-    private fun shouldSkipRemainingLocalesAfterWebRemixDirectFallback(
+    private fun shouldSkipRemainingLocalesAfterDirectFallback(
         profile: YouTubePlayerClientProfile,
         root: JSONObject,
         parsedDirectPlayableAudio: YouTubePlayableAudio?,
         directPlayableAudio: YouTubePlayableAudio?,
         hlsPlayableAudio: YouTubePlayableAudio?
     ): Boolean {
-        if (profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) return false
+        if (!profile.requiresGvsPoToken()) return false
         if (directPlayableAudio != null || hlsPlayableAudio != null) return false
         if (parsedDirectPlayableAudio?.streamType == YouTubePlayableStreamType.DIRECT) {
-            // 缺 pot 的已经回退, 自带 pot 的没过尾字节校验; 换 locale 拿到的还是同一条直链
+            // 缺 pot 的已经回退, 带 pot 的没过尾字节校验; 换 locale 挂的还是同一个会话 token, 结论不会变
             return isYouTubeGoogleVideoStream(parsedDirectPlayableAudio.url)
         }
+        if (profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) return false
         // 候选因 n 解不出被 #Y4 丢弃时 parsedDirect 为 null:
         // 若原始响应本就是 googlevideo direct 音频, 换 locale 无益, 直接切下一 client 省一次 player 请求
         return YouTubeMusicPlaybackParser.hasDirectGoogleVideoAudioStream(root)
