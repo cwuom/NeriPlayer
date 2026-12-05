@@ -343,11 +343,25 @@
       "okio.ByteString$Companion",
       "org.brotli.dec.BrotliInputStream",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "org.json.JSONException",
+      "java.nio.ByteBuffer",
+      "java.nio.CharBuffer",
+      "java.nio.charset.CharacterCodingException",
+      "java.nio.charset.CharsetDecoder",
+      "java.nio.charset.CodingErrorAction",
+      "kotlin.internal.ProgressionUtilKt"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "org.json.JSONException": "响应可能不是 JSON（被拦截的 HTML 页），需要转成 IOException",
+      "java.nio.ByteBuffer": "海外搜索结果解密：读取尾部 4 字节长度并做严格 UTF-8 解码",
+      "java.nio.CharBuffer": "同上，CharsetDecoder.decode 的返回类型",
+      "java.nio.charset.CharacterCodingException": "同上，非法 UTF-8 时转成 IOException",
+      "java.nio.charset.CharsetDecoder": "同上，与网页端 decodeURIComponent 一样拒绝非法 UTF-8",
+      "java.nio.charset.CodingErrorAction": "同上，设置解码器遇到非法输入时报错",
+      "kotlin.internal.ProgressionUtilKt": "海外搜索解密按 64 字节分组遍历（step）",
       "android.webkit.RenderProcessGoneDetail": "Comment tokens run this headless WebView in the main process, which shares one renderer with the YouTube background WebViews, and QR login runs it in :netease_login; it must handle onRenderProcessGone or a renderer kill ends the whole process."
     }
   },
