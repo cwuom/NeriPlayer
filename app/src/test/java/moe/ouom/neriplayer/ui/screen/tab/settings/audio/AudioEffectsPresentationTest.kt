@@ -50,6 +50,12 @@ class AudioEffectsPresentationTest {
     @Test
     fun `values are formatted for humans`() {
         assertEquals("44.1 kHz", formatSampleRateKhz(44_100))
+        assertEquals("48 kHz", formatSampleRateKhz(48_000))
+        // 旧实现把 22050/11025 压成 "22 kHz"/"11 kHz", 丢掉真实的亚 kHz 部分
+        assertEquals("22.05 kHz", formatSampleRateKhz(22_050))
+        assertEquals("11.025 kHz", formatSampleRateKhz(11_025))
+        assertEquals("500 Hz", formatSampleRateKhz(500))
+        assertEquals("0 Hz", formatSampleRateKhz(0))
         assertEquals("<0.1%", formatCpuLoad(0.05f))
         assertEquals("+3.5 dB", formatSignedDb(3.46f))
         assertEquals("-2.0 dB", formatSignedDb(-2f))
