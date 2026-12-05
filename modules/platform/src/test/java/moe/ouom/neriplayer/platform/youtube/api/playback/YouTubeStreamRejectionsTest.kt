@@ -1,0 +1,130 @@
+package moe.ouom.neriplayer.platform.youtube.api.playback
+
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_TV_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class YouTubeStreamRejectionsTest {
+    private val nowMs = 1_700_000_000_000L
+    private val minuteMs = 60_000L
+
+    @Before
+    @After
+    fun reset() = YouTubeStreamRejections.reset()
+
+    private fun stream(index: Int) = "https://rr1---sn.googlevideo.com/videoplayback?id=stream-$index"
+
+    private fun reject(videoId: String, client: String, hadPoToken: Boolean, index: Int, at: Long = nowMs) =
+        YouTubeStreamRejections.record(videoId, client, hadPoToken, stream(index), at)
+
+    @Test
+    fun `a rejected client is pushed back only for that video`() {
+        reject("video-a", YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME, false, 1)
+
+        assertEquals(
+            setOf(YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME),
+            YouTubeStreamRejections.deprioritizedClients("video-a", nowMs)
+        )
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-b", nowMs).isEmpty())
+    }
+
+    @Test
+    fun `a per-video rejection expires`() {
+        reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 2)
+
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-a", nowMs + 31 * minuteMs).isEmpty())
+    }
+
+    @Test
+    fun `two tokenized WEB_REMIX rejections push WEB_REMIX back for every video`() {
+        reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 3)
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+
+        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 4)
+
+        assertTrue(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+        assertEquals(
+            setOf(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME),
+            YouTubeStreamRejections.deprioritizedClients("video-c", nowMs)
+        )
+        // 冷却结束后重新计数, 单独一次拒绝不会立刻再冷却
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs + 31 * minuteMs))
+        reject("video-d", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 5, at = nowMs + 32 * minuteMs)
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs + 32 * minuteMs))
+    }
+
+    @Test
+    fun `an accepted token in between keeps WEB_REMIX in front`() {
+        reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 6)
+        YouTubeStreamRejections.recordGvsAccepted()
+        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 7)
+
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+    }
+
+    @Test
+    fun `rejections without a token or from other clients do not cool WEB_REMIX down`() {
+        reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, false, 8)
+        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, false, 9)
+        reject("video-c", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, true, 10)
+        reject("video-d", YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME, true, 11)
+
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+    }
+
+    @Test
+    fun `the same rejected stream reported twice counts once`() {
+        // 下载端会把同一条链接报给播放和下载两个 repository
+        assertTrue(
+            reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 100)
+        )
+        assertFalse(
+            reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 100)
+        )
+
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+    }
+
+    @Test
+    fun `a stream without a known client records nothing per video`() {
+        reject("video-a", "", false, 12)
+
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-a", nowMs).isEmpty())
+    }
+
+    @Test
+    fun `reordering puts tokenless clients first and rejected ones last`() {
+        val loggedInOrder = listOf(
+            YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+            YOUTUBE_PLAYER_TV_CLIENT_NAME,
+            YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+            YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME,
+            YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME
+        )
+
+        val reordered = reorderPlayerClientsAfterStreamRejection(
+            loggedInOrder, { it }, setOf(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME)
+        )
+
+        assertEquals(
+            listOf(
+                YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME,
+                YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME,
+                YOUTUBE_PLAYER_TV_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
+            ),
+            reordered
+        )
+        // 没有被拒的记录时保持原顺序, 包括用户手动选的来源
+        assertEquals(loggedInOrder, reorderPlayerClientsAfterStreamRejection(loggedInOrder, { it }, emptySet()))
+    }
+}

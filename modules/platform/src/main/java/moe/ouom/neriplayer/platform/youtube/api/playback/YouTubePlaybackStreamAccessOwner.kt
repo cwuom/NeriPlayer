@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackBootstrap
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayerClientProfile
+import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubeGvsPoTokenSession
 import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubePoTokenProvider
 import moe.ouom.neriplayer.platform.youtube.api.potoken.appendWebRemixManifestPoToken
 import moe.ouom.neriplayer.platform.youtube.api.potoken.carryForwardWebRemixManifestPoToken
@@ -35,33 +36,17 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.parseRetryAfterMs
 import moe.ouom.neriplayer.platform.youtube.api.transport.readErrorPreviewWithLimit
 import moe.ouom.neriplayer.platform.youtube.api.transport.readTextWithLimit
 import moe.ouom.neriplayer.common.logging.NPLogger
+import java.io.IOException
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okio.Buffer
 import org.json.JSONObject
 
 private const val WEB_REMIX_PO_TOKEN_PREFETCH_JOIN_TIMEOUT_MS = 150L
 // 其余 client 都问完才会走到这里, token 已经在后台跑了一段; 再等太久会把首播推过下载超时
 private const val WEB_REMIX_PO_TOKEN_RECOVERY_JOIN_TIMEOUT_MS = 1_500L
 private const val YOUTUBE_PLAYBACK_DIAG_PREFIX = "[YT-DIAG-20260530]"
-
-private enum class DirectRangeVerificationStatus {
-    READABLE,
-    NON_PARTIAL_CONTENT,
-    EMPTY_BODY,
-    NO_BYTES_READ,
-    REQUEST_FAILED
-}
-
-private data class DirectRangeVerificationResult(
-    val status: DirectRangeVerificationStatus,
-    val httpCode: Int?,
-    val bytesRead: Long,
-    val elapsedMs: Long
-) {
-    val isReadable: Boolean
-        get() = status == DirectRangeVerificationStatus.READABLE
-}
+private const val HTTP_PARTIAL_CONTENT = 206
+private const val HTTP_FORBIDDEN = 403
 
 private fun YouTubePlayableAudio.missingPoTokenDiagnosticMetadata(clientName: String): String {
     return "client=$clientName " +
@@ -84,12 +69,69 @@ internal fun diagnosticItag(url: String): String =
 
 private fun Any?.diagnosticValue(): String = this?.toString() ?: "<unknown>"
 
+/** 校验 token 时探的那个字节; 长度未知或只有一个字节时没法探 */
+internal fun streamTailProbeOffset(contentLength: Long?): Long? =
+    contentLength?.takeIf { it > 1L }?.minus(1L)
+
+/**
+ * GVS PoToken 要绑到这份 bootstrap 发出 /player 请求时的身份上
+ *
+ * 只有页面明确 LOGGED_IN 才用 DATASYNC_ID; 游客态页面同样带着 "V…||" 形式的 DATASYNC_ID,
+ * 那不是 googlevideo 认的身份
+ */
+internal fun YouTubePlaybackBootstrap.gvsPoTokenSession(): YouTubeGvsPoTokenSession =
+    YouTubeGvsPoTokenSession(
+        visitorData = visitorData,
+        dataSyncId = if (loggedIn) dataSyncId else "",
+        remoteHost = remoteHost
+    )
+
 class YouTubePlaybackStreamAccessOwner(
     private val okHttpClient: OkHttpClient,
     private val poTokenProvider: YouTubePoTokenProvider?,
     private val scope: CoroutineScope
 ) {
-    fun clearSession() = poTokenProvider?.clearSession()
+    fun clearSession() {
+        poTokenProvider?.clearSession()
+        // 换了账号或 cookie, 之前被拒的结论不再代表新会话
+        YouTubeStreamRejections.reset()
+    }
+
+    /**
+     * googlevideo 拒绝了之前给出的这条直链 (403)
+     *
+     * 带 pot 时这个 token 不被认, 留在缓存里下次解析还会把它拼进直链;
+     * 再记下是哪个 client 的流, 这首歌下次先问别的 client
+     */
+    fun reportRejectedStream(videoId: String, streamUrl: String) {
+        val clientName = normalizedStreamClient(streamUrl)
+        val poToken = extractStreamQueryParameter(streamUrl, "pot").orEmpty()
+        // 空 token 交给 provider 也是空操作, 不必在这里再分一次支
+        poTokenProvider?.invalidateGvsPoToken(poToken)
+        val hadPoToken = poToken.isNotBlank()
+        val firstReport = YouTubeStreamRejections.record(videoId, clientName, hadPoToken, streamUrl)
+        NPLogger.w(
+            "YouTubeMusicPlayback",
+            "stream rejected by googlevideo: videoId=$videoId, client=$clientName, hadPoToken=$hadPoToken, " +
+                "firstReport=$firstReport, gvsCoolingDown=${YouTubeStreamRejections.isGvsCoolingDown()}"
+        )
+    }
+
+    /** 按 googlevideo 的拒绝记录调整这首歌要问的 client 顺序 */
+    fun orderPlayerClients(
+        videoId: String,
+        profiles: List<YouTubePlayerClientProfile>,
+        logOrder: Boolean
+    ): List<YouTubePlayerClientProfile> {
+        val deprioritized = YouTubeStreamRejections.deprioritizedClients(videoId)
+        if (logOrder && deprioritized.isNotEmpty()) {
+            NPLogger.d(
+                "YouTubeMusicPlayback",
+                "deprioritize clients after stream rejection: videoId=$videoId, clients=$deprioritized"
+            )
+        }
+        return reorderPlayerClientsAfterStreamRejection(profiles, { it.clientName }, deprioritized)
+    }
 
     fun warmSessionAsync(reason: String) {
         val provider = poTokenProvider ?: return
@@ -207,10 +249,57 @@ class YouTubePlaybackStreamAccessOwner(
         poToken: String
     ): YouTubePlayableAudio? {
         if (poToken.isBlank()) return withoutGvsPoToken(
-            playableAudio, profile, videoId, auth, bootstrap, startedAtMs,
+            playableAudio, profile, videoId, startedAtMs,
             forceRefresh, allowBlockingAcquisition, allowUnverifiedDirectFallback
         )
-        return attachResolvedGvsPoToken(playableAudio, poToken, videoId, forceRefresh, startedAtMs)
+        val tokenized = attachResolvedGvsPoToken(playableAudio, poToken, videoId, forceRefresh, startedAtMs)
+        return verifyTokenizedDirect(
+            tokenized, profile.clientName, poToken, videoId, buildBootstrapRequestAuth(auth, bootstrap)
+        )
+    }
+
+    /**
+     * pot 不被认时 googlevideo 只放行开头一段 (实测约 1MB), 往后的区间一律 403
+     *
+     * 0-0 乃至 1MB 处的单字节探测照样 206, 只有探末尾才看得出来; 交出去之前探一次,
+     * 免得下载第一个分片就 403、播放放到一分钟左右开始卡
+     */
+    private fun verifyTokenizedDirect(
+        playableAudio: YouTubePlayableAudio,
+        clientName: String,
+        poToken: String,
+        videoId: String,
+        requestAuth: YouTubeAuthBundle
+    ): YouTubePlayableAudio? {
+        val lastByte = streamTailProbeOffset(playableAudio.contentLength) ?: return playableAudio
+        val startedAtMs = System.currentTimeMillis()
+        val code = probeStreamByte(playableAudio.url, lastByte, requestAuth)
+        if (code == HTTP_PARTIAL_CONTENT) YouTubeStreamRejections.recordGvsAccepted()
+        // 只认明确的 403; 超时或断网说明不了 token 不好
+        if (code != HTTP_FORBIDDEN) return playableAudio
+        poTokenProvider?.invalidateGvsPoToken(poToken)
+        YouTubeStreamRejections.record(videoId, clientName, hadPoToken = true, streamUrl = playableAudio.url)
+        NPLogger.w(
+            "YouTubeMusicPlayback",
+            "$YOUTUBE_PLAYBACK_DIAG_PREFIX gvs_po_token_rejected_by_tail_probe videoId=$videoId client=$clientName " +
+                "itag=${diagnosticItag(playableAudio.url)} elapsedMs=${playbackElapsedMs(startedAtMs)} " +
+                "gvsCoolingDown=${YouTubeStreamRejections.isGvsCoolingDown()}"
+        )
+        return null
+    }
+
+    /** @return 响应码, 请求没发出去时为 -1 */
+    private fun probeStreamByte(streamUrl: String, offset: Long, auth: YouTubeAuthBundle): Int {
+        val request = buildYouTubeStreamRequest(streamUrl, auth)
+            .newBuilder()
+            .header("Range", "bytes=$offset-$offset")
+            .build()
+        return try {
+            okHttpClient.newCall(request).execute().use { it.code }
+        } catch (error: IOException) {
+            NPLogger.d("YouTubeMusicPlayback", "stream tail probe failed: ${error.javaClass.simpleName}")
+            -1
+        }
     }
 
     private fun attachResolvedGvsPoToken(
@@ -233,8 +322,6 @@ class YouTubePlaybackStreamAccessOwner(
         playableAudio: YouTubePlayableAudio,
         profile: YouTubePlayerClientProfile,
         videoId: String,
-        auth: YouTubeAuthBundle,
-        bootstrap: YouTubePlaybackBootstrap,
         startedAtMs: Long,
         forceRefresh: Boolean,
         allowBlockingAcquisition: Boolean,
@@ -255,80 +342,16 @@ class YouTubePlaybackStreamAccessOwner(
             )
             return null
         }
-        if (!allowUnverifiedDirectFallback) return null
-        return verifyTokenlessDirect(playableAudio, profile.clientName, videoId, auth, bootstrap, startedAtMs)
-    }
-
-    private fun verifyTokenlessDirect(
-        playableAudio: YouTubePlayableAudio,
-        clientName: String,
-        videoId: String,
-        auth: YouTubeAuthBundle,
-        bootstrap: YouTubePlaybackBootstrap,
-        startedAtMs: Long
-    ): YouTubePlayableAudio? {
-        val verification = verifyDirectRangeReadable(
-            playableAudio.url,
-            buildBootstrapRequestAuth(auth, bootstrap)
-        )
-        val metadata = playableAudio.missingPoTokenDiagnosticMetadata(clientName)
-        val result = "$YOUTUBE_PLAYBACK_DIAG_PREFIX missing_pot_webremix_direct_verification " +
-            "videoId=$videoId $metadata " +
-            "status=${verification.status} httpCode=${verification.httpCode ?: "<none>"} " +
-            "bytesRead=${verification.bytesRead} elapsedMs=${verification.elapsedMs} "
-        if (verification.isReadable) {
-            NPLogger.d("YouTubeMusicPlayback", "${result}candidateDecision=accepted")
-            return playableAudio
-        }
+        // 不带 pot 的 WEB_REMIX 直链开头几个分片照样 206, 往后才 403;
+        // 拿 Range 0-0 探一下放行只会把坏链接塞进缓存, 交给后面不需要 token 的 client
         NPLogger.w(
             "YouTubeMusicPlayback",
-            result + "candidateDecision=rejected " +
-                "fallbackReason=missing_pot_range_verification_failed " +
+            "$YOUTUBE_PLAYBACK_DIAG_PREFIX missing_pot_webremix_direct_rejected " +
+                "videoId=$videoId ${playableAudio.missingPoTokenDiagnosticMetadata(profile.clientName)} " +
                 "fallbackPath=continue_player_clients " +
                 "branchElapsedMs=${playbackElapsedMs(startedAtMs)}"
         )
         return null
-    }
-
-    private fun verifyDirectRangeReadable(
-        streamUrl: String,
-        auth: YouTubeAuthBundle
-    ): DirectRangeVerificationResult {
-        val startedAtMs = System.currentTimeMillis()
-        val request = buildYouTubeStreamRequest(streamUrl, auth)
-            .newBuilder()
-            .header("Range", "bytes=0-0")
-            .build()
-        return try {
-            okHttpClient.newCall(request).execute().use { response ->
-                if (response.code != 206) {
-                    return@use DirectRangeVerificationResult(
-                        status = DirectRangeVerificationStatus.NON_PARTIAL_CONTENT,
-                        httpCode = response.code,
-                        bytesRead = 0L,
-                        elapsedMs = playbackElapsedMs(startedAtMs)
-                    )
-                }
-                val bytesRead = response.body.source().read(Buffer(), 1L).coerceAtLeast(0L)
-                DirectRangeVerificationResult(
-                    status = if (bytesRead > 0L) {
-                        DirectRangeVerificationStatus.READABLE
-                    } else {
-                        DirectRangeVerificationStatus.NO_BYTES_READ
-                    },
-                    httpCode = response.code,
-                    bytesRead = bytesRead,
-                    elapsedMs = playbackElapsedMs(startedAtMs)
-                )
-            }
-        } catch (_: Exception) {
-            DirectRangeVerificationResult(
-                status = DirectRangeVerificationStatus.REQUEST_FAILED,
-                httpCode = null,
-                bytesRead = 0L,
-                elapsedMs = playbackElapsedMs(startedAtMs)
-            )
-        }
     }
 
     fun prefetchWebRemixPoToken(
@@ -351,7 +374,7 @@ class YouTubePlaybackStreamAccessOwner(
     ): String? {
         val startedAtMs = System.currentTimeMillis()
         val token = try {
-            provider.getWebRemixGvsPoToken(videoId, bootstrap.visitorData, bootstrap.remoteHost, forceRefresh)
+            provider.getWebRemixGvsPoToken(videoId, bootstrap.gvsPoTokenSession(), forceRefresh)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             NPLogger.w(
@@ -514,8 +537,7 @@ class YouTubePlaybackStreamAccessOwner(
         forceRefresh: Boolean
     ): String = poTokenProvider?.getWebRemixGvsPoToken(
         videoId = videoId,
-        visitorData = bootstrap.visitorData,
-        remoteHost = bootstrap.remoteHost,
+        session = bootstrap.gvsPoTokenSession(),
         forceRefresh = forceRefresh
     ).orEmpty()
 

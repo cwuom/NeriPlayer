@@ -434,6 +434,16 @@ class YouTubeMusicPlaybackRepository(
         }
     }
 
+    /**
+     * googlevideo 拒绝了之前给出的这条直链 (403)
+     *
+     * 丢掉它带的 pot 和这首歌的缓存, 并记下是哪个 client 的流; 下次解析这首歌先问别的 client
+     */
+    fun reportRejectedStream(videoId: String, streamUrl: String) {
+        streamAccessOwner.reportRejectedStream(videoId, streamUrl)
+        playableAudioCache.removeVideo(videoId)
+    }
+
     suspend fun prefetchPlayableAudioUrl(
         videoId: String,
         preferredQualityOverride: String? = null,
@@ -970,18 +980,12 @@ class YouTubeMusicPlaybackRepository(
             // WEB_REMIX 的 sig/n 已解开, 只差 GVS PoToken; 不能当成签名失败去截断后续 client
             var sawMissingPoTokenDirectFallback = false
             var skipRemainingTvProfiles = false
+            var skipRemainingSignatureClients = false
             var sawOkResponse = false
             var sawBootstrapSuspectOutcome = false
             var sawTerminalFallbackOutcome = false
             var sawPlayerRequestFailure = false
-            val candidateProfiles = selectUsablePlayerClients(
-                profiles = playerClientProfiles(
-                    sourcePreference = sourcePreference,
-                    isAuthenticated = auth.hasLoginCookies()
-                ),
-                clientName = { it.clientName },
-                isSuppressed = PlayerClientHealthTracker::isSuppressed
-            )
+            val candidateProfiles = candidatePlayerProfiles(videoId, sourcePreference, auth, logOrder = attempt == 0)
             val usableProfiles = candidateProfiles
                 .filterNot { attempt > 0 && it.clientName in retrySkippedClientNames }
                 .ifEmpty { candidateProfiles }
@@ -989,6 +993,9 @@ class YouTubeMusicPlaybackRepository(
                 if (skipRemainingTvProfiles &&
                     profile.clientName.equals(YOUTUBE_PLAYER_TV_CLIENT_NAME, ignoreCase = true)
                 ) {
+                    continue@profileLoop
+                }
+                if (skipRemainingSignatureClients && profile.includeSignatureTimestamp) {
                     continue@profileLoop
                 }
                 for ((localeIndex, requestLocale) in requestLocaleCandidates.withIndex()) {
@@ -1028,12 +1035,14 @@ class YouTubeMusicPlaybackRepository(
                             "player client response: videoId=$videoId, client=${profile.clientName}, locale=${requestLocale.gl}/${requestLocale.hl}, status=${playability.status}, reason=${playability.reason.take(80)}"
                         )
                         if (shouldStopRemainingFallbackRequests) {
+                            // VISIONOS/ANDROID_VR 的流不用解 sig/n, TV 被拒说明不了它们也拿不到
                             NPLogger.d(
                                 "YouTubeMusicPlayback",
-                                "stop remaining TV fallback requests: videoId=$videoId, " +
+                                "stop remaining signature fallback requests: videoId=$videoId, " +
                                     "status=${playability.status}, locale=${requestLocale.gl}/${requestLocale.hl}"
                             )
-                            break@profileLoop
+                            skipRemainingSignatureClients = true
+                            continue@profileLoop
                         }
                         if (isTerminalTvOutcome) {
                             skipRemainingTvProfiles = true
@@ -1431,6 +1440,24 @@ class YouTubeMusicPlaybackRepository(
         }
         throw lastError ?: IOException("YouTube Music player request failed")
     }
+
+    private fun candidatePlayerProfiles(
+        videoId: String,
+        sourcePreference: YouTubePlaybackSourcePreference,
+        auth: YouTubeAuthBundle,
+        logOrder: Boolean
+    ): List<YouTubePlayerClientProfile> = streamAccessOwner.orderPlayerClients(
+        videoId = videoId,
+        profiles = selectUsablePlayerClients(
+            profiles = playerClientProfiles(
+                sourcePreference = sourcePreference,
+                isAuthenticated = auth.hasLoginCookies()
+            ),
+            clientName = { it.clientName },
+            isSuppressed = PlayerClientHealthTracker::isSuppressed
+        ),
+        logOrder = logOrder
+    )
 
     private fun shouldSkipRemainingLocalesAfterWebRemixDirectFallback(
         profile: YouTubePlayerClientProfile,

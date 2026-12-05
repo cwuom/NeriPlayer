@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMI
 import moe.ouom.neriplayer.platform.youtube.api.protocol.isYouTubeGoogleVideoStream
 
 private val PLAYABLE_M4A_MIME_TYPES = setOf("audio/mp4", "audio/m4a", "audio/aac")
-private val DIRECT_CLIENTS_WITHOUT_PO_TOKEN = setOf(
+internal val DIRECT_CLIENTS_WITHOUT_PO_TOKEN = setOf(
     YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME,
     YOUTUBE_PLAYER_ANDROID_VR_CLIENT_NAME
 )
@@ -46,7 +46,7 @@ fun isTrustedYouTubeDirectUrlForStrictRecovery(url: String): Boolean {
         !extractStreamQueryParameter(url, "pot").isNullOrBlank()
 }
 
-private fun normalizedStreamClient(url: String): String =
+internal fun normalizedStreamClient(url: String): String =
     extractStreamQueryParameter(url, "c")?.trim()?.uppercase(Locale.US).orEmpty()
 
 fun isPlayableM4aContainer(mimeType: String?): Boolean =

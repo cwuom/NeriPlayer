@@ -1,0 +1,113 @@
+package moe.ouom.neriplayer.platform.youtube.api.playback
+
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
+
+/**
+ * googlevideo 拒绝直链 (403) 的记录
+ *
+ * 播放和下载各用一个 repository 实例, 一边撞上的结论另一边也该看到, 所以放在进程级.
+ * 某首歌某个 client 的流被拒后, 这首歌先问别的 client; 带 pot 的 WEB_REMIX 流连续被拒,
+ * 说明这个会话铸出的 token 普遍不被认, 一段时间内整体先问不需要 token 的 client,
+ * 省得每首歌都白付一次铸造、校验和回退
+ */
+internal object YouTubeStreamRejections {
+    private const val GVS_REJECTION_THRESHOLD = 2
+    private const val GVS_COOLDOWN_MS = 30L * 60L * 1000L
+    private const val VIDEO_REJECTION_TTL_MS = 30L * 60L * 1000L
+    private const val MAX_TRACKED_VIDEOS = 128
+    private const val MAX_TRACKED_STREAMS = 128
+
+    private val lock = Any()
+    private var gvsRejections = 0
+    private var gvsCoolingDownUntilMs = 0L
+    private val rejectedClientsByVideo = LinkedHashMap<String, MutableMap<String, Long>>()
+    // 同一条链接会从两个 repository、多次恢复里重复报上来, 只能算一次拒绝
+    private val recordedStreams = LinkedHashSet<String>()
+
+    /** @return 这条链接之前没记过时为 true */
+    fun record(
+        videoId: String,
+        clientName: String,
+        hadPoToken: Boolean,
+        streamUrl: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        synchronized(lock) {
+            if (!recordedStreams.add(streamUrl)) return false
+            trimOldest(recordedStreams, MAX_TRACKED_STREAMS)
+            if (clientName.isNotBlank()) {
+                val clients = rejectedClientsByVideo.remove(videoId) ?: mutableMapOf()
+                clients[clientName] = nowMs + VIDEO_REJECTION_TTL_MS
+                rejectedClientsByVideo[videoId] = clients
+                trimOldest(rejectedClientsByVideo.keys, MAX_TRACKED_VIDEOS)
+            }
+            if (hadPoToken && clientName == YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME &&
+                ++gvsRejections >= GVS_REJECTION_THRESHOLD
+            ) {
+                gvsCoolingDownUntilMs = nowMs + GVS_COOLDOWN_MS
+            }
+            return true
+        }
+    }
+
+    /** token 通过了校验, 连续被拒的计数从头算 */
+    fun recordGvsAccepted() {
+        synchronized(lock) {
+            if (gvsCoolingDownUntilMs == 0L) gvsRejections = 0
+        }
+    }
+
+    /** 这首歌解析时该往后放的 client */
+    fun deprioritizedClients(videoId: String, nowMs: Long = System.currentTimeMillis()): Set<String> =
+        synchronized(lock) {
+            val clients = rejectedClientsByVideo[videoId]
+            clients?.entries?.removeAll { it.value <= nowMs }
+            if (clients != null && clients.isEmpty()) rejectedClientsByVideo.remove(videoId)
+            val rejected = clients?.keys?.toSet().orEmpty()
+            if (isGvsCoolingDownLocked(nowMs)) rejected + YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME else rejected
+        }
+
+    fun isGvsCoolingDown(nowMs: Long = System.currentTimeMillis()): Boolean =
+        synchronized(lock) { isGvsCoolingDownLocked(nowMs) }
+
+    fun reset() {
+        synchronized(lock) {
+            gvsRejections = 0
+            gvsCoolingDownUntilMs = 0L
+            rejectedClientsByVideo.clear()
+            recordedStreams.clear()
+        }
+    }
+
+    private fun isGvsCoolingDownLocked(nowMs: Long): Boolean {
+        if (gvsCoolingDownUntilMs == 0L) return false
+        if (nowMs < gvsCoolingDownUntilMs) return true
+        // 冷却结束重新计数, 否则之后单独一次拒绝就会立刻再冷却半小时
+        gvsCoolingDownUntilMs = 0L
+        gvsRejections = 0
+        return false
+    }
+
+    private fun trimOldest(keys: MutableSet<String>, maxSize: Int) {
+        while (keys.size > maxSize) {
+            val oldest = keys.firstOrNull() ?: break
+            keys.remove(oldest)
+        }
+    }
+}
+
+/**
+ * 被拒过的 client 挪到最后, 不需要 GVS token 的 client 提到最前
+ *
+ * 被拒的 client 仍留在末尾兜底: 只有它能放的内容 (会员专享等) 不能因此彻底放不了
+ */
+internal fun <T> reorderPlayerClientsAfterStreamRejection(
+    profiles: List<T>,
+    clientName: (T) -> String,
+    deprioritized: Set<String>
+): List<T> {
+    if (deprioritized.isEmpty()) return profiles
+    val (rejected, rest) = profiles.partition { clientName(it) in deprioritized }
+    val (tokenless, others) = rest.partition { clientName(it) in DIRECT_CLIENTS_WITHOUT_PO_TOKEN }
+    return tokenless + others + rejected
+}
