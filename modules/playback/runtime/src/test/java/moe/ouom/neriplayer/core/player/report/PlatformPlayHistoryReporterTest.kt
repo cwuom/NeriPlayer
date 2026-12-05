@@ -32,6 +32,21 @@ class PlatformPlayHistoryReporterTest {
     }
 
     @Test
+    fun `netease scrobble carries the song duration and whether it played to the end`() = runTest {
+        val reporter = reporter(PlayHistorySyncFlags(netease = true))
+        val shortSong = netease(1L).copy(durationMs = 40_000L)
+        play(reporter, shortSong, listenMs = 39_500)
+        reporter.onPlayerState(netease(2L), playing = true, positionMs = 0L)
+        elapsed += 50_000
+        reporter.onPlayerState(netease(2L), playing = true, positionMs = 50_000L)
+        reporter.onPlayerState(null, playing = false, positionMs = 0L)
+        drain()
+
+        assertEquals(listOf(1L to 39L, 2L to 50L), port.scrobbles)
+        assertEquals(listOf(40L to true, 240L to false), port.scrobbleDetails)
+    }
+
+    @Test
     fun `short skips and disabled switches never reach netease`() = runTest {
         val enabled = reporter(PlayHistorySyncFlags(netease = true))
         play(enabled, netease(1L), listenMs = 12_000)
@@ -238,14 +253,16 @@ class PlatformPlayHistoryReporterTest {
         var neteaseLogin = true
         var biliTarget: BiliPlayHistoryTarget? = BiliPlayHistoryTarget(170001L, 279786L, "BV17x411w7KC")
         val scrobbles = mutableListOf<Pair<Long, Long>>()
+        val scrobbleDetails = mutableListOf<Pair<Long, Boolean>>()
         val biliReports = mutableListOf<Pair<BiliPlayHistoryTarget, Long>>()
         var biliResolutions = 0
         var resolveGate: CompletableDeferred<Unit>? = null
 
         override fun neteaseSignedIn(): Boolean = neteaseLogin
         override suspend fun biliSignedIn(): Boolean = true
-        override suspend fun scrobbleNetease(songId: Long, listenedSec: Long) {
+        override suspend fun scrobbleNetease(songId: Long, listenedSec: Long, durationSec: Long, completed: Boolean) {
             scrobbles += songId to listenedSec
+            scrobbleDetails += durationSec to completed
         }
 
         override suspend fun resolveBiliTarget(song: SongItem): BiliPlayHistoryTarget? {

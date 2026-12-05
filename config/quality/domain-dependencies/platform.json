@@ -354,7 +354,13 @@
       "java.util.UUID",
       "kotlinx.coroutines.sync.Mutex",
       "kotlinx.coroutines.sync.MutexKt",
-      "java.lang.Appendable"
+      "java.lang.Appendable",
+      "kotlin.jvm.functions.Function0",
+      "okhttp3.MultipartBody",
+      "okhttp3.MultipartBody$Builder",
+      "okhttp3.MediaType",
+      "okhttp3.MediaType$Companion",
+      "okhttp3.RequestBody$Companion"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -370,7 +376,13 @@
       "kotlinx.coroutines.sync.Mutex": "手机号登录各步骤共用一个 Cookie 罐，必须串行，否则会互相清空会话",
       "kotlinx.coroutines.sync.MutexKt": "同上，Mutex.withLock 的扩展函数",
       "java.lang.Appendable": "String.filter 生成的 StringBuilder 调用，用于规整手机号",
-      "android.webkit.RenderProcessGoneDetail": "Comment tokens run this headless WebView in the main process, which shares one renderer with the YouTube background WebViews, and QR login runs it in :netease_login; it must handle onRenderProcessGone or a renderer kill ends the whole process."
+      "android.webkit.RenderProcessGoneDetail": "Comment tokens run this headless WebView in the main process, which shares one renderer with the YouTube background WebViews, and QR login runs it in :netease_login; it must handle onRenderProcessGone or a renderer kill ends the whole process.",
+      "kotlin.jvm.functions.Function0": "听歌上报的时钟和 NCBL 随机熵可注入，测试才能用固定密钥解开上传的日志核对内容",
+      "okhttp3.MultipartBody": "听歌打卡按桌面客户端把 NCBL 加密日志作为 multipart 文件上传到 clientlog",
+      "okhttp3.MultipartBody$Builder": "同上，构造只含一个 file 字段的 multipart 表单",
+      "okhttp3.MediaType": "同上，文件部分的 Content-Type 与桌面客户端一致为 multipart/form-data",
+      "okhttp3.MediaType$Companion": "同上，String.toMediaType 扩展函数",
+      "okhttp3.RequestBody$Companion": "同上，ByteArray.toRequestBody 扩展函数"
     }
   },
   {
