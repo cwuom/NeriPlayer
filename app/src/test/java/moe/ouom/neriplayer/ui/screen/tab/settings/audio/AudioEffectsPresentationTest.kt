@@ -28,6 +28,18 @@ class AudioEffectsPresentationTest {
     }
 
     @Test
+    fun `USB binding title strips spaced audio prefixes without splitting the model`() {
+        val route = AudioOutputRoute.USB
+        assertEquals("ECHO-B", deviceBindingLabel(route, "USB-Audio - ECHO-B"))
+        assertEquals("ECHO-B", deviceBindingLabel(route, "Audio - ECHO-B"))
+        assertEquals("ECHO", deviceBindingLabel(route, "USB - Audio - ECHO"))
+        assertEquals("ECHO", deviceBindingLabel(route, "USB Audio - ECHO"))
+        assertEquals("Audio-Technica AT-2020", deviceBindingLabel(route, "Audio-Technica AT-2020"))
+        assertEquals("Audio-Technica AT-2020", deviceBindingLabel(route, "USB-Audio - Audio-Technica AT-2020"))
+        assertEquals("Audio - ", deviceBindingLabel(route, "Audio - "))
+    }
+
+    @Test
     fun `every built in preset has a display name`() {
         AudioEffectsBuiltInPresets.forEach { preset ->
             assertNotNull(preset.id, audioEffectsPresetNameRes(preset.id))

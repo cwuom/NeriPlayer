@@ -64,19 +64,22 @@ internal fun AudioEffectsPresetCategory?.tabLabelRes(): Int = when (this) {
     null -> AppR.string.audio_effects_preset_tab_mine
 }
 
-private val usbNamePrefixes = listOf("USB-Audio-", "USB-")
-private val hdmiNamePrefixes = listOf("HDMI-eARC-", "HDMI-ARC-", "HDMI-Audio-", "HDMI-")
-private val bluetoothNamePrefixes = listOf("Bluetooth-Audio-", "Bluetooth-", "蓝牙-")
+// 独立的 Audio 标签需要带空格的分隔符，以免截断 Audio-Technica 等品牌名。
+private val usbNamePrefix = Regex(
+    """^(?:USB(?:[\s-]+Audio)?\s*-\s*|Audio(?:\s+-\s*|-\s+))""",
+    RegexOption.IGNORE_CASE
+)
+private val hdmiNamePrefix = Regex("""^HDMI-(?:(?:eARC|ARC|Audio)-)?""", RegexOption.IGNORE_CASE)
+private val bluetoothNamePrefix = Regex("""^(?:Bluetooth(?:-Audio)?|蓝牙)-""", RegexOption.IGNORE_CASE)
 
 internal fun deviceBindingLabel(route: AudioOutputRoute, productName: String): String {
-    val prefixes = when (route) {
-        AudioOutputRoute.USB -> usbNamePrefixes
-        AudioOutputRoute.HDMI -> hdmiNamePrefixes
-        AudioOutputRoute.BLUETOOTH -> bluetoothNamePrefixes
+    val prefix = when (route) {
+        AudioOutputRoute.USB -> usbNamePrefix
+        AudioOutputRoute.HDMI -> hdmiNamePrefix
+        AudioOutputRoute.BLUETOOTH -> bluetoothNamePrefix
         else -> return productName
     }
-    val prefix = prefixes.firstOrNull { productName.startsWith(it, ignoreCase = true) } ?: return productName
-    return productName.drop(prefix.length).trim().ifEmpty { productName }
+    return prefix.replaceFirst(productName, "").trim().ifEmpty { productName }
 }
 
 internal fun AudioOutputRoute.labelRes(): Int = when (this) {
