@@ -9,10 +9,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
 import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -41,9 +47,11 @@ class AudioDownloadParallelRangeTransferTest {
     @Test
     fun `signed googlevideo url without etag fetches ranges concurrently instead of one full response`() = runBlocking {
         val allWorkersInFlight = CountDownLatch(WORKERS)
+        val firstBatchArrivedTogether = AtomicBoolean(true)
         val server = RangeServer(onRange = {
             allWorkersInFlight.countDown()
-            allWorkersInFlight.await(5, TimeUnit.SECONDS)
+            // 串行实现也能靠逐个超时把计数减到零，必须看等待有没有超时
+            if (!allWorkersInFlight.await(5, TimeUnit.SECONDS)) firstBatchArrivedTogether.set(false)
         })
         val hooks = RecordingTransferHooks()
         val workingFile = newWorkingFile()
@@ -52,11 +60,12 @@ class AudioDownloadParallelRangeTransferTest {
 
         assertArrayEquals(BODY, workingFile.readBytes())
         assertEquals(DownloadedPayloadSummary(BODY.size.toLong(), BODY.size.toLong(), true), summary)
-        assertEquals("首批分块应同时在途", 0L, allWorkersInFlight.count)
+        assertTrue("首批分块应同时在途", firstBatchArrivedTogether.get())
         assertFalse("签名直链不应退回单个完整响应", server.requestedRanges.contains(null))
         assertEquals(listOf(0L, 1_024L, 2_048L, 3_072L, 4_096L), server.requestedStarts())
         val reported = hooks.progress.map { it.bytesRead }
         assertEquals(reported.sorted(), reported)
+        assertTrue(hooks.progress.all { it.durableBytesRead!! <= it.bytesRead })
         assertEquals(BODY.size.toLong(), hooks.progress.last().durableBytesRead)
     }
 
@@ -79,18 +88,19 @@ class AudioDownloadParallelRangeTransferTest {
     }
 
     @Test
-    fun `slice whose total disagrees with clen deletes the working file`() = runBlocking {
+    fun `slice whose total disagrees with clen restarts from a deleted working file`() = runBlocking {
         val workingFile = newWorkingFile()
         val server = RangeServer(totalFor = { start -> if (start == 2_048L) BODY.size + 1L else BODY.size.toLong() })
 
         val failure = captureFailure { download(server, RecordingTransferHooks(), workingFile, SIGNED_URL) }
 
-        assertTrue(failure.toString(), failure is IOException && failure !is ChunkRequestIOException)
+        assertTrue(failure.toString(), failure is DownloadRangeRestartRequiredException)
+        assertTrue(AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(failure))
         assertFalse(workingFile.exists())
     }
 
     @Test
-    fun `slice from a different media version deletes the working file`() = runBlocking {
+    fun `slice from a different media version restarts from a deleted working file`() = runBlocking {
         val workingFile = newWorkingFile()
         val server = RangeServer(lastModifiedFor = { start ->
             if (start == 3_072L) "Tue, 02 Jan 2024 00:00:00 GMT" else LAST_MODIFIED
@@ -98,7 +108,8 @@ class AudioDownloadParallelRangeTransferTest {
 
         val failure = captureFailure { download(server, RecordingTransferHooks(), workingFile, SIGNED_URL) }
 
-        assertTrue(failure.toString(), failure is IOException && failure !is ChunkRequestIOException)
+        assertTrue(failure.toString(), failure is DownloadRangeRestartRequiredException)
+        assertTrue(AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(failure))
         assertFalse(workingFile.exists())
     }
 
@@ -137,6 +148,69 @@ class AudioDownloadParallelRangeTransferTest {
         assertTrue(oversizedFailure.toString(), oversizedFailure is DownloadRangeRestartRequiredException)
         assertFalse(oversizedFile.exists())
         assertTrue(server.requestedRanges.isEmpty())
+    }
+
+    @Test
+    fun `a slice the node refuses at full length is fetched again in smaller ranges`() = runBlocking {
+        // 顺序分块 416 时会把区间逐级减半到 128KiB，并发分块也要一样
+        val body = ByteArray(300_000) { index -> (index % 239).toByte() }
+        val server = RangeServer(body = body, maxRangeLength = 131_072L)
+        val workingFile = newWorkingFile()
+
+        download(server, RecordingTransferHooks(), workingFile, signedUrl(body.size), sliceBytes = 262_144L)
+
+        assertArrayEquals(body, workingFile.readBytes())
+        assertEquals(
+            listOf(0L..262_143L, 0L..131_071L, 131_072L..262_143L, 262_144L..299_999L),
+            server.requestedRanges.sortedWith(compareBy({ it!!.first }, { -it!!.last }))
+        )
+    }
+
+    @Test
+    fun `an overlong slice without a length is cut off and restarts the transfer`() = runBlocking {
+        val delivered = AtomicInteger()
+        val server = RangeServer(overlongAt = 1_024L, overlongDelivered = delivered)
+        val workingFile = newWorkingFile()
+
+        val failure = captureFailure { download(server, RecordingTransferHooks(), workingFile, SIGNED_URL) }
+
+        assertTrue(failure.toString(), failure is DownloadRangeRestartRequiredException)
+        assertTrue("超长响应不能读到结束: delivered=${delivered.get()}", delivered.get() < OVERLONG_EXTRA_BYTES)
+        assertFalse(workingFile.exists())
+    }
+
+    @Test
+    fun `resume fingerprint keeps the accepted last modified when responses omit it`() = runBlocking {
+        val workingFile = newWorkingFile()
+        workingFile.writeBytes(BODY.copyOf(2_048))
+        AudioDownloadTransferPolicy.updateWorkingResumeFingerprint(
+            destFile = workingFile,
+            requestUrl = RENEWED_SIGNED_URL,
+            headers = mapOf("Last-Modified" to listOf(LAST_MODIFIED)),
+            expectedContentLength = BODY.size.toLong()
+        )
+        val server = RangeServer(lastModifiedFor = { null })
+
+        download(server, RecordingTransferHooks(), workingFile, SIGNED_URL)
+
+        assertArrayEquals(BODY, workingFile.readBytes())
+        assertEquals(LAST_MODIFIED, readWorkingResumeFingerprint(workingFile)?.lastModified)
+    }
+
+    @Test
+    fun `a hedged slice cancels the call of the copy stuck in a blocking read`() = runBlocking {
+        val stalledCallCancelled = AtomicBoolean(false)
+        val server = RangeServer(stallFirstRequestAt = 0L, stalledCallCancelled = stalledCallCancelled)
+        val workingFile = newWorkingFile()
+        val startedNs = System.nanoTime()
+
+        download(server, RecordingTransferHooks(), workingFile, SIGNED_URL, TEST_HEDGING)
+
+        val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000L
+        assertArrayEquals(BODY, workingFile.readBytes())
+        assertTrue("落败请求的 Call 应被取消", stalledCallCancelled.get())
+        // 不取消 Call 时要陪阻塞的读等满 STALL_MS
+        assertTrue("elapsedMs=$elapsedMs", elapsedMs < STALL_MS / 2)
     }
 
     @Test
@@ -250,6 +324,87 @@ class AudioDownloadParallelRangeTransferTest {
     }
 
     @Test
+    fun `when every copy of a slice fails the earliest failure is reported`() = runBlocking {
+        val hedgeStarted = CompletableDeferred<Unit>()
+
+        val failure = captureFailure {
+            fetchSlicesInOrder(
+                slices = planRangeSlices(start = 0L, total = 2L, sliceBytes = 1L),
+                workers = 2,
+                fetch = { attempt ->
+                    when {
+                        attempt.slice.start != 0L -> 1
+                        attempt.hedge -> {
+                            hedgeStarted.complete(Unit)
+                            delay(50L)
+                            throw ChunkRequestIOException(404, "HTTP 404")
+                        }
+                        else -> {
+                            hedgeStarted.await()
+                            throw ChunkRequestIOException(403, "HTTP 403")
+                        }
+                    }
+                },
+                consume = { _, _ -> },
+                hedging = SliceHedging(minDelayMs = 10L, tickMs = 5L)
+            )
+        }
+
+        // 403 才会让调用方刷新直链，不能被后到的 404 盖掉
+        assertEquals(403, (failure as ChunkRequestIOException).responseCode)
+        assertEquals(listOf(404), failure.suppressed.map { (it as ChunkRequestIOException).responseCode })
+    }
+
+    @Test
+    fun `scheduler without hedging still collects a slice when it is woken inside the fetch coroutine`() =
+        runBlocking {
+            val consumed = mutableListOf<Long>()
+
+            // Unconfined 让唤醒当场在 fetch 协程里续上调度，正好落在 Job 完成之前
+            withTimeout(5_000L) {
+                withContext(Dispatchers.Unconfined) {
+                    fetchSlicesInOrder(
+                        slices = planRangeSlices(start = 0L, total = 3L, sliceBytes = 1L),
+                        workers = 2,
+                        fetch = { attempt -> attempt.slice.start },
+                        consume = { _, value -> consumed += value }
+                    )
+                }
+            }
+
+            assertEquals(listOf(0L, 1L, 2L), consumed)
+        }
+
+    @Test
+    fun `a cancelled copy that has not exited yet still holds its connection`() = runBlocking {
+        val inFlight = AtomicInteger()
+        val maxInFlight = AtomicInteger()
+
+        fetchSlicesInOrder(
+            slices = planRangeSlices(start = 0L, total = 6L, sliceBytes = 1L),
+            workers = 2,
+            fetch = { attempt ->
+                maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+                try {
+                    if (attempt.slice.start == 0L && !attempt.hedge) {
+                        // 阻塞在 socket 读上的请求取消后还要一会儿才退出
+                        withContext(NonCancellable) { delay(300L) }
+                    } else {
+                        delay(20L)
+                    }
+                    attempt.slice.start
+                } finally {
+                    inFlight.decrementAndGet()
+                }
+            },
+            consume = { _, _ -> },
+            hedging = SliceHedging(minDelayMs = 10L, tickMs = 5L)
+        )
+
+        assertEquals(2, maxInFlight.get())
+    }
+
+    @Test
     fun `a short tail slice alone is not a baseline for hedging`() = runBlocking {
         val hedges = AtomicInteger()
 
@@ -293,6 +448,15 @@ class AudioDownloadParallelRangeTransferTest {
         assertTrue(planRangeSlices(start = 2_500L, total = 2_500L, sliceBytes = 1_024L).isEmpty())
     }
 
+    @Test
+    fun `slice plan for an absurd clen is computed on demand`() {
+        val total = 9L * 1024L * 1024L * 1024L * 1024L + 7L
+        val plan = planRangeSlices(start = 0L, total = total, sliceBytes = 512L * 1024L)
+
+        assertEquals(18_874_369, plan.size)
+        assertEquals(ByteRangeSlice(total - 7L, 7L), plan.last())
+    }
+
     private fun newWorkingFile(): File = File(tempFolder.newFolder(), "song.m4a.download")
 
     private suspend fun download(
@@ -300,13 +464,14 @@ class AudioDownloadParallelRangeTransferTest {
         hooks: RecordingTransferHooks,
         workingFile: File,
         url: String,
-        hedging: SliceHedging? = YOUTUBE_DOWNLOAD_SLICE_HEDGING
+        hedging: SliceHedging? = YOUTUBE_DOWNLOAD_SLICE_HEDGING,
+        sliceBytes: Long = 1_024L
     ): DownloadedPayloadSummary {
         val transfer = AudioDownloadFileTransfer(
             hooks = hooks,
             readBufferBytes = 512L,
             preferredChunkSizeBytes = 1_024L,
-            parallelSliceBytes = 1_024L,
+            parallelSliceBytes = sliceBytes,
             parallelWorkers = WORKERS,
             parallelHedging = hedging
         )
@@ -335,9 +500,14 @@ class AudioDownloadParallelRangeTransferTest {
         private val onRange: () -> Unit = {},
         private val statusFor: (Long) -> Int = { 206 },
         private val totalFor: (Long) -> Long = { body.size.toLong() },
-        private val lastModifiedFor: (Long) -> String = { LAST_MODIFIED },
+        private val lastModifiedFor: (Long) -> String? = { LAST_MODIFIED },
         private val trickleFirstRequestAt: Long? = null,
-        private val trickled: AtomicInteger = AtomicInteger()
+        private val trickled: AtomicInteger = AtomicInteger(),
+        private val maxRangeLength: Long? = null,
+        private val overlongAt: Long? = null,
+        private val overlongDelivered: AtomicInteger = AtomicInteger(),
+        private val stallFirstRequestAt: Long? = null,
+        private val stalledCallCancelled: AtomicBoolean = AtomicBoolean(false)
     ) : Interceptor {
         val requestedRanges = CopyOnWriteArrayList<LongRange?>()
         private val requestsByStart = ConcurrentHashMap<Long, AtomicInteger>()
@@ -353,22 +523,30 @@ class AudioDownloadParallelRangeTransferTest {
             val builder = Response.Builder()
                 .request(request)
                 .protocol(Protocol.HTTP_1_1)
-                .header("Last-Modified", lastModifiedFor(range?.first ?: 0L))
+            lastModifiedFor(range?.first ?: 0L)?.let { builder.header("Last-Modified", it) }
             if (range == null) {
                 return builder.code(200).message("OK").body(body.toResponseBody(AUDIO)).build()
             }
             onRange()
-            val status = statusFor(range.first)
+            val tooLong = maxRangeLength != null && range.last - range.first + 1L > maxRangeLength
+            val status = if (tooLong) 416 else statusFor(range.first)
             if (status != 206) {
                 return builder.code(status).message("Error").body(ByteArray(0).toResponseBody(AUDIO)).build()
             }
             val end = minOf(range.last, body.size - 1L)
             val payload = body.copyOfRange(range.first.toInt(), end.toInt() + 1)
             val attempt = requestsByStart.computeIfAbsent(range.first) { AtomicInteger() }.incrementAndGet()
-            val responseBody: ResponseBody = if (range.first == trickleFirstRequestAt && attempt == 1) {
-                TricklingSource(payload, trickled).buffer().asResponseBody(AUDIO, payload.size.toLong())
-            } else {
-                payload.toResponseBody(AUDIO)
+            val responseBody: ResponseBody = when {
+                range.first == trickleFirstRequestAt && attempt == 1 ->
+                    TricklingSource(payload, trickled).buffer().asResponseBody(AUDIO, payload.size.toLong())
+                range.first == stallFirstRequestAt && attempt == 1 ->
+                    StalledSource(chain.call(), stalledCallCancelled).buffer()
+                        .asResponseBody(AUDIO, payload.size.toLong())
+                // 不报长度、内容又比请求长：只有读的一方自己设上限
+                range.first == overlongAt ->
+                    CountingSource(payload + ByteArray(OVERLONG_EXTRA_BYTES), overlongDelivered).buffer()
+                        .asResponseBody(AUDIO, -1L)
+                else -> payload.toResponseBody(AUDIO)
             }
             return builder.code(206)
                 .message("Partial Content")
@@ -397,8 +575,46 @@ class AudioDownloadParallelRangeTransferTest {
         override fun close() = Unit
     }
 
+    /** 一个字节都不给、一直阻塞到 Call 被取消；模拟卡在 socket 读上的连接 */
+    private class StalledSource(private val call: Call, private val cancelled: AtomicBoolean) : Source {
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            val deadline = System.nanoTime() + STALL_MS * 1_000_000L
+            while (System.nanoTime() < deadline) {
+                if (call.isCanceled()) {
+                    cancelled.set(true)
+                    throw IOException("Canceled")
+                }
+                Thread.sleep(5L)
+            }
+            throw IOException("read timed out")
+        }
+
+        override fun timeout(): Timeout = Timeout.NONE
+
+        override fun close() = Unit
+    }
+
+    private class CountingSource(private val data: ByteArray, private val delivered: AtomicInteger) : Source {
+        private var position = 0
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            if (position >= data.size) return -1L
+            val count = minOf(byteCount, (data.size - position).toLong()).toInt()
+            sink.write(data, position, count)
+            position += count
+            delivered.addAndGet(count)
+            return count.toLong()
+        }
+
+        override fun timeout(): Timeout = Timeout.NONE
+
+        override fun close() = Unit
+    }
+
     private companion object {
         const val WORKERS = 4
+        const val STALL_MS = 10_000L
+        const val OVERLONG_EXTRA_BYTES = 4 * 1024 * 1024
         val TEST_HEDGING = SliceHedging(minDelayMs = 100L, tickMs = 10L)
         val BODY = ByteArray(4_500) { index -> (index % 251).toByte() }
         val AUDIO = "audio/mp4".toMediaType()
@@ -407,6 +623,8 @@ class AudioDownloadParallelRangeTransferTest {
             "?expire=2000&id=track&itag=140&source=youtube&lmt=1704067200000000&clen=4500&sig=current"
         const val RENEWED_SIGNED_URL = "https://rr1---sn-test.googlevideo.com/videoplayback" +
             "?expire=1000&id=track&itag=140&source=youtube&lmt=1704067200000000&clen=4500&sig=previous"
+        fun signedUrl(clen: Int) = "https://rr1---sn-test.googlevideo.com/videoplayback" +
+            "?expire=2000&id=track&itag=140&source=youtube&lmt=1704067200000000&clen=$clen&sig=current"
         const val UNVERSIONED_URL = "https://rr1---sn-test.googlevideo.com/videoplayback" +
             "?expire=2000&id=track&itag=140&source=youtube&clen=200000&sig=current"
     }

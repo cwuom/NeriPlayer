@@ -13,16 +13,22 @@ internal data class ByteRangeSlice(val start: Long, val length: Long) {
     val endExclusive: Long get() = start + length
 }
 
+/** 每一片按下标现算，规划占用的内存不随 clen 增长 */
 internal fun planRangeSlices(start: Long, total: Long, sliceBytes: Long): List<ByteRangeSlice> {
     require(sliceBytes > 0L) { "sliceBytes must be positive" }
-    val slices = mutableListOf<ByteRangeSlice>()
-    var position = start.coerceAtLeast(0L)
-    while (position < total) {
-        val length = minOf(sliceBytes, total - position)
-        slices += ByteRangeSlice(position, length)
-        position += length
+    val first = start.coerceAtLeast(0L)
+    val remaining = (total - first).coerceAtLeast(0L)
+    val count = remaining / sliceBytes + if (remaining % sliceBytes > 0L) 1L else 0L
+    require(count <= Int.MAX_VALUE) { "too many slices: $count" }
+    return object : AbstractList<ByteRangeSlice>() {
+        override val size: Int = count.toInt()
+
+        override fun get(index: Int): ByteRangeSlice {
+            if (index !in 0 until size) throw IndexOutOfBoundsException("index=$index, size=$size")
+            val sliceStart = first + index * sliceBytes
+            return ByteRangeSlice(sliceStart, minOf(sliceBytes, total - sliceStart))
+        }
     }
-    return slices
 }
 
 /**
@@ -148,21 +154,27 @@ private class RangeSliceScheduler<T>(
     private class Task<T>(val slice: ByteRangeSlice) {
         val received = AtomicLong()
         val running = mutableListOf<Running<T>>()
+        val failures = mutableListOf<Throwable>()
         var hedged = false
         var result: Result<T>? = null
     }
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val window = ArrayDeque<Task<T>>()
+    // 已交付分片里被取消、还没退出的请求；退出前仍占着连接，要算进并发数
+    private val draining = mutableListOf<Running<T>>()
     private val finishedMs = mutableListOf<Long>()
-    private val fullSliceLength = slices.maxOfOrNull { it.length } ?: 0L
+    // 只有末片可能比别的短
+    private val fullSliceLength = slices.firstOrNull()?.length ?: 0L
     private var nextIndex = 0
 
     suspend fun run(consume: suspend (ByteRangeSlice, T) -> Unit) {
         while (true) {
             window.forEach(::settleFinished)
+            draining.removeAll { it.job.isCompleted }
             while (window.firstOrNull()?.result != null) {
                 val task = window.removeFirst()
+                draining += task.running
                 consume(task.slice, task.result!!.getOrThrow())
             }
             if (window.isEmpty() && nextIndex >= slices.size) return
@@ -184,14 +196,20 @@ private class RangeSliceScheduler<T>(
                 // 末尾短片几乎全是首包耗时，拿它当参照会把正常的整片误判成拖后腿
                 if (task.slice.length == fullSliceLength) finishedMs += run.elapsedMs
                 task.running.forEach { it.job.cancel() }
-            } else if (task.running.isEmpty()) {
-                throw outcome.exceptionOrNull()!!
+            } else {
+                task.failures += outcome.exceptionOrNull()!!
             }
+        }
+        if (task.result == null && task.running.isEmpty() && task.failures.isNotEmpty()) {
+            // 先失败的那次多半带着状态码 (403/416)，后失败的常是拖到超时的慢连接；报前者调用方才会刷新直链或重启
+            val first = task.failures.first()
+            task.failures.drop(1).forEach(first::addSuppressed)
+            throw first
         }
     }
 
     private fun schedule() {
-        while (window.sumOf { it.running.size } < workers) {
+        while (window.sumOf { it.running.size } + draining.size < workers) {
             val lagging = laggingTask()
             when {
                 lagging != null -> start(lagging, hedge = true)
@@ -220,14 +238,12 @@ private class RangeSliceScheduler<T>(
         task.hedged = task.hedged || hedge
         val run = Running<T>(SliceAttempt(task.slice, hedge, task.received, onProgress, nowNs))
         run.job = scope.launch(Dispatchers.IO) {
-            try {
-                // 失败交给调度协程按分片裁决，不能直接取消整个作用域
-                run.outcome = runCatching { fetch(run.attempt) }
-                run.elapsedMs = (nowNs() - run.attempt.startedNs) / NANOS_PER_MILLI
-            } finally {
-                wake.trySend(Unit)
-            }
+            // 失败交给调度协程按分片裁决，不能直接取消整个作用域
+            run.outcome = runCatching { fetch(run.attempt) }
+            run.elapsedMs = (nowNs() - run.attempt.startedNs) / NANOS_PER_MILLI
         }
+        // 调度协程按 isCompleted 收结果，协程体里就唤醒会赶在 Job 完成之前，这一片就再也没人收
+        run.job.invokeOnCompletion { wake.trySend(Unit) }
         task.running += run
     }
 

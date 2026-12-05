@@ -7,14 +7,22 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceGuard
 import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor.FreshRedirectRoute
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
+import moe.ouom.neriplayer.network.range.ResumableHttpRangeSupport
+import okhttp3.Call
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -86,7 +94,7 @@ internal class AudioDownloadParallelRangeTransfer(
     private fun translateFailure(job: Spec, error: IOException): IOException = when {
         error is SliceIntegrityException -> {
             deleteWorkingFile(job, "parallel_invalid_slice")
-            IOException(error.message, error)
+            DownloadRangeRestartRequiredException(error)
         }
         error is ChunkRequestIOException && error.responseCode == HTTP_RANGE_NOT_SATISFIABLE -> {
             deleteWorkingFile(job, "parallel_range_not_satisfiable")
@@ -129,45 +137,110 @@ internal class AudioDownloadParallelRangeTransfer(
     }
 
     private suspend fun fetchSlice(session: Session, attempt: SliceAttempt): Buffer {
-        val job = session.job
         val slice = attempt.slice
-        val coroutineJob = currentCoroutineContext()[Job]
+        val attemptJob = currentCoroutineContext().job
         if (attempt.hedge) {
-            NPLogger.d(LOG_TAG, "并发分块对冲: file=${job.destFile.name}, start=${slice.start}, length=${slice.length}")
+            NPLogger.d(
+                LOG_TAG,
+                "并发分块对冲: file=${session.job.destFile.name}, start=${slice.start}, length=${slice.length}"
+            )
         }
-        val rangeRequest = AudioDownloadTransferPolicy.buildChunkResumeRequest(
+        val calls = SliceCalls()
+        return cancelCallsWhenAbandoned(attemptJob, calls) {
+            val body = Buffer()
+            while (body.size < slice.length) {
+                val rest = ByteRangeSlice(slice.start + body.size, slice.length - body.size)
+                fetchWithShrinkingRange(session, attempt, rest, body, calls, attemptJob)
+            }
+            body
+        }
+    }
+
+    /** 416 时和顺序分块一样逐级减半再试，最小 128KiB；旧路径能下的这里也能下 */
+    private fun fetchWithShrinkingRange(
+        session: Session,
+        attempt: SliceAttempt,
+        rest: ByteRangeSlice,
+        body: Buffer,
+        calls: SliceCalls,
+        attemptJob: Job
+    ) {
+        val lengths = ResumableHttpRangeSupport.candidateChunkLengths(rest.length, rest.length)
+            .map { minOf(it, rest.length) }
+            .distinct()
+        for ((index, length) in lengths.withIndex()) {
+            try {
+                fetchPiece(session, attempt, ByteRangeSlice(rest.start, length), body, calls, attemptJob)
+                return
+            } catch (error: ChunkRequestIOException) {
+                if (error.responseCode != HTTP_RANGE_NOT_SATISFIABLE || index == lengths.lastIndex) throw error
+            }
+        }
+    }
+
+    private fun fetchPiece(
+        session: Session,
+        attempt: SliceAttempt,
+        piece: ByteRangeSlice,
+        body: Buffer,
+        calls: SliceCalls,
+        attemptJob: Job
+    ) {
+        val job = session.job
+        val pieceRequest = AudioDownloadTransferPolicy.buildChunkResumeRequest(
             request = job.request,
-            start = slice.start,
-            length = slice.length,
+            start = piece.start,
+            length = piece.length,
             fingerprint = null
-        )
-        // 实测同一节点上的对冲连接一样慢，让调度节点重新分配才有机会换到快的节点
-        val sliceRequest = if (attempt.hedge) {
-            rangeRequest.newBuilder().tag(FreshRedirectRoute::class.java, FreshRedirectRoute).build()
-        } else {
-            rangeRequest
-        }
+        ).newBuilder()
+            .tag(SliceCalls::class.java, calls)
+            .apply {
+                // 实测同一节点上的对冲连接一样慢，让调度节点重新分配才有机会换到快的节点
+                if (attempt.hedge) tag(FreshRedirectRoute::class.java, FreshRedirectRoute)
+            }
+            .build()
         val traffic = hooks.newTrafficAccumulator()
         val startedNs = System.nanoTime()
         try {
-            return hooks.executeTrackedCall(job.client, sliceRequest, job.songKey, job.operationId) { response ->
+            hooks.executeTrackedCall(session.client, pieceRequest, job.songKey, job.operationId) { response ->
                 val firstByteMs = elapsedMs(startedNs)
-                validateSliceResponse(session, slice, response)
-                readSliceBody(job, attempt, response, coroutineJob) { read -> traffic.add(read) }.also {
-                    session.timings += SliceTiming(
-                        start = slice.start,
-                        firstByteMs = firstByteMs,
-                        totalMs = elapsedMs(startedNs),
-                        host = response.request.url.host,
-                        redirected = response.priorResponse != null,
-                        hedge = attempt.hedge
-                    )
-                }
+                validateSliceResponse(session, piece, response)
+                readPieceBody(job, attempt, piece, response, body, attemptJob) { read -> traffic.add(read) }
+                session.timings += SliceTiming(
+                    start = piece.start,
+                    firstByteMs = firstByteMs,
+                    totalMs = elapsedMs(startedNs),
+                    host = response.request.url.host,
+                    redirected = response.priorResponse != null,
+                    hedge = attempt.hedge
+                )
             }
         } finally {
             traffic.flush()
         }
     }
+
+    /**
+     * 分片协程被取消（对冲落败、整次下载中止）时取消它的 Call
+     *
+     * 落败的请求常阻塞在 socket 读上，协程取消打断不了同步 IO；不取消 Call，
+     * 整次下载要陪它等到读超时，对冲省下的时间又全搭进去
+     */
+    private suspend fun <T> cancelCallsWhenAbandoned(attemptJob: Job, calls: SliceCalls, block: () -> T): T =
+        coroutineScope {
+            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (attemptJob.isCancelled) calls.abandon()
+                }
+            }
+            try {
+                block()
+            } finally {
+                watcher.cancel()
+            }
+        }
 
     private fun validateSliceResponse(session: Session, slice: ByteRangeSlice, response: Response) {
         if (response.code != HTTP_PARTIAL_CONTENT) {
@@ -193,30 +266,36 @@ internal class AudioDownloadParallelRangeTransfer(
         session.writeResumeMetadataOnce(headers)
     }
 
-    private fun readSliceBody(
+    private fun readPieceBody(
         job: Spec,
         attempt: SliceAttempt,
+        piece: ByteRangeSlice,
         response: Response,
-        coroutineJob: Job?,
+        body: Buffer,
+        attemptJob: Job,
         countTraffic: (Long) -> Unit
-    ): Buffer {
-        val slice = attempt.slice
+    ) {
         val source = response.body.source()
-        val body = Buffer()
+        val target = body.size + piece.length
         while (true) {
             ensureNotCancelled(job)
-            if (coroutineJob?.isActive == false) {
+            if (!attemptJob.isActive) {
                 throw CancellationException("parallel range slice abandoned")
             }
-            val read = source.read(body, readBufferBytes)
+            // 最多多读一个字节，分得清正常结束和超长；不报长度的响应也不会无限往内存里堆
+            val read = source.read(body, minOf(readBufferBytes, target + 1L - body.size))
             if (read == -1L) break
             countTraffic(read)
+            if (body.size > target) {
+                throw SliceIntegrityException("分块响应超出请求区间: start=${piece.start}, length=${piece.length}")
+            }
             attempt.onBytes(read)
         }
-        if (body.size != slice.length) {
-            throw IOException("分块响应长度不匹配: expected=${slice.length}, actual=${body.size}")
+        if (body.size != target) {
+            throw IOException(
+                "分块响应长度不匹配: expected=${piece.length}, actual=${piece.length - (target - body.size)}"
+            )
         }
-        return body
     }
 
     private fun ensureNotCancelled(job: Spec) {
@@ -235,6 +314,32 @@ internal class AudioDownloadParallelRangeTransfer(
         }
     }
 
+    /** 一个分片当前在用的 Call；分片放弃后新发的请求也会立刻取消 */
+    private class SliceCalls {
+        @Volatile
+        private var current: Call? = null
+
+        @Volatile
+        private var abandoned = false
+
+        fun attach(call: Call) {
+            current = call
+            if (abandoned) call.cancel()
+        }
+
+        fun abandon() {
+            abandoned = true
+            current?.cancel()
+        }
+
+        companion object {
+            val capture = Interceptor { chain ->
+                chain.request().tag(SliceCalls::class.java)?.attach(chain.call())
+                chain.proceed(chain.request())
+            }
+        }
+    }
+
     /** 分片首包和总耗时，用来区分慢在建连跳转还是慢在传输 */
     private class SliceTiming(
         val start: Long,
@@ -247,6 +352,10 @@ internal class AudioDownloadParallelRangeTransfer(
 
     /** 一次并发下载的共享状态；进度和网络活动回调串行发出，保证 bytesRead 单调 */
     private inner class Session(val job: Spec) {
+        // 排在最前：后面的拦截器可能直接给出响应、不再往下传
+        val client: OkHttpClient = job.client.newBuilder()
+            .apply { interceptors().add(0, SliceCalls.capture) }
+            .build()
         val timings = ConcurrentLinkedQueue<SliceTiming>()
         private val received = AtomicLong(job.resumedBytes)
         private val durable = AtomicLong(job.resumedBytes)
@@ -275,12 +384,19 @@ internal class AudioDownloadParallelRangeTransfer(
                         AudioDownloadTransferPolicy.updateWorkingResumeFingerprint(
                             destFile = job.destFile,
                             requestUrl = job.request.url.toString(),
-                            headers = headers,
+                            headers = withAcceptedLastModified(headers),
                             expectedContentLength = job.totalBytes
                         )
                     }
                 )
             }
+        }
+
+        /** 响应没带 Last-Modified 时沿用已认下的值，免得续传指纹丢了它、下次认不出别的版本 */
+        private fun withAcceptedLastModified(headers: Map<String, List<String>>): Map<String, List<String>> {
+            val accepted = lastModified.get() ?: return headers
+            if (AudioDownloadTransferPolicy.responseHeaderValue(headers, "Last-Modified") != null) return headers
+            return headers + ("Last-Modified" to listOf(accepted))
         }
 
         fun onBytesReceived(read: Long) {
@@ -308,6 +424,8 @@ internal class AudioDownloadParallelRangeTransfer(
 
         private fun publish() = synchronized(callbackLock) {
             hooks.markTransferNetworkActivity(job.operationId, job.attemptId, job.songKey, job.transferGeneration)
+            // 先读刷盘位置：两个计数在锁外更新，反过来读可能报出刷盘数大于接收数
+            val durableRead = durable.get()
             val bytesRead = received.get()
             val elapsedSec = ((System.nanoTime() - job.startNs) / 1_000_000_000.0).coerceAtLeast(0.001)
             hooks.publishProgress(
@@ -321,7 +439,7 @@ internal class AudioDownloadParallelRangeTransfer(
                     attemptId = job.attemptId,
                     operationId = job.operationId,
                     transferGeneration = job.transferGeneration,
-                    durableBytesRead = durable.get()
+                    durableBytesRead = durableRead
                 )
             )
         }
