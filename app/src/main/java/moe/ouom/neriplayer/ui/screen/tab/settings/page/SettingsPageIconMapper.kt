@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
@@ -40,6 +41,7 @@ internal fun AutoSettingIcon.toSettingsPageIcon(fallbackIcon: ImageVector): Imag
         AutoSettingIcon.Public -> Icons.Outlined.Public
         AutoSettingIcon.RecordVoiceOver -> Icons.Outlined.RecordVoiceOver
         AutoSettingIcon.Router -> Icons.Outlined.Router
+        AutoSettingIcon.Share -> Icons.Outlined.Share
         AutoSettingIcon.Settings -> Icons.Outlined.Settings
         AutoSettingIcon.Storage -> Icons.Outlined.Storage
         AutoSettingIcon.Subtitles -> Icons.Outlined.Subtitles

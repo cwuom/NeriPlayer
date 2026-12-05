@@ -17,7 +17,7 @@ private fun Iterable<InetAddress>.lanIpv4(): String? = firstOrNull {
 
 private fun LinkProperties.ipv4() = linkAddresses.map { it.address }.lanIpv4()
 
-internal suspend fun lanHostAddress(connectivity: ConnectivityManager?): String {
+suspend fun lanHostAddress(connectivity: ConnectivityManager?): String {
     if (connectivity != null) {
         val address = try { connectivity.connectedLanAddress() } catch (_: SecurityException) { null }
         if (address != null) return address
@@ -53,7 +53,7 @@ private suspend fun ConnectivityManager.connectedLanAddress(): String? {
     return try { withTimeoutOrNull(1_000) { address.await() } } finally { unregisterNetworkCallback(callback) }
 }
 
-internal fun lanNetworkRequest(): NetworkRequest = NetworkRequest.Builder()
+fun lanNetworkRequest(): NetworkRequest = NetworkRequest.Builder()
     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
     .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
     .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)

@@ -227,6 +227,7 @@ enum class AutoSettingIcon {
     Public,
     RecordVoiceOver,
     Router,
+    Share,
     Settings,
     Storage,
     Subtitles,
