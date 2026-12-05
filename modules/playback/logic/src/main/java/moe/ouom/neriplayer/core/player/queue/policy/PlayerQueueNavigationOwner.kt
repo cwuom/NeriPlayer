@@ -63,9 +63,12 @@ object PlayerQueueNavigationOwner {
         return wrappedNextStep(repeatMode, force)
     }
 
-    private fun wrappedNextStep(repeatMode: Int, force: Boolean): QueueNavigationStep? =
-        if (force || repeatMode == QueueRepeatMode.ALL) QueueNavigationStep(0, reshuffleAtWrap = true)
-        else null
+    private fun wrappedNextStep(repeatMode: Int, force: Boolean): QueueNavigationStep? = when {
+        force || repeatMode == QueueRepeatMode.ALL -> QueueNavigationStep(0, reshuffleAtWrap = true)
+        // 单曲循环只约束自动续播: 手动切歌在队尾仍要能回到开头, 否则最后一首的"下一首"完全失效
+        repeatMode == QueueRepeatMode.ONE -> QueueNavigationStep(0)
+        else -> null
+    }
 
     fun previousIndex(queueSize: Int, currentIndex: Int, repeatMode: Int): Int? {
         if (queueSize <= 0) return null

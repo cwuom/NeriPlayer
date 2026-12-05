@@ -54,6 +54,10 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals(QueueNavigationStep(0, true), PlayerQueueNavigationOwner.nextStep(3, 2, QueueRepeatMode.OFF, true))
         assertNull(PlayerQueueNavigationOwner.nextStep(3, 2, QueueRepeatMode.OFF, false))
         assertNull(PlayerQueueNavigationOwner.nextStep(0, -1, QueueRepeatMode.ALL, true))
+        // 单曲循环只影响自动续播: 手动下一首在队尾要回到开头, 且不重排队列
+        assertEquals(QueueNavigationStep(1), PlayerQueueNavigationOwner.nextStep(3, 0, QueueRepeatMode.ONE, false))
+        assertEquals(QueueNavigationStep(0), PlayerQueueNavigationOwner.nextStep(3, 2, QueueRepeatMode.ONE, false))
+        assertEquals(QueueNavigationStep(0), PlayerQueueNavigationOwner.nextStep(1, 0, QueueRepeatMode.ONE, false))
         assertEquals(1, PlayerQueueNavigationOwner.previousIndex(3, 2, QueueRepeatMode.OFF))
         assertEquals(2, PlayerQueueNavigationOwner.previousIndex(3, 0, QueueRepeatMode.ALL))
         assertNull(PlayerQueueNavigationOwner.previousIndex(3, 0, QueueRepeatMode.OFF))
