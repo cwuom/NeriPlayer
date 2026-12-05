@@ -73,7 +73,8 @@ object PlayerQueueNavigationOwner {
     fun previousIndex(queueSize: Int, currentIndex: Int, repeatMode: Int): Int? {
         if (queueSize <= 0) return null
         if (currentIndex > 0) return currentIndex - 1
-        return if (repeatMode == QueueRepeatMode.ALL) queueSize - 1 else null
+        // 与手动下一首对称: 单曲循环下队首的上一首回到末尾
+        return if (repeatMode == QueueRepeatMode.ALL || repeatMode == QueueRepeatMode.ONE) queueSize - 1 else null
     }
 
     fun nextRepeatMode(currentMode: Int): Int = when (currentMode) {
