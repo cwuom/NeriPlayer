@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App update -->
+    <plurals name="app_update_notes_more">
+        <item quantity="one">%d more change</item>
+        <item quantity="other">%d more changes</item>
+    </plurals>
+</resources>

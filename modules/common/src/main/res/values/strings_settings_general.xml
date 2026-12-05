@@ -58,6 +58,9 @@
     <string name="settings_home_radar_order_desc">调整私人雷达、雷达歌单、每日推荐与私人 FM 的顺序</string>
     <string name="settings_home_recommended_order">推荐歌单子栏目</string>
     <string name="settings_home_recommended_order_desc">调整为你推荐、每日推荐、精品、热门与 ACG 歌单的顺序</string>
+    <string name="settings_library_tab_order">媒体库标签顺序</string>
+    <string name="settings_library_tab_order_desc">拖动调整媒体库标签的顺序，进入媒体库时默认打开第一个</string>
+    <string name="settings_library_tab_order_reset">恢复默认顺序</string>
     <string name="settings_home_trending_visible">热力与榜单显示项</string>
     <string name="settings_home_radar_visible">私人雷达显示项</string>
     <string name="settings_home_recommended_visible">推荐歌单显示项</string>

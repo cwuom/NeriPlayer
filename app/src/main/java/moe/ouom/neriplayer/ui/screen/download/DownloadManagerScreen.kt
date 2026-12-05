@@ -60,7 +60,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
 import moe.ouom.neriplayer.ui.component.download.DownloadedSongDeleteProgressCard
 import moe.ouom.neriplayer.ui.component.download.isDownloadedSongDeletionRunning
-import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
@@ -300,7 +299,6 @@ internal fun DownloadManagerContent(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val miniPlayerHeight = LocalMiniPlayerHeight.current
     val selection = remember { DownloadManagerSelectionState() }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val deletionInProgress = selection.deletingSongCount > 0 ||
@@ -320,7 +318,6 @@ internal fun DownloadManagerContent(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .padding(bottom = miniPlayerHeight)
     ) {
         DownloadManagerTopBar(
             selectionMode = selection.selectionMode,
