@@ -253,6 +253,39 @@ class SettingsAccountCardsTest {
     }
 
     @Test
+    fun signedOutProfileSaysTheLoginExpiredAndKeepsBothAccountActions() {
+        val active = mutableStateOf(true)
+        var loads = 0
+        renderFixture(380, 700, 1f) {
+            val request = SettingsAccountProfileRequest(true, 0L, "fixture-youtube")
+            val profile = rememberSettingsAccountProfileLoad(request, active.value) {
+                loads += 1
+                SettingsAccountProfileLoad.SignedOut
+            }
+            SettingsAccountCardsContent(
+                accounts = listOf(SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.YouTube,
+                    hasSavedAuthorization = true,
+                    authorizationComplete = true,
+                    profile = profile.profile,
+                    profileLoading = profile.loading,
+                    profileSignedOut = profile.signedOut
+                )),
+                onLogin = {}, onManageSaved = {}
+            )
+        }
+        composeRule.onNodeWithTag("settingsAccountNickname:youtube", true)
+            .assertTextEquals(string(CoreCommonR.string.settings_account_profile_signed_out))
+        composeRule.onNodeWithTag("settingsAccountLogout:youtube").assertIsDisplayed()
+        composeRule.onNodeWithTag("settingsAccountLogin:youtube").assertIsDisplayed()
+        // 平台已确认登录失效, 重新进入页面不再反复请求
+        composeRule.runOnIdle { active.value = false }
+        composeRule.runOnIdle { active.value = true }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.runOnIdle { assertEquals(1, loads) }
+    }
+
+    @Test
     fun profileOwnerRetriesFailuresOnlyWhenReactivatedAndCachesTheSuccessfulResult() {
         val request = mutableStateOf(SettingsAccountProfileRequest(true, 100, "fixture-a"))
         val active = mutableStateOf(true)

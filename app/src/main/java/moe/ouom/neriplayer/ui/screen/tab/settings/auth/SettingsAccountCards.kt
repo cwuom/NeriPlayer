@@ -59,7 +59,8 @@ internal data class SettingsAccountCardUiState(
     val authorizationComplete: Boolean = false,
     val savedAtLabel: String? = null,
     val profile: SettingsAccountProfile? = null,
-    val profileLoading: Boolean = false
+    val profileLoading: Boolean = false,
+    val profileSignedOut: Boolean = false
 )
 
 @Composable
@@ -229,6 +230,8 @@ private fun SettingsAccountIdentity(
                     text = account.profile?.nickname ?: stringResource(
                         when {
                             account.profileLoading -> CoreCommonR.string.settings_account_profile_loading
+                            account.hasSavedAuthorization && account.profileSignedOut ->
+                                CoreCommonR.string.settings_account_profile_signed_out
                             account.hasSavedAuthorization -> CoreCommonR.string.settings_account_profile_unavailable
                             else -> CoreCommonR.string.settings_account_sign_in_hint
                         }

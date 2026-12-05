@@ -32,7 +32,18 @@ class SettingsAccountProfileNormalizationTest {
         assertEquals(first, repeated)
         assertEquals(first.hashCode(), repeated.hashCode())
         assertNotEquals(first, SettingsYouTubeAccountAuthorizationSnapshot(auth.copy(xGoogAuthUser = "2")))
-        assertNotEquals(first, SettingsYouTubeAccountAuthorizationSnapshot(auth.copy(savedAt = 13L)))
+        assertNotEquals(
+            first,
+            SettingsYouTubeAccountAuthorizationSnapshot(
+                auth.copy(cookieHeader = "SAPISID=synthetic-first; SID=synthetic-second")
+            )
+        )
+        // 续期只改时间戳和 *PSIDTS, 仍是同一个账号会话
+        val renewed = auth.copy(
+            cookieHeader = "SAPISID=synthetic-first; SID=synthetic-first; __Secure-1PSIDTS=synthetic-ts",
+            savedAt = 13L
+        )
+        assertEquals(first, SettingsYouTubeAccountAuthorizationSnapshot(renewed))
     }
 
     @Test

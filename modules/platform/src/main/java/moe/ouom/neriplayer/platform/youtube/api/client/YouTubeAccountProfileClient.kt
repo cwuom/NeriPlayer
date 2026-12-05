@@ -29,10 +29,21 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.TimeZone
 
+/** 资料读取结果; 网络或解析失败仍以异常抛出, 由调用方决定是否重试 */
+sealed interface YouTubeAccountProfileResult {
+    data class Loaded(val profile: YouTubeAccountProfile) : YouTubeAccountProfileResult
+
+    /** 页面明确按游客返回, 存档里的会话已被服务端判为失效 */
+    data object SignedOut : YouTubeAccountProfileResult
+
+    /** 没有可用授权, 或账号菜单里找不到当前账号 */
+    data object Unavailable : YouTubeAccountProfileResult
+}
+
 class YouTubeAccountProfileClient(private val okHttpClient: OkHttpClient) {
-    suspend fun getAccountProfile(auth: YouTubeAuthBundle): YouTubeAccountProfile? {
+    suspend fun getAccountProfile(auth: YouTubeAuthBundle): YouTubeAccountProfileResult {
         val snapshot = auth.normalized()
-        if (!snapshot.hasEffectiveAuth()) return null
+        if (!snapshot.hasEffectiveAuth()) return YouTubeAccountProfileResult.Unavailable
         val locale = YouTubeMusicLocaleResolver.preferred()
         val userAgent = snapshot.resolveBootstrapUserAgent()
         val html = executeText(
@@ -49,10 +60,12 @@ class YouTubeAccountProfileClient(private val okHttpClient: OkHttpClient) {
         )
         currentCoroutineContext().ensureActive()
         val bootstrap = YouTubeMusicParser.parseBootstrapConfig(html, snapshot.effectiveCookieHeader(), userAgent)
-        if (!bootstrap.loggedIn) return null
+        if (!bootstrap.loggedIn) return YouTubeAccountProfileResult.SignedOut
         val root = JSONObject(executeText(accountMenuRequest(snapshot, bootstrap, locale)))
         currentCoroutineContext().ensureActive()
         return parseYouTubeAccountProfile(root)
+            ?.let(YouTubeAccountProfileResult::Loaded)
+            ?: YouTubeAccountProfileResult.Unavailable
     }
 
     private suspend fun executeText(request: Request): String =

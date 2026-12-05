@@ -32,6 +32,7 @@ import java.util.Locale
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.youtube.api.auth.YouTubeCookieSupport
+import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.platform.youtube.api.auth.parseCookieHeader
 import moe.ouom.neriplayer.network.security.matchesRootDomain
 
@@ -276,6 +277,23 @@ fun YouTubeAuthBundle.buildAuthCacheFingerprint(
         append(origin.trim().ifBlank { YOUTUBE_MUSIC_ORIGIN })
         append('|')
         append(userAgent.trim())
+    }
+}
+
+/**
+ * 同一账号同一会话的身份键
+ *
+ * *PSIDTS 与 *SIDCC 每次续期都会变, 把它们算进身份会让一次续期看起来像换了账号
+ */
+fun YouTubeAuthBundle.accountSessionIdentity(): String {
+    return buildString {
+        append(stableAuthCacheCookieHeader())
+        append('|')
+        append(resolveXGoogAuthUser())
+        if (!hasLoginCookies()) {
+            append('|')
+            append(authorization.trim())
+        }
     }
 }
 
