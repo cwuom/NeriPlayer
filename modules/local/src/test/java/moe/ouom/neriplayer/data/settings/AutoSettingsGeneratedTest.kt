@@ -69,6 +69,29 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun libraryTabOrderIsBackedUpAndDefaultsToTheRegionOrder() = runBlocking {
+        val metadata = AutoSettingsMetadata.setting("library_tab_order")
+        assertEquals(SettingValueType.String, metadata?.valueType)
+        assertEquals(SettingUiType.Custom, metadata?.ui)
+        assertEquals(AutoSettingsSections.personalization, metadata?.section)
+        assertTrue(AutoSettingsBackupKeys.stringKeys.any { it.name == "library_tab_order" })
+
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            assertEquals(emptyList<String>(), repository.libraryTabOrderFlow.first())
+
+            repository.setLibraryTabOrder(listOf("favorite", "local", "favorite", " bilibili "))
+            assertEquals(listOf("favorite", "local", "bilibili"), SettingsRepository(context).libraryTabOrderFlow.first())
+
+            repository.setLibraryTabOrder(emptyList())
+            assertEquals(emptyList<String>(), repository.libraryTabOrderFlow.first())
+        }
+    }
+
+    @Test
     fun homeSectionOrderDefaultsMatchTheSectionDefaults() = runBlocking {
         val context = IsolatedSettingsDataStore.context(
             moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()

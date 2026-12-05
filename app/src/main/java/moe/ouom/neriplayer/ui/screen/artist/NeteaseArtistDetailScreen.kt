@@ -262,8 +262,7 @@ internal fun NeteaseArtistDetailContent(
                 state = listState,
                 modifier = Modifier
                     .widthIn(max = 1080.dp)
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,

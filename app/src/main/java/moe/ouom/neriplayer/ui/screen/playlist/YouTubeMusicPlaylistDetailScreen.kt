@@ -38,11 +38,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,6 +96,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -333,6 +332,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     }
 
     Scaffold(
+        contentWindowInsets = NavigationHostPageContentWindowInsets,
         containerColor = Color.Transparent,
         snackbarHost = {
             NeriSnackbarHost(
@@ -517,11 +517,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                 dockedProgress = chrome.searchDockedVisualProgress
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 PlaylistModernVisualColorsProvider(
                     coverUrl = resolvedPlaylist.coverUrl,
                     offlineMode = offlineMode

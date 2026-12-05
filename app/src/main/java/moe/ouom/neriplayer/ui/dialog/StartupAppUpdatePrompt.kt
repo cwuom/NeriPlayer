@@ -3,8 +3,6 @@ package moe.ouom.neriplayer.ui.dialog
 import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,13 +27,12 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.startup.AppStartupWorkGate
 import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateManager
-import moe.ouom.neriplayer.core.update.AppUpdateNotes
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
-import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateNoteBullet
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateReleaseNotes
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
 import moe.ouom.neriplayer.util.platform.tryStartActivity
@@ -106,7 +103,7 @@ internal fun AppUpdateConfirmationEffect(
 }
 
 @Composable
-private fun AppUpdatePromptDialog(
+internal fun AppUpdatePromptDialog(
     candidate: AppUpdateCandidate,
     state: AppUpdateState,
     onUpdate: () -> Unit,
@@ -116,7 +113,6 @@ private fun AppUpdatePromptDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val headlines = remember(candidate.notes) { AppUpdateNotes.headlines(AppUpdateNotes.parse(candidate.notes)) }
     DensityScaledAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.app_update_prompt_title)) },
@@ -142,9 +138,7 @@ private fun AppUpdatePromptDialog(
                         text = stringResource(state.error.messageRes()),
                         color = MaterialTheme.colorScheme.error
                     )
-                    else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        headlines.forEach { AppUpdateNoteBullet(it) }
-                    }
+                    else -> AppUpdateReleaseNotes(candidate.notes)
                 }
             }
         },
@@ -161,19 +155,15 @@ private fun AppUpdatePromptDialog(
                 }
             }
         },
+        // 次要操作只放一个按钮，Clean 弹窗按单个按钮撑满胶囊；暂不更新可点外部或返回关闭
         dismissButton = {
-            Row {
-                if (state is AppUpdateState.Downloading) {
-                    HapticTextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.app_update_action_cancel))
-                    }
-                } else {
-                    HapticTextButton(onClick = onSkip) {
-                        Text(stringResource(R.string.app_update_prompt_skip))
-                    }
-                    HapticTextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.app_update_prompt_later))
-                    }
+            if (state is AppUpdateState.Downloading) {
+                HapticTextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.app_update_action_cancel))
+                }
+            } else {
+                HapticTextButton(onClick = onSkip) {
+                    Text(stringResource(R.string.app_update_prompt_skip))
                 }
             }
         }

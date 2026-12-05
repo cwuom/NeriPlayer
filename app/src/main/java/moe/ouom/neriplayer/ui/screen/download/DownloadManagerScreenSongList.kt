@@ -104,7 +104,9 @@ internal fun DownloadedSongsList(
         contentAlignment = Alignment.Center
     ) {
         if (filteredSongs.isEmpty()) {
-            DownloadedSongsEmptyState(searchActive = searchQuery.isNotBlank())
+            Box(Modifier.padding(bottom = miniPlayerHeight)) {
+                DownloadedSongsEmptyState(searchActive = searchQuery.isNotBlank())
+            }
         } else {
             LazyColumn(
                 modifier = Modifier
