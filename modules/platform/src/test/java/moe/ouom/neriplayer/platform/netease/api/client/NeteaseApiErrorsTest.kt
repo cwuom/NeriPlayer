@@ -94,30 +94,52 @@ class NeteaseApiErrorsTest {
     @Test
     fun `client search methods return the decrypted structure`() {
         val requests = mutableListOf<Request>()
-        val client = NeteaseClient { error("Comment token is outside this test") }
-        client.sessionStoreForTest().currentSession().setOkHttpClientForTest(
-            OkHttpClient.Builder().addInterceptor { chain ->
-                requests += chain.request()
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(
-                        """{"result":"${NeteaseAbroadCipherTest.ABROAD_CIPHER}","code":200,"abroad":true}"""
-                            .toResponseBody("application/json".toMediaType())
-                    )
-                    .build()
-            }.build()
-        )
+        val client = searchClient(requests) { ABROAD_SEARCH_BODY }
 
         val blocking = JSONObject(client.searchSongs("晴天", limit = 20, offset = 40, usePersistedCookies = false))
         val cancellable = JSONObject(runBlocking { client.searchSongsCancellable("晴天", usePersistedCookies = false) })
 
-        listOf(blocking, cancellable).forEach { decoded ->
-            assertEquals(186001L, decoded.getJSONObject("result").getJSONArray("songs").getJSONObject(0).getLong("id"))
+        listOf(blocking, cancellable).forEach(::assertDecodedSearch)
+        assertEquals(listOf(WEB_SEARCH_PATH, WEB_SEARCH_PATH), requests.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun `web search that requires login falls back to the PC search`() {
+        val requests = mutableListOf<Request>()
+        val client = searchClient(requests) { path -> if (path == WEB_SEARCH_PATH) LOGIN_REQUIRED_BODY else ABROAD_SEARCH_BODY }
+
+        val blocking = JSONObject(client.searchSongs("晴天", usePersistedCookies = false))
+        val cancellable = JSONObject(runBlocking { client.searchSongsCancellable("晴天", usePersistedCookies = false) })
+
+        listOf(blocking, cancellable).forEach(::assertDecodedSearch)
+        assertEquals(
+            listOf(WEB_SEARCH_PATH, PC_SEARCH_PATH, WEB_SEARCH_PATH, PC_SEARCH_PATH),
+            requests.map { it.url.encodedPath }
+        )
+    }
+
+    @Test
+    fun `only the login required code switches to the PC search`() {
+        val requests = mutableListOf<Request>()
+        val client = searchClient(requests) { riskBody("https://st.music.163.com/encrypt-pages?verifyId=2") }
+
+        assertEquals(-462, JSONObject(client.searchSongs("晴天", usePersistedCookies = false)).getInt("code"))
+        assertThrows(NeteaseRiskControlException::class.java) {
+            runBlocking { client.searchSongsCancellable("晴天", usePersistedCookies = false) }
         }
-        assertEquals(listOf("/weapi/cloudsearch/get/web", "/weapi/cloudsearch/get/web"), requests.map { it.url.encodedPath })
+        assertEquals(listOf(WEB_SEARCH_PATH, WEB_SEARCH_PATH), requests.map { it.url.encodedPath })
+        assertFalse(isNeteaseWebSearchLoginRequired("<html>gateway</html>"))
+    }
+
+    @Test
+    fun `a PC search that also requires login is an error, not an empty result`() {
+        val client = searchClient(mutableListOf()) { LOGIN_REQUIRED_BODY }
+
+        val error = assertThrows(NeteaseApiException::class.java) {
+            runBlocking { client.searchSongsCancellable("晴天", usePersistedCookies = false) }
+        }
+
+        assertEquals(50000005, error.code)
     }
 
     @Test
@@ -126,6 +148,35 @@ class NeteaseApiErrorsTest {
             mapOf("s" to "晴天", "type" to "1000", "limit" to "20", "offset" to "40", "total" to "true"),
             buildNeteaseSearchParams("晴天", limit = 20, offset = 40, type = 1000)
         )
+    }
+
+    private fun searchClient(requests: MutableList<Request>, body: (path: String) -> String): NeteaseClient {
+        val client = NeteaseClient { error("Comment token is outside this test") }
+        client.sessionStoreForTest().currentSession().setOkHttpClientForTest(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                requests += request
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body(request.url.encodedPath).toResponseBody("application/json".toMediaType()))
+                    .build()
+            }.build()
+        )
+        return client
+    }
+
+    private fun assertDecodedSearch(decoded: JSONObject) {
+        assertEquals(186001L, decoded.getJSONObject("result").getJSONArray("songs").getJSONObject(0).getLong("id"))
+    }
+
+    private companion object {
+        const val WEB_SEARCH_PATH = "/weapi/cloudsearch/get/web"
+        const val PC_SEARCH_PATH = "/eapi/cloudsearch/pc"
+        const val LOGIN_REQUIRED_BODY = """{"code":50000005}"""
+        val ABROAD_SEARCH_BODY = """{"result":"${NeteaseAbroadCipherTest.ABROAD_CIPHER}","code":200,"abroad":true}"""
     }
 
     private fun riskBody(url: String): String = JSONObject()
