@@ -249,7 +249,10 @@ internal fun settingsSearchScrollAnchor(
             itemIndex = 1 + backupCardIndex(targetId)
         )
         SettingsPage.Personalization -> SettingsSearchScrollAnchor(
-            itemIndex = 1 + personalizationCardIndex(targetId).coerceIn(0, 1)
+            itemIndex = 1 + when (targetId) {
+                PersonalizationLibraryTabOrderTarget -> 2
+                else -> personalizationCardIndex(targetId).coerceIn(0, 1)
+            }
         )
         else -> SettingsSearchScrollAnchor(itemIndex = 1)
     }
@@ -350,6 +353,8 @@ private val BackgroundImageHiddenSearchTargets = setOf(
     "setting:background_image_blur",
     "setting:background_image_alpha"
 )
+
+private const val PersonalizationLibraryTabOrderTarget = "setting:library_tab_order"
 
 private fun personalizationCardIndex(targetId: String): Int {
     return when (targetId) {

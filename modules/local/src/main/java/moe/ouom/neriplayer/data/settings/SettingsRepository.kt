@@ -643,6 +643,12 @@ class SettingsRepository(private val context: Context) {
             parseHomeSectionHidden(raw, HomeRecommendedSubSectionIds.DEFAULT_ORDER)
         }.distinctUntilChanged()
 
+    /** 媒体库标签的自定义顺序，空列表表示跟随默认顺序。 */
+    val libraryTabOrderFlow: Flow<List<String>> =
+        autoSettingsRepository.libraryTabOrderFlow.map { raw ->
+            raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }.distinctUntilChanged()
+
     val playbackFadeInFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_FADE_IN] ?: true }
 
@@ -1445,6 +1451,10 @@ class SettingsRepository(private val context: Context) {
         autoSettingsRepository.setHomeMajorOrder(
             encodeHomeSectionOrder(order.ifEmpty { HomeMajorSectionIds.DEFAULT_ORDER })
         )
+    }
+
+    suspend fun setLibraryTabOrder(order: List<String>) {
+        autoSettingsRepository.setLibraryTabOrder(order.joinToString(","))
     }
 
     suspend fun setHomeTrendingOrder(order: List<String>) {

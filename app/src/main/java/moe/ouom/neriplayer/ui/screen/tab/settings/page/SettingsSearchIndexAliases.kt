@@ -143,6 +143,16 @@ private val SettingSearchAliases = mapOf(
         "high quality",
         "acg"
     ),
+    "library_tab_order" to listOf(
+        "library order",
+        "tab order",
+        "library tabs",
+        "reorder",
+        "媒体库顺序",
+        "媒体库排序",
+        "标签顺序",
+        "排序"
+    ),
     "home_major_order" to listOf(
         "home order",
         "section order",
