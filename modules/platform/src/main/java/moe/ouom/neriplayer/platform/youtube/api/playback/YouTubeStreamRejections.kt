@@ -23,16 +23,26 @@ internal object YouTubeStreamRejections {
     private val rejectedClientsByVideo = LinkedHashMap<String, MutableMap<String, Long>>()
     // 同一条链接会从两个 repository、多次恢复里重复报上来, 只能算一次拒绝
     private val recordedStreams = LinkedHashSet<String>()
+    // reset() 时加一; 探测是同步请求, 换会话前发出的探测可能在 reset() 之后才回来
+    private var generation = 0L
 
-    /** @return 这条链接之前没记过时为 true */
+    /** 发起探测前取一次, 写入时据此丢掉换会话之前的结论 */
+    fun currentGeneration(): Long = synchronized(lock) { generation }
+
+    /**
+     * @param expectedGeneration 探测发起时的 [currentGeneration]; 为 null 时不比对
+     * @return 这条链接之前没记过且没有过时时为 true
+     */
     fun record(
         videoId: String,
         clientName: String,
         hadPoToken: Boolean,
         streamUrl: String,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        expectedGeneration: Long? = null
     ): Boolean {
         synchronized(lock) {
+            if (isStaleLocked(expectedGeneration)) return false
             if (!recordedStreams.add(streamUrl)) return false
             trimOldest(recordedStreams, MAX_TRACKED_STREAMS)
             if (clientName.isNotBlank()) {
@@ -53,8 +63,9 @@ internal object YouTubeStreamRejections {
     }
 
     /** token 通过了校验, 连续被拒的计数从头算 */
-    fun recordGvsAccepted(nowMs: Long = System.currentTimeMillis()) {
+    fun recordGvsAccepted(nowMs: Long = System.currentTimeMillis(), expectedGeneration: Long? = null) {
         synchronized(lock) {
+            if (isStaleLocked(expectedGeneration)) return
             if (!isGvsCoolingDownLocked(nowMs)) gvsRejections = 0
         }
     }
@@ -74,12 +85,16 @@ internal object YouTubeStreamRejections {
 
     fun reset() {
         synchronized(lock) {
+            generation++
             gvsRejections = 0
             gvsCoolingDownUntilMs = 0L
             rejectedClientsByVideo.clear()
             recordedStreams.clear()
         }
     }
+
+    private fun isStaleLocked(expectedGeneration: Long?): Boolean =
+        expectedGeneration != null && expectedGeneration != generation
 
     private fun isGvsCoolingDownLocked(nowMs: Long): Boolean {
         if (gvsCoolingDownUntilMs == 0L) return false

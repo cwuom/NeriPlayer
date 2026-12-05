@@ -272,13 +272,17 @@ class YouTubePlaybackStreamAccessOwner(
         requestAuth: YouTubeAuthBundle
     ): YouTubePlayableAudio? {
         val lastByte = streamTailProbeOffset(playableAudio.contentLength) ?: return playableAudio
+        // 探测期间可能 clearSession(), 旧会话的结论不能写进新会话的记录
+        val generation = YouTubeStreamRejections.currentGeneration()
         val startedAtMs = System.currentTimeMillis()
         val code = probeStreamByte(playableAudio.url, lastByte, requestAuth)
-        if (code == HTTP_PARTIAL_CONTENT) YouTubeStreamRejections.recordGvsAccepted()
+        if (code == HTTP_PARTIAL_CONTENT) YouTubeStreamRejections.recordGvsAccepted(expectedGeneration = generation)
         // 只认明确的 403; 超时或断网说明不了 token 不好
         if (code != HTTP_FORBIDDEN) return playableAudio
         poTokenProvider?.invalidateGvsPoToken(poToken)
-        YouTubeStreamRejections.record(videoId, clientName, hadPoToken = true, streamUrl = playableAudio.url)
+        YouTubeStreamRejections.record(
+            videoId, clientName, hadPoToken = true, streamUrl = playableAudio.url, expectedGeneration = generation
+        )
         NPLogger.w(
             "YouTubeMusicPlayback",
             "$YOUTUBE_PLAYBACK_DIAG_PREFIX gvs_po_token_rejected_by_tail_probe videoId=$videoId client=$clientName " +

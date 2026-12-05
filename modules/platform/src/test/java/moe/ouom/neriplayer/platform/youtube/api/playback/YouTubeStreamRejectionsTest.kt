@@ -73,6 +73,43 @@ class YouTubeStreamRejectionsTest {
     }
 
     @Test
+    fun `a probe answered after a session reset leaves the new session alone`() {
+        val oldSession = YouTubeStreamRejections.currentGeneration()
+        YouTubeStreamRejections.reset()
+
+        assertFalse(
+            YouTubeStreamRejections.record(
+                "video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, stream(16), nowMs, expectedGeneration = oldSession
+            )
+        )
+        assertTrue(YouTubeStreamRejections.deprioritizedClients("video-a", nowMs).isEmpty())
+
+        // 新会话自己的 403 照常记录
+        assertTrue(
+            YouTubeStreamRejections.record(
+                "video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, stream(17), nowMs,
+                expectedGeneration = YouTubeStreamRejections.currentGeneration()
+            )
+        )
+        assertEquals(
+            setOf(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME),
+            YouTubeStreamRejections.deprioritizedClients("video-a", nowMs)
+        )
+    }
+
+    @Test
+    fun `an accepted probe from a previous session does not reset the new count`() {
+        val oldSession = YouTubeStreamRejections.currentGeneration()
+        YouTubeStreamRejections.reset()
+        reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 18)
+
+        YouTubeStreamRejections.recordGvsAccepted(nowMs, expectedGeneration = oldSession)
+        reject("video-b", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 19)
+
+        assertTrue(YouTubeStreamRejections.isGvsCoolingDown(nowMs))
+    }
+
+    @Test
     fun `an accepted token in between keeps WEB_REMIX in front`() {
         reject("video-a", YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, true, 6)
         YouTubeStreamRejections.recordGvsAccepted()
