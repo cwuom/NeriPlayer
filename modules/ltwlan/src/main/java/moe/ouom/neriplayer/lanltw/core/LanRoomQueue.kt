@@ -211,7 +211,9 @@ internal class LanRoomQueue {
         if (index < 0) return null
         val previous = edit.placement == "previous"
         val target = if (previous) index - 1 else index + 1
-        return before.entries.getOrNull(target) ?: wrappedEntry(before, previous, edit.placement == "next_force")
+        // 单曲循环只约束自然播完 (见 nextAfterEnd), 手动切歌与本地队列一致在两端回绕
+        val wrap = edit.placement == "next_force" || before.repeatMode == 1
+        return before.entries.getOrNull(target) ?: wrappedEntry(before, previous, wrap)
     }
 
     private fun wrappedEntry(queue: LanQueueState, previous: Boolean, force: Boolean): LanQueueEntry? {
