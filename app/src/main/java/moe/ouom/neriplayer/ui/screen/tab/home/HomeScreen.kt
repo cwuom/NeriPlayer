@@ -439,7 +439,8 @@ fun HomeScreen(
 
             Box(
                 modifier = Modifier
-                    .padding(horizontal = pageHorizontalPadding, vertical = 4.dp)
+                    // 底部不留外边距，网格要延伸到手势条下方，末尾留白由 contentPadding 承担
+                    .padding(start = pageHorizontalPadding, end = pageHorizontalPadding, top = 4.dp)
                     .widthIn(max = 1240.dp)
                     .fillMaxWidth()
                     .weight(1f)
@@ -521,7 +522,7 @@ fun HomeScreen(
                         start = gridContentPadding,
                         end = gridContentPadding,
                         top = gridContentPadding,
-                        bottom = gridContentPadding + miniPlayerHeight
+                        bottom = gridContentPadding + miniPlayerHeight + 4.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(gridSpacing),
                     horizontalArrangement = Arrangement.spacedBy(gridSpacing),

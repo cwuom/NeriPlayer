@@ -119,6 +119,7 @@ internal fun localPlaylistIdFromSourceRoute(sourceRoute: String?): Long? {
  * @param initialThemeSnapshot 启动时同步读到的主题偏好, 让首帧就用正确的明暗与样式.
  * @param initialStartDestinationSnapshot 启动时同步读到的启动页偏好.
  *   缓存未就绪时等待已保存的设置，再确定首次导航的起点
+ * @param themedOverlay 在应用主题内组合的弹窗，让它跟随用户主题色与界面风格
  */
 @Composable
 fun NeriApp(
@@ -133,7 +134,8 @@ fun NeriApp(
     onPhoneLandscapeBack: (() -> Unit)? = null,
     onLanguageChanged: (LanguageManager.Language) -> Unit = {},
     onGlobalDialogVisibilityChanged: (Boolean) -> Unit = {},
-    canShowGlobalDialogs: Boolean = true
+    canShowGlobalDialogs: Boolean = true,
+    themedOverlay: @Composable () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -154,7 +156,8 @@ fun NeriApp(
                 onPhoneLandscapeBack = onPhoneLandscapeBack,
                 onLanguageChanged = onLanguageChanged,
                 onGlobalDialogVisibilityChanged = onGlobalDialogVisibilityChanged,
-                canShowGlobalDialogs = canShowGlobalDialogs
+                canShowGlobalDialogs = canShowGlobalDialogs,
+                themedOverlay = themedOverlay
             )
         }
     }
@@ -202,7 +205,8 @@ private fun NeriAppContent(
     onPhoneLandscapeBack: (() -> Unit)?,
     onLanguageChanged: (LanguageManager.Language) -> Unit,
     onGlobalDialogVisibilityChanged: (Boolean) -> Unit,
-    canShowGlobalDialogs: Boolean
+    canShowGlobalDialogs: Boolean,
+    themedOverlay: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -389,6 +393,7 @@ private fun NeriAppContent(
             onPhoneLandscapeBack = onPhoneLandscapeBack,
             onLanguageChanged = onLanguageChanged
         )
+        themedOverlay()
     }
 }
 

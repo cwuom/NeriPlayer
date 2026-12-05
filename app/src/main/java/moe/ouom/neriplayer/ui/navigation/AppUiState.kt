@@ -23,11 +23,25 @@ package moe.ouom.neriplayer.ui.navigation
  * Created: 2025/8/19
  */
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 
 val LocalMiniPlayerHeight = compositionLocalOf { 0.dp }
+
+/**
+ * 导航宿主内页面的 Scaffold 内容 inset。底部避让由 [LocalMiniPlayerHeight] 和列表留白负责，
+ * 若再吃一次系统导航栏 inset，滚动视口会停在手势条上方，露出一截背景
+ */
+val NavigationHostPageContentWindowInsets: WindowInsets
+    @Composable get() = ScaffoldDefaults.contentWindowInsets.only(
+        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+    )
 
 val LocalMiniPlayerBoundsInRoot = compositionLocalOf<Rect?> { null }
 
