@@ -115,6 +115,7 @@
     <string name="settings_youtube_login_browser_warning">Google may show \"This browser may not be secure\" or block sign-in entirely. If that happens, switch to the \"Cookie Import\" tab above.</string>
     <string name="login_paste_bili_cookie_hint">Paste Cookie (e.g.: SESSDATA=…; bili_jct=…)</string>
     <string name="login_paste_youtube_cookie_hint">Paste Cookie or browser request headers (must include Cookie)</string>
+    <string name="settings_youtube_cookie_session_hint">An imported cookie shares one session with the browser it came from, and each side renewing it signs the other out. Sign in from a private window, export the cookie, then close the window without signing out, ideally through the same proxy exit as this device. Export a separate cookie for each device and never reuse one on several devices. Signing in with the built-in browser gives each device its own session, so devices never sign each other out.</string>
     <string name="settings_cookie_input_hint">Please enter Cookie</string>
     <string name="settings_account_authorization_saved">Authorization saved</string>
     <string name="settings_account_authorization_missing">No saved authorization</string>
@@ -122,6 +123,7 @@
     <string name="settings_account_last_updated">Last updated %1$s</string>
     <string name="settings_account_profile_loading">Loading account details…</string>
     <string name="settings_account_profile_unavailable">Account details unavailable</string>
+    <string name="settings_account_profile_signed_out">Signed out. Sign in again</string>
     <string name="settings_account_sign_in_hint">Sign in to use platform features</string>
     <string name="settings_account_sign_in_again">Sign in again</string>
     <string name="settings_account_avatar">%1$s account avatar</string>

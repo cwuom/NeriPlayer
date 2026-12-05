@@ -115,6 +115,7 @@
     <string name="settings_youtube_login_browser_warning">Google 可能提示“此浏览器可能不安全”或直接拦截登录；若失败，请切换到上方的“Cookie 导入”标签。</string>
     <string name="login_paste_bili_cookie_hint">粘贴 Cookie（例如：SESSDATA=…; bili_jct=…）</string>
     <string name="login_paste_youtube_cookie_hint">粘贴 Cookie 或浏览器请求头（需包含 Cookie）</string>
+    <string name="settings_youtube_cookie_session_hint">导入的 Cookie 与导出它的浏览器共用同一个登录会话，两边各自续期会互相挤掉登录。请在浏览器的无痕窗口登录并导出，随后直接关闭该窗口（不要退出登录）；导出时浏览器最好与本机走同一个代理出口。每台设备单独导出一份，不要把同一份 Cookie 用在多台设备上。用内置网页登录时每台设备都是独立会话，互不影响。</string>
     <string name="settings_cookie_input_hint">请输入 Cookie</string>
     <string name="settings_account_authorization_saved">已保存授权</string>
     <string name="settings_account_authorization_missing">未保存授权</string>
@@ -122,6 +123,7 @@
     <string name="settings_account_last_updated">最近更新于 %1$s</string>
     <string name="settings_account_profile_loading">正在读取账号资料…</string>
     <string name="settings_account_profile_unavailable">账号资料暂不可用</string>
+    <string name="settings_account_profile_signed_out">登录已失效，请重新登录</string>
     <string name="settings_account_sign_in_hint">登录后可使用平台相关功能</string>
     <string name="settings_account_sign_in_again">重新登录</string>
     <string name="settings_account_avatar">%1$s 账号头像</string>

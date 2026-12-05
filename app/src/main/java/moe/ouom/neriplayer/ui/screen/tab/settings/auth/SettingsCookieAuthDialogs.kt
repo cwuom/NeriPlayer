@@ -255,6 +255,13 @@ internal fun SettingsYouTubeAuthDialogs(
                 )
             },
             cookieLabel = stringResource(CoreCommonR.string.login_paste_youtube_cookie_hint),
+            cookieHintContent = {
+                Text(
+                    stringResource(CoreCommonR.string.settings_youtube_cookie_session_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
             onBrowserLogin = launchBrowserLogin,
             onSaveCookie = { rawCookie ->
                 if (rawCookie.isBlank()) {
@@ -306,6 +313,7 @@ internal fun SettingsCookieLoginSheet(
     cookieLabel: String,
     onBrowserLogin: () -> Unit,
     onSaveCookie: (String) -> Unit,
+    cookieHintContent: (@Composable ColumnScope.() -> Unit)? = null,
     requiresCompatibilityStorageWarning: Boolean = false,
     isAuthStoragePersistent: Boolean = true,
     isAuthStorageReady: Boolean = true,
@@ -412,6 +420,7 @@ internal fun SettingsCookieLoginSheet(
                             )
 
                             else -> {
+                                cookieHintContent?.invoke(this)
                                 MiuixSettingsTextField(
                                     value = rawCookie,
                                     onValueChange = { rawCookie = it },
