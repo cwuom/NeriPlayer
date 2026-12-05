@@ -263,7 +263,6 @@ class YouTubePlaybackStreamAccessOwner(
         allowBlockingAcquisition: Boolean,
         allowUnverifiedDirectFallback: Boolean
     ): YouTubePlayableAudio? {
-        val generation = YouTubeStreamRejections.currentGeneration()
         val poToken = resolveWebRemixPoToken(
             videoId = videoId,
             bootstrap = bootstrap,
@@ -271,10 +270,6 @@ class YouTubePlaybackStreamAccessOwner(
             prefetchedPoToken = prefetchedPoToken,
             allowBlockingAcquisition = allowBlockingAcquisition
         )
-        // 快速路径没等 token, 拿不到说明不了什么; 肯等还是落空才说明会话铸不出来
-        if (poToken.isBlank() && allowBlockingAcquisition) {
-            YouTubeStreamRejections.recordGvsTokenUnavailable(expectedGeneration = generation)
-        }
         return attachGvsTokenResult(
             playableAudio, profile, videoId, auth, bootstrap, startedAtMs,
             forceRefresh, allowBlockingAcquisition, allowUnverifiedDirectFallback, poToken
@@ -580,6 +575,7 @@ class YouTubePlaybackStreamAccessOwner(
         prefetchedPoToken: Deferred<String?>?,
         allowBlockingAcquisition: Boolean
     ): String {
+        val generation = YouTubeStreamRejections.currentGeneration()
         val prefetchedToken = awaitPrefetchedWebRemixPoToken(
             videoId = videoId,
             prefetchedPoToken = prefetchedPoToken,
@@ -599,7 +595,10 @@ class YouTubePlaybackStreamAccessOwner(
             )
             return ""
         }
-        return mintWebRemixToken(videoId, bootstrap, forceRefresh)
+        // 快速路径没等 token, 拿不到说明不了什么; 肯等还是落空才说明会话铸不出来. 直链和 HLS 清单都经过这里
+        return mintWebRemixToken(videoId, bootstrap, forceRefresh).also { token ->
+            if (token.isBlank()) YouTubeStreamRejections.recordGvsTokenUnavailable(expectedGeneration = generation)
+        }
     }
 
     private suspend fun mintWebRemixToken(

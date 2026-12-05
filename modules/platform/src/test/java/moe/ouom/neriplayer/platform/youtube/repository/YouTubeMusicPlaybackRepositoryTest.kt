@@ -3999,7 +3999,7 @@ class YouTubeMusicPlaybackRepositoryTest {
                             synchronized(playerRequestClientIds) { playerRequestClientIds += clientId }
                             onPlayerRequest(clientId)
                             val json = when (clientId) {
-                                "67" -> webRemixDirectResponse
+                                "67" -> playerResponses["67"] ?: webRemixDirectResponse
                                 else -> playerResponses[clientId] ?: unplayableResponse
                             }
                             json to "application/json; charset=utf-8"
@@ -4223,6 +4223,34 @@ class YouTubeMusicPlaybackRepositoryTest {
         )
         // 没带 token 的流被拒说明不了会话 token 不好, 不计入带 token 被拒的冷却
         assertFalse(YouTubeStreamRejections.isGvsCoolingDown())
+    }
+
+    @Test
+    fun getBestPlayableAudio_visionOsWithoutAudioAheadOfTvDoesNotSkipWebCreator() = runBlocking {
+        suspend fun resolve(tokenlessFirst: Boolean): Pair<String?, List<String>> {
+            YouTubeStreamRejections.reset()
+            if (tokenlessFirst) YouTubeStreamRejections.recordGvsTokenUnavailable()
+            val fixture = missingPotFallbackFixture(
+                poTokenProvider = FakePoTokenProvider(mutableListOf()),
+                playerResponses = mapOf(
+                    "101" to """{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[]}}""",
+                    "67" to """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"reload required"}}""",
+                    "62" to webCreatorDirectResponse()
+                )
+            )
+            val audio = withTimeout(5_000.milliseconds) {
+                fixture.repository.getBestPlayableAudio(videoId = "demo-video", forceRefresh = false)
+            }
+            return audio?.url?.toHttpUrl()?.queryParameter("id") to fixture.playerRequestClientIds.toList()
+        }
+
+        // 对照: 平时 TV 排在 VISIONOS 前面, TV 被拒时还没有谁 OK 却解不出流
+        val (tvFirst, tvFirstRequests) = resolve(tokenlessFirst = false)
+        assertEquals("player requests=$tvFirstRequests", "audio-web-creator-direct", tvFirst)
+        // tokenless 优先时 VISIONOS 先回 OK 却没有音频, 它不解签名, 不能据此在 TV 被拒后跳过 WEB_CREATOR
+        val (visionOsFirst, visionOsFirstRequests) = resolve(tokenlessFirst = true)
+        assertEquals("101", visionOsFirstRequests.first())
+        assertEquals("player requests=$visionOsFirstRequests", "audio-web-creator-direct", visionOsFirst)
     }
 
     @Test

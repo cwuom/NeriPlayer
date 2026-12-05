@@ -223,6 +223,49 @@ class YouTubePlaybackStreamAccessOwnerTest {
     }
 
     @Test
+    fun `an hls manifest token the session cannot mint after waiting also sends later songs to VISIONOS first`() =
+        runBlocking {
+            YouTubeStreamRejections.reset()
+            val hlsOwner = YouTubePlaybackStreamAccessOwner(
+                okHttpClient = OkHttpClient(),
+                poTokenProvider = object : YouTubePoTokenProvider {
+                    override suspend fun warmSession(): Boolean? = null
+                    override suspend fun getWebRemixGvsPoToken(
+                        videoId: String,
+                        session: YouTubeGvsPoTokenSession,
+                        forceRefresh: Boolean
+                    ): String? = null
+                },
+                scope = CoroutineScope(Dispatchers.Unconfined)
+            )
+            val profiles = playerClientProfiles(YouTubePlaybackSourcePreference.Automatic, isAuthenticated = true)
+            val webRemix = profiles.first { it.clientName == YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME }
+            val root = JSONObject().put(
+                "streamingData",
+                JSONObject().put("hlsManifestUrl", "https://manifest.googlevideo.com/api/manifest/hls_variant/id/demo")
+            )
+            suspend fun resolve(blocking: Boolean) = hlsOwner.resolveHlsPlayableAudio(
+                root = root,
+                preferredQualityKey = "",
+                auth = YouTubeAuthBundle(),
+                durationMs = 0L,
+                profile = webRemix,
+                videoId = "demo",
+                bootstrap = bootstrap(loggedIn = true, dataSyncId = "sync"),
+                forceRefresh = false,
+                allowBlockingAcquisition = blocking
+            )
+            fun firstClient() = hlsOwner.orderPlayerClients("next", profiles, logOrder = false).first().clientName
+
+            assertNull(resolve(blocking = false))
+            assertEquals(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, firstClient())
+
+            assertNull(resolve(blocking = true))
+            assertEquals(YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME, firstClient())
+            YouTubeStreamRejections.reset()
+        }
+
+    @Test
     fun `a warm session that cannot mint tokens sends the first song to VISIONOS`() {
         val profiles = playerClientProfiles(YouTubePlaybackSourcePreference.Automatic, isAuthenticated = true)
         fun firstClientAfterWarm(ready: Boolean?): String {

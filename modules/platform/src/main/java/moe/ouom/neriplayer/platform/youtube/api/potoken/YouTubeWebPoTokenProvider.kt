@@ -81,7 +81,10 @@ data class YouTubeGvsPoTokenSession(
 }
 
 interface YouTubePoTokenProvider {
-    /** @return 页面能铸 token 时为 true，页面缺 ytcfg 或 WebPoClient 时为 false，正忙或前台登录中没有预热时为 null */
+    /**
+     * @return 页面能铸 token 时为 true，页面缺 ytcfg 或 WebPoClient 时为 false；
+     * 没拿到页面（正忙、前台登录中、WebView 起不来）时为 null，这说明不了会话铸不出 token
+     */
     suspend fun warmSession(): Boolean?
 
     suspend fun getWebRemixGvsPoToken(
@@ -265,8 +268,9 @@ class YouTubeWebPoTokenProvider(
             } finally {
                 setWebViewActive(active = false)
             }
-            // 缺 WebPoClient 时也会拿到快照, 只看非空会把铸不出 token 的页面报成 ready
-            val ready = preparedPage?.let { it.hasYtcfg && it.hasWebPoClient } == true
+            // 缺 WebPoClient 时也会拿到快照, 只看非空会把铸不出 token 的页面报成 ready;
+            // 没有快照时 (准备途中进了前台登录等) 不能报成 false, 否则会白白开启半小时 tokenless 优先
+            val ready = preparedPage?.let { it.hasYtcfg && it.hasWebPoClient }
             NPLogger.d(TAG, "warmSession completed ready=$ready elapsedMs=${System.currentTimeMillis() - startedAtMs}")
             return ready
         } finally {
