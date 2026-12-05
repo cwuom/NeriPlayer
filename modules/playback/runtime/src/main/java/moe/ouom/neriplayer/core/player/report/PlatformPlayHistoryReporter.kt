@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.runtime.report.PlatformPlayReportEvent
 import moe.ouom.neriplayer.core.player.runtime.report.PlatformPlayReportTracker
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val TAG = "NERI-PlayHistorySync"
@@ -21,6 +22,7 @@ internal interface PlatformPlayHistoryPort {
     suspend fun scrobbleNetease(songId: Long, listenedSec: Long)
     suspend fun resolveBiliTarget(song: SongItem): BiliPlayHistoryTarget?
     suspend fun reportBiliProgress(target: BiliPlayHistoryTarget, playedSec: Long)
+    suspend fun scrobbleServer(ref: ServerSongRef, timeMs: Long)
 }
 
 /**
@@ -34,11 +36,13 @@ internal class PlatformPlayHistoryReporter(
     private val scope: CoroutineScope,
     private val port: PlatformPlayHistoryPort,
     private val songKey: (SongItem) -> String,
-    private val newTracker: () -> PlatformPlayReportTracker = { PlatformPlayReportTracker(songKey) }
+    private val newTracker: () -> PlatformPlayReportTracker = { PlatformPlayReportTracker(songKey) },
+    private val nowEpochMs: () -> Long = System::currentTimeMillis
 ) {
     @Volatile private var flags = PlayHistorySyncFlags()
     private var neteaseLane = Lane()
     private var biliLane = Lane()
+    private var serverLane = Lane()
 
     private val queue = Channel<Pair<PlayHistoryPlatform, suspend () -> Unit>>(
         capacity = REPORT_QUEUE_CAPACITY,
@@ -59,20 +63,24 @@ internal class PlatformPlayHistoryReporter(
     fun updateFlags(newFlags: PlayHistorySyncFlags) = synchronized(this) {
         if (newFlags.netease && !flags.netease) neteaseLane = Lane()
         if (newFlags.bili && !flags.bili) biliLane = Lane()
+        if (newFlags.server && !flags.server) serverLane = Lane()
         flags = newFlags
     }
 
     /** 同一时刻只由一个收集协程调用；开关的更新可能来自另一个协程，所以和计时线一起加锁 */
     fun onPlayerState(song: SongItem?, playing: Boolean, positionMs: Long) {
-        val (neteaseEvents, biliEvents) = synchronized(this) {
+        val (neteaseEvents, biliEvents, serverEvents) = synchronized(this) {
             val current = flags
-            val netease = if (current.netease) neteaseLane.feed(song, playing, positionMs) else emptyList()
-            val bili = if (current.bili) biliLane.feed(song, playing, positionMs) else emptyList()
-            netease to bili
+            Triple(
+                if (current.netease) neteaseLane.feed(song, playing, positionMs) else emptyList(),
+                if (current.bili) biliLane.feed(song, playing, positionMs) else emptyList(),
+                if (current.server) serverLane.feed(song, playing, positionMs) else emptyList()
+            )
         }
-        // 每条计时线只处理自己平台的歌曲，两个平台都开启时同一首歌不会重复上报
+        // 每条计时线只处理自己平台的歌曲，多个平台都开启时同一首歌不会重复上报
         neteaseEvents.forEach(::dispatchNetease)
         biliEvents.forEach(::dispatchBili)
+        serverEvents.forEach(::dispatchServer)
     }
 
     private fun dispatchNetease(event: PlatformPlayReportEvent) {
@@ -87,6 +95,15 @@ internal class PlatformPlayHistoryReporter(
     private fun dispatchBili(event: PlatformPlayReportEvent) {
         if (platformPlayHistoryTarget(event.song) != PlatformPlayHistoryTarget.Bili) return
         report(PlayHistoryPlatform.BILI) { reportBili(event) }
+    }
+
+    private fun dispatchServer(event: PlatformPlayReportEvent) {
+        val target = platformPlayHistoryTarget(event.song) as? PlatformPlayHistoryTarget.Server ?: return
+        if (!shouldScrobbleServer(event)) return
+        val playedAtMs = nowEpochMs()
+        report(PlayHistoryPlatform.SERVER) {
+            port.scrobbleServer(ref = target.ref, timeMs = playedAtMs)
+        }
     }
 
     private suspend fun reportBili(event: PlatformPlayReportEvent) {
@@ -148,11 +165,13 @@ internal class PlatformPlayHistoryReporter(
 
 private enum class PlayHistoryPlatform(val logName: String) {
     NETEASE("netease"),
-    BILI("bili");
+    BILI("bili"),
+    SERVER("server");
 
     fun enabledIn(flags: PlayHistorySyncFlags): Boolean = when (this) {
         NETEASE -> flags.netease
         BILI -> flags.bili
+        SERVER -> flags.server
     }
 }
 

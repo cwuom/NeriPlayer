@@ -246,6 +246,18 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
 
     suspend fun song(ref: ServerSongRef): SongItem = mapSong(ref.profileId, fetchSong(ref))
 
+    /** Best-effort Subsonic play history submission (`scrobble.view`). */
+    suspend fun scrobble(ref: ServerSongRef, timeMs: Long? = null, submission: Boolean = true) {
+        accounts.load()
+        if (accounts.profile(ref.profileId) == null) return
+        val params = buildMap {
+            put("id", ref.songId)
+            put("submission", submission.toString())
+            if (timeMs != null && timeMs > 0L) put("time", timeMs.toString())
+        }
+        call(ref.profileId, "scrobble", params)
+    }
+
     suspend fun download(song: SongItem): SubsonicDownloadSource {
         accounts.load()
         val ref = ServerSongRef.from(song) ?: throw SubsonicException(-1, "无效的服务器歌曲")

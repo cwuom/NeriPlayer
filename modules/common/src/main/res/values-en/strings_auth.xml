@@ -141,5 +141,8 @@
     <string name="settings_play_history_sync_netease_desc">After 30 seconds or when a song finishes, count it in NetEase listening records and rankings</string>
     <string name="settings_play_history_sync_bili">Sync to Bilibili</string>
     <string name="settings_play_history_sync_bili_desc">Report playback progress so videos appear in your Bilibili watch history; has no effect while the account has history paused</string>
+    <string name="settings_play_history_sync_server">Sync to Music Server</string>
+    <string name="settings_play_history_sync_server_desc">After 30 seconds or when a song finishes, scrobble playback to your Subsonic server to update recently and frequently played lists</string>
     <string name="settings_play_history_sync_sign_in_required">Sign in to this platform to turn it on</string>
+    <string name="settings_play_history_sync_server_required">Add and enable a music server to turn it on</string>
 </resources>

@@ -84,7 +84,11 @@ internal object PlayerManagerLeafWiring {
         status: PlaybackStatusOwner
     ): PlatformPlayHistoryObserver = PlatformPlayHistoryObserver(
         session, { settingsRepo }, nowPlaying, status,
-        AppPlatformPlayHistoryPort({ PlayerDependencies.repositories.neteaseClient }, { PlayerDependencies.repositories.biliClient })
+        AppPlatformPlayHistoryPort(
+            { PlayerDependencies.repositories.neteaseClient },
+            { PlayerDependencies.repositories.biliClient },
+            { PlayerDependencies.repositories.subsonicRepository }
+        )
     )
 
     fun createPlaybackBehaviorSettingsObservers(

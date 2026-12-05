@@ -141,5 +141,8 @@
     <string name="settings_play_history_sync_netease_desc">一首歌听满 30 秒或播完后，计入网易云的听歌记录与听歌排行</string>
     <string name="settings_play_history_sync_bili">同步到哔哩哔哩</string>
     <string name="settings_play_history_sync_bili_desc">播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效</string>
+    <string name="settings_play_history_sync_server">同步到音乐服务器</string>
+    <string name="settings_play_history_sync_server_desc">一首歌听满 30 秒或播完后，通过 Subsonic 协议上报播放记录，用于更新最近播放与常听榜单</string>
     <string name="settings_play_history_sync_sign_in_required">登录对应平台后才能开启</string>
+    <string name="settings_play_history_sync_server_required">添加并启用音乐服务器后才能开启</string>
 </resources>

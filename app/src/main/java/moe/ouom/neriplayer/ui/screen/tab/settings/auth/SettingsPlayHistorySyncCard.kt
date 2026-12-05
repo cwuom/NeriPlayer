@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitc
 internal fun SettingsPlayHistorySyncCard(
     neteaseSignedIn: Boolean,
     biliSignedIn: Boolean,
+    serverConfigured: Boolean = false,
     highlightTargetId: String? = null,
     highlightPulse: Int = 0,
     onHighlightFinished: (() -> Unit)? = null
@@ -46,14 +47,24 @@ internal fun SettingsPlayHistorySyncCard(
             )
             PlayHistorySyncSwitch(
                 setting = AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled,
-                signedIn = neteaseSignedIn,
+                enabled = neteaseSignedIn,
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
                 highlightTargetId = highlightTargetId,
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             )
             PlayHistorySyncSwitch(
                 setting = AutoSettingsSchema.playback.biliPlayHistorySyncEnabled,
-                signedIn = biliSignedIn,
+                enabled = biliSignedIn,
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
+                highlightTargetId = highlightTargetId,
+                highlightPulse = highlightPulse,
+                onHighlightFinished = onHighlightFinished
+            )
+            PlayHistorySyncSwitch(
+                setting = AutoSettingsSchema.playback.serverPlayHistorySyncEnabled,
+                enabled = serverConfigured,
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_server_required,
                 highlightTargetId = highlightTargetId,
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
@@ -65,16 +76,17 @@ internal fun SettingsPlayHistorySyncCard(
 @Composable
 private fun PlayHistorySyncSwitch(
     setting: AutoSettingSpec<Boolean>,
-    signedIn: Boolean,
+    enabled: Boolean,
+    disabledDescriptionRes: Int,
     highlightTargetId: String?,
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
 ) {
-    val description = if (signedIn) setting.descriptionRes else CoreCommonR.string.settings_play_history_sync_sign_in_required
+    val description = if (enabled) setting.descriptionRes else disabledDescriptionRes
     AutoSettingSpecSwitchItem(
         setting = setting,
         modifier = Modifier.testTag("settingsPlayHistorySync:${setting.key}"),
-        enabled = signedIn,
+        enabled = enabled,
         supportingContent = { Text(stringResource(description)) },
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
