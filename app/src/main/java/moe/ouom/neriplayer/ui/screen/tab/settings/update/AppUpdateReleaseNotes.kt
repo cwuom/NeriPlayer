@@ -113,7 +113,7 @@ private fun AppUpdateNoteSectionView(section: AppUpdateNoteSection) {
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        section.items.forEach { AppUpdateNoteBullet(it) }
+        section.items.forEach { AppUpdateNoteBullet(it.text) }
     }
 }
 

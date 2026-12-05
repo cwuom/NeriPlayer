@@ -30,12 +30,12 @@ class AppUpdateNotesTest {
 
         assertEquals(
             listOf(
-                AppUpdateNoteSection("", listOf("对比上一版 NeriPlayer-c8ecee1a.11221449，共合入 32 个 PR。")),
+                AppUpdateNoteSection("", listOf(prose("对比上一版 NeriPlayer-c8ecee1a.11221449，共合入 32 个 PR。"))),
                 AppUpdateNoteSection(
                     "📺 DLNA / UPnP 投送（#688，@Audiet0818）",
-                    listOf("播放页新增 DLNA 投送，见 文档", "支持 SetNextAVTransportURI")
+                    bullets("播放页新增 DLNA 投送，见 文档", "支持 SetNextAVTransportURI")
                 ),
-                AppUpdateNoteSection("💓 网易云心动模式（#558，@liaolon）", listOf("随机按钮变为三档"))
+                AppUpdateNoteSection("💓 网易云心动模式（#558，@liaolon）", bullets("随机按钮变为三档"))
             ),
             sections
         )
@@ -85,13 +85,13 @@ class AppUpdateNotesTest {
             listOf(
                 AppUpdateNoteSection(
                     "",
-                    listOf(
+                    bullets(
                         "fix(playback): fall back when SAF grants are lost",
                         "perf(startup): add baseline profiles",
                         "docs: add Turkish README translation"
                     )
                 ),
-                AppUpdateNoteSection("New Contributors", listOf("@Burakceliks made their first contribution"))
+                AppUpdateNoteSection("New Contributors", bullets("@Burakceliks made their first contribution"))
             ),
             sections
         )
@@ -110,8 +110,44 @@ class AppUpdateNotesTest {
         val sections = AppUpdateNotes.parse("- Installation instructions in https://example.org/install")
 
         assertEquals(
-            listOf(AppUpdateNoteSection("", listOf("Installation instructions in https://example.org/install"))),
+            listOf(AppUpdateNoteSection("", bullets("Installation instructions in https://example.org/install"))),
             sections
+        )
+    }
+
+    @Test
+    fun `authors and links outside GitHub pull request entries are kept`() {
+        val body = """
+            - Installation instructions by @alice in https://example.org/install
+            - @bob made their first contribution in https://example.org/welcome
+        """.trimIndent()
+
+        assertEquals(
+            AppUpdateNoteSummary(
+                listOf(
+                    "Installation instructions by @alice in https://example.org/install",
+                    "@bob made their first contribution in https://example.org/welcome"
+                ),
+                hiddenCount = 0
+            ),
+            AppUpdateNotes.summarize(AppUpdateNotes.parse(body))
+        )
+    }
+
+    @Test
+    fun `untitled changes before titled sections stay in the summary but the preface does not`() {
+        val body = """
+            对比上一版，共合入 3 个 PR。
+            - 修复启动时偶发闪退
+            ### 📺 DLNA 投送（#688）
+            - 新增投送
+            ### 💓 网易云心动模式（#558）
+            - 随机按钮变为三档
+        """.trimIndent()
+
+        assertEquals(
+            AppUpdateNoteSummary(listOf("修复启动时偶发闪退", "📺 DLNA 投送"), hiddenCount = 1),
+            AppUpdateNotes.summarize(AppUpdateNotes.parse(body), limit = 2)
         )
     }
 
@@ -137,4 +173,8 @@ class AppUpdateNotesTest {
         assertFalse(AppUpdatePolicy.shouldPrompt(release, skippedBuildUuid = release.buildUuid))
         assertFalse(AppUpdatePolicy.shouldPrompt(AppUpdateTestFixtures.candidate(AppUpdateChannel.Nightly), null))
     }
+
+    private fun bullets(vararg texts: String) = texts.map { AppUpdateNoteItem(it, bullet = true) }
+
+    private fun prose(text: String) = AppUpdateNoteItem(text, bullet = false)
 }
