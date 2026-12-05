@@ -41,6 +41,14 @@ class NeteaseApiErrorsTest {
     }
 
     @Test
+    fun `risk control codes are recognised without a response body`() {
+        assertTrue(isNeteaseRiskControlCode(-462))
+        assertTrue(isNeteaseRiskControlCode(-444))
+        assertFalse(isNeteaseRiskControlCode(405))
+        assertFalse(isNeteaseRiskControlCode(200))
+    }
+
+    @Test
     fun `success and responses without a code are not failures`() {
         assertNull(neteaseApiFailureOrNull(JSONObject("""{"code":200,"result":{}}""")))
         assertNull(neteaseApiFailureOrNull(JSONObject("""{"result":{"songs":[]}}""")))
