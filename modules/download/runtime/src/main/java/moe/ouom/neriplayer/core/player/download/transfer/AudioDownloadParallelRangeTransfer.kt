@@ -204,8 +204,8 @@ internal class AudioDownloadParallelRangeTransfer(
         try {
             hooks.executeTrackedCall(session.client, pieceRequest, job.songKey, job.operationId) { response ->
                 val firstByteMs = elapsedMs(startedNs)
-                validateSliceResponse(session, piece, response)
-                readPieceBody(job, attempt, piece, response, body, attemptJob) { read -> traffic.add(read) }
+                val served = validateSliceResponse(session, piece, response)
+                readPieceBody(job, attempt, served, response, body, attemptJob) { read -> traffic.add(read) }
                 session.timings += SliceTiming(
                     start = piece.start,
                     firstByteMs = firstByteMs,
@@ -242,7 +242,12 @@ internal class AudioDownloadParallelRangeTransfer(
             }
         }
 
-    private fun validateSliceResponse(session: Session, slice: ByteRangeSlice, response: Response) {
+    /**
+     * @return 这次响应实际给出的区间
+     *
+     * 节点可以只给请求区间的开头一段（206 合法），顺序分块也接受；剩下的由调用方从实际结束处接着请求
+     */
+    private fun validateSliceResponse(session: Session, slice: ByteRangeSlice, response: Response): ByteRangeSlice {
         if (response.code != HTTP_PARTIAL_CONTENT) {
             throw ChunkRequestIOException(response.code, "HTTP ${response.code}")
         }
@@ -256,7 +261,7 @@ internal class AudioDownloadParallelRangeTransfer(
         } catch (error: IOException) {
             throw SliceIntegrityException(error.message ?: "非法 Content-Range")
         }
-        if (range.total != session.job.totalBytes || range.length != slice.length) {
+        if (range.total != session.job.totalBytes || range.length !in 1L..slice.length) {
             throw SliceIntegrityException(
                 "分块区间与签名直链不符: range=${range.start}-${range.end}/${range.total}, " +
                     "expected=${slice.start}+${slice.length}/${session.job.totalBytes}"
@@ -264,6 +269,7 @@ internal class AudioDownloadParallelRangeTransfer(
         }
         session.acceptLastModified(AudioDownloadTransferPolicy.responseHeaderValue(headers, "Last-Modified"))
         session.writeResumeMetadataOnce(headers)
+        return ByteRangeSlice(range.start, range.length)
     }
 
     private fun readPieceBody(

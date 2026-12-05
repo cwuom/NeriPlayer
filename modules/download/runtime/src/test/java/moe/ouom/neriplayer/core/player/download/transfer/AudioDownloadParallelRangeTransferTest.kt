@@ -167,6 +167,21 @@ class AudioDownloadParallelRangeTransferTest {
     }
 
     @Test
+    fun `a node that serves only the head of a range is asked again for the rest`() = runBlocking {
+        val server = RangeServer(maxServedLength = 300L)
+        val workingFile = newWorkingFile()
+
+        download(server, RecordingTransferHooks(), workingFile, SIGNED_URL)
+
+        assertArrayEquals(BODY, workingFile.readBytes())
+        // 首片 0-1023 只给了 300 字节，剩下的从实际结束处接着要
+        assertEquals(
+            listOf(0L..1_023L, 300L..1_023L, 600L..1_023L, 900L..1_023L),
+            server.requestedRanges.filter { it!!.last == 1_023L }.sortedBy { it!!.first }
+        )
+    }
+
+    @Test
     fun `an overlong slice without a length is cut off and restarts the transfer`() = runBlocking {
         val delivered = AtomicInteger()
         val server = RangeServer(overlongAt = 1_024L, overlongDelivered = delivered)
@@ -507,7 +522,8 @@ class AudioDownloadParallelRangeTransferTest {
         private val overlongAt: Long? = null,
         private val overlongDelivered: AtomicInteger = AtomicInteger(),
         private val stallFirstRequestAt: Long? = null,
-        private val stalledCallCancelled: AtomicBoolean = AtomicBoolean(false)
+        private val stalledCallCancelled: AtomicBoolean = AtomicBoolean(false),
+        private val maxServedLength: Long? = null
     ) : Interceptor {
         val requestedRanges = CopyOnWriteArrayList<LongRange?>()
         private val requestsByStart = ConcurrentHashMap<Long, AtomicInteger>()
@@ -533,7 +549,7 @@ class AudioDownloadParallelRangeTransferTest {
             if (status != 206) {
                 return builder.code(status).message("Error").body(ByteArray(0).toResponseBody(AUDIO)).build()
             }
-            val end = minOf(range.last, body.size - 1L)
+            val end = minOf(range.last, body.size - 1L, range.first + (maxServedLength ?: Long.MAX_VALUE / 2) - 1L)
             val payload = body.copyOfRange(range.first.toInt(), end.toInt() + 1)
             val attempt = requestsByStart.computeIfAbsent(range.first) { AtomicInteger() }.incrementAndGet()
             val responseBody: ResponseBody = when {
