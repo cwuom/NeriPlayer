@@ -72,6 +72,8 @@ import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YouTubeCatalogSource
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileClient
 import moe.ouom.neriplayer.platform.youtube.repository.YouTubeMusicPlaybackRepository
+import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
+import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor
 import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstrapCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -429,6 +431,12 @@ object AppContainer {
                 }
                 response
             }
+            // 放在鉴权之后：请求头仍按原直链生成，只把分块请求改发到已知的跳转目标
+            .addInterceptor(
+                RedirectTargetReuseInterceptor(
+                    shouldReuse = { url -> YouTubeGoogleVideoRangeSupport.shouldUseChunkedRange(url.toString()) }
+                )
+            )
         configureSharedOkHttpClient(clientBuilder).build()
     }
 
