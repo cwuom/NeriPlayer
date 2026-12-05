@@ -271,10 +271,7 @@ internal fun PlaylistModernDetailFrame(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
                 snackbarHost = {
-                    NeriSnackbarHost(
-                        hostState = snackbarHostState,
-                        bottomPadding = LocalMiniPlayerHeight.current
-                    )
+                    NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = LocalMiniPlayerHeight.current)
                 },
                 topBar = {
                     if (!selectionMode) {

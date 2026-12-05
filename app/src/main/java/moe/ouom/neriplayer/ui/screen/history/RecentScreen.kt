@@ -241,10 +241,7 @@ fun RecentScreen(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
             snackbarHost = {
-                NeriSnackbarHost(
-                    hostState = snackbarHostState,
-                    bottomPadding = mini
-                )
+                NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = mini)
             },
             topBar = {
                 if (!selectionMode) {

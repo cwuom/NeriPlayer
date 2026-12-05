@@ -324,10 +324,7 @@ fun LocalArtistDetailScreen(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             snackbarHost = {
-                NeriSnackbarHost(
-                    hostState = snackbarHostState,
-                    bottomPadding = LocalMiniPlayerHeight.current
-                )
+                NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = LocalMiniPlayerHeight.current)
             },
             topBar = {
                 if (!selectionMode) {
