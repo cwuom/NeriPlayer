@@ -4,10 +4,20 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
+import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
+import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackBootstrap
+import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubeGvsPoTokenSession
 import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubePoTokenProvider
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.playerClientProfiles
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,7 +155,7 @@ class YouTubePlaybackStreamAccessOwnerTest {
         val reportingOwner = YouTubePlaybackStreamAccessOwner(
             okHttpClient = OkHttpClient(),
             poTokenProvider = object : YouTubePoTokenProvider {
-                override suspend fun warmSession() = Unit
+                override suspend fun warmSession(): Boolean? = null
                 override suspend fun getWebRemixGvsPoToken(
                     videoId: String,
                     session: YouTubeGvsPoTokenSession,
@@ -165,8 +175,115 @@ class YouTubePlaybackStreamAccessOwnerTest {
         reportingOwner.reportRejectedStream("demo", stream)
 
         assertEquals(listOf("bad-token"), invalidated)
-        assertEquals(setOf("WEB_REMIX"), YouTubeStreamRejections.deprioritizedClients("demo"))
+        // 不带 token 的那条被拒, 所有要 token 的 client 都先往后放
+        assertEquals(setOf("WEB_REMIX", "WEB_CREATOR", "TVHTML5"), YouTubeStreamRejections.deprioritizedClients("demo"))
         YouTubeStreamRejections.reset()
+    }
+
+    @Test
+    fun `a token the session cannot mint even after waiting sends later songs to VISIONOS first`() = runBlocking {
+        YouTubeStreamRejections.reset()
+        val mintingOwner = YouTubePlaybackStreamAccessOwner(
+            okHttpClient = OkHttpClient(),
+            poTokenProvider = object : YouTubePoTokenProvider {
+                override suspend fun warmSession(): Boolean? = null
+                override suspend fun getWebRemixGvsPoToken(
+                    videoId: String,
+                    session: YouTubeGvsPoTokenSession,
+                    forceRefresh: Boolean
+                ): String? = null
+                override fun invalidateGvsPoToken(token: String) = Unit
+            },
+            scope = CoroutineScope(Dispatchers.Unconfined)
+        )
+        val profiles = playerClientProfiles(YouTubePlaybackSourcePreference.Automatic, isAuthenticated = true)
+        val webRemix = profiles.first { it.clientName == YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME }
+        val stream = YouTubePlayableAudio(
+            url = "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&id=demo&c=WEB_REMIX"
+        )
+        suspend fun attach(blocking: Boolean) = mintingOwner.maybeAttachGvsPoToken(
+            playableAudio = stream,
+            profile = webRemix,
+            videoId = "demo",
+            auth = YouTubeAuthBundle(),
+            bootstrap = bootstrap(loggedIn = true, dataSyncId = "sync"),
+            forceRefresh = false,
+            allowBlockingAcquisition = blocking,
+            allowUnverifiedDirectFallback = true
+        )
+        fun firstClient() = mintingOwner.orderPlayerClients("next", profiles, logOrder = false).first().clientName
+
+        // 快速路径本来就不等 token, 没拿到说明不了会话铸不出来
+        assertNull(attach(blocking = false))
+        assertEquals(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, firstClient())
+
+        assertNull(attach(blocking = true))
+        assertEquals(YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME, firstClient())
+        YouTubeStreamRejections.reset()
+    }
+
+    @Test
+    fun `a warm session that cannot mint tokens sends the first song to VISIONOS`() {
+        val profiles = playerClientProfiles(YouTubePlaybackSourcePreference.Automatic, isAuthenticated = true)
+        fun firstClientAfterWarm(ready: Boolean?): String {
+            YouTubeStreamRejections.reset()
+            YouTubePlaybackStreamAccessOwner(
+                okHttpClient = OkHttpClient(),
+                poTokenProvider = object : YouTubePoTokenProvider {
+                    override suspend fun warmSession(): Boolean? = ready
+                    override suspend fun getWebRemixGvsPoToken(
+                        videoId: String,
+                        session: YouTubeGvsPoTokenSession,
+                        forceRefresh: Boolean
+                    ): String? = null
+                },
+                scope = CoroutineScope(Dispatchers.Unconfined)
+            ).apply { warmSessionAsync("test") }
+            return owner.orderPlayerClients("first", profiles, logOrder = false).first().clientName
+        }
+
+        assertEquals(YOUTUBE_PLAYER_VISIONOS_CLIENT_NAME, firstClientAfterWarm(ready = false))
+        // 页面就绪或这次没预热 (正忙、前台登录中) 都说明不了铸不出 token
+        assertEquals(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, firstClientAfterWarm(ready = true))
+        assertEquals(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME, firstClientAfterWarm(ready = null))
+        YouTubeStreamRejections.reset()
+    }
+
+    @Test
+    fun `stream warmup probes one byte of each direct googlevideo url once`() {
+        val probes = mutableListOf<String>()
+        val warmingOwner = YouTubePlaybackStreamAccessOwner(
+            okHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                probes += "${request.url.queryParameter("id")} ${request.header("Range")}"
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(206).message("Partial Content").body(ByteArray(1).toResponseBody()).build()
+            }.build(),
+            poTokenProvider = null,
+            scope = CoroutineScope(Dispatchers.Unconfined)
+        )
+        val auth = YouTubeAuthBundle()
+        fun direct(id: String) =
+            YouTubePlayableAudio(url = "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&id=$id")
+
+        warmingOwner.warmStreamConnectionAsync(direct("demo"), auth)
+        warmingOwner.warmStreamConnectionAsync(direct("demo"), auth)
+        warmingOwner.warmStreamConnectionAsync(
+            YouTubePlayableAudio(
+                url = "https://manifest.googlevideo.com/api/manifest/hls_playlist/id/demo",
+                streamType = YouTubePlayableStreamType.HLS
+            ),
+            auth
+        )
+        warmingOwner.warmStreamConnectionAsync(YouTubePlayableAudio(url = "https://example.org/audio.m4a?source=youtube&id=x"), auth)
+        warmingOwner.warmStreamConnectionAsync(null, auth)
+        assertEquals(listOf("demo bytes=0-0"), probes)
+
+        // 只记最近 16 条，被挤出去的直链再次播放时重新预热
+        (1..16).forEach { index -> warmingOwner.warmStreamConnectionAsync(direct("other-$index"), auth) }
+        warmingOwner.warmStreamConnectionAsync(direct("demo"), auth)
+        assertEquals("demo bytes=0-0", probes.last())
+        assertEquals(18, probes.size)
     }
 
     private fun bootstrap(loggedIn: Boolean, dataSyncId: String) = YouTubePlaybackBootstrap(

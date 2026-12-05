@@ -434,6 +434,12 @@ class YouTubeMusicPlaybackRepository(
         }
     }
 
+    /** 播放器马上要打开这条直链时调用，趁装载媒体项的空档先把连接建好 */
+    fun warmStreamConnection(playableAudio: YouTubePlayableAudio) {
+        if (!YouTubeFeatureGate.isEnabled()) return
+        streamAccessOwner.warmStreamConnectionAsync(playableAudio, authProvider().normalized())
+    }
+
     /**
      * googlevideo 拒绝了之前给出的这条直链 (403)
      *
@@ -642,6 +648,10 @@ class YouTubeMusicPlaybackRepository(
             return
         }
         if (shouldClearAuthBoundCachesForFingerprintChange(previousFingerprint, fingerprint)) {
+            NPLogger.d(
+                "YouTubeMusicPlayback",
+                "auth fingerprint changed, clearing auth-bound caches: loggedIn=${auth.hasLoginCookies()}"
+            )
             clearAuthBoundCaches()
         }
         lastAuthFingerprint = fingerprint

@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.platform.youtube.api.playback.YouTubeStreamRejections
 import moe.ouom.neriplayer.platform.youtube.api.playback.satisfiesYouTubePlaybackQuality
 import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubeGvsPoTokenSession
 import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubePoTokenProvider
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_TV_CLIENT_NAME
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
 import moe.ouom.neriplayer.platform.youtube.api.transport.resolveAuthorizationHeader
@@ -73,11 +74,12 @@ class YouTubeMusicPlaybackRepositoryTest {
         val gvsTokenCancellations = AtomicInteger(0)
         var warmSessionCount = 0
 
-        override suspend fun warmSession() {
+        override suspend fun warmSession(): Boolean? {
             warmSessionCount += 1
             if (warmSessionDelayMs > 0L) {
                 delay(warmSessionDelayMs.milliseconds)
             }
+            return true
         }
 
         val sessions = mutableListOf<YouTubeGvsPoTokenSession>()
@@ -4210,11 +4212,16 @@ class YouTubeMusicPlaybackRepositoryTest {
             playableAudio?.url?.toHttpUrl()?.queryParameter("id")
         )
         assertEquals(listOf("audio-web-creator-direct"), fixture.probedStreamIds)
+        // 会话拿不出可用 token 时, 后面的歌先问不需要 token 的 client, 省掉每首几秒的等待和探测
         assertEquals(
-            setOf(YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME),
-            YouTubeStreamRejections.deprioritizedClients("demo-video")
+            setOf(
+                YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+                YOUTUBE_PLAYER_TV_CLIENT_NAME
+            ),
+            YouTubeStreamRejections.deprioritizedClients("another-video")
         )
-        // 没带 token 的流被拒说明不了会话 token 不好, 不该让所有歌都绕开带 token 的 client
+        // 没带 token 的流被拒说明不了会话 token 不好, 不计入带 token 被拒的冷却
         assertFalse(YouTubeStreamRejections.isGvsCoolingDown())
     }
 
