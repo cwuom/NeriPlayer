@@ -58,6 +58,9 @@
     <string name="settings_home_radar_order_desc">Reorder Personal Radar, Radar Playlists, Daily Picks, and Private FM.</string>
     <string name="settings_home_recommended_order">Recommended Playlist Sub-sections</string>
     <string name="settings_home_recommended_order_desc">Reorder For You, Daily, High-Quality, Hot, and ACG playlists.</string>
+    <string name="settings_library_tab_order">Library Tab Order</string>
+    <string name="settings_library_tab_order_desc">Drag to reorder the Library tabs. Library opens on the first one.</string>
+    <string name="settings_library_tab_order_reset">Reset to default order</string>
     <string name="settings_home_trending_visible">Trending and Charts Items</string>
     <string name="settings_home_radar_visible">Radar Items</string>
     <string name="settings_home_recommended_visible">Recommended Playlist Items</string>

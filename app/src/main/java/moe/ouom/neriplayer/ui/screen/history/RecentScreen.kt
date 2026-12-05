@@ -120,6 +120,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
@@ -237,12 +238,10 @@ fun RecentScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
             snackbarHost = {
-                NeriSnackbarHost(
-                    hostState = snackbarHostState,
-                    bottomPadding = mini
-                )
+                NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = mini)
             },
             topBar = {
                 if (!selectionMode) {

@@ -660,6 +660,19 @@ object AutoSettingsSchema {
             access = SettingAccessMode.KeyOnly
         )
         val internationalHomeFeedHidden = autoSetting(titleRes = CoreCommonR.string.international_home_feed)
+
+        // 空串表示跟随默认顺序，默认顺序随国际化开关变化，不能写死在这里
+        @AutoSetting(
+            key = "library_tab_order",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 81,
+            ui = SettingUiType.Custom
+        )
+        val libraryTabOrder = autoSetting(
+            titleRes = CoreCommonR.string.settings_library_tab_order,
+            descriptionRes = CoreCommonR.string.settings_library_tab_order_desc
+        )
     }
 
     /*
