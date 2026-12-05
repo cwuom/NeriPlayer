@@ -68,6 +68,7 @@ class YouTubeMusicSongRowTest {
         composeRule.setContent {
             MaterialTheme {
                 YouTubeMusicSongRow(
+                    downloadPresenceVersion = 0,
                     index = 4,
                     song = song,
                     isCurrentSong = false,
@@ -128,6 +129,7 @@ class YouTubeMusicSongRowTest {
         composeRule.setContent {
             MaterialTheme {
                 YouTubeMusicSongRow(
+                    downloadPresenceVersion = 0,
                     index = 4,
                     song = song.copy(id = 8L, coverUrl = null, artist = "", album = "Album"),
                     isCurrentSong = true,

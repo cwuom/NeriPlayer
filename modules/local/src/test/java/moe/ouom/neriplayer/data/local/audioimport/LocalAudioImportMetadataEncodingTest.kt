@@ -51,7 +51,7 @@ class LocalAudioImportMetadataEncodingTest {
     }
 
     private fun quickSong(title: String, artist: String, album: String) =
-        LocalAudioImportManager.buildQuickImportedSong(
+        buildQuickImportedSong(
             seed = QuickImportedSongSeed(
                 sourceRef = "content://media/external/audio/media/1",
                 displayName = "track.mp3",

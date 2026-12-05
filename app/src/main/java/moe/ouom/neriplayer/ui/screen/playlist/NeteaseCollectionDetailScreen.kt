@@ -23,15 +23,9 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/10
  */
 
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
-import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
-import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
-import android.content.ClipData
-import android.content.Context
-import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -39,8 +33,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,12 +40,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -63,33 +56,25 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,7 +82,6 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
 import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,77 +90,54 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil.compose.AsyncImage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
-import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
+import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
-import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.format.formatPlayCount
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
-import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 import kotlin.random.Random
-import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 
 internal fun isNeteaseCollectionHeaderForRoute(
@@ -361,13 +322,13 @@ fun DetailScreen(
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
 
     val currentSong by PlayerManager.currentSongFlow.collectAsState()
+    val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsState()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsState()
     val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsState()
     val repeatMode by PlayerManager.repeatModeFlow.collectAsState()
     val listState = rememberSaveable(playlistId, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
@@ -385,8 +346,10 @@ fun DetailScreen(
     // 多选与导出到本地歌单
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsState()
-    val favoriteSongLookup = remember(allPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+    val favoriteSongLookup by remember(allPlaylists, context) {
+        lazy(LazyThreadSafetyMode.NONE) {
+            FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+        }
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -424,23 +387,14 @@ fun DetailScreen(
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavoriteSong: Boolean) {
-        val message = if (isFavoriteSong) favoriteRemovedText else favoriteAddedText
-        scope.launchLocalPlaylistMutation(
+        scope.launchToggleSongFavorite(
             operation = "toggleNeteaseDetailSongFavorite",
-            onResult = { result ->
-                if (result.isSuccess) {
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(message)
-                    }
-                }
-            }
-        ) {
-            if (isFavoriteSong) {
-                repo.removeFromFavorites(song)
-            } else {
-                repo.addToFavorites(song)
-            }
-        }
+            repository = repo,
+            snackbarHostState = snackbarHostState,
+            song = song,
+            isFavoriteSong = isFavoriteSong,
+            successMessage = if (isFavoriteSong) favoriteRemovedText else favoriteAddedText
+        )
     }
     val routeHeader = ui.header?.takeIf { header ->
         isNeteaseCollectionHeaderForRoute(
@@ -453,131 +407,18 @@ fun DetailScreen(
         headerCoverUrl = routeHeader?.coverUrl,
         fallbackCoverUrl = initialCoverUrl
     )
-    val playlistChromeColor = rememberPlaylistModernHeroBackgroundColor(
+    val chrome = rememberPlaylistDetailChrome(
         coverUrl = displayCoverUrl,
-        offlineMode = offlineMode
-    )
-    val searchVisible = shouldShowPlaylistSearch(
+        offlineMode = offlineMode,
         showSearch = showSearch,
-        selectionMode = selectionMode
+        selectionMode = selectionMode,
+        listState = listState,
+        searchVisibilityLabel = "netease-playlist-search-visibility",
+        searchInputFocused = { headerSearchFocused || dockedSearchFocused },
+        searchQuery = { searchQuery },
+        searchFocusRequester = searchFocusRequester,
+        keyboardController = keyboardController
     )
-    val searchVisibilityProgress = playlistModernSearchVisibilityProgress(
-        searchVisible = searchVisible,
-        label = "netease-playlist-search-visibility"
-    )
-    val searchVisibilityEased = resolvePlaylistEasedProgress(searchVisibilityProgress)
-    val playlistHeroHeight = interpolatePlaylistDp(
-        start = PlaylistModernHeroHeight,
-        end = PlaylistModernHeroSearchHeight,
-        fraction = searchVisibilityEased
-    )
-    // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
-    val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress by remember(
-        listState,
-        density,
-        playlistHeroHeight,
-        twoPane
-    ) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 1f
-            resolvePlaylistChromeCollapseProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                expandedHeroHeightPx = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.index == 0 }?.size ?: with(density) {
-                    playlistHeroHeight.roundToPx()
-                }
-            )
-        }
-    }
-    val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
-        playlistChromeCollapseProgress
-    )
-    val dockedSearchRevealProgress by remember(listState, density, twoPane) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 0f
-            resolvePlaylistDockedSearchRevealProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                revealDistancePx = with(density) {
-                    PlaylistModernDockedSearchSlotHeight.roundToPx()
-                }
-            )
-        }
-    }
-    val searchDockedVisualProgress = resolvePlaylistEasedProgress(
-        dockedSearchRevealProgress
-    )
-    val dockedSearchProgress = resolvePlaylistDockedSearchSlotProgress(
-        searchVisibilityProgress = searchVisibilityProgress,
-        dockedRevealProgress = dockedSearchRevealProgress
-    )
-    val searchSlotVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = dockedSearchProgress
-    )
-    val headerSearchAlpha = resolvePlaylistHeaderSearchAlpha(
-        searchVisibilityProgress = searchVisibilityProgress,
-        chromeCollapseProgress = if (twoPane) 0f else playlistChromeCollapseProgress
-    )
-    val headerSearchVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = headerSearchAlpha
-    )
-    val searchFieldFocusInHeader =
-        headerSearchVisible && dockedSearchRevealProgress < 0.5f
-    val searchFieldComposed = headerSearchVisible || searchSlotVisible
-    val playlistTopBarColor = resolvePlaylistTranslucentTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeVisualProgress
-    )
-    val playlistTopBarContentColor = interpolatePlaylistColor(
-        start = resolvePlaylistSolidTopBarContentColor(playlistChromeColor),
-        end = playlistModernCollapsedTopBarContentColor(),
-        fraction = playlistChromeVisualProgress
-    )
-    val playlistSelectionTopBarColor = resolvePlaylistSelectionTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val playlistSelectionTopBarContentColor = resolvePlaylistSelectionTopBarContentColor(
-        playlistColor = playlistChromeColor,
-        collapsedContentColor = playlistModernCollapsedTopBarContentColor(),
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsState(
-        initial = false
-    )
-    val backgroundImageUri by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsState(
-        initial = null
-    )
-    val hasCustomBackground = backgroundImageUri != null
-    LaunchedEffect(
-        showSearch,
-        selectionMode,
-        searchFieldComposed,
-        autoShowKeyboard,
-        searchFieldFocusInHeader
-    ) {
-        if (!searchFieldComposed) return@LaunchedEffect
-        val shouldAutoFocus = shouldRequestPlaylistSearchFocus(
-            showSearch,
-            selectionMode,
-            autoShowKeyboard
-        )
-        val shouldTransferFocus = shouldTransferPlaylistSearchFocus(
-            showSearch = showSearch,
-            selectionMode = selectionMode,
-            searchFieldComposed = searchFieldComposed,
-            searchInputFocused = headerSearchFocused || dockedSearchFocused,
-            searchQuery = searchQuery
-        )
-        if (!shouldAutoFocus && !shouldTransferFocus) return@LaunchedEffect
-        if (shouldAutoFocus) delay(120.milliseconds)
-        searchFocusRequester.requestFocus()
-        keyboardController?.show()
-    }
 
     val detailVisibilityState = rememberMainTabDetailVisibilityState(playlistId)
     AnimatedVisibility(
@@ -603,7 +444,7 @@ fun DetailScreen(
                                     text = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title),
                                     // 标题已在头部大字展示, 顶栏只在头部滚走后淡入, 避免同屏出现两遍
                                     modifier = Modifier.graphicsLayer {
-                                        alpha = if (twoPane) 0f else playlistChromeVisualProgress
+                                        alpha = if (chrome.twoPane) 0f else chrome.visualProgress
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -649,7 +490,7 @@ fun DetailScreen(
                                     Icon(
                                         imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                         contentDescription = if (isFavorite) stringResource(CoreCommonR.string.action_unfavorite) else stringResource(CoreCommonR.string.action_favorite_playlist),
-                                        tint = playlistTopBarContentColor
+                                        tint = chrome.topBarContentColor
                                     )
                                 }
 
@@ -661,7 +502,7 @@ fun DetailScreen(
                                         Icon(
                                             Icons.Filled.Refresh,
                                             contentDescription = stringResource(CoreCommonR.string.recommend_refresh),
-                                            tint = playlistTopBarContentColor
+                                            tint = chrome.topBarContentColor
                                         )
                                     }
                                 }
@@ -671,19 +512,13 @@ fun DetailScreen(
                                         Icon(
                                             Icons.Outlined.Download,
                                             contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                            tint = playlistTopBarContentColor
+                                            tint = chrome.topBarContentColor
                                         )
                                     }
                                 }
                             },
                             windowInsets = WindowInsets.statusBars,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = playlistTopBarColor,
-                                scrolledContainerColor = playlistTopBarColor,
-                                titleContentColor = playlistTopBarContentColor,
-                                navigationIconContentColor = playlistTopBarContentColor,
-                                actionIconContentColor = playlistTopBarContentColor
-                            )
+                            colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                         )
                     } else {
                         val allSelected =
@@ -734,18 +569,12 @@ fun DetailScreen(
                                 )
                             },
                             windowInsets = WindowInsets.statusBars,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = playlistSelectionTopBarColor,
-                                scrolledContainerColor = playlistSelectionTopBarColor,
-                                titleContentColor = playlistSelectionTopBarContentColor,
-                                navigationIconContentColor = playlistSelectionTopBarContentColor,
-                                actionIconContentColor = playlistSelectionTopBarContentColor
-                            )
+                            colors = playlistDetailTopBarColors(chrome.selectionTopBarColor, chrome.selectionTopBarContentColor)
                         )
                     }
 
                     PlaylistModernDockedSearchSlot(
-                        revealProgress = dockedSearchProgress,
+                        revealProgress = chrome.dockedSearchProgress,
                         coverUrl = displayCoverUrl,
                         offlineMode = offlineMode,
                         query = searchQuery,
@@ -753,18 +582,19 @@ fun DetailScreen(
                         placeholder = stringResource(CoreCommonR.string.playlist_search_hint),
                         inputState = searchInputState,
                         onFocusChanged = { dockedSearchFocused = it },
-                        focusRequester = if (searchFieldFocusInHeader) {
+                        focusRequester = if (chrome.searchFieldFocusInHeader) {
                             null
                         } else {
                             searchFocusRequester
                         },
-                        dockedProgress = searchDockedVisualProgress
+                        dockedProgress = chrome.searchDockedVisualProgress
                     )
                     val searchContext = rememberPlaylistSearchContext()
                     val displayedTracks = rememberPlaylistSearchResults(
                         query = searchQuery,
                         items = ui.tracks,
-                        tokens = { song -> song.playlistSearchValues(searchContext) }
+                        tokens = { song -> song.playlistSearchValues(searchContext) },
+                        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
                     )
                     val trackCount = ui.header?.trackCount ?: ui.tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)
@@ -812,12 +642,12 @@ fun DetailScreen(
                         PlayerManager.setShuffle(shuffle)
                         onSongClick(ui.tracks, startIndex)
                     }
-                    val currentIndex = displayedTracks.indexOfFirst { it.sameIdentityAs(currentSong) }
+                    val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                     ) {
                         PlaylistModernVisualColorsProvider(
                             coverUrl = displayCoverUrl,
@@ -829,15 +659,15 @@ fun DetailScreen(
                                         coverUrl = displayCoverUrl,
                                         subtitle = heroSubtitle,
                                         offlineMode = offlineMode,
-                                        height = playlistHeroHeight,
+                                        height = chrome.heroHeight,
                                         metaItems = heroMeta,
-                                        actionsRevealProgress = searchVisibilityEased,
+                                        actionsRevealProgress = chrome.searchVisibilityEased,
                                         coverContentDescription = heroTitle,
-                                        actions = if (headerSearchVisible) {
+                                        actions = if (chrome.headerSearchVisible) {
                                             {
                                                 Box(
                                                     modifier = Modifier.graphicsLayer {
-                                                        alpha = headerSearchAlpha
+                                                        alpha = chrome.headerSearchAlpha
                                                     }
                                                 ) {
                                                     PlaylistModernHeroSearchField(
@@ -846,7 +676,7 @@ fun DetailScreen(
                                                         placeholder = stringResource(CoreCommonR.string.playlist_search_hint),
                                                         inputState = searchInputState,
                                                         onFocusChanged = { headerSearchFocused = it },
-                                                        focusRequester = if (searchFieldFocusInHeader) {
+                                                        focusRequester = if (chrome.searchFieldFocusInHeader) {
                                                             searchFocusRequester
                                                         } else {
                                                             null
@@ -863,7 +693,7 @@ fun DetailScreen(
                                 PlaylistModernActionSheet(
                                     coverUrl = displayCoverUrl,
                                     offlineMode = offlineMode,
-                                    hasCustomBackground = hasCustomBackground
+                                    hasCustomBackground = chrome.hasCustomBackground
                                 ) {
                                         PlaylistModernPlaybackActions(
                                             songCount = ui.tracks.size,
@@ -888,7 +718,7 @@ fun DetailScreen(
                                 }
                             }
                             PlaylistTwoPaneBody(
-                                twoPane = twoPane,
+                                twoPane = chrome.twoPane,
                                 modifier = Modifier.fillMaxSize(),
                                 pane = {
                                     heroBlock()
@@ -904,14 +734,14 @@ fun DetailScreen(
                             ) {
                                 item {
                                 // 两栏时头部和操作区搬进侧栏, 这里留空位保住索引, 定位和恢复滚动仍按固定偏移计算
-                                if (twoPane) PlaylistTwoPaneListTopGap() else heroBlock()
+                                if (chrome.twoPane) PlaylistTwoPaneListTopGap() else heroBlock()
                             }
 
                             item(
                                 key = PLAYLIST_ACTIONS_KEY,
                                 contentType = "playlist_actions"
                             ) {
-                                if (!twoPane) actionsBlock()
+                                if (!chrome.twoPane) actionsBlock()
                             }
 
                             val loadError = ui.error
@@ -969,13 +799,13 @@ fun DetailScreen(
                                             coverUrl = displayCoverUrl,
                                             offlineMode = offlineMode
                                         ) {
-                                            val isFavoriteSong = favoriteSongLookup.contains(item)
                                             SongRow(
+                                                downloadPresenceVersion = downloadPresenceVersion,
                                                 index = index + 1,
                                                 song = item,
                                                 isCurrentSong = currentSong?.sameIdentityAs(item) == true,
                                                 animatePlayingIndicator = isPlaying,
-                                                isFavorite = isFavoriteSong,
+                                                isFavorite = { favoriteSongLookup.contains(item) },
                                                 onFavoriteToggle = ::toggleSongFavorite,
                                                 showCover = ui.header?.isAlbum == false,
                                                 selectionMode = selectionMode,
@@ -1049,38 +879,26 @@ fun DetailScreen(
                         onCreateAndExport = { name ->
                             val songs = ui.tracks
                                 .filter { selectedIds.contains(it.id) }
-                            scope.launchLocalPlaylistMutation(
+                            scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromNetease",
-                                onResult = { result ->
-                                    scope.showPlaylistBatchExportCreatedResult(
-                                        context = context,
-                                        snackbarHostState = snackbarHostState,
-                                        repository = repo,
-                                        result = result
-                                    )
-                                }
-                            ) {
-                                repo.createPlaylistWithSongs(name, songs)
-                            }
+                                context = context,
+                                snackbarHostState = snackbarHostState,
+                                repository = repo,
+                                name = name,
+                                songs = songs
+                            )
                         },
                         onExportToPlaylist = { playlist ->
                             val songs = ui.tracks
                                 .filter { selectedIds.contains(it.id) }
-                            scope.launchLocalPlaylistMutation(
+                            scope.launchExportToLocalPlaylist(
                                 operation = "exportSongsFromNetease",
-                                onResult = { result ->
-                                    scope.showPlaylistBatchExportAddedResult(
-                                        context = context,
-                                        snackbarHostState = snackbarHostState,
-                                        repository = repo,
-                                        targetPlaylistId = playlist.id,
-                                        targetPlaylistName = playlist.name,
-                                        result = result
-                                    )
-                                }
-                            ) {
-                                repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                            }
+                                context = context,
+                                snackbarHostState = snackbarHostState,
+                                repository = repo,
+                                target = playlist,
+                                songs = songs
+                            )
                         }
                     )
                 }
@@ -1094,38 +912,26 @@ fun DetailScreen(
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
                             val songs = ui.tracks
-                            scope.launchLocalPlaylistMutation(
+                            scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromNeteaseAll",
-                                onResult = { result ->
-                                    scope.showPlaylistBatchExportCreatedResult(
-                                        context = context,
-                                        snackbarHostState = snackbarHostState,
-                                        repository = repo,
-                                        result = result
-                                    )
-                                }
-                            ) {
-                                repo.createPlaylistWithSongs(name, songs)
-                            }
+                                context = context,
+                                snackbarHostState = snackbarHostState,
+                                repository = repo,
+                                name = name,
+                                songs = songs
+                            )
                             showExportAllSheet = false
                         },
                         onExportToPlaylist = { playlist ->
                             val songs = ui.tracks
-                            scope.launchLocalPlaylistMutation(
+                            scope.launchExportToLocalPlaylist(
                                 operation = "exportAllSongsFromNetease",
-                                onResult = { result ->
-                                    scope.showPlaylistBatchExportAddedResult(
-                                        context = context,
-                                        snackbarHostState = snackbarHostState,
-                                        repository = repo,
-                                        targetPlaylistId = playlist.id,
-                                        targetPlaylistName = playlist.name,
-                                        result = result
-                                    )
-                                }
-                            ) {
-                                repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                            }
+                                context = context,
+                                snackbarHostState = snackbarHostState,
+                                repository = repo,
+                                target = playlist,
+                                songs = songs
+                            )
                             showExportAllSheet = false
                         }
                     )
@@ -1165,327 +971,4 @@ private fun RetryChip(onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onPrimaryContainer
         )
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun SongRow(
-    index: Int,
-    song: SongItem,
-    isCurrentSong: Boolean,
-    animatePlayingIndicator: Boolean,
-    isFavorite: Boolean,
-    onFavoriteToggle: (SongItem, Boolean) -> Unit,
-    showCover: Boolean,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelect: () -> Unit,
-    onLongPress: () -> Unit,
-    onClick: () -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    snackbarHostState: SnackbarHostState,
-    offlineMode: Boolean
-) {
-    val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = hapticRowAction(context, if (selectionMode) onToggleSelect else onClick),
-                onLongClick = onLongPress
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SongRowLeading(
-            index = index,
-            selectionMode = selectionMode,
-            selected = selected,
-            onToggleSelect = onToggleSelect
-        )
-        SongRowCover(song = song, showCover = showCover, offlineMode = offlineMode)
-
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = song.displayName(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
-                color = playlistModernListPrimaryContentColor()
-            )
-            Text(
-                text = neteaseSongSubtitle(song.displayArtist(), song.album),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor()
-            )
-        }
-
-        SongRowTrailing(
-            isCurrentSong = isCurrentSong,
-            animatePlayingIndicator = animatePlayingIndicator,
-            durationMs = song.durationMs
-        )
-
-        // 更多操作菜单
-        if (!selectionMode) {
-            SongRowMoreMenu(
-                song = song,
-                isFavorite = isFavorite,
-                onFavoriteToggle = onFavoriteToggle,
-                onPlayNext = onPlayNext,
-                onAddToQueueEnd = onAddToQueueEnd,
-                onCopySongInfo = copySongInfoAction(
-                    scope = scope,
-                    clipboard = clipboard,
-                    snackbarHostState = snackbarHostState,
-                    resources = composeResources,
-                    songInfo = "${song.displayName()}-${song.displayArtist()}"
-                )
-            )
-        }
-    }
-}
-
-internal fun neteaseSongSubtitle(displayArtist: String, album: String): String = listOfNotNull(
-    displayArtist.takeIf { it.isNotBlank() },
-    album.takeIf { it.isNotBlank() }?.replace("Netease", "") ?: ""
-).joinToString(" · ")
-
-@Composable
-private fun SongRowLeading(
-    index: Int,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelect: () -> Unit
-) {
-    Box(
-        modifier = Modifier.width(48.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (selectionMode) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() }
-            )
-        } else {
-            Text(
-                text = index.toString(),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = playlistModernListTertiaryContentColor(),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun SongRowCover(song: SongItem, showCover: Boolean, offlineMode: Boolean) {
-    val itemContext = LocalContext.current
-    val displayCoverUrl = rememberSongDisplayCoverUrl(song)
-    if (showCover && !displayCoverUrl.isNullOrBlank()) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(neriRoundedShape(10.dp))
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = neriRoundedShape(10.dp)
-                )
-        ) {
-            AsyncImage(
-                model = offlineCachedImageRequest(
-                    context = itemContext,
-                    data = displayCoverUrl,
-                    offlineMode = offlineMode
-                ),
-                contentDescription = song.displayName(),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-    }
-}
-
-@Composable
-private fun SongRowTrailing(
-    isCurrentSong: Boolean,
-    animatePlayingIndicator: Boolean,
-    durationMs: Long
-) {
-    if (isCurrentSong) {
-        PlayingIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            animate = animatePlayingIndicator
-        )
-    } else {
-        Text(
-            text = formatDuration(durationMs),
-            style = MaterialTheme.typography.bodySmall,
-            color = playlistModernListSecondaryContentColor()
-        )
-    }
-}
-
-@Composable
-private fun SongRowMoreMenu(
-    song: SongItem,
-    isFavorite: Boolean,
-    onFavoriteToggle: (SongItem, Boolean) -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    onCopySongInfo: () -> Unit
-) {
-    var showMoreMenu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { showMoreMenu = true }
-        ) {
-            Icon(
-                Icons.Filled.MoreVert,
-                contentDescription = stringResource(CoreCommonR.string.cd_more_actions),
-                tint = playlistModernListSecondaryContentColor()
-            )
-        }
-
-        DropdownMenu(
-            expanded = showMoreMenu,
-            onDismissRequest = { showMoreMenu = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.local_playlist_play_next)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onPlayNext()
-                    showMoreMenu = false
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.playlist_add_to_end)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onAddToQueueEnd()
-                    showMoreMenu = false
-                }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (isFavorite) {
-                                CoreCommonR.string.favorite_remove
-                            } else {
-                                CoreCommonR.string.favorite_add
-                            }
-                        )
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (isFavorite) {
-                            Icons.Filled.Favorite
-                        } else {
-                            Icons.Outlined.FavoriteBorder
-                        },
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onFavoriteToggle(song, isFavorite)
-                    showMoreMenu = false
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.action_copy_song_info)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onCopySongInfo()
-                    showMoreMenu = false
-                }
-            )
-        }
-    }
-}
-
-internal fun hapticRowAction(context: Context, action: () -> Unit): () -> Unit = {
-    context.performHapticFeedback()
-    action()
-}
-
-internal fun copySongInfoAction(
-    scope: CoroutineScope,
-    clipboard: Clipboard,
-    snackbarHostState: SnackbarHostState,
-    resources: Resources,
-    songInfo: String
-): () -> Unit = {
-    scope.launch {
-        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("text", songInfo)))
-        snackbarHostState.showNeriSnackbar(resources.getString(CoreCommonR.string.toast_copied))
-    }
-}
-
-private val PlayingIndicatorBarSpecs = listOf(
-    PlayingBarSpec(from = 0.3f, to = 1f, durationMillis = 300),
-    PlayingBarSpec(from = 0.5f, to = 1f, durationMillis = 350),
-    PlayingBarSpec(from = 0.4f, to = 1f, durationMillis = 400)
-)
-private const val PlayingIndicatorFlatHeight = 0.35f
-private val PlayingIndicatorBarWidth = 3.dp
-private val PlayingIndicatorBarGap = 1.dp
-private val PlayingIndicatorBarMaxHeight = 12.dp
-
-@Composable
-fun PlayingIndicator(
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
-    animate: Boolean = true
-) {
-    val bars = rememberPlayingBarsState(PlayingIndicatorBarSpecs, PlayingIndicatorFlatHeight, animate)
-    // 在绘制阶段读取高度并按布局同样的整像素取整, 每帧只重绘不重组
-    Spacer(
-        modifier
-            .height(PlayingIndicatorBarMaxHeight)
-            .width(PlayingIndicatorBarWidth * 3 + PlayingIndicatorBarGap * 2)
-            // 独立图层: 每帧只重录这三根条, 不连带整行列表文字一起重录
-            .graphicsLayer()
-            .drawBehind {
-                val barWidthPx = PlayingIndicatorBarWidth.roundToPx().toFloat()
-                val stepPx = barWidthPx + PlayingIndicatorBarGap.roundToPx()
-                for (index in 0 until bars.size) {
-                    val barHeightPx = (PlayingIndicatorBarMaxHeight * bars[index]).roundToPx().toFloat()
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(index * stepPx, size.height - barHeightPx),
-                        size = Size(barWidthPx, barHeightPx),
-                        cornerRadius = CornerRadius(minOf(barWidthPx, barHeightPx) / 2f)
-                    )
-                }
-            }
-    )
 }

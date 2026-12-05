@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournalPhase
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
@@ -20,7 +21,6 @@ import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
-import java.io.File
 
 class ManagedDownloadMigrationTerminalRecoveryContractTest {
     @Test
@@ -120,7 +120,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `startup recovery uses conditional writes for every rearm branch`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -139,7 +139,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `worker start write checks the persisted resume state`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -165,7 +165,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `retryable recovery cannot reopen terminal requests`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/recovery/" +
                 "ManagedDownloadMigrationCheckpointStore.kt"
         ).readText()
@@ -207,7 +207,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `terminal checkpoint is persisted before processing completion`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -226,7 +226,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `successful migration completes processing before clearing checkpoints`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -245,7 +245,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `operationless terminal cleanup verifies request state and sole worker`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -266,7 +266,7 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
     @Test
     fun `terminal startup recovery reconciles only an orphaned directory wait`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -285,16 +285,6 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
         assertTrue(terminalBranch.contains("activeMigrationWorkPresent = active != null"))
         assertFalse(terminalBranch.contains("enqueueDurableRequestLocked("))
         assertFalse(terminalBranch.contains("checkpointStore.clearRequest("))
-    }
-
-    private fun locateProjectFile(relativePath: String): File {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(directory, relativePath)
-            if (candidate.isFile) return candidate
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $relativePath")
     }
 
     private fun terminalRequest(): ManagedMigrationRequest {

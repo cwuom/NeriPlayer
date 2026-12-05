@@ -23,6 +23,13 @@ package moe.ouom.neriplayer.data.local.media
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverCache
+import moe.ouom.neriplayer.data.local.media.inspection.resolveLocalFile
+import moe.ouom.neriplayer.data.local.media.inspection.stableKey
+import android.content.Intent
+import java.io.IOException
+import moe.ouom.neriplayer.common.io.isFileInsideDirectory
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -392,45 +399,70 @@ fun isUsableCoverReference(context: Context, reference: String): Boolean {
     return validateCoverReference(context, reference) == CoverReferenceValidation.USABLE
 }
 
+internal fun isUsableCoverReference(
+    context: Context,
+    reference: String,
+    embeddedCoverCache: EmbeddedCoverCache
+): Boolean = validateCoverReference(context, reference, embeddedCoverCache::retainEmbeddedCoverReference) ==
+    CoverReferenceValidation.USABLE
+
 internal fun validateCoverReference(
     context: Context,
     reference: String
+): CoverReferenceValidation = validateCoverReference(context, reference, LocalMediaSupport::retainEmbeddedCoverReference)
+
+private fun validateCoverReference(
+    context: Context,
+    reference: String,
+    retainEmbeddedCover: (Context, String) -> String?
 ): CoverReferenceValidation {
     // 专辑图片可能来自另一首歌，可读取也不能证明它属于当前音频
     if (isMediaStoreCoverReference(reference)) return CoverReferenceValidation.INVALID
     val uri = runCatching { reference.trim().toUri() }.getOrNull()
         ?: return CoverReferenceValidation.INVALID
-    return validateCoverReference(context, uri)
+    return validateCoverReference(context, uri, retainEmbeddedCover)
 }
 
 internal fun validateCoverReference(
     context: Context,
     uri: Uri
+): CoverReferenceValidation = validateCoverReference(context, uri, LocalMediaSupport::retainEmbeddedCoverReference)
+
+private fun validateCoverReference(
+    context: Context,
+    uri: Uri,
+    retainEmbeddedCover: (Context, String) -> String?
 ): CoverReferenceValidation {
     val normalized = uri.toString().trim()
     return when {
         normalized.isEmpty() || isMediaStoreCoverReference(normalized) -> CoverReferenceValidation.INVALID
         isRemoteCoverReference(normalized) -> CoverReferenceValidation.USABLE
-        else -> validateLocalCoverReference(context, uri)
+        else -> validateLocalCoverReference(context, uri, retainEmbeddedCover)
     }
 }
 
 private fun isRemoteCoverReference(reference: String): Boolean =
     reference.startsWith("http://", ignoreCase = true) || reference.startsWith("https://", ignoreCase = true)
 
-private fun validateLocalCoverReference(context: Context, uri: Uri): CoverReferenceValidation = when {
-    uri.scheme.equals("file", ignoreCase = true) -> validateCoverFilePath(context, uri.path)
+private fun validateLocalCoverReference(
+    context: Context,
+    uri: Uri,
+    retainEmbeddedCover: (Context, String) -> String?
+): CoverReferenceValidation = when {
+    uri.scheme.equals("file", ignoreCase = true) -> validateCoverFilePath(context, uri.path, retainEmbeddedCover)
     uri.scheme.equals("content", ignoreCase = true) -> validateContentCoverReference(context, uri)
-    uri.scheme.isNullOrBlank() -> validateCoverFilePath(context, absolutePathOrNull(uri.path))
+    uri.scheme.isNullOrBlank() -> validateCoverFilePath(context, absolutePathOrNull(uri.path), retainEmbeddedCover)
     else -> CoverReferenceValidation.USABLE
 }
 
 private fun absolutePathOrNull(path: String?): String? = path?.takeIf { it.startsWith("/") }
 
-private fun validateCoverFilePath(context: Context, path: String?): CoverReferenceValidation =
-    if (path?.let(::File)?.let(::isUsableCoverFile) == true &&
-        LocalMediaSupport.retainEmbeddedCoverReference(context, path) != null
-    ) {
+private fun validateCoverFilePath(
+    context: Context,
+    path: String?,
+    retainEmbeddedCover: (Context, String) -> String?
+): CoverReferenceValidation =
+    if (path?.let(::File)?.let(::isUsableCoverFile) == true && retainEmbeddedCover(context, path) != null) {
         CoverReferenceValidation.USABLE
     } else {
         CoverReferenceValidation.INVALID
@@ -571,7 +603,7 @@ internal fun SongItem.resolveShareableLocalUri(context: Context): Uri? {
     val localUri = localMediaUri() ?: return null
     val contentFallbackUri = resolveContentShareFallbackUri(localUri, mediaUri)
     val resolvedFile = runCatching {
-        LocalMediaSupport.resolveLocalFile(context, localUri)
+        resolveLocalFile(context, localUri)
     }.getOrNull()
     if (resolvedFile != null) {
         return buildShareableFileUri(context, resolvedFile)
@@ -581,7 +613,7 @@ internal fun SongItem.resolveShareableLocalUri(context: Context): Uri? {
     }
 
     if (localUri.scheme.equals("content", ignoreCase = true)) {
-        val stagedFile = LocalMediaSupport.prepareShareableContentFile(
+        val stagedFile = prepareShareableContentFileImpl(
             context = context,
             sourceUri = localUri,
             suggestedName = localFileName ?: name
@@ -611,7 +643,7 @@ internal fun buildShareableFileUri(context: Context, sourceFile: File): Uri? {
     }.getOrNull()?.let { return it }
 
     val stagedFile = runCatching {
-        LocalMediaSupport.prepareShareableFile(context, sourceFile)
+        prepareShareableFile(context, sourceFile)
     }.getOrElse {
         NPLogger.w(
             LOCAL_MEDIA_SHARE_TAG,
@@ -628,4 +660,115 @@ internal fun buildShareableFileUri(context: Context, sourceFile: File): Uri? {
         )
         null
     }
+}
+
+internal fun downloadDirectory(context: Context): File {
+    return LocalMediaHostAccess.downloads.defaultRootDirectory(context)
+}
+
+// 优先直接分享受控目录中的文件，无法直出时再复制到缓存 staging 后分享
+internal fun prepareShareableFile(context: Context, sourceFile: File): File {
+    return prepareShareableFileInDirectoryImpl(
+        sourceFile = sourceFile,
+        shareDir = File(context.cacheDir, SHARED_LOCAL_MEDIA_DIR)
+    )
+}
+
+internal fun shareableStageFileName(sourceFile: File): String {
+    val extension = sourceFile.extension
+        .takeIf { it.isNotBlank() }
+        ?.let { ".$it" }
+        .orEmpty()
+    return "${stableKey("${sourceFile.absolutePath}|${sourceFile.length()}|${sourceFile.lastModified()}")}$extension"
+}
+
+internal fun shouldRestageShareCopy(stagedFile: File, sourceFile: File): Boolean {
+    return !stagedFile.exists() ||
+        stagedFile.length() != sourceFile.length() ||
+        stagedFile.lastModified() < sourceFile.lastModified()
+}
+
+internal suspend fun shareSongFileImpl(context: Context, song: SongItem): Boolean {
+    val uri = song.toShareableLocalUri(context) ?: return false
+    val shareLabel = song.localFileName
+        ?.takeIf { it.isNotBlank() }
+        ?: song.localFilePath?.let(::File)?.name
+        ?: song.name
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = when {
+            song.localMediaUri()?.scheme.equals("content", ignoreCase = true) -> {
+                context.contentResolver.getType(uri) ?: "audio/*"
+            }
+            else -> "audio/*"
+        }
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TITLE, shareLabel)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        clipData = android.content.ClipData.newUri(context.contentResolver, shareLabel, uri)
+    }
+    return withContext(Dispatchers.Main.immediate) {
+        context.startActivity(
+            Intent.createChooser(sendIntent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    }
+}
+
+internal fun prepareShareableContentFileImpl(
+    context: Context,
+    sourceUri: Uri,
+    suggestedName: String
+): File? {
+    val shareDir = File(context.cacheDir, SHARED_LOCAL_MEDIA_DIR).apply { mkdirs() }
+    val extension = suggestedName.substringAfterLast('.', "")
+        .takeIf { it.length in 1..10 && it.all(Char::isLetterOrDigit) }
+        ?.let { ".${it.lowercase()}" }
+        .orEmpty()
+    val target = File(
+        shareDir,
+        "content-${stableKey(sourceUri.toString())}$extension"
+    )
+    val partial = File(shareDir, ".${target.name}.partial")
+    partial.delete()
+    return runCatching {
+        val input = context.contentResolver.openInputStream(sourceUri)
+            ?: throw IOException("Unable to open content URI for sharing: $sourceUri")
+        input.use { source ->
+            partial.outputStream().use { output ->
+                source.copyTo(output)
+            }
+        }
+        if (target.exists() && !target.delete()) {
+            throw IOException("Unable to replace staged share file: ${target.name}")
+        }
+        if (!partial.renameTo(target)) {
+            throw IOException("Unable to commit staged share file: ${target.name}")
+        }
+        target
+    }.onFailure { error ->
+        partial.delete()
+        NPLogger.w(
+            LOCAL_MEDIA_SHARE_TAG,
+            "Failed to stage content URI for sharing: $sourceUri: ${error.message}"
+        )
+    }.getOrNull()
+}
+
+internal fun prepareShareableFileInDirectoryImpl(sourceFile: File, shareDir: File): File {
+    require(sourceFile.exists()) { "Source file does not exist: ${sourceFile.absolutePath}" }
+    require(sourceFile.isFile) { "Source file is not a regular file: ${sourceFile.absolutePath}" }
+    shareDir.mkdirs()
+    if (isFileInsideDirectory(sourceFile, shareDir)) {
+        return sourceFile
+    }
+    val stagedFile = File(shareDir, shareableStageFileName(sourceFile))
+    if (shouldRestageShareCopy(stagedFile, sourceFile)) {
+        sourceFile.inputStream().use { input ->
+            stagedFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        stagedFile.setLastModified(sourceFile.lastModified())
+    }
+    return stagedFile
 }

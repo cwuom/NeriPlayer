@@ -1,8 +1,12 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.player.download.cover.MAX_COVER_RESPONSE_BYTES
+import moe.ouom.neriplayer.core.player.download.cover.readCoverResponseBytes
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPolicy
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import moe.ouom.neriplayer.core.player.download.playback.LocalPlaybackReferenceResolution
 import moe.ouom.neriplayer.core.player.download.playback.canExposeManagedDownloadForPlayback
 import moe.ouom.neriplayer.core.player.download.playback.coreCommittedSeedMetadataJson
@@ -31,6 +35,8 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import org.json.JSONObject
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 
 class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
@@ -55,11 +61,11 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
             attemptId = 10L
         )
 
-        assertFalse(AudioDownloadManager.shouldReplaceLatestProgress(previous, older))
-        assertTrue(AudioDownloadManager.shouldReplaceLatestProgress(previous, newer))
-        assertEquals(newer, AudioDownloadManager.mergeLatestProgress(previous, newer))
+        assertFalse(AudioDownloadProgressPolicy.shouldReplaceLatestProgress(previous, older))
+        assertTrue(AudioDownloadProgressPolicy.shouldReplaceLatestProgress(previous, newer))
+        assertEquals(newer, AudioDownloadProgressPolicy.mergeLatestProgress(previous, newer))
         assertTrue(
-            AudioDownloadManager.shouldReplaceLatestProgress(
+            AudioDownloadProgressPolicy.shouldReplaceLatestProgress(
                 previous.copy(attemptId = null),
                 newer.copy(bytesRead = 1L)
             )
@@ -83,7 +89,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
             speedBytesPerSec = 0L,
             stage = DownloadStage.WAITING_RETRY
         )
-        val mergedRetryProgress = AudioDownloadManager.mergeLatestProgress(
+        val mergedRetryProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
             previous,
             retryProgress
         )
@@ -92,9 +98,9 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         assertEquals(1_000L, mergedRetryProgress.totalBytes)
         assertEquals(0L, mergedRetryProgress.speedBytesPerSec)
         assertEquals(DownloadStage.WAITING_RETRY, mergedRetryProgress.stage)
-        assertTrue(AudioDownloadManager.shouldReplaceLatestProgress(previous, retryProgress))
+        assertTrue(AudioDownloadProgressPolicy.shouldReplaceLatestProgress(previous, retryProgress))
 
-        val resumedProgress = AudioDownloadManager.mergeLatestProgress(
+        val resumedProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
             mergedRetryProgress,
             retryProgress.copy(
                 bytesRead = 300L,
@@ -108,13 +114,13 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         assertEquals(20L, resumedProgress.speedBytesPerSec)
         assertEquals(DownloadStage.TRANSFERRING, resumedProgress.stage)
         assertFalse(
-            AudioDownloadManager.shouldReplaceLatestProgress(
+            AudioDownloadProgressPolicy.shouldReplaceLatestProgress(
                 previous,
                 previous.copy(bytesRead = 799L)
             )
         )
 
-        val durableProgress = AudioDownloadManager.mergeLatestProgress(
+        val durableProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
             previous.copy(
                 bytesRead = 600L,
                 durableBytesRead = 512L
@@ -126,7 +132,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         )
         assertEquals(700L, durableProgress.durableBytesRead)
 
-        val clampedDurableProgress = AudioDownloadManager.mergeLatestProgress(
+        val clampedDurableProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
             previous.copy(
                 bytesRead = 600L,
                 durableBytesRead = 512L
@@ -159,8 +165,8 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
             durableBytesRead = 900L
         )
 
-        assertFalse(AudioDownloadManager.shouldReplaceLatestProgress(current, late))
-        assertEquals(current, AudioDownloadManager.mergeLatestProgress(current, late))
+        assertFalse(AudioDownloadProgressPolicy.shouldReplaceLatestProgress(current, late))
+        assertEquals(current, AudioDownloadProgressPolicy.mergeLatestProgress(current, late))
     }
 
     @Test
@@ -184,7 +190,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
         assertEquals(
             newerAttempt,
-            AudioDownloadManager.mergeLatestProgress(previous, newerAttempt)
+            AudioDownloadProgressPolicy.mergeLatestProgress(previous, newerAttempt)
         )
     }
 
@@ -208,7 +214,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
             durableBytesRead = 250L
         )
 
-        val merged = AudioDownloadManager.mergeLatestProgress(previous, resumed)
+        val merged = AudioDownloadProgressPolicy.mergeLatestProgress(previous, resumed)
         assertEquals(800L, merged.bytesRead)
         assertEquals(700L, merged.durableBytesRead)
         assertEquals(9L, merged.transferGeneration)
@@ -216,7 +222,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `unknown total publishes forward progress after the time window`() {
-        val previous = AudioDownloadManager.PublishedProgressState(
+        val previous = PublishedProgressState(
             attemptId = 7L,
             bytesRead = 1_000L,
             totalBytes = 0L,
@@ -235,28 +241,28 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         )
 
         assertFalse(
-            AudioDownloadManager.shouldPublishAudioDownloadProgress(
+            AudioDownloadProgressPolicy.shouldPublishAudioDownloadProgress(
                 previous = previous,
                 progress = next,
                 nowNs = previous.emittedAtNs + 1L
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldPublishAudioDownloadProgress(
+            AudioDownloadProgressPolicy.shouldPublishAudioDownloadProgress(
                 previous = previous,
                 progress = next,
                 nowNs = previous.emittedAtNs + 180_000_000L
             )
         )
         assertFalse(
-            AudioDownloadManager.shouldPublishAudioDownloadProgress(
+            AudioDownloadProgressPolicy.shouldPublishAudioDownloadProgress(
                 previous = previous,
                 progress = next.copy(bytesRead = previous.bytesRead),
                 nowNs = previous.emittedAtNs + 180_000_000L
             )
         )
         assertTrue(
-            AudioDownloadManager.shouldPublishAudioDownloadProgress(
+            AudioDownloadProgressPolicy.shouldPublishAudioDownloadProgress(
                 previous = previous,
                 progress = next.copy(totalBytes = 2_000L),
                 nowNs = previous.emittedAtNs + 180_000_000L
@@ -266,7 +272,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `new attempt is not throttled by a previous attempt`() {
-        val previous = AudioDownloadManager.PublishedProgressState(
+        val previous = PublishedProgressState(
             attemptId = 11L,
             bytesRead = 8L * 1024L * 1024L,
             totalBytes = 16L * 1024L * 1024L,
@@ -285,7 +291,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         )
 
         assertTrue(
-            AudioDownloadManager.shouldPublishAudioDownloadProgress(
+            AudioDownloadProgressPolicy.shouldPublishAudioDownloadProgress(
                 previous = previous,
                 progress = nextAttempt,
                 nowNs = previous.emittedAtNs
@@ -295,7 +301,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `finalizing progress is always published even when bytes are below the transfer high water mark`() {
-        val previous = AudioDownloadManager.PublishedProgressState(
+        val previous = PublishedProgressState(
             attemptId = 15L,
             bytesRead = 900L,
             totalBytes = 1_000L,
@@ -315,7 +321,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         )
 
         assertTrue(
-            AudioDownloadManager.shouldPublishAudioDownloadProgress(
+            AudioDownloadProgressPolicy.shouldPublishAudioDownloadProgress(
                 previous = previous,
                 progress = finalizing,
                 nowNs = previous.emittedAtNs
@@ -440,31 +446,28 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `network policy pause keeps unrelated batch state and gates working file mutations`() {
-        val pauseSource = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/facade/AudioDownloadManagerFacadePlayback.kt"
+        val pauseSource = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt"
         ).readText()
-        val executionSource = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerRuntime.kt"
-        ).readText()
-        val batchSource = locateProjectFile(
+        val batchSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/" +
                 "AudioDownloadBatchCoordinator.kt"
         ).readText()
-        val hlsSource = locateProjectFile(
+        val hlsSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/" +
                 "AudioDownloadHlsTransfer.kt"
         ).readText()
-        val pauseBody = methodBody(pauseSource, "pauseDownloadsForNetworkPolicyImpl")
-        val executionBody = methodBody(executionSource, "executeDownloadSong")
+        val pauseBody = methodBody(pauseSource, "pauseDownloadsForNetworkPolicy")
+        val preparationSource = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttemptPreparation.kt").readText() + projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt").readText()
 
-        assertFalse(pauseBody.contains("_isCancelled.value = true"))
+        assertFalse(pauseBody.contains("cancelled.value = true"))
         assertFalse(pauseBody.contains("invalidateBatchSession()"))
-        assertFalse(pauseBody.contains("_batchProgressFlow.value = null"))
-        assertTrue(pauseBody.contains("activeOperationIdsForSongLocked"))
+        assertFalse(pauseBody.contains("progressStore.clearBatchProgress()"))
+        assertTrue(pauseBody.contains("activeOperationIdsForSong"))
         assertTrue(pauseBody.contains("operationRegistry.revokeReference"))
         assertTrue(pauseSource.contains("clearVisibleProgressForSong(songKey)"))
-        assertTrue(executionBody.contains("stage = \"source_resolved\""))
-        assertTrue(executionBody.contains("stage = \"prepare_working_file\""))
+        assertTrue(preparationSource.contains("stage = \"source_resolved\""))
+        assertTrue(preparationSource.contains("stage = \"prepare_working_file\""))
         assertTrue(hlsSource.contains("stage = \"hls_resume_reset\""))
         assertTrue(hlsSource.contains("stage = \"hls_open_working_file\""))
         assertFalse(hlsSource.contains("clearHlsResumeState(destFile)\n\n        NPLogger.d"))
@@ -474,7 +477,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `direct and chunked streams sync the working file before completion`() {
-        val transferSource = locateProjectFile(
+        val transferSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt"
         ).readText()
         assertTrue(transferSource.contains("suspend fun download("))
@@ -668,8 +671,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
     @Test
     fun `readable managed SAF reference bypasses an incomplete snapshot`() {
         val rawReference = "content://provider/old-root/Song.flac"
-        val incompleteSnapshot = ManagedDownloadStorage
-            .emptyDownloadLibrarySnapshot()
+        val incompleteSnapshot = emptyDownloadLibrarySnapshot()
             .copy(rootEntriesComplete = false)
         assertFalse(incompleteSnapshot.rootEntriesComplete)
 
@@ -1019,7 +1021,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `stale SAF document URI rebinds by file name only after finalization`() {
-        val reboundAudio = ManagedDownloadStorage.StoredEntry(
+        val reboundAudio = StoredEntry(
             name = "Artist - Rebound.flac",
             reference = "content://provider/current-root/Artist%20-%20Rebound.flac",
             mediaUri = "content://provider/current-root/Artist%20-%20Rebound.flac",
@@ -1027,7 +1029,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
             sizeBytes = 1024L,
             lastModifiedMs = 2L
         )
-        val finalizedSnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val finalizedSnapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(reboundAudio),
             metadataByAudioName = mapOf(
                 reboundAudio.name to DownloadedAudioMetadata(
@@ -1059,7 +1061,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `only strictly finalized managed audio is exposed for local playback`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "content://downloads/Artist%20-%20Song.mp3",
             mediaUri = "content://downloads/Artist%20-%20Song.mp3",
@@ -1070,7 +1072,7 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         fun snapshot(
             finalized: Boolean,
             embeddingState: DownloadedAudioEmbeddingState?
-        ) = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        ) = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio),
             metadataByAudioName = mapOf(
                 audio.name to DownloadedAudioMetadata(
@@ -1111,9 +1113,9 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
     @Test
     fun `cover response reader rejects an oversized declared length`() {
         assertThrows(IOException::class.java) {
-            AudioDownloadManager.readCoverResponseBytes(
+            readCoverResponseBytes(
                 input = ByteArrayInputStream(byteArrayOf(1)),
-                declaredLength = AudioDownloadManager.MAX_COVER_RESPONSE_BYTES + 1L
+                declaredLength = MAX_COVER_RESPONSE_BYTES + 1L
             )
         }
     }
@@ -1121,9 +1123,9 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
     @Test
     fun `cover response reader rejects an oversized chunked body`() {
         assertThrows(IOException::class.java) {
-            AudioDownloadManager.readCoverResponseBytes(
+            readCoverResponseBytes(
                 input = ByteArrayInputStream(
-                    ByteArray(AudioDownloadManager.MAX_COVER_RESPONSE_BYTES.toInt() + 1)
+                    ByteArray(MAX_COVER_RESPONSE_BYTES.toInt() + 1)
                 ),
                 declaredLength = -1L
             )
@@ -1132,25 +1134,25 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `download song keeps transfer and core commit in named suspend stages`() {
-        val managerSource = locateProjectFile(
+        val managerSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         ).readText()
-        val facadeSource = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/facade/AudioDownloadManagerFacadeControl.kt"
+        val facadeSource = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
         ).readText()
-        val attemptSource = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadManagerAttempt.kt"
+        val attemptSource = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
         ).readText()
-        val downloadSongBody = methodBody(managerSource, "downloadSong", preferLast = true)
-        val facadeBody = methodBody(facadeSource, "downloadSongImpl")
-        val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt")
+        val downloadSongDeclaration = managerSource.substringAfterLast("suspend fun downloadSong(").substringBefore("suspend fun downloadPlaylist(")
+        val facadeBody = methodBody(facadeSource, "downloadSong")
+        val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt") + methodBody(attemptSource, "commitUnderSongLock")
 
-        assertTrue(downloadSongBody.contains("downloadSongImpl("))
+        assertTrue(downloadSongDeclaration.contains("songExecution.downloadSong("))
         assertTrue(facadeBody.contains("downloadSongOnIo("))
         assertTrue(transferBody.contains("downloadPayloadForTransport("))
         assertTrue(transferBody.contains("finalizeDownloadedAudio("))
         assertFalse(transferBody.contains("ManagedDownloadStorage.saveAudioFromTemp("))
-        assertTrue(attemptSource.contains("internal suspend fun AudioDownloadManager.downloadPayloadForTransport("))
-        assertTrue(attemptSource.contains("internal suspend fun AudioDownloadManager.finalizeDownloadedAudio("))
+        assertTrue(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadTransferCycle.kt").readText().contains("internal suspend fun downloadPayloadForTransport("))
+        assertTrue(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCoreCommit.kt").readText().contains("internal suspend fun finalizeDownloadedAudio("))
     }
 }

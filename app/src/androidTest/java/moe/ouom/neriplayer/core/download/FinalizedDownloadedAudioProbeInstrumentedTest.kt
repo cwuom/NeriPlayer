@@ -36,7 +36,7 @@ class FinalizedDownloadedAudioProbeInstrumentedTest {
                 output.write(header)
                 output.write(ByteArray(dataBytes))
             }
-            val probe = GlobalDownloadManager.inspectFinalizedDownloadedAudio(context, entry(audio))
+            val probe = inspectFinalizedDownloadedAudio(context, entry(audio))
             assertTrue(probe.readable)
             assertEquals(2_000L, probe.durationMs)
         } finally {
@@ -49,7 +49,7 @@ class FinalizedDownloadedAudioProbeInstrumentedTest {
         val audio = File.createTempFile("final-invalid-probe-", ".mp3", context.cacheDir)
         try {
             audio.writeText("not an audio stream")
-            val probe = GlobalDownloadManager.inspectFinalizedDownloadedAudio(context, entry(audio))
+            val probe = inspectFinalizedDownloadedAudio(context, entry(audio))
             assertFalse(probe.readable)
             assertEquals(null, probe.durationMs)
         } finally {
@@ -57,7 +57,7 @@ class FinalizedDownloadedAudioProbeInstrumentedTest {
         }
     }
 
-    private fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(file: File) = StoredEntry(
         name = file.name,
         reference = file.absolutePath,
         mediaUri = Uri.fromFile(file).toString(),

@@ -111,7 +111,7 @@ class LocalPlaylistOutboxCapacityRecoveryTest {
             assertEquals(previousLegacyClears, fixture.storage.pendingClears)
             assertTrue(fixture.mutations.applied.isEmpty())
             val recoveryFailure = runCatching {
-                repository.recoverPendingSyncMutation(fixture.digest)
+                repository.recoverPendingSyncMutationForTest(fixture.digest)
             }.exceptionOrNull()
             assertTrue("Unknown durable recovery must propagate its failure", recoveryFailure is IOException)
             assertEquals(257L, fixture.pendingCount())

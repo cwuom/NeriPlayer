@@ -859,14 +859,14 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
         val firstSong = recoverySong(id = 901L, name = "First")
         val secondSong = recoverySong(id = 902L, name = "Second")
         val queuedDownloads = listOf(
-            ManagedDownloadStorage.PendingDownloadQueueEntry(
+            PendingDownloadQueueEntry(
                 stableKey = firstSong.stableKey(),
                 song = firstSong,
                 order = 0,
                 queuedAtMs = 10L,
                 requiresWifiNetwork = false
             ),
-            ManagedDownloadStorage.PendingDownloadQueueEntry(
+            PendingDownloadQueueEntry(
                 stableKey = secondSong.stableKey(),
                 song = secondSong,
                 order = 1,
@@ -878,7 +878,7 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
         val merged = mergePendingDownloadRecoveryCandidates(
             queuedDownloads = queuedDownloads,
             resumableDownloads = listOf(
-                ManagedDownloadStorage.PendingResumableDownload(
+                PendingResumableDownload(
                     song = firstSong.copy(durationMs = 2_000L),
                     workingFile = partialFile
                 )
@@ -898,7 +898,7 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
         val merged = mergePendingDownloadRecoveryCandidates(
             queuedDownloads = emptyList(),
             resumableDownloads = listOf(
-                ManagedDownloadStorage.PendingResumableDownload(
+                PendingResumableDownload(
                     song = song,
                     workingFile = File("operation.partial"),
                     operationId = "operation-905"
@@ -914,7 +914,7 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
         val song = recoverySong(id = 906L, name = "Queued operation")
         val merged = mergePendingDownloadRecoveryCandidates(
             queuedDownloads = listOf(
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = song.stableKey(),
                     song = song,
                     order = 0,
@@ -968,14 +968,14 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
         val secondSong = recoverySong(id = 908L, name = "Second queued")
         val merged = mergePendingDownloadRecoveryCandidates(
             queuedDownloads = listOf(
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = secondSong.stableKey(),
                     song = secondSong,
                     order = 0,
                     queuedAtMs = 10L,
                     operationId = "legacy-second"
                 ),
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = firstSong.stableKey(),
                     song = firstSong,
                     order = 1,
@@ -1039,13 +1039,13 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
 
         val merged = mergePendingDownloadRecoveryCandidates(
             queuedDownloads = listOf(
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = cancelledSong.stableKey(),
                     song = cancelledSong,
                     order = 0,
                     queuedAtMs = 10L
                 ),
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = queuedSong.stableKey(),
                     song = queuedSong,
                     order = 1,
@@ -1053,7 +1053,7 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
                 )
             ),
             resumableDownloads = listOf(
-                ManagedDownloadStorage.PendingResumableDownload(
+                PendingResumableDownload(
                     song = cancelledSong,
                     workingFile = partialFile
                 )
@@ -1071,7 +1071,7 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
         val song = recoverySong(id = 913L, name = "Replacement")
         val merged = mergePendingDownloadRecoveryCandidates(
             queuedDownloads = listOf(
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = song.stableKey(),
                     song = song,
                     order = 0,
@@ -1080,7 +1080,7 @@ class GlobalDownloadManagerStartupPolicyGroup3Test : GlobalDownloadManagerStartu
                 )
             ),
             resumableDownloads = listOf(
-                ManagedDownloadStorage.PendingResumableDownload(
+                PendingResumableDownload(
                     song = song,
                     workingFile = File("old-operation.partial"),
                     operationId = "old-operation"

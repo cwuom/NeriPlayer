@@ -27,6 +27,7 @@ internal fun playlistLoadErrorText(failure: PlaylistLoadFailure): UiText = when 
     PlaylistLoadFailure.Network -> UiText.Resource(AppR.string.playlist_error_network)
     PlaylistLoadFailure.Unknown -> UiText.Resource(AppR.string.playlist_error_unknown)
     PlaylistLoadFailure.Incomplete -> UiText.Resource(AppR.string.bili_favorites_incomplete)
+    PlaylistLoadFailure.AccountChanged -> UiText.Resource(AppR.string.bili_watch_later_account_changed)
     is PlaylistLoadFailure.Http -> if (failure.statusCode == 412) {
         UiText.Resource(AppR.string.playlist_error_bili_risk_control)
     } else {

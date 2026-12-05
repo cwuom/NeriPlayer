@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.core.download.artifact
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class ManagedDownloadArtifactCoordinatorPendingTest {
     @Test
@@ -20,7 +21,7 @@ class ManagedDownloadArtifactCoordinatorPendingTest {
         val duplicatePending = pending.copy(
             name = "pending-copy.flac.npdl_pending.operation.pending"
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(finalized),
             pendingAudioEntries = listOf(pending, duplicatePending, pending)
         )
@@ -115,8 +116,8 @@ class ManagedDownloadArtifactCoordinatorPendingTest {
     private fun entry(
         name: String,
         reference: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

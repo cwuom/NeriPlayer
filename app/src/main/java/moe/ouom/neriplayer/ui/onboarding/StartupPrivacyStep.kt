@@ -288,7 +288,8 @@ private val StartupPolicySections = listOf(
             AppR.string.disclaimer_section4_bullet2,
             AppR.string.disclaimer_section4_bullet3,
             AppR.string.disclaimer_section4_bullet4,
-            AppR.string.disclaimer_section4_bullet5
+            AppR.string.disclaimer_section4_bullet5,
+            AppR.string.disclaimer_section4_bullet6
         )
     ),
     StartupPolicySection(

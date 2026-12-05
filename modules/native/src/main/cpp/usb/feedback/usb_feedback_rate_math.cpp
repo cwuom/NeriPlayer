@@ -119,7 +119,7 @@ bool multiplyDivideRoundedSmallMultiplier(
     return true;
 }
 
-constexpr size_t kWideWordCount = 6;
+constexpr size_t kWideWordCount = 4;
 
 struct WideUnsigned {
     WideUnsigned() = default;
@@ -286,13 +286,18 @@ FeedbackMathStatus normalizeFeedbackRateQ32Wide(
     uint32_t scaleDenominator,
     FeedbackRateQ32* output
 ) {
+    constexpr uint32_t kRateFractionalBits = 32U;
+    const uint32_t numeratorShift = fractionalBits < kRateFractionalBits
+        ? kRateFractionalBits - fractionalBits : 0;
+    const uint32_t denominatorShift = fractionalBits > kRateFractionalBits
+        ? fractionalBits - kRateFractionalBits : 0;
     WideUnsigned numerator(rawValue);
-    WideUnsigned denominator(1U);
+    WideUnsigned denominator(audioIntervalsPerSecond);
+    // 抵消小数位后，分子基值最多 109 位，分母最多 76 位
+    // 只有分母不超过 45 位时才左移分子，分子溢出 128 位时商也必定溢出 64 位
     if (!numerator.multiply(sourceIntervalsPerSecond) ||
-        !numerator.multiply(scaleNumerator) || !numerator.shiftLeft(32U) ||
-        !denominator.shiftLeft(fractionalBits) ||
-        !denominator.multiply(audioIntervalsPerSecond) ||
-        !denominator.multiply(scaleDenominator)) {
+        !numerator.multiply(scaleNumerator) || !numerator.shiftLeft(numeratorShift) ||
+        !denominator.multiply(scaleDenominator) || !denominator.shiftLeft(denominatorShift)) {
         return FeedbackMathStatus::Overflow;
     }
     WideUnsigned quotient;

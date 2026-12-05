@@ -1,17 +1,17 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class ManagedDownloadFullLibraryArtifactReferencesTest {
     private val audio = entry("song.mp3")
     private val receipt = entry("song.mp3.npmeta.json")
     private val cover = entry("Covers/song.jpg")
-    private val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+    private val snapshot = emptyDownloadLibrarySnapshot().copy(
         audioEntries = listOf(audio),
         audioEntriesByLookupKey = mapOf(audio.reference to audio),
         metadataEntriesByAudioName = mapOf(audio.name to receipt),

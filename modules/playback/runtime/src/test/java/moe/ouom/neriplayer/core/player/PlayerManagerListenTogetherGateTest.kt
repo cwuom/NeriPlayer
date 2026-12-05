@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.core.player
 
 import kotlinx.coroutines.Job
+import moe.ouom.neriplayer.core.player.ltw.listenTogetherStableKeyOrNull
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.core.player.url.resolve.isDirectStreamUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
@@ -20,24 +22,24 @@ import org.junit.Test
 
 class PlayerManagerListenTogetherGateTest {
     private val listenTogether = FakeListenTogetherAccess()
-    private val previousSong = PlayerManager._currentSongFlow.value
-    private val previousPlayJob = PlayerManager.playJob
-    private val previousPendingMediaLoad = PlayerManager.pendingMediaLoadActive
+    private val previousSong = PlayerManager.currentSongFlow.value
+    private val previousPlayJob = PlayerManager.playbackAttempt.playJob
+    private val previousPendingMediaLoad = PlayerManager.playbackAttempt.pendingMediaLoadActive
     private val activeJob = Job()
 
     @Before
     fun setUp() {
         PlayerTestEnvironment.install(listenTogether)
-        PlayerManager.clearListenTogetherSafetyPause()
+        PlayerManager.listenTogetherGate.clearSafetyPause()
     }
 
     @After
     fun tearDown() {
         activeJob.cancel()
-        PlayerManager.clearListenTogetherSafetyPause()
-        PlayerManager._currentSongFlow.value = previousSong
-        PlayerManager.playJob = previousPlayJob
-        PlayerManager.pendingMediaLoadActive = previousPendingMediaLoad
+        PlayerManager.listenTogetherGate.clearSafetyPause()
+        PlayerManager.nowPlaying.publishCurrentSong(previousSong)
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = previousPlayJob) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = previousPendingMediaLoad) }
         PlayerTestEnvironment.reset()
     }
 
@@ -54,130 +56,128 @@ class PlayerManagerListenTogetherGateTest {
 
     @Test
     fun `safety pause resume asks the room once per attempt for listeners`() {
-        assertFalse(PlayerManager.requestListenTogetherSafetyPauseResume())
+        assertFalse(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
 
         joinAsListener()
-        PlayerManager.markListenTogetherSafetyPausePendingResume()
-        assertTrue(PlayerManager.requestListenTogetherSafetyPauseResume())
-        assertTrue(PlayerManager.requestListenTogetherSafetyPauseResume())
+        PlayerManager.listenTogetherGate.markSafetyPausePendingResume()
+        assertTrue(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
+        assertTrue(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
         assertEquals(1, listenTogether.resumeRequests)
 
-        PlayerManager.retryListenTogetherSafetyPauseResume()
-        assertTrue(PlayerManager.requestListenTogetherSafetyPauseResume())
+        PlayerManager.listenTogetherGate.retrySafetyPauseResume()
+        assertTrue(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
         assertEquals(2, listenTogether.resumeRequests)
 
-        PlayerManager.completeListenTogetherSafetyPauseResume()
-        assertFalse(PlayerManager.requestListenTogetherSafetyPauseResume())
+        PlayerManager.listenTogetherGate.completeSafetyPauseResume()
+        assertFalse(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
         assertEquals(2, listenTogether.resumeRequests)
     }
 
     @Test
     fun `safety pause is dropped for controllers and after leaving the room`() {
         joinAsController()
-        PlayerManager.markListenTogetherSafetyPausePendingResume()
-        assertFalse(PlayerManager.requestListenTogetherSafetyPauseResume())
+        PlayerManager.listenTogetherGate.markSafetyPausePendingResume()
+        assertFalse(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
         joinAsListener()
-        assertFalse(PlayerManager.requestListenTogetherSafetyPauseResume())
+        assertFalse(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
 
-        PlayerManager.markListenTogetherSafetyPausePendingResume()
+        PlayerManager.listenTogetherGate.markSafetyPausePendingResume()
         listenTogether.sessionState.value = ListenTogetherSessionState()
-        assertFalse(PlayerManager.requestListenTogetherSafetyPauseResume())
+        assertFalse(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
         joinAsListener()
-        assertFalse(PlayerManager.requestListenTogetherSafetyPauseResume())
+        assertFalse(PlayerManager.listenTogetherGate.requestSafetyPauseResume())
 
         assertEquals(0, listenTogether.resumeRequests)
     }
 
     @Test
     fun `stable keys come from the resolved channel and audio identity`() {
-        with(PlayerManager) {
-            assertEquals("netease:42", neteaseSong(42).listenTogetherStableKeyOrNull())
-            assertNull(unresolvedYouTubeSong().listenTogetherStableKeyOrNull())
-        }
+        assertEquals("netease:42", neteaseSong(42).listenTogetherStableKeyOrNull())
+        assertNull(unresolvedYouTubeSong().listenTogetherStableKeyOrNull())
     }
 
     @Test
     fun `audio link fallback needs an active listener room that shares links`() {
-        assertFalse(PlayerManager.isListenTogetherAudioLinkFallbackEnabled())
+        assertFalse(PlayerManager.listenTogetherGate.isAudioLinkFallbackEnabled())
 
         joinAsController()
-        assertFalse(PlayerManager.isListenTogetherAudioLinkFallbackEnabled())
+        assertFalse(PlayerManager.listenTogetherGate.isAudioLinkFallbackEnabled())
 
         joinAsListener(room = null)
-        assertFalse(PlayerManager.isListenTogetherAudioLinkFallbackEnabled())
+        assertFalse(PlayerManager.listenTogetherGate.isAudioLinkFallbackEnabled())
 
         joinAsListener(room(shareAudioLinks = false))
-        assertFalse(PlayerManager.isListenTogetherAudioLinkFallbackEnabled())
+        assertFalse(PlayerManager.listenTogetherGate.isAudioLinkFallbackEnabled())
 
         joinAsListener(room(roomStatus = ListenTogetherRoomStatuses.CONTROLLER_OFFLINE))
-        assertFalse(PlayerManager.isListenTogetherAudioLinkFallbackEnabled())
+        assertFalse(PlayerManager.listenTogetherGate.isAudioLinkFallbackEnabled())
 
         joinAsListener()
-        assertTrue(PlayerManager.isListenTogetherAudioLinkFallbackEnabled())
+        assertTrue(PlayerManager.listenTogetherGate.isAudioLinkFallbackEnabled())
     }
 
     @Test
     fun `authoritative stream target is the current room track for listeners`() {
         val song = neteaseSong(42)
-        assertFalse(PlayerManager.isListenTogetherAuthoritativeStreamTarget(song))
+        assertFalse(PlayerManager.listenTogetherGate.isAuthoritativeStreamTarget(song))
 
         joinAsListener(room(track = null))
-        assertFalse(PlayerManager.isListenTogetherAuthoritativeStreamTarget(song))
+        assertFalse(PlayerManager.listenTogetherGate.isAuthoritativeStreamTarget(song))
 
         joinAsListener()
-        assertFalse(PlayerManager.isListenTogetherAuthoritativeStreamTarget(neteaseSong(43)))
-        assertFalse(PlayerManager.isListenTogetherAuthoritativeStreamTarget(unresolvedYouTubeSong()))
-        assertTrue(PlayerManager.isListenTogetherAuthoritativeStreamTarget(song))
+        assertFalse(PlayerManager.listenTogetherGate.isAuthoritativeStreamTarget(neteaseSong(43)))
+        assertFalse(PlayerManager.listenTogetherGate.isAuthoritativeStreamTarget(unresolvedYouTubeSong()))
+        assertTrue(PlayerManager.listenTogetherGate.isAuthoritativeStreamTarget(song))
     }
 
     @Test
     fun `listeners wait for the controller stream until it is shared or confirmed unavailable`() {
         val song = neteaseSong(42)
         joinAsListener()
-        assertTrue(PlayerManager.shouldWaitForListenTogetherAuthoritativeStream(song))
-        assertFalse(PlayerManager.shouldWaitForListenTogetherAuthoritativeStream(neteaseSong(43)))
-        assertFalse(PlayerManager.isListenTogetherAuthoritativeStreamConfirmedUnavailable(neteaseSong(43)))
+        assertTrue(PlayerManager.listenTogetherGate.shouldWaitForAuthoritativeStream(song))
+        assertFalse(PlayerManager.listenTogetherGate.shouldWaitForAuthoritativeStream(neteaseSong(43)))
+        assertFalse(PlayerManager.listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(neteaseSong(43)))
 
         joinAsListener(room(track = neteaseTrack(42, streamUrl = TRUSTED_STREAM_URL)))
-        assertFalse(PlayerManager.shouldWaitForListenTogetherAuthoritativeStream(song))
+        assertFalse(PlayerManager.listenTogetherGate.shouldWaitForAuthoritativeStream(song))
 
         joinAsListener()
-        assertFalse(PlayerManager.isListenTogetherAuthoritativeStreamConfirmedUnavailable(song))
+        assertFalse(PlayerManager.listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song))
         listenTogether.unavailableAudioLinks += ROOM_ID to "netease:42"
-        assertTrue(PlayerManager.isListenTogetherAuthoritativeStreamConfirmedUnavailable(song))
-        assertFalse(PlayerManager.shouldWaitForListenTogetherAuthoritativeStream(song))
+        assertTrue(PlayerManager.listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song))
+        assertFalse(PlayerManager.listenTogetherGate.shouldWaitForAuthoritativeStream(song))
     }
 
     @Test
     fun `local resolution is pending only while the current song is still loading`() {
         val song = neteaseSong(42)
-        PlayerManager._currentSongFlow.value = song
-        PlayerManager.pendingMediaLoadActive = false
-        PlayerManager.playJob = activeJob
-        assertFalse(PlayerManager.isListenTogetherLocalResolutionPendingFor(song))
+        PlayerManager.nowPlaying.publishCurrentSong(song)
+        PlayerManager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = false) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = activeJob) }
+        assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
 
-        PlayerManager.pendingMediaLoadActive = true
-        PlayerManager.playJob = null
-        assertFalse(PlayerManager.isListenTogetherLocalResolutionPendingFor(song))
-        PlayerManager.playJob = Job().apply { complete() }
-        assertFalse(PlayerManager.isListenTogetherLocalResolutionPendingFor(song))
+        PlayerManager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = null) }
+        assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = Job().apply { complete() }) }
+        assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
 
-        PlayerManager.playJob = activeJob
-        assertTrue(PlayerManager.isListenTogetherLocalResolutionPendingFor(song))
-        assertFalse(PlayerManager.isListenTogetherLocalResolutionPendingFor(neteaseSong(43)))
-        assertFalse(PlayerManager.isListenTogetherLocalResolutionPendingFor(unresolvedYouTubeSong()))
+        PlayerManager.playbackAttempt.overrideForTest { copy(playJob = activeJob) }
+        assertTrue(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
+        assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(neteaseSong(43)))
+        assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(unresolvedYouTubeSong()))
 
-        PlayerManager._currentSongFlow.value = null
-        assertFalse(PlayerManager.isListenTogetherLocalResolutionPendingFor(song))
+        PlayerManager.nowPlaying.publishCurrentSong(null)
+        assertFalse(PlayerManager.listenTogetherGate.isLocalResolutionPendingFor(song))
     }
 
     @Test
     fun `direct stream urls are trimmed http or https addresses`() {
-        assertTrue(PlayerManager.isDirectStreamUrl("  HTTPS://cdn.example/a.flac "))
-        assertTrue(PlayerManager.isDirectStreamUrl("http://cdn.example/a.mp3"))
-        assertFalse(PlayerManager.isDirectStreamUrl("content://media/external/audio/1"))
-        assertFalse(PlayerManager.isDirectStreamUrl(""))
-        assertFalse(PlayerManager.isDirectStreamUrl(null))
+        assertTrue(isDirectStreamUrl("  HTTPS://cdn.example/a.flac "))
+        assertTrue(isDirectStreamUrl("http://cdn.example/a.mp3"))
+        assertFalse(isDirectStreamUrl("content://media/external/audio/1"))
+        assertFalse(isDirectStreamUrl(""))
+        assertFalse(isDirectStreamUrl(null))
     }
 
     private fun joinAsListener(room: ListenTogetherRoomState? = room()) {

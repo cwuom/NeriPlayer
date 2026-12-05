@@ -1,0 +1,28 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package moe.ouom.neriplayer.core.player.heartbeat
+
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatNextTrackSelector
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligenceRepository
+
+internal object PlayerManagerPlaybackHeartbeatPort : PlaybackHeartbeatPort {
+    override fun scheduleStatePersist(debounceMs: Long) =
+        PlayerManager.statePersistence.scheduleStatePersist(debounceMs = debounceMs)
+
+    override fun updateCurrentQueue(bumpDisplayRevision: Boolean, transform: (PlayerQueueSnapshot) -> PlayerQueueSnapshot?): PlayerQueueSnapshot? =
+        PlayerManager.updateCurrentQueue(bumpDisplayRevision, transform)
+
+    override fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>?, currentIndex: Int?, positionMs: Long?, shouldPlay: Boolean?) =
+        PlayerManager.emitPlaybackCommand(type, source, queue, currentIndex, positionMs, shouldPlay)
+}
+
+/** 由 `app` 的 DI 容器在启动时安装一次。 */
+fun installHeartbeatSelector(selector: HeartbeatNextTrackSelector) = PlayerManager.heartbeat.installHeartbeatSelector(selector)
+
+/** 由 `app` 的 DI 容器在启动时安装一次官方仓库引用，用来判断登录态。 */
+fun installHeartbeatOfficialRepository(repository: NeteasePlaymodeIntelligenceRepository) =
+    PlayerManager.heartbeat.installHeartbeatOfficialRepository(repository)

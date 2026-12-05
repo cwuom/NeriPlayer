@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkSnapshot
 import moe.ouom.neriplayer.core.player.service.notification.ServiceWidgetLabels
 import moe.ouom.neriplayer.core.player.service.notification.StatusBarLyricNotificationState
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.session.PlaybackState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +22,7 @@ import moe.ouom.neriplayer.data.model.stableKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -233,6 +235,38 @@ class PlaybackServicePresentationOwnerTest {
         owner.updateWidget(true, false)
 
         assertEquals(2, callCount(port, "publishWidget"))
+    }
+
+    @Test
+    fun `widgets prefer current media artwork and retain the notification thumbnail fallback`() = runTest {
+        val media = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        val thumbnail = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        try {
+            listOf(
+                PlaybackArtworkSnapshot("cover", media, thumbnail, true, true, false) to media,
+                PlaybackArtworkSnapshot("cover", media, thumbnail, false, true, true) to thumbnail,
+                PlaybackArtworkSnapshot("cover", null, thumbnail, false, true, false) to thumbnail,
+                PlaybackArtworkSnapshot(null, null, null, false, false, false) to null,
+            ).forEach { (snapshot, expected) ->
+                val current = song()
+                val source = FakeSource(playback(current))
+                val port = mock(PlaybackServicePresentationPort::class.java)
+                val artwork = mock(PlaybackArtworkOwner::class.java)
+                `when`(port.hasInstalledWidgets()).thenReturn(true)
+                `when`(port.widgetLabels()).thenReturn(
+                    ServiceWidgetLabels("NeriPlayer", "Idle", "Buffering", "Playing", "Paused", "Ready")
+                )
+                `when`(artwork.snapshotFor(current)).thenReturn(snapshot)
+
+                owner(source, backgroundScope, port, artwork).updateWidget(true, false)
+
+                val published = mockingDetails(port).invocations.single { it.method.name == "publishWidget" }
+                assertSame(expected, published.arguments[1])
+            }
+        } finally {
+            media.recycle()
+            thumbnail.recycle()
+        }
     }
 
     @Test

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
@@ -15,11 +14,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
 
 class AudioDownloadTransferPolicyTest {
     @Test
     fun `matching strong etags never authorize joining different resources`() {
-        val original = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val original = WorkingResumeFingerprint(
             sourceUrl = "https://cdn.example/audio.m4a?quality=high", etag = "\"1\"",
             expectedContentLength = 4_096L
         )
@@ -34,7 +35,7 @@ class AudioDownloadTransferPolicyTest {
 
     @Test
     fun `unknown hosts cannot treat generic token query as renewable authentication`() {
-        val original = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val original = WorkingResumeFingerprint(
             sourceUrl = "https://library.example/audio?token=song-a", etag = "\"1\""
         )
         assertTrue(AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
@@ -44,7 +45,7 @@ class AudioDownloadTransferPolicyTest {
 
     @Test
     fun `known signed youtube urls retain the same representation on credential renewal`() {
-        val original = ManagedDownloadStorage.WorkingResumeFingerprint(
+        val original = WorkingResumeFingerprint(
             sourceUrl = "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&expire=1&sig=old",
             etag = "\"1\""
         )
@@ -149,7 +150,7 @@ class AudioDownloadTransferPolicyTest {
         )
 
         assertEquals(
-            moe.ouom.neriplayer.core.player.download.AudioDownloadManager.ParsedContentRange(10L, 19L, 100L),
+            ParsedContentRange(10L, 19L, 100L),
             parse(" BYTES 10-19/100 ")
         )
         assertNull(parse(null))
@@ -203,13 +204,13 @@ class AudioDownloadTransferPolicyTest {
             )
         )
         assertEquals(
-            ManagedDownloadStorage.WorkingResumeFingerprint(
+            WorkingResumeFingerprint(
                 sourceUrl = "https://cdn.example/audio.m4a",
                 etag = "\"v2\"",
                 lastModified = "Wed, 15 Jul 2026 12:00:00 GMT",
                 expectedContentLength = null
             ),
-            ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile)
+            readWorkingResumeFingerprint(workingFile)
         )
 
         assertTrue(
@@ -221,12 +222,24 @@ class AudioDownloadTransferPolicyTest {
             )
         )
         assertEquals(
-            ManagedDownloadStorage.WorkingResumeFingerprint(
+            WorkingResumeFingerprint(
                 sourceUrl = "https://cdn.example/audio.m4a",
                 expectedContentLength = 2048L
             ),
-            ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile)
+            readWorkingResumeFingerprint(workingFile)
         )
+    }
+
+    @Test
+    fun `working file output recreates an operation directory removed by a resume reset`() {
+        val operationDirectory = File(tempFolder.newFolder("download_staging"), "operation-a")
+        val workingFile = File(operationDirectory, "npdl_operation-a_song.m4a.download")
+
+        AudioDownloadTransferPolicy.openWorkingFileOutput(workingFile, append = false).use { output ->
+            output.write(byteArrayOf(1, 2, 3))
+        }
+
+        assertEquals(3L, workingFile.length())
     }
 
     @Test
@@ -242,7 +255,7 @@ class AudioDownloadTransferPolicyTest {
                 expectedContentLength = null
             )
         )
-        assertNull(ManagedDownloadStorage.readWorkingResumeFingerprint(workingFile))
+        assertNull(readWorkingResumeFingerprint(workingFile))
     }
 
     @Test
@@ -306,8 +319,8 @@ class AudioDownloadTransferPolicyTest {
         assertFalse(retry("   "))
     }
 
-    private fun fingerprint(etag: String?): ManagedDownloadStorage.WorkingResumeFingerprint {
-        return ManagedDownloadStorage.WorkingResumeFingerprint(
+    private fun fingerprint(etag: String?): WorkingResumeFingerprint {
+        return WorkingResumeFingerprint(
             sourceUrl = "https://cdn.example/audio.m4a",
             etag = etag
         )

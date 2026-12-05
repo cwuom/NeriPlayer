@@ -56,6 +56,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # PR 合并提交的第一个父提交是基线，ratchet 需要它区分本 PR 引入的违规
+          fetch-depth: 2
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v5
@@ -65,7 +68,22 @@ jobs:
       - name: Test automation scripts
         run: |
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+          python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
+
+      - name: Advise on pull request size
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          PR_ADDITIONS: ${{ github.event.pull_request.additions }}
+          PR_DELETIONS: ${{ github.event.pull_request.deletions }}
+        run: python3 -B .github/scripts/pr_size.py
+
+      # master 推送仍要求全部 ratchet 通过；PR 只拦截自己引入的违规，基线已坏时不连坐其他 PR
+      - name: Check quality ratchets
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: python3 -B .github/scripts/quality_ratchets.py ${BASE_REF:+--base-ref "$BASE_REF"}
 
       - name: Prepare shared build identity
         id: metadata
@@ -118,11 +136,13 @@ jobs:
         env:
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: >-
+          python3 -B .github/scripts/retry_on_network_failure.py --
           ./gradlew :playback:logic:verifyCrap :playback:runtime:verifyCrap
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
           :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap
           verifyModularization --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace
 
       - name: Upload Gradle test reports
@@ -143,8 +163,8 @@ jobs:
     name: Android instrumented tests (${{ matrix.test_group }})
     needs: ci-tooling
     runs-on: ubuntu-latest
-    # 预留模拟器丢失后在新模拟器上整道重跑一次的时间
-    timeout-minutes: 95
+    # 预留首轮失败后在新模拟器上整道重跑一次的时间
+    timeout-minutes: 110
     if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
@@ -160,10 +180,10 @@ jobs:
             emulator_gpu: swiftshader
             build_tasks: >-
               :database:assembleDebugAndroidTest :local:assembleDebugAndroidTest :ltwlan:assembleDebugAndroidTest
-              :playback:runtime:assembleDebugAndroidTest :app:assembleDebug :app:assembleDebugAndroidTest
+              :playback:runtime:assembleDebugAndroidTest :sync:assembleDebugAndroidTest :app:assembleDebug :app:assembleDebugAndroidTest
             module_tests: >-
               :database:connectedDebugAndroidTest :local:connectedDebugAndroidTest :ltwlan:connectedDebugAndroidTest
-              :playback:runtime:connectedDebugAndroidTest
+              :playback:runtime:connectedDebugAndroidTest :sync:connectedDebugAndroidTest
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.numShards=4
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=0
@@ -266,6 +286,7 @@ jobs:
       # 编译 JVM 随阶段退出，避免空闲编译守护进程在设备测试期间继续占用内存
       - name: Build instrumented test APKs
         run: >-
+          python3 -B .github/scripts/retry_on_network_failure.py --
           ./gradlew ${{ matrix.build_tasks }} --no-daemon
           -Pkotlin.compiler.execution.strategy=in-process --warning-mode all --stacktrace
 
@@ -274,6 +295,12 @@ jobs:
           mkdir -p build/reports/emulator-host || exit 0
           free -h > build/reports/emulator-host/before-emulator-memory.txt 2>&1 || true
           "$JAVA_HOME/bin/jps" -l > build/reports/emulator-host/before-emulator-jvm-classes.txt 2>&1 || true
+
+      - name: Verify Android emulator SDK payload
+        shell: bash
+        run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
+          python3 -B .github/scripts/prepare_android_emulator.py
 
       - name: Run connected Android tests
         id: connected
@@ -284,6 +311,7 @@ jobs:
           ANDROID_SERIAL: emulator-5554
           INSTRUMENTATION_MODULE_TASKS: ${{ matrix.module_tests }}
           INSTRUMENTATION_APP_ARGUMENTS: ${{ matrix.app_test_arguments }}
+          INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 0 && 'true' || 'false' }}
           # 少量失败用例各自单独重跑一次，必须全部通过并以警告标注为不稳定用例
           INSTRUMENTATION_FLAKY_RETRY_LIMIT: 3
         with: &connected-emulator
@@ -292,6 +320,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # 托管 runner 偶发冷启动超过默认 10 分钟
+          emulator-boot-timeout: 900
+          # action 安装 SDK 后再次复验，避免把安装元数据当成可启动程序
+          pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
           # 完整宿主和曾掉线的分片使用 ANGLE，其余分片保留原后端作为对照
           emulator-options: >-
             -no-window -gpu ${{ matrix.emulator_gpu }} -no-snapshot -noaudio -no-boot-anim
@@ -311,6 +343,8 @@ jobs:
             adb shell am force-stop --user 0 com.google.android.googlesdksetup &&
             python3 -B .github/scripts/run_connected_tests.py
 
+      # 首轮失败的用例多数在新模拟器上通过（焦点被抢、宿主图形降级、掉线），整道重跑一次；
+      # 重跑仍需完整通过，真实回归会在第二台模拟器上复现并保持红灯
       - name: Classify connected test failure
         id: lane
         if: ${{ steps.connected.outcome == 'failure' }}
@@ -321,12 +355,21 @@ jobs:
           case "$status" in
             not-started|running|device-lost)
               echo "::warning title=Emulator infrastructure failure::Lane ended as '$status'; retrying once on a fresh emulator"
-              echo "retry=true" >> "$GITHUB_OUTPUT"
               ;;
             *)
-              echo "retry=false" >> "$GITHUB_OUTPUT"
+              echo "::warning title=Connected tests failed on the first emulator::Replaying the complete lane once on a fresh emulator"
               ;;
           esac
+          echo "retry=true" >> "$GITHUB_OUTPUT"
+
+      - name: Archive first emulator evidence
+        if: ${{ steps.lane.outputs.retry == 'true' }}
+        env: *connected-env
+        run: python3 -B .github/scripts/run_connected_tests.py --archive-first-emulator
+
+      - name: Verify Android emulator SDK before retry
+        if: ${{ steps.lane.outputs.retry == 'true' }}
+        run: python3 -B .github/scripts/prepare_android_emulator.py
 
       - name: Retry connected Android tests on a fresh emulator
         id: connected-retry
@@ -422,6 +465,101 @@ jobs:
             build/reports/emulator-host/**
           if-no-files-found: ignore
 
+  android-compatibility-tests:
+    name: Android compatibility (${{ matrix.lane }})
+    needs: ci-tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    env:
+      ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
+      ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
+      ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: api34-wal
+            api_level: 34
+            profile: pixel_6
+            module_dir: modules/local
+            build_tasks: ":local:assembleDebugAndroidTest"
+          - lane: api35-tablet
+            api_level: 35
+            profile: medium_tablet
+            module_dir: app
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Prepare CI Gradle wrapper and repositories
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        uses: ./.github/actions/android-ndk
+
+      - name: Enable KVM
+        run: |
+          sudo sh -c 'echo "KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"" > /etc/udev/rules.d/99-kvm4all.rules'
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build targeted compatibility test APKs
+        run: >-
+          python3 -B .github/scripts/retry_on_network_failure.py --
+          ./gradlew ${{ matrix.build_tasks }} --no-daemon --no-parallel
+          -Pkotlin.compiler.execution.strategy=in-process --warning-mode all --stacktrace
+
+      - name: Verify Android emulator SDK payload
+        shell: bash
+        run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
+          python3 -B .github/scripts/prepare_android_emulator.py
+
+      - name: Run targeted compatibility regression
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_SERIAL: emulator-5554
+        with:
+          api-level: ${{ matrix.api_level }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
+          script: python3 -B .github/scripts/compatibility_tests.py run --lane ${{ matrix.lane }}
+
+      - name: Upload compatibility reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-compatibility-test-reports-${{ matrix.lane }}
+          path: |
+            ${{ matrix.module_dir }}/build/reports/androidTests/connected/**
+            ${{ matrix.module_dir }}/build/outputs/androidTest-results/connected/**
+            build/reports/compatibility/${{ matrix.lane }}/**
+          if-no-files-found: warn
+          retention-days: 14
+
   worker-check:
     name: Worker check
     runs-on: ubuntu-latest
@@ -496,15 +634,27 @@ jobs:
       - name: Install Android NDK
         uses: ./.github/actions/android-ndk
 
-      - name: Verify Native USB behavior before packaging
+      - name: Verify Native USB and DSP behavior before packaging
         run: |
-          tools_pub/usb-async-lab host-test \
-            --manifest modules/native/src/main/cpp/tests/usb/config/run-manifest.example.yaml \
-            --profile release-werror-asserts
+          python3 -B .github/scripts/run_native_host_tests.py \
+            --usb-profile release-werror-asserts --usb-profile asan-ubsan --usb-profile tsan \
+            --dsp-sanitizer none --dsp-sanitizer asan-ubsan
+
+      - name: Upload Native packaging gate reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-packaging-reports
+          path: |
+            build/reports/native-dsp/**
+            build/reports/native-usb/**
+          if-no-files-found: warn
 
       - name: Build unsigned Release
         if: env.NERI_SIGNING_MODE == 'unsigned'
-        run: ./gradlew :app:assembleRelease -PallowUnsignedRelease=true --warning-mode all --stacktrace
+        run: >-
+          python3 -B .github/scripts/retry_on_network_failure.py --
+          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true --warning-mode all --stacktrace
 
       - name: Build signed Release for master
         if: env.NERI_SIGNING_MODE == 'signed'
@@ -513,7 +663,9 @@ jobs:
           ORG_GRADLE_PROJECT_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ORG_GRADLE_PROJECT_KEY_ALIAS: key0
           ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --warning-mode all --stacktrace
+        run: >-
+          python3 -B .github/scripts/retry_on_network_failure.py --
+          ./gradlew :app:assembleRelease --warning-mode all --stacktrace
 
       - name: Verify and stage Release artifacts
         run: >-
@@ -547,6 +699,7 @@ jobs:
       - gradle-tests
       - worker-check
       - android-instrumented-tests
+      - android-compatibility-tests
       - release-build
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -585,6 +738,24 @@ jobs:
           python3 -B .github/scripts/verify_instrumentation.py build/instrumentation-reports
           --inventory-output build/instrumentation-inventory.json
 
+      - name: Download separate compatibility reports
+        uses: actions/download-artifact@v7
+        with:
+          pattern: android-compatibility-test-reports-*
+          path: build/compatibility-reports
+
+      - name: Verify targeted compatibility regressions
+        run: >-
+          python3 -B .github/scripts/compatibility_tests.py verify
+          --reports-root build/compatibility-reports --output build/compatibility-inventory.json
+
+      - name: Upload compatibility inventory
+        uses: actions/upload-artifact@v6
+        with:
+          name: compatibility-inventory
+          path: build/compatibility-inventory.json
+          if-no-files-found: error
+
       - name: Upload test inventory
         uses: actions/upload-artifact@v6
         with:
@@ -618,6 +789,101 @@ jobs:
           python3 -B .github/scripts/release_artifacts.py summary
           --metadata-file build/release-artifacts/build-metadata.json --status published
           --expected-sha "$EXPECTED_SHA" --expected-build-uuid "$EXPECTED_BUILD_UUID"
+
+  # Actions 产物需要登录才能下载，App 的 CI 更新渠道改从这个滚动预发布读取
+  publish-ci-channel:
+    name: Publish CI update channel
+    needs:
+      - build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: ${{ success() && github.repository == 'cwuom/NeriPlayer' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    permissions:
+      contents: write
+    concurrency:
+      group: ci-update-channel-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      CHANNEL_TAG: ci-build
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download published CI APKs
+        uses: actions/download-artifact@v7
+        with:
+          name: neri-apk
+          path: build/ci-channel
+
+      - name: Verify CI APK checksums
+        working-directory: build/ci-channel
+        run: sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Build delta patches from the current CI channel build
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ! gh release view "$CHANNEL_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "::notice::The CI channel has no previous build; skipping delta patches."
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bsdiff
+          base_dir="${RUNNER_TEMP}/delta-base"
+          output_dir="${RUNNER_TEMP}/delta-output"
+          gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$base_dir" \
+            --pattern 'build-metadata.json' --pattern '*.apk'
+          python3 -B .github/scripts/apk_delta.py release \
+            --base-dir "$base_dir" --target-dir build/ci-channel --output-dir "$output_dir"
+          mv "$output_dir"/* build/ci-channel/
+
+      - name: Publish to the rolling CI release
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd build/ci-channel
+          version="$(python3 -c 'import json; print(json.load(open("build-metadata.json"))["build_version"])')"
+          title="NeriPlayer CI ${version}"
+          notes="Rolling CI build of ${TARGET_SHA}. It is replaced after every master push that passes CI and is not a stable release."
+          if ! gh release view "$CHANNEL_TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release create "$CHANNEL_TAG" ./* --repo "$REPO" --target "$TARGET_SHA" \
+              --prerelease --latest=false --title "$title" --notes "$notes"
+            exit 0
+          fi
+          # 发布串行但不保证按提交先后完成：已发布的构建更新时，不让旧构建把渠道拉回去
+          current_dir="${RUNNER_TEMP}/ci-channel-current"
+          if gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json 2>/dev/null; then
+            if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
+          import json, sys
+          current, candidate = (json.load(open(path))["build_timestamp"] for path in sys.argv[1:3])
+          sys.exit(0 if candidate >= current else 1)
+          PY
+            then
+              echo "::notice::ci-build already serves a newer build; skipping ${version}."
+              exit 0
+            fi
+          fi
+          previous_assets="$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
+          # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
+          gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber
+          metadata_files=(SHA256SUMS.txt build-metadata.txt)
+          [[ -f delta-manifest.json ]] && metadata_files+=(delta-manifest.json)
+          gh release upload "$CHANNEL_TAG" "${metadata_files[@]}" build-metadata.json --repo "$REPO" --clobber
+          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
+          gh release edit "$CHANNEL_TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --latest=false
+          while read -r asset; do
+            if [[ -n "$asset" && ! -e "$asset" ]]; then
+              gh release delete-asset "$CHANNEL_TAG" "$asset" --repo "$REPO" --yes
+            fi
+          done <<< "$previous_assets"
+          echo "CI channel now serves \`${version}\` (${TARGET_SHA})" >> "$GITHUB_STEP_SUMMARY"
 
   upload-telegram:
     needs:

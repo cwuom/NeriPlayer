@@ -14,7 +14,6 @@ import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -33,8 +32,8 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             initialized = manager.initialized,
             hasCurrentSong = hasCurrentSong(song),
             resumeRequested = manager.resumePlaybackRequested,
-            playJobActive = jobIsActive(manager.playJob),
-            pendingPauseJobActive = jobIsActive(manager.pendingPauseJob),
+            playJobActive = jobIsActive(manager.playbackAttempt.playJob),
+            pendingPauseJobActive = manager.playbackVolume.isPendingPauseActive(),
             playWhenReady = manager.playWhenReadyFlow.value,
             isPlaying = manager.isPlayingFlow.value,
             playerPlaybackState = manager.playerPlaybackStateFlow.value,
@@ -52,7 +51,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         restoreRequested(includeRestore) && isRestorableSong(song)
 
     private fun restoreRequested(includeRestore: Boolean): Boolean =
-        if (includeRestore) PlayerManager.restoredShouldResumePlayback else false
+        if (includeRestore) PlayerManager.playbackResume.restoredShouldResume else false
 
     private fun readPositionIfRequested(includePosition: Boolean): Long =
         if (includePosition) runCatching {
@@ -84,7 +83,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         val native = UsbExclusiveSessionController.state.value
         return UsbFocusSnapshot(
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
-            mixedPlayback = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlayback = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             effectiveNativePath = path.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB,
             requestedNativePath = path.requestedPath == UsbExclusiveAudioPathState.REQUESTED_NATIVE_USB,
             sinkPlaying = path.sinkPlaying,
@@ -138,7 +137,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
     }
 
     override fun pauseForUsbFocusLoss(change: Int) {
-        PlayerManager.pauseImpl(
+        PlayerManager.playbackTransport.pauseImpl(
             forcePersist = false,
             commandSource = PlaybackCommandSource.REMOTE_SYNC,
             allowFadeOut = false,

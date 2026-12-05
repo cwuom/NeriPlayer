@@ -110,7 +110,7 @@ class DownloadExecutionRecoveryAdmissionRaceTest : DownloadExecutionHostTestSupp
             requests.drop(window).forEach { request ->
                 assertEquals("QUEUED", store.currentState(context, request.operationId))
             }
-            assertTrue("failed admission must not retain a transfer reservation", host.transferReservationOwners.isEmpty())
+            assertTrue("failed admission must not retain a transfer reservation", !host.hasTransferReservations())
             assertTrue("failed admission must release durable host ownership", heldAdmissions.isEmpty())
 
             assertEquals(DownloadExecutionPumpResult.Completed, host.pump(context))

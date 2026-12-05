@@ -101,12 +101,20 @@ class ConditionalHttpDataSourceFactory(
 
     override fun createDataSource(): HttpDataSource = createDataSource(baseFactory)
 
-    internal fun forLanRelay(calls: okhttp3.Call.Factory): DataSource.Factory {
-        val relayFactory = OkHttpDataSource.Factory(calls)
-        return DataSource.Factory { createDataSource(relayFactory) }
+    internal fun forLanRelay(calls: okhttp3.Call.Factory): DataSource.Factory =
+        withCalls(calls, preserveExplicitRange = true)
+
+    internal fun forMediaPrefetch(calls: okhttp3.Call.Factory): DataSource.Factory = withCalls(calls)
+
+    private fun withCalls(calls: okhttp3.Call.Factory, preserveExplicitRange: Boolean = false): DataSource.Factory {
+        val upstream = OkHttpDataSource.Factory(calls)
+        return DataSource.Factory { createDataSource(upstream, preserveExplicitRange) }
     }
 
-    private fun createDataSource(upstream: HttpDataSource.Factory): HttpDataSource {
+    private fun createDataSource(
+        upstream: HttpDataSource.Factory,
+        preserveExplicitRange: Boolean = false,
+    ): HttpDataSource {
         val dataSource = ServerAwareHttpDataSource(ResumableChunkedHttpDataSource(
             upstreamFactory = upstream,
             transformDataSpec = { dataSpec ->
@@ -114,7 +122,7 @@ class ConditionalHttpDataSourceFactory(
                 when {
                     shouldInjectBiliHeaders(dataSpec.uri, host) -> buildBiliDataSpec(dataSpec, host)
                     shouldInjectYouTubeHeaders(dataSpec.uri) -> {
-                        buildYouTubeDataSpec(dataSpec)
+                        buildYouTubeDataSpec(dataSpec, preserveExplicitRange)
                     }
                     else -> dataSpec
                 }
@@ -205,15 +213,14 @@ class ConditionalHttpDataSourceFactory(
         )
     }
 
-    private fun buildYouTubeDataSpec(dataSpec: DataSpec): DataSpec {
+    private fun buildYouTubeDataSpec(dataSpec: DataSpec, preserveExplicitRange: Boolean): DataSpec {
         val streamUrl = dataSpec.uri.toString()
-        // media3 derives the only Range header from DataSpec position and length
-        val headers = removeExplicitRangeHeader(
-            buildYouTubeHeaders(
-                original = dataSpec.httpRequestHeaders,
-                streamUrl = streamUrl
-            )
+        val injectedHeaders = buildYouTubeHeaders(
+            original = dataSpec.httpRequestHeaders,
+            streamUrl = streamUrl
         )
+        // 无校验器的 LAN 中继需要保留整段请求，普通播放仍由 Media3 生成 Range
+        val headers = if (preserveExplicitRange) injectedHeaders else removeExplicitRangeHeader(injectedHeaders)
         return dataSpec.buildUpon()
             .setHttpRequestHeaders(headers)
             .build()

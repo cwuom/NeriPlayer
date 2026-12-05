@@ -9,7 +9,6 @@ import androidx.media3.datasource.cache.Cache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lifecycle.recordStorageCacheOwner
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -19,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 
 internal const val CACHED_PLAYBACK_DESCRIPTOR_VERSION = 2
 internal const val CACHED_PLAYBACK_DESCRIPTOR_METADATA_KEY =
@@ -316,7 +316,192 @@ private fun Cache.clearCachedPlaybackResourceUnsafe(cacheKey: String): Boolean {
     }
 }
 
-private object PlaybackCacheSafetyTracker {
+internal class PlaybackCacheDescriptors(
+    private val engine: PlayerEngineHandles
+) {
+    private val safetyTracker = PlaybackCacheSafetyTracker()
+
+    @VisibleForTesting
+    fun clearPlaybackCacheSafetyForTesting() {
+        safetyTracker.clearForTesting()
+    }
+
+    fun markPlaybackCacheKeyUnsafe(
+        mediaCache: Cache,
+        cacheKey: String
+    ) {
+        if (engine.cache !== mediaCache || cacheKey.isBlank()) return
+        safetyTracker.markUnsafe(mediaCache, cacheKey)
+        mediaCache.markCachedPlaybackResourceUnsafe(cacheKey)
+    }
+
+    fun clearPlaybackCacheKeyUnsafe(
+        mediaCache: Cache,
+        cacheKey: String
+    ): Boolean {
+        if (cacheKey.isBlank()) return true
+        if (engine.cache !== mediaCache) return false
+        return if (mediaCache.clearCachedPlaybackResourceUnsafe(cacheKey)) {
+            if (engine.cache !== mediaCache) return false
+            safetyTracker.clearUnsafe(mediaCache, cacheKey)
+            true
+        } else {
+            if (engine.cache === mediaCache) {
+                safetyTracker.markUnsafe(mediaCache, cacheKey)
+            }
+            false
+        }
+    }
+
+    fun isPlaybackCacheKeyUnsafe(cacheKey: String): Boolean {
+        return safetyTracker.isUnsafe(engine.cache, cacheKey)
+    }
+
+    private fun loadPersistedPlaybackCacheKeySafety(
+        mediaCache: Cache,
+        cacheKey: String
+    ): Boolean {
+        if (engine.cache !== mediaCache) return false
+        if (!mediaCache.isCachedPlaybackResourceUnsafe(cacheKey)) return false
+        if (engine.cache !== mediaCache) return false
+        safetyTracker.markUnsafe(mediaCache, cacheKey)
+        return true
+    }
+
+    suspend fun loadPlaybackCacheKeySafety(cacheKey: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext false
+            safetyTracker.isUnsafe(mediaCache, cacheKey) ||
+                loadPersistedPlaybackCacheKeySafety(mediaCache, cacheKey)
+        }
+    }
+
+    fun safeCustomPlaybackCacheKey(cacheKey: String): String? {
+        return cacheKey.takeIf {
+            it.isNotBlank() &&
+                !safetyTracker.isUnsafe(engine.cache, it)
+        }
+    }
+
+    suspend fun synchronizeCachedPlaybackDescriptor(
+        cacheKey: String,
+        audioInfo: PlaybackAudioInfo?,
+        expectedContentLength: Long?,
+        representationIdentity: String?,
+        ownerSong: SongItem? = null,
+        shouldApplyMutation: () -> Boolean = { true }
+    ): CachedPlaybackDescriptorSynchronizationResult = withContext(Dispatchers.IO) {
+        if (cacheKey.isBlank()) {
+            return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
+        }
+        val mediaCache = engine.awaitPlaybackMediaCache()
+            ?: return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
+        if (engine.cache !== mediaCache) {
+            return@withContext CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+        }
+        loadPersistedPlaybackCacheKeySafety(mediaCache, cacheKey)
+        val remoteAudioInfo = audioInfo
+            ?.takeUnless { it.source == PlaybackAudioSource.LOCAL }
+            ?: return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
+        val descriptor = cachedPlaybackDescriptorFromAudioInfo(
+            audioInfo = remoteAudioInfo,
+            expectedContentLength = expectedContentLength,
+            representationIdentity = representationIdentity
+        )
+        val expectedLength = expectedContentLength?.takeIf { it > 0L }
+
+        runCatching<CachedPlaybackDescriptorSynchronizationResult> {
+            fun canMutate(): Boolean = engine.cache === mediaCache && shouldApplyMutation()
+
+            if (!canMutate()) {
+                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+            }
+
+            val cachedSpans = mediaCache.getCachedSpans(cacheKey)
+            if (engine.cache !== mediaCache) {
+                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+            }
+            val hasCachedData = cachedSpans.isNotEmpty()
+            val cachedContentLength = if (hasCachedData) {
+                ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
+            } else {
+                0L
+            }
+            val existingDescriptor = if (hasCachedData) {
+                mediaCache.readCachedPlaybackDescriptor(cacheKey)
+            } else {
+                null
+            }
+            if (engine.cache !== mediaCache) {
+                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+            }
+            val shouldReplaceForLength = expectedLength != null &&
+                hasCachedData &&
+                shouldReplaceCachedPreviewResource(cachedContentLength, expectedLength)
+            val shouldReplaceForDescriptor = hasCachedData &&
+                existingDescriptor?.matches(
+                    audioInfo = remoteAudioInfo,
+                    expectedContentLength = expectedContentLength,
+                    representationIdentity = representationIdentity
+                ) != true
+            val shouldReplaceUnsafeResource = hasCachedData &&
+                safetyTracker.isUnsafe(mediaCache, cacheKey)
+
+            if (
+                shouldReplaceForLength ||
+                    shouldReplaceForDescriptor ||
+                    shouldReplaceUnsafeResource
+            ) {
+                if (!canMutate()) {
+                    return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+                }
+                mediaCache.removeResource(cacheKey)
+                if (engine.cache !== mediaCache) {
+                    return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+                }
+                if (mediaCache.getCachedSpans(cacheKey).isNotEmpty()) {
+                    markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+                    NPLogger.w(
+                        "NERI-PlayerManager",
+                        "缓存资源未完全移除，保留旧描述符: key=$cacheKey"
+                    )
+                    return@runCatching CachedPlaybackDescriptorSynchronizationResult.CACHE_UNUSABLE
+                }
+                NPLogger.w(
+                    "NERI-PlayerManager",
+                    "缓存表示不匹配，移除旧资源: key=$cacheKey, " +
+                        "source=${remoteAudioInfo.source}, lengthMismatch=$shouldReplaceForLength"
+                )
+            }
+
+            if (!canMutate()) {
+                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+            }
+            mediaCache.writeCachedPlaybackDescriptor(cacheKey, descriptor)
+            if (ownerSong != null && canMutate()) mediaCache.recordStorageCacheOwner(cacheKey, ownerSong)
+            if (engine.cache !== mediaCache) {
+                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+            }
+            safetyTracker.clearUnsafe(mediaCache, cacheKey)
+            CachedPlaybackDescriptorSynchronizationResult.APPLIED
+        }.getOrElse { error ->
+            if (engine.cache === mediaCache) {
+                markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+            }
+            NPLogger.w(
+                "NERI-PlayerManager",
+                "同步播放缓存描述符失败: key=$cacheKey, error=${error.message}"
+            )
+            if (engine.cache === mediaCache) {
+                CachedPlaybackDescriptorSynchronizationResult.CACHE_UNUSABLE
+            } else {
+                CachedPlaybackDescriptorSynchronizationResult.SKIPPED
+            }
+        }
+    }
+}
+
+private class PlaybackCacheSafetyTracker {
     private val lock = Any()
     private var cacheOwner: WeakReference<Cache>? = null
     private val unsafeKeys = mutableSetOf<String>()
@@ -355,185 +540,6 @@ private object PlaybackCacheSafetyTracker {
         if (cacheOwner?.get() !== cache) {
             cacheOwner = WeakReference(cache)
             unsafeKeys.clear()
-        }
-    }
-}
-
-@VisibleForTesting
-internal fun clearPlaybackCacheSafetyForTesting() {
-    PlaybackCacheSafetyTracker.clearForTesting()
-}
-
-internal fun PlayerManager.markPlaybackCacheKeyUnsafe(
-    mediaCache: Cache,
-    cacheKey: String
-) {
-    if (cache !== mediaCache || cacheKey.isBlank()) return
-    PlaybackCacheSafetyTracker.markUnsafe(mediaCache, cacheKey)
-    mediaCache.markCachedPlaybackResourceUnsafe(cacheKey)
-}
-
-internal fun PlayerManager.clearPlaybackCacheKeyUnsafe(
-    mediaCache: Cache,
-    cacheKey: String
-): Boolean {
-    if (cacheKey.isBlank()) return true
-    if (cache !== mediaCache) return false
-    return if (mediaCache.clearCachedPlaybackResourceUnsafe(cacheKey)) {
-        if (cache !== mediaCache) return false
-        PlaybackCacheSafetyTracker.clearUnsafe(mediaCache, cacheKey)
-        true
-    } else {
-        if (cache === mediaCache) {
-            PlaybackCacheSafetyTracker.markUnsafe(mediaCache, cacheKey)
-        }
-        false
-    }
-}
-
-internal fun PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey: String): Boolean {
-    return PlaybackCacheSafetyTracker.isUnsafe(cache, cacheKey)
-}
-
-private fun PlayerManager.loadPersistedPlaybackCacheKeySafety(
-    mediaCache: Cache,
-    cacheKey: String
-): Boolean {
-    if (cache !== mediaCache) return false
-    if (!mediaCache.isCachedPlaybackResourceUnsafe(cacheKey)) return false
-    if (cache !== mediaCache) return false
-    PlaybackCacheSafetyTracker.markUnsafe(mediaCache, cacheKey)
-    return true
-}
-
-internal suspend fun PlayerManager.loadPlaybackCacheKeySafety(cacheKey: String): Boolean {
-    return withContext(Dispatchers.IO) {
-        val mediaCache = cache ?: return@withContext false
-        PlaybackCacheSafetyTracker.isUnsafe(mediaCache, cacheKey) ||
-            loadPersistedPlaybackCacheKeySafety(mediaCache, cacheKey)
-    }
-}
-
-internal fun PlayerManager.safeCustomPlaybackCacheKey(cacheKey: String): String? {
-    return cacheKey.takeIf {
-        it.isNotBlank() &&
-            !PlaybackCacheSafetyTracker.isUnsafe(cache, it)
-    }
-}
-
-internal suspend fun PlayerManager.synchronizeCachedPlaybackDescriptor(
-    cacheKey: String,
-    audioInfo: PlaybackAudioInfo?,
-    expectedContentLength: Long?,
-    representationIdentity: String?,
-    ownerSong: SongItem? = null,
-    shouldApplyMutation: () -> Boolean = { true }
-): CachedPlaybackDescriptorSynchronizationResult = withContext(Dispatchers.IO) {
-    if (cacheKey.isBlank()) {
-        return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
-    }
-    val mediaCache = cache
-        ?: return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
-    if (cache !== mediaCache) {
-        return@withContext CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-    }
-    loadPersistedPlaybackCacheKeySafety(mediaCache, cacheKey)
-    val remoteAudioInfo = audioInfo
-        ?.takeUnless { it.source == PlaybackAudioSource.LOCAL }
-        ?: return@withContext CachedPlaybackDescriptorSynchronizationResult.NO_METADATA
-    val descriptor = cachedPlaybackDescriptorFromAudioInfo(
-        audioInfo = remoteAudioInfo,
-        expectedContentLength = expectedContentLength,
-        representationIdentity = representationIdentity
-    )
-    val expectedLength = expectedContentLength?.takeIf { it > 0L }
-
-    runCatching<CachedPlaybackDescriptorSynchronizationResult> {
-        fun canMutate(): Boolean = cache === mediaCache && shouldApplyMutation()
-
-        if (!canMutate()) {
-            return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-        }
-
-        val cachedSpans = mediaCache.getCachedSpans(cacheKey)
-        if (cache !== mediaCache) {
-            return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-        }
-        val hasCachedData = cachedSpans.isNotEmpty()
-        val cachedContentLength = if (hasCachedData) {
-            ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
-        } else {
-            0L
-        }
-        val existingDescriptor = if (hasCachedData) {
-            mediaCache.readCachedPlaybackDescriptor(cacheKey)
-        } else {
-            null
-        }
-        if (cache !== mediaCache) {
-            return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-        }
-        val shouldReplaceForLength = expectedLength != null &&
-            hasCachedData &&
-            shouldReplaceCachedPreviewResource(cachedContentLength, expectedLength)
-        val shouldReplaceForDescriptor = hasCachedData &&
-            existingDescriptor?.matches(
-                audioInfo = remoteAudioInfo,
-                expectedContentLength = expectedContentLength,
-                representationIdentity = representationIdentity
-            ) != true
-        val shouldReplaceUnsafeResource = hasCachedData &&
-            PlaybackCacheSafetyTracker.isUnsafe(mediaCache, cacheKey)
-
-        if (
-            shouldReplaceForLength ||
-                shouldReplaceForDescriptor ||
-                shouldReplaceUnsafeResource
-        ) {
-            if (!canMutate()) {
-                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-            }
-            mediaCache.removeResource(cacheKey)
-            if (cache !== mediaCache) {
-                return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-            }
-            if (mediaCache.getCachedSpans(cacheKey).isNotEmpty()) {
-                markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
-                NPLogger.w(
-                    "NERI-PlayerManager",
-                    "缓存资源未完全移除，保留旧描述符: key=$cacheKey"
-                )
-                return@runCatching CachedPlaybackDescriptorSynchronizationResult.CACHE_UNUSABLE
-            }
-            NPLogger.w(
-                "NERI-PlayerManager",
-                "缓存表示不匹配，移除旧资源: key=$cacheKey, " +
-                    "source=${remoteAudioInfo.source}, lengthMismatch=$shouldReplaceForLength"
-            )
-        }
-
-        if (!canMutate()) {
-            return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-        }
-        mediaCache.writeCachedPlaybackDescriptor(cacheKey, descriptor)
-        if (ownerSong != null && canMutate()) mediaCache.recordStorageCacheOwner(cacheKey, ownerSong)
-        if (cache !== mediaCache) {
-            return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
-        }
-        PlaybackCacheSafetyTracker.clearUnsafe(mediaCache, cacheKey)
-        CachedPlaybackDescriptorSynchronizationResult.APPLIED
-    }.getOrElse { error ->
-        if (cache === mediaCache) {
-            markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
-        }
-        NPLogger.w(
-            "NERI-PlayerManager",
-            "同步播放缓存描述符失败: key=$cacheKey, error=${error.message}"
-        )
-        if (cache === mediaCache) {
-            CachedPlaybackDescriptorSynchronizationResult.CACHE_UNUSABLE
-        } else {
-            CachedPlaybackDescriptorSynchronizationResult.SKIPPED
         }
     }
 }

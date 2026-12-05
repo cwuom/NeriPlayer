@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.shouldUseTransactionalStagedWriteImpl
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,5 +27,5 @@ class LocalMediaTransactionalWritePolicyTest {
     }
 
     private fun usesStagedWrite(scheme: String?, path: String?) =
-        LocalMediaSupport.shouldUseTransactionalStagedWriteImpl(sourceScheme = scheme, sourcePath = path)
+        shouldUseTransactionalStagedWriteImpl(sourceScheme = scheme, sourcePath = path)
 }

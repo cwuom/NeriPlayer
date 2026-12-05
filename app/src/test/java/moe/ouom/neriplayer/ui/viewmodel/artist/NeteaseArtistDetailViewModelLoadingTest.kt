@@ -3,14 +3,17 @@ package moe.ouom.neriplayer.ui.viewmodel.artist
 import moe.ouom.neriplayer.ui.i18n.UiText
 import android.app.Application
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -244,6 +247,121 @@ class NeteaseArtistDetailViewModelLoadingTest {
     }
 
     @Test
+    fun `late songs from a previous artist cannot enter the next artist page`() = runTest {
+        val io = TestCoroutineScheduler()
+        val fixture = fixture(StandardTestDispatcher(io))
+        fixture.songs = """{"code":200,"more":true,"songs":[{"id":1,"name":"Old"}]}"""
+        fixture.viewModel.start(NeteaseArtistSummary(3L, "Old artist"))
+        runCurrent()
+        io.runCurrent()
+        runCurrent()
+        assertEquals(listOf(1L), fixture.viewModel.uiState.value.songs.map { it.id })
+
+        fixture.songs = """{"code":200,"more":false,"songs":[{"id":2,"name":"Stale"}]}"""
+        fixture.viewModel.loadMoreSongs()
+        runCurrent()
+        io.runCurrent()
+        fixture.songs = """{"code":200,"more":true,"songs":[{"id":10,"name":"New"}]}"""
+        fixture.viewModel.start(NeteaseArtistSummary(4L, "New artist"))
+        runCurrent()
+
+        assertTrue(fixture.viewModel.uiState.value.loading)
+        assertTrue(fixture.viewModel.uiState.value.songs.isEmpty())
+        io.runCurrent()
+        runCurrent()
+        assertEquals(listOf(10L), fixture.viewModel.uiState.value.songs.map { it.id })
+    }
+
+    @Test
+    fun `late albums from before a refresh cannot enter the refreshed page`() = runTest {
+        val io = TestCoroutineScheduler()
+        val fixture = fixture(StandardTestDispatcher(io))
+        fixture.albums = """{"code":200,"more":true,"hotAlbums":[{"id":1,"name":"First"}]}"""
+        val artist = NeteaseArtistSummary(4L, "Artist")
+        fixture.viewModel.start(artist)
+        runCurrent()
+        io.runCurrent()
+        runCurrent()
+        assertEquals(listOf(1L), fixture.viewModel.uiState.value.albums.map { it.id })
+
+        fixture.albums = """{"code":200,"more":false,"hotAlbums":[{"id":2,"name":"Stale"}]}"""
+        fixture.viewModel.loadMoreAlbums()
+        runCurrent()
+        io.runCurrent()
+        fixture.viewModel.start(artist, forceRefresh = true)
+        runCurrent()
+
+        assertTrue(fixture.viewModel.uiState.value.loading)
+        assertTrue(fixture.viewModel.uiState.value.albums.isEmpty())
+        io.runCurrent()
+        runCurrent()
+        assertEquals(listOf(2L), fixture.viewModel.uiState.value.albums.map { it.id })
+    }
+
+    @Test
+    fun `repeated song pagination before dispatch loads only one page`() = runTest {
+        val fixture = fixture()
+        fixture.songs = """{"code":200,"more":true,"songs":[{"id":1,"name":"First"}]}"""
+        fixture.viewModel.start(NeteaseArtistSummary(3L, "Artist"))
+        advanceUntilIdle()
+        fixture.songs = """{"code":200,"more":false,"songs":[{"id":2,"name":"Second"}]}"""
+
+        fixture.viewModel.loadMoreSongs()
+        fixture.viewModel.loadMoreSongs()
+        advanceUntilIdle()
+
+        assertEquals(listOf(1L, 2L), fixture.viewModel.uiState.value.songs.map { it.id })
+        verify(fixture.client, times(1)).getArtistSongs(3L, "hot", 1, 50)
+        verify(fixture.client, never()).getArtistSongs(3L, "hot", 2, 50)
+    }
+
+    @Test
+    fun `song offsets count raw rows including skipped entries`() = runTest {
+        val fixture = fixture()
+        fixture.songs = """{"code":200,"more":true,"songs":[{"id":1,"name":"First"},null]}"""
+        fixture.viewModel.start(NeteaseArtistSummary(3L, "Artist"))
+        advanceUntilIdle()
+        fixture.songs = """{"code":200,"more":true,"songs":[false,{"id":2,"name":"Second"}]}"""
+
+        fixture.viewModel.loadMoreSongs()
+        advanceUntilIdle()
+        verify(fixture.client).getArtistSongs(3L, "hot", 2, 50)
+        assertEquals(listOf(1L, 2L), fixture.viewModel.uiState.value.songs.map { it.id })
+
+        fixture.songs = """{"code":200,"more":true,"songs":[]}"""
+        fixture.viewModel.loadMoreSongs()
+        advanceUntilIdle()
+        verify(fixture.client).getArtistSongs(3L, "hot", 4, 50)
+        assertFalse(fixture.viewModel.uiState.value.songsHasMore)
+        fixture.viewModel.loadMoreSongs()
+        advanceUntilIdle()
+        verify(fixture.client, times(1)).getArtistSongs(3L, "hot", 4, 50)
+    }
+
+    @Test
+    fun `album offsets count raw rows including skipped entries`() = runTest {
+        val fixture = fixture()
+        fixture.albums = """{"code":200,"more":true,"hotAlbums":[null,{"id":1,"name":"First"}]}"""
+        fixture.viewModel.start(NeteaseArtistSummary(4L, "Artist"))
+        advanceUntilIdle()
+        fixture.albums = """{"code":200,"more":true,"hotAlbums":[{"id":0,"name":"Invalid"},{"id":2,"name":"Second"}]}"""
+
+        fixture.viewModel.loadMoreAlbums()
+        advanceUntilIdle()
+        verify(fixture.client).getArtistAlbums(4L, 2, 30)
+        assertEquals(listOf(1L, 2L), fixture.viewModel.uiState.value.albums.map { it.id })
+
+        fixture.albums = """{"code":200,"more":true,"hotAlbums":[]}"""
+        fixture.viewModel.loadMoreAlbums()
+        advanceUntilIdle()
+        verify(fixture.client).getArtistAlbums(4L, 4, 30)
+        assertFalse(fixture.viewModel.uiState.value.albumsHasMore)
+        fixture.viewModel.loadMoreAlbums()
+        advanceUntilIdle()
+        verify(fixture.client, times(1)).getArtistAlbums(4L, 4, 30)
+    }
+
+    @Test
     fun `paging is ignored before an artist is loaded`() = runTest {
         val fixture = fixture()
 
@@ -380,7 +498,7 @@ class NeteaseArtistDetailViewModelLoadingTest {
         assertEquals(1, fixture.addedFavorites.size)
     }
 
-    private suspend fun TestScope.fixture(): Fixture {
+    private suspend fun TestScope.fixture(ioDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)): Fixture {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val application = mock(Application::class.java)
@@ -432,7 +550,7 @@ class NeteaseArtistDetailViewModelLoadingTest {
             nullable(String::class.java),
             anyList()
         )
-        fixture.viewModel = NeteaseArtistDetailViewModel(application, client, repository, dispatcher)
+        fixture.viewModel = NeteaseArtistDetailViewModel(application, client, repository, ioDispatcher)
             .also(viewModels::add)
         return fixture
     }

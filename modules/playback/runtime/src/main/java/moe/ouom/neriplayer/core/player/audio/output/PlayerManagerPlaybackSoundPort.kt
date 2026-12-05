@@ -3,12 +3,10 @@ package moe.ouom.neriplayer.core.player.audio.output
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
-import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundConfig
 
 internal object PlayerManagerPlaybackSoundPort : PlaybackSoundPort {
-    override fun lyriconEnabled(): Boolean = PlayerManager.lyriconEnabled
+    override fun lyriconEnabled(): Boolean = PlayerManager.playerPreferences.lyricOutput.lyriconEnabled
 
     override fun usbExclusiveEnabled(): Boolean = PlayerManager.usbExclusivePlaybackEnabled
 
@@ -21,7 +19,7 @@ internal object PlayerManagerPlaybackSoundPort : PlaybackSoundPort {
     }
 
     override fun reconfigureUsbSinkForHighResolution() {
-        PlayerManager.scheduleUsbAudioSinkReconfiguration(
+        PlayerManager.usbSinkRouteOwner.schedule(
             reason = "playback_high_resolution_output_changed",
             allowWhilePlaybackActive = true,
             bypassCooldown = true

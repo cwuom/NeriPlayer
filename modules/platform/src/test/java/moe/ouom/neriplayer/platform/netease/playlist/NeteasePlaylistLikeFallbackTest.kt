@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.platform.netease.playlist
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
-import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRequestSessionStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -354,18 +353,11 @@ class NeteasePlaylistLikeFallbackTest {
     }
 
     private fun blockRequests(client: NeteaseClient) {
-        val store = NeteaseClient::class.java.getDeclaredField("sessionStore").run {
-            isAccessible = true
-            get(client) as NeteaseRequestSessionStore
-        }
-        val session = store.currentSession()
+        val session = client.sessionStoreForTest().currentSession()
         val offlineClient = session.okHttpClient.newBuilder().addInterceptor {
             error("Unexpected request after account switch")
         }.build()
-        session.javaClass.getDeclaredField("okHttpClient").apply {
-            isAccessible = true
-            set(session, offlineClient)
-        }
+        session.setOkHttpClientForTest(offlineClient)
     }
 
     private fun mixedBatchClient(): NeteaseClient {

@@ -1,0 +1,169 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/platform/lyrics/repository/AmllLyricsResolver.kt",
+    "moe/ouom/neriplayer/platform/comments/repository/NeteaseCommentPagination.kt",
+    "moe/ouom/neriplayer/platform/comments/CommentMemoryCache.kt",
+    "moe/ouom/neriplayer/platform/netease/mapping/**/*.kt",
+    "moe/ouom/neriplayer/platform/netease/playlist/**/*.kt",
+    "moe/ouom/neriplayer/platform/bilibili/api/comment/BiliCommentApi.kt",
+    "moe/ouom/neriplayer/platform/bilibili/api/auth/BiliCookieSession.kt",
+    "moe/ouom/neriplayer/platform/bilibili/api/http/BiliRequestSupport.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/challenge/YouTubeStreamingCipherResolution.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/protocol/YouTubePlayerRequestComposer.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/protocol/YouTubePlayerResponseParsers.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/playback/YouTubePlayableAudioSelection.kt",
+    "moe/ouom/neriplayer/platform/youtube/cache/YouTubePlayableAudioCache.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/bootstrap/YouTubePlaybackBootstrapOwner.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/playback/YouTubePlaybackStreamAccessOwner.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/potoken/YouTubePlaybackManifestPoToken.kt",
+    "moe/ouom/neriplayer/platform/youtube/repository/YouTubePlaybackDependencies.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/transport/YouTubePlaybackHttpPolicy.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/protocol/YouTubeMusicRequestContext.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/parser/YouTubeMusicResponseParser.kt",
+    "moe/ouom/neriplayer/platform/lyrics/repository/AmllLyricsRepository.kt",
+    "moe/ouom/neriplayer/platform/lyrics/repository/KugouLyricsRepository.kt",
+    "moe/ouom/neriplayer/platform/lyrics/repository/LrcLibLyricsRepository.kt",
+    "moe/ouom/neriplayer/platform/lyrics/repository/QQMusicLyricsRepository.kt",
+    "moe/ouom/neriplayer/platform/lyrics/matching/QQMusicLyricSelection.kt",
+    "moe/ouom/neriplayer/platform/lyrics/matching/LyricMatchSupplementalSignals.kt",
+    "moe/ouom/neriplayer/platform/youtube/auth/web/YouTubeWebSessionAdapter.kt",
+    "moe/ouom/neriplayer/platform/youtube/api/protocol/PreparedYouTubePlayerRequest.kt"
+  ],
+  "method_scopes": [
+    {
+      "source": "moe/ouom/neriplayer/platform/lyrics/api/client/AmllTtmlClient.kt",
+      "class": "moe.ouom.neriplayer.platform.lyrics.api.client.AmllTtmlClient",
+      "methods": [
+        "executeString",
+        "executeString$lambda$0"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/search/api/client/CloudMusicSearchApi.kt",
+      "class": "moe.ouom.neriplayer.platform.search.api.client.CloudMusicSearchApi",
+      "methods": [
+        "<init>",
+        "logResponseSummary"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/search/api/client/QQMusicSearchApi.kt",
+      "class": "moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi",
+      "methods": [
+        "<init>",
+        "logDetailResponse"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/lyrics/search/SearchManager.kt",
+      "class": "moe.ouom.neriplayer.platform.lyrics.search.SearchManager",
+      "methods": [
+        "<init>"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/BiliCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.BiliCommentRepository",
+      "methods": [
+        "<init>",
+        "cachedComments",
+        "loadComments",
+        "setLiked",
+        "sendComment"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/BiliCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.BiliCommentRepository$loadComments$root$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/BiliCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.BiliCommentRepository$setLiked$root$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/BiliCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.BiliCommentRepository$sendComment$root$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/NeteaseCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.NeteaseCommentRepository",
+      "methods": [
+        "<init>",
+        "cachedComments",
+        "loadComments",
+        "setLiked",
+        "sendComment"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/NeteaseCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.NeteaseCommentRepository$loadComments$raw$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/NeteaseCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.NeteaseCommentRepository$setLiked$root$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/comments/repository/NeteaseCommentRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.comments.repository.NeteaseCommentRepository$sendComment$root$1",
+      "methods": [
+        "invokeSuspend"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/youtube/repository/YouTubeMusicPlaybackRepository.kt",
+      "class": "moe.ouom.neriplayer.platform.youtube.repository.YouTubeMusicPlaybackRepository",
+      "methods": [
+        "<init>",
+        "getBootstrapCache",
+        "clearAuthBoundCaches",
+        "warmWebPoTokenSessionAsync",
+        "bootstrap",
+        "maybeAttachGvsPoToken",
+        "prefetchWebRemixPoToken",
+        "shouldPrefetchWebRemixPoToken",
+        "resolveHlsPlayableAudio",
+        "getCachedPlayableAudio",
+        "cachePlayableAudio",
+        "selectPreferredPlayableAudio$platform",
+        "shouldReturnPlayableAudioImmediately",
+        "createStreamingCipherResolver",
+        "postPlayerRequest",
+        "playerRequestSignatureTimestamp",
+        "logWebRemixPlayerRequest",
+        "selectPlayerResponseRoot"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/platform/bilibili/api/client/BiliClient.kt",
+      "class": "moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient",
+      "methods": [
+        "<init>",
+        "getEffectiveCookies",
+        "getVideoComments",
+        "getVideoComments$default",
+        "hasCommentLogin",
+        "commentCacheSessionKey",
+        "getVideoCommentReplies",
+        "sendVideoComment",
+        "sendVideoComment$default",
+        "setVideoCommentLiked"
+      ]
+    }
+  ]
+}

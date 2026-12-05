@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
+import moe.ouom.neriplayer.core.download.execution.persistence.CancellationBoundary
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -676,7 +677,7 @@ class DownloadRecoveryRoomStoreGroup2Test : DownloadRecoveryRoomStoreTestSupport
                 .requestCancelForStableKeysBefore(
                     context = context,
                     boundaries = listOf(
-                        DownloadExecutionRoomStore.CancellationBoundary(
+                        CancellationBoundary(
                             stableKey = song.stableKey(),
                             createdAtMsAtMost = 100L
                         )

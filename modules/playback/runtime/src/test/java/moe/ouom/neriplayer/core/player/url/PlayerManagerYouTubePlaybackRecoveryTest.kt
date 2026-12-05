@@ -6,13 +6,82 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.StuckPlayerException
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.url.cache.offlineCacheKeyFromUrl
+import moe.ouom.neriplayer.core.player.url.refresh.isMissingLocalPlaybackError
+import moe.ouom.neriplayer.core.player.url.refresh.resolveYouTubePlaybackRecoveryStrategy
+import moe.ouom.neriplayer.core.player.url.refresh.shouldAdvanceAfterStuckTrackEnd
+import moe.ouom.neriplayer.core.player.url.refresh.shouldAttemptCachedPlaybackRepair
+import moe.ouom.neriplayer.core.player.url.refresh.shouldAttemptYouTubePlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheAfterPlaybackFailure
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheForPlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCachedResourceForPlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldRecoverMissingLocalPlayback
+import moe.ouom.neriplayer.core.player.url.refresh.shouldTreatPlaybackFailureAsTrackEnd
+import moe.ouom.neriplayer.core.player.url.refresh.youtubePlaybackRecoveryStrategyForError
 
 class PlayerManagerYouTubePlaybackRecoveryTest {
+
+    @Test
+    fun `initial LAN source resolution requires a trusted direct stream without lowering the chosen quality`() {
+        val strategy = listenTogetherYouTubeRecoveryStrategy("very_high", progressiveRelay = true)
+
+        assertTrue(strategy.requireDirect)
+        assertFalse(strategy.allowUnverifiedDirectFallback)
+        assertFalse(strategy.preferM4a)
+        assertEquals("very_high", strategy.preferredQualityOverride)
+    }
+
+    @Test
+    fun `initial cloud sharing preserves its ordinary playback fallback policy`() {
+        val strategy = listenTogetherYouTubeRecoveryStrategy("very_high", progressiveRelay = false)
+
+        assertFalse(strategy.requireDirect)
+        assertTrue(strategy.allowUnverifiedDirectFallback)
+        assertFalse(strategy.preferM4a)
+        assertEquals("very_high", strategy.preferredQualityOverride)
+    }
+
+    @Test
+    fun `LAN bad HTTP status recovery keeps the strict m4a fallback usable as one shared file`() {
+        val recovery = resolveYouTubePlaybackRecoveryStrategy(
+            playbackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS), isOfflineCache = false
+        )
+        val strategy = listenTogetherYouTubeRecoveryStrategy("very_high", progressiveRelay = true, recovery = recovery)
+
+        assertTrue(strategy.requireDirect)
+        assertFalse(strategy.allowUnverifiedDirectFallback)
+        assertTrue(strategy.preferM4a)
+        assertEquals("high", strategy.preferredQualityOverride)
+    }
+
+    @Test
+    fun `cloud bad HTTP status recovery can still leave a rejected direct stream for HLS`() {
+        val recovery = resolveYouTubePlaybackRecoveryStrategy(
+            playbackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS), isOfflineCache = false
+        )
+        val strategy = listenTogetherYouTubeRecoveryStrategy("very_high", progressiveRelay = false, recovery = recovery)
+
+        assertFalse(strategy.requireDirect)
+        assertFalse(strategy.allowUnverifiedDirectFallback)
+        assertTrue(strategy.preferM4a)
+    }
+
+    @Test
+    fun `a YouTube relay HTTP 403 selects the existing strict source recovery policy`() {
+        val recovery = listenTogetherYouTubeRecoveryForHttpStatus(ListenTogetherChannels.YOUTUBE_MUSIC, 403)
+
+        assertFalse(recovery!!.allowUnverifiedDirectFallback)
+        assertTrue(recovery.preferM4a)
+        assertEquals("high", recovery.preferredQualityOverride)
+        assertNull(listenTogetherYouTubeRecoveryForHttpStatus(ListenTogetherChannels.YOUTUBE_MUSIC, 200))
+        assertNull(listenTogetherYouTubeRecoveryForHttpStatus(ListenTogetherChannels.BILIBILI, 403))
+    }
 
     @Test
     fun `offline cache repair does not classify download references`() {
@@ -83,7 +152,7 @@ class PlayerManagerYouTubePlaybackRecoveryTest {
 
     @Test
     fun `non youtube song does not receive youtube recovery strategy`() {
-        val strategy = PlayerManager.youtubePlaybackRecoveryStrategyForError(
+        val strategy = youtubePlaybackRecoveryStrategyForError(
             error = playbackError(PlaybackException.ERROR_CODE_DECODING_FAILED),
             song = song(mediaUri = null),
             isOfflineCache = false

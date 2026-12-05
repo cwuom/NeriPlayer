@@ -269,8 +269,7 @@ class ConfigTransferPasswordImportTest {
                 youTubeAuthRepo = youtube,
                 ioDispatcher = ioDispatcher
             )
-            setField("configFileManager", manager)
-            setField("strings", ConfigTransferViewModel.ConfigTransferStrings.create())
+            viewModel.setConfigFileManagerForTest(manager)
             store.put("config", viewModel)
         }
 
@@ -282,13 +281,6 @@ class ConfigTransferPasswordImportTest {
             assertFalse(viewModel.uiState.value.requiresAuthStorageConfirmation)
             assertEquals("SID=synthetic-password-import", savedAuth.single().cookieHeader)
             verify(youtube).saveAuth(savedAuth.single(), allowCompatibilityStorage)
-        }
-
-        private fun setField(name: String, value: Any) {
-            ConfigTransferViewModel::class.java.getDeclaredField(name).apply {
-                isAccessible = true
-                set(viewModel, value)
-            }
         }
 
         override fun close() {

@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.core.player.engine
 
 
 import moe.ouom.neriplayer.core.player.audio.processing.StereoBalanceAudioProcessor
+import moe.ouom.neriplayer.core.player.audio.loudness.ReplayGainTagAudioSink
 import moe.ouom.neriplayer.core.player.audio.processing.VolumeNormalizationAudioProcessor
 import android.content.Context
 import android.os.Handler
@@ -48,6 +49,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
+import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.sink.UsbExclusiveAudioSink
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 
@@ -162,9 +164,11 @@ class ReactiveRenderersFactory(context: Context) : DefaultRenderersFactory(conte
             // Media3 只从未包装的 AudioTrack provider 查询路由能力
             override fun getAudioCapabilities() = outputProvider.audioCapabilities
         }
-        val usbSink = UsbExclusiveAudioSink(context.applicationContext, systemSink)
+        val usbSink = UsbExclusiveAudioSink(context.applicationContext, systemSink, host = PlayerManagerUsbExclusiveHostPort)
         usbExclusiveAudioSink = usbSink
-        return AudioEffectsAudioSink(usbSink, usbNativeOutputActive = usbSink::isNativeOutputActive)
+        return ReplayGainTagAudioSink(
+            AudioEffectsAudioSink(usbSink, usbNativeOutputActive = usbSink::isNativeOutputActive)
+        )
     }
 }
 

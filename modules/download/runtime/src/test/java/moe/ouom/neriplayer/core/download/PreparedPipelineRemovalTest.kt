@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.download
 
 import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +15,13 @@ class PreparedPipelineRemovalTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
         )
         sourceFiles.forEach { path ->
-            val source = locateProjectFile(path).readText()
+            val source = if (path.contains("/core/player/download/")) {
+                val directory = checkNotNull(projectFile(path).parentFile)
+                directory.walkTopDown().filter { it.isFile && it.extension == "kt" }
+                    .joinToString("\n") { it.readText() }
+            } else {
+                sourceFamilyFile(path).readText()
+            }
             assertFalse(
                 "$path still references the removed prepared pipeline",
                 source.contains("PreparedDownloadArtifacts")
@@ -55,19 +63,19 @@ class PreparedPipelineRemovalTest {
 
     @Test
     fun `sidecar references do not retain the removed prepared marker`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
+        val source = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/DownloadedSidecarReferences.kt"
         ).readText()
 
         assertFalse(
             "DownloadedSidecarReferences still exposes the removed prepared marker",
-            source.contains("DownloadedSidecarReferences(\n        val prepared:")
+            source.contains("DownloadedSidecarReferences(\n    val prepared:")
         )
     }
 
     @Test
     fun `production download manager does not persist stable key cancellation markers`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
 
@@ -80,7 +88,7 @@ class PreparedPipelineRemovalTest {
 
     @Test
     fun `download execution mutex does not use a 32 bit stable key hash`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
 
@@ -92,7 +100,7 @@ class PreparedPipelineRemovalTest {
 
     @Test
     fun `working file creation does not use the legacy 32 bit hash`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/working/" +
                 "ManagedDownloadWorkingStore.kt"
         ).readText()
@@ -115,9 +123,4 @@ class PreparedPipelineRemovalTest {
         }
         error("project source directory not found")
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

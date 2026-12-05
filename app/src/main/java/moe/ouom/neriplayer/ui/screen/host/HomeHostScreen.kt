@@ -48,15 +48,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -104,7 +101,6 @@ import moe.ouom.neriplayer.ui.util.savedMap
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
 import moe.ouom.neriplayer.ui.util.savedNumber
 import moe.ouom.neriplayer.ui.util.toSaveMap
-import moe.ouom.neriplayer.util.media.CoverArtColorCache
 
 // 用密封类承载四种目标
 internal sealed class HomeSelectedItem {
@@ -268,9 +264,6 @@ internal fun HomeHostScreen(
     var biliMusicRankTypeKey by rememberSaveable { mutableStateOf(BiliMusicRankType.HOT.cacheKey) }
     val biliMusicRankType = remember(biliMusicRankTypeKey) { biliMusicRankTypeOf(biliMusicRankTypeKey) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pendingNeteaseCoverWarmupJob by remember { mutableStateOf<Job?>(null) }
-    var pendingNeteaseCoverWarmupToken by remember { mutableIntStateOf(0) }
     val gridState = runtimeState.gridState
 
     fun clearPendingHomeScrollRestore() {
@@ -299,50 +292,12 @@ internal fun HomeHostScreen(
         }
     }
 
-    fun cancelPendingNeteaseCoverWarmup() {
-        pendingNeteaseCoverWarmupToken += 1
-        pendingNeteaseCoverWarmupJob?.cancel()
-        pendingNeteaseCoverWarmupJob = null
-    }
-
-    fun openAfterNeteaseCoverWarmup(
-        coverUrl: String?,
-        item: HomeSelectedItem
-    ) {
-        val token = pendingNeteaseCoverWarmupToken + 1
-        pendingNeteaseCoverWarmupToken = token
-        pendingNeteaseCoverWarmupJob?.cancel()
-        pendingNeteaseCoverWarmupJob = scope.launch {
-            CoverArtColorCache.preload(context, coverUrl, offlineMode)
-            if (pendingNeteaseCoverWarmupToken == token) {
-                ensureHomeScrollPositionCaptured()
-                selected = item
-                pendingNeteaseCoverWarmupJob = null
-            }
-        }
-    }
-
     fun openHomeSelectedItem(item: HomeSelectedItem) {
-        when (item) {
-            is HomeSelectedItem.Netease -> {
-                openAfterNeteaseCoverWarmup(item.playlist.picUrl, item)
-            }
-            is HomeSelectedItem.NeteaseAlbumList -> {
-                openAfterNeteaseCoverWarmup(item.album.picUrl, item)
-            }
-            is HomeSelectedItem.NeteasePlaylistSectionDetail -> {
-                openAfterNeteaseCoverWarmup(item.playlist.picUrl, item)
-            }
-            else -> {
-                cancelPendingNeteaseCoverWarmup()
-                ensureHomeScrollPositionCaptured()
-                selected = item
-            }
-        }
+        ensureHomeScrollPositionCaptured()
+        selected = item
     }
 
     fun closeSelectedDetail() {
-        cancelPendingNeteaseCoverWarmup()
         skipDetailCloseAnimation = false
         // 从「更多歌单」分类页进入的歌单详情，返回时先回到分类页，
         // 而不是直接退回首页，避免丢掉分类列表与它的滚动位置。
@@ -351,13 +306,11 @@ internal fun HomeHostScreen(
     }
 
     fun closeDeletedLocalPlaylist() {
-        cancelPendingNeteaseCoverWarmup()
         skipDetailCloseAnimation = true
         selected = null
     }
 
     MainTabReselectEffect(reselectRequests) {
-        cancelPendingNeteaseCoverWarmup()
         if (selected != null) {
             // 直接回首页而不是逐级返回，首页滚动位置仍按原逻辑恢复
             skipDetailCloseAnimation = false
@@ -512,6 +465,7 @@ internal fun HomeHostScreen(
                                     }
                                 },
                                 onItemClick = { pl ->
+                                    if (selected != null) return@HomeScreen
                                     skipDetailCloseAnimation = false
                                     captureHomeScrollPosition()
                                     AppContainer.launchBackgroundIo {
@@ -545,6 +499,7 @@ internal fun HomeHostScreen(
                                     openHomeSelectedItem(HomeSelectedItem.YouTubeMusic(pl))
                                 },
                                 onOpenRecent = { entry ->
+                                    if (selected != null) return@HomeScreen
                                     skipDetailCloseAnimation = false
                                     captureHomeScrollPosition()
                                     AppContainer.launchBackgroundIo {
@@ -726,14 +681,10 @@ internal fun HomeHostScreen(
                             is HomeSelectedItem.NeteasePlaylistSection -> {
                                 NeteaseHomePlaylistListScreen(
                                     source = current.source,
-                                    onBack = {
-                                        // 顶栏返回也要取消未完成的封面预热，
-                                        // 否则预热完成后会把歌单详情页重新打开。
-                                        cancelPendingNeteaseCoverWarmup()
-                                        selected = null
-                                    },
+                                    onBack = { selected = null },
                                     gridState = runtimeState.playlistSectionGridState(current.source),
                                     onPlaylistClick = { playlist ->
+                                        if (selected != current) return@NeteaseHomePlaylistListScreen
                                         skipDetailCloseAnimation = false
                                         captureHomeScrollPosition()
                                         openHomeSelectedItem(

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.data.local.media.tags.readEditableCoverBytesImpl
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -17,8 +18,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.editableCoverDecodeSampleSize
+import moe.ouom.neriplayer.data.local.media.tags.editableCoverDecodeSampleSize
 
 /** 嵌入封面的目标尺寸；车机与蓝牙常见解码上限在 500~1000 之间，原图只建议给大屏设备 */
 enum class EmbeddedCoverSizePreset(val maxEdgePx: Int?) {
@@ -105,7 +105,7 @@ object EmbeddedCoverPreparer {
         sourceReference: String,
         preset: EmbeddedCoverSizePreset
     ): PreparedEmbeddedCover? = withContext(Dispatchers.IO) {
-        val sourceBytes = LocalMediaSupport.readEditableCoverBytes(context, sourceReference)
+        val sourceBytes = readEditableCoverBytesImpl(context, sourceReference)
             ?: return@withContext null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)

@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.download
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,12 +10,10 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `cancelled download routes pending cleanup through one guarded helper`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
-        ).readText()
-        val executionBody = methodBody(source, "executeDownloadSong")
-        val attemptFailureBody = methodBody(source, "handleDownloadAttemptFailure")
+        val source = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttemptFailure.kt").readText()
+        val executionBody = methodBody(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt").readText(), "executeDownloadSong")
+        val attemptFailureBody = methodBody(source, "handleDownloadAttemptFailure") +
+            methodBody(source, "cancelFailedAttempt")
         val cancellationBody = methodBody(source, "handleDownloadSongCancellation")
 
         assertFalse(
@@ -32,19 +30,17 @@ class AudioDownloadManagerCancellationLeaseContractTest {
                 window == "cleanupCancelledPendingArtifactsWithLease("
             }
         )
-        assertTrue(source.contains("cancellationCleanupAttempted: Boolean = false"))
+        assertTrue(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/DownloadExecutionAttemptState.kt").readText().contains("cancellationCleanupAttempted: Boolean = false"))
         assertTrue(cancellationBody.contains("if (!state.cancellationCleanupAttempted)"))
     }
 
     @Test
     fun `durable clear fence owns cancelled artifact convergence`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
-        ).readText()
-        val attemptFailureBody = methodBody(source, "handleDownloadAttemptFailure")
+        val source = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttemptFailure.kt").readText()
+        val attemptFailureBody = methodBody(source, "handleDownloadAttemptFailure") +
+            methodBody(source, "cancelFailedAttempt")
         val cancellationBody = methodBody(source, "handleDownloadSongCancellation")
-        val ownershipBody = methodBody(source, "isCancellationCleanupOwnedByClearFence")
+        val ownershipBody = methodBody(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt").readText(), "isCancellationCleanupOwnedByClearFence")
 
         listOf(attemptFailureBody, cancellationBody).forEach { body ->
             assertTrue(body.contains("isCancellationCleanupOwnedByClearFence("))
@@ -62,10 +58,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `pending cleanup holds a non cancellable delete lease`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
-        ).readText()
+        val source = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt").readText()
         val helperBody = methodBody(source, "cleanupCancelledPendingArtifactsWithLease")
         val leaseIndex = helperBody.indexOf("acquireDeleteLeaseOrNull(appContext)")
         val cleanupIndex = helperBody.indexOf(
@@ -80,7 +73,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
         )
         assertTrue(
             source.contains(
-                "): ManagedDownloadStorage.StartupRecoveryResult = withContext(NonCancellable)"
+                "): StartupRecoveryResult = withContext(NonCancellable)"
             )
         )
         assertTrue(leaseIndex >= 0)
@@ -92,10 +85,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `provider and cancellation failures keep recovery evidence`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
-        ).readText()
+        val source = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt").readText()
         val helperBody = methodBody(source, "cleanupCancelledPendingArtifactsWithLease")
         val cancellationIndex = helperBody.indexOf(
             "catch (cancellation: CancellationException)"
@@ -114,10 +104,7 @@ class AudioDownloadManagerCancellationLeaseContractTest {
 
     @Test
     fun `expected lease contention is sampled while provider failures stay visible`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
-        ).readText()
+        val source = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt").readText()
         val helperBody = methodBody(source, "cleanupCancelledPendingArtifactsWithLease")
         val contentionIndex = helperBody.indexOf(
             "目录迁移或其他目录变更进行中，延后取消下载 pending 清理"
@@ -144,10 +131,5 @@ class AudioDownloadManagerCancellationLeaseContractTest {
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
             methodName = methodName
-        )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
         )
 }

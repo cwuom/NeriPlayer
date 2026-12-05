@@ -2,8 +2,12 @@ package moe.ouom.neriplayer.platform.search.api.client
 
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
+import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseAbroadCipherTest
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -83,5 +87,45 @@ class CloudMusicSearchApiTest {
             runTest { CloudMusicSearchApi(netease, client).getSongInfo("12") }
         }
         assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `search decrypts results returned to overseas networks`() = runTest {
+        val songs = CloudMusicSearchApi(
+            neteaseWithSearchResponse("""{"result":"${NeteaseAbroadCipherTest.ABROAD_CIPHER}","code":200,"abroad":true}"""),
+            client
+        ).search("晴天", page = 1)
+
+        assertEquals(1, songs.size)
+        assertEquals("186001", songs.single().id)
+        assertEquals("周杰伦", songs.single().singer)
+        assertEquals("4:29", songs.single().duration)
+        assertEquals(MusicPlatform.CLOUD_MUSIC, songs.single().source)
+    }
+
+    @Test
+    fun `search reports risk control instead of an empty list`() {
+        val api = CloudMusicSearchApi(
+            neteaseWithSearchResponse("""{"code":-462,"data":{"blockText":"blocked"}}"""),
+            client
+        )
+
+        val failure = assertThrows(NeteaseRiskControlException::class.java) {
+            runBlocking { api.search("晴天", page = 1) }
+        }
+
+        assertEquals(-462, failure.code)
+        assertEquals("blocked", failure.serverMessage)
+    }
+
+    private fun neteaseWithSearchResponse(body: String): NeteaseClient {
+        val real = NeteaseClient { error("Comment token is outside this test") }
+        real.sessionStoreForTest().currentSession().setOkHttpClientForTest(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("fixture").body(body.toResponseBody()).build()
+            }.build()
+        )
+        return real
     }
 }

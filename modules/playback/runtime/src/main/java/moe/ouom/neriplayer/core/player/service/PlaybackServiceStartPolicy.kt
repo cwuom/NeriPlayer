@@ -1,23 +1,11 @@
 package moe.ouom.neriplayer.core.player.service
 
-import android.os.Build
 import androidx.lifecycle.Lifecycle
 
 internal const val APP_BOOTSTRAP_START_SOURCE = "app_bootstrap"
 
-internal fun shouldUseForegroundServiceStart(
-    sdkInt: Int,
-    forceForeground: Boolean,
-    shouldRunPlaybackServiceInForeground: Boolean,
-    callerHasResumedUi: Boolean
-): Boolean {
-    if (callerHasResumedUi) {
-        return false
-    }
-    return sdkInt >= Build.VERSION_CODES.O ||
-        forceForeground ||
-        shouldRunPlaybackServiceInForeground
-}
+/** minSdk 28 起后台只能走前台服务启动，只有已恢复的前台界面能直接 startService */
+internal fun shouldUseForegroundServiceStart(callerHasResumedUi: Boolean): Boolean = !callerHasResumedUi
 
 fun canUseDirectPlaybackServiceStart(
     isFinishing: Boolean,

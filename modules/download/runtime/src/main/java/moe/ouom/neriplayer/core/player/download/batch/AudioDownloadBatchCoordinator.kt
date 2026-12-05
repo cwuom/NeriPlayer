@@ -3,10 +3,7 @@ package moe.ouom.neriplayer.core.player.download.batch
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPolicy
-import moe.ouom.neriplayer.core.player.download.runtime.shouldPreserveArtifactsForNetworkPolicy
 import android.content.Context
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

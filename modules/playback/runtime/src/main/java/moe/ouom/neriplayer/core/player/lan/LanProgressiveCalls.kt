@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import okhttp3.Call
 
 internal class LanProgressiveCalls(private val client: Call.Factory) {
-    private val active = ConcurrentHashMap.newKeySet<Call>()
+    private val active: MutableSet<Call> = ConcurrentHashMap.newKeySet()
 
     fun sourceFactory(bearer: String): DataSource.Factory = DataSource.Factory {
         var sourceCall: Call? = null
@@ -33,7 +33,7 @@ internal class LanProgressiveCalls(private val client: Call.Factory) {
     }
 
     fun replaceLoading(update: () -> Unit) {
-        val previous = active.toList()
+        val previous = buildList { for (call in active) add(call) }
         try {
             // 先入队播放器命令，旧请求的取消回调到达时它已开始切换加载位置
             update()

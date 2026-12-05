@@ -1,0 +1,18 @@
+{
+  "limits": {
+    "default": 120,
+    "composable": 200
+  },
+  "exempt": [
+    {
+      "path": "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/page/SettingsSearchIndex.kt",
+      "functions": ["manualSettingsSearchEntries(*"],
+      "reason": "Declarative settings search schema; it grows by one entry per setting."
+    },
+    {
+      "path": "app/src/main/java/moe/ouom/neriplayer/ui/settings/SettingGlyphs.kt",
+      "functions": ["settingGlyphFor(*"],
+      "reason": "Declarative setting key to glyph table; it grows by one branch per setting."
+    }
+  ]
+}

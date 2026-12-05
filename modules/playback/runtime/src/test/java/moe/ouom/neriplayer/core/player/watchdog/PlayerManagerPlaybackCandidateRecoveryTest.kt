@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
-import moe.ouom.neriplayer.core.player.url.offlineCacheKeyFromUrl
+import moe.ouom.neriplayer.core.player.url.cache.offlineCacheKeyFromUrl
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,6 +36,24 @@ class PlayerManagerPlaybackCandidateRecoveryTest {
             shouldInvalidateStalePlaybackCache(
                 invalidateCurrentCache = true,
                 staleCacheKey = "stale-cache",
+                nextCacheKey = "fallback-cache"
+            )
+        )
+    }
+
+    @Test
+    fun `cache recovery has nothing to invalidate without a stale cache key`() {
+        assertFalse(
+            shouldInvalidateStalePlaybackCache(
+                invalidateCurrentCache = true,
+                staleCacheKey = null,
+                nextCacheKey = "fallback-cache"
+            )
+        )
+        assertFalse(
+            shouldInvalidateStalePlaybackCache(
+                invalidateCurrentCache = true,
+                staleCacheKey = " ",
                 nextCacheKey = "fallback-cache"
             )
         )

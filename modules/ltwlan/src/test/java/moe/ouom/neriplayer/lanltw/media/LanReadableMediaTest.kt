@@ -2,12 +2,22 @@ package moe.ouom.neriplayer.lanltw.media
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
 class LanReadableMediaTest {
     @get:Rule val temporary = TemporaryFolder()
+    @Before fun registerDiskSpace() {
+        ShadowStatFs.registerStats(temporary.root, 100_000, 90_000, 80_000)
+    }
     @Test fun fingerprintDoesNotCreateCopyAndEachReadDetectsChangedBytes() = runBlocking {
         val original = temporary.newFile().apply { writeText("abc") }
         val before = temporary.root.listFiles()!!.toList()

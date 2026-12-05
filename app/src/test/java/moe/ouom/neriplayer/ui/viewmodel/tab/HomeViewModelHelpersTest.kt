@@ -113,4 +113,17 @@ class HomeViewModelHelpersTest {
             buildHomeErrorMessage(IllegalStateException("bad state"), context)
         )
     }
+
+    @Test
+    fun `risk controlled sections are hidden only while signed out`() {
+        val blocked = ApiCodeException(-462)
+        val signedOut = homeNeteaseFailureSection<String>(blocked, hasLogin = false)
+
+        assertTrue(signedOut.hidden)
+        // 保留错误，首页的“已加载”判断才不会反复重试被拦的接口
+        assertEquals(buildHomeErrorText(blocked), signedOut.error)
+        assertFalse(homeNeteaseFailureSection<String>(blocked, hasLogin = true).hidden)
+        assertFalse(homeNeteaseFailureSection<String>(ApiCodeException(405), hasLogin = false).hidden)
+        assertFalse(homeNeteaseFailureSection<String>(IOException("offline"), hasLogin = false).hidden)
+    }
 }

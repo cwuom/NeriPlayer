@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.download.transfer
 
 import java.io.EOFException
 import java.net.URI
+import java.security.MessageDigest
 import moe.ouom.neriplayer.data.traffic.TrafficByteAccumulator
 import okio.BufferedSink
 import okio.BufferedSource
@@ -169,4 +170,24 @@ internal object AudioHlsSegmentSupport {
         }
         return outputBytes
     }
+}
+
+internal fun copyHlsSegmentImpl(
+    source: BufferedSource,
+    sink: okio.BufferedSink,
+    trafficAccumulator: TrafficByteAccumulator,
+    prefixDigest: MessageDigest? = null,
+    expectedRawBytes: Long? = null,
+    onNetworkActivity: (() -> Unit)? = null
+): Long {
+    return AudioHlsSegmentSupport.copySegment(
+        source = source,
+        sink = sink,
+        trafficAccumulator = trafficAccumulator,
+        maxSegmentBytes = MAX_HLS_SEGMENT_BYTES,
+        readBufferBytes = DOWNLOAD_READ_BUFFER_BYTES.toInt(),
+        prefixDigest = prefixDigest,
+        expectedRawBytes = expectedRawBytes,
+        onNetworkActivity = onNetworkActivity
+    )
 }

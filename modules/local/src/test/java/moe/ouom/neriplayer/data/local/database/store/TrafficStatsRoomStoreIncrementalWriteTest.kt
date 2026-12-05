@@ -1,5 +1,12 @@
 package moe.ouom.neriplayer.data.local.database.store
 
+import android.app.Application
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.dao.stats.TrafficStatsDao
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
@@ -9,12 +16,24 @@ import moe.ouom.neriplayer.data.local.database.store.TrafficStatsRoomStore.Compa
 import moe.ouom.neriplayer.data.local.database.store.TrafficStatsRoomStore.Companion.LEGACY_JSON_STATE
 import moe.ouom.neriplayer.data.local.database.store.TrafficStatsRoomStore.Companion.ROOM_PRIMARY_STATE
 import moe.ouom.neriplayer.data.model.traffic.TrafficStatsBucket
+import moe.ouom.neriplayer.data.traffic.TrafficStatsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import org.mockito.ArgumentMatchers.anyList
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.Mockito.CALLS_REAL_METHODS
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.withSettings
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TrafficStatsRoomStoreIncrementalWriteTest {
+    @get:Rule val temporary = TemporaryFolder()
     private val room = InlineTransactionDatabase()
     private val traffic = InMemoryTrafficStatsDao()
     private val store = TrafficStatsRoomStore(room.database)
@@ -63,6 +82,57 @@ class TrafficStatsRoomStoreIncrementalWriteTest {
         assertEquals(emptyList<TrafficStatsBucket>(), store.readIfRoomPrimary())
         assertEquals(MigrationMetadataEntity(CUTOVER_STATE_METADATA_KEY, ROOM_PRIMARY_STATE, 5), room.metadata.rows[CUTOVER_STATE_METADATA_KEY])
         assertEquals(listOf("begin", "commit", "end", "begin", "commit", "end"), room.transactionLog)
+    }
+
+    @Test
+    fun `traffic resumes after a cancelled Room write that rolled back`() {
+        assertTrafficResumesAfterCancellation(committedBeforeCancellation = false)
+    }
+
+    @Test
+    fun `traffic resumes after a cancelled Room write that already committed`() {
+        assertTrafficResumesAfterCancellation(committedBeforeCancellation = true)
+    }
+
+    private fun assertTrafficResumesAfterCancellation(committedBeforeCancellation: Boolean) = runTest {
+        store.replaceAll(listOf(firstDay), now = 1)
+        val cancellingStore = mock(TrafficStatsRoomStore::class.java,
+            withSettings().useConstructor(room.database).defaultAnswer(CALLS_REAL_METHODS))
+        var cancellationPending = true
+        doAnswer { invocation ->
+            if (cancellationPending) {
+                cancellationPending = false
+                if (committedBeforeCancellation) runBlocking {
+                    store.writeIncremental(invocation.getArgument(0), invocation.getArgument(1))
+                }
+                throw CancellationException("traffic write cancelled")
+            }
+            invocation.callRealMethod()
+        }.`when`(cancellingStore).writeIncremental(anyList(), anyList(), anyLong())
+        val app = mock(Application::class.java).also {
+            `when`(it.filesDir).thenReturn(temporary.newFolder())
+            `when`(it.applicationContext).thenReturn(it)
+        }
+        val clock = AtomicLong(1_800_000_000_000L)
+        val repository = TrafficStatsRepository(app, cancellingStore, backgroundScope, clock::get)
+        runCurrent()
+        repository.recordCacheHitBytes(10)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        repository.clearAll()
+        runCurrent()
+        clock.addAndGet(DAY)
+        repository.recordCacheHitBytes(7)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        val restarted = TrafficStatsRepository(app, store, backgroundScope, clock::get)
+        runCurrent()
+        assertEquals(listOf(7L), restarted.dailyStatsFlow.value.map(TrafficStatsBucket::cacheHitBytes))
+        assertEquals(1, restarted.dailyStatsFlow.value.single().cacheHitCount)
     }
 
     private companion object {

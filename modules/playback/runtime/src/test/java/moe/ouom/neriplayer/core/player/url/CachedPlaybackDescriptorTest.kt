@@ -32,8 +32,8 @@ class CachedPlaybackDescriptorTest {
 
     @After
     fun clearCacheReference() {
-        PlayerManager.cache = null
-        clearPlaybackCacheSafetyForTesting()
+        PlayerManager.engine.installForTest(cache = null)
+        PlayerManager.playbackCacheDescriptors.clearPlaybackCacheSafetyForTesting()
     }
 
     @Test
@@ -286,10 +286,10 @@ class CachedPlaybackDescriptorTest {
         doThrow(IllegalStateException("cache removal failed"))
             .`when`(mediaCache)
             .removeResource(cacheKey)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
+            val result = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 audioInfo = biliAudioInfo(),
                 expectedContentLength = 2_000_000L,
@@ -297,8 +297,8 @@ class CachedPlaybackDescriptorTest {
             )
 
             assertEquals(CachedPlaybackDescriptorSynchronizationResult.CACHE_UNUSABLE, result)
-            assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
-            assertNull(PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
+            assertTrue(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
+            assertNull(PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey))
             verify(mediaCache).removeResource(cacheKey)
             val mutations = ArgumentCaptor.forClass(ContentMetadataMutations::class.java)
             verify(mediaCache).applyContentMetadataMutations(
@@ -322,10 +322,10 @@ class CachedPlaybackDescriptorTest {
         val cacheKey = "stale-cache"
         val cachedFile = temporaryFile(length = 1)
         val mediaCache = cacheWithSpan(cacheKey, cachedFile)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            PlayerManager.synchronizeCachedPlaybackDescriptor(
+            PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 audioInfo = biliAudioInfo(),
                 expectedContentLength = 2_000_000L,
@@ -355,10 +355,10 @@ class CachedPlaybackDescriptorTest {
             contentMetadata(length = 1_000_000L)
         )
         var ownershipChecks = 0
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
+            val result = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 audioInfo = biliAudioInfo(),
                 expectedContentLength = 2_000_000L,
@@ -404,11 +404,11 @@ class CachedPlaybackDescriptorTest {
                 )
             )
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        assertTrue(PlayerManager.loadPlaybackCacheKeySafety(cacheKey))
-        assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
-        assertNull(PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
+        assertTrue(PlayerManager.playbackCacheDescriptors.loadPlaybackCacheKeySafety(cacheKey))
+        assertTrue(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
+        assertNull(PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey))
         verify(mediaCache, never()).applyContentMetadataMutations(
             org.mockito.ArgumentMatchers.eq(cacheKey),
             org.mockito.ArgumentMatchers.any(ContentMetadataMutations::class.java)
@@ -417,17 +417,17 @@ class CachedPlaybackDescriptorTest {
 
     @Test
     fun `custom cache key remains available when no cache is initialized`() {
-        PlayerManager.cache = null
-        assertEquals("remote-cache", PlayerManager.safeCustomPlaybackCacheKey("remote-cache"))
+        PlayerManager.engine.installForTest(cache = null)
+        assertEquals("remote-cache", PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey("remote-cache"))
     }
 
     @Test
     fun `custom cache key only checks the in memory safety state`() {
         val cacheKey = "remote-cache"
         val mediaCache = mock(Cache::class.java)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        assertEquals(cacheKey, PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
+        assertEquals(cacheKey, PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey))
         verify(mediaCache, never()).getContentMetadata(cacheKey)
     }
 
@@ -436,9 +436,9 @@ class CachedPlaybackDescriptorTest {
         val cacheKey = "listen-together-cache"
         val mediaCache = mock(Cache::class.java)
         `when`(mediaCache.getContentMetadata(cacheKey)).thenReturn(DefaultContentMetadata.EMPTY)
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
+        val result = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
             cacheKey = cacheKey,
             audioInfo = null,
             expectedContentLength = null,
@@ -447,7 +447,7 @@ class CachedPlaybackDescriptorTest {
 
         assertEquals(CachedPlaybackDescriptorSynchronizationResult.NO_METADATA, result)
         assertTrue(result.allowsCustomCacheKey())
-        assertEquals(cacheKey, PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
+        assertEquals(cacheKey, PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey))
         verify(mediaCache, never()).applyContentMetadataMutations(
             org.mockito.ArgumentMatchers.eq(cacheKey),
             org.mockito.ArgumentMatchers.any(ContentMetadataMutations::class.java)
@@ -466,9 +466,9 @@ class CachedPlaybackDescriptorTest {
                 )
             )
         )
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
+        val result = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
             cacheKey = cacheKey,
             audioInfo = null,
             expectedContentLength = 1L,
@@ -477,7 +477,7 @@ class CachedPlaybackDescriptorTest {
 
         assertEquals(CachedPlaybackDescriptorSynchronizationResult.NO_METADATA, result)
         assertTrue(result.allowsCustomCacheKey())
-        assertNull(PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
+        assertNull(PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey))
         verify(mediaCache, never()).applyContentMetadataMutations(
             org.mockito.ArgumentMatchers.eq(cacheKey),
             org.mockito.ArgumentMatchers.any(ContentMetadataMutations::class.java)
@@ -495,11 +495,11 @@ class CachedPlaybackDescriptorTest {
         `when`(mediaCache.getContentMetadata(cacheKey)).thenReturn(
             contentMetadata(length = 1_000_000L)
         )
-        PlayerManager.cache = mediaCache
-        PlayerManager.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+        PlayerManager.engine.installForTest(cache = mediaCache)
+        PlayerManager.playbackCacheDescriptors.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
 
         try {
-            val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
+            val result = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 audioInfo = biliAudioInfo(),
                 expectedContentLength = 2_000_000L,
@@ -507,8 +507,8 @@ class CachedPlaybackDescriptorTest {
             )
 
             assertEquals(CachedPlaybackDescriptorSynchronizationResult.APPLIED, result)
-            assertFalse(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
-            assertEquals(cacheKey, PlayerManager.safeCustomPlaybackCacheKey(cacheKey))
+            assertFalse(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
+            assertEquals(cacheKey, PlayerManager.playbackCacheDescriptors.safeCustomPlaybackCacheKey(cacheKey))
             verify(mediaCache).removeResource(cacheKey)
             val mutations = ArgumentCaptor.forClass(ContentMetadataMutations::class.java)
             verify(mediaCache, times(2)).applyContentMetadataMutations(
@@ -533,16 +533,16 @@ class CachedPlaybackDescriptorTest {
         val replacementCache = mock(Cache::class.java)
         val staleCache = mock(Cache::class.java)
         `when`(staleCache.getCachedSpans(cacheKey)).thenAnswer {
-            PlayerManager.cache = replacementCache
+            PlayerManager.engine.installForTest(cache = replacementCache)
             cachedSpans(cacheKey, cachedFile)
         }
         `when`(staleCache.getContentMetadata(cacheKey)).thenReturn(
             contentMetadata(length = 1_000_000L)
         )
-        PlayerManager.cache = staleCache
+        PlayerManager.engine.installForTest(cache = staleCache)
 
         try {
-            val result = PlayerManager.synchronizeCachedPlaybackDescriptor(
+            val result = PlayerManager.playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 audioInfo = biliAudioInfo(),
                 expectedContentLength = 2_000_000L,

@@ -1,20 +1,20 @@
 package moe.ouom.neriplayer.core.player.download.source
 
+import moe.ouom.neriplayer.core.player.download.DownloadExecutionAttemptState
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.lyrics.AudioDownloadLyricsCoordinator
-import moe.ouom.neriplayer.core.player.download.runtime.resolveDownloadSourceForAttempt
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -35,12 +35,9 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 class AudioDownloadServerIntegrationTest {
-    private val registry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installed = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
     private var previousHosts: DownloadHostBindings? = null
     private val sources = mock(DownloadSourceServices::class.java)
     private val repository = mock(SubsonicRepository::class.java)
@@ -50,24 +47,23 @@ class AudioDownloadServerIntegrationTest {
 
     @Before
     fun installHosts() {
-        previousHosts = installed.get(registry) as DownloadHostBindings?
         `when`(sources.subsonicRepository).thenReturn(repository)
-        DownloadHosts.install(DownloadHostBindings(
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             mock(DownloadEnvironment::class.java), sources, mock(DownloadLyricServices::class.java),
             mock(DownloadCredentials::class.java), mock(DownloadedPlaybackHost::class.java)))
     }
 
     @After
-    fun restoreHosts() { installed.set(registry, previousHosts) }
+    fun restoreHosts() { DownloadHosts.replaceForTest(previousHosts) }
 
     @Test
     fun `server resolver forwards raw metadata and never falls through to another platform`() = runBlocking<Unit> {
         `when`(repository.download(song)).thenReturn(SubsonicDownloadSource(
             ref.resourceUrl("download"), "audio/aac", "aac", 4096L, 60_000L))
 
-        val result = AudioDownloadManager.resolveDownloadSourceForAttempt(song,
+        val result = AudioDownloadManager.preparation.resolveDownloadSourceForAttempt(song,
             DownloadAudioQualitySelection("lossless", "high", "hires"), false, false,
-            AudioDownloadManager.DownloadExecutionAttemptState())
+            DownloadExecutionAttemptState())
 
         assertEquals(ref.resourceUrl("download"), result?.url)
         assertEquals("audio/aac", result?.mimeType)
@@ -84,9 +80,9 @@ class AudioDownloadServerIntegrationTest {
         val error = SubsonicException.http(401, null)
         doAnswer { throw error }.`when`(repository).download(song)
         val received = runCatching {
-            AudioDownloadManager.resolveDownloadSourceForAttempt(song,
+            AudioDownloadManager.preparation.resolveDownloadSourceForAttempt(song,
                 DownloadAudioQualitySelection("lossless", "high", "hires"), false, false,
-                AudioDownloadManager.DownloadExecutionAttemptState())
+                DownloadExecutionAttemptState())
         }.exceptionOrNull()
 
         assertEquals(error, received)
@@ -132,7 +128,7 @@ class AudioDownloadServerIntegrationTest {
     @Test
     fun `persisted resume uses only the reversible server reference and opaque resource URL`() {
         val raw = ManagedDownloadStorageJsonCodec.workingResumeMetadataToJson(song,
-            moe.ouom.neriplayer.core.download.ManagedDownloadStorage.WorkingResumeFingerprint(
+            moe.ouom.neriplayer.core.download.WorkingResumeFingerprint(
                 sourceUrl = ref.resourceUrl("download"), etag = "\"raw-version\"", expectedContentLength = 4096L),
             operationId = "server-operation").toString()
         val restored = ManagedDownloadStorageJsonCodec.workingResumeMetadataSongFromJson(raw)
@@ -146,7 +142,7 @@ class AudioDownloadServerIntegrationTest {
             ManagedDownloadStorageJsonCodec.workingResumeFingerprintFromJson(raw)?.sourceUrl)
     }
 
-    private suspend fun downloadLyrics(input: SongItem): AudioDownloadManager.DownloadedSidecarReferences {
+    private suspend fun downloadLyrics(input: SongItem): DownloadedSidecarReferences {
         val context = mock(Context::class.java)
         `when`(context.getString(R.string.download_lyrics_matched, input.name)).thenReturn("matched")
         return AudioDownloadLyricsCoordinator.download(context, input, input.stableKey(), "server",

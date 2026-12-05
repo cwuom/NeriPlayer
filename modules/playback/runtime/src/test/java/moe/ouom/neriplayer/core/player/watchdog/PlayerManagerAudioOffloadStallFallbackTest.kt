@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_POSITION_TOLERANCE_MS
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_REMOTE_TIMEOUT_MS
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,39 +22,39 @@ class PlayerManagerAudioOffloadStallFallbackTest {
     private val manager = PlayerManager
     private val previousInitialized = manager.initialized
     private val previousResumeRequested = manager.resumePlaybackRequested
-    private val previousSong = manager._currentSongFlow.value
-    private val previousMediaUrl = manager._currentMediaUrl.value
-    private val previousAudioInfo = manager._currentPlaybackAudioInfo.value
+    private val previousSong = manager.currentSongFlow.value
+    private val previousMediaUrl = manager.currentMedia.mediaUrl.value
+    private val previousAudioInfo = manager.currentMedia.audioInfo.value
     private val previousRequiresPcm = manager.lastRequiresPcmAudioProcessing
     private val previousFallback = manager.audioOffloadStallFallbackActive
-    private val previousAttempts = manager.startupStallRecoveryAttempts
-    private val previousFailures = manager.consecutivePlayFailures
+    private val previousAttempts = manager.playbackStartupWatchdog.recoveryAttempts
+    private val previousFailures = manager.playbackAttempt.consecutivePlayFailures
     private val previousMainScope = manager.mainScope
 
     @After
     fun tearDown() {
-        manager.cancelPlaybackStartupWatchdog("test_teardown")
-        manager.initialized = previousInitialized
-        manager.updateResumePlaybackRequested(previousResumeRequested)
-        manager._currentSongFlow.value = previousSong
-        manager._currentMediaUrl.value = previousMediaUrl
-        manager._currentPlaybackAudioInfo.value = previousAudioInfo
-        manager.lastRequiresPcmAudioProcessing = previousRequiresPcm
-        manager.audioOffloadStallFallbackActive = previousFallback
-        manager.startupStallRecoveryAttempts = previousAttempts
-        manager.consecutivePlayFailures = previousFailures
-        manager.mainScope = previousMainScope
+        manager.playbackStartupWatchdog.cancel("test_teardown")
+        manager.engine.installForTest(initialized = previousInitialized)
+        manager.playbackResume.updateResumeRequested(previousResumeRequested)
+        manager.nowPlaying.publishCurrentSong(previousSong)
+        manager.currentMedia.publishMediaUrl(previousMediaUrl)
+        manager.currentMedia.publishAudioInfo(previousAudioInfo)
+        manager.engine.installForTest(lastRequiresPcmAudioProcessing = previousRequiresPcm)
+        manager.engine.installForTest(audioOffloadStallFallbackActive = previousFallback)
+        manager.playbackStartupWatchdog.overrideForTest { copy(recoveryAttempts = previousAttempts) }
+        manager.playbackAttempt.overrideForTest { copy(consecutivePlayFailures = previousFailures) }
+        manager.runtimeSession.installForTest(mainScope = previousMainScope)
     }
 
     @Test
     fun `offload fallback only triggers once for an offloaded track buffering at the start`() {
         assertTrue(fallback())
-        assertTrue(fallback(positionMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS))
+        assertTrue(fallback(positionMs = STARTUP_STALL_POSITION_TOLERANCE_MS))
         assertFalse(fallback(offloadEnabled = false))
         assertFalse(fallback(alreadyTried = true))
         assertFalse(fallback(playbackState = Player.STATE_READY))
         assertFalse(fallback(playbackState = Player.STATE_IDLE))
-        assertFalse(fallback(positionMs = PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS + 1L))
+        assertFalse(fallback(positionMs = STARTUP_STALL_POSITION_TOLERANCE_MS + 1L))
     }
 
     @Test
@@ -63,20 +65,20 @@ class PlayerManagerAudioOffloadStallFallbackTest {
             positionMs = 0L
             bufferedDurationMs = 30_000L
         }
-        manager.mainScope = backgroundScope
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
         fake.installInto(manager) {
-            manager.initialized = true
-            manager.updateResumePlaybackRequested(true)
-            manager._currentSongFlow.value = downloadedNeteaseSong()
-            manager._currentMediaUrl.value = "file:///storage/emulated/0/Music/offload.mp3"
-            manager._currentPlaybackAudioInfo.value = PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL)
-            manager.lastRequiresPcmAudioProcessing = false
-            manager.audioOffloadStallFallbackActive = false
-            manager.startupStallRecoveryAttempts = 0
-            val failuresBefore = manager.consecutivePlayFailures
+            manager.engine.installForTest(initialized = true)
+            manager.playbackResume.updateResumeRequested(true)
+            manager.nowPlaying.publishCurrentSong(downloadedNeteaseSong())
+            manager.currentMedia.publishMediaUrl("file:///storage/emulated/0/Music/offload.mp3")
+            manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL))
+            manager.engine.installForTest(lastRequiresPcmAudioProcessing = false)
+            manager.engine.installForTest(audioOffloadStallFallbackActive = false)
+            manager.playbackStartupWatchdog.overrideForTest { copy(recoveryAttempts = 0) }
+            val failuresBefore = manager.playbackAttempt.consecutivePlayFailures
 
-            manager.schedulePlaybackStartupWatchdog(reason = "test")
-            testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+            manager.playbackStartupWatchdog.schedule(reason = "test")
+            testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
             testScheduler.runCurrent()
 
             assertTrue(manager.audioOffloadStallFallbackActive)
@@ -89,7 +91,7 @@ class PlayerManagerAudioOffloadStallFallbackTest {
                 listOf("trackSelectionParameters", "stop", "seekTo(0,0)", "prepare", "playWhenReady=true"),
                 fake.commands
             )
-            assertEquals(failuresBefore, manager.consecutivePlayFailures)
+            assertEquals(failuresBefore, manager.playbackAttempt.consecutivePlayFailures)
         }
     }
 

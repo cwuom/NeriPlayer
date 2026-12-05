@@ -32,16 +32,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.schedule.SyncWorkerExecution
+import moe.ouom.neriplayer.data.sync.schedule.SyncWorkerHost
 import moe.ouom.neriplayer.data.sync.work.SyncWorkScheduler
 import moe.ouom.neriplayer.data.sync.work.SyncWorkRequests
 import moe.ouom.neriplayer.data.sync.work.toWorkResult
 import moe.ouom.neriplayer.data.sync.work.createGitHubWorkerHost
 import moe.ouom.neriplayer.data.sync.work.syncWorkManager
 
-class GitHubSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class GitHubSyncWorker @JvmOverloads constructor(
+    context: Context,
+    params: WorkerParameters,
+    private val hostFactory: (Context, Boolean) -> SyncWorkerHost = ::createGitHubWorkerHost
+) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val appStartup = inputData.getBoolean("trigger_by_app_startup", false)
-        SyncWorkerExecution(createGitHubWorkerHost(applicationContext, appStartup)).execute(
+        SyncWorkerExecution(hostFactory(applicationContext, appStartup)).execute(
             forceSync = inputData.getBoolean("force_sync", false),
             triggerByUserAction = inputData.getBoolean("trigger_by_user_action", false),
             triggerByAppStartup = appStartup

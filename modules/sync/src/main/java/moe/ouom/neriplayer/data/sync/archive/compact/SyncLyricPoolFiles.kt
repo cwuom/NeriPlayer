@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.archive.compact
 
+import androidx.annotation.VisibleForTesting
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -147,6 +148,9 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
         return runs.singleOrNull() ?: File(directory, "pool-sort-empty").apply { createNewFile() }
     }
 
+    @VisibleForTesting
+    internal fun mergeForTest(files: List<File>, target: File) = merge(files, target)
+
     private fun merge(files: List<File>, target: File) {
         data class Head(val ref: Ref, val index: Int)
         val inputs = ArrayList<DataInputStream>()
@@ -289,6 +293,9 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
                 throw failure
             }
         }
+
+        @VisibleForTesting
+        internal fun closeAllForTest(resources: List<Closeable>, primary: Throwable?) = closeAll(resources, primary)
 
         private fun closeAll(resources: List<Closeable>, primary: Throwable?) {
             var failure = primary

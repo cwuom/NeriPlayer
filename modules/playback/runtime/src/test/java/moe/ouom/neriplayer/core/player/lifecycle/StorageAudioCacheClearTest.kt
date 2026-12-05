@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lifecycle
 
 import android.content.Context
+import androidx.media3.datasource.DataSpec
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
 import moe.ouom.neriplayer.data.model.SongItem
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.spy
@@ -108,6 +110,57 @@ class StorageAudioCacheClearTest {
 
         assertEquals(7L, result.freedBytes)
         assertEquals(setOf("playing"), cache.keys)
+    }
+
+    @Test
+    fun `zero retention protects current canonical media after its signed URL refreshes`() = withCache { cache ->
+        val currentUrl = "https://rr1.googlevideo.com/videoplayback" +
+            "?source=youtube&id=media&itag=140&lmt=123456&mime=audio%2Fmp4&sig=first"
+        val refreshedUrl = currentUrl.replace("rr1", "rr2").replace("sig=first", "sig=second")
+        val currentKey = PlaybackCacheKeyFactory.buildCacheKey(DataSpec.Builder().setUri(currentUrl).build())
+        val otherKey = PlaybackCacheKeyFactory.buildCacheKey(
+            DataSpec.Builder().setUri(currentUrl.replace("itag=140", "itag=251")).build()
+        )
+        val logicalKey = "ytmusic-media-high"
+        store(cache, currentKey, 11)
+        store(cache, otherKey, 13)
+        store(cache, logicalKey, 5)
+        store(cache, "old-unknown", 7)
+        val plan = StorageCacheRetentionPlan(
+            emptyList(), song(12).copy(mediaUri = "https://music.youtube.com/watch?v=media", audioId = "media"),
+            setOf(logicalKey, refreshedUrl), 7L, false
+        )
+
+        assertEquals(20L, estimateAudioStorageCache(cache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped))
+        val result = clearAudioStorageCache(cache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
+
+        assertTrue(result.success)
+        assertEquals(20L, result.freedBytes)
+        assertEquals(setOf(currentKey, logicalKey), cache.keys)
+        assertEquals(16L, cache.cacheSpace)
+    }
+
+    @Test
+    fun `zero retention protects the current legacy URL alias after its signature refreshes`() = withCache { cache ->
+        val oldUrl = "https://rr1.googlevideo.com/videoplayback" +
+            "?source=youtube&id=media&itag=140&lmt=123456&mime=audio%2Fmp4&sig=first"
+        val refreshedUrl = oldUrl.replace("rr1", "rr2").replace("sig=first", "sig=second")
+        val logicalKey = "ytmusic-media-high"
+        store(cache, oldUrl, 11)
+        store(cache, oldUrl.replace("itag=140", "itag=251"), 13)
+        store(cache, logicalKey, 5)
+        store(cache, "old-unknown", 7)
+        val plan = StorageCacheRetentionPlan(
+            emptyList(), song(12).copy(mediaUri = "https://music.youtube.com/watch?v=media", audioId = "media"),
+            setOf(logicalKey, refreshedUrl), 7L, false
+        )
+
+        assertEquals(20L, estimateAudioStorageCache(cache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped))
+        val result = clearAudioStorageCache(cache, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
+
+        assertTrue(result.success)
+        assertEquals(20L, result.freedBytes)
+        assertEquals(setOf(oldUrl, logicalKey), cache.keys)
     }
 
     @Test

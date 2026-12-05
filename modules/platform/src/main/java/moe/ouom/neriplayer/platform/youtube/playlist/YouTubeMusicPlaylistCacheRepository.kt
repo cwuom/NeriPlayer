@@ -116,9 +116,15 @@ class YouTubeMusicPlaylistCacheRepository private constructor(
         }
     }
 
+    // 缓存只用于加速和离线兜底，读库失败按没有缓存处理；详情页请求失败后还会再读一次缓存，这里抛出会让应用直接闪退
     private fun readRoom(browseId: String): PlatformPlaylistCacheRecord? {
-        return runBlocking(Dispatchers.IO) {
-            roomStore.read(PLATFORM, browseId)
+        return try {
+            runBlocking(Dispatchers.IO) {
+                roomStore.read(PLATFORM, browseId)
+            }
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "Failed to read YouTube Music playlist cache: cacheKey=$browseId", error)
+            null
         }
     }
 

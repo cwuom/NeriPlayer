@@ -24,6 +24,7 @@ class FloatingLyricsPreferencesTest {
     @Test
     fun defaultPreferencesAllowLongPressDragging() {
         assertTrue(FloatingLyricsPreferences().longPressDragEnabled)
+        assertTrue(FloatingLyricsPreferences().clickThroughEnabled)
     }
 
     @Test

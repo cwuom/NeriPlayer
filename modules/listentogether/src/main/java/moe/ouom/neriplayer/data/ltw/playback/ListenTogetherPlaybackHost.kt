@@ -41,6 +41,8 @@ interface ListenTogetherPlaybackHost : ListenTogetherLinkPlaybackPort {
     fun setListenTogetherSyncPlaybackRate(rate: Float)
     fun retryListenTogetherSafetyPauseResume()
     fun completeListenTogetherSafetyPauseResume()
+    /** 发起后又登记了新的安全暂停时为 false，此时旧请求的房间状态不能再应用 */
+    fun isListenTogetherSafetyPauseResumeInFlight(): Boolean
     fun clearListenTogetherSafetyPause()
     fun shouldHoldListenTogetherPlaybackForSafetyPause(causeType: String?): Boolean
     fun shouldWaitForListenTogetherAuthoritativeStream(song: SongItem): Boolean

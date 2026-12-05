@@ -24,7 +24,10 @@ enum class BiliPlaylistKind {
     CREATED_FAVORITE,
     COLLECTED_FAVORITE,
     COLLECTION,
-    SERIES
+    SERIES,
+
+    /** 登录账号的稍后再看, mediaId 和 mid 都是账号 mid, 缓存按账号区分 */
+    WATCH_LATER
 }
 
 @Parcelize

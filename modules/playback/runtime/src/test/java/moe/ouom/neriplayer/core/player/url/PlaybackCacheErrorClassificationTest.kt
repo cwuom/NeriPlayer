@@ -5,6 +5,8 @@ import androidx.media3.common.util.StuckPlayerException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheForPlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCachedResourceForPlaybackRecovery
 
 class PlaybackCacheErrorClassificationTest {
 

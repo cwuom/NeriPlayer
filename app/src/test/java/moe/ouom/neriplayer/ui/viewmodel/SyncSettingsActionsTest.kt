@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -107,6 +108,47 @@ class SyncSettingsActionsTest {
         } finally {
             creating.viewModelScope.cancel()
             linking.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `storage passed to the constructor is used instead of creating one on first access`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val githubStorage = mock(SecureTokenStorage::class.java).also {
+            `when`(it.isPersistent).thenReturn(true)
+            `when`(it.isConfigured()).thenReturn(true)
+            `when`(it.getRepoOwner()).thenReturn("octocat")
+            `when`(it.observeLastCompletedSyncTime()).thenReturn(MutableStateFlow(0L))
+        }
+        val webDavStorage = mock(WebDavStorage::class.java).also {
+            `when`(it.isPersistent).thenReturn(true)
+            `when`(it.isConfigured()).thenReturn(true)
+            `when`(it.getServerUrl()).thenReturn("https://dav.example")
+            `when`(it.getBasePath()).thenReturn("")
+            `when`(it.observeLastCompletedSyncTime()).thenReturn(MutableStateFlow(0L))
+        }
+        val github = GitHubSyncViewModel(githubStorage).also { it.ioDispatcher = Dispatchers.Main }
+        val webDav = WebDavSyncViewModel(webDavStorage).also { it.ioDispatcher = Dispatchers.Main }
+        try {
+            mockConstruction(SecureTokenStorage::class.java).use { githubCreated ->
+                mockConstruction(WebDavStorage::class.java).use { webDavCreated ->
+                    github.initialize(context)
+                    webDav.initialize(context)
+                    testScheduler.runCurrent()
+
+                    assertTrue(githubCreated.constructed().isEmpty())
+                    assertTrue(webDavCreated.constructed().isEmpty())
+                }
+            }
+            assertTrue(github.uiState.value.isConfigured)
+            assertEquals("octocat", github.uiState.value.repoOwner)
+            assertTrue(webDav.uiState.value.isConfigured)
+            assertEquals("https://dav.example", webDav.uiState.value.serverUrl)
+        } finally {
+            github.viewModelScope.cancel()
+            webDav.viewModelScope.cancel()
             Dispatchers.resetMain()
         }
     }

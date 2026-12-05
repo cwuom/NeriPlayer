@@ -1,0 +1,44 @@
+package moe.ouom.neriplayer.data.stats.report
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import moe.ouom.neriplayer.data.model.stats.PlaybackStatsTimeRange
+
+data class ListeningReportPeriod(val year: Int, val month: Int? = null) {
+    init {
+        require(year in 1..9999 && (month == null || month in 1..12))
+    }
+
+    fun dates(today: LocalDate): ClosedRange<LocalDate> {
+        val first = LocalDate.of(year, month ?: 1, 1)
+        val last = if (month == null) first.withDayOfYear(first.lengthOfYear())
+            else YearMonth.from(first).atEndOfMonth()
+        return first..minOf(last, today)
+    }
+}
+
+fun ClosedRange<LocalDate>.toStatsTimeRange(zone: ZoneId) = PlaybackStatsTimeRange(
+    startInclusive = start.atStartOfDay(zone).toInstant().toEpochMilli(),
+    endExclusive = endInclusive.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+)
+
+data class ListeningReportRank(
+    val name: String,
+    val listenMs: Long,
+    val playCount: Long,
+    val artist: String? = null
+)
+
+data class ListeningReport(
+    val period: ListeningReportPeriod,
+    val dates: ClosedRange<LocalDate>,
+    val zone: ZoneId,
+    val listenMs: Long,
+    val playCount: Long,
+    val trackCount: Long,
+    val activeDays: Long,
+    val missingBreakdown: Boolean,
+    val tracks: List<ListeningReportRank>,
+    val artists: List<ListeningReportRank>
+)

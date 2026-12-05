@@ -1,0 +1,424 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package moe.ouom.neriplayer.core.player.persistence
+
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
+import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
+import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
+import moe.ouom.neriplayer.data.model.playback.queue.RemovedQueuePlaybackAction
+
+internal class PlaybackQueueCommands(
+    private val engine: PlayerEngineHandles,
+    private val nowPlaying: NowPlayingStateOwner,
+    private val queueStore: PlayerQueueStateStore,
+    private val queueEdits: PlayerQueueEditOwner,
+    private val playbackStatus: PlaybackStatusOwner,
+    private val playbackResume: PlaybackResumeOwner,
+    private val playbackAttempt: PlaybackAttemptOwner,
+    private val heartbeat: PlaybackHeartbeat,
+    private val persistence: PlayerStatePersistence,
+    private val port: PlaybackQueueCommandsPort
+) {
+    internal fun currentQueueDisplaySnapshotImpl(): PlayerQueueDisplayState {
+        val snapshot = queueStore.snapshot()
+        val display = buildPlayerQueueDisplayState(
+            playlist = snapshot.playlist,
+            currentIndex = snapshot.currentIndex
+        )
+        return display.copy(items = display.items.map { item ->
+            item.copy(occurrenceId = LanPlayerQueueBinding.occurrenceId(item.queueIndex, item.song))
+        })
+    }
+
+    internal fun replaceCurrentInQueueAndPlayImpl(
+        song: SongItem,
+        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
+        bypassLoudVolumeWarning: Boolean = false
+    ) {
+        port.ensureInitialized()
+        if (!engine.initialized) return
+        replaceCurrentWithReadyPlayer(song, commandSource, bypassLoudVolumeWarning)
+    }
+
+    private fun replaceCurrentWithReadyPlayer(
+        song: SongItem,
+        source: PlaybackCommandSource,
+        bypassWarning: Boolean,
+    ) {
+        if (queueStore.snapshot().currentIndex < 0) {
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "replaceCurrentInQueueAndPlay(): queue empty, fallback to playPlaylist, song=${song.name}/${song.id}"
+            )
+            port.playPlaylist(listOf(song), 0, source)
+            return
+        }
+        replaceCurrentIfRoomAllowed(song, source, bypassWarning)
+    }
+
+    private fun replaceCurrentIfRoomAllowed(
+        song: SongItem,
+        source: PlaybackCommandSource,
+        bypassWarning: Boolean,
+    ) {
+        if (LanPlayerQueueBinding.replaceCurrent(song, source)) return
+        if (port.shouldBlockLocalRoomControl(source)) return
+        replaceCurrentIfSongAllowed(song, source, bypassWarning)
+    }
+
+    private fun replaceCurrentIfSongAllowed(
+        song: SongItem,
+        source: PlaybackCommandSource,
+        bypassWarning: Boolean,
+    ) {
+        if (port.shouldBlockLocalSongSwitch(song, source)) return
+        replaceCurrentAfterLoudnessGate(song, source, bypassWarning)
+    }
+
+    private fun replaceCurrentAfterLoudnessGate(
+        song: SongItem,
+        source: PlaybackCommandSource,
+        bypassWarning: Boolean,
+    ) {
+        if (port.requestUsbExclusiveLoudPlaybackConfirmation(
+                commandSource = source,
+                bypassWarning = bypassWarning,
+                continuePlayback = {
+                    replaceCurrentInQueueAndPlayImpl(
+                        song = song,
+                        commandSource = source,
+                        bypassLoudVolumeWarning = true
+                    )
+                }
+            )
+        ) {
+            return
+        }
+        applyCurrentReplacement(song, source)
+    }
+
+    private fun applyCurrentReplacement(song: SongItem, source: PlaybackCommandSource) {
+        var existingIndex = -1
+        val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
+            val planned = queueEdits.replaceCurrent(snapshot, song) ?: return@updateCurrentQueue null
+            existingIndex = planned.existingIndex
+            planned.queue
+        } ?: return
+        // 从搜索、百科等入口点播的歌是用户自己选的，关心动时不能当心动歌删掉
+        heartbeat.releaseHeartbeatOwnership(song)
+        playbackResume.allowAutoResumeForSession()
+        playbackAttempt.resetPlayFailures()
+
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "replaceCurrentInQueueAndPlay(): song=${song.name}/${song.id}, existingIndex=$existingIndex, targetIndex=${updatedQueue.currentIndex}, queueSize=${updatedQueue.playlist.size}, source=$source, stack=[${port.debugStackHint()}]"
+        )
+        port.playAtIndex(updatedQueue.currentIndex, commandSource = source)
+        port.emitPlaybackCommand(
+            type = "PLAY_FROM_QUEUE",
+            source = source,
+            queue = updatedQueue.playlist,
+            currentIndex = updatedQueue.currentIndex,
+            positionMs = playbackStatus.positionMs.value
+        )
+    }
+
+    internal fun moveQueueItemImpl(fromIndex: Int, toIndex: Int) {
+        port.ensureInitialized()
+        if (!engine.initialized) return
+        moveQueueIfRoomAllowed(fromIndex, toIndex)
+    }
+
+    internal fun moveRoomQueueEntryImpl(targetId: String, anchorId: String?, placement: String): Boolean {
+        if (!engine.initialized) return false
+        LanPlayerQueueBinding.refreshVisibleSongs(queueStore.playlistFlow.value)
+        return LanPlayerQueueBinding.moveEntry(targetId, anchorId, placement)
+    }
+
+    private fun moveQueueIfRoomAllowed(fromIndex: Int, toIndex: Int) {
+        LanPlayerQueueBinding.refreshVisibleSongs(queueStore.playlistFlow.value)
+        if (LanPlayerQueueBinding.move(fromIndex, toIndex)) return
+        if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
+        applyQueueMove(fromIndex, toIndex)
+    }
+
+    private fun applyQueueMove(fromIndex: Int, toIndex: Int) {
+        var oldIndex = -1
+        val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
+            oldIndex = snapshot.currentIndex
+            queueEdits.move(snapshot, fromIndex, toIndex)
+        } ?: return
+
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "moveQueueItem(): from=$fromIndex, to=$toIndex, queueSize=${updatedQueue.playlist.size}, oldIndex=$oldIndex, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
+        )
+        emitQueueUpdateCommand()
+
+        persistence.scheduleStatePersist(debounceMs = 0L)
+    }
+
+    internal fun removeQueueItemImpl(index: Int) = removeQueueItemsImpl(setOf(index))
+
+    internal fun removeQueueItemsImpl(indices: Set<Int>) {
+        port.ensureInitialized()
+        if (!engine.initialized) return
+        removeQueueIfRoomAllowed(indices)
+    }
+
+    private fun removeQueueIfRoomAllowed(indices: Set<Int>) {
+        if (LanPlayerQueueBinding.remove(indices)) return
+        if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
+        applyQueueRemoval(indices)
+    }
+
+    private fun applyQueueRemoval(indices: Set<Int>) {
+        var removedCurrent = false
+        var removedCount = 0
+        val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
+            val planned = queueEdits.remove(snapshot, indices) ?: return@updateCurrentQueue null
+            removedCurrent = snapshot.currentIndex >= 0 && snapshot.currentIndex in indices
+            removedCount = snapshot.playlist.size - planned.playlist.size
+            planned
+        } ?: return
+        applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
+    }
+
+    private fun applyCommittedQueueRemoval(
+        queue: PlayerQueueSnapshot,
+        removedCurrent: Boolean,
+        removedCount: Int,
+    ) {
+        val playbackAction = queueEdits.removalPlaybackAction(
+            queue,
+            removedCurrent,
+            transportActive = port.isTransportActiveWithoutInitialization(),
+        )
+
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "removeQueueItems(): removedCount=$removedCount, queueSize=${queue.playlist.size}, currentIndex=${queue.currentIndex}, action=$playbackAction, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
+        )
+
+        applyRemovalPlaybackAction(playbackAction)
+    }
+
+    private fun applyRemovalPlaybackAction(action: RemovedQueuePlaybackAction) {
+        if (action == RemovedQueuePlaybackAction.PLAY_NEXT) {
+            port.playAtIndex(queueStore.snapshot().currentIndex, commandSource = PlaybackCommandSource.LOCAL)
+            emitQueueUpdateCommand(shouldPlay = true)
+            return
+        }
+        applyRemovalWithoutPlaybackContinuation(action)
+    }
+
+    private fun applyRemovalWithoutPlaybackContinuation(action: RemovedQueuePlaybackAction) {
+        if (action == RemovedQueuePlaybackAction.STOP) {
+            stopAfterQueueRemoval()
+            return
+        }
+        port.setCurrentSongForPlayback(queueStore.snapshot().playlist.getOrNull(queueStore.snapshot().currentIndex))
+        emitQueueUpdateCommand()
+        persistence.scheduleStatePersist(debounceMs = 0L)
+    }
+
+    private fun stopAfterQueueRemoval() {
+        port.stopPlaybackPreservingQueue(clearMediaUrl = true)
+        emitQueueUpdateCommand(shouldPlay = false)
+        if (queueStore.snapshot().playlist.isEmpty()) moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.onQueueCleared()
+    }
+
+    internal fun reorderQueueImpl(
+        queue: List<SongItem>,
+        currentIndexInQueue: Int,
+        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
+    ): Boolean {
+        port.ensureInitialized()
+        if (!engine.initialized) return false
+        return reorderQueueIfRoomAllowed(queue, currentIndexInQueue, commandSource)
+    }
+
+    private fun reorderQueueIfRoomAllowed(
+        queue: List<SongItem>,
+        currentIndexInQueue: Int,
+        source: PlaybackCommandSource,
+    ): Boolean {
+        if (source == PlaybackCommandSource.LOCAL && LanPlaybackBinding.active) {
+            LanPlayerQueueBinding.refreshVisibleSongs(queueStore.playlistFlow.value)
+            return LanPlayerQueueBinding.reorder(queue, currentIndexInQueue, source)
+        }
+        if (port.shouldBlockLocalRoomControl(source)) return false
+        return reorderNonemptyQueue(queue, currentIndexInQueue, source)
+    }
+
+    private fun reorderNonemptyQueue(
+        queue: List<SongItem>,
+        currentIndexInQueue: Int,
+        source: PlaybackCommandSource,
+    ): Boolean {
+        if (queue.isEmpty()) return false
+        return applyQueueReorder(queue, currentIndexInQueue, source)
+    }
+
+    private fun applyQueueReorder(
+        queue: List<SongItem>,
+        currentIndexInQueue: Int,
+        source: PlaybackCommandSource,
+    ): Boolean {
+        var oldIndex = -1
+        var oldSize = 0
+        val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
+            oldIndex = snapshot.currentIndex
+            oldSize = snapshot.playlist.size
+            queueEdits.reorder(
+                current = snapshot,
+                requestedQueue = queue,
+                requestedIndex = currentIndexInQueue,
+                currentSong = nowPlaying.currentSong.value,
+            )
+        }
+        if (updatedQueue == null) {
+            NPLogger.w(
+                "NERI-PlayerManager",
+                "reorderQueue(): rejected stale or ambiguous queue content, oldSize=$oldSize, newSize=${queue.size}"
+            )
+            return false
+        }
+
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "reorderQueue(): queueSize=${updatedQueue.playlist.size}, oldIndex=$oldIndex, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
+        )
+
+        port.emitPlaybackCommand(
+            type = "SET_QUEUE",
+            source = source,
+            queue = updatedQueue.playlist,
+            currentIndex = updatedQueue.currentIndex,
+            positionMs = playbackStatus.positionMs.value
+        )
+
+        persistence.scheduleStatePersist(debounceMs = 0L)
+        return true
+    }
+
+    internal fun addToQueueNextImpl(song: SongItem) {
+        addToQueueImpl(song, QueueInsertPlacement.NEXT)
+    }
+
+    internal fun addToQueueEndImpl(song: SongItem) {
+        addToQueueImpl(song, QueueInsertPlacement.END)
+    }
+
+    private fun addToQueueImpl(song: SongItem, placement: QueueInsertPlacement) {
+        port.ensureInitialized()
+        if (!engine.initialized) return
+        addToQueueIfRoomAllowed(song, placement)
+    }
+
+    private fun addToQueueIfRoomAllowed(song: SongItem, placement: QueueInsertPlacement) {
+        if (LanPlayerQueueBinding.insert(song, if (placement == QueueInsertPlacement.NEXT) "next" else "end")) return
+        if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
+        addToQueueIfSongAllowed(song, placement)
+    }
+
+    private fun addToQueueIfSongAllowed(song: SongItem, placement: QueueInsertPlacement) {
+        if (port.shouldBlockLocalSongSwitch(song, PlaybackCommandSource.LOCAL)) return
+        addToQueueWithReadyPlayer(song, placement)
+    }
+
+    private fun addToQueueWithReadyPlayer(song: SongItem, placement: QueueInsertPlacement) {
+        if (queueStore.snapshot().playlist.isEmpty()) {
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "${placement.logName}(): queue empty, fallback to playPlaylist, song=${song.name}/${song.id}"
+            )
+            port.playPlaylist(listOf(song), 0)
+            return
+        }
+        applyQueueInsertion(song, placement)
+    }
+
+    private fun applyQueueInsertion(song: SongItem, placement: QueueInsertPlacement) {
+        var existingIndex = -1
+        var insertedIndex = -1
+        val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
+            val planned = queueEdits.insert(snapshot, song, nowPlaying.currentSong.value, placement)
+                ?: return@updateCurrentQueue null
+            existingIndex = planned.existingIndex
+            insertedIndex = planned.insertedIndex
+            planned.queue
+        } ?: return
+        heartbeat.releaseHeartbeatOwnership(song)
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "${placement.logName}(): song=${song.name}/${song.id}, existingIndex=$existingIndex, insertIndex=$insertedIndex, queueSize=${updatedQueue.playlist.size}, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
+        )
+        emitQueueUpdateCommand()
+        persistence.scheduleStatePersist(debounceMs = 0L)
+    }
+
+    private fun emitQueueUpdateCommand(shouldPlay: Boolean? = null) {
+        port.emitPlaybackCommand(
+            type = "SET_QUEUE",
+            source = PlaybackCommandSource.LOCAL,
+            queue = queueStore.snapshot().playlist.toList(),
+            currentIndex = queueStore.snapshot().currentIndex,
+            positionMs = playbackStatus.positionMs.value,
+            shouldPlay = shouldPlay
+        )
+    }
+
+    internal fun applyRemoteQueueUpdateImpl(
+        queue: List<SongItem>,
+        currentIndexInQueue: Int
+    ) {
+        port.ensureInitialized()
+        if (!engine.initialized) return
+        publishRemoteQueueEdit(queue, currentIndexInQueue)
+    }
+
+    private fun publishRemoteQueueEdit(queue: List<SongItem>, currentIndexInQueue: Int) {
+        val updatedQueue = queueEdits.remote(queue, currentIndexInQueue)
+        port.publishCurrentQueue(
+            updatedQueue.playlist,
+            updatedQueue.currentIndex,
+            bumpDisplayRevision = true,
+        )
+        if (queue.isEmpty()) {
+            port.stopPlaybackPreservingQueue(clearMediaUrl = true)
+        }
+
+        persistence.scheduleStatePersist(debounceMs = 0L)
+    }
+}
+
+internal interface PlaybackQueueCommandsPort {
+    fun ensureInitialized()
+    fun playPlaylist(list: List<SongItem>, startIndex: Int, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL)
+    fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
+    fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean
+    fun requestUsbExclusiveLoudPlaybackConfirmation(commandSource: PlaybackCommandSource, bypassWarning: Boolean, continuePlayback: () -> Unit): Boolean
+    fun updateCurrentQueue(bumpDisplayRevision: Boolean, transform: (PlayerQueueSnapshot) -> PlayerQueueSnapshot?): PlayerQueueSnapshot?
+    fun debugStackHint(): String
+    fun playAtIndex(index: Int, resumePositionMs: Long = 0L, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, forceStartupProtectionFade: Boolean = false, startPaused: Boolean = false, allowRememberedLongFormPosition: Boolean = commandSource == PlaybackCommandSource.LOCAL)
+    fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>? = null, currentIndex: Int? = null, positionMs: Long? = null, shouldPlay: Boolean? = null)
+    fun isTransportActiveWithoutInitialization(): Boolean
+    fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean = true)
+    fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean)
+    fun publishCurrentQueue(playlist: List<SongItem>, currentIndex: Int, bumpDisplayRevision: Boolean)
+}

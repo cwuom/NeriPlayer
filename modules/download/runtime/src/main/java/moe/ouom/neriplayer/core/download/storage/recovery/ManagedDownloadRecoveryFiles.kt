@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.recovery
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -13,6 +12,10 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import java.io.File
 import java.util.UUID
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
+import moe.ouom.neriplayer.core.download.PendingResumableDownload
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 internal object ManagedDownloadRecoveryFiles {
     private const val TAG = "ManagedDownloadStorage"
@@ -108,13 +111,13 @@ internal object ManagedDownloadRecoveryFiles {
         return ManagedDownloadWorkingStore.saveWorkingResumeMetadata(workingFile, song, operationId)
     }
 
-    fun readWorkingResumeFingerprint(workingFile: File): ManagedDownloadStorage.WorkingResumeFingerprint? {
+    fun readWorkingResumeFingerprint(workingFile: File): WorkingResumeFingerprint? {
         return ManagedDownloadWorkingStore.readWorkingResumeFingerprint(workingFile)
     }
 
     fun updateWorkingResumeFingerprint(
         workingFile: File,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint
+        fingerprint: WorkingResumeFingerprint
     ): Boolean {
         return ManagedDownloadWorkingStore.updateWorkingResumeFingerprint(workingFile, fingerprint)
     }
@@ -144,25 +147,25 @@ internal object ManagedDownloadRecoveryFiles {
         return ManagedDownloadWorkingStore.deletePendingWorkingDownloadArtifactsInDirectory(stagingDir, songKeys)
     }
 
-    fun listPendingResumableDownloads(context: Context): List<ManagedDownloadStorage.PendingResumableDownload> {
+    fun listPendingResumableDownloads(context: Context): List<PendingResumableDownload> {
         return listPendingResumableDownloadsInDirectory(stagingDir(context))
     }
 
     fun listPendingResumableDownloadsInDirectory(
         stagingDir: File,
         nowMs: Long = System.currentTimeMillis()
-    ): List<ManagedDownloadStorage.PendingResumableDownload> {
+    ): List<PendingResumableDownload> {
         return ManagedDownloadWorkingStore.listPendingResumableDownloadsInDirectory(stagingDir, nowMs)
     }
 
-    fun cleanupStagingFiles(context: Context): ManagedDownloadStorage.StartupRecoveryResult {
+    fun cleanupStagingFiles(context: Context): StartupRecoveryResult {
         return cleanupStagingFilesInDirectory(stagingDir(context))
     }
 
     fun cleanupStagingFilesInDirectory(
         stagingDir: File,
         nowMs: Long = System.currentTimeMillis()
-    ): ManagedDownloadStorage.StartupRecoveryResult {
+    ): StartupRecoveryResult {
         return ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(stagingDir, nowMs)
     }
 
@@ -183,7 +186,7 @@ internal object ManagedDownloadRecoveryFiles {
         }
     }
 
-    fun listPendingQueuedDownloads(context: Context): List<ManagedDownloadStorage.PendingDownloadQueueEntry> {
+    fun listPendingQueuedDownloads(context: Context): List<PendingDownloadQueueEntry> {
         return runBlocking(Dispatchers.IO) {
             roomStore(context).listPendingQueuedDownloads()
         }

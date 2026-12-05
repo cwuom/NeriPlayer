@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.metadata
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import com.kyant.taglib.Picture
 import com.kyant.taglib.PropertyMap
@@ -10,11 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.normalizeManagedDownloadAlbumName
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.data.local.media.EmbeddedMetadataPropertyPlan
+import moe.ouom.neriplayer.data.local.media.tags.EmbeddedMetadataPropertyPlan
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import moe.ouom.neriplayer.data.local.media.normalizeWritableComments
+import moe.ouom.neriplayer.data.local.media.tags.normalizeWritableComments
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
@@ -28,6 +27,7 @@ import moe.ouom.neriplayer.lyrics.embedded.standardLyricsMetadataKeys
 import moe.ouom.neriplayer.lyrics.embedded.translatedLyricsMetadataKeys
 import org.json.JSONObject
 import java.util.Locale
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /** 音频内嵌标签写入结果, 用于区分"可重试的失败"与"容器天生不支持标签" */
 internal enum class DownloadedAudioTagWriteOutcome {
@@ -70,9 +70,9 @@ internal object DownloadedAudioTagWriter {
     /** 通过持久恢复记录和暂存副本写入，避免进程退出截断成品音频 */
     suspend fun write(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         standardizedLyricEmbeddingEnabled: Boolean
     ): DownloadedAudioTagWriteOutcome {
         if (!supportsEmbeddedTags(audio.logicalName)) {
@@ -98,9 +98,9 @@ internal object DownloadedAudioTagWriter {
     /** 对普通文件和只支持顺序写入的 DocumentsProvider 使用同一套可恢复替换事务 */
     private suspend fun tryTransactionalStagedWrite(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         standardizedLyricEmbeddingEnabled: Boolean
     ): DownloadedAudioTagWriteOutcome = withContext(Dispatchers.IO) {
         val sourceReference = writableDescriptorReference(audio)
@@ -173,7 +173,7 @@ internal object DownloadedAudioTagWriter {
     private suspend fun enrichSongWithSidecarLyrics(
         context: Context,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?
+        sidecarReferences: DownloadedSidecarReferences?
     ): SongItem {
         if (sidecarReferences == null) return song
         val resolved = resolveEmbeddedLyrics(
@@ -221,7 +221,7 @@ internal object DownloadedAudioTagWriter {
     }
 
     private fun buildPropertyMap(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         existingPropertyMap: PropertyMap?,
         song: SongItem,
         standardizedLyricEmbeddingEnabled: Boolean
@@ -398,7 +398,7 @@ internal object DownloadedAudioTagWriter {
     }
 
     internal fun shouldLoadEmbeddedPictures(
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         audioExtension: String? = null
     ): Boolean {
         if (sidecarReferences?.coverReference.isNullOrBlank()) {
@@ -466,7 +466,7 @@ internal object DownloadedAudioTagWriter {
     internal fun hasRequiredEmbeddedMetadata(
         propertyMap: PropertyMap,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         audioExtension: String
     ): Boolean {
         if (!hasRequiredEmbeddedMetadata(propertyMap, song)) return false
@@ -610,7 +610,7 @@ internal object DownloadedAudioTagWriter {
     }
 
     internal fun writableDescriptorReference(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): String? {
         return audio.mediaUri.trim().takeIf(String::isNotBlank)
             ?: audio.reference.trim().takeIf(String::isNotBlank)

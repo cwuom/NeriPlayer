@@ -1,16 +1,17 @@
 package moe.ouom.neriplayer.core.download.artifact
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal fun artifactReconciliationAudioEntries(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
-): List<ManagedDownloadStorage.StoredEntry> {
+    snapshot: DownloadLibrarySnapshot
+): List<StoredEntry> {
     return (
         snapshot.audioEntries +
             snapshot.audioEntriesWithoutMetadata +
             snapshot.pendingAudioEntries
         )
-        .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+        .distinctBy(StoredEntry::reference)
 }
 
 internal fun resolveDiscoveredManagedArtifactState(

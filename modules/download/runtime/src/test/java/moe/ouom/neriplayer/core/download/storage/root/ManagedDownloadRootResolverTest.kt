@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.content.Context
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
 import moe.ouom.neriplayer.core.download.storage.ROOT_DIR_NAME
 import org.junit.Assert.assertEquals
@@ -40,7 +39,7 @@ class ManagedDownloadRootResolverTest {
         val contentResolver = mock(ContentResolver::class.java)
         `when`(context.contentResolver).thenReturn(contentResolver)
         `when`(contentResolver.persistedUriPermissions).thenReturn(emptyList())
-        val resolver = ManagedDownloadRootResolver(ConcurrentHashMap())
+        val resolver = ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks())
         val configuredUri =
             "content://com.android.externalstorage.documents/tree/primary%3Aneriplayer-download"
         var unavailableUri: String? = null

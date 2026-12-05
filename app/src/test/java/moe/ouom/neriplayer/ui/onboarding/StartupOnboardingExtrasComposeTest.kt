@@ -131,6 +131,31 @@ class StartupOnboardingExtrasComposeTest {
     }
 
     @Test
+    fun `update check card is off by default and toggles as one switch`() {
+        var enabled by mutableStateOf(false)
+        val changes = mutableListOf<Boolean>()
+        setStep {
+            StartupPermissionContent(
+                notificationPermissionSupported = true,
+                notificationPermissionGranted = true,
+                localMediaPermissionGranted = true,
+                onRequestNotificationPermission = {},
+                onRequestLocalMediaPermission = {},
+                updateCheck = StartupUpdateCheckOption(enabled) { value ->
+                    changes += value
+                    enabled = value
+                }
+            )
+        }
+
+        val card = composeRule.onNode(isToggleable())
+        card.assertIsOff()
+        composeRule.onNodeWithText(string(AppR.string.onboarding_update_title)).performClick()
+        card.assertIsOn()
+        assertEquals(listOf(true), changes)
+    }
+
+    @Test
     fun `legacy notification permission is shown as already granted`() {
         setStep {
             StartupPermissionContent(

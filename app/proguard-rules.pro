@@ -11,11 +11,6 @@
     public static final android.os.Parcelable$Creator *;
 }
 
-# Compose 编译器生成的调用链会依赖这些方法签名
--keepclassmembers class * {
-    @androidx.compose.runtime.Composable <methods>;
-}
-
 # Gson 的泛型 token 和入口类保留，真正的模型边界再单独收窄
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class com.google.gson.Gson { *; }

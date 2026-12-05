@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtJobCompletionGate
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtStopAction
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtStopCoordinator
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtStopRequest
 import moe.ouom.neriplayer.core.download.execution.uidt.sealUidtCompletionGates
 import android.content.Context
-import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -24,7 +24,7 @@ import org.mockito.Mockito.mock
 class UidtStopCoordinatorTest {
     @Test
     fun `onStopJob delegates persistence without blocking the callback thread`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
                 "UidtDownloadJobService.kt"
         ).readText()
@@ -41,9 +41,9 @@ class UidtStopCoordinatorTest {
         assertTrue(cancelIndex > prepareIndex)
         assertTrue(enqueueIndex > cancelIndex)
 
-        val hostSource = locateProjectFile(
+        val hostSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHost.kt"
+                "DownloadExecutionHostCancellation.kt"
         ).readText()
         val prepareStop = methodBody(
             hostSource,
@@ -52,13 +52,14 @@ class UidtStopCoordinatorTest {
         assertFalse(prepareStop.contains("runBlocking"))
         assertFalse(prepareStop.contains("operationStore"))
         assertFalse(prepareStop.contains("GlobalDownloadManager"))
-        assertTrue(
-            prepareStop.contains("AudioDownloadManager.pauseOperationDownloadForExecutionHost")
-        )
-        assertTrue(prepareStop.contains("isCoreCommittedOperation"))
-        assertTrue(prepareStop.contains("clearOperationPauseForExecutionHost"))
+        val committedCheckIndex = prepareStop.indexOf("if (audioOperations().isCoreCommitted(")
+        val clearPauseIndex = prepareStop.indexOf("audioCancellation().clearOperationPauseForExecutionHost(")
+        val requestPauseIndex = prepareStop.indexOf("audioCancellation().pauseOperationDownloadForExecutionHost(")
+        assertTrue(committedCheckIndex >= 0)
+        assertTrue(clearPauseIndex > committedCheckIndex)
+        assertTrue(requestPauseIndex > clearPauseIndex)
 
-        val workerSource = locateProjectFile(
+        val workerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/" +
                 "ForegroundDownloadWorker.kt"
         ).readText()
@@ -72,7 +73,7 @@ class UidtStopCoordinatorTest {
 
     @Test
     fun `UIDT start only retires a fallback after execution completes`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
                 "UidtDownloadJobService.kt"
         ).readText()
@@ -88,7 +89,7 @@ class UidtStopCoordinatorTest {
 
     @Test
     fun `UIDT explicitly receives scheduler network changes`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
                 "UidtDownloadJobService.kt"
         ).readText()
@@ -100,7 +101,7 @@ class UidtStopCoordinatorTest {
 
     @Test
     fun `cancelling a legacy fallback removes both historical per operation works`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/" +
                 "ForegroundDownloadWorker.kt"
         ).readText()
@@ -114,7 +115,7 @@ class UidtStopCoordinatorTest {
 
     @Test
     fun `startup trims excess UIDT jobs and rearms the durable pump`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
                 "UidtDownloadJobService.kt"
         ).readText()
@@ -135,7 +136,7 @@ class UidtStopCoordinatorTest {
         assertFalse(firstGate.shouldReportCompletion())
         assertFalse(secondGate.shouldReportCompletion())
 
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
                 "UidtDownloadJobService.kt"
         ).readText()
@@ -215,11 +216,6 @@ class UidtStopCoordinatorTest {
         gate.markSchedulerStopped()
         assertFalse(gate.shouldReportCompletion())
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, signature: String): String {
         val signatureStart = source.indexOf(signature)

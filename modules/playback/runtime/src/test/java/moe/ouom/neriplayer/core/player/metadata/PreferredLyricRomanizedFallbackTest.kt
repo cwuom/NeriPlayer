@@ -399,11 +399,7 @@ class PreferredLyricRomanizedFallbackTest {
         )
 
         suspend fun romanizedWithDownloads(song: SongItem): List<LyricEntry> {
-            val registry = PlayerDependencies::class.java.getDeclaredField("registry")
-                .apply { isAccessible = true }.get(null)
-            val environment = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-            val previous = environment.get(registry)
-            environment.set(registry, null)
+            val previous = PlayerDependencies.replaceForTest(null)
             return try {
                 PlayerDependencies.install(PlayerEnvironment(Application(),
                     Mockito.mock(PlayerRepositoryDependencies::class.java), Mockito.mock(PlayerDownloadAccess::class.java),
@@ -411,7 +407,7 @@ class PreferredLyricRomanizedFallbackTest {
                     { false }, { Job().apply { complete() } }))
                 romanized(song)
             } finally {
-                environment.set(registry, previous)
+                PlayerDependencies.replaceForTest(previous)
             }
         }
     }

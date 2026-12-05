@@ -1,0 +1,14 @@
+{
+  "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/challenge/YouTubeEjsChallengeSolver.kt": {
+    "YouTubeEjsChallengeSolver.solveDetailed(String,String?,String?)": 147
+  },
+  "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/potoken/YouTubeWebPoTokenProvider.kt": {
+    "YouTubeWebPoTokenProvider.getWebRemixGvsPoToken(String,YouTubeGvsPoTokenSession,Boolean)": 158
+  },
+  "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/auth/YouTubeAuthAutoRefreshManager.kt": {
+    "YouTubeAuthAutoRefreshManager.refreshSavedAuth(String,Boolean,YouTubeAuthSnapshot)": 206
+  },
+  "modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/repository/YouTubeMusicPlaybackRepository.kt": {
+    "YouTubeMusicPlaybackRepository.fetchPlayerAudioViaPlayerApi(String,String,YouTubePlaybackSourcePreference,YouTubeAuthBundle,Boolean,Boolean,Boolean,Boolean,Boolean)": 480
+  }
+}

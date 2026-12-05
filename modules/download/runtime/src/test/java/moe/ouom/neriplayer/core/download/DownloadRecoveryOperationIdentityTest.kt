@@ -24,7 +24,7 @@ class DownloadRecoveryOperationIdentityTest {
             coverUrl = null,
             mediaUri = "https://example.invalid/701"
         )
-        val entry = ManagedDownloadStorage.PendingDownloadQueueEntry(
+        val entry = PendingDownloadQueueEntry(
             stableKey = song.stableKey(),
             song = song,
             order = 0,
@@ -63,7 +63,7 @@ class DownloadRecoveryOperationIdentityTest {
             createdAtConfidence = "INFERRED",
             membershipAddedAtMs = 1_700_000_000_100L
         )
-        val entry = ManagedDownloadStorage.PendingDownloadQueueEntry(
+        val entry = PendingDownloadQueueEntry(
             stableKey = song.stableKey(),
             song = song,
             order = 0,
@@ -115,7 +115,7 @@ class DownloadRecoveryOperationIdentityTest {
             coverUrl = null,
             mediaUri = "https://example.invalid/702"
         )
-        val entry = ManagedDownloadStorage.PendingDownloadQueueEntry(
+        val entry = PendingDownloadQueueEntry(
             stableKey = song.stableKey(),
             song = song,
             order = 0,

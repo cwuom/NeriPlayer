@@ -47,4 +47,12 @@ class LanPlaybackControlsTest {
         assertEquals("PAUSE", lanRoomPlayPauseIntent(member.copy(room = member.room!!.copy(playback = scheduled))))
         assertEquals("PLAY_PAUSE", lanRoomPlayPauseIntent(waiting.copy(audioSuspended = true)))
     }
+
+    @Test fun aLocalPlayRequestShowsWaitingBeforeAnyRoomAcknowledgement() {
+        val requested = member.copy(pendingPlayback = true)
+        assertEquals(true, lanPlayerControls(requested).preparing)
+        assertEquals("PAUSE", lanRoomPlayPauseIntent(requested))
+        assertEquals(false, lanPlayerControls(requested.copy(pendingPlayback = false)).preparing)
+        assertEquals(false, lanPlayerControls(requested.copy(error = "DENIED")).preparing)
+    }
 }

@@ -1,16 +1,14 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.runtime.sha256FilePrefix
-import moe.ouom.neriplayer.core.player.download.runtime.sha256FilePrefixDigest
 import java.io.EOFException
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.io.ManagedDownloadAtomicFile
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.download.HlsResumeState
 import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.buildWorkingHlsCheckpointFile
 
 /**
  * HLS 分段恢复凭据和 durable 前缀的存储边界
@@ -20,11 +18,11 @@ import org.json.JSONObject
  */
 internal class AudioHlsResumeStore(
     private val checkpointFileFor: (File) -> File = {
-        ManagedDownloadStorage.buildWorkingHlsCheckpointFile(it)
+        buildWorkingHlsCheckpointFile(it)
     },
     private val readBufferBytes: Int = DEFAULT_READ_BUFFER_BYTES
 ) {
-    private val statesByWorkingPath = ConcurrentHashMap<String, AudioDownloadManager.HlsResumeState>()
+    private val statesByWorkingPath = ConcurrentHashMap<String, HlsResumeState>()
     private val storeLock = Any()
 
     fun buildPlaylistFingerprint(
@@ -54,7 +52,7 @@ internal class AudioHlsResumeStore(
         return digestHex(digest)
     }
 
-    fun serialize(state: AudioDownloadManager.HlsResumeState): String {
+    fun serialize(state: HlsResumeState): String {
         return JSONObject().apply {
             put("format", "hls-resume-v2")
             put("playlistDigestSha256", state.playlistFingerprint)
@@ -66,7 +64,7 @@ internal class AudioHlsResumeStore(
         }.toString()
     }
 
-    fun deserialize(raw: String?): AudioDownloadManager.HlsResumeState? {
+    fun deserialize(raw: String?): HlsResumeState? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             val json = JSONObject(raw)
@@ -99,7 +97,7 @@ internal class AudioHlsResumeStore(
             ) {
                 return@runCatching null
             }
-            AudioDownloadManager.HlsResumeState(
+            HlsResumeState(
                 playlistFingerprint = playlistFingerprint,
                 nextSegmentIndex = nextSegmentIndex,
                 downloadedBytes = durableBytes,
@@ -111,7 +109,7 @@ internal class AudioHlsResumeStore(
     }
 
     fun isCompatible(
-        state: AudioDownloadManager.HlsResumeState,
+        state: HlsResumeState,
         actualFileLength: Long,
         actualPrefixSha256: String,
         segmentCount: Int
@@ -126,7 +124,7 @@ internal class AudioHlsResumeStore(
     }
 
     fun isOwnedByOperation(
-        state: AudioDownloadManager.HlsResumeState,
+        state: HlsResumeState,
         operationId: String
     ): Boolean {
         val normalizedOperationId = operationId.trim()
@@ -188,7 +186,7 @@ internal class AudioHlsResumeStore(
         operationId: String,
         mediaSequence: Long?
     ) {
-        val state = AudioDownloadManager.HlsResumeState(
+        val state = HlsResumeState(
             playlistFingerprint = playlistFingerprint,
             nextSegmentIndex = nextSegmentIndex,
             downloadedBytes = durableBytes.coerceAtLeast(0L),
@@ -218,7 +216,7 @@ internal class AudioHlsResumeStore(
         destFile: File,
         playlistFingerprint: String,
         operationId: String = ""
-    ): AudioDownloadManager.HlsResumeState? = synchronized(storeLock) {
+    ): HlsResumeState? = synchronized(storeLock) {
         val path = destFile.absolutePath
         val normalizedOperationId = operationId.trim()
         val current = statesByWorkingPath[path]
@@ -266,7 +264,7 @@ internal class AudioHlsResumeStore(
         }
     }
 
-    private fun persist(destFile: File, state: AudioDownloadManager.HlsResumeState) {
+    private fun persist(destFile: File, state: HlsResumeState) {
         val checkpointFile = checkpointFileFor(destFile)
         runCatching {
             checkpointFile.parentFile?.mkdirs()
@@ -280,7 +278,7 @@ internal class AudioHlsResumeStore(
         }
     }
 
-    private fun readPersisted(destFile: File): AudioDownloadManager.HlsResumeState? {
+    private fun readPersisted(destFile: File): HlsResumeState? {
         val checkpointFile = checkpointFileFor(destFile)
         if (!checkpointFile.exists() || !checkpointFile.isFile) return null
         return runCatching {
@@ -350,3 +348,5 @@ internal class AudioHlsResumeStore(
         private val SHA256_HEX_REGEX = Regex("[0-9a-fA-F]{64}")
     }
 }
+
+internal val SHA256_HEX_REGEX = Regex("[0-9a-fA-F]{64}")

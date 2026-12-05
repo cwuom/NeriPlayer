@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.watchdog
 
+import moe.ouom.neriplayer.core.player.STARTUP_STALL_REMOTE_TIMEOUT_MS
 import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,29 +40,29 @@ class PlaybackBufferingWatchdogTest {
     fun `mid-track rebuffer does not arm a second startup watchdog`() = runTest {
         withBufferingPlayer { fake ->
             fake.positionMs = 135_338L
-            manager.playbackProgressAdvanceReported = true
-            manager.schedulePlaybackStartupWatchdog("state_buffering")
-            assertFalse(manager.playbackStartupWatchdogJob?.isActive == true)
+            manager.playbackAttempt.overrideForTest { copy(progressAdvanceReported = true) }
+            manager.playbackStartupWatchdog.schedule("state_buffering")
+            assertFalse(manager.playbackStartupWatchdog.isRunning())
 
-            manager.resetPlaybackProgressAdvanceBaseline(fake.positionMs)
-            manager.schedulePlaybackStartupWatchdog("refresh_applied")
-            assertTrue(manager.playbackStartupWatchdogJob?.isActive == true)
+            manager.playbackAttempt.resetProgressBaseline(fake.positionMs)
+            manager.playbackStartupWatchdog.schedule("refresh_applied")
+            assertTrue(manager.playbackStartupWatchdog.isRunning())
         }
     }
 
     @Test
     fun `slow startup keeps its source until the buffer stops growing`() = runTest {
         withBufferingPlayer { fake ->
-            manager.schedulePlaybackStartupWatchdog("media_resolved")
+            manager.playbackStartupWatchdog.schedule("media_resolved")
             testScheduler.runCurrent()
             repeat(5) {
                 testScheduler.advanceTimeBy(3_000L)
                 fake.bufferedDurationMs += 450L
                 testScheduler.runCurrent()
             }
-            assertEquals(0, manager.startupStallRecoveryAttempts)
-            testScheduler.advanceTimeBy(PlayerManager.STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
-            assertTrue(manager.startupStallRecoveryAttempts > 0)
+            assertEquals(0, manager.playbackStartupWatchdog.recoveryAttempts)
+            testScheduler.advanceTimeBy(STARTUP_STALL_REMOTE_TIMEOUT_MS + 1L)
+            assertTrue(manager.playbackStartupWatchdog.recoveryAttempts > 0)
         }
     }
 
@@ -69,13 +70,13 @@ class PlaybackBufferingWatchdogTest {
     fun `refill after the early check gets a full hard timeout once it freezes`() = runTest {
         withBufferingPlayer { fake ->
             fake.bufferedDurationMs = 2_100L
-            manager.schedulePlaybackStartupWatchdog("state_buffering")
+            manager.playbackStartupWatchdog.schedule("state_buffering")
             testScheduler.advanceTimeBy(6_000L)
             fake.bufferedDurationMs = 2_500L
             testScheduler.advanceTimeBy(10_499L)
-            assertEquals(0, manager.startupStallRecoveryAttempts)
+            assertEquals(0, manager.playbackStartupWatchdog.recoveryAttempts)
             testScheduler.advanceTimeBy(2L)
-            assertTrue(manager.startupStallRecoveryAttempts > 0)
+            assertTrue(manager.playbackStartupWatchdog.recoveryAttempts > 0)
         }
     }
 
@@ -83,18 +84,18 @@ class PlaybackBufferingWatchdogTest {
     fun `runtime recovery waits for refill progress to stop`() = runTest {
         withBufferingPlayer { fake ->
             fake.positionMs = 135_338L
-            manager.playbackProgressAdvanceReported = true
-            manager.schedulePlaybackRuntimeWatchdog("state_buffering")
+            manager.playbackAttempt.overrideForTest { copy(progressAdvanceReported = true) }
+            manager.playbackRuntimeWatchdog.schedule("state_buffering")
             testScheduler.runCurrent()
             repeat(6) {
                 testScheduler.advanceTimeBy(3_000L)
                 fake.bufferedDurationMs += 450L
                 testScheduler.runCurrent()
             }
-            assertEquals(0, manager.playbackRuntimeStallRecoveryAttempts)
+            assertEquals(0, manager.playbackRuntimeWatchdog.snapshotForTest().recoveryAttempts)
             testScheduler.advanceTimeBy(13_500L)
             testScheduler.runCurrent()
-            assertEquals(1, manager.playbackRuntimeStallRecoveryAttempts)
+            assertEquals(1, manager.playbackRuntimeWatchdog.snapshotForTest().recoveryAttempts)
         }
     }
 
@@ -102,18 +103,10 @@ class PlaybackBufferingWatchdogTest {
         val previousScope = manager.mainScope
         val previousInitialized = manager.initialized
         val previousResume = manager.resumePlaybackRequested
-        val previousSong = manager._currentSongFlow.value
-        val previousReported = manager.playbackProgressAdvanceReported
-        val previousBaseline = manager.playbackProgressBaselinePositionMs
-        val previousStartupJob = manager.playbackStartupWatchdogJob
-        val previousStartupToken = manager.playbackStartupWatchdogToken
-        val previousStartupAttempts = manager.startupStallRecoveryAttempts
-        val previousRuntimeJob = manager.playbackRuntimeWatchdogJob
-        val previousRuntimeToken = manager.playbackRuntimeWatchdogToken
-        val previousRuntimeAttempts = manager.playbackRuntimeStallRecoveryAttempts
-        val previousRuntimePosition = manager.playbackRuntimeLastProgressPositionMs
-        val previousRuntimeProgressAt = manager.playbackRuntimeLastProgressAtElapsedRealtimeMs
-        val previousPendingLoad = manager.pendingMediaLoadActive
+        val previousSong = manager.currentSongFlow.value
+        val previousAttempt = manager.playbackAttempt.snapshotForTest()
+        val previousStartupWatchdog = manager.playbackStartupWatchdog.snapshotForTest()
+        val previousRuntimeWatchdog = manager.playbackRuntimeWatchdog.snapshotForTest()
         val previousOffload = manager.lastRequiresPcmAudioProcessing
         val previousFallback = manager.audioOffloadStallFallbackActive
         val fake = FakeExoPlayer().apply {
@@ -124,42 +117,40 @@ class PlaybackBufferingWatchdogTest {
             mockStatic(SystemClock::class.java).use { clock ->
                 clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenAnswer { testScheduler.currentTime + 1L }
                 try {
-                    manager.playbackStartupWatchdogJob = null
-                    manager.playbackRuntimeWatchdogJob = null
-                    manager.pendingMediaLoadActive = false
-                    manager.mainScope = backgroundScope
-                    manager.initialized = true
-                    manager.updateResumePlaybackRequested(true)
-                    manager._currentSongFlow.value = SongItem(
+                    manager.playbackStartupWatchdog.overrideForTest { copy(job = null) }
+                    manager.playbackRuntimeWatchdog.overrideForTest { copy(job = null) }
+                    manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = false) }
+                    manager.runtimeSession.installForTest(mainScope = backgroundScope)
+                    manager.engine.installForTest(initialized = true)
+                    manager.playbackResume.updateResumeRequested(true)
+                    manager.nowPlaying.publishCurrentSong(SongItem(
                         id = 425L, name = "FLAC", artist = "Artist", album = "Album",
                         albumId = 42L, durationMs = 180_000L, coverUrl = null
-                    )
-                    manager.resetPlaybackProgressAdvanceBaseline(0L)
-                    manager.startupStallRecoveryAttempts = 0
-                    manager.lastRequiresPcmAudioProcessing = false
-                    manager.audioOffloadStallFallbackActive = false
-                    manager.resetPlaybackRuntimeWatchdog("test_setup")
+                    ))
+                    manager.playbackAttempt.resetProgressBaseline(0L)
+                    manager.playbackStartupWatchdog.resetRecoveryAttempts()
+                    manager.engine.installForTest(lastRequiresPcmAudioProcessing = false)
+                    manager.engine.installForTest(audioOffloadStallFallbackActive = false)
+                    manager.playbackRuntimeWatchdog.reset("test_setup")
                     block(fake)
                 } finally {
-                    manager.cancelPlaybackStartupWatchdog("test_teardown")
-                    manager.resetPlaybackRuntimeWatchdog("test_teardown")
-                    manager.mainScope = previousScope
-                    manager.initialized = previousInitialized
-                    manager.updateResumePlaybackRequested(previousResume)
-                    manager._currentSongFlow.value = previousSong
-                    manager.playbackProgressAdvanceReported = previousReported
-                    manager.playbackProgressBaselinePositionMs = previousBaseline
-                    manager.playbackStartupWatchdogJob = previousStartupJob
-                    manager.playbackStartupWatchdogToken = previousStartupToken
-                    manager.startupStallRecoveryAttempts = previousStartupAttempts
-                    manager.playbackRuntimeWatchdogJob = previousRuntimeJob
-                    manager.playbackRuntimeWatchdogToken = previousRuntimeToken
-                    manager.playbackRuntimeStallRecoveryAttempts = previousRuntimeAttempts
-                    manager.playbackRuntimeLastProgressPositionMs = previousRuntimePosition
-                    manager.playbackRuntimeLastProgressAtElapsedRealtimeMs = previousRuntimeProgressAt
-                    manager.pendingMediaLoadActive = previousPendingLoad
-                    manager.lastRequiresPcmAudioProcessing = previousOffload
-                    manager.audioOffloadStallFallbackActive = previousFallback
+                    manager.playbackStartupWatchdog.cancel("test_teardown")
+                    manager.playbackRuntimeWatchdog.reset("test_teardown")
+                    manager.runtimeSession.installForTest(mainScope = previousScope)
+                    manager.engine.installForTest(initialized = previousInitialized)
+                    manager.playbackResume.updateResumeRequested(previousResume)
+                    manager.nowPlaying.publishCurrentSong(previousSong)
+                    manager.playbackAttempt.overrideForTest {
+                        copy(
+                            progressAdvanceReported = previousAttempt.progressAdvanceReported,
+                            progressBaselinePositionMs = previousAttempt.progressBaselinePositionMs,
+                            pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive
+                        )
+                    }
+                    manager.playbackStartupWatchdog.restoreForTest(previousStartupWatchdog)
+                    manager.playbackRuntimeWatchdog.restoreForTest(previousRuntimeWatchdog)
+                    manager.engine.installForTest(lastRequiresPcmAudioProcessing = previousOffload)
+                    manager.engine.installForTest(audioOffloadStallFallbackActive = previousFallback)
                 }
             }
         }

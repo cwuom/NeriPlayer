@@ -39,6 +39,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSession
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
+import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
 import moe.ouom.neriplayer.platform.bilibili.api.comment.BiliCommentApi
 import moe.ouom.neriplayer.platform.bilibili.api.history.BiliHistoryApi
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
@@ -51,6 +52,8 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage
+import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterItem
+import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterPage
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankSong
@@ -128,6 +131,7 @@ class BiliClient(
         private const val SPACE_SEASONS_SERIES_URL =
             "https://api.bilibili.com/x/polymer/web-space/seasons_series_list"
         private const val SERIES_ARCHIVES_URL = "https://api.bilibili.com/x/series/archives"
+        private const val WATCH_LATER_URL = "https://api.bilibili.com/x/v2/history/toview/web"
         private const val PAGELIST_URL = "https://api.bilibili.com/x/player/pagelist"
         private const val PLAYER_WBI_V2_URL = "https://api.bilibili.com/x/player/wbi/v2"
         private const val MUSIC_RANK_PERIOD_URL =
@@ -178,6 +182,9 @@ class BiliClient(
 
         /** 收藏夹内容接口文档定义的最大分页尺寸 */
         private const val FAV_CONTENT_PAGE_SIZE = 20
+
+        /** 稍后再看接口分页尺寸, 与 Web 端一致 */
+        private const val WATCH_LATER_PAGE_SIZE = 20
 
         /** 合集内容接口默认分页尺寸 */
         private const val COLLECTION_ARCHIVE_PAGE_SIZE = 30
@@ -887,6 +894,71 @@ class BiliClient(
         restPages.copy(
             items = (firstPage.items + restPages.items)
                 .distinctBy { it.bvid.ifBlank { it.aid.toString() } }
+        )
+    }
+
+    // 稍后再看 //
+
+    /** 当前 Cookie 对应的登录账号 mid, 稍后再看等按账号取数据的接口用它确认归属 */
+    fun loginAccountMid(): Long? = biliLoginAccountMid(cookieRepo.getCookiesOnce())
+
+    /** 获取稍后再看分页, 需要登录 */
+    suspend fun getWatchLaterPage(
+        page: Int = 1,
+        pageSize: Int = WATCH_LATER_PAGE_SIZE
+    ): BiliWatchLaterPage = withContext(Dispatchers.IO) {
+        val jo = getJsonWbi(
+            WATCH_LATER_URL,
+            mapOf(
+                "pn" to page.toString(),
+                "ps" to pageSize.toString(),
+                "viewed" to "0",
+                "key" to "",
+                "asc" to "false",
+                "need_split" to "true",
+                "web_location" to "333.881"
+            )
+        )
+        parseWatchLaterPage(jo.requireSuccessfulData("watch later"))
+    }
+
+    /** 获取全部稍后再看, 并报告是否有分页没拿到 */
+    suspend fun getAllWatchLaterItemsResult(): BiliPagedItems<BiliWatchLaterItem> =
+        withContext(Dispatchers.IO) {
+            val firstPage = getWatchLaterPage(page = 1)
+            val totalPages = (firstPage.count + WATCH_LATER_PAGE_SIZE - 1) / WATCH_LATER_PAGE_SIZE
+            if (totalPages <= 1) return@withContext BiliPagedItems(firstPage.items)
+
+            val restPages = fetchPagesInChunks(2..totalPages) { page ->
+                getWatchLaterPage(page = page).items
+            }
+            restPages.copy(items = (firstPage.items + restPages.items).distinctBy { it.bvid })
+        }
+
+    private fun parseWatchLaterPage(data: JSONObject): BiliWatchLaterPage {
+        val list = data.optJSONArray("list") ?: JSONArray()
+        val items = ArrayList<BiliWatchLaterItem>(list.length())
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            if (o.optBoolean("is_pgc") || o.optBoolean("is_pugv")) continue
+            val aid = o.optLong("aid")
+            val bvid = o.optString("bvid")
+            val title = o.optString("title")
+            if (aid <= 0L || bvid.isBlank() || title.isBlank()) continue
+            val owner = o.optJSONObject("owner")
+            items += BiliWatchLaterItem(
+                aid = aid,
+                bvid = bvid,
+                title = title,
+                coverUrl = normalizeCoverUrl(o.optString("pic")),
+                durationSec = o.optInt("duration"),
+                uploaderMid = owner?.optLong("mid") ?: 0L,
+                uploaderName = owner?.optString("name").orEmpty()
+            )
+        }
+        return BiliWatchLaterPage(
+            count = data.optInt("count", list.length()).coerceAtLeast(list.length()),
+            items = items
         )
     }
 

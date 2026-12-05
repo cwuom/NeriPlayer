@@ -2,10 +2,10 @@ package moe.ouom.neriplayer.core.download.storage.migration
 
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationEntryCollector
 import kotlin.system.measureTimeMillis
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationPresenceProbeTest {
     @Test
@@ -97,9 +97,9 @@ class ManagedDownloadMigrationPresenceProbeTest {
     }
 
     private fun hasManagedEntries(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        coverEntries: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
+        rootEntries: List<StoredEntry> = emptyList(),
+        coverEntries: List<StoredEntry> = emptyList(),
+        lyricEntries: List<StoredEntry> = emptyList(),
         allowMetadataLessAudio: Boolean = false
     ): Boolean {
         return ManagedDownloadMigrationEntryCollector.hasAnyManagedEntry(
@@ -113,8 +113,8 @@ class ManagedDownloadMigrationPresenceProbeTest {
     private fun entry(
         name: String,
         isDirectory: Boolean = false
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = "test-reference",
             mediaUri = "content://test/document",

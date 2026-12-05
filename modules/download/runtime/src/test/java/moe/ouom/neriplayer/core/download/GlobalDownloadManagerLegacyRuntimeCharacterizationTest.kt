@@ -1,8 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.data.model.download.DownloadStage
-
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,16 +11,16 @@ import org.junit.Test
 class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
     @Test
     fun `completed transfer passes its exact audio reference into finalization`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "startDownloadConfirmed")
+        val body = downloadManagerWorkflowBody(source, "startDownloadConfirmed")
         val transferIndex = body.indexOf("val transferredAudio = try")
         val downloadIndex = body.indexOf(
-            "AudioDownloadManager.downloadSongWithResult(",
+            "audioSongExecution.downloadSongOnIo(",
             transferIndex
         )
-        val hintIndex = body.indexOf("storedAudioHint = transferredAudio", downloadIndex)
+        val hintIndex = body.indexOf("storedAudioHint = transferredAudio.audio", downloadIndex)
 
         assertTrue(transferIndex >= 0)
         assertTrue(downloadIndex > transferIndex)
@@ -31,10 +29,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `temporarily missing completed audio remains retryable and keeps its queue entry`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "finalizeCompletedDownload")
+        val body = downloadManagerWorkflowBody(source, "finalizeCompletedDownload")
         val missingBranch = body
             .substringAfter("CompletedDownloadFinalizationAction.COMPLETE_WITHOUT_STORED_AUDIO ->")
             .substringBefore("CompletedDownloadFinalizationAction.COMPLETE ->")
@@ -51,10 +49,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `artifact commit keeps core work active until final publication`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val body = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val artifactCallIndex = body.indexOf(
             "managedDownloadArtifactCoordinator.markCoreCommitted("
         )
@@ -68,7 +66,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         )
         val rejectionIndex = body.indexOf("if (!artifactCommitted)", artifactCommittedIndex)
         val bridgeIndex = body.indexOf(
-            "AudioDownloadManager.rememberCompletedAudioReference(",
+            "audioReferences.rememberCompletedAudioReference(",
             rejectionIndex
         )
         val activeTaskIndex = body.indexOf(
@@ -105,10 +103,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `migration core artifact commit uses the source root identity`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val body = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val sourceRootIndex = body.indexOf(
             "val sourceArtifactRootKey = if (directoryMutationLeaseOwned)"
         )
@@ -141,16 +139,16 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `core commit publishes operation journal linearization points`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val body = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val committingIndex = indexOfOperationCall(body, "markCommitting")
-        val metadataWriteIndex = body.indexOf("persistDownloadedMetadata")
+        val metadataWriteIndex = body.indexOf("downloadedAudioMetadataStore.persist(")
         val coreCommittedIndex = indexOfOperationCall(body, "markCoreCommitted")
         val enrichmentDispatchIndex = body.indexOf("assetEnrichmentCoordinator.tryEnqueue(")
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
-        val finalizedBody = methodBody(source, "publishFinalizedDownload")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
+        val finalizedBody = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
         val completedIndex = finalizedBody.indexOf("DownloadStatus.COMPLETED")
         val journalFailureIndex = body.indexOf("if (!journalCommitted)")
         val journalFailureReturnIndex = body.indexOf(
@@ -189,10 +187,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `core commit defers catalog publication until slow asset enrichment is complete`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val body = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
         val coreCommittedIndex = body.indexOf("markCoreCommitted")
         val activeTaskIndex = body.indexOf("status = DownloadStatus.DOWNLOADING")
         val enrichmentStageIndex = body.indexOf(
@@ -212,10 +210,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `core commit wake is best effort and cannot turn durable audio into failure`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val wakeBody = methodBody(source, "wakeDownloadExecutionPumpAfterCoreCommit")
+        val wakeBody = downloadManagerWorkflowBody(source, "wakeDownloadExecutionPumpAfterCoreCommit")
         assertTrue(wakeBody.contains("runCatching"))
         assertTrue(wakeBody.contains("wakeDownloadExecutionPump("))
         assertTrue(wakeBody.contains("保留持久队列"))
@@ -224,11 +222,11 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `core recovery registers the playback bridge before active enrichment presentation`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
-        val bridgeIndex = body.indexOf("AudioDownloadManager.rememberCompletedAudioReference(")
+        val body = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val bridgeIndex = body.indexOf("audioReferences.rememberCompletedAudioReference(")
         val activeTaskIndex = body.indexOf("status = DownloadStatus.DOWNLOADING")
         val stageIndex = body.indexOf(
             "stage = DownloadStage.ASSETS_ENRICHING"
@@ -246,10 +244,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `final promotion keeps a playable in memory bridge until catalog publication`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "publishFinalizedDownload")
+        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
         val promotionIndex = body.indexOf("promoteFinalizedPendingAudio(")
         val integrityIndex = body.indexOf("verifyFinalizedDownloadedArtifactForPublication(")
         val bridgeIndex = body.indexOf("rememberCompletedAudioReference(")
@@ -274,10 +272,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `final publication does not close the operation when artifact finalization is unconfirmed`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "publishFinalizedDownload")
+        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
         val artifactResultIndex = body.indexOf("val artifactFinalized")
         val rejectionIndex = body.indexOf("if (!artifactFinalized)", artifactResultIndex)
         val catalogIndex = body.indexOf("publishCompletedDownloadOptimistically(", rejectionIndex)
@@ -300,12 +298,12 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `detached enrichment keeps process death recovery entry points after initial scan`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val coreCommitBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
-        val initializeBody = methodBody(source, "initialize")
-        val scanIndex = initializeBody.indexOf("scanLocalFilesAwait(")
+        val coreCommitBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val initializeBody = downloadManagerWorkflowBody(source, "initialize")
+        val scanIndex = initializeBody.indexOf("catalogScan.scanLocalFilesAwaitImpl(")
         val deferredRecoveryIndex = initializeBody.indexOf(
             "scheduleStartupArtifactRecovery(appContext)",
             startIndex = scanIndex
@@ -323,10 +321,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `detached enrichment settles its network host without completing the operation`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val resultBody = methodBody(source, "executionResultForOperation")
+        val resultBody = downloadManagerWorkflowBody(source, "executionResultForOperation")
 
         assertTrue(
             Regex(
@@ -346,12 +344,12 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `post core enrichment failures keep a durable bounded retry handoff`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val coreBody = methodBody(source, "completeCoreDownloadAndEnqueueEnrichment")
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
-        val settleBody = methodBody(source, "settlePostCoreEnrichmentFailure")
+        val coreBody = downloadManagerWorkflowBody(source, "completeCoreDownloadAndEnqueueEnrichment")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
+        val settleBody = downloadManagerWorkflowBody(source, "settlePostCoreEnrichmentFailure")
 
         assertTrue(coreBody.contains("settlePostCoreEnrichmentFailure"))
         assertTrue(enrichmentBody.contains("settlePostCoreEnrichmentFailure"))
@@ -366,10 +364,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `post core cancellation retains its artifact lease before retry handoff`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "enrichCoreCommittedDownload")
+        val body = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
         val cancellationIndex = body.indexOf(
             "} catch (error: CancellationException)"
         )
@@ -400,10 +398,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `stale final publication does not enter post core failure retry`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "enrichCoreCommittedDownload")
+        val body = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
         val staleIndex = body.indexOf("FinalizedDownloadPublicationResult.STALE")
         val returnIndex = body.indexOf("return", staleIndex)
         val failureCatchIndex = body.indexOf("} catch (error: Throwable)", staleIndex)
@@ -419,10 +417,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `final metadata keeps the durable operation identity for restart recovery`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val enrichmentBody = methodBody(source, "enrichCoreCommittedDownload")
+        val enrichmentBody = downloadManagerWorkflowBody(source, "enrichCoreCommittedDownload")
         val finalizedIndex = enrichmentBody.indexOf("downloadFinalized = true")
         val nextCallEnd = enrichmentBody.indexOf("\n                )", finalizedIndex)
 
@@ -436,7 +434,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `cancelled completion consults durable operation state before rollback`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "handleCancelledCompletedDownload")
@@ -453,10 +451,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `reload path does not run the removed legacy finalization branch`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "reloadDownloadedSongs")
+        val body = downloadManagerWorkflowBody(source, "reloadDownloadedSongs")
 
         assertFalse(
             "v15 compatibility data must not re-enter the old runtime finalization flow",
@@ -467,7 +465,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `cancel runtime does not retain the legacy cancelled artifact recovery branch`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
 
@@ -481,8 +479,8 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `song execution lock does not derive ownership from a 32 bit hash`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
+        val source = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/state/DownloadExecutionState.kt"
         ).readText()
         val body = methodBody(source, "songExecutionMutex")
 
@@ -494,11 +492,11 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `download completion and metadata edits update the fast index incrementally`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val publishBody = methodBody(source, "publishCompletedDownloadOptimistically")
-        val metadataSyncBody = methodBody(source, "syncDownloadedSongMetadataNow")
+        val metadataSyncBody = downloadManagerWorkflowBody(source, "syncDownloadedSongMetadataNow")
         val metadataEditBody = methodBody(source, "updateFastIndexAfterMetadataEdit")
         val fastIndexBody = methodBody(source, "upsertCompletedFastIndexEntry")
 
@@ -512,10 +510,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `confirmed physical deletion removes only the matching fast index entry`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val deleteBody = methodBody(source, "deleteDownloadedSongsOnIo")
+        val deleteBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
         val resolvedDeletionIndex = deleteBody.indexOf("resolveDownloadedSongDeleteResult(")
         val fastIndexRemovalIndex = deleteBody.indexOf("removeFastIndexEntries(")
 
@@ -526,10 +524,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `full delete uses one batch artifact cleanup before catalog persistence`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val deleteBody = methodBody(source, "deleteDownloadedSongsOnIo")
+        val deleteBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
         val artifactIndex = deleteBody.indexOf("deleteAllAfterCancellationSettled(")
         val catalogIndex = deleteBody.indexOf("persistConfirmedEmptyDownloadedSongsCatalog(")
 
@@ -543,7 +541,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `download deletion is fenced against directory migration`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val asyncBody = methodBody(source, "deleteDownloadedSongs")
@@ -565,7 +563,7 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `manual resume keeps the task until a durable operation can be staged`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "resumeDownloadTask")
@@ -588,18 +586,23 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
 
     @Test
     fun `directory mutation defers existing retryable operations instead of hiding them`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "stageAndPromotePendingDownloadQueuePage")
+        val deferredBody = methodBody(source, "deferPageForDirectoryMutation")
         val lookupIndex = body.indexOf("existingReusableOperationIds")
-        val deferIndex = body.indexOf("markWaitingForStorageMutation")
-        val returnedIdsIndex = body.indexOf("allWaitingOperationIds")
+        val deferIndex = body.indexOf("return deferPageForDirectoryMutation(")
+        val markWaitingIndex = deferredBody.indexOf("markWaitingForStorageMutation")
+        val returnedIdsIndex = deferredBody.indexOf("operationIds = allWaitingOperationIds")
 
         assertTrue(
             "storage mutation must include existing retryable operations",
-            lookupIndex >= 0 && deferIndex > lookupIndex && returnedIdsIndex > deferIndex
+            lookupIndex >= 0 && deferIndex > lookupIndex && markWaitingIndex >= 0 &&
+                returnedIdsIndex > markWaitingIndex
         )
+        assertTrue(body.substring(deferIndex).substringBefore("val waitingOperationMetadata")
+            .contains("waitingOperationIds, existingReusableOperationIds"))
     }
 
     private fun indexOfOperationCall(source: String, methodName: String): Int {
@@ -612,10 +615,5 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
             methodName = methodName
-        )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
         )
 }

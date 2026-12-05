@@ -25,9 +25,7 @@ class LocalAudioImportKnownSidecarReferencesTest {
         File(album, "Night Drive_roma.lrc").mkdirs()
         File(album, "notes.md").writeText("not a sidecar")
 
-        val resolved = with(LocalAudioImportManager) {
-            buildKnownSidecarReferencesForSongs(listOf(localSong(song)), emptyMap())
-        }
+        val resolved = buildKnownSidecarReferencesForSongs(listOf(localSong(song)), emptyMap())
 
         assertEquals(
             mapOf(
@@ -64,12 +62,10 @@ class LocalAudioImportKnownSidecarReferencesTest {
             localFilePath = null
         )
 
-        val resolved = with(LocalAudioImportManager) {
-            buildKnownSidecarReferencesForSongs(
-                listOf(localSong(song), mediaStoreSong, localSong(song).copy(mediaUri = null)),
-                mapOf(song.absolutePath to known, "content://elsewhere" to unrelated)
-            )
-        }
+        val resolved = buildKnownSidecarReferencesForSongs(
+            listOf(localSong(song), mediaStoreSong, localSong(song).copy(mediaUri = null)),
+            mapOf(song.absolutePath to known, "content://elsewhere" to unrelated)
+        )
 
         assertEquals(
             mapOf(
@@ -86,7 +82,7 @@ class LocalAudioImportKnownSidecarReferencesTest {
     fun `no songs keep the known references unchanged`() {
         val known = mapOf<String, LocalKnownSidecarReferences?>("content://known" to null)
 
-        assertSame(known, with(LocalAudioImportManager) { buildKnownSidecarReferencesForSongs(emptyList(), known) })
+        assertSame(known, buildKnownSidecarReferencesForSongs(emptyList(), known))
     }
 
     private fun localSong(file: File) = SongItem(

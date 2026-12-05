@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.resolveEditableMediaExtension
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -22,7 +23,7 @@ class EditableMediaExtensionTest(
             albumId = 0L, durationMs = 1000L, coverUrl = null,
             localFileName = fileName, localFilePath = filePath, mediaUri = mediaUri
         )
-        assertEquals(description, expected, LocalMediaSupport.resolveEditableMediaExtension(song, pathSegment))
+        assertEquals(description, expected, resolveEditableMediaExtension(song, pathSegment))
     }
 
     companion object {

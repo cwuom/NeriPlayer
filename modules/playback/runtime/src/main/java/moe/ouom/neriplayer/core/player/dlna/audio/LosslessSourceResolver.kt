@@ -10,8 +10,11 @@ import android.os.storage.StorageManager
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.io.readBytesLimited
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.dlna.protocol.FlacHeaderInspector
 import moe.ouom.neriplayer.core.player.dlna.protocol.FlacVorbisCommentWriter
@@ -38,6 +41,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailU
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -59,6 +63,8 @@ class LosslessSourceResolver(
     }
 ) {
     companion object {
+        private val stagingOwnershipLock = Any()
+        private val stagingOwners = HashMap<String, Int>()
         private const val STAGING_DIR_NAME = "dlna_staging"
         private const val MAX_STAGING_BYTES = 512L * 1024L * 1024L
         // RIFF 的 32 位长度字段上限是 4 GiB，再留一半余量；同时给系统留出 256 MiB 可用空间
@@ -68,6 +74,7 @@ class LosslessSourceResolver(
         internal fun wavFallbackPcmBudgetBytes(usableSpaceBytes: Long): Long =
             minOf(MAX_WAV_FALLBACK_PCM_BYTES, (usableSpaceBytes - STAGING_FREE_SPACE_RESERVE_BYTES).coerceAtLeast(0L))
         private const val MAX_COVER_DIMENSION = 1024
+        private const val MAX_COVER_SOURCE_BYTES = 8L * 1024L * 1024L
         private const val BILI_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
@@ -120,16 +127,18 @@ class LosslessSourceResolver(
             maxBytes: Long = MAX_STAGING_BYTES,
             pinnedPaths: Set<String> = emptySet()
         ) {
-            val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
-            var total = files.sumOf { it.length() }
-            if (total <= maxBytes) return
-            val targetBytes = (maxBytes * 3L) / 4L
-            for (file in files.sortedBy { it.lastModified() }) {
-                if (total <= targetBytes) break
-                if (file.absolutePath in pinnedPaths || isInFlightTempFileName(file.name)) continue
-                val len = file.length()
-                if (file.delete()) {
-                    total -= len
+            synchronized(stagingOwnershipLock) {
+                val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
+                var total = files.sumOf { it.length() }
+                if (total <= maxBytes) return
+                val targetBytes = (maxBytes * 3L) / 4L
+                for (file in files.sortedBy { it.lastModified() }) {
+                    if (total <= targetBytes) break
+                    if (file.absolutePath in pinnedPaths || file.absolutePath in stagingOwners ||
+                        isInFlightTempFileName(file.name)
+                    ) continue
+                    val len = file.length()
+                    if (file.delete()) total -= len
                 }
             }
         }
@@ -164,8 +173,11 @@ class LosslessSourceResolver(
             val streamContent: DlnaMediaServer.StreamContent,
             val streamExtension: String,
             val coverBytes: ByteArray?,
-            val qualityReport: DlnaAudioQualityReport
-        ) : ResolutionOutcome()
+            val qualityReport: DlnaAudioQualityReport,
+            private val preparation: Closeable? = null
+        ) : ResolutionOutcome(), Closeable {
+            override fun close() { preparation?.close() }
+        }
 
         data class Blocked(
             val reason: String,
@@ -178,6 +190,36 @@ class LosslessSourceResolver(
     private val stagingDir: File
         get() = File(context.cacheDir, STAGING_DIR_NAME).apply { mkdirs() }
 
+    private class StagingPreparation : Closeable {
+        val id: String = java.util.UUID.randomUUID().toString()
+        private val paths = HashSet<String>()
+        private var closed = false
+        @Volatile
+        var ready: ResolutionOutcome.Ready? = null
+
+        fun retain(file: File) = synchronized(stagingOwnershipLock) {
+            check(!closed) { "DLNA preparation is already closed" }
+            val path = file.absolutePath
+            if (paths.add(path)) stagingOwners[path] = (stagingOwners[path] ?: 0) + 1
+        }
+
+        fun retainExisting(file: File): File? {
+            retain(file)
+            return file.takeIf { it.isFile && it.length() > 0L }
+        }
+
+        override fun close() = synchronized(stagingOwnershipLock) {
+            if (closed) return@synchronized
+            closed = true
+            paths.forEach { path ->
+                val owners = checkNotNull(stagingOwners[path])
+                if (owners == 1) stagingOwners.remove(path) else stagingOwners[path] = owners - 1
+            }
+            paths.clear()
+            ready = null
+        }
+    }
+
     suspend fun prepareForCast(
         song: SongItem,
         generationId: Long,
@@ -188,10 +230,39 @@ class LosslessSourceResolver(
         isCancelled: () -> Boolean,
         // 预取下一首时与当前曲目同 generation，需要独立标签避免单曲循环时暂存文件同名被删
         stagingTag: String = generationId.toString()
+    ): ResolutionOutcome {
+        val preparation = StagingPreparation()
+        return try {
+            val outcome = prepareCastSnapshot(
+                song, generationId, urlResult, requestedLosslessQuality, device, options,
+                isCancelled, "${stagingTag}_${preparation.id}", preparation
+            )
+            currentCoroutineContext().ensureActive()
+            if (outcome !is ResolutionOutcome.Ready) preparation.close()
+            preparation.ready = null
+            outcome
+        } catch (error: Throwable) {
+            // withContext 可能在结果交接时取消，此时调用方拿不到 Ready，须在这里释放所有权
+            runCatching { preparation.ready?.streamContent?.ephemeralFileToDeleteOnUnregister?.delete() }
+            preparation.close()
+            throw error
+        }
+    }
+
+    private suspend fun prepareCastSnapshot(
+        song: SongItem,
+        generationId: Long,
+        urlResult: SongUrlResult.Success,
+        requestedLosslessQuality: Boolean,
+        device: DlnaDevice,
+        options: DlnaDeviceOptions,
+        isCancelled: () -> Boolean,
+        stagingTag: String,
+        preparation: StagingPreparation
     ): ResolutionOutcome = withContext(Dispatchers.IO) {
         if (isCancelled()) return@withContext ResolutionOutcome.Failed("Cancelled")
 
-        val sourceFile = materializeSourceFile(song, urlResult, isCancelled)
+        val sourceFile = materializeSourceFile(song, urlResult, isCancelled, preparation)
             ?: return@withContext ResolutionOutcome.Failed(
                 getLocalizedString(CoreCommonR.string.dlna_err_materialize_failed, emptyArray())
             )
@@ -310,7 +381,8 @@ class LosslessSourceResolver(
                                 sha256 = sha256,
                                 stagingTag = stagingTag,
                                 metadata = normalizedMeta,
-                                isCancelled = isCancelled
+                                isCancelled = isCancelled,
+                                preparation = preparation
                             )
                         } else {
                             sourceFile
@@ -359,7 +431,8 @@ class LosslessSourceResolver(
                             totalBytes = servedFile.length(),
                             headerPrefixBytes = 0
                         )
-                        ResolutionOutcome.Ready(snapshot, streamContent, ext, coverBytes, report)
+                        ResolutionOutcome.Ready(snapshot, streamContent, ext, coverBytes, report, preparation)
+                            .also { preparation.ready = it }
                     }
 
                     DlnaStreamMode.LOSSLESS_WAV,
@@ -426,7 +499,8 @@ class LosslessSourceResolver(
                                 totalBytes = totalLen,
                                 headerPrefixBytes = 0
                             )
-                            return@withContext ResolutionOutcome.Ready(snapshot, streamContent, "wav", coverBytes, report)
+                            return@withContext ResolutionOutcome.Ready(snapshot, streamContent, "wav", coverBytes, report, preparation)
+                                .also { preparation.ready = it }
                         }
 
                         evictStagingIfNeeded(setOf(sourceFile.absolutePath))
@@ -437,6 +511,7 @@ class LosslessSourceResolver(
                             return@withContext ResolutionOutcome.Failed(wavTooLargeMessage())
                         }
                         val pcmCacheFile = File(stagingDir, "${sha256.take(24)}_$stagingTag.pcm")
+                        preparation.retain(pcmCacheFile)
                         try {
                             val decoded = LosslessWavDecoder.decodeToPcmFile(
                                 sourceFile = sourceFile,
@@ -506,7 +581,8 @@ class LosslessSourceResolver(
                                     totalBytes = totalLen,
                                     headerPrefixBytes = 0
                                 )
-                                return@withContext ResolutionOutcome.Ready(snapshot, streamContent, "wav", coverBytes, report)
+                                return@withContext ResolutionOutcome.Ready(snapshot, streamContent, "wav", coverBytes, report, preparation)
+                                    .also { preparation.ready = it }
                             }
                             val layout = WavId3TagBuilder.buildWavLayout(
                                 sampleRateHz = decoded.sampleRateHz,
@@ -574,7 +650,8 @@ class LosslessSourceResolver(
                                 totalBytes = layout.totalBytes,
                                 headerPrefixBytes = layout.headerBytes.size
                             )
-                            ResolutionOutcome.Ready(snapshot, streamContent, "wav", coverBytes, report)
+                            ResolutionOutcome.Ready(snapshot, streamContent, "wav", coverBytes, report, preparation)
+                                .also { preparation.ready = it }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             if (pcmCacheFile != sourceFile) runCatching { pcmCacheFile.delete() }
                             throw e
@@ -596,21 +673,22 @@ class LosslessSourceResolver(
     private fun materializeSourceFile(
         song: SongItem,
         urlResult: SongUrlResult.Success,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        preparation: StagingPreparation
     ): File? {
         val url = urlResult.url.trim()
         if (url.isEmpty()) return null
 
         // Direct local file path or file:// URI
         if (url.startsWith("/") || (!url.contains("://") && File(url).isFile)) {
-            return File(url).takeIf { it.isFile && it.length() > 0L }
+            return preparation.retainExisting(File(url))
         }
         val uri = runCatching { url.toUri() }.getOrNull()
         if (uri?.scheme.equals("file", ignoreCase = true)) {
-            return uri?.path?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
+            return uri?.path?.let(::File)?.let(preparation::retainExisting)
         }
         if (uri?.scheme.equals("content", ignoreCase = true)) {
-            return copyContentUriToStaging(uri!!, song.stableKey(), isCancelled)
+            return copyContentUriToStaging(uri!!, song.stableKey(), isCancelled, preparation)
         }
         if (url.startsWith("http://", ignoreCase = true) ||
             url.startsWith("https://", ignoreCase = true)
@@ -631,7 +709,8 @@ class LosslessSourceResolver(
                     representationIdentity = urlResult.representationIdentity,
                     cacheKeyOverride = urlResult.cacheKeyOverride,
                     expectedContentLength = urlResult.expectedContentLength,
-                    isCancelled = isCancelled
+                    isCancelled = isCancelled,
+                    preparation = preparation
                 )
                 if (downloaded != null) return downloaded
             }
@@ -640,10 +719,10 @@ class LosslessSourceResolver(
         val localUri = song.localMediaUri()
         if (localUri != null) {
             if (localUri.scheme.equals("file", ignoreCase = true)) {
-                localUri.path?.let(::File)?.takeIf { it.isFile && it.length() > 0L }?.let { return it }
+                localUri.path?.let(::File)?.let(preparation::retainExisting)?.let { return it }
             }
             if (localUri.scheme.equals("content", ignoreCase = true)) {
-                return copyContentUriToStaging(localUri, song.stableKey(), isCancelled)
+                return copyContentUriToStaging(localUri, song.stableKey(), isCancelled, preparation)
             }
         }
         return null
@@ -656,18 +735,13 @@ class LosslessSourceResolver(
     private fun copyContentUriToStaging(
         uri: Uri,
         songKey: String,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        preparation: StagingPreparation
     ): File? {
         val keyHash = sha256Hex(songKey.toByteArray()).take(24)
-        val target = File(stagingDir, "local_$keyHash.audio")
-        if (target.isFile && target.length() > 0L) {
-            target.setLastModified(System.currentTimeMillis())
-            return target
-        }
-        evictStagingIfNeeded(setOf(target.absolutePath))
-        val attemptId = tempAttemptCounter.incrementAndGet()
-        val tmp = File(stagingDir, "local_${keyHash}_$attemptId.tmp")
-        var committed = false
+        evictStagingIfNeeded()
+        val tmp = File(stagingDir, "local_${keyHash}_${java.util.UUID.randomUUID()}.tmp")
+        val digest = MessageDigest.getInstance("SHA-256")
         return try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(tmp).use { out ->
@@ -676,18 +750,25 @@ class LosslessSourceResolver(
                         val read = input.read(buf)
                         if (read <= 0) break
                         out.write(buf, 0, read)
+                        digest.update(buf, 0, read)
                     }
                 }
             } ?: return null
             if (isCancelled() || tmp.length() <= 0L) return null
-            if (target.exists()) target.delete()
+            // URI 可以原地更新，按内容保留不可变快照，避免覆盖仍在投送或并发准备的旧版本
+            val contentHash = digest.digest().joinToString("") { "%02x".format(it) }
+            val target = File(stagingDir, "local_${keyHash}_$contentHash.audio")
+            preparation.retain(target)
+            if (target.isFile && target.length() == tmp.length()) {
+                target.setLastModified(System.currentTimeMillis())
+                return target
+            }
             if (!tmp.renameTo(target)) return null
-            committed = true
             target
         } catch (_: Throwable) {
             null
         } finally {
-            if (!committed) tmp.delete()
+            tmp.delete()
         }
     }
 
@@ -700,7 +781,8 @@ class LosslessSourceResolver(
         representationIdentity: String?,
         cacheKeyOverride: String?,
         expectedContentLength: Long?,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        preparation: StagingPreparation
     ): File? {
         val cacheId = buildStableRemoteStagingKey(
             songKey = songKey,
@@ -713,6 +795,7 @@ class LosslessSourceResolver(
         )
         val expectedLen = expectedContentLength?.takeIf { it > 0L }
         val target = File(stagingDir, "remote_$cacheId.audio")
+        preparation.retain(target)
         if (target.isFile && target.length() > 0L && (expectedLen == null || target.length() == expectedLen)) {
             target.setLastModified(System.currentTimeMillis())
             return target
@@ -807,11 +890,13 @@ class LosslessSourceResolver(
         return runCatching {
             when {
                 reference.startsWith("/") || (!reference.contains("://") && File(reference).isFile) ->
-                    File(reference).takeIf { it.isFile }?.readBytes()
+                    readCoverFile(File(reference))
                 reference.startsWith("file://", ignoreCase = true) ->
-                    reference.toUri().path?.let(::File)?.takeIf { it.isFile }?.readBytes()
+                    reference.toUri().path?.let(::File)?.let(::readCoverFile)
                 reference.startsWith("content://", ignoreCase = true) ->
-                    context.contentResolver.openInputStream(reference.toUri())?.use { it.readBytes() }
+                    context.contentResolver.openInputStream(reference.toUri())?.use {
+                        it.readBytesLimited(MAX_COVER_SOURCE_BYTES)
+                    }
                 reference.startsWith("http://", ignoreCase = true) ||
                     reference.startsWith("https://", ignoreCase = true) -> {
                     val reqBuilder = Request.Builder().url(reference).get()
@@ -821,7 +906,9 @@ class LosslessSourceResolver(
                         reqBuilder.header("User-Agent", BILI_USER_AGENT)
                     }
                     okHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                        if (resp.isSuccessful) resp.body.bytes() else null
+                        if (resp.isSuccessful && resp.body.contentLength() <= MAX_COVER_SOURCE_BYTES) {
+                            resp.body.byteStream().use { it.readBytesLimited(MAX_COVER_SOURCE_BYTES) }
+                        } else null
                     }
                 }
                 else -> null
@@ -829,8 +916,12 @@ class LosslessSourceResolver(
         }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
+    private fun readCoverFile(file: File): ByteArray? =
+        file.takeIf { it.isFile && it.length() <= MAX_COVER_SOURCE_BYTES }
+            ?.inputStream()?.use { it.readBytesLimited(MAX_COVER_SOURCE_BYTES) }
+
     private fun normalizeCoverToJpegOrPng(raw: ByteArray): ByteArray? {
-        if (raw.size > 8 * 1024 * 1024) return null
+        if (raw.size > MAX_COVER_SOURCE_BYTES) return null
         // Already JPEG or PNG within reasonable size -> keep original bytes
         val isPng = raw.size >= 8 && raw[0] == 0x89.toByte() && raw[1] == 0x50.toByte()
         val isJpeg = raw.size >= 3 && raw[0] == 0xFF.toByte() && raw[1] == 0xD8.toByte()
@@ -868,8 +959,10 @@ class LosslessSourceResolver(
     }
 
     private fun evictStagingIfNeeded(extraPinned: Set<String> = emptySet()) {
-        val pinned = pinnedPathsProvider() + extraPinned
-        evictStagingDirectory(stagingDir, MAX_STAGING_BYTES, pinned)
+        synchronized(stagingOwnershipLock) {
+            val pinned = pinnedPathsProvider() + extraPinned
+            evictStagingDirectory(stagingDir, MAX_STAGING_BYTES, pinned)
+        }
     }
 
     fun clearStaging() {
@@ -882,7 +975,8 @@ class LosslessSourceResolver(
         sha256: String,
         stagingTag: String,
         metadata: DlnaTrackMetadataNormalizer.NormalizedMetadata,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        preparation: StagingPreparation
     ): File {
         if (isCancelled()) return sourceFile
         evictStagingIfNeeded(setOf(sourceFile.absolutePath))
@@ -890,6 +984,7 @@ class LosslessSourceResolver(
         return when (inspected.format) {
             FlacHeaderInspector.ContainerFormat.FLAC -> {
                 val tagged = File(stagingDir, "tagged_${sha256.take(16)}_${tagSig}_$stagingTag.flac")
+                preparation.retain(tagged)
                 if (FlacVorbisCommentWriter.writeTags(sourceFile, tagged, metadata.title, metadata.artist, metadata.album)) {
                     tagged
                 } else {
@@ -898,6 +993,7 @@ class LosslessSourceResolver(
             }
             FlacHeaderInspector.ContainerFormat.MP3 -> {
                 val tagged = File(stagingDir, "tagged_${sha256.take(16)}_${tagSig}_$stagingTag.mp3")
+                preparation.retain(tagged)
                 if (Mp3Id3TagWriter.writeTags(sourceFile, tagged, metadata.title, metadata.artist, metadata.album)) {
                     tagged
                 } else {
@@ -908,11 +1004,13 @@ class LosslessSourceResolver(
             FlacHeaderInspector.ContainerFormat.ALAC_MP4 -> {
                 val defragmented = if (Mp4MetadataWriter.hasMoofBox(sourceFile)) {
                     val m4a = File(stagingDir, "defrag_${sha256.take(16)}_$stagingTag.m4a")
+                    preparation.retain(m4a)
                     Mp4Defragmenter.defragmentIfNeeded(sourceFile, m4a, isCancelled)
                 } else {
                     sourceFile
                 }
                 val tagged = File(stagingDir, "tagged_${sha256.take(16)}_${tagSig}_$stagingTag.m4a")
+                preparation.retain(tagged)
                 val wrote = Mp4MetadataWriter.writeTags(
                     sourceFile = defragmented,
                     targetFile = tagged,

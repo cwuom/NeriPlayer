@@ -132,6 +132,27 @@ void normalizesReducibleWideFeedbackWithoutFalseOverflow() {
     assert(normalized == expected + 1U);
 }
 
+void normalizesWideFeedbackAcrossFractionalBitBoundaries() {
+    constexpr uint32_t scaleNumerator = UINT32_MAX - 2;
+    constexpr uint32_t scaleDenominator = UINT32_MAX - 4;
+    FeedbackRateQ32 normalized = 0;
+    assert(neri::usb::feedback::normalizeFeedbackRateQ32(
+        UINT64_C(0xfffffe), 14, 7999, 8000, scaleNumerator, scaleDenominator, &normalized
+    ) == FeedbackMathStatus::Ok);
+    assert(normalized == UINT64_C(4397496233115));
+    assert(neri::usb::feedback::normalizeFeedbackRateQ32(
+        UINT64_C(0xfffffffe), 16, 7999, 8000, scaleNumerator, scaleDenominator, &normalized
+    ) == FeedbackMathStatus::Ok);
+    assert(normalized == UINT64_C(281439792338567));
+    assert(neri::usb::feedback::normalizeFeedbackRateQ32(
+        UINT64_MAX, 63, 7999, 8000, scaleNumerator, scaleDenominator, &normalized
+    ) == FeedbackMathStatus::Ok);
+    assert(normalized == UINT64_C(8588860854));
+    assert(neri::usb::feedback::normalizeFeedbackRateQ32(
+        UINT64_MAX, 0, 7999, 8000, scaleNumerator, scaleDenominator, &normalized
+    ) == FeedbackMathStatus::Overflow);
+}
+
 void verifiesLongDurationProjectionWithoutIteration() {
     FeedbackRateQ32 rate = 0;
     assert(neri::usb::feedback::makeFeedbackRateQ32(44100, 8000, &rate) ==
@@ -168,6 +189,9 @@ void rejectsInvalidAndOverflowingMath() {
         FeedbackMathStatus::InvalidArgument);
     assert(neri::usb::feedback::makeFeedbackRateQ32(768001, 1000, &output) ==
         FeedbackMathStatus::OutOfRange);
+    assert(neri::usb::feedback::makeFeedbackRateQ32(768000, 1, &output) ==
+        FeedbackMathStatus::Ok);
+    assert(output == neri::usb::feedback::kMaxSupportedRateQ32);
     assert(neri::usb::feedback::normalizeFeedbackRateQ32(
         std::numeric_limits<uint64_t>::max() - 1U,
         0,
@@ -177,6 +201,12 @@ void rejectsInvalidAndOverflowingMath() {
         1,
         &output
     ) == FeedbackMathStatus::Overflow);
+    const auto maximumProjection = neri::usb::feedback::projectScheduledFrames(
+        kQ32One, UINT32_MAX, UINT64_MAX
+    );
+    assert(maximumProjection.status == FeedbackMathStatus::Ok);
+    assert(maximumProjection.totalFrames == UINT64_MAX);
+    assert(maximumProjection.remainderQ32 == UINT32_MAX);
     const auto projection = neri::usb::feedback::projectScheduledFrames(
         std::numeric_limits<uint64_t>::max(),
         0,
@@ -192,6 +222,7 @@ int main() {
     verifiesExplicitNormalizationMath();
     convertsServiceIntervalRateToHz();
     normalizesReducibleWideFeedbackWithoutFalseOverflow();
+    normalizesWideFeedbackAcrossFractionalBitBoundaries();
     verifiesLongDurationProjectionWithoutIteration();
     rejectsInvalidAndOverflowingMath();
     return 0;

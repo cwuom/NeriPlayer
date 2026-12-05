@@ -1,0 +1,308 @@
+package moe.ouom.neriplayer.core.player.dlna.session
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpControlClient
+import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaTransportState
+
+internal fun interface DlnaPollNudge {
+    fun nudgePolling()
+}
+
+internal fun interface DlnaRendererDisconnectPort {
+    suspend fun handleRendererUnreachable(device: DlnaDevice, connectionGen: Long)
+}
+
+internal class DlnaTransportMonitor(
+    private val session: DlnaCastSession,
+    private val progress: DlnaTransportProgress,
+    private val tracks: DlnaTrackCasting,
+    private val controlClient: UpnpControlClient,
+    private val mediaServer: DlnaMediaServer,
+    private val lockController: () -> DlnaNetworkAndLockController,
+    private val disconnectPort: DlnaRendererDisconnectPort
+) {
+    private val rendererReachability = DlnaRendererReachability()
+    private val genaRenewal = DlnaGenaRenewalScheduler(session.scope, controlClient::renewGena) {
+        NPLogger.w(DLNA_CAST_LOG_TAG, "GENA renew failed: ${it.message}")
+    }
+    private val pollNudgeChannel = Channel<Unit>(Channel.CONFLATED)
+    private var pollJob: Job? = null
+
+    var activeGenaSid: String? = null
+        private set
+    var activeGenaEventSubUrl: String? = null
+        private set
+
+    fun nudgePolling() {
+        pollNudgeChannel.trySend(Unit)
+    }
+
+    fun cancelPolling() {
+        pollJob?.cancel()
+    }
+
+    fun clearGenaSubscription() {
+        activeGenaSid = null
+        activeGenaEventSubUrl = null
+        genaRenewal.cancel()
+    }
+
+    fun startPollingLoop(device: DlnaDevice, connectionGen: Long) {
+        pollJob?.cancel()
+        rendererReachability.reset()
+        pollJob = session.scope.launch {
+            while (isActive &&
+                session.connectionGeneration == connectionGen &&
+                session.castState.activeDevice?.udn == device.udn
+            ) {
+                val activeTrackGen = session.trackGeneration
+                val transport = controlClient.getTransportState(device).getOrNull()
+                val posInfo = controlClient.getPositionInfo(device).getOrNull()
+                val vol = if (session.castState.volumeSupported) {
+                    controlClient.getVolume(device).getOrNull()
+                } else null
+
+                if (session.connectionGeneration != connectionGen) break
+                val nowMonoMs = monotonicBootElapsedMs()
+                val elapsedSinceLastPlayingMs = elapsedSinceLastPlayingSampleMs(progress.lastPlayingPositionMs, progress.lastPlayingSampleMonoMs, nowMonoMs)
+                val playCmdSentForGen = (progress.playCommandConfirmedGen == activeTrackGen)
+                val elapsedSincePlayCmdMs = if (playCmdSentForGen && progress.playCommandSentBootMs > 0L) (nowMonoMs - progress.playCommandSentBootMs).coerceAtLeast(0L) else 0L
+                val soapReachable = transport != null || posInfo != null || vol != null
+                if (rendererReachability.record(soapReachable, nowMonoMs, mediaServer.lastPeerActivityBootMs)) {
+                    disconnectPort.handleRendererUnreachable(device, connectionGen)
+                    break
+                }
+                val startupGrace = isStartupPauseGraceActive(progress.hasStartedPlayingInGeneration, playCmdSentForGen, elapsedSincePlayCmdMs)
+                val confirmedMidPause = session.rendererMediaConfirmed && isMidTrackPause(transport, posInfo?.positionMs, posInfo?.durationMs, startupGrace, progress.lastPlayingPositionMs, elapsedSinceLastPlayingMs, playCmdSentForGen, progress.playCommandStartPosMs, elapsedSincePlayCmdMs)
+                lockController().followTransport(transport, session.desiredRemotePlaying, confirmedMidPause)
+                if (shouldAdoptExternalResume(transport, progress.currentTrackUriLoadedGen == activeTrackGen, session.userPausedOrStopped, session.desiredRemotePlaying, nowMonoMs, progress.lastUserPauseAtMs)) {
+                    synchronized(session.sessionStateLock) {
+                        session.updateDesiredRemotePlaying(true)
+                        session.markUserPausedOrStopped(false)
+                    }
+                }
+
+                if (transport != null && progress.currentTrackUriLoadedGen == activeTrackGen) {
+                    if (handleQueuedTrackTransition(device, connectionGen, activeTrackGen, transport, posInfo, vol)) {
+                        withTimeoutOrNull(DLNA_POLL_INTERVAL_MS) { pollNudgeChannel.receive() }
+                        continue
+                    }
+                    publishTrackPoll(
+                        device, connectionGen, activeTrackGen, transport, posInfo, vol, nowMonoMs,
+                        elapsedSinceLastPlayingMs, playCmdSentForGen, elapsedSincePlayCmdMs
+                    )
+                } else if (vol != null && session.connectionGeneration == connectionGen) {
+                    session.updateCastState { it.copy(remoteVolume = vol) }
+                }
+                withTimeoutOrNull(dlnaPollIntervalMs(session.userPausedOrStopped, session.desiredRemotePlaying)) { pollNudgeChannel.receive() }
+            }
+        }
+    }
+
+    private suspend fun handleQueuedTrackTransition(
+        device: DlnaDevice,
+        connectionGen: Long,
+        activeTrackGen: Long,
+        transport: DlnaTransportState,
+        posInfo: UpnpControlClient.PositionInfo?,
+        vol: Int?
+    ): Boolean {
+        val pendingNext = tracks.queuedNext
+        if (pendingNext != null &&
+            pendingNext.forGenerationId == activeTrackGen &&
+            pendingNext.sentToRenderer &&
+            posInfo != null &&
+            DlnaCastStateMachine.matchesNextTrackUri(
+                reportedTrackUri = posInfo.trackUri,
+                expectedNextUrl = pendingNext.streamUrl,
+                expectedNextPath = pendingNext.streamPath
+            )
+        ) {
+            if (transport == DlnaTransportState.PLAYING ||
+                transport == DlnaTransportState.TRANSITIONING
+            ) {
+                tracks.promoteGaplessNextTrack(device, connectionGen, pendingNext, posInfo, vol)
+                progress.observeTransportState(transport)
+                return true
+            } else if (!session.userPausedOrStopped && transport == DlnaTransportState.PAUSED_PLAYBACK) {
+                // 渲染器切入 NextURI（封面与元数据已加载）却停在 00:00 暂停态：补发 Play 并晋升为当前曲目
+                val resumed = session.transportMutex.withLock {
+                    session.connectionGeneration == connectionGen && controlClient.play(device).isSuccess
+                }
+                if (resumed) tracks.promoteGaplessNextTrack(device, connectionGen, pendingNext, posInfo, vol)
+                else dispatchTrackEndedFromPoll(connectionGen, activeTrackGen)
+                return true
+            } else if (!session.userPausedOrStopped &&
+                (transport == DlnaTransportState.STOPPED ||
+                    transport == DlnaTransportState.NO_MEDIA_PRESENT)
+            ) {
+                // Renderer advanced TrackURI to NextURI at EOF and halted instead of playing
+                dispatchTrackEndedFromPoll(connectionGen, activeTrackGen)
+                return true
+            }
+        }
+        return false
+    }
+
+    private suspend fun publishTrackPoll(
+        device: DlnaDevice,
+        connectionGen: Long,
+        activeTrackGen: Long,
+        transport: DlnaTransportState,
+        posInfo: UpnpControlClient.PositionInfo?,
+        vol: Int?,
+        nowMonoMs: Long,
+        elapsedSinceLastPlayingMs: Long,
+        playCmdSentForGen: Boolean,
+        elapsedSincePlayCmdMs: Long
+    ) {
+        val stoppedLike = transport == DlnaTransportState.STOPPED ||
+            transport == DlnaTransportState.NO_MEDIA_PRESENT
+        progress.recordStoppedPoll(stoppedLike)
+
+        val posMs = posInfo?.positionMs ?: session.castState.remotePositionMs
+        val durMs = posInfo?.durationMs?.takeIf { it > 0L }
+            ?: session.castState.currentSnapshot?.durationMs
+            ?: session.castState.remoteDurationMs
+        if (transport == DlnaTransportState.PLAYING && posMs > 0L) {
+            progress.recordLastPlayingSample(posMs, nowMonoMs)
+        }
+        if (!session.userPausedOrStopped &&
+            (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
+            transport == DlnaTransportState.PAUSED_PLAYBACK &&
+            DlnaCastStateMachine.isPausedAtTrackEnd(
+                positionMs = posMs,
+                durationMs = durMs,
+                lastPlayingPositionMs = progress.lastPlayingPositionMs,
+                elapsedSinceLastPlayingPollMs = elapsedSinceLastPlayingMs,
+                playCommandSentInGeneration = playCmdSentForGen,
+                playCommandStartPositionMs = progress.playCommandStartPosMs,
+                elapsedSincePlayCommandMs = elapsedSincePlayCmdMs
+            )
+        ) {
+            progress.recordEndPausedPoll()
+        } else {
+            progress.resetEndPausedPolls()
+        }
+
+        val decision = DlnaCastStateMachine.evaluatePoll(
+            DlnaCastStateMachine.PollObservation(
+                previousState = progress.lastObservedTransportState,
+                currentState = transport,
+                positionMs = posMs,
+                durationMs = durMs,
+                userPausedOrStopped = session.userPausedOrStopped,
+                generationId = activeTrackGen,
+                activeGenerationId = session.trackGeneration,
+                hasStartedPlayingInGeneration = progress.hasStartedPlayingInGeneration,
+                consecutiveStoppedPolls = progress.consecutiveStoppedPolls,
+                lastPlayingPositionMs = progress.lastPlayingPositionMs,
+                consecutiveEndPausedPolls = progress.consecutiveEndPausedPolls,
+                elapsedSinceLastPlayingPollMs = elapsedSinceLastPlayingMs,
+                playCommandSentInGeneration = playCmdSentForGen,
+                playCommandStartPositionMs = progress.playCommandStartPosMs,
+                elapsedSincePlayCommandMs = elapsedSincePlayCmdMs
+            )
+        )
+        if (decision !is DlnaCastStateMachine.PollDecision.KeepPolling ||
+            transport == DlnaTransportState.TRANSITIONING
+        ) {
+            progress.observeTransportState(transport)
+        }
+
+        when (decision) {
+            is DlnaCastStateMachine.PollDecision.SyncPlayback -> {
+                if (decision.markStartedPlaying) {
+                    val firstStart = !progress.hasStartedPlayingInGeneration
+                    progress.markStartedPlaying(true)
+                    session.markRendererMediaConfirmed(true)
+                    session.saveHandoffSnapshot(null)
+                    if (firstStart || (tracks.queuedNext?.forGenerationId != activeTrackGen)) {
+                        tracks.scheduleNextTrackPrequeue(device, connectionGen, activeTrackGen)
+                    }
+                }
+                session.updateCastState {
+                    it.copy(
+                        transportState = transport,
+                        remotePositionMs = decision.positionMs,
+                        remoteDurationMs = decision.durationMs,
+                        remoteVolume = vol ?: it.remoteVolume
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    if (session.isCurrentSessionAndTrack(connectionGen, activeTrackGen, device.udn)) {
+                        session.playerHost?.onDlnaPlaybackStateChanged(
+                            isPlaying = decision.isPlaying,
+                            positionMs = decision.positionMs,
+                            durationMs = decision.durationMs
+                        )
+                    }
+                }
+            }
+            is DlnaCastStateMachine.PollDecision.TrackEnded -> {
+                dispatchTrackEndedFromPoll(connectionGen, decision.generationId)
+            }
+            DlnaCastStateMachine.PollDecision.KeepPolling -> {
+                if (vol != null) {
+                    session.updateCastState { it.copy(remoteVolume = vol) }
+                }
+            }
+        }
+    }
+
+    private suspend fun dispatchTrackEndedFromPoll(connectionGen: Long, endedGen: Long) {
+        progress.markStartedPlaying(false)
+        progress.clearPlayCommand()
+        progress.resetStoppedPolls()
+        progress.resetEndPausedPolls()
+        progress.clearLastPlayingSample()
+        tracks.cancelNextPrequeue()
+        tracks.clearQueuedNext()
+        session.updateCastState { it.copy(transportState = DlnaTransportState.STOPPED) }
+        withContext(Dispatchers.Main) {
+            if (session.connectionGeneration == connectionGen) {
+                session.playerHost?.onDlnaTrackEnded(endedGen)
+            }
+        }
+    }
+
+    fun subscribeGenaIfAvailable(device: DlnaDevice, connectionGen: Long, callbackPath: String) {
+        genaRenewal.subscribeInitial(
+            device = device,
+            callbackPath = callbackPath,
+            controlClient = controlClient,
+            mediaServer = mediaServer,
+            sessionLock = session.sessionStateLock,
+            isCurrentConnection = { session.connectionGeneration == connectionGen },
+            isActiveSid = { sid -> activeGenaSid == sid },
+            onSubscribed = { eventSubUrl, sid ->
+                activeGenaSid = sid
+                activeGenaEventSubUrl = eventSubUrl
+            }
+        )
+    }
+
+    fun handleGenaNotify(values: Map<String, String>) {
+        rendererReachability.reset()
+        val transportRaw = values["TransportState"]
+        val volumeRaw = values["Volume"]?.toIntOrNull()
+        val parsedTransport = transportRaw?.let(controlClient::parseTransportState)
+        session.updateCastState { state ->
+            state.copy(
+                transportState = parsedTransport ?: state.transportState,
+                remoteVolume = volumeRaw?.let(DlnaCastStateMachine::clampRemoteVolume) ?: state.remoteVolume
+            )
+        }
+        if (parsedTransport != null) nudgePolling()
+    }
+}

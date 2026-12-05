@@ -6,13 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal object PlayerManagerPlaybackQualityPort : PlaybackQualityPort {
     // 投送中由渲染器播放，音质刷新要重新投送；单测替换它来验证路由
-    internal var activeCastRefresher: (SongItem) -> Boolean = PlayerManagerDlnaAdapter::tryRefreshActiveCast
+    internal var activeCastRefresher: (SongItem) -> Boolean = { song -> PlayerManager.dlnaPlayback.tryRefreshActiveCast(song) }
 
     override fun currentAudioSource(): PlaybackAudioSource? =
         PlayerManager.currentPlaybackAudioInfoFlow.value?.source
@@ -46,7 +45,7 @@ internal object PlayerManagerPlaybackQualityPort : PlaybackQualityPort {
                 fallbackSeekPositionMs = positionMs,
                 // USB 重配置保留的恢复意图不能让音质刷新提前恢复播放
                 resumePlaybackAfterRefresh = manager.player.playWhenReady || manager.player.isPlaying,
-                resumedPlaybackCommandSource = manager.activePlaybackCommandSource
+                resumedPlaybackCommandSource = manager.playbackAttempt.commandSource
             )
         }
     }

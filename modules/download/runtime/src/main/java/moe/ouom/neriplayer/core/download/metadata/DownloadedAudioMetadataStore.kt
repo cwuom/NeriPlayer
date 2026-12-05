@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.metadata
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.download.storage.metadata.serialization.toJson
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +22,6 @@ import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseName
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -32,6 +31,8 @@ import org.json.JSONObject
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataJson
 
 /**
  * 以固定并发度读取独立侧载, 保持返回顺序并避免阻塞下一首歌曲
@@ -134,7 +135,7 @@ internal fun mergeRestorableCoverAssetRefs(
 }
 
 internal suspend fun resolveDownloadedMetadataCoverAsset(
-    sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+    sidecarReferences: DownloadedSidecarReferences?,
     coverReference: String?,
     inspect: suspend (String) -> ManagedDownloadCoverAssetStore.MaterializedCover?,
     materialize: suspend (String) -> ManagedDownloadCoverAssetStore.MaterializedCover?
@@ -164,9 +165,9 @@ internal class DownloadedAudioMetadataStore(
 
     suspend fun persist(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences? = null,
+        sidecarReferences: DownloadedSidecarReferences? = null,
         downloadFinalized: Boolean = true,
         metadataEmbeddingState: DownloadedAudioEmbeddingState? = null,
         resolveExistingSidecars: Boolean = true,
@@ -420,19 +421,19 @@ internal class DownloadedAudioMetadataStore(
 
     suspend fun read(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
-        metadataEntry: ManagedDownloadStorage.StoredEntry? = null
+        audio: StoredEntry,
+        metadataEntry: StoredEntry? = null
     ): DownloadedAudioMetadata? {
         val resolvedMetadataEntry = metadataEntry
             ?: ManagedDownloadStorage.findMetadataForAudio(context, audio)
             ?: return null
         val raw = ManagedDownloadStorage.readText(context, resolvedMetadataEntry.reference) ?: return null
-        return ManagedDownloadStorage.parseDownloadedAudioMetadataJson(raw)
+        return parseDownloadedAudioMetadataJson(raw)
     }
 
     suspend fun persistCoverReference(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         coverReference: String
     ): Boolean {
         val metadataEntry = retryMetadataPreparation(phase = "READ_COVER_BASELINE") {
@@ -503,9 +504,9 @@ internal class DownloadedAudioMetadataStore(
 
     private suspend fun resolveSidecarReferences(
         context: Context,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         song: SongItem,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences?,
+        sidecarReferences: DownloadedSidecarReferences?,
         existingMetadata: DownloadedAudioMetadata?,
         resolveExistingSidecars: Boolean
     ): DownloadedMetadataSidecarReferences {

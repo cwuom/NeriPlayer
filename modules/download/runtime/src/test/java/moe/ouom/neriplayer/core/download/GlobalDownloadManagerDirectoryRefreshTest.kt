@@ -74,7 +74,7 @@ class GlobalDownloadManagerDirectoryRefreshTest {
             caller.cancelAndJoin()
             assertFalse(scanWaiter.isCancelled)
             assertTrue(synchronized(GlobalDownloadManager) {
-                scanWaiter in GlobalDownloadManager.refreshWaiters
+                GlobalDownloadManager.catalogRefresh.hasWaiter(scanWaiter)
             })
             ManagedLibraryProcessingCoordinator.waitingForRetry(fixture.context, operationId)
             val waiting = ManagedLibraryProcessingCoordinator.state.value
@@ -133,15 +133,19 @@ class GlobalDownloadManagerDirectoryRefreshTest {
             `when`(getSharedPreferences(anyString(), anyInt())).thenReturn(preferences)
         }
         private val activeScan = Job()
-        private val previousJob = GlobalDownloadManager.refreshJob
-        private val previousForceRefresh = GlobalDownloadManager.activeRefreshForceRefresh
-        private val previousPendingRefresh = GlobalDownloadManager.pendingRefresh
-        private val previousPendingForceRefresh = GlobalDownloadManager.pendingForceRefresh
+        private val previousJob = GlobalDownloadManager.catalogRefresh.refreshJob
+        private val previousForceRefresh = GlobalDownloadManager.catalogRefresh.activeForceRefresh
+        private val previousPendingRefresh = GlobalDownloadManager.catalogRefresh.pendingRefresh
+        private val previousPendingForceRefresh = GlobalDownloadManager.catalogRefresh.pendingForceRefresh
         private var refreshTask: Deferred<Unit>? = null
 
         init {
-            GlobalDownloadManager.refreshJob = activeScan
-            GlobalDownloadManager.activeRefreshForceRefresh = true
+            GlobalDownloadManager.catalogRefresh.overrideForTest(
+                refreshJob = activeScan,
+                activeForceRefresh = true,
+                pendingRefresh = previousPendingRefresh,
+                pendingForceRefresh = previousPendingForceRefresh
+            )
         }
 
         suspend fun beginOperation(): String = requireNotNull(
@@ -159,18 +163,18 @@ class GlobalDownloadManagerDirectoryRefreshTest {
 
         suspend fun scanWaiter(): CompletableDeferred<ManagedLibraryRefreshOutcome> =
             withTimeout(2_000L.milliseconds) {
-                while (synchronized(GlobalDownloadManager) { GlobalDownloadManager.refreshWaiters.isEmpty() }) {
+                while (synchronized(GlobalDownloadManager) { GlobalDownloadManager.catalogRefresh.waitersSnapshot().isEmpty() }) {
                     delay(5L.milliseconds)
                 }
-                synchronized(GlobalDownloadManager) { GlobalDownloadManager.refreshWaiters.single() }
+                synchronized(GlobalDownloadManager) { GlobalDownloadManager.catalogRefresh.waitersSnapshot().single() }
             }
 
         suspend fun awaitCleanup(operationId: String, scanWaiter: CompletableDeferred<ManagedLibraryRefreshOutcome>) {
             // await() 返回时完成回调可能仍在运行，先等待本测试的登记释放
             withTimeout(2_000L.milliseconds) {
                 while (synchronized(GlobalDownloadManager) {
-                    operationId in GlobalDownloadManager.directoryRefreshOperations ||
-                        scanWaiter in GlobalDownloadManager.refreshWaiters
+                    GlobalDownloadManager.catalogRefresh.isDirectoryRefreshOperation(operationId) ||
+                        GlobalDownloadManager.catalogRefresh.hasWaiter(scanWaiter)
                 }) delay(5L.milliseconds)
             }
         }
@@ -182,10 +186,12 @@ class GlobalDownloadManagerDirectoryRefreshTest {
             `when`(editor.commit()).thenReturn(true)
             ManagedLibraryProcessingCoordinator.complete(context, operationId)
             activeScan.cancelAndJoin()
-            GlobalDownloadManager.refreshJob = previousJob
-            GlobalDownloadManager.activeRefreshForceRefresh = previousForceRefresh
-            GlobalDownloadManager.pendingRefresh = previousPendingRefresh
-            GlobalDownloadManager.pendingForceRefresh = previousPendingForceRefresh
+            GlobalDownloadManager.catalogRefresh.overrideForTest(
+                refreshJob = previousJob,
+                activeForceRefresh = previousForceRefresh,
+                pendingRefresh = previousPendingRefresh,
+                pendingForceRefresh = previousPendingForceRefresh
+            )
         }
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.PendingSettingsSearchNavigation
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageZOrder
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsSearchScrollOwner
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.canNavigateBackFromSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.ensureSplitSettingsPage
@@ -49,10 +50,11 @@ class SettingsNavigationPolicyTest {
     }
 
     @Test
-    fun `account cards own their introduction while other detail pages keep their header`() {
-        assertFalse(shouldShowSettingsDetailHeader(SettingsPage.Accounts))
-        SettingsPage.entries.filterNot { it == SettingsPage.Accounts }.forEach { page ->
-            assertTrue(shouldShowSettingsDetailHeader(page))
+    fun `account cards and the about hero own their introduction while other detail pages keep their header`() {
+        val ownHeader = setOf(SettingsPage.Accounts, SettingsPage.About)
+        ownHeader.forEach { page -> assertFalse(shouldShowSettingsDetailHeader(page)) }
+        SettingsPage.entries.filterNot { it in ownHeader }.forEach { page ->
+            assertTrue(page.name, shouldShowSettingsDetailHeader(page))
         }
     }
 
@@ -150,6 +152,32 @@ class SettingsNavigationPolicyTest {
         assertTrue(shouldShowActiveGlassScene(true, SettingsPage.General, SettingsPage.Theme))
         assertTrue(shouldShowActiveGlassScene(false, SettingsPage.General, SettingsPage.General))
         assertFalse(shouldShowActiveGlassScene(false, SettingsPage.General, SettingsPage.Theme))
+    }
+
+    @Test
+    fun `pages re-entered by going back still stack above their parent`() {
+        val order = SettingsPageZOrder()
+        val about = order.targetZIndex(null, SettingsPage.About, forward = true)
+        val update = order.targetZIndex(SettingsPage.About, SettingsPage.AppUpdate, forward = true)
+        val aboutAgain = order.targetZIndex(SettingsPage.AppUpdate, SettingsPage.About, forward = false)
+        val home = order.targetZIndex(SettingsPage.About, null, forward = false)
+
+        assertTrue(about < update)
+        assertTrue(aboutAgain < update)
+        assertTrue(home < aboutAgain)
+        assertTrue(home < about)
+    }
+
+    @Test
+    fun `sideways moves keep the stacking direction of the transition`() {
+        val order = SettingsPageZOrder()
+        order.targetZIndex(null, SettingsPage.About, forward = true)
+        val update = order.targetZIndex(SettingsPage.About, SettingsPage.AppUpdate, forward = true)
+        val aboutAgain = order.targetZIndex(SettingsPage.AppUpdate, SettingsPage.About, forward = false)
+
+        assertTrue(order.targetZIndex(SettingsPage.About, SettingsPage.General, forward = false) < aboutAgain)
+        assertTrue(order.targetZIndex(SettingsPage.About, SettingsPage.Storage, forward = true) > aboutAgain)
+        assertEquals(update, order.targetZIndex(SettingsPage.AppUpdate, SettingsPage.AppUpdate, forward = true), 0f)
     }
 
     @Test

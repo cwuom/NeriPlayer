@@ -52,7 +52,7 @@ class YouTubeAuthRefreshLifecycleTest {
             val installed = CompletableDeferred<Boolean>()
             withManager(awaitRoute = { installing.complete(Unit); installed.await() }) { manager, _ ->
                 val view = mock(WebView::class.java)
-                manager.setWebView(view)
+                manager.webViewForTest = view
                 val refresh = launch {
                     assertFalse(manager.refreshIfNeeded("unavailable route", force = true).refreshed)
                 }
@@ -118,7 +118,7 @@ class YouTubeAuthRefreshLifecycleTest {
                 val events = mutableListOf<String>()
                 doAnswer { loading.complete(Unit); null }.`when`(view).loadUrl(anyString())
                 doAnswer { events += "destroy"; null }.`when`(view).destroy()
-                manager.setWebView(view)
+                manager.webViewForTest = view
                 val caller = launch { manager.refreshIfNeeded("synthetic caller cancellation", force = true) }
                 var logout: kotlinx.coroutines.Job? = null
                 try {
@@ -167,7 +167,7 @@ class YouTubeAuthRefreshLifecycleTest {
                 val events = mutableListOf<String>()
                 doAnswer { loading.complete(Unit); null }.`when`(view).loadUrl(anyString())
                 doAnswer { events += "destroy"; null }.`when`(view).destroy()
-                manager.setWebView(view)
+                manager.webViewForTest = view
                 val callerContinued = CompletableDeferred<Unit>()
                 val caller = launch {
                     val result = manager.refreshIfNeeded("synthetic logout", force = true)
@@ -238,9 +238,4 @@ class YouTubeAuthRefreshLifecycleTest {
             client.connectionPool.evictAll()
         }
     }
-
-    private fun YouTubeAuthAutoRefreshManager.setWebView(view: WebView) {
-        javaClass.getDeclaredField("webView").apply { isAccessible = true }.set(this, view)
-    }
-
 }

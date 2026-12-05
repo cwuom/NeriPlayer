@@ -14,17 +14,19 @@ import org.mockito.Mockito.`when`
 import java.io.File
 
 class LocalMediaFileNearbyCoverReferenceTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Before
     fun clearBefore() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @After
     fun clearAfter() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @Test
@@ -36,7 +38,7 @@ class LocalMediaFileNearbyCoverReferenceTest {
         File(album, "Covers").mkdirs()
         val context = mock(Context::class.java)
 
-        val reference = LocalMediaSupport.findNearbyCoverReference(
+        val reference = media.sidecarLookup.findNearbyCoverReference(
             context = context,
             uri = fileUri(audio),
             file = audio,
@@ -52,7 +54,7 @@ class LocalMediaFileNearbyCoverReferenceTest {
         val missing = File(tempFolder.root, "gone/Song.flac")
         val context = mock(Context::class.java)
 
-        val reference = LocalMediaSupport.findNearbyCoverReference(
+        val reference = media.sidecarLookup.findNearbyCoverReference(
             context = context,
             uri = fileUri(missing),
             file = null,

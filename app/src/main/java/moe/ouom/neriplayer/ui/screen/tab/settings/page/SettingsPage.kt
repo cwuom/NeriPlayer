@@ -6,6 +6,8 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Album
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -93,6 +96,16 @@ internal enum class SettingsPage(
         descriptionRes = CoreCommonR.string.settings_page_external_lyrics_desc,
         icon = Icons.Outlined.Subtitles
     ),
+    FloatingLyricsStyle(
+        titleRes = CoreCommonR.string.settings_floating_lyrics_style_page,
+        descriptionRes = CoreCommonR.string.settings_floating_lyrics_style_page_desc,
+        icon = Icons.Outlined.TextFields
+    ),
+    FloatingLyricsPosition(
+        titleRes = CoreCommonR.string.settings_floating_lyrics_position_page,
+        descriptionRes = CoreCommonR.string.settings_floating_lyrics_position_page_desc,
+        icon = Icons.Outlined.OpenWith
+    ),
     XiaomiSuperIsland(
         titleRes = AutoSettingsSchema.lyrics.xiaomiSuperIslandLyricEnabled.titleRes,
         descriptionRes = AutoSettingsSchema.lyrics.xiaomiSuperIslandLyricEnabled.descriptionRes,
@@ -150,6 +163,10 @@ internal enum class SettingsPage(
         titleRes = CoreCommonR.string.listen_together_title,
         descriptionRes = CoreCommonR.string.settings_listen_together_expand,
         icon = Icons.Outlined.Cloud
+    ),
+    AppUpdate(
+        AutoSettingsSchema.appUpdate.metadata,
+        Icons.Outlined.SystemUpdate
     ),
     About(
         titleRes = CoreCommonR.string.settings_about,
@@ -215,6 +232,10 @@ internal val SettingsPage.destination: SettingsPage
 internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.MusicServers -> SettingsPage.Accounts
     SettingsPage.StorageCacheDetails -> SettingsPage.Storage
-    SettingsPage.XiaomiSuperIsland -> SettingsPage.ExternalLyrics
+    SettingsPage.XiaomiSuperIsland,
+    SettingsPage.FloatingLyricsStyle,
+    SettingsPage.FloatingLyricsPosition -> SettingsPage.ExternalLyrics
+    // 只从关于页进入，返回时回到关于页而不是设置首页
+    SettingsPage.AppUpdate -> SettingsPage.About
     else -> null
 }

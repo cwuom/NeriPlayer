@@ -11,7 +11,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadResult
 import moe.ouom.neriplayer.core.download.storage.operation.content.readDownloadedAudioMetadataWithWorkers
 import org.junit.Assert.assertEquals
@@ -19,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMetadataReadWorkersTest {
     @Test

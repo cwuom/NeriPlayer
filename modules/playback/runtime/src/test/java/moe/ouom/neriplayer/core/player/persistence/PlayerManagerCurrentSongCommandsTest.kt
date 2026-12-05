@@ -17,6 +17,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerManagerCurrentSongCommandsTest {
@@ -24,24 +25,28 @@ class PlayerManagerCurrentSongCommandsTest {
     private val pausedScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
     private val previousQueue = manager.currentQueueSnapshot()
     private val previousIoScope = manager.ioScope
-    private val previousPosition = manager._playbackPositionMs.value
-    private val previousSuppressAutoResume = manager.suppressAutoResumeForCurrentSession
+    private val previousPosition = manager.playbackPositionFlow.value
+    private val previousSuppressAutoResume = manager.playbackResume.autoResumeSuppressedForSession
 
     @Before
     fun setUp() {
         PlayerTestEnvironment.install()
         assertFalse(manager.isApplicationInitialized())
-        manager.ioScope = pausedScope
+        manager.runtimeSession.installForTest(ioScope = pausedScope)
     }
 
     @After
     fun tearDown() {
-        manager.initialized = false
-        manager._currentSongFlow.value = null
+        manager.engine.installForTest(initialized = false)
+        manager.nowPlaying.publishCurrentSong(null)
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-        manager._playbackPositionMs.value = previousPosition
-        manager.suppressAutoResumeForCurrentSession = previousSuppressAutoResume
-        manager.ioScope = previousIoScope
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+        if (previousSuppressAutoResume) {
+            manager.playbackResume.suppressAutoResumeForSession()
+        } else {
+            manager.playbackResume.allowAutoResumeForSession()
+        }
+        manager.runtimeSession.installForTest(ioScope = previousIoScope)
         pausedScope.cancel()
         PlayerTestEnvironment.reset()
     }
@@ -51,15 +56,15 @@ class PlayerManagerCurrentSongCommandsTest {
         runCurrentSongCommands()
         assertEquals(0, launchedJobs())
 
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         runCurrentSongCommands()
         assertEquals(0, launchedJobs())
     }
 
     @Test
     fun `current song commands queue their repository work`() {
-        manager.initialized = true
-        manager._currentSongFlow.value = song
+        manager.engine.installForTest(initialized = true)
+        manager.nowPlaying.publishCurrentSong(song)
 
         runCurrentSongCommands()
 
@@ -69,11 +74,11 @@ class PlayerManagerCurrentSongCommandsTest {
     @Test
     fun `bili audio playback requires initialization and ignores an empty selection`() {
         assertThrows(IllegalStateException::class.java) {
-            manager.playBiliVideoAsAudioImpl(emptyList(), startIndex = 0)
+            manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
         }
 
-        manager.initialized = true
-        manager.playBiliVideoAsAudioImpl(emptyList(), startIndex = 0)
+        manager.engine.installForTest(initialized = true)
+        manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
 
         assertEquals(0, launchedJobs())
     }
@@ -81,46 +86,46 @@ class PlayerManagerCurrentSongCommandsTest {
     @Test
     fun `auto resume suppression needs an initialized non empty queue`() {
         manager.publishCurrentQueue(listOf(song), 0)
-        manager.suppressFutureAutoResumeForCurrentSessionImpl()
-        assertFalse(manager.suppressAutoResumeForCurrentSession)
+        manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl()
+        assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
 
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         manager.publishCurrentQueue(emptyList(), -1)
-        manager.suppressFutureAutoResumeForCurrentSessionImpl()
-        assertFalse(manager.suppressAutoResumeForCurrentSession)
+        manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl()
+        assertFalse(manager.playbackResume.autoResumeSuppressedForSession)
     }
 
     @Test
     fun `auto resume suppression keeps the last known position without a player`() {
-        manager.initialized = true
+        manager.engine.installForTest(initialized = true)
         manager.publishCurrentQueue(listOf(song), 0)
-        manager._playbackPositionMs.value = -5L
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, -5L)
 
-        manager.suppressFutureAutoResumeForCurrentSessionImpl()
+        manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl()
 
-        assertTrue(manager.suppressAutoResumeForCurrentSession)
-        assertEquals(0L, manager._playbackPositionMs.value)
+        assertTrue(manager.playbackResume.autoResumeSuppressedForSession)
+        assertEquals(0L, manager.playbackPositionFlow.value)
     }
 
     @Test
     fun `auto resume suppression captures the player position`() {
         val fake = FakeExoPlayer().apply { positionMs = 42_000L }
         fake.installInto(manager) {
-            manager.initialized = true
+            manager.engine.installForTest(initialized = true)
             manager.publishCurrentQueue(listOf(song), 0)
 
-            manager.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
+            manager.statePersistence.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist = true)
 
-            assertTrue(manager.suppressAutoResumeForCurrentSession)
-            assertEquals(42_000L, manager._playbackPositionMs.value)
+            assertTrue(manager.playbackResume.autoResumeSuppressedForSession)
+            assertEquals(42_000L, manager.playbackPositionFlow.value)
         }
     }
 
     private fun runCurrentSongCommands() {
-        manager.addCurrentToFavoritesImpl()
-        manager.removeCurrentFromFavoritesImpl()
-        manager.toggleCurrentFavoriteImpl()
-        manager.addCurrentToPlaylistImpl(playlistId = 7L)
+        manager.currentSongFavorites.addCurrentToFavorites()
+        manager.currentSongFavorites.removeCurrentFromFavorites()
+        manager.currentSongFavorites.toggleCurrentFavorite()
+        manager.currentSongFavorites.addCurrentToPlaylist(playlistId = 7L)
     }
 
     private fun launchedJobs(): Int = requireNotNull(pausedScope.coroutineContext[Job]).children.count()

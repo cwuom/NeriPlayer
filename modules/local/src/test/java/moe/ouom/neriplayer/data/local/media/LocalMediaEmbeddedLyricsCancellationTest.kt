@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.ResolvedInspectableLocalMedia
+import moe.ouom.neriplayer.data.local.media.lyrics.EmbeddedLyricsProbe
+import moe.ouom.neriplayer.data.local.media.lyrics.inspectEmbeddedLyricsImpl
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
@@ -7,6 +10,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 
@@ -25,45 +29,30 @@ class LocalMediaEmbeddedLyricsCancellationTest {
     fun `embedded lyrics propagate cancellation while resolving the local source`() {
         val cancellation = CancellationException("local source resolution cancelled")
 
+        val probe = mock(EmbeddedLyricsProbe::class.java)
+        doThrow(cancellation).`when`(probe).resolve(context, source)
+
         withSource {
-            mockStatic(Class.forName(INSPECTION_CLASS)).use { inspection ->
-                inspection.`when`<LocalMediaSupport.ResolvedInspectableLocalMedia> {
-                    LocalMediaSupport.resolveInspectableLocalMedia(context, source, allowDescriptorFallback = true)
-                }.thenThrow(cancellation)
+            val failure = runCatching { inspectEmbeddedLyricsImpl(context, song, probe) }.exceptionOrNull()
 
-                val failure = runCatching { LocalMediaSupport.inspectEmbeddedLyrics(context, song) }.exceptionOrNull()
-
-                assertSame(cancellation, failure)
-            }
+            assertSame(cancellation, failure)
         }
     }
 
     @Test
     fun `embedded lyrics propagate cancellation while inspecting tags`() {
         val cancellation = CancellationException("embedded tag inspection cancelled")
-        val resolved = mock(LocalMediaSupport.ResolvedInspectableLocalMedia::class.java)
+        val resolved = mock(ResolvedInspectableLocalMedia::class.java)
         doReturn(source).`when`(resolved).playableUri
 
+        val probe = mock(EmbeddedLyricsProbe::class.java)
+        doReturn(resolved).`when`(probe).resolve(context, source)
+        doThrow(cancellation).`when`(probe).inspect(context, resolved)
+
         withSource {
-            mockStatic(Class.forName(INSPECTION_CLASS)).use { inspection ->
-                inspection.`when`<LocalMediaSupport.ResolvedInspectableLocalMedia> {
-                    LocalMediaSupport.resolveInspectableLocalMedia(context, source, allowDescriptorFallback = true)
-                }.thenReturn(resolved)
-                inspection.`when`<LocalMediaSupport.TagLibMetadata> {
-                    LocalMediaSupport.inspectTagLibMetadata(
-                        context = context,
-                        uri = source,
-                        file = null,
-                        includeEmbeddedAssets = false,
-                        includeEmbeddedLyrics = true,
-                        includeAudioProperties = false
-                    )
-                }.thenThrow(cancellation)
+            val failure = runCatching { inspectEmbeddedLyricsImpl(context, song, probe) }.exceptionOrNull()
 
-                val failure = runCatching { LocalMediaSupport.inspectEmbeddedLyrics(context, song) }.exceptionOrNull()
-
-                assertSame(cancellation, failure)
-            }
+            assertSame(cancellation, failure)
         }
     }
 
@@ -74,6 +63,5 @@ class LocalMediaEmbeddedLyricsCancellationTest {
 
     private companion object {
         const val SOURCE_REFERENCE = "content://media/external/audio/media/9"
-        const val INSPECTION_CLASS = "moe.ouom.neriplayer.data.local.media.LocalMediaSupportInspectionKt"
     }
 }

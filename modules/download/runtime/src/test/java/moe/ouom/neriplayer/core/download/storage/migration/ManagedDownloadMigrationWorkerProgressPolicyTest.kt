@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -31,7 +32,6 @@ import moe.ouom.neriplayer.core.download.storage.migration.recovery.committedMig
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldRetryActiveMigrationJournal
 import androidx.work.workDataOf
 import java.io.IOException
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshPreserveReason
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProviderException
@@ -45,13 +45,17 @@ import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import java.util.UUID
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationResult
+import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationWorkerProgressPolicyTest {
     @Test
     fun `progress session rejects stale owner cleanup and publishes only current owner`() {
         val session = ManagedDownloadMigrationProgressSession()
-        val oldProgress = progress(stage = ManagedDownloadStorage.MigrationStage.FINALIZING)
-        val newProgress = progress(stage = ManagedDownloadStorage.MigrationStage.PREPARING)
+        val oldProgress = progress(stage = MigrationStage.FINALIZING)
+        val newProgress = progress(stage = MigrationStage.PREPARING)
 
         assertTrue(session.tryClaim("old-work", oldProgress))
         assertFalse(session.tryClaim("new-work", newProgress))
@@ -69,7 +73,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
     @Test
     fun `legacy progress restoration cannot overwrite an active worker session`() {
         val session = ManagedDownloadMigrationProgressSession()
-        val progress = progress(stage = ManagedDownloadStorage.MigrationStage.COPYING)
+        val progress = progress(stage = MigrationStage.COPYING)
 
         assertTrue(session.tryClaim("active-work", progress))
         assertFalse(session.restoreIfIdle(progress.copy(currentFileName = "stale")))
@@ -78,8 +82,8 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `shared processing uses cleanup counter while deleting verified files`() {
-        val progress = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.CLEANING_UP,
+        val progress = MigrationProgress(
+            stage = MigrationStage.CLEANING_UP,
             totalFiles = 2_301,
             processedFiles = 2_301,
             copiedFiles = 2_301,
@@ -98,13 +102,13 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
     }
 
     private fun progress(
-        stage: ManagedDownloadStorage.MigrationStage
-    ): ManagedDownloadStorage.MigrationProgress {
-        return ManagedDownloadStorage.MigrationProgress(
+        stage: MigrationStage
+    ): MigrationProgress {
+        return MigrationProgress(
             stage = stage,
             totalFiles = 2,
-            processedFiles = if (stage == ManagedDownloadStorage.MigrationStage.FINALIZING) 2 else 0,
-            copiedFiles = if (stage == ManagedDownloadStorage.MigrationStage.FINALIZING) 2 else 0,
+            processedFiles = if (stage == MigrationStage.FINALIZING) 2 else 0,
+            copiedFiles = if (stage == MigrationStage.FINALIZING) 2 else 0,
             copiedBytes = 2L,
             totalBytes = 2L,
             metadataFilesProcessed = 0,
@@ -128,7 +132,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
                     groupIdentity = "song",
                     subdirectory = null,
                     targetName = "audio.mp3",
-                    targetEntry = ManagedDownloadStorage.StoredEntry(
+                    targetEntry = StoredEntry(
                         name = "audio.mp3",
                         reference = "content://target/audio",
                         mediaUri = "content://target/audio",
@@ -450,8 +454,8 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `restart keeps the furthest durable checkpoint when a new work id is stale`() {
-        val stale = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+        val stale = MigrationProgress(
+            stage = MigrationStage.COPYING,
             totalFiles = 10,
             processedFiles = 3,
             copiedFiles = 3,
@@ -462,8 +466,8 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
             cleanupFilesProcessed = 0,
             cleanupFilesTotal = 0
         )
-        val durable = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING,
+        val durable = MigrationProgress(
+            stage = MigrationStage.VERIFYING,
             totalFiles = 10,
             processedFiles = 10,
             copiedFiles = 10,
@@ -583,7 +587,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `worker reopens stale directory processing state after acquiring the lease`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -798,7 +802,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `superseded worker does not run pending recovery after ownership changes`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -816,7 +820,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `directory mutation deferral is retried before coroutine cancellation`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -841,7 +845,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `all early retry exits use the bounded helper`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -855,7 +859,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `generic migration failure persists recovery state without cancellation`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -884,7 +888,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `all terminal migration failure exits use the ordered terminal helper`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -976,7 +980,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `committed receipts identify catalog audio and exclude bare or deleted sources`() {
-        val target = ManagedDownloadStorage.StoredEntry(
+        val target = StoredEntry(
             name = "track.mp3",
             reference = "content://target/track",
             mediaUri = "content://target/track",
@@ -1197,7 +1201,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
             shouldPublishMigrationProgress(
                 progress = progress(
                     fraction = 0.10f,
-                    stage = ManagedDownloadStorage.MigrationStage.REWRITING_METADATA
+                    stage = MigrationStage.REWRITING_METADATA
                 ),
                 nowMs = 1_100L,
                 state = state,
@@ -1224,8 +1228,8 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `work data round trip preserves every migration progress counter`() {
-        ManagedDownloadStorage.MigrationStage.entries.forEach { stage ->
-            val progress = ManagedDownloadStorage.MigrationProgress(
+        MigrationStage.entries.forEach { stage ->
+            val progress = MigrationProgress(
                 stage = stage,
                 totalFiles = 41,
                 processedFiles = 23,
@@ -1261,7 +1265,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
     fun `legacy work data remains readable without detailed counters`() {
         val legacyData = workDataOf(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_STAGE to
-                ManagedDownloadStorage.MigrationStage.CLEANING_UP.name,
+                MigrationStage.CLEANING_UP.name,
             ManagedDownloadMigrationWorker.KEY_PROGRESS_FRACTION to 0.97f,
             ManagedDownloadMigrationWorker.KEY_PROGRESS_PROCESSED_FILES to 8,
             ManagedDownloadMigrationWorker.KEY_PROGRESS_TOTAL_FILES to 10,
@@ -1270,7 +1274,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
         val restored = migrationProgressFromWorkData(legacyData)
 
-        assertEquals(ManagedDownloadStorage.MigrationStage.CLEANING_UP, restored?.stage)
+        assertEquals(MigrationStage.CLEANING_UP, restored?.stage)
         assertEquals(8, restored?.processedFiles)
         assertEquals(10, restored?.cleanupFilesTotal)
         assertEquals(5, restored?.cleanupFilesProcessed)
@@ -1281,7 +1285,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
     fun `verifying work data without detailed counters uses safe legacy defaults`() {
         val legacyData = workDataOf(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_STAGE to
-                ManagedDownloadStorage.MigrationStage.VERIFYING.name,
+                MigrationStage.VERIFYING.name,
             ManagedDownloadMigrationWorker.KEY_PROGRESS_FRACTION to 0.945f,
             ManagedDownloadMigrationWorker.KEY_PROGRESS_PROCESSED_FILES to 10,
             ManagedDownloadMigrationWorker.KEY_PROGRESS_TOTAL_FILES to 10,
@@ -1290,7 +1294,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
         val restored = migrationProgressFromWorkData(legacyData)
 
-        assertEquals(ManagedDownloadStorage.MigrationStage.VERIFYING, restored?.stage)
+        assertEquals(MigrationStage.VERIFYING, restored?.stage)
         assertEquals(5, restored?.verificationFilesProcessed)
         assertEquals(10, restored?.verificationFilesTotal)
         assertEquals(0L, restored?.verifiedBytes)
@@ -1322,7 +1326,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `reused target advances copied bytes by the verified source size`() {
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         val tracker = ManagedDownloadMigrationProgressTracker(
             totalFiles = 1,
             totalBytes = 4_096L,
@@ -1346,7 +1350,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `verification byte progress stays monotonic through cleanup`() {
-        val updates = mutableListOf<ManagedDownloadStorage.MigrationProgress>()
+        val updates = mutableListOf<MigrationProgress>()
         var nowMs = 0L
         val tracker = ManagedDownloadMigrationProgressTracker(
             totalFiles = 1,
@@ -1384,7 +1388,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
             after.fraction >= before.fraction
         })
         val verificationProgress = updates.last { progress ->
-            progress.stage == ManagedDownloadStorage.MigrationStage.VERIFYING
+            progress.stage == MigrationStage.VERIFYING
         }
         assertEquals(1, verificationProgress.verificationFilesProcessed)
         assertEquals(1, verificationProgress.verificationFilesTotal)
@@ -1394,8 +1398,8 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     @Test
     fun `resume floor keeps preflight reset visible until the worker catches up`() {
-        val floor = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.CLEANING_UP,
+        val floor = MigrationProgress(
+            stage = MigrationStage.CLEANING_UP,
             totalFiles = 100,
             processedFiles = 96,
             copiedFiles = 100,
@@ -1408,7 +1412,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
             currentFileName = "track-96.mp3"
         )
         val preparing = floor.copy(
-            stage = ManagedDownloadStorage.MigrationStage.PREPARING,
+            stage = MigrationStage.PREPARING,
             processedFiles = 0,
             copiedFiles = 0,
             copiedBytes = 0L,
@@ -1417,7 +1421,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
         val visible = mergeMigrationProgressFloor(floor, preparing)
 
-        assertEquals(ManagedDownloadStorage.MigrationStage.CLEANING_UP, visible.stage)
+        assertEquals(MigrationStage.CLEANING_UP, visible.stage)
         assertEquals(96, visible.processedFiles)
         assertEquals(4, visible.cleanupFilesProcessed)
         assertEquals("track-96.mp3", visible.currentFileName)
@@ -1426,7 +1430,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
     @Test
     fun `resume floor yields current stage after retry catches up`() {
         val floor = progress(0.5f).copy(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+            stage = MigrationStage.COPYING,
             totalFiles = 10,
             processedFiles = 5,
             copiedFiles = 5,
@@ -1450,7 +1454,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
         assertEquals(
             MigrationCleanupWorkDecision.RETRY,
             migrationCleanupWorkDecision(
-                ManagedDownloadStorage.MigrationResult(
+                MigrationResult(
                     movedFiles = 4,
                     skippedFiles = 0,
                     cleanupFailedFiles = 1,
@@ -1461,7 +1465,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
         assertEquals(
             MigrationCleanupWorkDecision.FAILURE,
             migrationCleanupWorkDecision(
-                ManagedDownloadStorage.MigrationResult(
+                MigrationResult(
                     movedFiles = 4,
                     skippedFiles = 0,
                     cleanupFailedFiles = 1,
@@ -1472,7 +1476,7 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
         assertEquals(
             MigrationCleanupWorkDecision.COMPLETE,
             migrationCleanupWorkDecision(
-                ManagedDownloadStorage.MigrationResult(
+                MigrationResult(
                     movedFiles = 4,
                     skippedFiles = 0
                 )
@@ -1482,10 +1486,10 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
 
     private fun progress(
         fraction: Float,
-        stage: ManagedDownloadStorage.MigrationStage =
-            ManagedDownloadStorage.MigrationStage.COPYING
-    ): ManagedDownloadStorage.MigrationProgress {
-        return ManagedDownloadStorage.MigrationProgress(
+        stage: MigrationStage =
+            MigrationStage.COPYING
+    ): MigrationProgress {
+        return MigrationProgress(
             stage = stage,
             totalFiles = 100,
             processedFiles = (fraction * 100).toInt(),
@@ -1497,15 +1501,5 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
             cleanupFilesProcessed = 0,
             cleanupFilesTotal = 0
         )
-    }
-
-    private fun locateProjectFile(relativePath: String): java.io.File {
-        var directory = java.io.File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = java.io.File(directory, relativePath)
-            if (candidate.isFile) return candidate
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $relativePath")
     }
 }

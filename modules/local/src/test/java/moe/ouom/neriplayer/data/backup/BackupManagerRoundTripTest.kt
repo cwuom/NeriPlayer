@@ -6,12 +6,12 @@ import android.net.Uri
 import com.google.gson.stream.JsonWriter
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.Closeable
 import java.io.StringWriter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.PlaylistRestoreResult
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -41,7 +41,7 @@ class BackupManagerRoundTripTest {
     @Test fun exportAndReadBackThirteenLyricRichPlaylistsBeyondSixtyFourMiBytes() = runBlocking {
         CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
         try {
-            Fixture().use { fixture ->
+            Fixture().let { fixture ->
                 val lyrics = listOf("matched", "translated", "romanized", "original", "original-translated", "original-romanized")
                     .map { "$it\n" + "l".repeat(16 * 1024) }
                 val source = (1L..13L).map { playlistId ->
@@ -84,7 +84,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun oversizedMetadataFailsBeforeAnyLocalRepositoryOrLyricStorageIsApplied() = runBlocking {
-        Fixture(BackupJsonLimits(maxMetadataBytes = 64)).use { fixture ->
+        Fixture(BackupJsonLimits(maxMetadataBytes = 64)).let { fixture ->
             fixture.input = """{"version":"2.3","playlists":[{"id":9,"name":"existing","songs":[]}],"lyricOverrides":[{"id":7,"originalLyric":"${"x".repeat(256)}"}]}""".toByteArray()
             clearInvocations(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
             assertTrue(fixture.manager.importPlaylists(fixture.uri).isFailure)
@@ -95,7 +95,7 @@ class BackupManagerRoundTripTest {
 
     @Test fun largeBackupExportsButRestoreAndPreviewUseCurrentHeapHeadroom() = runBlocking {
         var headroom = 8L * 1024
-        Fixture(heapHeadroomBytes = { headroom }).use { fixture ->
+        Fixture(heapHeadroomBytes = { headroom }).let { fixture ->
             val lyrics = "lyric\n".repeat(512)
             `when`(fixture.storage.getLegacyLyricCandidates())
                 .thenReturn(listOf(SyncSong(id = 7, originalLyric = lyrics)))
@@ -117,7 +117,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun restoreHeapBudgetAlsoCountsCompactMetadataObjects() = runBlocking {
-        Fixture(heapHeadroomBytes = { 8L * 1024 }).use { fixture ->
+        Fixture(heapHeadroomBytes = { 8L * 1024 }).let { fixture ->
             val songs = (1..9).joinToString(",") { """{"id":$it}""" }
             fixture.input = """{"playlists":[{"id":9,"name":"existing","songs":[$songs]}]}""".toByteArray()
             clearInvocations(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
@@ -130,7 +130,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun exportCannotReportSuccessWhenTheMetadataObjectBudgetWouldRejectItsBackup() = runBlocking {
-        Fixture(BackupJsonLimits(maxMetadataObjects = 2)).use { fixture ->
+        Fixture(BackupJsonLimits(maxMetadataObjects = 2)).let { fixture ->
             `when`(fixture.history.syncSnapshot()).thenReturn(listOf(entry(1)))
             assertTrue(fixture.manager.exportPlaylists(fixture.uri).isFailure)
         }
@@ -139,7 +139,7 @@ class BackupManagerRoundTripTest {
     @Test fun exportedQuotedTokensUseTheSameExactBoundaryAsTheReader() = runBlocking {
         for ((characters, allowed) in listOf(32 to true, 33 to false)) {
             val limits = BackupJsonLimits(maxTokenCharacters = 34)
-            Fixture(limits).use { fixture ->
+            Fixture(limits).let { fixture ->
                 `when`(fixture.history.syncSnapshot()).thenReturn(listOf(entry(1).copy(name = "n".repeat(characters))))
                 val result = fixture.manager.exportPlaylists(fixture.uri)
                 assertEquals(allowed, result.isSuccess)
@@ -152,7 +152,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun exportThenImportRetainsEveryHistoryIdentityBeyondOneThousand() = runBlocking {
-        Fixture().use { fixture ->
+        Fixture().let { fixture ->
             val source = (1L..1001L).map(::entry)
             `when`(fixture.history.syncSnapshot()).thenReturn(source)
             assertTrue(fixture.manager.exportPlaylists(fixture.uri).isSuccess)
@@ -170,7 +170,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun truncatedAndFutureBackupsCannotApplyAnyLocalRepository() = runBlocking {
-        Fixture().use { fixture ->
+        Fixture().let { fixture ->
             for (json in listOf(
                 """{"version":"2.3","playlists":[{"id":9,"name":"existing","songs":[]}],"playbackStats":[{"identityKey":"netease:1","id":1}]""",
                 """{"version":"3.0","playlists":[{"id":9,"name":"existing","songs":[]}],"playbackStats":[]}"""
@@ -190,7 +190,7 @@ class BackupManagerRoundTripTest {
     private inner class Fixture(
         limits: BackupJsonLimits = BackupJsonLimits(),
         heapHeadroomBytes: () -> Long = { 1024L * 1024 * 1024 }
-    ) : Closeable {
+    ) {
         val cache = temporary.newFolder()
         val uri = mock(Uri::class.java)
         val output = ByteArrayOutputStream()
@@ -203,13 +203,16 @@ class BackupManagerRoundTripTest {
         private val context = mock(Context::class.java) { invocation ->
             if (invocation.method.name == "getString") "message" else RETURNS_DEFAULTS.answer(invocation)
         }
-        private val owners = listOf(
-            replaceSingleton(LocalPlaylistRepository::class.java, playlists),
-            replaceSingleton(PlayHistoryRepository::class.java, history),
-            replaceSingleton(PlaybackStatsRepository::class.java, stats)
-        )
         val storage = mock(SecureTokenStorage::class.java)
-        val manager = BackupManager(context, limits, heapHeadroomBytes) { storage }
+        val manager = BackupManager(
+            context,
+            limits,
+            heapHeadroomBytes,
+            playlistRepository = { playlists },
+            historyRepository = { history },
+            playbackStatsRepository = { stats },
+            storageFactory = { storage }
+        )
 
         init {
             `when`(context.cacheDir).thenReturn(cache)
@@ -224,29 +227,25 @@ class BackupManagerRoundTripTest {
                 `when`(history.awaitInitialized()).thenReturn(true)
                 `when`(stats.awaitInitialized()).thenReturn(true)
                 doAnswer { invocation ->
+                    invocation.getArgument<(List<LocalPlaylist>) -> PlaylistRestoreResult<BackupManager.ImportResult>>(0)
+                        .invoke(playlists.playlists.value).result
+                }.`when`(playlists).restorePlaylists(
+                    any<(List<LocalPlaylist>) -> PlaylistRestoreResult<BackupManager.ImportResult>>()
+                        ?: { error("Missing playlist restore callback") }
+                )
+                doAnswer { invocation ->
                     val writer = invocation.getArgument<JsonWriter>(0)
                     writer.name("playbackStats").beginArray().endArray()
                     writer.name("playbackStatBuckets").beginArray().endArray()
                     PlaybackStatsCapturedState(0, 0)
                 }.`when`(stats).writeBackupStatistics(any(JsonWriter::class.java) ?: JsonWriter(StringWriter()))
                 doAnswer { invocation ->
-                    historyState.value = invocation.getArgument(0)
+                    historyState.value = invocation.getArgument<List<PlayedEntry>>(0) + historyState.value
                     Unit
-                }.`when`(history).updateHistory(anyList())
+                }.`when`(history).mergeRestoredHistory(anyList())
             }
         }
 
         fun store() = moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore(cache)
-
-        override fun close() {
-            owners.reversed().forEach { it.close() }
-        }
-    }
-
-    private fun <T> replaceSingleton(type: Class<T>, replacement: T): Closeable {
-        val field = type.getDeclaredField("INSTANCE").also { it.isAccessible = true }
-        val previous = field.get(null)
-        field.set(null, replacement)
-        return Closeable { field.set(null, previous) }
     }
 }

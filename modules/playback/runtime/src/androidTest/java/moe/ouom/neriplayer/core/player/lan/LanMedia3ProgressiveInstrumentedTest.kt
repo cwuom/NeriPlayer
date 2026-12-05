@@ -220,7 +220,7 @@ class LanMedia3ProgressiveInstrumentedTest {
     }
 
     @Test(timeout = 45_000L)
-    fun pcmOutputTracksRoomClockChangesDuringPlayback() = runBlocking {
+    fun pcmOutputReportsRoomClockChangesWithoutChangingPlaybackSpeed() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val wav = File.createTempFile("lan-clock-", ".wav", context.cacheDir)
         val server = LanMediaServer()
@@ -249,13 +249,19 @@ class LanMedia3ProgressiveInstrumentedTest {
                         }
                         assertTrue("no PCM presentation timestamp: ${audio.diagnostics()}", observed != null)
                         android.util.Log.i("LanTimingTest", audio.diagnostics())
-                        for ((bias, speed) in listOf(35.0 to 1.002f, -35.0 to 0.998f)) {
+                        for (bias in listOf(35.0, -35.0)) {
                             audio.updateRoomClock(bias - checkNotNull(observed), SystemClock.elapsedRealtime())
                             val adjusted = withTimeoutOrNull(2_500) {
-                                while ("speed=$speed " !in audio.diagnostics()) delay(50)
+                                while (true) {
+                                    val diagnostics = audio.diagnostics()
+                                    assertTrue("LAN must keep normal speed: $diagnostics", "speed=1.0 " in diagnostics)
+                                    val error = diagnostics.substringAfter("phaseErrorMs=").substringBefore(' ').toDoubleOrNull()
+                                    if (error != null && kotlin.math.abs(error - bias) < 12.0) break
+                                    delay(50)
+                                }
                                 true
                             }
-                            assertTrue("room clock did not produce $speed: ${audio.diagnostics()}", adjusted == true)
+                            assertTrue("room clock change was not observed: ${audio.diagnostics()}", adjusted == true)
                             android.util.Log.i("LanTimingTest", audio.diagnostics())
                         }
                         audio.cancelSchedule()
@@ -276,6 +282,61 @@ class LanMedia3ProgressiveInstrumentedTest {
                     } finally {
                         audio.release()
                     }
+                }
+            }
+        } finally {
+            server.stop()
+            wav.delete()
+        }
+    }
+
+    @Test(timeout = 30_000L)
+    fun rapidNudgesAndResetFollowTheFinalAbsoluteOffsetWithoutReloading() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val wav = File.createTempFile("lan-nudge-", ".wav", context.cacheDir)
+        val server = LanMediaServer()
+        val id = UUID.randomUUID().toString()
+        val requests = AtomicInteger()
+        try {
+            writeWav(wav, WAV_DATA_SIZE)
+            LanRelayOrigin.open(DefaultDataSource.Factory(context), Uri.fromFile(wav), "audio/wav").use { origin ->
+                server.start(30_000, true)
+                val token = server.grant("nudge-test")
+                server.publishStream(id, origin.mime, origin.byteLength) { offset, length ->
+                    requests.incrementAndGet()
+                    origin.window.open(offset, length)
+                }
+                val url = "http://127.0.0.1:${server.listeningPort}/media/$id".toHttpUrl()
+                withContext(Dispatchers.Main) {
+                    val audio = LanMedia3AudioEngine(context, false, { _, _, _ -> }, {}, {}, {})
+                    try {
+                        assertTrue(audio.prepare(id, url, token, "audio/wav", 0))
+                        val deadline = SystemClock.elapsedRealtime() + 500L
+                        assertTrue(audio.schedule(LanAction("PLAY", "fixture", 0.0), deadline.toDouble(), 0.0, 0))
+                        withTimeout(5_000L) { while (!audio.playing || audio.positionSeconds < 2) delay(25) }
+                        val initialRequests = requests.get()
+                        for (value in listOf(100, 200, 300)) audio.changeNudge(value)
+                        suspend fun awaitOffset(value: Int) {
+                            val settled = withTimeoutOrNull(3_000L) {
+                                while (!audio.playing || kotlin.math.abs(audio.positionSeconds -
+                                        (SystemClock.elapsedRealtime() - deadline + value) / 1000.0) > 0.12) delay(25)
+                                true
+                            }
+                            assertTrue("absolute nudge $value did not settle: ${audio.diagnostics()}", settled == true)
+                        }
+                        awaitOffset(300)
+                        audio.changeNudge(0)
+                        awaitOffset(0)
+                        for (value in listOf(10, 20, 10, 0)) audio.changeNudge(value)
+                        delay(300)
+                        awaitOffset(0)
+                        assertEquals("small rewinds should use the retained audio", initialRequests, requests.get())
+                        assertTrue("LAN must keep normal speed", "speed=1.0 " in audio.diagnostics())
+                        audio.changeNudge(1000)
+                        audio.cancelSchedule()
+                        delay(300)
+                        assertFalse("cancelling playback must cancel the pending nudge", audio.playing)
+                    } finally { audio.release() }
                 }
             }
         } finally {

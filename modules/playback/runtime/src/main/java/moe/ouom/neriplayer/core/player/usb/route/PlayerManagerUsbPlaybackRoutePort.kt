@@ -11,11 +11,6 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
-import moe.ouom.neriplayer.core.player.lifecycle.resumeInterruptedUsbExclusivePlaybackIfNeeded
-import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
-import moe.ouom.neriplayer.core.player.playback.pauseImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.usb.shouldSkipUsbExclusiveRouteRebuildForManualPlayback
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
@@ -25,6 +20,7 @@ import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     internal fun isPlaybackActiveForSwitch(): Boolean {
@@ -33,11 +29,11 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     }
 
     private fun hasCurrentTrackForSwitch(): Boolean =
-        hasCurrentTrack(PlayerManager.initialized, PlayerManager._currentSongFlow.value != null)
+        hasCurrentTrack(PlayerManager.initialized, PlayerManager.currentSongFlow.value != null)
 
     private fun transportActiveForSwitch(): Boolean =
         playbackSignalsActive(PlayerManager.isTransportActiveWithoutInitialization(),
-            PlayerManager._playerPlaybackStateFlow.value == Player.STATE_BUFFERING)
+            PlayerManager.playerPlaybackStateFlow.value == Player.STATE_BUFFERING)
 
     internal fun shouldKeepPlaybackActiveForSwitch(): Boolean = keepPlaybackActiveForSwitch(
         PlayerManager.isPlayerInitialized(), ::pendingSwitchIntent, ::currentTransportWantsPlayback
@@ -49,20 +45,20 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         pendingPlayJobActive()
     )
 
-    private fun pendingPlayJobActive(): Boolean = activePlaybackJob(PlayerManager.playJob)
+    private fun pendingPlayJobActive(): Boolean = activePlaybackJob(PlayerManager.playbackAttempt.playJob)
 
     private fun currentTransportWantsPlayback(): Boolean =
         if (Looper.myLooper() == Looper.getMainLooper()) {
             playbackSignalsActive(PlayerManager.player.isPlaying, PlayerManager.player.playWhenReady)
         } else {
-            playbackSignalsActive(PlayerManager._isPlayingFlow.value, PlayerManager._playWhenReadyFlow.value)
+            playbackSignalsActive(PlayerManager.isPlayingFlow.value, PlayerManager.playWhenReadyFlow.value)
         }
 
     override fun snapshot(): UsbPlaybackRouteSnapshot {
-        val media = PlayerManager.usbRoutePlayerSnapshot()
+        val media = PlayerManager.usbRoutePlayerSnapshots.usbRoutePlayerSnapshot()
         return UsbPlaybackRouteSnapshot(
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
-            mixedPlaybackEnabled = PlayerManager.allowMixedPlaybackEnabled,
+            mixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             playerInitialized = media.initialized,
             playbackActive = isPlaybackActiveForSwitch(),
             hasMediaItem = media.hasMediaItem,
@@ -76,13 +72,14 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     override fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()
 
     override fun setPlaybackEnabled(enabled: Boolean) {
-        PlayerManager.usbExclusivePlaybackEnabled = enabled
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = enabled) }
     }
 
-    override fun currentPreferences(): UsbExclusivePreferences = PlayerManager.usbExclusivePreferences
+    override fun currentPreferences(): UsbExclusivePreferences =
+        PlayerManager.playerPreferences.output.usbExclusivePreferences
 
     override fun setPreferences(preferences: UsbExclusivePreferences) {
-        PlayerManager.usbExclusivePreferences = preferences
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePreferences = preferences) }
         PlayerManager.audioEffectsOwner.onUsbPreferencesChanged()
     }
 
@@ -91,7 +88,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     }
 
     override fun pauseForToggle(enabled: Boolean) {
-        PlayerManager.pauseImpl(
+        PlayerManager.playbackTransport.pauseImpl(
             forcePersist = false,
             commandSource = PlaybackCommandSource.LOCAL,
             allowFadeOut = false,
@@ -174,11 +171,10 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     private fun cancelPendingNativePlayback(reason: String) {
         PlayerManager.cancelPendingPauseRequest(resetVolumeToFull = true)
         PlayerManager.cancelVolumeFade(resetToFull = true)
-        PlayerManager.clearAudioRouteMuteSuppression("usb_native_failure:$reason")
-        PlayerManager.playbackRequestToken += 1
-        PlayerManager.playJob?.cancel()
-        PlayerManager.playJob = null
-        PlayerManager.pendingMediaLoadActive = false
+        PlayerManager.playbackVolume.clearAudioRouteMuteSuppression("usb_native_failure:$reason")
+        PlayerManager.playbackAttempt.advanceRequestToken()
+        PlayerManager.playbackAttempt.cancelPlayJob()
+        PlayerManager.playbackAttempt.finishPendingMediaLoad()
         PlayerManager.usbSinkRouteOwner.clearPendingPreferenceReconfiguration()
     }
 
@@ -194,11 +190,11 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     }
 
     private fun publishNativeFailure(positionMs: Long, keepIntent: Boolean) {
-        PlayerManager._isPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
-        PlayerManager._playbackPositionMs.value = positionMs
-        PlayerManager.stopProgressUpdates()
-        PlayerManager.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = keepIntent)
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
+        PlayerManager.progressUpdates.stopProgressUpdatesImpl()
+        PlayerManager.statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = keepIntent)
         PlayerManager.postPlayerEvent(
             PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_transport))
         )
@@ -208,7 +204,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         val diagnostics = UsbExclusiveDiagnostics.snapshot(PlayerManager.application)
         return !shouldSkipUsbExclusiveRouteRebuildForManualPlayback(
             usbExclusivePlaybackEnabled = PlayerManager.usbExclusivePlaybackEnabled,
-            allowMixedPlaybackEnabled = PlayerManager.allowMixedPlaybackEnabled,
+            allowMixedPlaybackEnabled = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
             hasUsbAudioOutput = diagnostics.hasUsbAudioOutput,
             hasUsbHostAudioDevice = diagnostics.hasUsbHostAudioDevice
         )
@@ -224,9 +220,9 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         StartupAudioFocusController.forceRelease("manual_play_no_usb:$reason")
         player.playWhenReady = false
         player.pause()
-        PlayerManager._isPlayingFlow.value = false
-        PlayerManager._playWhenReadyFlow.value = false
-        PlayerManager.scheduleStatePersist(player.currentPosition.coerceAtLeast(0L), true)
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.USB_ROUTE, false)
+        PlayerManager.nowPlaying.publishPlayWhenReady(false)
+        PlayerManager.statePersistence.scheduleStatePersist(player.currentPosition.coerceAtLeast(0L), true)
         PlayerManager.postPlayerEvent(
             PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_device))
         )
@@ -253,7 +249,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
 
     override fun resumeAfterOpenGate(reason: String) {
         if (!PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.resumeInterruptedUsbExclusivePlaybackIfNeeded(reason)
+            PlayerManager.usbInterruptedPlaybackOwner.resumeOnSystemRouteIfNeeded(reason)
             return
         }
         PlayerManager.player.playWhenReady = true

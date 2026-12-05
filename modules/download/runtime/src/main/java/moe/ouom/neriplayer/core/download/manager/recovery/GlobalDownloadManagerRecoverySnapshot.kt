@@ -1,151 +1,274 @@
 package moe.ouom.neriplayer.core.download.manager.recovery
 
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.manager.batch.isUsableFinalizationAudioEntry
-import moe.ouom.neriplayer.core.download.manager.batch.matchesFinalizationCandidateName
-import moe.ouom.neriplayer.core.download.manager.batch.matchesFinalizationStoredName
-import moe.ouom.neriplayer.core.download.manager.runtime.isRecoveryMetadataOwnedBySong
-import moe.ouom.neriplayer.core.download.manager.runtime.loadFinalizationRecoverySnapshot
-import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
-import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.CoreRecoveryAudioCandidate
 import android.content.Context
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.data.model.SongItem
 import java.util.Locale
+import moe.ouom.neriplayer.core.download.CoreRecoveryAudioCandidate
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.manager.batch.recovery.isUsableFinalizationAudioEntry
+import moe.ouom.neriplayer.core.download.manager.batch.recovery.matchesFinalizationCandidateName
+import moe.ouom.neriplayer.core.download.manager.batch.recovery.matchesFinalizationStoredName
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadRuntime
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadScheduling
+import moe.ouom.neriplayer.core.download.manager.runtime.isRecoveryMetadataOwnedBySong
+import moe.ouom.neriplayer.core.download.manager.runtime.resolveStoredAudio
+import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogState
+import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
+import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
+import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferenceRegistry
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 
-
-internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
-    context: Context,
+private fun addFormalCoreRecoveryCandidates(
+    snapshot: DownloadLibrarySnapshot?,
     song: SongItem,
-    operationId: String?,
-    forceRefreshSnapshot: Boolean = false,
-    allowFormalAudio: Boolean = false,
-    preferredAudioName: String? = null
-): CoreRecoveryAudioCandidate? {
-    val normalizedOperationId = operationId
-        ?.trim()
-        ?.takeIf(String::isNotBlank)
-    val cachedSnapshot = if (forceRefreshSnapshot) {
-        null
-    } else {
-        ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
-            context = context,
-            restorePersisted = false
-        )
-    }
-    val snapshot = cachedSnapshot ?: loadFinalizationRecoverySnapshot(
-        context = context,
-        forceRefresh = true
-    )
-
-    val candidates = linkedMapOf<String, ManagedDownloadStorage.StoredEntry>()
-    fun addCandidate(audio: ManagedDownloadStorage.StoredEntry?) {
-        if (audio == null || audio.reference.isBlank()) return
-        candidates.putIfAbsent(audio.reference, audio)
-    }
-
-    addCandidate(AudioDownloadManager.peekCompletedAudioReference(song))
-    runCatching { resolveStoredAudio(context, song) }
-        .getOrNull()
-        ?.let(::addCandidate)
-    downloadedSongCatalogIndex.find(song)?.let { catalogSong ->
-        listOfNotNull(
-            catalogSong.mediaUri,
-            catalogSong.filePath
-        ).forEach { reference ->
-            runCatching { resolveStoredAudio(context, reference) }
-                .getOrNull()
-                ?.let(::addCandidate)
-        }
-    }
+    normalizedOperationId: String?,
+    matchesCoreRecoveryCandidateName: (StoredEntry) -> Boolean,
+    addCandidate: (StoredEntry) -> Unit
+) {
     snapshot?.let { currentSnapshot ->
-        val pending = ManagedDownloadStorage.findPendingDownloadedAudio(
-            currentSnapshot,
-            song
+        (currentSnapshot.audioEntries + currentSnapshot.audioEntriesWithoutMetadata)
+            .asSequence()
+            .filter(::isUsableFinalizationAudioEntry)
+            .filter(matchesCoreRecoveryCandidateName)
+            .forEach(addCandidate)
+    }
+    // 旧版本可能只保留 metadata 的 audioFileName 或 SAF 引用，
+    // 不能把文件名模板差异当成音频不存在
+    snapshot?.let { currentSnapshot ->
+        currentSnapshot.audioEntries
+            .asSequence()
+            .filter(::isUsableFinalizationAudioEntry)
+            .filter { audio ->
+                val metadata = metadataForAudioEntry(
+                    snapshot = currentSnapshot,
+                    audio = audio
+                ) ?: return@filter false
+                isRecoveryMetadataOwnedBySong(metadata, song, normalizedOperationId)
+            }
+            .forEach(addCandidate)
+    }
+}
+
+private fun selectBestCoreRecoveryMatch(
+    matches: List<CoreRecoveryAudioCandidate>
+): CoreRecoveryAudioCandidate? {
+    return matches
+        .distinctBy { candidate ->
+            candidate.audio.reference to candidate.metadata
+        }
+        .sortedWith(
+            compareByDescending<CoreRecoveryAudioCandidate> {
+                it.operationMatches
+            }
+                .thenByDescending { it.identityMatches }
+                .thenByDescending { it.audio.isPendingAudioWrite }
+                .thenByDescending { it.metadata?.downloadFinalized == true }
+                .thenByDescending { it.audio.lastModifiedMs }
+                .thenByDescending { it.audio.sizeBytes }
         )
-        addCandidate(pending)
-        addCandidate(ManagedDownloadStorage.findDownloadedAudio(currentSnapshot, song))
-        preferredAudioName
+        .firstOrNull()
+}
+
+private suspend fun addPendingRecoveryCandidates(context: Context, addCandidate: (StoredEntry) -> Unit) {
+    runCatching {
+        ManagedDownloadStorage.listPendingAudioWrites(
+            context = context,
+            forceRefresh = true
+        )
+    }.getOrNull()?.forEach(addCandidate)
+}
+
+private class CoreMetadataProbeBudget(var remaining: Int = 8)
+
+internal class DownloadCoreAudioLookup(
+    private val downloadRuntime: DownloadRuntime,
+    private val downloadedAudioMetadataStore: DownloadedAudioMetadataStore,
+    private val downloadedSongCatalog: DownloadedSongCatalogState,
+    private val scheduling: DownloadScheduling,
+    private val completedAudioReferences: AudioDownloadReferenceRegistry,
+    private val downloadInvalidCoreRecovery: DownloadInvalidCoreRecovery
+) {
+    internal suspend fun resolveCoreRecoveryAudioCandidate(
+        context: Context,
+        song: SongItem,
+        operationId: String?,
+        forceRefreshSnapshot: Boolean = false,
+        allowFormalAudio: Boolean = false,
+        preferredAudioName: String? = null
+    ): CoreRecoveryAudioCandidate? {
+        val normalizedOperationId = operationId
             ?.trim()
             ?.takeIf(String::isNotBlank)
-            ?.let { expectedName ->
-                (currentSnapshot.audioEntries +
-                    currentSnapshot.audioEntriesWithoutMetadata +
-                    currentSnapshot.pendingAudioEntries)
-                    .asSequence()
-                    .filter(::isUsableFinalizationAudioEntry)
-                    .filter { audio ->
-                        listOf(audio.name, audio.logicalName).any { actualName ->
-                            matchesFinalizationStoredName(
-                                actualName = actualName,
-                                expectedName = expectedName
-                            )
-                        }
-                    }
-                    .forEach(::addCandidate)
-            }
-    }
-    if (snapshot == null) {
-        runCatching {
-            ManagedDownloadStorage.listPendingAudioWrites(
+        val cachedSnapshot = if (forceRefreshSnapshot) {
+            null
+        } else {
+            ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
                 context = context,
-                forceRefresh = true
+                restorePersisted = false
             )
-        }.getOrNull()?.forEach(::addCandidate)
-        runCatching {
-            ManagedDownloadStorage.findDownloadedAudio(
+        }
+        val snapshot = cachedSnapshot ?: scheduling.loadFinalizationRecoverySnapshot(
+            context = context,
+            forceRefresh = true
+        )
+
+        val candidates = linkedMapOf<String, StoredEntry>()
+        collectInitialCoreRecoveryAudio(context, song, snapshot, preferredAudioName, candidates)
+        fun addCandidate(audio: StoredEntry?) {
+            if (audio == null || audio.reference.isBlank()) return
+            candidates.putIfAbsent(audio.reference, audio)
+        }
+        val coreRecoveryCandidateBaseNames =
+            ManagedDownloadStorage.buildCandidateBaseNames(song).toSet()
+        fun matchesCoreRecoveryCandidateName(
+            audio: StoredEntry
+        ): Boolean {
+            return matchesFinalizationCandidateName(
+                audio = audio,
+                candidateBaseNames = coreRecoveryCandidateBaseNames
+            )
+        }
+        if (allowFormalAudio) {
+            addFormalCoreRecoveryCandidates(
+                snapshot, song, normalizedOperationId, ::matchesCoreRecoveryCandidateName, ::addCandidate
+            )
+        }
+        val probeBudget = CoreMetadataProbeBudget()
+        suspend fun collectMatches(): List<CoreRecoveryAudioCandidate> =
+            collectCoreRecoveryMatches(
+                context, song, candidates.values, normalizedOperationId, allowFormalAudio
+            ) { audio ->
+                metadataCandidates(context, audio, snapshot, ::matchesCoreRecoveryCandidateName, probeBudget)
+            }
+
+        val bestMatch = selectBestCoreRecoveryMatch(collectMatches())
+        if (bestMatch != null) return bestMatch
+
+        // 快照索引若因旧版本或 provider 延迟漏掉了目标，才扩展到全部 pending
+        // 候选。正常取消路径不会为每首歌重复读取整棵目录
+        if (cachedSnapshot != null) {
+            return resolveCoreRecoveryAudioCandidate(
                 context = context,
                 song = song,
-                forceRefresh = true
+                operationId = operationId,
+                forceRefreshSnapshot = true,
+                allowFormalAudio = allowFormalAudio,
+                preferredAudioName = preferredAudioName
             )
-        }.getOrNull()?.let(::addCandidate)
-    }
-    val coreRecoveryCandidateBaseNames =
-        ManagedDownloadStorage.buildCandidateBaseNames(song).toSet()
-    fun matchesCoreRecoveryCandidateName(
-        audio: ManagedDownloadStorage.StoredEntry
-    ): Boolean {
-        return matchesFinalizationCandidateName(
-            audio = audio,
-            candidateBaseNames = coreRecoveryCandidateBaseNames
-        )
-    }
-    if (allowFormalAudio) {
-        snapshot?.let { currentSnapshot ->
-            (currentSnapshot.audioEntries + currentSnapshot.audioEntriesWithoutMetadata)
+        }
+        snapshot?.pendingAudioEntries?.forEach(::addCandidate)
+        if (snapshot == null) {
+            addPendingRecoveryCandidates(context, ::addCandidate)
+        }
+        probeBudget.remaining = 8
+        selectBestCoreRecoveryMatch(collectMatches())?.let { return it }
+        if (allowFormalAudio) {
+            // seed metadata 也可能因旧版本或 Provider 瞬时失败完全缺失。
+            // 已知 operation 已越过 core 边界时，只接受当前歌曲命名匹配的
+            // 音频，先补写 core metadata，再走同一提升器
+            val metadataLessCandidates = candidates.values
                 .asSequence()
-                .filter(::isUsableFinalizationAudioEntry)
                 .filter(::matchesCoreRecoveryCandidateName)
-                .forEach(::addCandidate)
-        }
-    }
-    if (allowFormalAudio) {
-        // 旧版本可能只保留 metadata 的 audioFileName 或 SAF 引用，
-        // 不能把文件名模板差异当成音频不存在
-        snapshot?.let { currentSnapshot ->
-            currentSnapshot.audioEntries
-                .asSequence()
                 .filter(::isUsableFinalizationAudioEntry)
-                .filter { audio ->
-                    val metadata = ManagedDownloadStorage.metadataForAudioEntry(
-                        snapshot = currentSnapshot,
-                        audio = audio
-                    ) ?: return@filter false
-                    isRecoveryMetadataOwnedBySong(metadata, song, normalizedOperationId)
+                .distinctBy(StoredEntry::reference)
+                .toList()
+            val metadataLessAudio = metadataLessCandidates
+                .singleOrNull()
+            if (metadataLessAudio != null &&
+                downloadedAudioMetadataStore.read(context, metadataLessAudio) == null &&
+                snapshot?.let {
+                    metadataForAudioEntry(it, metadataLessAudio)
+                } == null
+            ) {
+                return CoreRecoveryAudioCandidate(
+                    audio = metadataLessAudio,
+                    metadata = null,
+                    operationMatches = false,
+                    identityMatches = true
+                )
+            }
+        }
+        return null
+    }
+
+    private suspend fun collectInitialCoreRecoveryAudio(
+        context: Context,
+        song: SongItem,
+        snapshot: DownloadLibrarySnapshot?,
+        preferredAudioName: String?,
+        candidates: MutableMap<String, StoredEntry>
+    ) {
+        fun addCandidate(audio: StoredEntry?) {
+            if (audio == null || audio.reference.isBlank()) return
+            candidates.putIfAbsent(audio.reference, audio)
+        }
+
+        addCandidate(completedAudioReferences.peekCompletedAudioReference(song))
+        runCatching { downloadRuntime.resolveStoredAudio(context, song) }
+            .getOrNull()
+            ?.let(::addCandidate)
+        downloadedSongCatalog.index.find(song)?.let { catalogSong ->
+            listOfNotNull(
+                catalogSong.mediaUri,
+                catalogSong.filePath
+            ).forEach { reference ->
+                runCatching { resolveStoredAudio(context, reference) }
+                    .getOrNull()
+                    ?.let(::addCandidate)
+            }
+        }
+        snapshot?.let { currentSnapshot ->
+            val pending = ManagedDownloadStorage.findPendingDownloadedAudio(
+                currentSnapshot,
+                song
+            )
+            addCandidate(pending)
+            addCandidate(ManagedDownloadStorage.findDownloadedAudio(currentSnapshot, song))
+            preferredAudioName
+                ?.trim()
+                ?.takeIf(String::isNotBlank)
+                ?.let { expectedName ->
+                    (currentSnapshot.audioEntries +
+                        currentSnapshot.audioEntriesWithoutMetadata +
+                        currentSnapshot.pendingAudioEntries)
+                        .asSequence()
+                        .filter(::isUsableFinalizationAudioEntry)
+                        .filter { audio ->
+                            listOf(audio.name, audio.logicalName).any { actualName ->
+                                matchesFinalizationStoredName(
+                                    actualName = actualName,
+                                    expectedName = expectedName
+                                )
+                            }
+                        }
+                        .forEach(::addCandidate)
                 }
-                .forEach(::addCandidate)
+        }
+        if (snapshot == null) {
+            addPendingRecoveryCandidates(context, addCandidate = ::addCandidate)
+            runCatching {
+                ManagedDownloadStorage.findDownloadedAudio(
+                    context = context,
+                    song = song,
+                    forceRefresh = true
+                )
+            }.getOrNull()?.let(::addCandidate)
         }
     }
-    var directMetadataProbeBudget = 8
-    suspend fun metadataCandidates(
-        audio: ManagedDownloadStorage.StoredEntry
+
+    private suspend fun metadataCandidates(
+        context: Context,
+        audio: StoredEntry,
+        snapshot: DownloadLibrarySnapshot?,
+        matchesCoreRecoveryCandidateName: (StoredEntry) -> Boolean,
+        probeBudget: CoreMetadataProbeBudget
     ): List<DownloadedAudioMetadata> {
         val indexed = listOfNotNull(
             snapshot?.let { currentSnapshot ->
-                ManagedDownloadStorage.metadataForAudioEntry(
+                metadataForAudioEntry(
                     snapshot = currentSnapshot,
                     audio = audio
                 )
@@ -156,11 +279,11 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
         val likelyCandidate = matchesCoreRecoveryCandidateName(audio)
         val direct = if (
             indexed.isEmpty() &&
-                (likelyCandidate || directMetadataProbeBudget > 0)
+                (likelyCandidate || probeBudget.remaining > 0)
         ) {
-            if (!likelyCandidate) directMetadataProbeBudget--
+            if (!likelyCandidate) probeBudget.remaining--
             runCatching {
-                readDownloadedMetadata(context, audio)
+                downloadedAudioMetadataStore.read(context, audio)
             }.getOrNull()
         } else {
             null
@@ -177,9 +300,16 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
             }
     }
 
-    suspend fun collectMatches(): List<CoreRecoveryAudioCandidate> {
+    private suspend fun collectCoreRecoveryMatches(
+        context: Context,
+        song: SongItem,
+        candidates: Collection<StoredEntry>,
+        normalizedOperationId: String?,
+        allowFormalAudio: Boolean,
+        metadataCandidates: suspend (StoredEntry) -> List<DownloadedAudioMetadata>
+    ): List<CoreRecoveryAudioCandidate> {
         val matches = mutableListOf<CoreRecoveryAudioCandidate>()
-        candidates.values.forEach { audio ->
+        candidates.forEach { audio ->
             metadataCandidates(audio).forEach { metadata ->
                 val metadataOperationId = metadata.operationId
                     ?.trim()
@@ -192,7 +322,7 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
                 if (
                     identityMatches &&
                         (audio.isPendingAudioWrite || operationMatches || allowFormalAudio) &&
-                        invalidCoreAudioReason(context, song, audio, normalizedOperationId.orEmpty()) == null
+                        downloadInvalidCoreRecovery.invalidCoreAudioReason(context, song, audio, normalizedOperationId.orEmpty()) == null
                 ) {
                     matches += CoreRecoveryAudioCandidate(
                         audio = audio,
@@ -205,78 +335,4 @@ internal suspend fun GlobalDownloadManager.resolveCoreRecoveryAudioCandidate(
         }
         return matches
     }
-
-    fun sortMatches(
-        matches: List<CoreRecoveryAudioCandidate>
-    ): CoreRecoveryAudioCandidate? {
-        return matches
-            .distinctBy { candidate ->
-                candidate.audio.reference to candidate.metadata
-            }
-            .sortedWith(
-                compareByDescending<CoreRecoveryAudioCandidate> {
-                    it.operationMatches
-                }
-                    .thenByDescending { it.identityMatches }
-                    .thenByDescending { it.audio.isPendingAudioWrite }
-                    .thenByDescending { it.metadata?.downloadFinalized == true }
-                    .thenByDescending { it.audio.lastModifiedMs }
-                    .thenByDescending { it.audio.sizeBytes }
-            )
-            .firstOrNull()
-    }
-
-    val bestMatch = sortMatches(collectMatches())
-    if (bestMatch != null) return bestMatch
-
-    // 快照索引若因旧版本或 provider 延迟漏掉了目标，才扩展到全部 pending
-    // 候选。正常取消路径不会为每首歌重复读取整棵目录
-    if (cachedSnapshot != null) {
-        return resolveCoreRecoveryAudioCandidate(
-            context = context,
-            song = song,
-            operationId = operationId,
-            forceRefreshSnapshot = true,
-            allowFormalAudio = allowFormalAudio,
-            preferredAudioName = preferredAudioName
-        )
-    }
-    snapshot?.pendingAudioEntries?.forEach(::addCandidate)
-    if (snapshot == null) {
-        runCatching {
-            ManagedDownloadStorage.listPendingAudioWrites(
-                context = context,
-                forceRefresh = true
-            )
-        }.getOrNull()?.forEach(::addCandidate)
-    }
-    directMetadataProbeBudget = 8
-    sortMatches(collectMatches())?.let { return it }
-    if (allowFormalAudio) {
-        // seed metadata 也可能因旧版本或 Provider 瞬时失败完全缺失。
-        // 已知 operation 已越过 core 边界时，只接受当前歌曲命名匹配的
-        // 音频，先补写 core metadata，再走同一提升器
-        val metadataLessCandidates = candidates.values
-            .asSequence()
-            .filter(::matchesCoreRecoveryCandidateName)
-            .filter(::isUsableFinalizationAudioEntry)
-            .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
-            .toList()
-        val metadataLessAudio = metadataLessCandidates
-            .singleOrNull()
-        if (metadataLessAudio != null &&
-            readDownloadedMetadata(context, metadataLessAudio) == null &&
-            snapshot?.let {
-                ManagedDownloadStorage.metadataForAudioEntry(it, metadataLessAudio)
-            } == null
-        ) {
-            return CoreRecoveryAudioCandidate(
-                audio = metadataLessAudio,
-                metadata = null,
-                operationMatches = false,
-                identityMatches = true
-            )
-        }
-    }
-    return null
 }

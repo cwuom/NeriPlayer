@@ -1,0 +1,324 @@
+package moe.ouom.neriplayer.core.update
+
+import android.content.Context
+import android.content.Intent
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.BuildConfig
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.update.download.AppUpdateDownloader
+import moe.ouom.neriplayer.core.update.download.AppUpdatePackageSource
+import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
+import moe.ouom.neriplayer.core.update.download.InstalledApkInspector
+import moe.ouom.neriplayer.core.update.install.AppUpdateInstallStatus
+import moe.ouom.neriplayer.core.update.install.AppUpdateInstaller
+import moe.ouom.neriplayer.core.update.install.AppUpdatePackageInstaller
+import moe.ouom.neriplayer.core.update.release.AppUpdateCiRunSource
+import moe.ouom.neriplayer.core.update.release.AppUpdateResolver
+import moe.ouom.neriplayer.core.update.release.AppUpdateSource
+import moe.ouom.neriplayer.core.update.release.GitHubAppUpdateSource
+import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+
+internal data class AppUpdatePreferences(
+    /** 只控制启动时的自动检查与提醒；手动检查、通道和增量设置都不受它影响 */
+    val enabled: Boolean,
+    val channel: AppUpdateChannel,
+    val deltaEnabled: Boolean
+)
+
+/**
+ * Owns the whole update flow — check, download or patch, install — so that leaving the
+ * settings page or closing the prompt never interrupts a download in progress.
+ */
+internal class AppUpdateManager(
+    private val scope: CoroutineScope,
+    private val preferences: Flow<AppUpdatePreferences>,
+    private val memory: AppUpdateMemory,
+    private val source: AppUpdateSource,
+    private val ciRuns: AppUpdateCiRunSource = AppUpdateCiRunSource { null },
+    private val installedApk: () -> InstalledApk,
+    private val packages: AppUpdatePackageSource,
+    private val installer: AppUpdatePackageInstaller,
+    private val localBuild: LocalBuild,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val clearStaleDownloads: () -> Unit = {},
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) {
+    private val mutableState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val state: StateFlow<AppUpdateState> = mutableState.asStateFlow()
+
+    private val mutableConfirmation = MutableStateFlow<Intent?>(null)
+
+    /** 系统安装确认页由前台 Activity 启动，避免后台启动 Activity 被拦截 */
+    val pendingConfirmation: StateFlow<Intent?> = mutableConfirmation.asStateFlow()
+
+    private var checkJob: Job? = null
+    private var downloadJob: Job? = null
+
+    // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
+    private val checkGeneration = AtomicInteger()
+
+    // 下载和启动清理共用：清理拿不到锁说明有下载在用这些文件
+    private val fileLock = Mutex()
+
+    fun check() {
+        // 状态在协程内才切到 Checking，连点时靠 Job 判断避免重复请求
+        if (state.value.isBusy || checkJob?.isActive == true) return
+        checkJob = scope.launch { runCheck() }
+    }
+
+    /** 换通道后旧通道的检查结果不再成立：进行中的检查直接取消，下载和安装不打断 */
+    fun discardResult() {
+        checkGeneration.incrementAndGet()
+        checkJob?.cancel()
+        val current = state.value
+        if (!current.isBusy || current is AppUpdateState.Checking) {
+            mutableState.value = AppUpdateState.Idle
+        }
+    }
+
+    /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
+    suspend fun checkForStartupPrompt(): AppUpdateCandidate? {
+        // Activity 重建时会再次调用；下载或安装进行中不能清掉它正在用的临时文件
+        if (!state.value.isBusy && fileLock.tryLock()) {
+            try {
+                withContext(io) { clearStaleDownloads() }
+            } finally {
+                fileLock.unlock()
+            }
+        }
+        val settings = preferences.first()
+        val now = clock()
+        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
+            return null
+        }
+        if (state.value.isBusy) return null
+        memory.setLastAutomaticCheckAt(now)
+        val candidate = runCheck()
+        val skipped = memory.skippedBuildUuid()
+        return candidate?.takeIf { AppUpdatePolicy.shouldPrompt(it, skipped) }
+    }
+
+    suspend fun skip(candidate: AppUpdateCandidate) {
+        memory.setSkippedBuildUuid(candidate.buildUuid)
+    }
+
+    fun downloadAndInstall() {
+        val candidate = state.value.candidate ?: return
+        if (state.value is AppUpdateState.Installing || downloadJob?.isActive == true) return
+        downloadJob = scope.launch {
+            val settings = preferences.first()
+            val installed = withContext(io) { installedApk() }
+            mutableState.value = AppUpdateState.Downloading(candidate, initialProgress(candidate, settings, installed))
+            var apk: File? = null
+            try {
+                val job = coroutineContext.job
+                apk = fileLock.withLock {
+                    packages.obtain(candidate, installed.file, settings.deltaEnabled) { progress ->
+                        // 取消后迟到的进度不能把状态改回“下载中”
+                        if (job.isActive) mutableState.value = AppUpdateState.Downloading(candidate, progress)
+                    }
+                }
+                beginInstall(candidate, apk)
+                installer.install(apk)
+            } catch (error: CancellationException) {
+                mutableState.value = AppUpdateState.Available(candidate)
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
+                // 资源已下架时丢弃候选版本，让界面引导重新检查
+                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease
+                mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+    }
+
+    /** 系统安装被取消或失败后重试；安装包还在就不重新下载 */
+    fun retryInstall() {
+        val current = state.value
+        val candidate = current.candidate ?: return
+        val apk = (current as? AppUpdateState.Failed ?: return).apk
+        if (apk == null || !apk.isFile) {
+            downloadAndInstall()
+            return
+        }
+        // 先同步切到安装中，重复点击不会各提交一次安装会话
+        beginInstall(candidate, apk)
+        scope.launch {
+            try {
+                installer.install(apk)
+            } catch (error: Exception) {
+                ensureActive()
+                mutableState.value = failure(error, candidate, apk)
+            }
+        }
+    }
+
+    fun onInstallStatus(status: AppUpdateInstallStatus, message: String?, confirmation: Intent?) {
+        val installing = state.value as? AppUpdateState.Installing
+        when (status) {
+            AppUpdateInstallStatus.PendingUserAction -> mutableConfirmation.value = confirmation
+            // 自更新成功时进程通常已被系统结束，能收到说明安装器保留了旧进程
+            AppUpdateInstallStatus.Success -> mutableState.value = AppUpdateState.Idle
+            AppUpdateInstallStatus.Aborted -> installing?.let {
+                mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, it.candidate, it.apk, null)
+            }
+            AppUpdateInstallStatus.Failed -> mutableState.value = AppUpdateState.Failed(
+                AppUpdateError.Install, installing?.candidate, installing?.apk, message
+            )
+        }
+    }
+
+    fun consumeConfirmation(intent: Intent) {
+        mutableConfirmation.compareAndSet(intent, null)
+    }
+
+    /** 确认页拉不起来时会话不会再回调，转为安装失败让用户重试，而不是一直停在安装中 */
+    fun onConfirmationUnavailable() {
+        val installing = state.value as? AppUpdateState.Installing ?: return
+        mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate, installing.apk, null)
+    }
+
+    private suspend fun runCheck(): AppUpdateCandidate? {
+        val settings = preferences.first()
+        val generation = checkGeneration.incrementAndGet()
+        fun publish(next: AppUpdateState) {
+            if (checkGeneration.get() == generation) mutableState.value = next
+        }
+        publish(AppUpdateState.Checking)
+        return try {
+            val result = resolve(settings.channel)
+            // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
+            if (preferences.first().channel != settings.channel) {
+                publish(AppUpdateState.Idle)
+                return null
+            }
+            when (result) {
+                is AppUpdateCheckResult.Available -> publish(AppUpdateState.Available(result.candidate))
+                is AppUpdateCheckResult.AvailableExternally -> publish(AppUpdateState.AvailableExternally(result.build))
+                is AppUpdateCheckResult.UpToDate ->
+                    publish(AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock()))
+                is AppUpdateCheckResult.NoCompatibleBuild -> publish(AppUpdateState.NoCompatibleBuild(result.latestVersion))
+            }
+            (result as? AppUpdateCheckResult.Available)?.candidate?.takeIf { checkGeneration.get() == generation }
+        } catch (error: CancellationException) {
+            publish(AppUpdateState.Idle)
+            throw error
+        } catch (error: Exception) {
+            publish(failure(error, null, null))
+            null
+        }
+    }
+
+    private suspend fun resolve(channel: AppUpdateChannel): AppUpdateCheckResult {
+        val feed = try {
+            source.fetch(channel)
+        } catch (error: AppUpdateException) {
+            // ci-build 由合并后的 master 推送创建；在那之前直接读 master 的 CI 运行
+            if (channel != AppUpdateChannel.Ci || error.error != AppUpdateError.NoRelease) throw error
+            val run = ciRuns.latestSuccessfulRun() ?: throw error
+            return AppUpdateResolver.resolveCiRun(run, localBuild)
+        }
+        return AppUpdateResolver.resolve(channel, feed, localBuild, withContext(io) { installedApk() })
+    }
+
+    /**
+     * 不预先检查“安装未知应用”授权：Android 17 默认“每次询问”时预检查会误拦，
+     * 系统安装器会在确认页里自行处理来源授权
+     */
+    private fun beginInstall(candidate: AppUpdateCandidate, apk: File) {
+        mutableState.value = AppUpdateState.Installing(candidate, apk)
+    }
+
+    private fun initialProgress(
+        candidate: AppUpdateCandidate,
+        settings: AppUpdatePreferences,
+        installed: InstalledApk
+    ): AppUpdateProgress {
+        val delta = candidate.delta?.takeIf { settings.deltaEnabled && installed.file != null }
+        return AppUpdateProgress(
+            stage = AppUpdateProgress.Stage.Download,
+            completedBytes = 0,
+            totalBytes = delta?.size ?: candidate.apk.size,
+            usingDelta = delta != null
+        )
+    }
+
+    private fun failure(error: Exception, candidate: AppUpdateCandidate?, apk: File?): AppUpdateState.Failed {
+        NPLogger.w(TAG, "更新流程失败: ${error.message}", error)
+        val kind = when (error) {
+            is AppUpdateException -> error.error
+            is IOException -> AppUpdateError.Network
+            // 系统安装器等平台异常不应让应用崩溃，统一作为未知错误展示
+            else -> AppUpdateError.Unknown
+        }
+        return AppUpdateState.Failed(kind, candidate, apk, error.message)
+    }
+
+    companion object {
+        private const val TAG = "AppUpdate"
+
+        @Volatile
+        private var instance: AppUpdateManager? = null
+
+        fun get(context: Context): AppUpdateManager =
+            instance ?: synchronized(this) {
+                instance ?: create(context.applicationContext).also { instance = it }
+            }
+
+        private fun create(context: Context): AppUpdateManager {
+            val repository = AppContainer.settingsRepo
+            val client = AppContainer.sharedOkHttpClient
+            val userAgent = "NeriPlayer/${BuildConfig.VERSION_NAME} (+https://github.com/${GitHubAppUpdateSource.DEFAULT_REPOSITORY})"
+            val downloader = AppUpdateDownloader(client, File(context.cacheDir, "app-update"), userAgent)
+            val schema = AutoSettingsSchema.appUpdate
+            val preferences = combine(
+                repository.settingFlow(schema.updateCheckEnabled),
+                repository.settingFlow(schema.updateChannel).map(AppUpdateChannel::fromStorage),
+                repository.settingFlow(schema.deltaUpdateEnabled),
+                ::AppUpdatePreferences
+            )
+            val inspector = InstalledApkInspector(context)
+            val gitHub = GitHubAppUpdateSource(client, userAgent)
+            return AppUpdateManager(
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                preferences = preferences,
+                memory = AppUpdateStateStore(context),
+                source = gitHub,
+                ciRuns = gitHub,
+                installedApk = inspector::inspect,
+                packages = downloader,
+                installer = AppUpdateInstaller(context),
+                localBuild = LocalBuild(BuildConfig.BUILD_UUID, BuildConfig.BUILD_TIMESTAMP, BuildConfig.VERSION_NAME),
+                clearStaleDownloads = downloader::clearStale
+            )
+        }
+    }
+}

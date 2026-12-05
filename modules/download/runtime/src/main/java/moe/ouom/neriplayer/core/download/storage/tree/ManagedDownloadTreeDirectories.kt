@@ -6,7 +6,6 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.NO_MEDIA_FILE_NAME
@@ -19,6 +18,7 @@ import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadRefere
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal class ManagedDownloadTreeDirectories(
     private val treeChildRegistry: ManagedDownloadTreeChildRegistry,
@@ -180,7 +180,7 @@ internal class ManagedDownloadTreeDirectories(
     fun listChildren(
         context: Context,
         root: ManagedDownloadRootHandle
-    ): List<ManagedDownloadStorage.StoredEntry> {
+    ): List<StoredEntry> {
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 root.dir.listFiles()
@@ -202,19 +202,19 @@ internal class ManagedDownloadTreeDirectories(
         context: Context,
         root: ManagedDownloadRootHandle,
         subdirectory: String
-    ): List<ManagedDownloadStorage.StoredEntry> {
+    ): List<StoredEntry> {
         return findSubdirectories(context, root, subdirectory, canonicalLast = true)
             .flatMap { childRoot -> listChildren(context, childRoot) }
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
+            .filterNot(StoredEntry::isDirectory)
     }
 
     data class SubdirectoryEntriesRefresh(
-        val entries: List<ManagedDownloadStorage.StoredEntry>,
+        val entries: List<StoredEntry>,
         val isComplete: Boolean
     )
 
     data class RootEntriesRefresh(
-        val entries: List<ManagedDownloadStorage.StoredEntry>,
+        val entries: List<StoredEntry>,
         val isComplete: Boolean
     )
 
@@ -222,18 +222,18 @@ internal class ManagedDownloadTreeDirectories(
      * 一次刷新返回根目录和两个托管侧载目录，避免调用方分别重新枚举根目录
      */
     data class DownloadLibraryEntriesRefresh(
-        val rootEntries: List<ManagedDownloadStorage.StoredEntry>,
-        val coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        val lyricEntries: List<ManagedDownloadStorage.StoredEntry>,
+        val rootEntries: List<StoredEntry>,
+        val coverEntries: List<StoredEntry>,
+        val lyricEntries: List<StoredEntry>,
         val rootEntriesComplete: Boolean,
         val sidecarEntriesComplete: Boolean,
         val rootEmptyConfirmationPending: Boolean = false
     )
 
     data class ManagedMigrationEntriesRefresh(
-        val rootEntries: List<ManagedDownloadStorage.StoredEntry>,
-        val coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        val lyricEntries: List<ManagedDownloadStorage.StoredEntry>,
+        val rootEntries: List<StoredEntry>,
+        val coverEntries: List<StoredEntry>,
+        val lyricEntries: List<StoredEntry>,
         val isComplete: Boolean
     )
 
@@ -253,7 +253,7 @@ internal class ManagedDownloadTreeDirectories(
                     )
                 val rootEntries = rootChildren.map(ManagedDownloadStoredEntryMapper::fromFile)
                 var sidecarEntriesComplete = true
-                fun entriesFor(subdirectory: String): List<ManagedDownloadStorage.StoredEntry> {
+                fun entriesFor(subdirectory: String): List<StoredEntry> {
                     val directories = rootChildren
                         .asSequence()
                         .filter(File::isDirectory)
@@ -313,7 +313,7 @@ internal class ManagedDownloadTreeDirectories(
                     )
                 }
                 var sidecarEntriesComplete = rootRefresh.isComplete
-                fun entriesFor(subdirectory: String): List<ManagedDownloadStorage.StoredEntry> {
+                fun entriesFor(subdirectory: String): List<StoredEntry> {
                     val directories = rootRefresh.children
                         .asSequence()
                         .filter(QueriedTreeChild::isDirectory)
@@ -426,7 +426,7 @@ internal class ManagedDownloadTreeDirectories(
     fun refreshManagedMigrationEntries(
         context: Context,
         root: ManagedDownloadRootHandle,
-        requiresSidecarEntries: (List<ManagedDownloadStorage.StoredEntry>) -> Boolean = { true }
+        requiresSidecarEntries: (List<StoredEntry>) -> Boolean = { true }
     ): ManagedMigrationEntriesRefresh {
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
@@ -447,7 +447,7 @@ internal class ManagedDownloadTreeDirectories(
                     )
                 }
                 var isComplete = true
-                fun entriesFor(subdirectory: String): List<ManagedDownloadStorage.StoredEntry> {
+                fun entriesFor(subdirectory: String): List<StoredEntry> {
                     return buildList {
                         rootChildren
                             .asSequence()
@@ -496,7 +496,7 @@ internal class ManagedDownloadTreeDirectories(
                     )
                 }
                 var isComplete = rootRefresh.isComplete
-                fun entriesFor(subdirectory: String): List<ManagedDownloadStorage.StoredEntry> {
+                fun entriesFor(subdirectory: String): List<StoredEntry> {
                     return buildList {
                         rootRefresh.children
                             .asSequence()

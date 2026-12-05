@@ -1,0 +1,346 @@
+package moe.ouom.neriplayer.ui
+
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import android.content.Context
+import android.content.res.Resources
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.LifecycleOwner
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutAction
+import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
+import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
+import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
+import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.navigation.launcherShortcutMainTabRoute
+import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
+import moe.ouom.neriplayer.ui.navigation.AppNavigationSceneRenderer
+import moe.ouom.neriplayer.ui.navigation.MainTabGlassOwner
+import moe.ouom.neriplayer.ui.navigation.localPlaylistSourceRoute
+import moe.ouom.neriplayer.ui.navigation.playbackSourceNavigationAction
+import moe.ouom.neriplayer.ui.navigation.rememberStartupNavigationRoutes
+import moe.ouom.neriplayer.ui.navigation.resolveMainStartDestination
+import moe.ouom.neriplayer.ui.screen.host.rememberHomeHostRuntimeState
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.R as AppR
+
+private const val LAUNCHER_SHORTCUT_PLAYLIST_READY_TIMEOUT_MS = 5000L
+
+/** 主题、取色与玻璃效果在场景里的呈现参数 */
+internal data class AppSceneTheme(
+    val isDark: Boolean,
+    val themeMode: ThemeMode,
+    val themeModeRequester: AppThemeModeRequester,
+    val themeReveal: AppThemeRevealState,
+    val effectiveBackgroundImageAlpha: Float,
+    val activeCoverSeedHex: String?,
+    val palette: AppThemePalette,
+    val glass: AppGlassEffects,
+    val sharedCoverFlight: SharedCoverFlightState
+)
+
+/** 主界面级弹窗的请求；只有外层允许时才真正显示 */
+internal data class AppGlobalDialogs(
+    val trafficRiskRequest: TrafficRiskDownloadRequest?,
+    val onTrafficRiskRequestHandled: () -> Unit,
+    val usbBackgroundPrompt: UsbBackgroundPermissionPromptState,
+    val canShow: Boolean
+)
+
+/** 启动时同步读到的快照，只用作首帧和设置页的初值 */
+internal data class AppStartupSnapshots(
+    val theme: ThemePreferenceSnapshot,
+    val startDestination: StartDestinationSnapshot?,
+    val playbackPreferences: PlaybackPreferenceSnapshot
+)
+
+/**
+ * 主题内的导航宿主：恢复导航起点、维护主标签页选择、处理启动器快捷方式，
+ * 再把场景交给 [NeriAppScene]，主标签页内容交给 [AppMainTabRoute]
+ */
+@Composable
+internal fun NeriAppNavigationHost(
+    prefs: NeriAppPreferences,
+    style: AppStylePreferences,
+    home: AppHomeAvailability,
+    nowPlaying: AppNowPlayingState,
+    playback: AppPlaybackActions,
+    visual: AppPlaybackVisual,
+    sceneTheme: AppSceneTheme,
+    startup: AppStartupSnapshots,
+    globalDialogs: AppGlobalDialogs,
+    repo: SettingsRepository,
+    scope: CoroutineScope,
+    context: Context,
+    composeResources: Resources,
+    lifecycleOwner: LifecycleOwner,
+    lifecycleResumed: Boolean,
+    offlineMode: Boolean,
+    launcherShortcutRequest: LauncherShortcutRequest?,
+    playbackBootstrapReady: Boolean,
+    onLauncherShortcutRequestConsumed: (LauncherShortcutRequest) -> Unit,
+    onBackgroundImageAlphaPreview: (Float?) -> Unit,
+    onNowPlayingVisibilityChanged: (Boolean) -> Unit,
+    onPhoneLandscapeBack: (() -> Unit)?,
+    onLanguageChanged: (LanguageManager.Language) -> Unit
+) {
+    val coherentFeedbackEnabled = prefs.coherentFeedbackEnabled
+    val showHomeTab = home.showHomeTab
+    // 恢复导航栈时保留原起点，避免启动页偏好变化后 popUpTo 找不到栈内目标
+    val routes = rememberStartupNavigationRoutes(prefs.defaultStartDestination, startup.startDestination, home.available, prefs.devModeEnabled)
+        ?: return
+    val navHostStartDestination = routes.graphRoot
+    val currentDefaultStartDestination = routes.preferred
+    val navController = rememberNavController()
+    val navigationVisibility = rememberAppNavigationVisibility(navController, lifecycleOwner)
+    val currentRoute = navigationVisibility.currentRoute
+    val mainTabNavigationMotion = rememberMainTabNavigationMotion(
+        currentRoute = currentRoute,
+        visibleRoutes = navigationVisibility.routes,
+        coherentFeedbackEnabled = coherentFeedbackEnabled
+    )
+    val mainTabDetailContentHeightPx = remember {
+        mutableIntStateOf(0)
+    }
+    val effectiveStartDestination = remember(
+        currentDefaultStartDestination,
+        showHomeTab,
+        prefs.devModeEnabled
+    ) {
+        resolveMainStartDestination(
+            preferredRoute = currentDefaultStartDestination,
+            showHomeTab = showHomeTab,
+            devModeEnabled = prefs.devModeEnabled
+        )
+    }
+    val mainTabs = rememberAppMainTabNavigator(navController, navHostStartDestination, currentRoute)
+    val activeAdvancedGlassOwners: Set<Any> = remember(
+        navigationVisibility.owners,
+        mainTabs.visibleGlassOwners,
+        mainTabs.selectedRoute
+    ) {
+        navigationVisibility.owners +
+            mainTabs.visibleGlassOwners +
+                MainTabGlassOwner(mainTabs.selectedRoute)
+    }
+    fun navigateToMainTab(route: String) = mainTabs.navigate(route, currentRoute)
+    fun onMainTabClicked(route: String) = mainTabs.onClicked(route, currentRoute)
+    AppLauncherShortcutEffect(
+        launcherShortcutRequest = launcherShortcutRequest,
+        playbackBootstrapReady = playbackBootstrapReady,
+        nowPlaying = nowPlaying,
+        playback = playback,
+        context = context,
+        composeResources = composeResources,
+        navigateToMainTab = ::navigateToMainTab,
+        onRequestConsumed = onLauncherShortcutRequestConsumed
+    )
+    val detail = remember(navController, nowPlaying) {
+        AppDetailNavigator(navController, nowPlaying)
+    }
+    LyricsAlbumReturnEffect(currentRoute, nowPlaying)
+    val bottomBarItems = remember(showHomeTab, prefs.devModeEnabled) {
+        appMainTabItems(showHomeTab, prefs.devModeEnabled)
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val homeHostRuntimeState = rememberHomeHostRuntimeState()
+    val homeSettingsPage = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+
+    val navigationSceneRenderer = AppNavigationSceneRenderer(
+        advancedGlassController = sceneTheme.glass.controller,
+        backgroundImageUri = prefs.backgroundImageUri,
+        backgroundImageBlur = prefs.backgroundImageBlur,
+        effectiveBackgroundImageAlpha = sceneTheme.effectiveBackgroundImageAlpha,
+        coherentFeedbackEnabled = coherentFeedbackEnabled,
+        currentRoute = currentRoute,
+        visibleNavigationRoutes = navigationVisibility.routes,
+        mainTabNavigationMotion = mainTabNavigationMotion
+    )
+
+    val backgroundMode = resolveNowPlayingBackgroundMode(
+        prefs.nowPlayingDynamicBackgroundEnabled,
+        prefs.nowPlayingCoverBlurBackgroundEnabled,
+        prefs.nowPlayingAudioReactiveEnabled
+    )
+
+    NowPlayingPresentationEffects(
+        showNowPlaying = nowPlaying.show,
+        lifecycleResumed = lifecycleResumed,
+        audioReactiveEnabled = backgroundMode.audioReactive,
+        keepScreenOn = prefs.nowPlayingKeepScreenOn
+    )
+
+    val onOpenCurrentPlaybackSource = playbackSourceNavigationAction(
+        nowPlaying.sourceRoute,
+        detail::navigateToPlaybackSourceRoute
+    )
+
+    NeriAppScene(
+        prefs = prefs,
+        style = style,
+        nowPlaying = nowPlaying,
+        visual = visual,
+        sceneTheme = sceneTheme,
+        globalDialogs = globalDialogs,
+        playback = playback,
+        detail = detail,
+        mainTabs = mainTabs,
+        navController = navController,
+        navigationVisibility = navigationVisibility,
+        navHostStartDestination = navHostStartDestination,
+        effectiveStartDestination = effectiveStartDestination,
+        showHomeTab = showHomeTab,
+        activeAdvancedGlassOwners = activeAdvancedGlassOwners,
+        bottomBarItems = bottomBarItems,
+        snackbarHostState = snackbarHostState,
+        navigationSceneRenderer = navigationSceneRenderer,
+        mainTabNavigationMotion = mainTabNavigationMotion,
+        mainTabDetailContentHeightPx = mainTabDetailContentHeightPx,
+        backgroundMode = backgroundMode,
+        offlineMode = offlineMode,
+        coherentFeedbackEnabled = coherentFeedbackEnabled,
+        onMainTabClicked = ::onMainTabClicked,
+        onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+        onNowPlayingVisibilityChanged = onNowPlayingVisibilityChanged,
+        onPhoneLandscapeBack = onPhoneLandscapeBack,
+        repo = repo,
+        scope = scope,
+        context = context
+    ) { route ->
+        AppMainTabRoute(
+            route = route,
+            prefs = prefs,
+            home = home,
+            nowPlaying = nowPlaying,
+            playback = playback,
+            sceneTheme = sceneTheme,
+            startup = startup,
+            mainTabs = mainTabs,
+            detail = detail,
+            navController = navController,
+            navigationSceneRenderer = navigationSceneRenderer,
+            homeHostRuntimeState = homeHostRuntimeState,
+            homeSettingsPage = homeSettingsPage,
+            currentDefaultStartDestination = currentDefaultStartDestination,
+            showHomeTab = showHomeTab,
+            offlineMode = offlineMode,
+            coherentFeedbackEnabled = coherentFeedbackEnabled,
+            snackbarHostState = snackbarHostState,
+            repo = repo,
+            scope = scope,
+            context = context,
+            composeResources = composeResources,
+            navigateToMainTab = ::navigateToMainTab,
+            onBackgroundImageAlphaPreview = onBackgroundImageAlphaPreview,
+            onLanguageChanged = onLanguageChanged
+        )
+    }
+}
+
+/**
+ * 处理启动器快捷方式：等播放器引导完成后切换主标签页、继续播放或随机播放收藏
+ * 收藏歌单最多等待 [LAUNCHER_SHORTCUT_PLAYLIST_READY_TIMEOUT_MS]，未就绪按空歌单处理
+ */
+@Composable
+internal fun AppLauncherShortcutEffect(
+    launcherShortcutRequest: LauncherShortcutRequest?,
+    playbackBootstrapReady: Boolean,
+    nowPlaying: AppNowPlayingState,
+    playback: AppPlaybackActions,
+    context: Context,
+    composeResources: Resources,
+    navigateToMainTab: (String) -> Unit,
+    onRequestConsumed: (LauncherShortcutRequest) -> Unit
+) {
+    val latestOnLauncherShortcutRequestConsumed by rememberUpdatedState(onRequestConsumed)
+    // 收藏歌单最长要等几秒，期间用户可能切了标签页，导航要按切换后的当前路由判断
+    val latestNavigateToMainTab by rememberUpdatedState(navigateToMainTab)
+    fun showLauncherShortcutToast(messageRes: Int) {
+        AppFeedback.showToast(
+            context = context,
+            message = composeResources.getString(messageRes)
+        )
+    }
+    LaunchedEffect(launcherShortcutRequest, playbackBootstrapReady) {
+        val request = launcherShortcutRequest ?: return@LaunchedEffect
+        if (!playbackBootstrapReady) return@LaunchedEffect
+
+        launcherShortcutMainTabRoute(request.action)?.let { route ->
+            latestNavigateToMainTab(route)
+            latestOnLauncherShortcutRequestConsumed(request)
+            return@LaunchedEffect
+        }
+
+        when (request.action) {
+            LauncherShortcutAction.ContinuePlayback -> {
+                if (PlayerManager.hasItems()) {
+                    nowPlaying.show = true
+                    PlayerManager.play()
+                    playback.scheduleAudioServiceStart(
+                        "launcher_shortcut_continue_playback",
+                        true
+                    )
+                } else {
+                    latestNavigateToMainTab(Destinations.Library.route)
+                    showLauncherShortcutToast(
+                        AppR.string.launcher_shortcut_no_resumable_queue
+                    )
+                }
+            }
+            LauncherShortcutAction.ShuffleFavorites -> {
+                val playlistsReady = withTimeoutOrNull(
+                    LAUNCHER_SHORTCUT_PLAYLIST_READY_TIMEOUT_MS.milliseconds
+                ) {
+                    PlayerManager.localPlaylistsReadyFlow.first { ready -> ready }
+                } == true
+                val favoritesSongs = if (playlistsReady) {
+                    FavoritesPlaylist
+                        .firstOrNull(PlayerManager.playlistsFlow.value, context)
+                        ?.songs
+                        .orEmpty()
+                } else {
+                    emptyList()
+                }
+                if (favoritesSongs.isEmpty()) {
+                    latestNavigateToMainTab(Destinations.Library.route)
+                    showLauncherShortcutToast(
+                        AppR.string.launcher_shortcut_favorites_empty
+                    )
+                } else {
+                    PlayerManager.setShuffle(true)
+                    playback.playSongsAndOpenNowPlaying(
+                        songs = favoritesSongs,
+                        index = Random.nextInt(favoritesSongs.size),
+                        sourceRoute = localPlaylistSourceRoute(
+                            FavoritesPlaylist.SYSTEM_ID
+                        )
+                    )
+                }
+            }
+            LauncherShortcutAction.OpenExplore,
+            LauncherShortcutAction.OpenLibrary -> Unit
+        }
+
+        latestOnLauncherShortcutRequestConsumed(request)
+    }
+}

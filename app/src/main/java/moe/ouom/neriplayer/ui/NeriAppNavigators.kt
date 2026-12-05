@@ -1,0 +1,239 @@
+package moe.ouom.neriplayer.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavHostController
+import moe.ouom.neriplayer.data.model.BiliUploaderSummary
+import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
+import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.navigation.MainTabGlassOwner
+import moe.ouom.neriplayer.ui.navigation.MainTabLayerTransitionState
+import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
+import moe.ouom.neriplayer.ui.navigation.MainTabReselectDispatcher
+import moe.ouom.neriplayer.ui.navigation.isMainTabReselect
+import moe.ouom.neriplayer.ui.navigation.mainTabDetailContentOffsetEasing
+import moe.ouom.neriplayer.ui.navigation.neteaseAlbumSourceRoute
+import moe.ouom.neriplayer.ui.navigation.neteasePlaylistSourceRoute
+import moe.ouom.neriplayer.ui.navigation.rememberMainTabLayerTransitionState
+import moe.ouom.neriplayer.ui.navigation.resolveMainTabBackgroundMotionDurationMillis
+import moe.ouom.neriplayer.ui.navigation.resolveMainTabNavigationMotionState
+import moe.ouom.neriplayer.ui.navigation.resolveMainTabNavigationMotionTarget
+import moe.ouom.neriplayer.ui.navigation.shouldAcceptObservedMainTabRoute
+import moe.ouom.neriplayer.ui.navigation.shouldDispatchMainTabNavigation
+import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
+import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
+import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
+
+/**
+ * 主标签页的选中项、尚未被导航栈确认的跳转和重复点击分发
+ * 当前路由由调用方在组合时传入，跳转判断沿用该次组合看到的路由
+ */
+@Stable
+internal class AppMainTabNavigator(
+    selectedRoute: MutableState<String>,
+    pendingRoute: MutableState<String?>,
+    visibleGlassOwners: MutableState<Set<MainTabGlassOwner>>,
+    val transitionState: MainTabLayerTransitionState,
+    val reselectDispatcher: MainTabReselectDispatcher,
+    private val navController: NavHostController
+) {
+    var selectedRoute by selectedRoute
+    var pendingRoute by pendingRoute
+    var visibleGlassOwners by visibleGlassOwners
+
+    fun navigate(route: String, currentRoute: String?) {
+        if (selectedRoute != route) {
+            selectedRoute = route
+        }
+        transitionState.request(route)
+        if (
+            !shouldDispatchMainTabNavigation(
+                currentRoute = currentRoute,
+                pendingRoute = pendingRoute,
+                targetRoute = route
+            )
+        ) {
+            return
+        }
+        pendingRoute = route
+        navController.navigate(route) {
+            popUpTo(navController.graph.startDestinationId) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // 只有底栏/侧栏点击才区分重复点击，快捷方式等程序化跳转保持原有切换语义
+    fun onClicked(route: String, currentRoute: String?) {
+        if (
+            isMainTabReselect(
+                selectedRoute = selectedRoute,
+                currentRoute = currentRoute,
+                pendingRoute = pendingRoute,
+                targetRoute = route
+            )
+        ) {
+            reselectDispatcher.dispatch(route)
+            return
+        }
+        navigate(route, currentRoute)
+    }
+}
+
+/** 选中项随导航起点保存；导航栈确认目标路由后清除待定跳转 */
+@Composable
+internal fun rememberAppMainTabNavigator(
+    navController: NavHostController,
+    navHostStartDestination: String,
+    currentRoute: String?
+): AppMainTabNavigator {
+    val selectedRoute = rememberSaveable(navHostStartDestination) {
+        mutableStateOf(navHostStartDestination)
+    }
+    val pendingRoute = remember(navHostStartDestination) {
+        mutableStateOf<String?>(null)
+    }
+    val transitionState = rememberMainTabLayerTransitionState(
+        selectedRoute.value
+    )
+    LaunchedEffect(currentRoute, navHostStartDestination) {
+        if (
+            shouldAcceptObservedMainTabRoute(
+                observedRoute = currentRoute,
+                pendingRoute = pendingRoute.value
+            )
+        ) {
+            selectedRoute.value = checkNotNull(currentRoute)
+            if (pendingRoute.value == currentRoute) {
+                pendingRoute.value = null
+            }
+        }
+    }
+    val visibleGlassOwners = remember(navHostStartDestination) {
+        mutableStateOf(
+            setOf(MainTabGlassOwner(navHostStartDestination))
+        )
+    }
+    val reselectDispatcher = remember { MainTabReselectDispatcher() }
+    return remember(selectedRoute, pendingRoute, visibleGlassOwners, transitionState, reselectDispatcher, navController) {
+        AppMainTabNavigator(
+            selectedRoute = selectedRoute,
+            pendingRoute = pendingRoute,
+            visibleGlassOwners = visibleGlassOwners,
+            transitionState = transitionState,
+            reselectDispatcher = reselectDispatcher,
+            navController = navController
+        )
+    }
+}
+
+/** 进入详情页；从播放页跳回播放来源时先收起播放页和歌词页 */
+internal class AppDetailNavigator(
+    private val navController: NavHostController,
+    private val nowPlaying: AppNowPlayingState
+) {
+    fun navigateToNeteaseAlbum(
+        album: AlbumSummary,
+        afterNavigate: () -> Unit = {}
+    ) {
+        navController.navigate(neteaseAlbumSourceRoute(album)) {
+            launchSingleTop = true
+        }
+        afterNavigate()
+    }
+
+    fun navigateToNeteasePlaylist(playlist: PlaylistSummary) {
+        if (playlist.id <= 0L) return
+        navController.navigate(neteasePlaylistSourceRoute(playlist)) {
+            launchSingleTop = true
+        }
+    }
+
+    fun navigateToPlaybackSourceRoute(route: String) {
+        nowPlaying.showLyrics = false
+        nowPlaying.show = false
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    fun navigateToNeteaseArtist(artist: NeteaseArtistSummary) = navController.navigateToNeteaseArtist(artist)
+    fun navigateToBiliUploader(uploader: BiliUploaderSummary) = navController.navigateToBiliUploader(uploader)
+    fun navigateToYouTubeMusicCreator(creator: YouTubeMusicCreatorSummary) =
+        navController.navigateToYouTubeMusicCreator(creator)
+    fun navigateToYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) =
+        navController.navigateToYouTubeMusicPlaylist(playlist)
+}
+
+/** 主标签页与详情页之间的背景交接进度；绘制阶段通过返回的函数读取 */
+@Composable
+internal fun rememberMainTabNavigationMotion(
+    currentRoute: String?,
+    visibleRoutes: Set<String?>,
+    coherentFeedbackEnabled: Boolean
+): () -> MainTabNavigationMotionState {
+    val mainTabMotionTarget = resolveMainTabNavigationMotionTarget(
+        currentRoute = currentRoute,
+        visibleRoutes = visibleRoutes,
+        coherentFeedbackEnabled = coherentFeedbackEnabled
+    )
+    val mainTabBackgroundProgress = animateFloatAsState(
+        targetValue = mainTabMotionTarget.targetProgress,
+        animationSpec = tween(
+            durationMillis = resolveMainTabBackgroundMotionDurationMillis(
+                targetProgress = mainTabMotionTarget.targetProgress,
+                coherentFeedbackEnabled = coherentFeedbackEnabled,
+                debugSceneVisible = mainTabMotionTarget.debugSceneVisible
+            ),
+            easing = mainTabDetailContentOffsetEasing()
+        ),
+        label = "main_tab_detail_content_handoff"
+    )
+    return remember(
+        mainTabMotionTarget.backgroundMotion,
+        mainTabBackgroundProgress
+    ) {
+        {
+            resolveMainTabNavigationMotionState(
+                backgroundMotion = mainTabMotionTarget.backgroundMotion,
+                progress = mainTabBackgroundProgress.value
+            )
+        }
+    }
+}
+
+/** 从歌词页进入专辑后，返回离开专辑页时重新打开歌词页 */
+@Composable
+internal fun LyricsAlbumReturnEffect(
+    currentRoute: String?,
+    nowPlaying: AppNowPlayingState
+) {
+    LaunchedEffect(currentRoute, nowPlaying.restoreLyricsAfterAlbumBack) {
+        if (!nowPlaying.restoreLyricsAfterAlbumBack) {
+            nowPlaying.lyricsAlbumRouteObserved = false
+            return@LaunchedEffect
+        }
+        if (currentRoute == Destinations.NeteaseAlbumDetail.route) {
+            nowPlaying.lyricsAlbumRouteObserved = true
+            return@LaunchedEffect
+        }
+        if (nowPlaying.lyricsAlbumRouteObserved) {
+            nowPlaying.restoreLyricsAfterAlbumBack = false
+            nowPlaying.lyricsAlbumRouteObserved = false
+            nowPlaying.showLyrics = true
+            nowPlaying.show = true
+        }
+    }
+}

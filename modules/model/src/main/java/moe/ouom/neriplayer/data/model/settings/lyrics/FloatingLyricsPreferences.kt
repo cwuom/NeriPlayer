@@ -63,7 +63,9 @@ data class FloatingLyricsPreferences(
     val revealAnimationEnabled: Boolean = true,
     val sentenceCount: Int = 1,
     val longLineMode: String = FLOATING_LYRICS_LONG_LINE_SCROLL,
-    val landscapeMaxWidthDp: Float = maxWidthDp
+    val landscapeMaxWidthDp: Float = maxWidthDp,
+    // 只在关闭长按拖动时生效；Android 12 起可穿透悬浮窗会被系统限制在 80% 不透明度
+    val clickThroughEnabled: Boolean = true
 ) {
     fun normalized(): FloatingLyricsPreferences {
         return copy(

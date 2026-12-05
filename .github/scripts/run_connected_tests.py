@@ -1,10 +1,13 @@
 """Run a complete emulator lane, recovering once from proven window-focus failures.
 
 A small, configurable number of other failed cases may each be retried once in isolation;
-every retried case must pass and is reported as flaky.
+every retried case must pass and is reported as flaky. When the lane still fails, the workflow
+archives its evidence with --archive-first-emulator and replays the whole lane on a fresh emulator.
 """
 
+import argparse
 import copy
+import json
 import os
 from pathlib import Path
 import re
@@ -15,22 +18,20 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from verify_instrumentation import case_is_skipped, is_assumption_failure
+from verify_instrumentation import (
+    EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, validate_library_routes,
+)
 
 # 测试仓库与主仓库共用脚本，未显式开启时保持严格模式
 FLAKY_RETRY_LIMIT_ENV = "INSTRUMENTATION_FLAKY_RETRY_LIMIT"
-LANE_STATUS = "build/reports/emulator-host/connected-lane-status.txt"
+EMULATOR_HOST = "build/reports/emulator-host"
+LANE_STATUS = f"{EMULATOR_HOST}/connected-lane-status.txt"
+FIRST_EMULATOR_ARCHIVE = f"{EMULATOR_HOST}/first-emulator-attempt.zip"
 LOG_ONLY = "-Pandroid.testInstrumentationRunnerArguments.log=true"
 TEST_CLASS = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 TEST_METHOD = re.compile(r"[A-Za-z_$][\w$]*")
 
 
-MODULE_TASKS = {
-    ":database:connectedDebugAndroidTest": "modules/database",
-    ":local:connectedDebugAndroidTest": "modules/local",
-    ":ltwlan:connectedDebugAndroidTest": "modules/ltwlan",
-    ":playback:runtime:connectedDebugAndroidTest": "modules/playback/runtime",
-}
 GRADLE_FLAGS = [
     "-Pandroid.testInstrumentationRunnerArguments.notAnnotation=moe.ouom.neriplayer.testing.ManualInstrumentedTest",
     "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process", "--warning-mode", "all", "--stacktrace",
@@ -135,7 +136,7 @@ def failures_are_focus_only(cases: dict) -> bool:
 
 def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-attempt-1.zip",
                     prefix: str = "", mode: str = "w") -> Path:
-    archive = root / "build/reports/emulator-host" / name
+    archive = root / EMULATOR_HOST / name
     archive.parent.mkdir(parents=True, exist_ok=True)
     # 首轮 XML 保存在压缩包内，避免最终路由校验重复统计同一用例
     with zipfile.ZipFile(archive, mode, compression=zipfile.ZIP_DEFLATED) as evidence:
@@ -143,7 +144,7 @@ def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-
             for path in sorted(directory.rglob("*")):
                 if path.is_file():
                     evidence.write(path, prefix + path.relative_to(root).as_posix())
-    print(f"Archived failure evidence: {archive.relative_to(root)}", flush=True)
+    print(f"Archived instrumentation evidence: {archive.relative_to(root)}", flush=True)
     return archive
 
 
@@ -218,6 +219,32 @@ def app_inventory(root: Path, app_arguments: list[str], command) -> set[tuple]:
     return set(read_cases(root, ["app"]))
 
 
+def collect_full_inventory(root: Path, module_tasks: list[str], command):
+    # 独立发现所有非手动用例，不沿用分片和专用宿主的 class 过滤，才能发现所有路由共同漏掉的测试
+    expected = {"app": [], "libraries": []}
+    output = root / EXPECTED_INVENTORY
+    output.unlink(missing_ok=True)
+    libraries = validate_library_routes(root, module_tasks)
+    selections = [(":app:connectedDebugAndroidTest", "app"), *(
+        (task, module) for task, module in MODULE_TASKS.items() if module in libraries
+    )]
+    modules = [module for _, module in selections]
+    clear_reports(root, modules)
+    result = command(["./gradlew", *(task for task, _ in selections), LOG_ONLY, *GRADLE_FLAGS, "--no-parallel"])
+    archive_reports(root, modules, "full-instrumentation-inventory.zip")
+    if result:
+        raise ValueError("Could not discover the complete test inventory")
+    cases = read_cases(root, modules)
+    for module, class_name, name in cases:
+        group = "app" if module == "app" else "libraries"
+        identity = f"{class_name}#{name}"
+        expected[group].append(identity if module == "app" else f"{module}:{identity}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps({group: sorted(cases) for group, cases in expected.items()}, indent=2) + "\n",
+                      encoding="utf-8")
+    clear_reports(root, modules)
+
+
 def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], original: dict,
                        failed: list[tuple], app_arguments: list[str], command) -> int:
     first_attempt = archive_reports(root, modules, "flaky-retry-attempt-1.zip")
@@ -287,6 +314,8 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
                     return result, False
             return command(["./gradlew", ":app:connectedDebugAndroidTest", *app_arguments, *GRADLE_FLAGS]), True
 
+        if env.get("INSTRUMENTATION_COLLECT_FULL_INVENTORY") == "true":
+            collect_full_inventory(root, module_tasks, command)
         clear_reports(root, modules)
         result, app_ran = lane()
         if not app_ran:
@@ -338,6 +367,54 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         return 1
 
 
+def first_emulator_failures(root: Path, modules: list[str]) -> list[str]:
+    failures = []
+    for module in modules:
+        for report in sorted((root / module / "build/outputs/androidTest-results/connected").rglob("TEST-*.xml")):
+            try:
+                cases = list(ET.parse(report).iter("testcase"))
+            except ET.ParseError:
+                failures.append(f"{module}: unreadable report {report.name}")
+                continue
+            failures.extend(f"{case.get('classname')}#{case.get('name')}" for case in cases
+                            if case.find("error") is not None
+                            or any(not is_assumption_failure(failure) for failure in case.findall("failure")))
+    return failures
+
+
+def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
+    """Move the failed lane's evidence into one archive so a fresh emulator can replay the complete lane.
+
+    The archive keeps the first emulator's XML out of the final routing check, which must only count the replay.
+    """
+    tasks = shlex.split(env.get("INSTRUMENTATION_MODULE_TASKS", ""))
+    modules = ["app", *(MODULE_TASKS[task] for task in tasks if task in MODULE_TASKS)]
+    failures = first_emulator_failures(root, modules)
+    archive = root / FIRST_EMULATOR_ARCHIVE
+    host = root / EMULATOR_HOST
+    host_files = sorted(path for path in host.rglob("*") if path.is_file() and path != archive) if host.is_dir() else []
+    report_files = sorted(path for directory in report_directories(root, modules) if directory.is_dir()
+                          for path in directory.rglob("*") if path.is_file())
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as evidence:
+        for path in [*host_files, *report_files]:
+            evidence.write(path, path.relative_to(root).as_posix())
+    for path in host_files:
+        path.unlink()
+    clear_reports(root, modules)
+    print(f"Archived first emulator evidence: {FIRST_EMULATOR_ARCHIVE}", flush=True)
+    names = failures or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
+    for name in names:
+        print(f"::warning title=Failed on the first emulator::{name}; replaying the complete lane on a fresh emulator",
+              flush=True)
+    summary = env.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as output:
+            output.write("### Replayed on a fresh emulator\n\nThe first emulator reported:\n\n")
+            output.writelines(f"- `{name}`\n" for name in names)
+    return 0
+
+
 def main(root: Path, env: dict[str, str]) -> int:
     """Run the lane and record whether a failure came from the tests or from losing the emulator."""
     status = root / LANE_STATUS
@@ -360,4 +437,9 @@ def main(root: Path, env: dict[str, str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path.cwd(), dict(os.environ)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive-first-emulator", action="store_true",
+                        help="archive a failed lane's evidence before replaying it on a fresh emulator")
+    arguments = parser.parse_args()
+    entry = archive_first_emulator if arguments.archive_first_emulator else main
+    sys.exit(entry(Path.cwd(), dict(os.environ)))

@@ -9,40 +9,48 @@ class ManagedLocalPlaybackGateTest {
     fun `local playback and fallback paths require the managed completion gate`() {
         val urlSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/url/" +
-                "PlayerManagerUrlExtensions.kt"
+                "resolve/SongUrlResolver.kt"
         ).readText()
-        val localPlayback = urlSource.substringAfter("if (isLocalSong(song)) {")
-            .substringBefore("val localResult = checkLocalCache")
+        val localSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/url/resolve/LocalPlaybackUrls.kt"
+        ).readText()
+        val localPlayback = urlSource.substringAfter("if (LocalSongSupport.isLocalSong(song, engine.application)) {")
+            .substringBefore("val localResult = localPlayback.checkLocalCache")
         val fallbackSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/resolver/netease/" +
-                "PlayerManagerNeteaseLocalFallback.kt"
+                "NeteaseFallbackResolver.kt"
         ).readText()
         val prefetchSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/prefetch/" +
-                "PlayerManagerGenericUrlPrefetch.kt"
+                "GenericUrlPrefetchOwner.kt"
+        ).readText()
+        val prefetchPortSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/prefetch/" +
+                "PlayerManagerGenericUrlPrefetchPort.kt"
         ).readText()
 
-        assertTrue(urlSource.contains("resolvePermittedLocalPlayback("))
-        assertTrue(urlSource.contains("resolvePermittedLocalPlaybackWithRetry("))
-        assertTrue(urlSource.contains("resolveIndexedLocalPlaybackWithRetry(context, song)"))
-        assertTrue(urlSource.contains("shouldRetryLocalPlaybackResolution"))
+        assertTrue(localSource.contains("resolvePermittedLocalPlayback("))
+        assertTrue(urlSource.contains("localPlayback.resolvePermittedLocalPlaybackWithRetry("))
+        assertTrue(localSource.contains("resolveIndexedLocalPlaybackWithRetry(context, song)"))
+        assertTrue(localSource.contains("shouldRetryLocalPlaybackResolution"))
         assertTrue(
             localPlayback.contains("localResolution is LocalPlaybackReferenceResolution.Missing")
         )
-        assertTrue(urlSource.contains("resolveIndexedLocalPlaybackReference(context, song)"))
+        assertTrue(localSource.contains("resolveIndexedLocalPlaybackReference(context, song)"))
         assertTrue(urlSource.contains("remote fallback is blocked"))
         assertTrue(
-            urlSource.indexOf("val localResult = checkLocalCache(song, sideEffects)") <
+            urlSource.indexOf("val localResult = localPlayback.checkLocalCache(song, sideEffects)") <
                 urlSource.indexOf("shouldUseDirectStreamShortcut(")
         )
-        assertTrue(fallbackSource.contains("internal suspend fun PlayerManager.tryResolveNeteaseMatchedLocalSource"))
+        assertTrue(fallbackSource.contains("suspend fun tryResolveNeteaseMatchedLocalSource"))
         assertTrue(fallbackSource.contains("resolvePermittedLocalPlaybackUri("))
-        assertTrue(urlSource.contains("consumeGenericUrlPrefetch(cacheKey, song)"))
-        assertTrue(prefetchSource.contains("tryResolveNeteaseMatchedLocalSource(song)"))
+        assertTrue(urlSource.contains("genericUrlPrefetch.consume(cacheKey, song)"))
+        assertTrue(prefetchSource.contains("port.resolveNeteaseMatchedLocalSource(song)"))
+        assertTrue(prefetchPortSource.contains("neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)"))
 
-        val downloadSource = locatePlayerProjectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "AudioDownloadManager.kt"
+        val referencesSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/download/ownership/" +
+                "AudioDownloadReferenceRegistry.kt"
         ).readText()
         val playbackSource = locatePlayerProjectFile(
             "app/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
@@ -54,9 +62,9 @@ class ManagedLocalPlaybackGateTest {
             .substringBefore("suspend fun resolvePermittedLocalPlaybackUri")
         val indexedLookupBody = playbackSource.substringAfter("fun mayHaveIndexedLocalDownload")
             .substringBefore("fun hasLocalDownload")
-        val clearCompletedReferenceBody = downloadSource
-            .substringAfter("private fun clearCompletedAudioReference")
-            .substringBefore("private fun clearPartialSidecarReferences")
+        val clearCompletedReferenceBody = referencesSource
+            .substringAfter("internal fun clearCompletedAudioReference(")
+            .substringBefore("internal fun clearPartialSidecarReferences(")
         assertTrue(localUriBody.contains("resolveRecentlyCommittedAudioReference("))
         assertTrue(indexedLookupBody.contains("peekCompletedAudioReference(song)"))
         assertTrue(
@@ -68,19 +76,26 @@ class ManagedLocalPlaybackGateTest {
 
     @Test
     fun `migration file-not-found recovery invalidates stale bridge before refresh`() {
-        val lifecycleSource = locatePlayerProjectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/" +
-                "PlayerManagerLifecycleExtensions.kt"
+        val listenerSource = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/engine/" +
+                "PlaybackPlayerListener.kt"
         ).readText()
-        val errorBody = lifecycleSource.substringAfter("override fun onPlayerError")
-            .substringBefore("override fun onPlaybackStateChanged")
+        val errorBody = locatePlayerProjectFile(
+            "app/src/main/java/moe/ouom/neriplayer/core/player/lifecycle/engine/" +
+                "PlaybackPlayerErrorHandling.kt"
+        ).readText().substringAfter("internal fun handlePlayerError")
 
+        assertTrue(
+            listenerSource.contains(
+                "override fun onPlayerError(error: PlaybackException) = errorHandling.handlePlayerError(error)"
+            )
+        )
         assertTrue(errorBody.contains("invalidateCompletedAudioReference"))
         assertTrue(errorBody.contains("shouldRecoverMissingLocalPlayback"))
         assertTrue(errorBody.contains("currentUrl = currentUrl"))
-        assertTrue(errorBody.contains("allowLocalSongRecovery = isLocalFileMissingRecovery"))
+        assertTrue(errorBody.contains("allowLocalSongRecovery = failure.isLocalFileMissingRecovery"))
         assertTrue(
-            Regex("!isLocalFileMissingRecovery &&\\n\\s+shouldResumeAfterRecovery")
+            Regex("!failure\\.isLocalFileMissingRecovery &&\\n\\s+failure\\.shouldResumeAfterRecovery")
                 .containsMatchIn(errorBody)
         )
     }

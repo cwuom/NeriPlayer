@@ -14,6 +14,10 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyCrap` | Combines method complexity and JVM test coverage to check risk scores in scope |
 | `verifyModuleBoundaries` | Checks module registration, source ownership, dependency direction, package paths, and size limits |
 | `verifyDomainDependencies` | Checks direct JVM class dependencies and host bridge member calls in protected packages |
+| `verifyFunctionLength` | Rejects new Kotlin functions above the length limit; baselined long functions may only shrink |
+| `verifyDomainDependencyBudget` | Keeps allowlist entries without a written reason from growing |
+| `verifyTestReflectionBudget` | Keeps each module's test lookups of non-public members by name from growing |
+| `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 
 ## Commands
 
@@ -35,7 +39,8 @@ Run from the repository root:
 
 `verifyModularization` includes:
 
-- Structural checks
+- Structural checks and module graph freshness
+- Function length, allowlist budget, god object budget and test reflection budget ratchets
 - Debug JVM tests of `app` and the owned JVM libraries
 - The combined CRAP report
 - Domain dependency checks
@@ -44,7 +49,7 @@ Run from the repository root:
 
 `:local:verifySyncIntegrationCrap` runs JVM tests for the Android sync adapters and supplements the full `:local` gate.
 
-The 14 owned libraries are registered in [gradle/owned-modules.txt](../../gradle/owned-modules.txt). See the [implementation notes](../../docs/implementation_EN.md#module-layout) for module responsibilities.
+Owned libraries are registered in [gradle/owned-modules.txt](../../gradle/owned-modules.txt). See the [implementation notes](../../docs/implementation_EN.md#module-layout) for module responsibilities.
 
 - **Kotlin/Java modules**: full coverage collection; independent CRAP tasks use the same threshold over their own source scopes
 - **`:native` module**: pure-native Android library, included only in registration, structural checks, and lint
@@ -95,7 +100,7 @@ References: [CRAP author](https://www.artima.com/weblogs/viewpost.jsp?thread=215
 
 ### Scope
 
-[config/quality/crap-scope.json](../../config/quality/crap-scope.json):
+[config/quality/crap-scope/](../../config/quality/crap-scope/) (one file per module, merged in file name order):
 
 - `source_patterns` selects whole files
 - `method_scopes` selects classes and JVM method names, including constructors and Kotlin default-argument methods
@@ -146,7 +151,7 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 
 ## Dependencies
 
-Dependency enforcement combines source-level structural checks with bytecode-level direct dependency checks. Rules are defined in [module_boundaries.py](./module_boundaries.py) and [domain-dependencies.json](../../config/quality/domain-dependencies.json); directory names do not imply dependency layers.
+Dependency enforcement combines source-level structural checks with bytecode-level direct dependency checks. Rules are defined in [module_boundaries.py](./module_boundaries.py) and [domain-dependencies/](../../config/quality/domain-dependencies/) (one file per module); directory names do not imply dependency layers. `module_boundaries.py` also checks that the [module graph](../../docs/architecture/module-graph.md) matches the build scripts.
 
 ### Source and module boundaries
 
@@ -183,7 +188,25 @@ Entry point: `verifyDomainDependencies`.
 
 ```bash
 python3 -B tools_pub/quality/module_boundaries.py
+python3 -B tools_pub/quality/function_length.py
+python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/god_objects.py
+python3 -B tools_pub/quality/reflection_budget.py
+python3 -B tools_pub/quality/maintainability_score.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
+
+Tightening and regeneration:
+
+- `function_length.py --update-baseline`: lowers or drops baseline entries after functions shrink or disappear; never adds or raises one
+- `function_length.py --stats`: prints the function length distribution (P50/P90/P95/P99/max)
+- `domain_dependency_budget.py --tighten`: lowers budgets after allowlist entries are removed; never raises one
+- `god_objects.py --tighten`: lowers the budgets in `config/quality/god-objects.json` after a tracked god object (`PlayerManager`, the download managers, the local media and playlist singletons; both `object` and `class` can be registered) shrinks; never raises one. Metrics: `var` properties in the object body and primary constructor, non-private mutable holders (`MutableStateFlow`, `ConcurrentHashMap`, ...), files and members that extend the object, and file lines
+- `reflection_budget.py --tighten`: lowers the per-module budgets in `config/quality/test-reflection-budget.json` after tests drop reflection and removes modules that reach 0; never raises one. It counts `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor` (and their plural forms) plus `declaredFields`, `declaredMemberProperties` and similar calls in Kotlin/Java code under `src/test`, `src/androidTest` and `src/testFixtures`, ignoring comments and string contents but counting code inside Kotlin `${...}` string templates; unlisted modules have a budget of 0. When a test needs to swap a class's state, give the class a `@VisibleForTesting` hook (such as `replaceForTest` on the global hosts) instead of raising the budget
+- `maintainability_score.py` also rejects top-level re-exports: `val x get() = Name.member`, `val x = Name.member` or a parameterless `fun x() = Name.member` only expose a registered object's member under another name, which is a service locator; the error names the file and line
+- `maintainability_score.py --tighten`: raises `floor` in `config/quality/maintainability.json` to the current score after it rises; never lowers it. The check fails only when the score falls more than `tolerance` (0.2 points) below the floor, so small drift from feature work does not block; tighten once before merging a refactoring pull request
+- `module_graph.py --write`: regenerates the module graph
+
+CI runs these six ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix. When the maintainability score falls more than the tolerance below the floor on both sides (the score gate itself fails), the base is scored again with the pull request's quality tools and `maintainability.json`, and a lower pull request score also counts as worse; scores within the tolerance are not compared.
 
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.

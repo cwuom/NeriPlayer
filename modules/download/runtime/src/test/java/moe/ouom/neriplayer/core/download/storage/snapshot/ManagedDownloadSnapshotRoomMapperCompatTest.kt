@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadSnapshotEntryEntit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /** 锁定旧 Room 快照的本地播放引用回退规则 */
 class ManagedDownloadSnapshotRoomMapperCompatTest {
@@ -52,7 +53,7 @@ class ManagedDownloadSnapshotRoomMapperCompatTest {
         assertNull(ManagedDownloadStorage.resolveStoredEntryPlaybackUri(restored))
     }
 
-    private fun restore(reference: String, mediaUri: String): ManagedDownloadStorage.StoredEntry {
+    private fun restore(reference: String, mediaUri: String): StoredEntry {
         val entity = DownloadSnapshotEntryEntity(
             rootKey = "root",
             bucket = ManagedDownloadSnapshotRoomMapper.BUCKET_AUDIO,

@@ -16,7 +16,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
@@ -191,25 +190,19 @@ class PlayHistoryRepositoryCapacityTest {
             }.`when`(storage).addRecentPlayDeletions(anyList())
             val preferences = mock(PlayHistorySyncPreferences::class.java)
             `when`(preferences.getUpdateMode(null)).thenReturn(PlayHistoryUpdateMode.EVERY_30_MINUTES)
-            val constructor = PlayHistoryRepository::class.java.getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
-            constructor.isAccessible = true
-            repository = constructor.newInstance(context, null)
+            repository = PlayHistoryRepository.createForTest(
+                context,
+                storageFactory = { storage },
+                syncPreferencesFactory = { preferences }
+            )
             runBlocking { repository.awaitInitialLoad() }
-            val originalScope = PlayHistoryRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (originalScope.get(repository) as CoroutineScope).cancel()
-            originalScope.set(repository, scope)
-            setField("storage\$delegate", lazy { storage })
-            setField("syncPreferences\$delegate", lazy { preferences })
-            setField("lastBatchSyncTime", System.currentTimeMillis())
+            repository.replaceScopeForTest(scope).cancel()
+            repository.setLastBatchSyncTimeForTest(System.currentTimeMillis())
         }
 
         fun persisted(): List<PlayedEntry> = Gson().fromJson(file.readText(), object : TypeToken<List<PlayedEntry>>() {}.type)
 
         fun reload() = Fixture(testScope, directory = directory)
-
-        private fun setField(name: String, value: Any) {
-            PlayHistoryRepository::class.java.getDeclaredField(name).also { it.isAccessible = true }.set(repository, value)
-        }
 
         override fun close() {
             scope.cancel()

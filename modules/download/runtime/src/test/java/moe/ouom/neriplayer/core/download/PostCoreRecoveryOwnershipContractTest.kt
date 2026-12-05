@@ -1,41 +1,40 @@
 package moe.ouom.neriplayer.core.download
 
-import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PostCoreRecoveryOwnershipContractTest {
     @Test
     fun `post core recovery rechecks active enrichment after taking the song lock`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/" +
-                "GlobalDownloadManagerRequest.kt"
+                "DownloadPostCoreOperationRecovery.kt"
         ).readText()
-        val body = source.substringAfter(
-            "internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation("
-        ).substringBefore(
-            "internal fun GlobalDownloadManager.settleAndRemoveRecoveredTask("
-        )
+        val body = downloadManagerWorkflowBody(source, "recoverPostCoreDownloadOperation")
         val lockIndex = body.indexOf("withSongExecutionLock(song.stableKey())")
         val activeOwnerIndex = body.indexOf("assetEnrichmentCoordinator.isActive(operationId)")
         val artifactClaimIndex = body.indexOf("claimArtifactForRecovery(")
 
+        assertTrue(source.contains("internal suspend fun recoverPostCoreDownloadOperation("))
         assertTrue(lockIndex >= 0)
         assertTrue(activeOwnerIndex > lockIndex)
         assertTrue(artifactClaimIndex > activeOwnerIndex)
+        val caller = functionBody(source, "recoverPostCoreDownloadOperation")
+        assertTrue(
+            Regex("""restorePostCoreRecoveryAttempt\([^)]*\)\s*\?:\s*return@withSongExecutionLock""")
+                .containsMatchIn(caller)
+        )
     }
 
     @Test
     fun `post core worker uses the shared durable recovery lease claim`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/" +
-                "GlobalDownloadManagerRequest.kt"
+                "DownloadPostCoreOperationRecovery.kt"
         ).readText()
-        val body = source.substringAfter(
-            "internal suspend fun GlobalDownloadManager.recoverPostCoreDownloadOperation("
-        ).substringBefore(
-            "internal fun GlobalDownloadManager.settleAndRemoveRecoveredTask("
-        )
+        val body = downloadManagerWorkflowBody(source, "recoverPostCoreDownloadOperation")
 
         assertTrue(body.contains("claimArtifactForRecovery("))
         assertTrue(!body.contains("managedDownloadArtifactCoordinator.claim("))
@@ -43,19 +42,19 @@ class PostCoreRecoveryOwnershipContractTest {
 
     @Test
     fun `manual retry reaches the bounded post core overflow slot`() {
-        val requestSource = locateProjectFile(
+        val requestSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/" +
                 "GlobalDownloadManagerRequest.kt"
         ).readText()
-        val finalizationSource = locateProjectFile(
+        val finalizationSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/commit/" +
                 "GlobalDownloadManagerFinalization.kt"
         ).readText()
-        val coreCommitSource = locateProjectFile(
+        val coreCommitSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/commit/" +
                 "GlobalDownloadManagerCoreCommit.kt"
         ).readText()
-        val resumeSource = locateProjectFile(
+        val resumeSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/facade/" +
                 "GlobalDownloadManagerFacadeRuntime.kt"
         ).readText()
@@ -65,9 +64,4 @@ class PostCoreRecoveryOwnershipContractTest {
         assertTrue(finalizationSource.contains("expeditedAssetEnrichment = expeditedAssetEnrichment"))
         assertTrue(coreCommitSource.contains("allowSingleOverflow = expeditedAssetEnrichment"))
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

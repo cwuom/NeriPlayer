@@ -43,6 +43,8 @@
     <string name="library_favorite_search_empty">No matching favorites found</string>
     <string name="library_favorite_search_empty_hint">Try a name, source, artist, or song name</string>
     <string name="library_tab_local">Local</string>
+    <string name="library_tab_move_earlier">Move earlier</string>
+    <string name="library_tab_move_later">Move later</string>
     <string name="library_tab_favorite">Favorites</string>
     <string name="library_tab_netease">Netease</string>
     <string name="library_tab_netease_album">Netease - Albums</string>
@@ -83,6 +85,8 @@
     <string name="library_bili_collected_favorite">Subscribed favorites</string>
     <string name="library_bili_collection">Collection</string>
     <string name="library_bili_series">Series</string>
+    <string name="library_bili_watch_later">Watch later</string>
+    <string name="library_bili_watch_later_hint">Listen to videos saved to Watch later on Bilibili</string>
     <string name="library_youtube_music_empty">No YouTube Music playlists yet</string>
     <string name="library_youtube_music_hint">Make sure YouTube is signed in, then the app will load playlists from your library</string>
     <string name="library_youtube_music_open_playlist">Open Playlist</string>

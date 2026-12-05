@@ -26,7 +26,7 @@ class LocalAudioImportFolderAudioDocumentTest {
     }
 
     private fun isAudio(child: QueriedFolderChild): Boolean =
-        with(LocalAudioImportManager) { child.isSupportedAudioDocument() }
+        child.isSupportedAudioDocument()
 
     private fun child(mimeType: String, displayName: String) =
         QueriedFolderChild(documentUri, displayName, mimeType, isDirectory = false)

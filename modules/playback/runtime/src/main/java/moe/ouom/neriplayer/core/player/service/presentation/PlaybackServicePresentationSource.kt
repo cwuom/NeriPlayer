@@ -8,8 +8,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
+import moe.ouom.neriplayer.core.player.service.PlaybackServicePlayerHost
+import moe.ouom.neriplayer.core.player.service.PlayerManagerPlaybackServiceHostPort
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.displayAlbum
@@ -77,25 +78,26 @@ internal interface PlaybackServicePresentationSource {
 
 internal class AndroidPlaybackServicePresentationSource(
     private val context: Context,
+    private val playerHost: PlaybackServicePlayerHost = PlayerManagerPlaybackServiceHostPort,
 ) : PlaybackServicePresentationSource {
     private var cachedColorOsTimeline: ColorOsLyricTimeline? = null
     private var cachedColorOsIdentity: Triple<String?, String, String>? = null
     private var cachedColorOsLyricInfo: String? = null
 
     override fun playback(): PlaybackServicePlaybackSnapshot {
-        val queue = PlayerManager.currentQueueSnapshot()
+        val queue = playerHost.currentQueueSnapshot()
         return PlaybackServicePlaybackSnapshot(
             song = playbackSurfaceSong(),
-            playerSongPresent = PlayerManager.currentSongFlow.value != null,
-            playerPositionMs = PlayerManager.playbackPositionFlow.value,
+            playerSongPresent = playerHost.currentSongFlow.value != null,
+            playerPositionMs = playerHost.playbackPositionFlow.value,
             roomPositionMs = roomPositionMs(),
-            buffering = PlayerManager.isTransportBuffering(),
-            transportActive = PlayerManager.isTransportActive(),
-            enginePlaying = PlayerManager.isPlayingFlow.value,
+            buffering = playerHost.isTransportBuffering(),
+            transportActive = playerHost.isTransportActive(),
+            enginePlaying = playerHost.isPlayingFlow.value,
             roomPlaying = roomPlaying(),
-            playbackControlPlaying = PlayerManager.playbackControlPlayingFlow.value,
-            audioRouteMuted = PlayerManager.audioRouteMuteSuppressedFlow.value,
-            playbackSpeed = PlayerManager.playbackSoundStateFlow.value.speed,
+            playbackControlPlaying = playerHost.playbackControlPlayingFlow.value,
+            audioRouteMuted = playerHost.audioRouteMuteSuppressedFlow.value,
+            playbackSpeed = playerHost.playbackSoundStateFlow.value.speed,
             queue = queue.playlist,
             queueIndex = queue.currentIndex,
         )
@@ -105,19 +107,19 @@ internal class AndroidPlaybackServicePresentationSource(
         PlayerDependencies.repositories.settingsRepo.bluetoothMetadataModeFlow
 
     override fun metadata(): PlaybackServiceMetadataInputs = PlaybackServiceMetadataInputs(
-        payload = PlayerManager.externalBluetoothLyricPayloadFlow.value,
-        audioDeviceType = PlayerManager.currentAudioDeviceFlow.value?.type,
-        forceSendLyrics = PlayerManager.dynamicIslandLyricsEnabled,
+        payload = playerHost.externalBluetoothLyricPayloadFlow.value,
+        audioDeviceType = playerHost.currentAudioDeviceFlow.value?.type,
+        forceSendLyrics = playerHost.dynamicIslandLyricsEnabled,
         album = metadataAlbum(),
-        colorOsLyricsEnabled = PlayerManager.colorOsLockscreenLyricsEnabled,
+        colorOsLyricsEnabled = playerHost.colorOsLockscreenLyricsEnabledFlow.value,
         colorOsLyricInfo = currentColorOsLyricInfo(),
-        bluetoothTranslationEnabled = PlayerManager.externalBluetoothTranslationEnabled,
+        bluetoothTranslationEnabled = playerHost.externalBluetoothTranslationEnabled,
     )
 
     private fun currentColorOsLyricInfo(): String? {
-        if (!PlayerManager.colorOsLockscreenLyricsEnabled) return null
+        if (!playerHost.colorOsLockscreenLyricsEnabledFlow.value) return null
         val song = playbackSurfaceSong()
-        val timeline = PlayerManager.colorOsLyricTimelineFlow.value
+        val timeline = playerHost.colorOsLyricTimelineFlow.value
         val identity = Triple(song?.stableKey(), song?.displayName().orEmpty(), song?.displayArtist().orEmpty())
         if (timeline !== cachedColorOsTimeline || identity != cachedColorOsIdentity) {
             cachedColorOsTimeline = timeline
@@ -128,12 +130,12 @@ internal class AndroidPlaybackServicePresentationSource(
     }
 
     override fun timer(): PlaybackServiceTimerInputs = PlaybackServiceTimerInputs(
-        state = PlayerManager.sleepTimerManager.timerState.value,
-        remaining = PlayerManager.sleepTimerManager.formatRemainingTimeForNotification(),
+        state = playerHost.sleepTimerStateFlow.value,
+        remaining = playerHost.formatSleepTimerRemainingForNotification(),
     )
 
     override fun favoriteSongKeys(): Set<String> {
-        if (!PlayerManager.localPlaylistsReady) return emptySet()
+        if (!playerHost.localPlaylistsReady) return emptySet()
         return buildSet {
             favoritePlaylistSongs().forEach { song ->
                 add(song.stableKey())
@@ -142,24 +144,24 @@ internal class AndroidPlaybackServicePresentationSource(
         }
     }
 
-    override fun localPlaylistsReady(): Boolean = PlayerManager.localPlaylistsReady
+    override fun localPlaylistsReady(): Boolean = playerHost.localPlaylistsReady
 
     override fun isLocalSong(song: SongItem): Boolean = LocalSongSupport.isLocalSong(song, context)
 
     override fun shareUrl(song: SongItem): String? =
-        buildRemoteSongShareUrl(song, PlayerManager.currentPlaylist)
+        buildRemoteSongShareUrl(song, playerHost.currentPlaylist)
 
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) {
         PlayerDependencies.repositories.settingsRepo.setFloatingLyricsEnabled(enabled)
     }
 
     private fun favoritePlaylistSongs(): List<SongItem> {
-        val playlist = FavoritesPlaylist.firstOrNull(PlayerManager.playlistsFlow.value, context)
+        val playlist = FavoritesPlaylist.firstOrNull(playerHost.playlistsFlow.value, context)
             ?: return emptyList()
         return playlist.songs
     }
 
-    private fun playbackSurfaceSong(): SongItem? = PlayerManager.currentSongFlow.value ?: roomSong()
+    private fun playbackSurfaceSong(): SongItem? = playerHost.currentSongFlow.value ?: roomSong()
 
     private fun metadataAlbum(): String? = playbackSurfaceSong()?.displayAlbum(context)
 

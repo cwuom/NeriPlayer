@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.usb.route
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.playback.restorePlaybackAfterTransientAudioRouteLoss
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 
@@ -10,7 +9,7 @@ internal object PlayerManagerUsbSinkRoutePort : UsbSinkRoutePort {
     override fun routeGeneration(): Long = PlayerManager.usbRouteTransitionOwner.generation
 
     override fun snapshot(): UsbSinkRouteSnapshot {
-        val media = PlayerManager.usbRoutePlayerSnapshot()
+        val media = PlayerManager.usbRoutePlayerSnapshots.usbRoutePlayerSnapshot()
         return UsbSinkRouteSnapshot(
             routeGeneration = PlayerManager.usbRouteTransitionOwner.generation,
             enabled = PlayerManager.usbExclusivePlaybackEnabled,
@@ -30,7 +29,7 @@ internal object PlayerManagerUsbSinkRoutePort : UsbSinkRoutePort {
 
     override fun stopCurrentSink(reason: String, resumePlayback: Boolean): Boolean =
         runCatching {
-            PlayerManager.restorePlaybackAfterTransientAudioRouteLoss(reason = "usb_reconfigure:$reason")
+            PlayerManager.playbackVolume.restorePlaybackAfterTransientAudioRouteLoss(reason = "usb_reconfigure:$reason")
             PlayerManager.player.playWhenReady = false
             PlayerManager.player.stop()
         }.onFailure { error ->
@@ -46,7 +45,7 @@ internal object PlayerManagerUsbSinkRoutePort : UsbSinkRoutePort {
     ): Boolean = runCatching {
         PlayerManager.player.seekTo(mediaItemIndex, positionMs)
         PlayerManager.player.prepare()
-        PlayerManager.updateResumePlaybackRequested(resumePlayback)
+        PlayerManager.playbackResume.updateResumeRequested(resumePlayback)
         PlayerManager.player.playWhenReady = resumePlayback
         resumePreparedSinkIfRequested(resumePlayback)
     }.onFailure { error ->

@@ -1,5 +1,4 @@
 import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
 import org.gradle.jvm.tasks.Jar
 
 plugins {
@@ -49,12 +48,12 @@ val platformDomainScope = layout.buildDirectory.file("reports/domain-dependencie
 val generatePlatformDomainScope = tasks.register("generatePlatformDomainScope") {
     group = "verification"
     description = "Generate the platform dependency rules from the shared domain configuration."
-    inputs.file(rootProject.file("config/quality/domain-dependencies.json"))
+    inputs.dir(rootProject.file("config/quality/domain-dependencies"))
     outputs.file(platformDomainScope)
     doLast {
-        val domains = JsonSlurper().parse(rootProject.file("config/quality/domain-dependencies.json")) as List<*>
+        val domains = readDomainDependencyConfig(rootProject.file("config/quality/domain-dependencies"))
         val selected = domains.filter { domain ->
-            ((domain as Map<*, *>)["name"] as String).startsWith("platform-")
+            (domain["name"] as String).startsWith("platform-")
         }
         check(selected.isNotEmpty()) { "Platform dependency scope has no domains" }
         platformDomainScope.get().asFile.apply {

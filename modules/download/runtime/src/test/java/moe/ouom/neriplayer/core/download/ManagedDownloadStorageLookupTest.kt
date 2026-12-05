@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadStorageLookup
-import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.text.Normalizer
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 class ManagedDownloadStorageLookupTest {
 
@@ -64,7 +65,7 @@ class ManagedDownloadStorageLookupTest {
             listOf(audio),
             snapshot.audioEntriesByStableKey["525241128|netease|"]
         )
-        assertEquals(metadata, ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio))
+        assertEquals(metadata, metadataForAudioEntry(snapshot, audio))
     }
 
     @Test
@@ -580,8 +581,8 @@ class ManagedDownloadStorageLookupTest {
         name: String,
         reference: String,
         mediaUri: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = mediaUri,

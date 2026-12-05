@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.worker
 
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
@@ -178,7 +179,7 @@ internal fun shouldScheduleWifiBoundDownloadWakeup(
     operationState: String?
 ): Boolean {
     return requiresWifiNetwork &&
-        operationState in DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+        operationState in REUSABLE_OPERATION_STATES
 }
 
 internal val wifiBoundDownloadWakeExistingWorkPolicy = ExistingWorkPolicy.KEEP

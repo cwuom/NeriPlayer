@@ -1,12 +1,11 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.core.download.execution.host.canScheduleDownloadOperation
-import moe.ouom.neriplayer.core.download.execution.host.releaseTransferReservation
 import moe.ouom.neriplayer.core.download.execution.host.requiresTransferHostAdmission
-import moe.ouom.neriplayer.core.download.execution.host.reserveTransferSlot
 import moe.ouom.neriplayer.core.download.execution.host.resolveConcurrentExecutionResult
 import moe.ouom.neriplayer.core.download.execution.host.shouldBlockHostReschedule
 import moe.ouom.neriplayer.core.download.execution.host.shouldHandleHostStop
@@ -24,6 +23,35 @@ import org.junit.Assert.assertTrue
 
 
 class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
+
+    @Test
+    fun `host process exit facade skips Android versions without exit history`() {
+        val host = DefaultDownloadExecutionHost(
+            operationStore = DownloadExecutionOperationStore { testJournal },
+            sdkInt = 28
+        )
+
+        assertTrue(host.markUserRequestedProcessExitOperations(mockContext()).isEmpty())
+    }
+
+    @Test
+    fun `transfer reservation test hooks share the host ownership`() {
+        val host = DefaultDownloadExecutionHost(
+            operationStore = DownloadExecutionOperationStore { testJournal },
+            transferPermitOwnersProvider = { emptySet() }
+        )
+        val context = mockContext()
+        val operationId = "operation-reservation-test-hook"
+
+        assertFalse(host.hasTransferReservations())
+        val token = requireNotNull(host.reserveTransferSlot(operationId, 1L, capacity = 1))
+        assertTrue(host.hasTransferReservations())
+        assertEquals(1, host.transferLaneOccupancy(context))
+
+        host.releaseTransferReservation(operationId, token)
+        assertFalse(host.hasTransferReservations())
+        assertEquals(0, host.transferLaneOccupancy(context))
+    }
 
     @Test
     fun `scheduling refreshes the durable attempt before the worker starts`() {
@@ -123,9 +151,9 @@ class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `host stop holds the scheduling permit through retry queue persistence`() {
-        val source = locateProjectFile(
+        val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHostExecution.kt"
+                "DownloadExecutionHostCancellation.kt"
         ).readText()
         val stopBody = methodBody(source, "stopInternal")
 
@@ -146,19 +174,14 @@ class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `execution host keeps pump and worker database access suspending`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHost.kt"
-        ).readText()
+        val directory = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/"
+        val execution = projectFile(directory + "DownloadExecutionHostExecution.kt").readText()
+        val pump = projectFile(directory + "DownloadExecutionHostPump.kt").readText()
 
-        assertFalse(
-            "execute must not block a shared worker thread on Room",
-            methodBody(source, "execute").contains("runBlocking")
-        )
-        assertFalse(
-            "pump must not block a shared worker thread on Room",
-            methodBody(source, "pump").contains("runBlocking")
-        )
+        assertTrue(execution.contains("suspend fun executeWithRecoveryObserver("))
+        assertTrue(pump.contains("suspend fun pump("))
+        assertFalse("execute must not block a shared worker thread on Room", execution.contains("runBlocking"))
+        assertFalse("pump must not block a shared worker thread on Room", pump.contains("runBlocking"))
     }
 
     @Test

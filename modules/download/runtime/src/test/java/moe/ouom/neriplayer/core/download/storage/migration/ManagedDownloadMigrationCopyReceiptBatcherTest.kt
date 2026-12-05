@@ -3,9 +3,9 @@ package moe.ouom.neriplayer.core.download.storage.migration
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyReceiptBatcher
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationCopyReceiptBatcherTest {
     @Test
@@ -42,7 +42,7 @@ class ManagedDownloadMigrationCopyReceiptBatcherTest {
     }
 
     private fun receipt(reference: String, sizeBytes: Long): ManagedMigrationCopyReceipt {
-        val target = ManagedDownloadStorage.StoredEntry(
+        val target = StoredEntry(
             name = "track.mp3",
             reference = "target-$reference",
             mediaUri = "target-$reference",

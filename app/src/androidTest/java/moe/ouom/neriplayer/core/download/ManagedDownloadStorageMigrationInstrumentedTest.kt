@@ -86,7 +86,7 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
                 }
                 // 取消请求完成后仍需等待 doWork 释放迁移会话
                 withTimeout(MIGRATION_WORKER_STOP_TIMEOUT_MS) {
-                    while (ManagedDownloadStorage.migrationProgressSession.isOwner(id)) {
+                    while (ManagedDownloadStorage.migrationProgressSessionForTest().isOwner(id)) {
                         delay(50.milliseconds)
                     }
                 }
@@ -417,7 +417,7 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
         }
 
         var failure: ManagedDownloadMigrationException? = null
-        var migrationResult: ManagedDownloadStorage.MigrationResult? = null
+        var migrationResult: MigrationResult? = null
         try {
             migrationResult = ManagedDownloadStorage.migrateManagedDownloads(
                 context = context,
@@ -612,7 +612,7 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
 
         val promoted = ManagedDownloadStorage.promoteFinalizedPendingAudio(
             context = appContext,
-            audio = ManagedDownloadStorage.StoredEntry(
+            audio = StoredEntry(
                 name = pendingName,
                 reference = missingReference.toString(),
                 mediaUri = missingReference.toString(),

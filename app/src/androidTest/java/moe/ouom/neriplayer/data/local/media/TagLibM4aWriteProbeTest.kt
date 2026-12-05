@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
-import moe.ouom.neriplayer.data.local.media.metadata.isStandaloneContentMetadataTarget
-
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -25,7 +24,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.testing.ManualInstrumentedTest
 import org.junit.Assume.assumeTrue
@@ -34,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class TagLibM4aWriteProbeTest {
@@ -191,7 +190,7 @@ class TagLibM4aWriteProbeTest {
         try {
             val outcome = DownloadedAudioTagWriter.write(
                 context = context,
-                audio = ManagedDownloadStorage.StoredEntry(
+                audio = StoredEntry(
                     name = work.name,
                     reference = work.toURI().toString(),
                     mediaUri = work.toURI().toString(),
@@ -213,7 +212,7 @@ class TagLibM4aWriteProbeTest {
                     localFileName = work.name,
                     localFilePath = work.absolutePath
                 ),
-                sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+                sidecarReferences = DownloadedSidecarReferences(
                     coverReference = cover.toURI().toString(),
                     expectedCover = true,
                     expectedLyric = true,
@@ -588,7 +587,7 @@ class TagLibM4aWriteProbeTest {
     @Test
     fun inaccessibleMatchingMediaStoreTreeCannotBecomeAStandaloneWrite() = runBlocking {
         assumeTrue("MediaStore test needs Android 10+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val resolver = context.contentResolver
             val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()

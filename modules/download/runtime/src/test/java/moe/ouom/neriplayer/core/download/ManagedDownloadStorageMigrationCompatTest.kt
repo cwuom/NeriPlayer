@@ -24,6 +24,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.facade.hasManagedDownloadIdentityHint
+import moe.ouom.neriplayer.core.download.storage.facade.isManagedDownloadRelativePath
+import moe.ouom.neriplayer.core.download.storage.facade.shouldTreatAudioAsManaged
+import moe.ouom.neriplayer.core.download.storage.operation.content.buildLyricCandidateNames
+import moe.ouom.neriplayer.core.download.storage.operation.content.createUniqueName
+import moe.ouom.neriplayer.core.download.storage.operation.content.documentCreateMimeType
+import moe.ouom.neriplayer.core.download.storage.operation.content.managedDownloadTreeReference
+import moe.ouom.neriplayer.core.download.storage.operation.content.matchesManagedSubdirectoryName
+import moe.ouom.neriplayer.core.download.storage.operation.content.resolveTreeStoredName
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.pendingMetadataEntryNames
 
 
 class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigrationCompatTestSupport() {
@@ -33,8 +43,8 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         val metadata = DownloadedAudioMetadata(
             createdAtMs = 100L, createdAtSource = "FILESYSTEM_BIRTH_TIME", createdAtConfidence = "EXACT"
         )
-        val migrated = ManagedDownloadStorage.enrichMigrationMetadataTemporalFields(metadata, 300L)
-        val migratedAgain = ManagedDownloadStorage.enrichMigrationMetadataTemporalFields(migrated, 900L)
+        val migrated = enrichMigrationMetadataTemporalFields(metadata, 300L)
+        val migratedAgain = enrichMigrationMetadataTemporalFields(migrated, 900L)
 
         assertEquals(100L, migratedAgain.createdAtMs)
         assertEquals(300L, migratedAgain.sourceModifiedAtMs)
@@ -43,7 +53,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration pending artifact detector accepts legacy root and tmp names`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/downloads/$name",
             mediaUri = "file:///downloads/$name",
@@ -80,7 +90,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration pending artifact detector ignores ordinary names containing marker`() {
-        val ordinary = ManagedDownloadStorage.StoredEntry(
+        val ordinary = StoredEntry(
             name = "marker.npdl_pending.mp3",
             reference = "/downloads/marker.npdl_pending.mp3",
             mediaUri = "file:///downloads/marker.npdl_pending.mp3",
@@ -94,7 +104,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration blocks a pending pair but preserves metadata only evidence`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/downloads/$name",
             mediaUri = "file:///downloads/$name",
@@ -151,7 +161,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         val names = ManagedDownloadPendingAudioWriteNames()
         val finalName = "Artist - Song.mp3"
         val pendingName = names.buildPendingAudioWriteName(finalName)
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = pendingName,
             reference = "/downloads/$pendingName",
             mediaUri = "file:///downloads/$pendingName",
@@ -190,7 +200,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         assertFalse(names.isPendingAudioWriteName(title))
         assertEquals(title, names.logicalAudioName(title))
         assertFalse(
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = title,
                 reference = "/downloads/$title",
                 mediaUri = "file:///downloads/$title",
@@ -248,7 +258,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         assertFalse(ManagedDownloadTreeNaming.isPendingMetadataName(committedMetadata, audioName))
         assertEquals(
             listOf(canonicalPending, numberedAfterExtension, numberedBeforeExtension).sorted(),
-            ManagedDownloadStorage.pendingMetadataEntryNames(
+            pendingMetadataEntryNames(
                 audioName = audioName,
                 candidateNames = listOf(
                     committedMetadata,
@@ -263,7 +273,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `snapshot indexes numbered metadata before json extension by audio name`() {
         val audioName = "言って。 - Neri - 言って。 - netease.mp3"
-        val metadata = ManagedDownloadStorage.StoredEntry(
+        val metadata = StoredEntry(
             name = "$audioName.npmeta (1).json",
             reference = "/downloads/$audioName.npmeta (1).json",
             mediaUri = "file:///downloads/$audioName.npmeta%20(1).json",
@@ -286,7 +296,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `migration plan reuses numbered metadata residue`() {
         val audioName = "言って。 - Neri - 言って。 - netease.mp3"
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "$audioName.npmeta.json",
             reference = "/source/$audioName.npmeta.json",
             mediaUri = "file:///source/$audioName.npmeta.json",
@@ -317,7 +327,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration plan reserves deterministic names for colliding sidecars`() {
-        fun cover(reference: String) = ManagedDownloadStorage.StoredEntry(
+        fun cover(reference: String) = StoredEntry(
             name = "cover.jpg",
             reference = reference,
             mediaUri = reference,
@@ -347,7 +357,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration plan treats case variants as the same SAF target name`() {
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "cover.jpg",
             reference = "/source/cover.jpg",
             mediaUri = "file:///source/cover.jpg",
@@ -377,7 +387,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `persisted migration name restores the exact target as a hash candidate`() {
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "cover.jpg",
             reference = "/source/cover.jpg",
             mediaUri = "file:///source/cover.jpg",
@@ -426,7 +436,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `tree migration target resolver reuses numbered metadata`() {
         val audioName = "言って。 - Neri - 言って。 - netease.mp3"
-        val source = ManagedDownloadStorage.StoredEntry(
+        val source = StoredEntry(
             name = "$audioName.npmeta.json",
             reference = "/source/$audioName.npmeta.json",
             mediaUri = "file:///source/$audioName.npmeta.json",
@@ -458,7 +468,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration marks same stable key with different audio size for replacement`() {
-        val sourceAudio = ManagedDownloadStorage.StoredEntry(
+        val sourceAudio = StoredEntry(
             name = "track.mp3",
             reference = "/source/track.mp3",
             mediaUri = "file:///source/track.mp3",
@@ -497,7 +507,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration collector keeps metadata residue when audio was already cleaned`() {
-        val metadata = ManagedDownloadStorage.StoredEntry(
+        val metadata = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/old/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///old/Artist - Song.mp3.npmeta.json",
@@ -519,7 +529,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration collector keeps sidecars linked to metadata residue`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/old/$name",
             mediaUri = "file:///old/$name",
@@ -547,7 +557,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
 
     @Test
     fun `migration collector keeps short legacy digest java hash and pure sha covers`() {
-        fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+        fun entry(name: String) = StoredEntry(
             name = name,
             reference = "/old/Covers/$name",
             mediaUri = "file:///old/Covers/$name",
@@ -555,7 +565,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sizeBytes = 1L,
             lastModifiedMs = 100L
         )
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Artist - Song.mp3",
             reference = "/old/Artist - Song.mp3",
             mediaUri = "file:///old/Artist%20-%20Song.mp3",
@@ -563,7 +573,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sizeBytes = 10L,
             lastModifiedMs = 100L
         )
-        val metadata = ManagedDownloadStorage.StoredEntry(
+        val metadata = StoredEntry(
             name = "Artist - Song.mp3.npmeta.json",
             reference = "/old/Artist - Song.mp3.npmeta.json",
             mediaUri = "file:///old/Artist%20-%20Song.mp3.npmeta.json",
@@ -629,7 +639,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sourceStableKey = "42|netease|"
         )
 
-        assertTrue(ManagedDownloadStorage.hasManagedDownloadIdentityHint(song))
+        assertTrue(hasManagedDownloadIdentityHint(song))
     }
 
     @Test
@@ -648,7 +658,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sourceStableKey = "42|netease|"
         )
 
-        assertFalse(ManagedDownloadStorage.hasManagedDownloadIdentityHint(song))
+        assertFalse(hasManagedDownloadIdentityHint(song))
     }
 
     @Test
@@ -667,7 +677,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sourceStableKey = null
         )
 
-        assertTrue(ManagedDownloadStorage.hasManagedDownloadIdentityHint(song))
+        assertTrue(hasManagedDownloadIdentityHint(song))
     }
 
     @Test
@@ -686,19 +696,19 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
             sourceStableKey = null
         )
 
-        assertFalse(ManagedDownloadStorage.hasManagedDownloadIdentityHint(song))
+        assertFalse(hasManagedDownloadIdentityHint(song))
     }
 
     @Test
     fun `legacy download root matches media store relative paths with a parent directory`() {
         assertTrue(
-            ManagedDownloadStorage.isManagedDownloadRelativePath(
+            isManagedDownloadRelativePath(
                 relativePath = "Music/neriplayer-download/",
                 treeDocumentId = null
             )
         )
         assertFalse(
-            ManagedDownloadStorage.isManagedDownloadRelativePath(
+            isManagedDownloadRelativePath(
                 relativePath = "Music/other-directory/",
                 treeDocumentId = null
             )
@@ -709,14 +719,14 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `download document uri recovers its SAF tree root before settings restore`() {
         assertEquals(
             "content://com.android.externalstorage.documents/tree/primary%3Aneriplayer-download",
-            ManagedDownloadStorage.managedDownloadTreeReference(
+            managedDownloadTreeReference(
                 "content://com.android.externalstorage.documents/tree/primary%3Aneriplayer-download/" +
                     "document/primary%3Aneriplayer-download%2Ftrack.mp3"
             )
         )
         assertEquals(
             null,
-            ManagedDownloadStorage.managedDownloadTreeReference(
+            managedDownloadTreeReference(
                 "content://media/external_primary/audio/media/42"
             )
         )
@@ -726,13 +736,13 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `non content and unrelated document references do not produce a tree root`() {
         assertEquals(
             null,
-            ManagedDownloadStorage.managedDownloadTreeReference(
+            managedDownloadTreeReference(
                 "/storage/emulated/0/neriplayer-download/track.mp3"
             )
         )
         assertEquals(
             null,
-            ManagedDownloadStorage.managedDownloadTreeReference(
+            managedDownloadTreeReference(
                 "content://com.android.externalstorage.documents/document/primary%3AMusic%2Ftrack.mp3"
             )
         )
@@ -742,7 +752,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `tree reference parser accepts encoded and case insensitive content uris`() {
         assertEquals(
             "content://provider/tree/primary%3Aneriplayer-download",
-            ManagedDownloadStorage.managedDownloadTreeReference(
+            managedDownloadTreeReference(
                 "CONTENT://provider/TREE/primary%3Aneriplayer-download/document/track"
             )
         )
@@ -823,7 +833,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged keeps metadata backed audio in custom directory`() {
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song.mp3",
                 metadataAudioNames = setOf("Artist - Song.mp3"),
                 coverEntryNames = emptySet(),
@@ -838,7 +848,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
         val composed = "Caf\u00E9 - Song.mp3"
         val decomposed = Normalizer.normalize(composed, Normalizer.Form.NFD)
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = decomposed,
                 metadataAudioNames = setOf(composed),
                 coverEntryNames = emptySet(),
@@ -851,7 +861,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged accepts provider numbered metadata audio`() {
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song (1).mp3",
                 metadataAudioNames = setOf("Artist - Song.mp3"),
                 coverEntryNames = emptySet(),
@@ -864,7 +874,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged does not let numbered metadata claim unnumbered audio`() {
         assertFalse(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song.mp3",
                 metadataAudioNames = setOf("Artist - Song (1).mp3"),
                 coverEntryNames = emptySet(),
@@ -916,7 +926,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged keeps legacy sidecar backed audio in custom directory`() {
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song.mp3",
                 metadataAudioNames = emptySet(),
                 coverEntryNames = setOf("Artist - Song.jpg"),
@@ -929,7 +939,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged keeps buggy lrc txt sidecar audio in custom directory`() {
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song.mp3",
                 metadataAudioNames = emptySet(),
                 coverEntryNames = emptySet(),
@@ -942,7 +952,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged keeps romanized lyric sidecar audio in custom directory`() {
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song.mp3",
                 metadataAudioNames = emptySet(),
                 coverEntryNames = emptySet(),
@@ -955,7 +965,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `shouldTreatAudioAsManaged skips foreign audio in custom directory`() {
         assertFalse(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Song.mp3",
                 metadataAudioNames = emptySet(),
                 coverEntryNames = emptySet(),
@@ -968,7 +978,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     @Test
     fun `legacy upgrade may explicitly index metadata less audio`() {
         assertTrue(
-            ManagedDownloadStorage.shouldTreatAudioAsManaged(
+            shouldTreatAudioAsManaged(
                 audioName = "Artist - Legacy Song.mp3",
                 metadataAudioNames = emptySet(),
                 coverEntryNames = emptySet(),
@@ -987,7 +997,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
                 "Artist - Song.lrc",
                 "Artist - Song.lrc.txt"
             ),
-            ManagedDownloadStorage.buildLyricCandidateNames(
+            buildLyricCandidateNames(
                 songId = 42L,
                 candidateBaseNames = listOf("Artist - Song"),
                 translated = false
@@ -1012,23 +1022,23 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
                 "Artist - Song_romanized.lrc",
                 "Artist - Song_romanized.lrc.txt"
             ),
-            ManagedDownloadStorage.buildLyricCandidateNames(
+            buildLyricCandidateNames(
                 songId = 42L,
                 candidateBaseNames = listOf("Artist - Song"),
-                kind = ManagedDownloadStorage.LyricKind.ROMANIZED
+                kind = LyricKind.ROMANIZED
             )
         )
     }
 
     @Test
     fun `matchesManagedSubdirectoryName keeps numbered sidecar directories compatible`() {
-        assertTrue(ManagedDownloadStorage.matchesManagedSubdirectoryName("Covers", "Covers"))
-        assertTrue(ManagedDownloadStorage.matchesManagedSubdirectoryName("covers", "Covers"))
-        assertTrue(ManagedDownloadStorage.matchesManagedSubdirectoryName("Covers (1)", "Covers"))
-        assertTrue(ManagedDownloadStorage.matchesManagedSubdirectoryName("Lyrics (12)", "Lyrics"))
-        assertFalse(ManagedDownloadStorage.matchesManagedSubdirectoryName("Covers copy", "Covers"))
-        assertFalse(ManagedDownloadStorage.matchesManagedSubdirectoryName("Covers(1)", "Covers"))
-        assertFalse(ManagedDownloadStorage.matchesManagedSubdirectoryName("Lyrics (x)", "Lyrics"))
+        assertTrue(matchesManagedSubdirectoryName("Covers", "Covers"))
+        assertTrue(matchesManagedSubdirectoryName("covers", "Covers"))
+        assertTrue(matchesManagedSubdirectoryName("Covers (1)", "Covers"))
+        assertTrue(matchesManagedSubdirectoryName("Lyrics (12)", "Lyrics"))
+        assertFalse(matchesManagedSubdirectoryName("Covers copy", "Covers"))
+        assertFalse(matchesManagedSubdirectoryName("Covers(1)", "Covers"))
+        assertFalse(matchesManagedSubdirectoryName("Lyrics (x)", "Lyrics"))
     }
 
     @Test
@@ -1056,29 +1066,29 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `documentCreateMimeType preserves explicit lyric extensions`() {
         assertEquals(
             "application/octet-stream",
-            ManagedDownloadStorage.documentCreateMimeType("Artist - Song.lrc", "text/plain")
+            documentCreateMimeType("Artist - Song.lrc", "text/plain")
         )
         assertEquals(
             "text/plain",
-            ManagedDownloadStorage.documentCreateMimeType("Artist - Song.txt", "text/plain")
+            documentCreateMimeType("Artist - Song.txt", "text/plain")
         )
         assertEquals(
             "application/octet-stream",
-            ManagedDownloadStorage.documentCreateMimeType(
+            documentCreateMimeType(
                 "Artist - Song.flac.npmeta.json",
                 "application/json"
             )
         )
         assertEquals(
             "application/octet-stream",
-            ManagedDownloadStorage.documentCreateMimeType(
+            documentCreateMimeType(
                 "Artist - Song.flac.npmeta (2).json.npdl_pending.7",
                 "application/json"
             )
         )
         assertEquals(
             "application/json",
-            ManagedDownloadStorage.documentCreateMimeType("downloads-export.json", "application/json")
+            documentCreateMimeType("downloads-export.json", "application/json")
         )
     }
 
@@ -1086,11 +1096,11 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `documentCreateMimeType keeps exact audio name on SAF providers`() {
         assertEquals(
             "application/octet-stream",
-            ManagedDownloadStorage.documentCreateMimeType("Artist - Song.flac", "audio/flac")
+            documentCreateMimeType("Artist - Song.flac", "audio/flac")
         )
         assertEquals(
             "application/octet-stream",
-            ManagedDownloadStorage.documentCreateMimeType(
+            documentCreateMimeType(
                 "Artist - Song.flac.npdl_pending.7",
                 "audio/flac"
             )
@@ -1101,7 +1111,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `documentCreateMimeType keeps exact cover name on SAF providers`() {
         assertEquals(
             "application/octet-stream",
-            ManagedDownloadStorage.documentCreateMimeType("Artist - Song.jpg", "image/jpeg")
+            documentCreateMimeType("Artist - Song.jpg", "image/jpeg")
         )
     }
 
@@ -1109,7 +1119,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `resolveTreeStoredName prefers actual SAF display name`() {
         assertEquals(
             "Artist - Song (1).flac",
-            ManagedDownloadStorage.resolveTreeStoredName(
+            resolveTreeStoredName(
                 actualName = "Artist - Song (1).flac",
                 expectedName = "Artist - Song.flac"
             )
@@ -1120,14 +1130,14 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `resolveTreeStoredName falls back when SAF display name is missing`() {
         assertEquals(
             "Artist - Song.flac",
-            ManagedDownloadStorage.resolveTreeStoredName(
+            resolveTreeStoredName(
                 actualName = null,
                 expectedName = "Artist - Song.flac"
             )
         )
         assertEquals(
             "Artist - Song.flac",
-            ManagedDownloadStorage.resolveTreeStoredName(
+            resolveTreeStoredName(
                 actualName = "",
                 expectedName = "Artist - Song.flac"
             )
@@ -1154,7 +1164,7 @@ class ManagedDownloadStorageMigrationCompatTest : ManagedDownloadStorageMigratio
     fun `createUniqueName keeps desired name when no conflict exists`() {
         assertEquals(
             "Artist - Song.flac",
-            ManagedDownloadStorage.createUniqueName(
+            createUniqueName(
                 existingNames = setOf("Other.flac"),
                 desiredName = "Artist - Song.flac"
             )

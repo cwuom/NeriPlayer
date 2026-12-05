@@ -22,6 +22,7 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import moe.ouom.neriplayer.core.download.storage.operation.mergePersistedReplacementPlan
 
 class ManagedDownloadStorageMetadataHelpersTest {
     @get:Rule
@@ -44,7 +45,7 @@ class ManagedDownloadStorageMetadataHelpersTest {
         File(rootDir, "Lyrics/Song.lrc").writeText("lyric")
         val targetRoot = ManagedDownloadRootHandle.FileRoot(rootDir)
 
-        val index = storage.buildMigrationTargetIndex(context, targetRoot)
+        val index = storage.migrationScanForTest().buildMigrationTargetIndex(context, targetRoot)
 
         assertEquals(
             mapOf("Song.mp3" to "song-canonical", "Other.mp3" to "other-pending"),
@@ -54,7 +55,7 @@ class ManagedDownloadStorageMetadataHelpersTest {
         assertEquals(setOf("Song.lrc"), index.lyricEntriesByName.keys)
         assertTrue(index.rootEntriesByName.keys.containsAll(listOf("Song.mp3", "Song.mp3.npmeta.json")))
 
-        val unparsed = storage.buildMigrationTargetIndex(context, targetRoot, skipMetadataParsing = true)
+        val unparsed = storage.migrationScanForTest().buildMigrationTargetIndex(context, targetRoot, skipMetadataParsing = true)
         assertTrue(unparsed.metadataByAudioName.isEmpty())
         assertEquals(index.rootEntriesByName.keys, unparsed.rootEntriesByName.keys)
     }
@@ -66,14 +67,14 @@ class ManagedDownloadStorageMetadataHelpersTest {
         val elsewhere = "content://com.android.externalstorage.documents/tree/primary%3AElsewhere"
         val plan = ManagedMigrationNamePlan(targetNamesByReference = mapOf("/source/Song.mp3" to "Song.mp3"))
 
-        assertSame(plan, storage.mergePersistedReplacementPlan(from, to, plan, persistedJournal = null))
-        assertEquals(plan, storage.mergePersistedReplacementPlan(from, to, plan, journal(from, to)))
+        assertSame(plan, mergePersistedReplacementPlan(from, to, plan, persistedJournal = null))
+        assertEquals(plan, mergePersistedReplacementPlan(from, to, plan, journal(from, to)))
         val movedSource = assertThrows(ManagedDownloadMigrationException::class.java) {
-            storage.mergePersistedReplacementPlan(from, to, plan, journal(elsewhere, to))
+            mergePersistedReplacementPlan(from, to, plan, journal(elsewhere, to))
         }
         assertTrue(movedSource.retryable)
         assertThrows(ManagedDownloadMigrationException::class.java) {
-            storage.mergePersistedReplacementPlan(from, to, plan, journal(from, elsewhere))
+            mergePersistedReplacementPlan(from, to, plan, journal(from, elsewhere))
         }
     }
 
@@ -95,8 +96,8 @@ class ManagedDownloadStorageMetadataHelpersTest {
                 documentFile.`when`<DocumentFile?> { DocumentFile.fromSingleUri(context, singleUri) }.thenReturn(direct)
                 documentsContract.`when`<String> { DocumentsContract.getDocumentId(singleUri) }
                     .thenThrow(IllegalArgumentException("not a tree document"))
-                assertSame(direct, storage.resolvePendingTreeDocument(context, parent, singleUri))
-                assertSame(direct, storage.resolveNewTreePromotionDocument(context, parent, singleUri))
+                assertSame(direct, storage.treeAudioPromotionForTest().resolvePendingTreeDocument(context, parent, singleUri))
+                assertSame(direct, storage.treeAudioPromotionForTest().resolveNewTreePromotionDocument(context, parent, singleUri))
 
                 documentsContract.`when`<String> { DocumentsContract.getDocumentId(singleUri) }
                     .thenReturn("primary:Music/Song.mp3")
@@ -106,11 +107,11 @@ class ManagedDownloadStorageMetadataHelpersTest {
                 documentsContract.`when`<String> { DocumentsContract.getDocumentId(treeUri) }
                     .thenReturn("primary:Music/Song.mp3")
                 documentFile.`when`<DocumentFile?> { DocumentFile.fromTreeUri(context, treeUri) }.thenReturn(treeDocument)
-                assertSame(treeDocument, storage.resolvePendingTreeDocument(context, parent, singleUri))
-                assertSame(treeDocument, storage.resolveNewTreePromotionDocument(context, parent, singleUri))
+                assertSame(treeDocument, storage.treeAudioPromotionForTest().resolvePendingTreeDocument(context, parent, singleUri))
+                assertSame(treeDocument, storage.treeAudioPromotionForTest().resolveNewTreePromotionDocument(context, parent, singleUri))
 
-                assertNull(storage.resolvePendingTreeDocument(context, parent, missingUri))
-                assertNull(storage.resolveNewTreePromotionDocument(context, parent, missingUri))
+                assertNull(storage.treeAudioPromotionForTest().resolvePendingTreeDocument(context, parent, missingUri))
+                assertNull(storage.treeAudioPromotionForTest().resolveNewTreePromotionDocument(context, parent, missingUri))
             }
         }
     }

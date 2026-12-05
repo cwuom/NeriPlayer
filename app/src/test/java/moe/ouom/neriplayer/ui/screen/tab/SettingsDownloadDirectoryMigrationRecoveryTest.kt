@@ -11,7 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -35,6 +34,8 @@ import org.junit.Test
 import org.mockito.Mockito.mock
 import moe.ouom.neriplayer.R as AppR
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class SettingsDownloadDirectoryMigrationRecoveryTest {
     @Test
@@ -416,7 +417,7 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
     private fun snapshot(
         activeWorkId: String?,
         state: WorkInfo.State,
-        progress: ManagedDownloadStorage.MigrationProgress? = null
+        progress: MigrationProgress? = null
     ) = PersistedMigrationUiSnapshot(
         activeWorkId = activeWorkId,
         activeWorkState = state,
@@ -435,7 +436,7 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
             override suspend fun resumePersistedRequestIfNeeded(): String? = error("unexpected resume")
             override suspend fun updateSharedProgress(operationId: String, processed: Int, total: Int) = Unit
         },
-        liveProgress: ManagedDownloadStorage.MigrationProgress? = null,
+        liveProgress: MigrationProgress? = null,
         resources: Resources = mock(Resources::class.java)
     ) = DownloadDirectoryMigrationRecoveryController(
         resources = resources,
@@ -444,15 +445,15 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
         onInlineMessageChange = {},
         isMigratingMutableState = mutableStateOf(false),
         liveProgressState = mutableStateOf(liveProgress),
-        persistedProgressMutableState = mutableStateOf<ManagedDownloadStorage.MigrationProgress?>(
+        persistedProgressMutableState = mutableStateOf<MigrationProgress?>(
             null
         ),
         activeWorkIdMutableState = mutableStateOf<String?>(null),
         autoResumeAttemptedMutableState = mutableStateOf(false)
     )
 
-    private fun progress(processed: Int) = ManagedDownloadStorage.MigrationProgress(
-        stage = ManagedDownloadStorage.MigrationStage.COPYING,
+    private fun progress(processed: Int) = MigrationProgress(
+        stage = MigrationStage.COPYING,
         totalFiles = 4,
         processedFiles = processed,
         copiedFiles = processed,

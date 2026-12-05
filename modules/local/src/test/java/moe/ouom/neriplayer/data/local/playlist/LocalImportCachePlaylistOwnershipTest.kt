@@ -1,13 +1,13 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongCoverMetadataResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.Gson
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.storage.cleanup.LocalImportCache
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.storage.ExtraCacheClearResult
@@ -51,7 +51,7 @@ class LocalImportCachePlaylistOwnershipTest : LocalPlaylistRepositoryTestSupport
                     playlist.songs.flatMap { listOfNotNull(it.coverUrl, it.customCoverUrl, it.originalCoverUrl) }
                 }.toSet()
                 assertTrue(references.isEmpty())
-                val hydrated = LocalAudioImportManager.hydrateLocalSongCoverMetadataResult(context, original).song
+                val hydrated = hydrateLocalSongCoverMetadataResult(context, original).song
                 assertEquals(cover.toURI().toString(), hydrated.coverUrl)
                 assertEquals(modifiedAt, cover.lastModified())
                 assertTrue(LocalMediaSupport.isEmbeddedCoverInUse(cover))
@@ -59,7 +59,7 @@ class LocalImportCachePlaylistOwnershipTest : LocalPlaylistRepositoryTestSupport
                 references
             },
             referenceSnapshotValid = { mutations.mutationVersion == 0L },
-            fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+            fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
             isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse,
             clearReadCaches = LocalMediaSupport::clearCoverLookupCache
         )

@@ -1,18 +1,18 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.metadata.shouldTryPreferredLyricSource
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal data class NowPlayingLyricsBackgroundInputs(
     val song: SongItem?,
     val local: LocalLyricsScanMetadata?,
-    val downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    val downloaded: DownloadedLyricsBundle?,
     val managed: Boolean,
     val currentMediaUrl: String?,
     val preferWordTimedLyrics: Boolean
@@ -78,7 +78,7 @@ private fun readFullDownloadedLyrics(
     request: NowPlayingLyricsLoadRequest,
     fast: NowPlayingFastLyricsResult,
     sources: NowPlayingLyricsSources
-): ManagedDownloadStorage.DownloadedLyricsBundle? {
+): DownloadedLyricsBundle? {
     val shouldRead = shouldBackfillDownloadedLyricsAfterFastMiss(
         fast.isManagedLocalDownload,
         fast.canReadManagedDownloadLyrics,
@@ -90,9 +90,9 @@ private fun readFullDownloadedLyrics(
 
 private fun tryBackfillDownloadedLyrics(
     request: NowPlayingLyricsLoadRequest,
-    cached: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    cached: DownloadedLyricsBundle?,
     sources: NowPlayingLyricsSources
-): ManagedDownloadStorage.DownloadedLyricsBundle? {
+): DownloadedLyricsBundle? {
     val song = request.song ?: return cached
     NPLogger.d("NowPlayingLyrics", "下载侧载快读不完整，执行一次后台补读: song=${song.name}")
     return runCatching { sources.downloaded(request.context, song) }
@@ -107,9 +107,13 @@ private suspend fun resolveNowPlayingBackgroundLyrics(
     val netease = readNeteaseFallback(inputs, sources)
     val raw = buildBackgroundRawLyrics(inputs, netease)
     val original = resolveBackgroundOriginal(inputs, raw, sources)
+    val resolvedServerSource = resolveBackgroundServerLyricSource(inputs, raw, original)
     val translated = resolveBackgroundTranslated(inputs, raw, sources)
     val phonetic = resolveBackgroundPhonetic(inputs, netease, sources)
-    return overlayConfirmedUserLyrics(inputs.song, buildBackgroundLyricsState(raw, original, translated, phonetic))
+    return overlayConfirmedUserLyrics(
+        inputs.song,
+        buildBackgroundLyricsState(raw, original, translated, phonetic, preferredSource = resolvedServerSource)
+    )
 }
 
 internal data class NowPlayingNeteaseFallback(

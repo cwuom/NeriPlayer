@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.database
 
 import android.app.Application
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -193,6 +194,12 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
                     instance = database
                 }
             }
+        }
+
+        /** 测试用：换成内存库等测试实例并返回旧实例，两边都不会被关闭；测试结束时传回旧实例还原 */
+        @VisibleForTesting
+        fun replaceForTest(database: NeriUserDataDatabase?): NeriUserDataDatabase? = synchronized(this) {
+            instance.also { instance = database }
         }
 
         fun create(context: Context): NeriUserDataDatabase {

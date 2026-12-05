@@ -29,7 +29,7 @@ class LocalAudioImportParsedArtistFallbackTest {
     }
 
     private fun fallback(current: String?, parsed: ParsedManagedDownloadFileName? = this.parsed) =
-        LocalAudioImportManager.resolveParsedArtistFallback(
+        resolveParsedArtistFallback(
             currentArtist = current,
             fallbackArtist = "Unknown Artist",
             parsed = parsed

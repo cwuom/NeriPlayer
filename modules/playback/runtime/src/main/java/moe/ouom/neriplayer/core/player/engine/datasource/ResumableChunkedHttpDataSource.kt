@@ -335,11 +335,11 @@ internal class ResumableChunkedHttpDataSource(
     }
 
     private fun updateRangeLengths(range: OpenedRange, requestedRemaining: Long, startPosition: Long) {
-        val neteasePartial = neteaseChunkSize != null && currentResponseCode == 206
+        val partialResponse = currentResponseCode == 206
         val resolvedChunkLength = ResumableHttpRangeSupport.resolveChunkResponseLength(
             requestedLength = range.spec.length,
             headers = currentResponseHeaders,
-            delegateOpenLength = if (neteasePartial) C.LENGTH_UNSET.toLong() else range.openLength
+            delegateOpenLength = if (partialResponse) C.LENGTH_UNSET.toLong() else range.openLength
         )
         if (resolvedChunkLength <= 0L) {
             closeUpstreamQuietly()
@@ -350,8 +350,10 @@ internal class ResumableChunkedHttpDataSource(
         }
         val boundedChunkLength = resolvedChunkLength.coerceAtMost(range.spec.length)
         // 206 的 Content-Length 只描述这一段，文件总长可以是未知的
-        totalContentLength = if (neteasePartial) {
+        totalContentLength = if (partialResponse) {
             currentResponseHeaders.headerValue("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?: ResumableHttpRangeSupport.resolveQueryContentLength(range.spec.uri.toString())
         } else {
             ResumableHttpRangeSupport.resolveTotalContentLength(range.spec.uri, currentResponseHeaders)
         } ?: totalContentLength
@@ -363,7 +365,7 @@ internal class ResumableChunkedHttpDataSource(
                 totalContentLength != null -> {
                     (totalContentLength!! - startPosition).coerceAtLeast(0L)
                 }
-                !neteasePartial && resolvedChunkLength < range.spec.length -> resolvedChunkLength
+                !partialResponse && resolvedChunkLength < range.spec.length -> resolvedChunkLength
                 else -> C.LENGTH_UNSET.toLong()
             }
         }

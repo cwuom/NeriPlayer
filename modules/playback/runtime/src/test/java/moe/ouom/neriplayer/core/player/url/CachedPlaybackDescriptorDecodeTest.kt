@@ -24,8 +24,8 @@ class CachedPlaybackDescriptorDecodeTest {
 
     @After
     fun clearCacheReference() {
-        PlayerManager.cache = null
-        clearPlaybackCacheSafetyForTesting()
+        PlayerManager.engine.installForTest(cache = null)
+        PlayerManager.playbackCacheDescriptors.clearPlaybackCacheSafetyForTesting()
     }
 
     @Test
@@ -82,9 +82,9 @@ class CachedPlaybackDescriptorDecodeTest {
     fun `clearing an unsafe key needs a non blank key and the active cache`() {
         val mediaCache = mock(Cache::class.java)
 
-        assertTrue(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, " "))
-        PlayerManager.cache = mock(Cache::class.java)
-        assertFalse(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, "stale-cache"))
+        assertTrue(PlayerManager.playbackCacheDescriptors.clearPlaybackCacheKeyUnsafe(mediaCache, " "))
+        PlayerManager.engine.installForTest(cache = mock(Cache::class.java))
+        assertFalse(PlayerManager.playbackCacheDescriptors.clearPlaybackCacheKeyUnsafe(mediaCache, "stale-cache"))
         verifyNoInteractions(mediaCache)
     }
 
@@ -97,12 +97,12 @@ class CachedPlaybackDescriptorDecodeTest {
                 ContentMetadataMutations().set(CACHED_PLAYBACK_CACHE_UNSAFE_METADATA_KEY, "1")
             )
         )
-        PlayerManager.cache = mediaCache
-        PlayerManager.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+        PlayerManager.engine.installForTest(cache = mediaCache)
+        PlayerManager.playbackCacheDescriptors.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
 
-        assertTrue(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
+        assertTrue(PlayerManager.playbackCacheDescriptors.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
 
-        assertFalse(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
+        assertFalse(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
         val mutations = ArgumentCaptor.forClass(ContentMetadataMutations::class.java)
         verify(mediaCache, org.mockito.Mockito.times(2))
             .applyContentMetadataMutations(eq(cacheKey), mutations.capture())
@@ -114,11 +114,11 @@ class CachedPlaybackDescriptorDecodeTest {
         val cacheKey = "stale-cache"
         val mediaCache = mock(Cache::class.java)
         `when`(mediaCache.getContentMetadata(cacheKey)).thenThrow(IllegalStateException("cache released"))
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        assertFalse(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
+        assertFalse(PlayerManager.playbackCacheDescriptors.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
 
-        assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
+        assertTrue(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
     }
 
     @Test
@@ -127,12 +127,12 @@ class CachedPlaybackDescriptorDecodeTest {
         val mediaCache = mock(Cache::class.java)
         val replacementCache = mock(Cache::class.java)
         `when`(mediaCache.getContentMetadata(cacheKey)).thenAnswer {
-            PlayerManager.cache = replacementCache
+            PlayerManager.engine.installForTest(cache = replacementCache)
             DefaultContentMetadata.EMPTY
         }
-        PlayerManager.cache = mediaCache
+        PlayerManager.engine.installForTest(cache = mediaCache)
 
-        assertFalse(PlayerManager.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
+        assertFalse(PlayerManager.playbackCacheDescriptors.clearPlaybackCacheKeyUnsafe(mediaCache, cacheKey))
 
         verify(mediaCache, never()).applyContentMetadataMutations(eq(cacheKey), any(ContentMetadataMutations::class.java))
         verifyNoInteractions(replacementCache)

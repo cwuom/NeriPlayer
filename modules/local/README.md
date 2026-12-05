@@ -48,6 +48,7 @@
 
 #### 缓存清理
 
+- 音频缓存存放在应用数据目录，升级时保留原 UID 和音频；占用统计包含迁移保留目录和恢复目录
 - 保留已下载的音频、歌词和封面
 - `ExtraCacheClearResult` 区分文件释放空间与 Room 可复用空间
 - 删除记录不会立即缩小数据库文件
@@ -175,6 +176,12 @@
 - 整份备份不是跨仓库的原子事务
 - 配置导入与完整播放队列各有容量上限
 
+##### 恢复期间的本地编辑与保存失败
+
+- 歌单和历史分别在自身仓库锁内读取最新数据、合并并提交，保留恢复期间的本地编辑与播放记录
+- 历史恢复确认主存保存成功后才返回；写入失败或取消不会报告导入成功
+- 普通播放记账仍保留原有暂存和重试策略
+
 #### 手动歌单备份预算
 
 - 支持导出大量元数据，继续校验对象数量、单个 JSON token 和单条统计记录
@@ -188,6 +195,13 @@
 - 旧 JSON 导入失败时保留该事件
 - 恢复后先确认实际主存再重试迁移，避免进程重启后重复计数
 - 没有事件 ID 的既有歌单写入仍支持 JSON 回退
+
+#### 流量持久化
+
+- 损坏或不可读的旧 JSON 不提升为空 Room，也不覆盖未知的存储基线
+- JSON 回退文件与主存标记共用 Room 事务，整体成功后才确认落盘
+- Room 提交取消后的下次保存使用最新完整快照，成功后恢复增量写入；JSON 回退同样按完整快照幂等重试
+- 写入前拒绝过期保存代次，避免清空后旧任务恢复旧统计
 
 ### 扫描与本地播放
 
@@ -278,6 +292,7 @@ Configuration import inspects account storage in the backup before restoring any
 
 #### Cache cleanup
 
+- Audio lives in app data storage with its original UID preserved during upgrades; totals include retained migration and recovery stores
 - Preserves downloaded audio, lyrics, and covers
 - `ExtraCacheClearResult` distinguishes freed file bytes from reusable Room space
 - Deleting records does not immediately shrink the database file
@@ -405,6 +420,12 @@ Track playback statistics use Room as their primary store. Startup does not load
 - A full backup is not a cross-repository transaction
 - Config imports and full playback queues each keep their own capacity limit
 
+##### Local edits and persistence failures during restore
+
+- Playlist and history restores read the latest data, merge, and commit under their respective repository locks, preserving concurrent edits and playback records
+- History restoration returns only after primary persistence succeeds; write failures and cancellation cannot report a successful import
+- Ordinary playback accounting retains its existing pending-write and retry behavior
+
 #### Manual playlist backup budgets
 
 - Exports allow large metadata payloads while still enforcing object, token, and statistics-record limits
@@ -418,6 +439,13 @@ Track playback statistics use Room as their primary store. Startup does not load
 - A failed legacy JSON import leaves the event pending
 - Recovery confirms the actual primary store before retrying, preventing duplicate counts after a process restart
 - Existing playlist writes without event IDs retain JSON fallback
+
+#### Traffic persistence
+
+- Corrupt or unreadable legacy JSON never promotes an empty Room store or overwrites an unknown baseline
+- The JSON fallback file and primary-store marker share one Room transaction; persistence is acknowledged only after both succeed
+- After a cancelled Room commit, the next save uses the latest complete snapshot before resuming incremental writes; JSON fallback retries also write a complete snapshot idempotently
+- Writes reject stale persistence generations so older tasks cannot restore traffic after a clear
 
 ### Scans and local playback
 

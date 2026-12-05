@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.viewmodel.tab
 
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
+import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSearchPlaylists
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSearchSongs
 import moe.ouom.neriplayer.common.json.mapObjectsNotNull
@@ -16,9 +17,8 @@ internal fun parseNeteaseSearchResults(
     type: NeteaseExploreSearchType
 ): ParsedNeteaseSearchResult {
     val root = JSONObject(raw)
-    if (root.optInt("code", -1) != 200) {
-        return ParsedNeteaseSearchResult(items = emptyList(), totalCount = null)
-    }
+    // 风控/限流不能显示成“无结果”，交给界面提示用户换网络或稍后再试
+    neteaseApiFailureOrNull(root)?.let { throw it }
 
     val result = root.optJSONObject("result")
         ?: return ParsedNeteaseSearchResult(items = emptyList(), totalCount = null)

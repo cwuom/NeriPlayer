@@ -1,33 +1,35 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadSnapshotIndex {
     fun compose(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
-        metadataEntries: List<ManagedDownloadStorage.StoredEntry>,
+        audioEntries: List<StoredEntry>,
+        metadataEntries: List<StoredEntry>,
         metadataByAudioName: Map<String, DownloadedAudioMetadata>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry>,
+        coverEntries: List<StoredEntry>,
+        lyricEntries: List<StoredEntry>,
         rootEntriesComplete: Boolean = true,
         sidecarEntriesComplete: Boolean = true,
-        pendingAudioEntries: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
+        pendingAudioEntries: List<StoredEntry> = emptyList(),
         pendingMetadataByAudioName: Map<String, DownloadedAudioMetadata> =
             emptyMap(),
         rootEmptyConfirmationPending: Boolean = false
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         val normalizedPendingAudioEntries = (pendingAudioEntries + audioEntries.filter {
             it.isPendingAudioWrite
-        }).distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+        }).distinctBy(StoredEntry::reference)
         val pendingAudioNames = normalizedPendingAudioEntries
             .mapTo(hashSetOf()) { entry ->
                 ManagedDownloadTreeNaming.canonicalLookupName(entry.logicalName)
             }
         val normalizedAudioEntries = audioEntries
-            .filterNot(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
-            .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+            .filterNot(StoredEntry::isPendingAudioWrite)
+            .distinctBy(StoredEntry::reference)
         val metadataEntriesWithAudioNames = metadataEntries
             .mapNotNull { entry ->
                 ManagedDownloadTreeNaming.metadataAudioName(entry.name)?.let { audioName ->
@@ -87,13 +89,13 @@ internal object ManagedDownloadSnapshotIndex {
             val canonicalAudioName = ManagedDownloadTreeNaming.canonicalLookupName(audioName)
             canonicalAudioName !in pendingMetadataNames || canonicalAudioName in pendingAudioNames
         }
-        val coverEntriesByName = coverEntries.associateBy(ManagedDownloadStorage.StoredEntry::name)
-        val lyricEntriesByName = lyricEntries.associateBy(ManagedDownloadStorage.StoredEntry::name)
-        val audioEntriesByStableKey = mutableMapOf<String, MutableList<ManagedDownloadStorage.StoredEntry>>()
-        val audioEntriesBySongId = mutableMapOf<Long, MutableList<ManagedDownloadStorage.StoredEntry>>()
-        val audioEntriesByMediaUri = mutableMapOf<String, MutableList<ManagedDownloadStorage.StoredEntry>>()
-        val audioEntriesByRemoteTrackKey = mutableMapOf<String, MutableList<ManagedDownloadStorage.StoredEntry>>()
-        val audioEntriesWithoutMetadata = mutableListOf<ManagedDownloadStorage.StoredEntry>()
+        val coverEntriesByName = coverEntries.associateBy(StoredEntry::name)
+        val lyricEntriesByName = lyricEntries.associateBy(StoredEntry::name)
+        val audioEntriesByStableKey = mutableMapOf<String, MutableList<StoredEntry>>()
+        val audioEntriesBySongId = mutableMapOf<Long, MutableList<StoredEntry>>()
+        val audioEntriesByMediaUri = mutableMapOf<String, MutableList<StoredEntry>>()
+        val audioEntriesByRemoteTrackKey = mutableMapOf<String, MutableList<StoredEntry>>()
+        val audioEntriesWithoutMetadata = mutableListOf<StoredEntry>()
         val metadataLookupIndex = buildMetadataLookupIndex(normalizedMetadataByAudioName)
 
         normalizedAudioEntries.forEach { entry ->
@@ -126,7 +128,7 @@ internal object ManagedDownloadSnapshotIndex {
             }
         }
 
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+        return DownloadLibrarySnapshot(
             audioEntries = normalizedAudioEntries,
             audioEntriesByLookupKey = buildMap {
                 normalizedAudioEntries.forEach { entry ->
@@ -162,7 +164,7 @@ internal object ManagedDownloadSnapshotIndex {
     private fun metadataForAudioEntry(
         metadataByAudioName: Map<String, DownloadedAudioMetadata>,
         lookupIndex: MetadataLookupIndex,
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): DownloadedAudioMetadata? {
         val canonicalAudioName = ManagedDownloadTreeNaming.canonicalLookupName(audio.name)
         val canonicalLogicalName = ManagedDownloadTreeNaming.canonicalLookupName(audio.logicalName)
@@ -212,10 +214,10 @@ internal object ManagedDownloadSnapshotIndex {
     )
 
     fun applyMetadataWrite(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        metadataEntry: ManagedDownloadStorage.StoredEntry,
+        snapshot: DownloadLibrarySnapshot,
+        metadataEntry: StoredEntry,
         metadata: DownloadedAudioMetadata
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         val targetAudioName = ManagedDownloadTreeNaming.metadataAudioName(metadataEntry.name)
             ?: return snapshot
         val isPendingMetadataWrite = ManagedDownloadTreeNaming.isPendingMetadataName(
@@ -285,11 +287,11 @@ internal object ManagedDownloadSnapshotIndex {
                 }
             }
             val retainedMetadataReferences = metadataEntriesByAudioName.values
-                .mapTo(hashSetOf(), ManagedDownloadStorage.StoredEntry::reference)
+                .mapTo(hashSetOf(), StoredEntry::reference)
             val removedMetadataReferences = snapshot.metadataEntriesByAudioName.values
                 .asSequence()
                 .filter { entry -> entry.reference !in retainedMetadataReferences }
-                .mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::reference)
+                .mapTo(linkedSetOf(), StoredEntry::reference)
             val knownReferences = updateKnownReferences(
                 snapshot = snapshot,
                 removedReferences = removedMetadataReferences,
@@ -322,26 +324,26 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     fun applyStoredEntryWrite(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        storedEntry: ManagedDownloadStorage.StoredEntry,
-        bucket: ManagedDownloadStorage.SnapshotEntryBucket
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+        snapshot: DownloadLibrarySnapshot,
+        storedEntry: StoredEntry,
+        bucket: SnapshotEntryBucket
+    ): DownloadLibrarySnapshot {
         return when (bucket) {
-            ManagedDownloadStorage.SnapshotEntryBucket.AUDIO ->
+            SnapshotEntryBucket.AUDIO ->
                 applyAudioEntryWrite(snapshot, storedEntry)
 
-            ManagedDownloadStorage.SnapshotEntryBucket.COVER,
-            ManagedDownloadStorage.SnapshotEntryBucket.LYRIC ->
+            SnapshotEntryBucket.COVER,
+            SnapshotEntryBucket.LYRIC ->
                 applySidecarWrite(snapshot, storedEntry, bucket)
         }
     }
 
     private fun applySidecarWrite(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        entry: ManagedDownloadStorage.StoredEntry,
-        bucket: ManagedDownloadStorage.SnapshotEntryBucket
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        val covers = bucket == ManagedDownloadStorage.SnapshotEntryBucket.COVER
+        snapshot: DownloadLibrarySnapshot,
+        entry: StoredEntry,
+        bucket: SnapshotEntryBucket
+    ): DownloadLibrarySnapshot {
+        val covers = bucket == SnapshotEntryBucket.COVER
         val entries = if (covers) snapshot.coverEntriesByName else snapshot.lyricEntriesByName
         val replaced = entries.values.filter { it.name == entry.name || it.reference == entry.reference }
         val updatedEntries = entries.toMutableMap().apply {
@@ -369,10 +371,10 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     fun applySidecarRefresh(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry>
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+        snapshot: DownloadLibrarySnapshot,
+        coverEntries: List<StoredEntry>,
+        lyricEntries: List<StoredEntry>
+    ): DownloadLibrarySnapshot {
         if (
             snapshot.sidecarEntriesComplete &&
             snapshot.coverEntriesByName.values.toList() == coverEntries &&
@@ -395,13 +397,13 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     fun applyReferenceDeletes(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         references: Set<String>
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         if (references.isEmpty()) {
             return snapshot
         }
-        fun ManagedDownloadStorage.StoredEntry.matchesDeletedReference(): Boolean {
+        fun StoredEntry.matchesDeletedReference(): Boolean {
             return reference in references || mediaUri in references || localFilePath in references
         }
         val affectsIndexedEntry = snapshot.audioEntries.any {
@@ -445,9 +447,9 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     private fun replaceStoredEntry(
-        entries: Collection<ManagedDownloadStorage.StoredEntry>,
-        storedEntry: ManagedDownloadStorage.StoredEntry
-    ): List<ManagedDownloadStorage.StoredEntry> {
+        entries: Collection<StoredEntry>,
+        storedEntry: StoredEntry
+    ): List<StoredEntry> {
         return entries
             .filterNot { entry ->
                 entry.reference == storedEntry.reference || entry.name == storedEntry.name
@@ -455,9 +457,9 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     private fun applyAudioEntryWrite(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        storedEntry: ManagedDownloadStorage.StoredEntry
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+        snapshot: DownloadLibrarySnapshot,
+        storedEntry: StoredEntry
+    ): DownloadLibrarySnapshot {
         if (storedEntry.isPendingAudioWrite) {
             val replaced = snapshot.pendingAudioEntries.filter { pending ->
                 pending.reference == storedEntry.reference || pending.name == storedEntry.name
@@ -467,7 +469,7 @@ internal object ManagedDownloadSnapshotIndex {
                 pendingAudioEntries = pendingAudioEntries,
                 knownReferences = updateKnownReferences(
                     snapshot = snapshot,
-                    removedReferences = replaced.mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::reference),
+                    removedReferences = replaced.mapTo(linkedSetOf(), StoredEntry::reference),
                     addedReferences = setOf(storedEntry.reference),
                     pendingAudioEntries = pendingAudioEntries
                 )
@@ -552,7 +554,7 @@ internal object ManagedDownloadSnapshotIndex {
             pendingMetadataByAudioName = pendingMetadataByAudioName,
             knownReferences = updateKnownReferences(
                 snapshot = snapshot,
-                removedReferences = removedPending.mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::reference),
+                removedReferences = removedPending.mapTo(linkedSetOf(), StoredEntry::reference),
                 addedReferences = setOf(storedEntry.reference),
                 pendingAudioEntries = pendingAudioEntries
             )
@@ -560,10 +562,10 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     private fun <K> addAudioIndexEntry(
-        index: Map<K, List<ManagedDownloadStorage.StoredEntry>>,
+        index: Map<K, List<StoredEntry>>,
         key: K?,
-        entry: ManagedDownloadStorage.StoredEntry
-    ): Map<K, List<ManagedDownloadStorage.StoredEntry>> {
+        entry: StoredEntry
+    ): Map<K, List<StoredEntry>> {
         if (key == null) return index
         return index.toMutableMap().apply {
             put(key, index[key].orEmpty() + entry)
@@ -583,12 +585,12 @@ internal object ManagedDownloadSnapshotIndex {
     }
 
     private fun updateKnownReferences(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         removedReferences: Set<String>,
         addedReferences: Set<String>,
-        metadataEntriesByAudioName: Map<String, ManagedDownloadStorage.StoredEntry> =
+        metadataEntriesByAudioName: Map<String, StoredEntry> =
             snapshot.metadataEntriesByAudioName,
-        pendingAudioEntries: List<ManagedDownloadStorage.StoredEntry> = snapshot.pendingAudioEntries
+        pendingAudioEntries: List<StoredEntry> = snapshot.pendingAudioEntries
     ): Set<String> {
         if (removedReferences.isEmpty() && addedReferences.isEmpty()) {
             return snapshot.knownReferences

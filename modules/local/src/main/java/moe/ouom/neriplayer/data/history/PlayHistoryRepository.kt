@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import android.annotation.SuppressLint
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import moe.ouom.neriplayer.data.sync.store.preferences.SyncPreferences
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
@@ -157,9 +159,11 @@ internal fun playHistoryAutoSyncDelayMillis(urgency: PlayHistorySyncUrgency): Lo
 
 class PlayHistoryRepository private constructor(
     private val app: Context,
-    private val roomStore: PlayHistoryRoomStore? = null
+    private val roomStore: PlayHistoryRoomStore? = null,
+    storageFactory: (Context) -> SecureTokenStorage = ::SecureTokenStorage,
+    syncPreferencesFactory: (Context) -> SyncPreferences = ::SyncPreferences
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
     private val file: File by lazy { File(app.filesDir, "play_history.json") }
     @Volatile
@@ -174,10 +178,18 @@ class PlayHistoryRepository private constructor(
     private var baselineTrusted = false
     private var pendingUiChanges = false
     val historyFlow: StateFlow<List<PlayedEntry>> = _history
-    private val storage by lazy { SecureTokenStorage(app) }
-    private val syncPreferences by lazy { SyncPreferences(app) }
+    private val storage by lazy { storageFactory(app) }
+    private val syncPreferences by lazy { syncPreferencesFactory(app) }
     private var lastBatchSyncTime = 0L
+    @VisibleForTesting
+    internal fun setLastBatchSyncTimeForTest(timeMillis: Long) {
+        lastBatchSyncTime = timeMillis
+    }
+
     private val historyMutex = Mutex()
+    @VisibleForTesting
+    internal fun historyMutexForTest(): Mutex = historyMutex
+
     private var pendingSettledSyncJob: Job? = null
     // 首次访问常在主线程，读取放到后台；写入都在同一把锁内先完成加载再叠加
     private val initialLoad: Job = scope.launch {
@@ -185,6 +197,14 @@ class PlayHistoryRepository private constructor(
     }
 
     internal suspend fun awaitInitialLoad() = initialLoad.join()
+
+    /** 测试用：换掉后台作用域并返回旧值，旧作用域是否取消由调用方决定 */
+    @VisibleForTesting
+    internal fun replaceScopeForTest(replacement: CoroutineScope): CoroutineScope {
+        val previous = scope
+        scope = replacement
+        return previous
+    }
 
     /** 冷启动时历史在后台加载，加载完成前 [rememberedPlaybackPosition] 只能返回 0 */
     val isHistoryLoaded: Boolean
@@ -648,6 +668,20 @@ class PlayHistoryRepository private constructor(
         }
     }
 
+    internal suspend fun mergeRestoredHistory(entries: List<PlayedEntry>) = withContext(Dispatchers.IO) {
+        historyMutex.withLock {
+            if (!ensureInitializedLocked()) throw IOException("Cannot restore unknown play history", initialLoadFailure)
+            val merged = (entries + _history.value)
+                .sortedByDescending { it.playedAt }
+                .distinctBy { it.identityKey().stableKey() }
+            // 备份恢复必须确认主存提交，不能沿用播放记账的暂存容错
+            persistSnapshotChecked(merged)
+            currentCoroutineContext().ensureActive()
+            _history.value = merged
+            pendingUiChanges = false
+        }
+    }
+
     suspend fun updateHistoryIfUnchanged(
         entries: List<PlayedEntry>,
         expectedMutationVersion: Long
@@ -735,6 +769,14 @@ class PlayHistoryRepository private constructor(
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: PlayHistoryRepository? = null
+
+        @VisibleForTesting
+        internal fun createForTest(
+            context: Context,
+            roomStore: PlayHistoryRoomStore? = null,
+            storageFactory: (Context) -> SecureTokenStorage = ::SecureTokenStorage,
+            syncPreferencesFactory: (Context) -> SyncPreferences = ::SyncPreferences
+        ): PlayHistoryRepository = PlayHistoryRepository(context, roomStore, storageFactory, syncPreferencesFactory)
 
         fun getInstance(context: Context): PlayHistoryRepository {
             return INSTANCE ?: synchronized(this) {

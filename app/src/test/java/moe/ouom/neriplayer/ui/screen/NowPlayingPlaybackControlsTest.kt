@@ -12,8 +12,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.buildNowPlayingProgressInfoPrese
 import moe.ouom.neriplayer.ui.screen.nowplaying.buildNowPlayingProgressInfoSegments
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingProgressFraction
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingVisibleProgressInfoSegments
-import moe.ouom.neriplayer.ui.screen.nowplaying.shouldReserveNowPlayingProgressInfoSpace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,94 +31,60 @@ class NowPlayingPlaybackControlsTest {
         )
         val loaded = buildNowPlayingProgressInfoPresentation(info, true, true, true, 1f, false)
         val loading = buildNowPlayingProgressInfoPresentation(null, true, true, true, 1f, false)
-        assertEquals(listOf("Hi-Res", "FLAC", "96 kHz | 24 bit"), loaded.segments.map { it.label })
-        assertTrue(loaded.reserveRowHeight)
-        assertTrue(loading.segments.isEmpty())
-        assertTrue(loading.reserveRowHeight)
-
-        val disabled = buildNowPlayingProgressInfoPresentation(info, false, false, false, 1f, false)
-        assertTrue(disabled.segments.isEmpty())
-        assertFalse(disabled.reserveRowHeight)
-        val speedOnly = buildNowPlayingProgressInfoPresentation(null, false, false, false, 1.25f, false)
-        assertTrue(speedOnly.segments.isEmpty())
-        assertTrue(speedOnly.reserveRowHeight)
-        val phoneLandscape = buildNowPlayingProgressInfoPresentation(info, true, true, true, 1.25f, true)
-        assertTrue(phoneLandscape.segments.isEmpty())
-        assertFalse(phoneLandscape.reserveRowHeight)
+        assertEquals(listOf("Hi-Res", "FLAC", "24 bit", "96 kHz"), loaded.segments?.map { it.label })
+        assertEquals(emptyList<NowPlayingProgressInfoSegment>(), loading.segments)
     }
 
     @Test
-    fun `information space follows display settings rather than transient audio data`() {
-        listOf(
-            Triple(true, false, false),
-            Triple(false, true, false),
-            Triple(false, false, true)
-        ).forEach { (quality, codec, spec) ->
-            assertTrue(shouldReserveNowPlayingProgressInfoSpace(quality, codec, spec, 1f, false))
-            assertFalse(shouldReserveNowPlayingProgressInfoSpace(quality, codec, spec, 1f, true))
+    fun `row space follows the settings while metadata is loading`() {
+        fun checkRow(quality: Boolean, codec: Boolean, spec: Boolean, speed: Float, phone: Boolean) {
+            val layout = buildNowPlayingProgressInfoPresentation(null, quality, codec, spec, speed, phone)
+            assertEquals(spec || (!phone && (quality || codec || speed == 1.25f)), layout.segments != null)
         }
-        assertFalse(shouldReserveNowPlayingProgressInfoSpace(false, false, false, 1f, false))
-        assertTrue(shouldReserveNowPlayingProgressInfoSpace(false, false, false, 1.25f, false))
-        assertFalse(shouldReserveNowPlayingProgressInfoSpace(false, false, false, 1.004f, false))
-        assertFalse(shouldReserveNowPlayingProgressInfoSpace(true, true, true, 1.25f, true))
-    }
-
-    @Test
-    fun `only phone landscape hides audio badges and rotating back restores the original information`() {
-        val segments = listOf(
-            NowPlayingProgressInfoSegment("高清环绕声", highlighted = true),
-            NowPlayingProgressInfoSegment("FLAC"),
-            NowPlayingProgressInfoSegment("96 kHz | 24 bit")
-        )
-
-        assertTrue(nowPlayingVisibleProgressInfoSegments(
-            segments, phoneLandscape = isNowPlayingPhoneLandscape(true, 599)
-        ).isEmpty())
-        assertSame(segments, nowPlayingVisibleProgressInfoSegments(
-            segments, phoneLandscape = isNowPlayingPhoneLandscape(false, 599)
-        ))
-        listOf(600, 800).forEach { tabletWidth ->
-            listOf(true, false).forEach { landscape ->
-                assertSame(segments, nowPlayingVisibleProgressInfoSegments(
-                    segments, phoneLandscape = isNowPlayingPhoneLandscape(landscape, tabletWidth)
-                ))
-            }
+        for (phone in listOf(false, true)) {
+            checkRow(false, false, false, 1f, phone)
+            checkRow(true, false, false, 1f, phone)
+            checkRow(false, true, false, 1f, phone)
+            checkRow(false, false, true, 1f, phone)
+            checkRow(true, true, true, 1.25f, phone)
+            checkRow(false, false, false, 1.25f, phone)
+            checkRow(false, false, false, 1.004f, phone)
         }
-        assertEquals(3, segments.size)
-        assertTrue(segments.first().highlighted)
     }
 
     @Test
-    fun `tablet audio badges still respect individual display settings`() {
+    fun `phone landscape keeps only the spec and rotation restores the other badges`() {
         val info = PlaybackAudioInfo(
-            source = PlaybackAudioSource.NETEASE,
-            qualityLabel = "Hi-Res",
-            codecLabel = "FLAC",
-            sampleRateHz = 96000,
-            bitDepth = 24
+            PlaybackAudioSource.NETEASE, qualityLabel = "高清环绕声", codecLabel = "FLAC",
+            bitDepth = 24, sampleRateHz = 96_000, bitrateKbps = 3129
         )
-        val tabletLandscape = isNowPlayingPhoneLandscape(true, 800)
-        assertEquals(
-            listOf(NowPlayingProgressInfoSegment("Hi-Res", highlighted = true)),
-            nowPlayingVisibleProgressInfoSegments(
-                buildNowPlayingProgressInfoSegments(info, true, false, false, 1f), tabletLandscape
-            )
+        fun labels(landscape: Boolean, width: Int, showSpec: Boolean) =
+            buildNowPlayingProgressInfoPresentation(info, true, true, showSpec, 1.25f,
+                isNowPlayingPhoneLandscape(landscape, width)).segments?.map { it.label }
+
+        val spec = listOf("24 bit", "96 kHz", "3129 kbps")
+        val badges = listOf("高清环绕声", "1.25x", "FLAC")
+        assertEquals(spec, labels(true, 599, true))
+        assertNull(labels(true, 599, false))
+        assertEquals(badges + spec, labels(false, 599, true))
+        assertEquals(badges, labels(false, 599, false))
+        for (width in listOf(600, 800)) {
+            assertEquals(badges + spec, labels(true, width, true))
+        }
+    }
+
+    @Test
+    fun `tablet badges follow their individual settings in the shared row`() {
+        val info = PlaybackAudioInfo(
+            PlaybackAudioSource.NETEASE, qualityLabel = "Hi-Res", codecLabel = "FLAC", bitrateKbps = 320
         )
-        assertEquals(
-            listOf(NowPlayingProgressInfoSegment("FLAC")),
-            nowPlayingVisibleProgressInfoSegments(
-                buildNowPlayingProgressInfoSegments(info, false, true, false, 1f), tabletLandscape
-            )
-        )
-        assertEquals(
-            listOf(NowPlayingProgressInfoSegment("96 kHz | 24 bit")),
-            nowPlayingVisibleProgressInfoSegments(
-                buildNowPlayingProgressInfoSegments(info, false, false, true, 1f), tabletLandscape
-            )
-        )
-        assertTrue(nowPlayingVisibleProgressInfoSegments(
-            buildNowPlayingProgressInfoSegments(info, false, false, false, 1f), tabletLandscape
-        ).isEmpty())
+        fun segments(quality: Boolean, codec: Boolean, spec: Boolean) =
+            buildNowPlayingProgressInfoPresentation(info, quality, codec, spec, 1f, false).segments
+
+        assertEquals(listOf(NowPlayingProgressInfoSegment("Hi-Res", highlighted = true)), segments(true, false, false))
+        assertEquals(listOf(NowPlayingProgressInfoSegment("FLAC")), segments(false, true, false))
+        assertEquals(listOf(NowPlayingProgressInfoSegment("320 kbps")), segments(false, false, true))
+        assertNull(segments(false, false, false))
     }
 
     @Test
@@ -322,7 +286,8 @@ class NowPlayingPlaybackControlsTest {
                 NowPlayingProgressInfoSegment("Hi-Res", highlighted = true),
                 NowPlayingProgressInfoSegment("1.25x"),
                 NowPlayingProgressInfoSegment("FLAC"),
-                NowPlayingProgressInfoSegment("96 kHz | 24 bit")
+                NowPlayingProgressInfoSegment("24 bit"),
+                NowPlayingProgressInfoSegment("96 kHz")
             ),
             buildNowPlayingProgressInfoSegments(info, true, true, true, 1.25f)
         )

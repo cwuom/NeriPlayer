@@ -2,8 +2,7 @@ package moe.ouom.neriplayer.core.player.service.usb
 
 import android.content.Context
 import android.os.SystemClock
-import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.recoverUsbExclusivePlaybackIfUnhealthy
+import moe.ouom.neriplayer.core.player.service.PlaybackServicePlayerHost
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -25,11 +24,12 @@ internal interface UsbExclusiveKeepAliveServiceHost {
 internal class AndroidUsbExclusiveKeepAlivePort(
     private val context: Context,
     private val host: UsbExclusiveKeepAliveServiceHost,
+    private val playerHost: PlaybackServicePlayerHost,
 ) : UsbExclusiveKeepAlivePort {
-    override fun appInForeground(): Boolean = PlayerManager.usbExclusiveAppInForeground
+    override fun appInForeground(): Boolean = playerHost.usbExclusiveAppInForeground
 
     override fun playbackActive(): Boolean =
-        PlayerManager.isUsbExclusivePlaybackActiveForForegroundService()
+        playerHost.isUsbExclusivePlaybackActiveForForegroundService()
 
     override fun foregroundStarted(): Boolean = host.foregroundStarted()
 
@@ -45,7 +45,7 @@ internal class AndroidUsbExclusiveKeepAlivePort(
             isUsbExclusiveStreamInterfaceClaimed(native.opened, native.streaming, native.transitioning)
         }
         val showFloating = shouldShowUsbExclusiveFloatingKeepAlive(
-            preferenceEnabled = PlayerManager.usbExclusiveFloatingKeepAliveEnabled,
+            preferenceEnabled = playerHost.usbExclusiveFloatingKeepAliveEnabled,
             overlayPermitted = UsbExclusiveFloatingKeepAlive.canDrawOverlays(context)
         )
         UsbExclusiveFloatingKeepAlive.update(context, showFloating, reason)
@@ -71,12 +71,12 @@ internal class AndroidUsbExclusiveKeepAlivePort(
     override fun anchorDiagnostic(): String =
         "${UsbExclusiveBackgroundAudioAnchor.diagnosticSummary()} floating=${UsbExclusiveFloatingKeepAlive.isShowing()}"
 
-    override fun usbPlaybackEnabled(): Boolean = PlayerManager.usbExclusivePlaybackEnabled
+    override fun usbPlaybackEnabled(): Boolean = playerHost.usbExclusivePlaybackEnabled
 
-    override fun transportActive(): Boolean = PlayerManager.isTransportActiveWithoutInitialization()
+    override fun transportActive(): Boolean = playerHost.isTransportActiveWithoutInitialization()
 
     override fun recover(reason: String) {
-        PlayerManager.recoverUsbExclusivePlaybackIfUnhealthy(reason = reason, forceRecovery = true)
+        playerHost.recoverUsbExclusivePlaybackIfUnhealthy(reason = reason, forceRecovery = true)
     }
 
     override fun elapsedRealtime(): Long = SystemClock.elapsedRealtime()

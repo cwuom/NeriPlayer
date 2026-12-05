@@ -1,13 +1,15 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
+import moe.ouom.neriplayer.data.local.media.document.DocumentChildrenQueryResult
+import moe.ouom.neriplayer.data.local.media.document.listDocumentChildrenWithDocumentFile
+import moe.ouom.neriplayer.data.local.media.document.queryDocumentChildrenUncached
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChild
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChildrenQueryResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,7 +51,7 @@ class LocalMediaDocumentFileChildrenFallbackTest {
 
             assertEquals(
                 listOf(song, lyrics),
-                LocalMediaSupport.listDocumentChildrenWithDocumentFile(context, treeUri, PARENT_ID, maxChildren = null)
+                listDocumentChildrenWithDocumentFile(context, treeUri, PARENT_ID, maxChildren = null)
             )
         }
     }
@@ -61,7 +63,7 @@ class LocalMediaDocumentFileChildrenFallbackTest {
         withTreeParent(parent) { _, _ ->
             assertEquals(
                 listOf(song),
-                LocalMediaSupport.listDocumentChildrenWithDocumentFile(context, treeUri, PARENT_ID, maxChildren = 1)
+                listDocumentChildrenWithDocumentFile(context, treeUri, PARENT_ID, maxChildren = 1)
             )
         }
     }
@@ -74,7 +76,7 @@ class LocalMediaDocumentFileChildrenFallbackTest {
         mockStatic(DocumentsContract::class.java).use { contract ->
             contract.`when`<Uri> { DocumentsContract.buildDocumentUri(AUTHORITY, PARENT_ID) }.thenReturn(documentParent)
             mockStatic(DocumentFile::class.java).use { documentFile ->
-                assertTrue(LocalMediaSupport.listDocumentChildrenWithDocumentFile(context, documentBase, PARENT_ID).isEmpty())
+                assertTrue(listDocumentChildrenWithDocumentFile(context, documentBase, PARENT_ID).isEmpty())
                 documentFile.verify { DocumentFile.fromSingleUri(context, documentParent) }
                 documentFile.verifyNoMoreInteractions()
             }
@@ -88,7 +90,7 @@ class LocalMediaDocumentFileChildrenFallbackTest {
         doReturn("content:///document/root").`when`(authorityless).toString()
 
         mockStatic(DocumentFile::class.java).use { documentFile ->
-            assertTrue(LocalMediaSupport.listDocumentChildrenWithDocumentFile(context, authorityless, "root").isEmpty())
+            assertTrue(listDocumentChildrenWithDocumentFile(context, authorityless, "root").isEmpty())
             documentFile.verifyNoInteractions()
         }
     }
@@ -110,7 +112,7 @@ class LocalMediaDocumentFileChildrenFallbackTest {
 
             assertEquals(
                 DocumentChildrenQueryResult(listOf(song), isComplete = true),
-                LocalMediaSupport.queryDocumentChildrenUncached(context, treeUri, PARENT_ID)
+                queryDocumentChildrenUncached(context, treeUri, PARENT_ID)
             )
             documentFile.verifyNoInteractions()
         }
@@ -123,15 +125,15 @@ class LocalMediaDocumentFileChildrenFallbackTest {
         withTreeParent(parent) { _, _ ->
             assertEquals(
                 DocumentChildrenQueryResult(listOf(song), isComplete = false),
-                LocalMediaSupport.queryDocumentChildrenUncached(context, treeUri, PARENT_ID)
+                queryDocumentChildrenUncached(context, treeUri, PARENT_ID)
             )
         }
     }
 
     @Test
     fun `blank parent ids have no listing`() {
-        assertNull(LocalMediaSupport.queryDocumentChildrenUncached(context, treeUri, null))
-        assertNull(LocalMediaSupport.queryDocumentChildrenUncached(context, treeUri, " "))
+        assertNull(queryDocumentChildrenUncached(context, treeUri, null))
+        assertNull(queryDocumentChildrenUncached(context, treeUri, " "))
 
         verifyNoInteractions(resolver)
     }

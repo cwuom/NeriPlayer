@@ -18,10 +18,18 @@ class LanWebSocketServer(
     private val onJoin: (String, String, Boolean, Float) -> Unit,
     private val onMessage: (String, LanMessage) -> Unit,
     private val onLeave: (String) -> Unit,
-    private val onFatal: () -> Unit
+    private val onFatal: () -> Unit,
+    peerCountForTest: ((Int, () -> Unit) -> Int)? = null
 ) : WebSocketServer(InetSocketAddress(0), 2, listOf(Draft_6455(emptyList(), LanCodec.MAX_BYTES))) {
     private data class Peer(val id: String, val connectedAt: Double, @Volatile var joined: Boolean = false, var window: Double = connectedAt, var count: Int = 0, var backlog: Double? = null, var lastSendAt: Double = connectedAt)
-    private val peers = ConcurrentHashMap<WebSocket, Peer>()
+    // 让测试在读取连接数时模拟最后一个连接同时离开
+    private val peers = if (peerCountForTest == null) {
+        ConcurrentHashMap<WebSocket, Peer>()
+    } else {
+        object : ConcurrentHashMap<WebSocket, Peer>() {
+            override val size: Int get() = peerCountForTest(super.size, ::clear)
+        }
+    }
     private val closing = ConcurrentHashMap<WebSocket, Double>()
     val ready = CompletableDeferred<Int>()
     // 房间通过探测和应答判活，库的独立计时器会在进程刚恢复调度时提前关闭连接
@@ -50,7 +58,10 @@ class LanWebSocketServer(
             socket.send(LanCodec.encode(LanMessage("LAN_ERROR", code = "VERSION")))
             socket.close(1008, "Version mismatch"); return
         }
-        if (m.type != "HELLO" || (m.roomId != null && m.roomId != roomId) || name.isNullOrBlank() || name.length > 24) {
+        if (m.type == "HELLO" && m.roomId != null && m.roomId != roomId) {
+            socket.close(LAN_ROOM_DESTROYED_CLOSE_CODE, "Room no longer available"); return
+        }
+        if (m.type != "HELLO" || name.isNullOrBlank() || name.length > 24) {
             socket.close(1008, "Handshake rejected"); return
         }
         synchronized(socket) {
@@ -72,6 +83,10 @@ class LanWebSocketServer(
         runCatching { socket.send(LanCodec.encode(message)) }.onFailure { socket.close(1011, "Send failed") }
     }
     fun disconnect(id: String) { peers.entries.firstOrNull { it.value.id == id }?.key?.closeConnection(1008, "Session closed") }
+    fun destroyRoom() {
+        // 主控主动结束房间时，成员无需等待重连次数耗尽
+        peers.keys.forEach { it.close(LAN_ROOM_DESTROYED_CLOSE_CODE, "Room destroyed") }
+    }
     fun expireHandshakes() {
         val now = clock.nowMs()
         peers.forEach { (socket, peer) ->

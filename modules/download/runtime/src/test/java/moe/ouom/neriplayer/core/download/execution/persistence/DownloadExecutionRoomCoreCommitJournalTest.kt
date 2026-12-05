@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.CoreCommitJournalRecovery.Outcome
+import moe.ouom.neriplayer.core.download.execution.persistence.CoreCommitJournalRecovery.Outcome
 import moe.ouom.neriplayer.data.identity.stableKey
 import org.junit.After
 import org.junit.Assert.assertEquals

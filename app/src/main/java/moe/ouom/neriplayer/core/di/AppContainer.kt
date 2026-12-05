@@ -89,6 +89,7 @@ import moe.ouom.neriplayer.platform.youtube.auth.mergeYouTubeAuthCookieUpdates
 import moe.ouom.neriplayer.data.auth.youtube.YouTubeAuthRotationWorker
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.playlist.sort.LocalPlaylistSortRepository
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.platform.bilibili.cache.BiliCacheRepositories
 import moe.ouom.neriplayer.data.local.platform.bilibili.BiliVideoSkipRepositoryProvider
@@ -119,6 +120,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeStreamRequ
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeInnertubeHost
+import moe.ouom.neriplayer.platform.youtube.api.transport.shouldApplyYouTubeRequestAuth
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureDisabledException
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -334,6 +336,9 @@ object AppContainer {
     val localPlaylistPlaybackStatsRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         LocalPlaylistPlaybackStatsRepository.getInstance(application)
     }
+    val localPlaylistSortRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LocalPlaylistSortRepository(application)
+    }
     /** 心动模式「不喜欢」名单（本地 DataStore，无官方接口可同步）。 */
     val dislikedSongRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DislikedSongRepository(application)
@@ -366,6 +371,9 @@ object AppContainer {
                 }
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
+                }
+                if (!shouldApplyYouTubeRequestAuth(host)) {
+                    return@addInterceptor chain.proceed(request)
                 }
 
                 val authSnapshot = youtubeAuthRepo.captureAuthSnapshot()

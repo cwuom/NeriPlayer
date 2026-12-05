@@ -1,4 +1,4 @@
-[English](./README_EN.md) | [中文](./README.md)
+[English](./README_EN.md) | [中文](./README.md) | [Türkçe](./README_TR.md)
 
 <h1 align="center">NeriPlayer (音理音理!)</h1>
 
@@ -111,7 +111,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 3. 打开“资源库 → 音乐服务器”，选择配置后浏览或搜索专辑、单曲、歌手，点击歌手查看其专辑。
 4. 切换分类时保留关键词，专辑内搜索只筛选当前专辑。
 5. 点击歌曲播放，或收藏、加入队列、加入本地歌单。
-6. 歌词优先读取服务端结构化歌词，不支持时使用标准歌词接口。
+6. 歌词优先读取服务端结构化歌词，不支持时使用标准歌词接口；服务端歌词缺失时复用本地歌曲的在线歌词匹配，保留手动编辑、显式清空和歌词源偏好，匹配结果仅用于客户端，不写回服务器文件。
 7. 长按歌曲或多选后点击“下载到本地”，服务器允许时按原文件格式保存，进度与重试由下载管理负责。
 8. 下载完成后可在本地音乐的“已下载”中播放，断网或移除服务器配置后仍可使用。
 
@@ -137,7 +137,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **多源与本地播放**：网易云音乐、Bilibili、YouTube Music 与本地音频共用一个播放队列。
 - **播放兜底**：网易云音乐不可播时先降音质；开启兜底后按歌名、歌手与时长匹配 Bilibili 候选，连续失败自动跳过。
 - **YouTube Music 兼容**：保留并轮换有效身份 Cookie；缓存的 `player.js` 或播放候选失效时回退到 EJS / HLS。
-- **音效**：自研 DSP 提供内置音效、10 段均衡器、AutoEQ 导入、响度均衡与 32-bit 高解析输出，关闭后完全旁路。
+- **音效**：自研 DSP 提供内置音效、10 段均衡器、AutoEQ 导入、逐曲响度均衡（记忆每首歌的响度，支持 ReplayGain 标签与分源偏移）与 32-bit 高解析输出，关闭后完全旁路。
 - **USB 独占**：支持 UAC1.0 与兼容 UAC2.0 Type I PCM 的 DAC，比特完美输出，可单独关闭插入响应。
 - **DLNA / UPnP 投送**：在播放页输出设备面板扫描或手动添加局域网渲染器，支持无损 FLAC 直传、WAV 兼容后备与在线音源自适应直传。
 - **后台播放**：切到其他应用或从最近任务划掉后，音乐通过媒体前台服务继续播放。
@@ -188,7 +188,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **双界面风格**：Material You 与预览版“简洁（Clean）”，后者支持液态玻璃效果。
 - **主题与显示**：动态取色、自定义背景、歌词字号与 UI 缩放（手机 0.6–1.2x，车载 0.6–1.5x）。
 - **流体背景**：播放页随封面取色的 `RuntimeShader` 背景，响应音频（Android 13+）。
-- **桌面与车机**：三种尺寸的小组件、启动器快捷方式与蓝牙车载信息发布。
+- **桌面与车机**：三种尺寸的小组件均提供标准和全透明款，迷你款采用清晰封面与底部播放控制；支持启动器快捷方式与蓝牙车载信息发布。
 - **大屏适配**：平板横屏固定显示完整歌词分栏，手机横屏可左右切换封面与歌词。
 
 ### 👥 一起听
@@ -206,6 +206,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **脱机模式**：自动感知网络状态，脱机时只使用本地文件与缓存。
 - **安全模式**：JVM / Native 崩溃或系统 ANR 后进入安全模式，可导出日志。
 - **开发者模式**：连点版本号 7 次，启用调试探针与日志查看器。
+- **应用内更新**：在「设置 → 关于 → 软件更新」随时手动检查，可选正式版、Nightly、CI 三个通道。自动检查默认关闭，可在初次设置或该页面开启，只对正式版生效；优先下载增量包，安装前校验 SHA-256，失败时自动改用完整安装包。
 
 ---
 
@@ -234,6 +235,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 
 1. 前往 [Android CI](https://github.com/cwuom/NeriPlayer/actions/workflows/android_ci.yml)，下载最近一次成功构建的 Artifacts 并解压。
 2. 或访问 Telegram 频道 [NeriPlayer CI Builds](https://t.me/neriplayer_ci)。
+3. 或在应用内「设置 → 关于 → 软件更新」选择 CI 通道。master 每次通过 CI 后，安装包会同步到滚动预发布 [`ci-build`](https://github.com/cwuom/NeriPlayer/releases/tag/ci-build)。
 
 > master 分支 CI 默认上传 `arm64-v8a` APK。
 

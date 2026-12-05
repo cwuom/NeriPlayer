@@ -3,15 +3,16 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import androidx.media3.exoplayer.audio.AudioSink
-import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.transport.UsbExclusiveNativeBridge
 
 internal class AndroidUsbExclusiveSinkVolumePort(
-    private val fallbackSink: AudioSink
+    private val fallbackSink: AudioSink,
+    private val host: UsbExclusivePlayerHost
 ) : UsbExclusiveSinkVolumePort {
-    override fun bitPerfect(): Boolean = PlayerManager.usbExclusivePreferences.bitPerfect
+    override fun bitPerfect(): Boolean = host.usbExclusivePreferences.bitPerfect
 
     override fun setNativeBitPerfect(handle: Long, enabled: Boolean) {
         UsbExclusiveNativeBridge.setPlayerBitPerfect(handle, enabled)

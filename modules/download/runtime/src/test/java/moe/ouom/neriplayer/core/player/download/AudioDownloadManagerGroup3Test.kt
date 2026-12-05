@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.player.download
 
+import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
+import moe.ouom.neriplayer.core.player.download.transfer.copyHlsSegmentImpl
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsSegmentSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +19,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
     @Test
     fun `hls checkpoint requires a durable prefix digest`() {
         val digest = "a".repeat(64)
-        val state = AudioDownloadManager.HlsResumeState(
+        val state = HlsResumeState(
             playlistFingerprint = digest,
             nextSegmentIndex = 1,
             downloadedBytes = 3L
@@ -24,12 +27,12 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
         assertTrue(
             "checkpoint must bind the durable output prefix",
-            AudioDownloadManager.serializeHlsResumeState(state)
+            AudioDownloadManager.hlsResumeStore.serialize(state)
                 .contains("durablePrefixSha256")
         )
         assertEquals(
             null,
-            AudioDownloadManager.deserializeHlsResumeState(
+            AudioDownloadManager.hlsResumeStore.deserialize(
                 """{"format":"hls-resume-v2","playlistDigestSha256":"$digest","nextSegmentIndex":1,"downloadedBytes":3}"""
             )
         )
@@ -37,7 +40,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `hls resume rejects a same length file with a different durable prefix`() {
-        val state = AudioDownloadManager.HlsResumeState(
+        val state = HlsResumeState(
             playlistFingerprint = "a".repeat(64),
             nextSegmentIndex = 2,
             downloadedBytes = 8L,
@@ -45,7 +48,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
         )
 
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateCompatible(
+            AudioDownloadManager.hlsResumeStore.isCompatible(
                 state = state,
                 actualFileLength = 8L,
                 actualPrefixSha256 = "c".repeat(64),
@@ -53,7 +56,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
             )
         )
         assertTrue(
-            AudioDownloadManager.isHlsResumeStateCompatible(
+            AudioDownloadManager.hlsResumeStore.isCompatible(
                 state = state,
                 actualFileLength = 8L,
                 actualPrefixSha256 = "b".repeat(64),
@@ -61,7 +64,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
             )
         )
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateCompatible(
+            AudioDownloadManager.hlsResumeStore.isCompatible(
                 state = state,
                 actualFileLength = 7L,
                 actualPrefixSha256 = "b".repeat(64),
@@ -69,7 +72,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
             )
         )
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateCompatible(
+            AudioDownloadManager.hlsResumeStore.isCompatible(
                 state = state.copy(playlistFingerprint = "legacy-int"),
                 actualFileLength = 8L,
                 actualPrefixSha256 = "b".repeat(64),
@@ -84,16 +87,16 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
             "https://example.com/seg-1.ts",
             "https://example.com/seg-2.ts"
         )
-        val fingerprint = AudioDownloadManager.buildHlsPlaylistFingerprint(urls)
+        val fingerprint = AudioDownloadManager.hlsResumeStore.buildPlaylistFingerprint(urls)
         assertEquals(64, fingerprint.length)
-        assertEquals(fingerprint, AudioDownloadManager.buildHlsPlaylistFingerprint(urls))
+        assertEquals(fingerprint, AudioDownloadManager.hlsResumeStore.buildPlaylistFingerprint(urls))
         assertNotEquals(
             fingerprint,
-            AudioDownloadManager.buildHlsPlaylistFingerprint(urls + "https://example.com/seg-3.ts")
+            AudioDownloadManager.hlsResumeStore.buildPlaylistFingerprint(urls + "https://example.com/seg-3.ts")
         )
         assertEquals(
             fingerprint,
-            AudioDownloadManager.buildHlsPlaylistFingerprint(
+            AudioDownloadManager.hlsResumeStore.buildPlaylistFingerprint(
                 listOf(
                     "https://example.com/seg-1.ts?sig=rotated&expire=2",
                     "https://example.com/seg-2.ts?token=new"
@@ -104,10 +107,10 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `hls playlist fingerprint keeps byte range identity`() {
-        val first = AudioDownloadManager.buildHlsPlaylistFingerprint(
+        val first = AudioDownloadManager.hlsResumeStore.buildPlaylistFingerprint(
             listOf("https://example.com/seg.ts?range=0-99")
         )
-        val second = AudioDownloadManager.buildHlsPlaylistFingerprint(
+        val second = AudioDownloadManager.hlsResumeStore.buildPlaylistFingerprint(
             listOf("https://example.com/seg.ts?range=100-199")
         )
 
@@ -116,7 +119,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `hls resume accepts only durable prefix and can discard an extra tail`() {
-        val state = AudioDownloadManager.HlsResumeState(
+        val state = HlsResumeState(
             playlistFingerprint = "a".repeat(64),
             nextSegmentIndex = 2,
             downloadedBytes = 8L,
@@ -124,7 +127,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
         )
 
         assertTrue(
-            AudioDownloadManager.isHlsResumeStateCompatible(
+            AudioDownloadManager.hlsResumeStore.isCompatible(
                 state = state,
                 actualFileLength = 12L,
                 actualPrefixSha256 = "b".repeat(64),
@@ -132,7 +135,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
             )
         )
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateCompatible(
+            AudioDownloadManager.hlsResumeStore.isCompatible(
                 state = state.copy(nextSegmentIndex = 0),
                 actualFileLength = 12L,
                 actualPrefixSha256 = "b".repeat(64),
@@ -143,7 +146,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `hls checkpoint cannot be reused by a different operation`() {
-        val state = AudioDownloadManager.HlsResumeState(
+        val state = HlsResumeState(
             playlistFingerprint = "a".repeat(64),
             nextSegmentIndex = 1,
             downloadedBytes = 8L,
@@ -152,25 +155,25 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
         )
 
         assertTrue(
-            AudioDownloadManager.isHlsResumeStateOwnedByOperation(
+            AudioDownloadManager.hlsResumeStore.isOwnedByOperation(
                 state = state,
                 operationId = "operation-a"
             )
         )
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateOwnedByOperation(
+            AudioDownloadManager.hlsResumeStore.isOwnedByOperation(
                 state = state,
                 operationId = "operation-b"
             )
         )
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateOwnedByOperation(
+            AudioDownloadManager.hlsResumeStore.isOwnedByOperation(
                 state = state.copy(operationId = ""),
                 operationId = "operation-a"
             )
         )
         assertFalse(
-            AudioDownloadManager.isHlsResumeStateOwnedByOperation(
+            AudioDownloadManager.hlsResumeStore.isOwnedByOperation(
                 state = state,
                 operationId = ""
             )
@@ -192,7 +195,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
         val sink = Buffer()
         val traffic = TrafficByteAccumulator(Long.MAX_VALUE) {}
 
-        val copied = AudioDownloadManager.copyHlsSegment(source, sink, traffic)
+        val copied = copyHlsSegmentImpl(source, sink, traffic)
 
         assertEquals(payload.size.toLong(), copied)
         assertTrue(sink.readByteArray().contentEquals(payload))
@@ -209,7 +212,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
         val source = Buffer().write(id3Header).write(footer).write(payload)
         val sink = Buffer()
 
-        val copied = AudioDownloadManager.copyHlsSegment(
+        val copied = copyHlsSegmentImpl(
             source = source,
             sink = sink,
             trafficAccumulator = TrafficByteAccumulator(Long.MAX_VALUE) {}
@@ -256,7 +259,7 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
         val traffic = TrafficByteAccumulator(Long.MAX_VALUE) {}
 
         assertThrows(IllegalStateException::class.java) {
-            AudioDownloadManager.copyHlsSegment(
+            copyHlsSegmentImpl(
                 source = source,
                 sink = sink,
                 trafficAccumulator = traffic,
@@ -267,15 +270,15 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `retry wake signal version advances and wraps safely`() {
-        assertEquals(2L, AudioDownloadManager.advanceRetryWakeSignalVersion(1L))
-        assertEquals(0L, AudioDownloadManager.advanceRetryWakeSignalVersion(Long.MAX_VALUE))
+        assertEquals(2L, AudioDownloadTransferPolicy.advanceRetryWakeSignalVersion(1L))
+        assertEquals(0L, AudioDownloadTransferPolicy.advanceRetryWakeSignalVersion(Long.MAX_VALUE))
     }
 
     @Test
     fun `new transfer clears stale core marker before registering operation`() {
-        val source = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/" +
-                "AudioDownloadManagerRuntime.kt"
+        val source = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
+                "runtime/AudioDownloadSongExecution.kt"
         ).readText()
         val body = methodBody(source, "executeDownloadSong")
         val clearIndex = body.indexOf("operationRegistry.clearCoreCommitted(")

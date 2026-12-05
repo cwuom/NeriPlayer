@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -78,6 +79,34 @@ class YouTubeAuthAutoRefreshManagerTest {
     }
 
     @Test
+    fun `a healthy session still rotates on schedule without a forced refresh`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        withRotationManager(rotationRequests = requests) { manager, saved, _ ->
+            val result = manager.refreshIfNeeded(reason = "synthetic api call", force = false)
+
+            assertEquals("rotated", result.reason)
+            assertEquals("synthetic-rotated", saved().cookies["__Secure-1PSIDTS"])
+            // youtube.com 的会话 cookie 只认自己账号域的轮换端点, 发到 accounts.google.com 一律 401
+            assertEquals("https://accounts.youtube.com/RotateCookies", requests.single().url.toString())
+            assertEquals("https://accounts.youtube.com", requests.single().header("Origin"))
+        }
+    }
+
+    @Test
+    fun `a healthy session between rotations skips the request and never opens a WebView`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        withRotationManager(rotationRequests = requests) { manager, _, _ ->
+            manager.refreshIfNeeded(reason = "synthetic first call", force = false)
+
+            val result = manager.refreshIfNeeded(reason = "synthetic second call", force = false)
+
+            assertEquals("auth_valid", result.reason)
+            assertFalse(result.attempted)
+            assertEquals(1, requests.size)
+        }
+    }
+
+    @Test
     fun `rotation update programming errors are not treated as storage failures`() = runBlocking {
         assertUpdateFailureEscapes(IllegalStateException("synthetic update bug"))
     }
@@ -119,6 +148,7 @@ class YouTubeAuthAutoRefreshManagerTest {
     private suspend fun withRotationManager(
         updateFailure: Exception? = null,
         replaceAuthDuringRotation: ((YouTubeAuthBundle) -> YouTubeAuthBundle)? = null,
+        rotationRequests: MutableList<Request>? = null,
         block: suspend (YouTubeAuthAutoRefreshManager, () -> YouTubeAuthBundle, YouTubeAuthBundle) -> Unit
     ) {
         val context = mock(Context::class.java)
@@ -130,6 +160,7 @@ class YouTubeAuthAutoRefreshManagerTest {
         val store = RefreshTestAuthStore(initial, updateFailure)
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             assertEquals("/RotateCookies", chain.request().url.encodedPath)
+            rotationRequests?.add(chain.request())
             replaceAuthDuringRotation?.let { replace -> store.replaceAuth(replace(store.captureAuthSnapshot().auth)) }
             Response.Builder()
                 .request(chain.request())
@@ -301,7 +332,7 @@ class YouTubeAuthAutoRefreshManagerTest {
 
     @Test
     fun shouldAttemptRefresh_skipsFreshValidAuth() {
-        val decision = invokeShouldAttemptRefresh(
+        val (allowed, reason) = refreshDecision(
             auth = sampleAuth(savedAt = 24L * 60L * 60L * 1000L),
             health = YouTubeAuthHealth(
                 state = YouTubeAuthState.Valid,
@@ -312,13 +343,13 @@ class YouTubeAuthAutoRefreshManagerTest {
             force = false
         )
 
-        assertFalse(decision.allowed)
-        assertEquals("auth_valid", decision.reason)
+        assertFalse(allowed)
+        assertEquals("auth_valid", reason)
     }
 
     @Test
     fun shouldAttemptRefresh_skipsStaleValidAuthWithoutForce() {
-        val decision = invokeShouldAttemptRefresh(
+        val (allowed, reason) = refreshDecision(
             auth = sampleAuth(savedAt = 0L),
             health = YouTubeAuthHealth(
                 state = YouTubeAuthState.Valid,
@@ -329,21 +360,16 @@ class YouTubeAuthAutoRefreshManagerTest {
             force = false
         )
 
-        assertFalse(decision.allowed)
-        assertEquals("auth_valid", decision.reason)
+        assertFalse(allowed)
+        assertEquals("auth_valid", reason)
     }
 
-    private data class GateDecisionSnapshot(
-        val allowed: Boolean,
-        val reason: String
-    )
-
-    private fun invokeShouldAttemptRefresh(
+    private fun refreshDecision(
         auth: YouTubeAuthBundle,
         health: YouTubeAuthHealth,
         now: Long,
         force: Boolean
-    ): GateDecisionSnapshot {
+    ): Pair<Boolean, String> {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         val manager = YouTubeAuthAutoRefreshManager(
@@ -352,25 +378,7 @@ class YouTubeAuthAutoRefreshManagerTest {
             authStore = RefreshTestAuthStore(auth),
             awaitWebViewRoute = { true }
         )
-        val method = YouTubeAuthAutoRefreshManager::class.java.getDeclaredMethod(
-            "shouldAttemptRefresh",
-            YouTubeAuthBundle::class.java,
-            YouTubeAuthHealth::class.java,
-            Long::class.javaPrimitiveType,
-            Boolean::class.javaPrimitiveType
-        )
-        method.isAccessible = true
-        val decision = method.invoke(manager, auth, health, now, force)
-        val allowedField = decision.javaClass.getDeclaredField("allowed").apply {
-            isAccessible = true
-        }
-        val reasonField = decision.javaClass.getDeclaredField("reason").apply {
-            isAccessible = true
-        }
-        return GateDecisionSnapshot(
-            allowed = allowedField.getBoolean(decision),
-            reason = reasonField.get(decision) as String
-        )
+        return manager.shouldAttemptRefreshForTest(auth, health, now, force)
     }
 
     private fun sampleAuth(savedAt: Long): YouTubeAuthBundle {

@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.core.player.metadata
 
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.core.player.persistence.EditableMetadataWriteMode
-import moe.ouom.neriplayer.core.player.persistence.resolveEditableMetadataWriteMode
-import moe.ouom.neriplayer.core.player.persistence.shouldPersistLyricsSidecarsSynchronously
-import moe.ouom.neriplayer.core.player.persistence.shouldSyncDownloadedMetadataAfterMetadataUpdate
-import moe.ouom.neriplayer.core.player.persistence.shouldSyncDownloadedMetadataAfterLyricsUpdate
-import moe.ouom.neriplayer.core.player.persistence.shouldSyncDownloadedMetadataAfterPlaybackHydration
+import moe.ouom.neriplayer.core.player.persistence.metadata.EditableMetadataWriteMode
+import moe.ouom.neriplayer.core.player.persistence.metadata.resolveEditableMetadataWriteMode
+import moe.ouom.neriplayer.core.player.persistence.metadata.shouldPersistLyricsSidecarsSynchronously
+import moe.ouom.neriplayer.core.player.persistence.metadata.shouldSyncDownloadedMetadataAfterMetadataUpdate
+import moe.ouom.neriplayer.core.player.persistence.metadata.shouldSyncDownloadedMetadataAfterLyricsUpdate
+import moe.ouom.neriplayer.core.player.persistence.metadata.shouldSyncDownloadedMetadataAfterPlaybackHydration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

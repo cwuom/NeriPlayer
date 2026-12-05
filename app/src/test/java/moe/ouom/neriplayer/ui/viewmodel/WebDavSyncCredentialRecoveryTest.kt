@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,7 +30,6 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
-import org.mockito.Mockito.mockStatic
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WebDavSyncCredentialRecoveryTest {
@@ -64,17 +64,15 @@ class WebDavSyncCredentialRecoveryTest {
     @Test
     fun `configuration before initialization saves through persistent storage before reporting success`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val model = viewModel()
+        val model = modelWithSuccessfulValidation()
         var saved: List<String>? = null
         mockConstruction(WebDavStorage::class.java) { storage, _ ->
             `when`(storage.isPersistent).thenReturn(true)
             doAnswer { saved = it.arguments.map { value -> value as String }; null }.`when`(storage)
                 .saveConfiguration("https://dav.example", "user", "password", "music")
         }.use {
-            successfulValidation {
-                model.validateAndSaveConfiguration(context, "https://dav.example", "user", "password", "music")
-                testScheduler.runCurrent()
-            }
+            model.validateAndSaveConfiguration(context, "https://dav.example", "user", "password", "music")
+            testScheduler.runCurrent()
         }
 
         assertEquals(listOf("https://dav.example", "user", "password", "music"), saved)
@@ -87,16 +85,14 @@ class WebDavSyncCredentialRecoveryTest {
     fun `failed configuration persistence retains the previous UI state and stops validation`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
-        val model = viewModel(storage)
+        val model = modelWithSuccessfulValidation(storage)
         model.initialize(context)
         testScheduler.runCurrent()
         doAnswer { throw IOException("local write failed") }.`when`(storage)
             .saveConfiguration("https://dav.example", "user", "password", "replacement")
 
-        successfulValidation {
-            model.validateAndSaveConfiguration(context, "https://dav.example", "user", "password", "replacement")
-            testScheduler.runCurrent()
-        }
+        model.validateAndSaveConfiguration(context, "https://dav.example", "user", "password", "replacement")
+        testScheduler.runCurrent()
 
         assertFalse(model.uiState.value.isValidating)
         assertEquals("original", model.uiState.value.basePath)
@@ -109,12 +105,10 @@ class WebDavSyncCredentialRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
         `when`(storage.isPersistent).thenReturn(false)
-        val model = viewModel(storage)
+        val model = modelWithSuccessfulValidation(storage)
 
-        successfulValidation {
-            model.validateAndSaveConfiguration(context, "https://dav.example", "user", "password", "music")
-            testScheduler.runCurrent()
-        }
+        model.validateAndSaveConfiguration(context, "https://dav.example", "user", "password", "music")
+        testScheduler.runCurrent()
 
         assertFalse(model.uiState.value.isConfigured)
         assertFalse(model.uiState.value.isValidating)
@@ -197,21 +191,30 @@ class WebDavSyncCredentialRecoveryTest {
         assertNotNull(model.uiState.value.errorMessage)
     }
 
-    private fun successfulValidation(block: () -> Unit) {
+    private fun modelWithSuccessfulValidation(storage: WebDavStorage? = null): WebDavSyncViewModel {
         val api = mock(WebDavApiClient::class.java)
         `when`(api.validateConnection("https://dav.example", "music")).thenReturn(Result.success(Unit))
         `when`(api.validateConnection("https://dav.example", "replacement")).thenReturn(Result.success(Unit))
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<WebDavApiClient> { createWebDavSyncClient(context, "user", "password") }.thenReturn(api)
-            block()
+        return viewModel(storage) { actualContext, username, password ->
+            assertSame(context, actualContext)
+            assertEquals("user", username)
+            assertEquals("password", password)
+            api
         }
     }
 
-    private fun viewModel(storage: WebDavStorage? = null): WebDavSyncViewModel = WebDavSyncViewModel().also { model ->
+    private fun viewModel(
+        storage: WebDavStorage? = null,
+        createApiClient: (Context, String, String) -> WebDavApiClient = ::createWebDavSyncClient
+    ): WebDavSyncViewModel {
+        val model = if (storage != null) {
+            WebDavSyncViewModel(storage, createApiClient)
+        } else {
+            WebDavSyncViewModel(createApiClient = createApiClient)
+        }
         viewModels += model
         model.ioDispatcher = Dispatchers.Main
-        if (storage != null) WebDavSyncViewModel::class.java.getDeclaredField("storage")
-            .apply { isAccessible = true }.set(model, storage)
+        return model
     }
 
     private fun storage(): WebDavStorage = mock(WebDavStorage::class.java).also {

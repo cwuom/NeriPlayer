@@ -46,16 +46,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSection
@@ -85,7 +81,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
-import moe.ouom.neriplayer.util.media.CoverArtColorCache
 
 // 探索页选中项
 internal sealed class ExploreSelectedItem {
@@ -171,56 +166,17 @@ internal fun ExploreHostScreen(
     renderScene: HostSceneRenderer = PassThroughHostSceneRenderer
 ) {
     var selected by remember { mutableStateOf<ExploreSelectedItem?>(null) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pendingNeteaseCoverWarmupJob by remember { mutableStateOf<Job?>(null) }
-    var pendingNeteaseCoverWarmupToken by remember { mutableIntStateOf(0) }
-
-    fun cancelPendingNeteaseCoverWarmup() {
-        pendingNeteaseCoverWarmupToken += 1
-        pendingNeteaseCoverWarmupJob?.cancel()
-        pendingNeteaseCoverWarmupJob = null
-    }
-
-    fun openAfterNeteaseCoverWarmup(
-        coverUrl: String?,
-        item: ExploreSelectedItem
-    ) {
-        val token = pendingNeteaseCoverWarmupToken + 1
-        pendingNeteaseCoverWarmupToken = token
-        pendingNeteaseCoverWarmupJob?.cancel()
-        pendingNeteaseCoverWarmupJob = scope.launch {
-            CoverArtColorCache.preload(context, coverUrl, offlineMode)
-            if (pendingNeteaseCoverWarmupToken == token) {
-                selected = item
-                pendingNeteaseCoverWarmupJob = null
-            }
-        }
-    }
 
     fun openExploreSelectedItem(item: ExploreSelectedItem) {
-        when (item) {
-            is ExploreSelectedItem.Netease -> {
-                openAfterNeteaseCoverWarmup(item.playlist.picUrl, item)
-            }
-            is ExploreSelectedItem.NeteaseArtistAlbum -> {
-                openAfterNeteaseCoverWarmup(item.album.picUrl, item)
-            }
-            else -> {
-                cancelPendingNeteaseCoverWarmup()
-                selected = item
-            }
-        }
+        selected = item
     }
 
     fun closeSelectedDetail() {
-        cancelPendingNeteaseCoverWarmup()
         selected = resolveExploreSelectedDetailBackTarget(selected)
     }
 
     LaunchedEffect(offlineMode) {
         if (offlineMode) {
-            cancelPendingNeteaseCoverWarmup()
             selected = null
         }
     }
@@ -228,7 +184,6 @@ internal fun ExploreHostScreen(
     // 根页面才知道当前展示的是哪条列表（歌单网格 / YouTube 网格 / 搜索结果），回顶交给它处理
     val exploreRootReselectRequests = remember { MainTabReselectRequests() }
     MainTabReselectEffect(reselectRequests) {
-        cancelPendingNeteaseCoverWarmup()
         if (selected != null) {
             selected = null
         } else {
@@ -362,6 +317,7 @@ internal fun ExploreHostScreen(
                                 },
                                 offlineMode = offlineMode,
                                 onPlay = { pl ->
+                                    if (selected != null) return@ExploreScreen
                                     captureExploreScrollPosition()
                                     AppContainer.launchBackgroundIo {
                                         AppContainer.playlistUsageRepo.recordOpen(
@@ -452,6 +408,7 @@ internal fun ExploreHostScreen(
                                         onBack = ::closeSelectedDetail,
                                         onSongClick = onSongClick,
                                         onAlbumClick = { album ->
+                                            if (selected != current) return@NeteaseArtistDetailScreen
                                             openExploreSelectedItem(
                                                 ExploreSelectedItem.NeteaseArtistAlbum(
                                                     artist = current.artist,

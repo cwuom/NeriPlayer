@@ -3,8 +3,6 @@ package moe.ouom.neriplayer.platform.auth
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,8 +13,10 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.storage.AccountPreferencesOpener
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieKeys
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
+import moe.ouom.neriplayer.platform.bilibili.auth.biliLegacyStoreForTest
 import moe.ouom.neriplayer.platform.netease.auth.CookieKeys
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
+import moe.ouom.neriplayer.platform.netease.auth.neteaseLegacyStoreForTest
 import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import org.junit.Assert.assertEquals
@@ -47,8 +47,8 @@ class AccountCompatibilityStorageTest {
     fun clearLegacyCookies() {
         runBlocking {
             val context = context(temporaryFolder.root)
-            biliLegacyStore(context).edit { it.clear() }
-            neteaseLegacyStore(context).edit { it.clear() }
+            context.biliLegacyStoreForTest().edit { it.clear() }
+            context.neteaseLegacyStoreForTest().edit { it.clear() }
         }
     }
 
@@ -81,7 +81,7 @@ class AccountCompatibilityStorageTest {
     @Test
     fun freshBiliCompatibilityStorageMigratesLegacyCookiesAndSurvivesReopening() = runBlocking {
         val context = context()
-        biliLegacyStore(context).edit {
+        context.biliLegacyStoreForTest().edit {
             it[BiliCookieKeys.COOKIE_JSON] = """{"SESSDATA":"legacy-bili-session"}"""
         }
         AccountPreferencesOpener.fallback(context, "bili_auth_secure_prefs")
@@ -91,7 +91,7 @@ class AccountCompatibilityStorageTest {
         assertEquals("legacy-bili-session", repository.getCookiesOnce()["SESSDATA"])
         assertTrue(repository.requiresCompatibilityStorageWarning)
         assertEquals(0L, repository.getAuthHealthOnce().savedAt)
-        assertNull(biliLegacyStore(context).data.first()[BiliCookieKeys.COOKIE_JSON])
+        assertNull(context.biliLegacyStoreForTest().data.first()[BiliCookieKeys.COOKIE_JSON])
         assertEquals(
             "legacy-bili-session",
             BiliCookieRepository(reopenedContext(context)).getCookiesOnce()["SESSDATA"]
@@ -101,7 +101,7 @@ class AccountCompatibilityStorageTest {
     @Test
     fun freshNeteaseCompatibilityStorageMigratesLegacyCookiesAndSurvivesReopening() = runBlocking {
         val context = context()
-        neteaseLegacyStore(context).edit {
+        context.neteaseLegacyStoreForTest().edit {
             it[CookieKeys.NETEASE_COOKIE_JSON] = """{"MUSIC_U":"legacy-netease-session"}"""
         }
         AccountPreferencesOpener.fallback(context, "netease_auth_secure_prefs")
@@ -113,7 +113,7 @@ class AccountCompatibilityStorageTest {
         assertEquals("8.10.35", repository.getCookiesOnce()["appver"])
         assertTrue(repository.requiresCompatibilityStorageWarning)
         assertEquals(0L, repository.getAuthHealthOnce().savedAt)
-        assertNull(neteaseLegacyStore(context).data.first()[CookieKeys.NETEASE_COOKIE_JSON])
+        assertNull(context.neteaseLegacyStoreForTest().data.first()[CookieKeys.NETEASE_COOKIE_JSON])
         assertEquals(
             "legacy-netease-session",
             NeteaseCookieRepository(reopenedContext(context)).getCookiesOnce()["MUSIC_U"]
@@ -126,7 +126,7 @@ class AccountCompatibilityStorageTest {
         AccountPreferencesOpener.fallback(context, "bili_auth_secure_prefs")
         val repository = BiliCookieRepository(context)
         repository.clear()
-        biliLegacyStore(context).edit {
+        context.biliLegacyStoreForTest().edit {
             it[BiliCookieKeys.COOKIE_JSON] = """{"SESSDATA":"obsolete-bili-session"}"""
         }
 
@@ -139,7 +139,7 @@ class AccountCompatibilityStorageTest {
         AccountPreferencesOpener.fallback(context, "netease_auth_secure_prefs")
         val repository = NeteaseCookieRepository(context)
         repository.clear()
-        neteaseLegacyStore(context).edit {
+        context.neteaseLegacyStoreForTest().edit {
             it[CookieKeys.NETEASE_COOKIE_JSON] = """{"MUSIC_U":"obsolete-netease-session"}"""
         }
 
@@ -150,7 +150,7 @@ class AccountCompatibilityStorageTest {
     fun existingEmptyBiliCompatibilityTombstonePreventsLegacyCookiesFromReturning() = runBlocking {
         val context = context()
         assertTrue(AccountPreferencesOpener.fallback(context, "bili_auth_secure_prefs").edit().clear().commit())
-        biliLegacyStore(context).edit {
+        context.biliLegacyStoreForTest().edit {
             it[BiliCookieKeys.COOKIE_JSON] = """{"SESSDATA":"obsolete-bili-session"}"""
         }
 
@@ -161,7 +161,7 @@ class AccountCompatibilityStorageTest {
     fun existingEmptyNeteaseCompatibilityTombstonePreventsLegacyCookiesFromReturning() = runBlocking {
         val context = context()
         assertTrue(AccountPreferencesOpener.fallback(context, "netease_auth_secure_prefs").edit().clear().commit())
-        neteaseLegacyStore(context).edit {
+        context.neteaseLegacyStoreForTest().edit {
             it[CookieKeys.NETEASE_COOKIE_JSON] = """{"MUSIC_U":"obsolete-netease-session"}"""
         }
 
@@ -258,7 +258,7 @@ class AccountCompatibilityStorageTest {
         val repository = NeteaseCookieRepository(context)
         assertTrue(repository.saveCookies(mapOf("MUSIC_U" to "saved-session")))
         val before = repository.getCookiesOnce()
-        replacePreferences(repository, failedPreferences())
+        repository.setEncryptedPrefsForTest(failedPreferences())
 
         assertFalse(repository.saveCookies(mapOf("MUSIC_U" to "unsaved-session")))
         assertEquals(before, repository.getCookiesOnce())
@@ -273,7 +273,7 @@ class AccountCompatibilityStorageTest {
         val repository = BiliCookieRepository(context)
         repository.saveCookies(mapOf("SESSDATA" to "saved-session"))
         val before = repository.getCookiesOnce()
-        replacePreferences(repository, failedPreferences())
+        repository.setEncryptedPrefsForTest(failedPreferences())
 
         assertThrows(IOException::class.java) {
             repository.saveCookies(mapOf("SESSDATA" to "unsaved-session"))
@@ -290,7 +290,7 @@ class AccountCompatibilityStorageTest {
         val repository = YouTubeAuthRepository(context)
         repository.saveAuth(YouTubeAuthBundle(cookies = mapOf("SAPISID" to "saved-session")))
         val before = repository.getAuthOnce()
-        replacePreferences(repository, failedPreferences())
+        repository.setEncryptedPrefsForTest(failedPreferences())
 
         assertThrows(IOException::class.java) {
             repository.saveAuth(YouTubeAuthBundle(cookies = mapOf("SAPISID" to "unsaved-session")))
@@ -308,15 +308,7 @@ class AccountCompatibilityStorageTest {
         repository.saveAuth(YouTubeAuthBundle(cookies = mapOf("SAPISID" to "saved-session")))
         val before = repository.getAuthOnce()
         val compatibilityBefore = compatibility.all
-        replacePreferences(repository, failedPreferences())
-        repository.javaClass.getDeclaredField("usingCompatibilityStorage").apply {
-            isAccessible = true
-            setBoolean(repository, false)
-        }
-        repository.javaClass.getDeclaredField("usingRecoveryStorage").apply {
-            isAccessible = true
-            setBoolean(repository, true)
-        }
+        repository.setRecoveryStorageForTest(failedPreferences())
 
         assertTrue(repository.isAuthStoragePersistent)
         assertFalse(repository.requiresCompatibilityStorageWarning)
@@ -365,32 +357,6 @@ class AccountCompatibilityStorageTest {
         val directory = temporaryFolder.newFolder()
         context.noBackupFilesDir.copyRecursively(directory, overwrite = true)
         return context(directory)
-    }
-
-    private fun biliLegacyStore(context: Context): DataStore<Preferences> = legacyStore(
-        context,
-        "moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepositoryKt",
-        "getBiliCookieStore"
-    )
-
-    private fun neteaseLegacyStore(context: Context): DataStore<Preferences> = legacyStore(
-        context,
-        "moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepositoryKt",
-        "getCookieDataStore"
-    )
-
-    @Suppress("UNCHECKED_CAST")
-    private fun legacyStore(context: Context, className: String, getterName: String): DataStore<Preferences> {
-        val getter = Class.forName(className).getDeclaredMethod(getterName, Context::class.java)
-        getter.isAccessible = true
-        return getter.invoke(null, context) as DataStore<Preferences>
-    }
-
-    private fun replacePreferences(repository: Any, preferences: SharedPreferences) {
-        repository.javaClass.getDeclaredField("encryptedPrefs").apply {
-            isAccessible = true
-            set(repository, preferences)
-        }
     }
 
     private companion object {

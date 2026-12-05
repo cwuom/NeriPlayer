@@ -103,9 +103,7 @@ internal fun resolveNowPlayingWideLyricsPresentation(
     val effectiveFullPage = fullPage || tabletLyrics
     return NowPlayingWideLyricsPresentation(
         fullPage = effectiveFullPage,
-        coverMode = resolveNowPlayingWideLyricsMode(
-            hasLyrics, preferences.advancedEnabled || tabletLyrics
-        ),
+        coverMode = resolveNowPlayingWideLyricsMode(hasLyrics, preferences.advancedEnabled),
         typography = resolveNowPlayingWideLyricsTypography(
             effectiveFullPage, compactHeight, preferences.fontScales
         ),

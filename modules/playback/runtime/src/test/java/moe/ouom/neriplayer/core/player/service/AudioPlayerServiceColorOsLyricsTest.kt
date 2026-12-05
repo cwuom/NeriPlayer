@@ -66,7 +66,7 @@ class AudioPlayerServiceColorOsLyricsTest {
                 assertEquals(bluetoothPayload, PlayerManager.externalBluetoothLyricPayloadFlow.value)
                 assertEquals(initialNotifications + 1, fixture.notifications)
 
-                PlayerManager.colorOsLockscreenLyricsEnabled = false
+                PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(false)
                 advanceTimeBy(500L)
                 runCurrent()
                 assertNull(fixture.metadata.last().getString("lyricInfo"))
@@ -107,11 +107,9 @@ class AudioPlayerServiceColorOsLyricsTest {
 
     private class Fixture(scope: CoroutineScope) : AutoCloseable {
         private val previousSong = PlayerManager.currentSongFlow.value
-        private val previousEnabled = PlayerManager.colorOsLockscreenLyricsEnabled
+        private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
         private val previousQueue = PlayerManager.currentQueueSnapshot()
-        private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
-        private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-        private val previousEnvironment = environmentField.get(registry)
+        private val previousEnvironment = PlayerDependencies.replaceForTest(null)
         private val song = SongItem(7_300_001L, "Song", "Artist", "Album", 0L, 60_000L, null)
         private val service: AudioPlayerService
         private val serviceScope: CoroutineScope
@@ -130,10 +128,10 @@ class AudioPlayerServiceColorOsLyricsTest {
             val downloads = mock(PlayerDownloadAccess::class.java)
             `when`(downloads.downloadPresenceVersion).thenReturn(MutableStateFlow(0))
             PlayerTestEnvironment.install(repositories = repositories, downloads = downloads)
-            PlayerManager._currentSongFlow.value = song
+            PlayerManager.nowPlaying.publishCurrentSong(song)
             PlayerManager.publishCurrentQueue(listOf(song), 0)
-            PlayerManager.colorOsLockscreenLyricsEnabled = true
-            PlayerManager.colorOsLyricTimelineOwner.begin(null)
+            PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
+            PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
             service = Robolectric.buildService(AudioPlayerService::class.java).get()
             serviceScope = serviceField("serviceScope").get(service) as CoroutineScope
             val source = object : PlaybackServicePresentationSource by AndroidPlaybackServicePresentationSource(service) {
@@ -160,7 +158,7 @@ class AudioPlayerServiceColorOsLyricsTest {
         }
 
         fun publish(text: String) {
-            val owner = PlayerManager.colorOsLyricTimelineOwner
+            val owner = PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner
             val request = owner.begin(song.stableKey())
             assertTrue(owner.publish(request, listOf(LyricEntry(text, 1_000L, 2_000L)), emptyList(), 0L))
         }
@@ -177,11 +175,11 @@ class AudioPlayerServiceColorOsLyricsTest {
         override fun close() {
             serviceScope.cancel()
             invoke("unregisterNoisyReceiverForDestroy")
-            PlayerManager.colorOsLyricTimelineOwner.begin(null)
-            PlayerManager._currentSongFlow.value = previousSong
+            PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
-            PlayerManager.colorOsLockscreenLyricsEnabled = previousEnabled
-            environmentField.set(registry, previousEnvironment)
+            PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(previousEnabled)
+            PlayerDependencies.replaceForTest(previousEnvironment)
         }
     }
 

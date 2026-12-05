@@ -1,0 +1,19 @@
+package moe.ouom.neriplayer.core.download.manager.admission
+
+import android.content.Context
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+
+internal object GlobalDownloadManagerAdmissionPort : DownloadAdmissionPort {
+    override suspend fun recoverPendingAudioWritesFromRoot(context: Context, admissionTicket: Long) {
+        GlobalDownloadManager.recoverPendingAudioWritesFromRoot(context, admissionTicket = admissionTicket)
+    }
+
+    override suspend fun recoverUnfinalizedPublishedAudioFromRoot(context: Context, admissionTicket: Long) =
+        GlobalDownloadManager.recoverUnfinalizedPublishedAudioFromRoot(context, admissionTicket)
+
+    override fun recoverPendingDownloadsForNetworkRestored(context: Context, reason: String) =
+        GlobalDownloadManager.recoverPendingDownloadsForNetworkRestored(context, reason)
+
+    override fun wakeDownloadExecutionPump(context: Context, reason: String): Boolean =
+        GlobalDownloadManager.scheduling.wakeDownloadExecutionPump(context, reason)
+}

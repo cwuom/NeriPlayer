@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import moe.ouom.neriplayer.core.player.engine.datasource.shouldUseResumableChunkedHttpRange
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.lanltw.media.LanMediaStreamInput
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -161,6 +162,9 @@ private fun parseRelayContentRange(header: String?): ByteRange {
 internal fun validateRelayHttpRange(chain: Interceptor.Chain): Response {
     val request = chain.request()
     val response = chain.proceed(request)
+    if (response.code >= 400) {
+        NPLogger.w("LAN-Relay", "stage=upstream-response ${relayRequestContext(request)} httpStatus=${response.code}")
+    }
     if (response.code != 206) return response
     try {
         val range = parseRelayContentRange(response.header("Content-Range"))

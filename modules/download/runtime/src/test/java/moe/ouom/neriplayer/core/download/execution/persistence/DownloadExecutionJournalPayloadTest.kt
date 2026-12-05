@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
+import moe.ouom.neriplayer.core.download.execution.persistence.batch.DownloadExecutionRoomBatchStore
 import android.content.Context
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -33,9 +34,12 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 
 class DownloadExecutionJournalPayloadTest {
+    private val cache = DownloadExecutionNetworkPolicyCache()
+    private val access = DownloadExecutionRoomAccess(cache)
+    private val batches = DownloadExecutionRoomBatchStore(access, cache)
     @After
     fun tearDown() {
-        DownloadExecutionRoomStore.networkPolicyByOperationId.clear()
+        cache.clear()
     }
 
     @Test
@@ -58,19 +62,19 @@ class DownloadExecutionJournalPayloadTest {
 
     @Test
     fun `payload timestamps never move backwards behind the previous write`() {
-        assertEquals(500L, DownloadExecutionRoomStore.nextPayloadUpdatedAt(null, 500L))
-        assertEquals(1_001L, DownloadExecutionRoomStore.nextPayloadUpdatedAt(1_000L, 500L))
-        assertEquals(2_000L, DownloadExecutionRoomStore.nextPayloadUpdatedAt(1_000L, 2_000L))
-        assertEquals(Long.MAX_VALUE, DownloadExecutionRoomStore.nextPayloadUpdatedAt(Long.MAX_VALUE, 5L))
+        assertEquals(500L, nextPayloadUpdatedAt(null, 500L))
+        assertEquals(1_001L, nextPayloadUpdatedAt(1_000L, 500L))
+        assertEquals(2_000L, nextPayloadUpdatedAt(1_000L, 2_000L))
+        assertEquals(Long.MAX_VALUE, nextPayloadUpdatedAt(Long.MAX_VALUE, 5L))
     }
 
     @Test
     fun `commit boundary cancellation applies only to committing work the user has not stopped`() {
-        DownloadExecutionRoomStore.COMMIT_BOUNDARY_CANCEL_STATES.forEach { state ->
-            assertTrue(state, DownloadExecutionRoomStore.requiresCommitBoundaryCancellation(state, false))
-            assertFalse(state, DownloadExecutionRoomStore.requiresCommitBoundaryCancellation(state, true))
+        COMMIT_BOUNDARY_CANCEL_STATES.forEach { state ->
+            assertTrue(state, requiresCommitBoundaryCancellation(state, false))
+            assertFalse(state, requiresCommitBoundaryCancellation(state, true))
         }
-        assertFalse(DownloadExecutionRoomStore.requiresCommitBoundaryCancellation("RUNNING", false))
+        assertFalse(requiresCommitBoundaryCancellation("RUNNING", false))
     }
 
     @Test
@@ -84,9 +88,9 @@ class DownloadExecutionJournalPayloadTest {
             userInitiated = false
         )
 
-        val minimalJson = DownloadExecutionRoomStore.requestToJson(minimal)
+        val minimalJson = requestToJson(minimal)
 
-        assertEquals(DownloadExecutionRoomStore.JOURNAL_PAYLOAD_VERSION, minimalJson.getInt("schemaVersion"))
+        assertEquals(JOURNAL_PAYLOAD_VERSION, minimalJson.getInt("schemaVersion"))
         assertEquals(song.stableKey(), minimalJson.getString("sourceStableKey"))
         assertEquals("lease-minimal", minimalJson.getString("artifactLeaseId"))
         assertFalse(minimalJson.getBoolean("requiresWifiNetwork"))
@@ -97,7 +101,7 @@ class DownloadExecutionJournalPayloadTest {
             assertFalse(key, minimalJson.has(key))
         }
 
-        val routedJson = DownloadExecutionRoomStore.requestToJson(routedRequest(song))
+        val routedJson = requestToJson(routedRequest(song))
 
         assertEquals(4L, routedJson.getLong("attemptId"))
         assertEquals("batch-1", routedJson.getString("batchId"))
@@ -122,7 +126,7 @@ class DownloadExecutionJournalPayloadTest {
         val dao = mock(DownloadOperationDao::class.java)
         val requestedOffsets = stubSourceHint(dao, header, payload)
 
-        assertEquals(payload, DownloadExecutionRoomStore.readSourceHintJson(dao, header))
+        assertEquals(payload, readSourceHintJson(dao, header))
         assertEquals(listOf(1, 65_537), requestedOffsets)
     }
 
@@ -143,9 +147,9 @@ class DownloadExecutionJournalPayloadTest {
         val request = routedRequest(song)
         val header = header(operationId = request.operationId, stableKey = song.stableKey())
         val dao = mock(DownloadOperationDao::class.java)
-        stubSourceHint(dao, header, DownloadExecutionRoomStore.requestToJson(request).toString())
+        stubSourceHint(dao, header, requestToJson(request).toString())
 
-        val read = DownloadExecutionRoomStore.readRequestFromHeader(dao, header)
+        val read = access.readRequestFromHeader(dao, header)
 
         assertTrue(read.payloadWasRead)
         val decoded = checkNotNull(read.request)
@@ -165,7 +169,7 @@ class DownloadExecutionJournalPayloadTest {
         )
         assertEquals(
             false,
-            DownloadExecutionRoomStore.networkPolicyByOperationId[request.operationId]?.requiresWifiNetwork
+            cache.get(request.operationId)
         )
     }
 
@@ -188,13 +192,13 @@ class DownloadExecutionJournalPayloadTest {
         stubSourceHint(
             dao,
             valid,
-            DownloadExecutionRoomStore.requestToJson(
+            requestToJson(
                 DownloadExecutionRequest(operationId = "op-valid", song = song, artifactLeaseId = "lease")
             ).toString()
         )
 
         assertTrue(
-            DownloadExecutionRoomStore.hasOtherValidWaitingStorageMutation(
+            access.hasOtherValidWaitingStorageMutation(
                 database = database,
                 targetOperationId = "op-target",
                 targetLibraryId = "library-a",
@@ -224,7 +228,7 @@ class DownloadExecutionJournalPayloadTest {
         stubSourceHint(
             dao,
             foreignSong,
-            DownloadExecutionRoomStore.requestToJson(
+            requestToJson(
                 DownloadExecutionRequest(operationId = "op-foreign", song = otherSong, artifactLeaseId = "lease")
             ).toString()
         )
@@ -242,7 +246,7 @@ class DownloadExecutionJournalPayloadTest {
         )
 
         assertFalse(
-            DownloadExecutionRoomStore.hasOtherValidWaitingStorageMutation(
+            access.hasOtherValidWaitingStorageMutation(
                 database = database,
                 targetOperationId = "op-target",
                 targetLibraryId = "library-a",
@@ -258,7 +262,7 @@ class DownloadExecutionJournalPayloadTest {
         val context = mock(Context::class.java)
 
         assertFalse(
-            DownloadExecutionRoomStore.transitionStateAtomically(
+            transitionStateInRoom(
                 context = context,
                 operationId = "op-1",
                 expectedStates = emptyList(),
@@ -274,7 +278,7 @@ class DownloadExecutionJournalPayloadTest {
         val batch = batch(totalCount = 3)
         val complete = listOf(member(0), member(1), member(2))
 
-        assertTrue(DownloadExecutionRoomStore.DownloadBatchRecoverySnapshot(batch, complete).isConsistent)
+        assertTrue(DownloadBatchRecoverySnapshot(batch, complete).isConsistent)
         mapOf(
             "missing member" to complete.take(2),
             "out of order ordinals" to listOf(member(1), member(0), member(2)),
@@ -283,7 +287,7 @@ class DownloadExecutionJournalPayloadTest {
         ).forEach { (scenario, members) ->
             assertFalse(
                 scenario,
-                DownloadExecutionRoomStore.DownloadBatchRecoverySnapshot(batch, members).isConsistent
+                DownloadBatchRecoverySnapshot(batch, members).isConsistent
             )
         }
     }
@@ -295,7 +299,7 @@ class DownloadExecutionJournalPayloadTest {
         val batch = batch(totalCount = 2)
         val members = listOf(member(0), member(1))
 
-        DownloadExecutionRoomStore.insertBatchSnapshotInTransaction(database, batch, members)
+        batches.insertBatchSnapshotInTransaction(database, batch, members)
 
         val order = inOrder(batchDao)
         order.verify(batchDao).insertBatch(batch)
@@ -321,7 +325,7 @@ class DownloadExecutionJournalPayloadTest {
             val database = database(batchDao = batchDao)
 
             val error = runCatching {
-                DownloadExecutionRoomStore.insertBatchSnapshotInTransaction(database, batch, members)
+                batches.insertBatchSnapshotInTransaction(database, batch, members)
             }.exceptionOrNull()
 
             assertTrue(expectedMessage, error is IllegalArgumentException)
@@ -337,7 +341,7 @@ class DownloadExecutionJournalPayloadTest {
         val remaining = ArrayDeque(chunks.toList())
         doAnswer { remaining.removeFirst() }.`when`(dao)
             .findSourceHintJsonChunk(anyString(), anyInt(), anyInt(), anyLong())
-        return DownloadExecutionRoomStore.readSourceHintJson(dao, header)
+        return readSourceHintJson(dao, header)
     }
 
     /** Emulates SQLite `length()`/`substr()`, which count code points rather than UTF-16 units. */

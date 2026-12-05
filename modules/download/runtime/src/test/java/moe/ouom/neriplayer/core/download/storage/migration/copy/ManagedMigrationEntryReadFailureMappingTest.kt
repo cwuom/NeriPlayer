@@ -4,7 +4,6 @@ import android.content.Context
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
 import org.junit.Assert.assertEquals
@@ -13,10 +12,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedMigrationEntryReadFailureMappingTest {
     private val context = mock(Context::class.java)
-    private val entry = ManagedDownloadStorage.StoredEntry(
+    private val entry = StoredEntry(
         name = "song.flac",
         reference = "/music/NeriPlayer/song.flac",
         mediaUri = "file:///music/NeriPlayer/song.flac",
@@ -81,7 +81,7 @@ class ManagedMigrationEntryReadFailureMappingTest {
         @Suppress("UNCHECKED_CAST")
         override suspend fun <T> read(
             context: Context,
-            entry: ManagedDownloadStorage.StoredEntry,
+            entry: StoredEntry,
             block: suspend (InputStream) -> T
         ): StorageLookupResult<Result<T>> = result as StorageLookupResult<Result<T>>
     }

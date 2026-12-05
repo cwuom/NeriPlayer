@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_UNSUPPO
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_VOLUME_RISK_THRESHOLD_DBFS
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_LOUDNESS_GAIN_MB
+import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_LOUDNESS_MAX_BOOST_DB
+import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_PITCH
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_SPEED
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_VOLUME_BALANCE
@@ -25,6 +27,7 @@ import moe.ouom.neriplayer.ksp.annotations.AutoSettingIcon
 import moe.ouom.neriplayer.ksp.annotations.SettingAccessMode
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.ksp.annotations.SettingValueType
+import moe.ouom.neriplayer.ksp.annotations.autoIntSetting
 import moe.ouom.neriplayer.ksp.annotations.autoSetting
 import moe.ouom.neriplayer.ksp.annotations.autoStringSetting
 import moe.ouom.neriplayer.ksp.annotations.autoSwitchSetting
@@ -226,6 +229,74 @@ abstract class PlaybackSettingsSection protected constructor() {
     val playbackVolumeBalance = autoSetting(
         titleRes = CoreCommonR.string.settings_playback_volume_balance,
         descriptionRes = CoreCommonR.string.settings_playback_volume_balance_desc
+    )
+
+    @AutoSetting(
+        key = "playback_loudness_max_boost_db",
+        type = SettingValueType.Int,
+        defaultInt = DEFAULT_PLAYBACK_LOUDNESS_MAX_BOOST_DB,
+        order = 127,
+        ui = SettingUiType.Custom,
+        normalizer = PlaybackLoudnessMaxBoostPreference::class
+    )
+    val playbackLoudnessMaxBoostDb = autoIntSetting(
+        key = "playback_loudness_max_boost_db",
+        defaultValue = DEFAULT_PLAYBACK_LOUDNESS_MAX_BOOST_DB,
+        titleRes = CoreCommonR.string.settings_playback_loudness_max_boost,
+        descriptionRes = CoreCommonR.string.settings_playback_loudness_max_boost_desc,
+        icon = AutoSettingIcon.Tune
+    )
+
+    @AutoSetting(
+        key = "playback_loudness_offset_netease_db",
+        type = SettingValueType.Int,
+        defaultInt = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        order = 128,
+        normalizer = PlaybackLoudnessSourceOffsetPreference::class
+    )
+    val playbackLoudnessOffsetNeteaseDb = autoIntSetting(
+        key = "playback_loudness_offset_netease_db",
+        defaultValue = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        titleRes = CoreCommonR.string.settings_playback_loudness_offset_netease
+    )
+
+    @AutoSetting(
+        key = "playback_loudness_offset_bilibili_db",
+        type = SettingValueType.Int,
+        defaultInt = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        order = 129,
+        normalizer = PlaybackLoudnessSourceOffsetPreference::class
+    )
+    val playbackLoudnessOffsetBilibiliDb = autoIntSetting(
+        key = "playback_loudness_offset_bilibili_db",
+        defaultValue = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        titleRes = CoreCommonR.string.settings_playback_loudness_offset_bilibili
+    )
+
+    @AutoSetting(
+        key = "playback_loudness_offset_youtube_music_db",
+        type = SettingValueType.Int,
+        defaultInt = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        order = 132,
+        normalizer = PlaybackLoudnessSourceOffsetPreference::class
+    )
+    val playbackLoudnessOffsetYoutubeMusicDb = autoIntSetting(
+        key = "playback_loudness_offset_youtube_music_db",
+        defaultValue = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        titleRes = CoreCommonR.string.settings_playback_loudness_offset_youtube_music
+    )
+
+    @AutoSetting(
+        key = "playback_loudness_offset_local_db",
+        type = SettingValueType.Int,
+        defaultInt = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        order = 133,
+        normalizer = PlaybackLoudnessSourceOffsetPreference::class
+    )
+    val playbackLoudnessOffsetLocalDb = autoIntSetting(
+        key = "playback_loudness_offset_local_db",
+        defaultValue = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB,
+        titleRes = CoreCommonR.string.settings_playback_loudness_offset_local
     )
 
     @AutoSetting(

@@ -1,10 +1,8 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.runtime.hasHlsResumeState
-import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -12,20 +10,24 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.policy.size.ManagedDownloadSizePolicy
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.resource.watchdog.DownloadTransferStalledException
+import moe.ouom.neriplayer.core.player.download.DownloadTransportKind
+import moe.ouom.neriplayer.core.player.download.YouTubeDownloadResolveAttempt
+import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
+import moe.ouom.neriplayer.data.local.media.displayCoverUrl
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.network.range.ResumableHttpRangeSupport
-import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
-import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.bilibili.api.stream.isBiliStreamHost
+import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHost
-import moe.ouom.neriplayer.data.local.media.displayCoverUrl
+import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
 import okhttp3.Request
-import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.updateWorkingResumeFingerprint
 
 internal class DownloadRangeRestartRequiredException(
     cause: Throwable? = null
@@ -88,9 +90,9 @@ internal object AudioDownloadTransferPolicy {
     internal fun resolveDownloadTransportKind(
         streamType: YouTubePlayableStreamType,
         request: Request
-    ): AudioDownloadManager.DownloadTransportKind {
+    ): DownloadTransportKind {
         if (streamType == YouTubePlayableStreamType.HLS) {
-            return AudioDownloadManager.DownloadTransportKind.HLS
+            return DownloadTransportKind.HLS
         }
         val headers = request.headers.names().associateWith { headerName ->
             request.header(headerName).orEmpty()
@@ -99,9 +101,9 @@ internal object AudioDownloadTransferPolicy {
             YouTubeGoogleVideoRangeSupport.shouldUseChunkedRangeForDownload(request) &&
             !ResumableHttpRangeSupport.hasExplicitRangeHeader(headers)
         ) {
-            AudioDownloadManager.DownloadTransportKind.CHUNKED_RANGE
+            DownloadTransportKind.CHUNKED_RANGE
         } else {
-            AudioDownloadManager.DownloadTransportKind.DIRECT
+            DownloadTransportKind.DIRECT
         }
     }
 
@@ -112,7 +114,7 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun resolveResumeValidatorHeader(
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): String? {
         return fingerprint?.etag?.trim()?.takeIf(::isStrongEtag)
     }
@@ -139,7 +141,7 @@ internal object AudioDownloadTransferPolicy {
 
     internal fun shouldDiscardWorkingFileForResume(
         requestUrl: String,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): Boolean {
         val recordedUrl = fingerprint?.sourceUrl
             ?.trim()
@@ -191,7 +193,7 @@ internal object AudioDownloadTransferPolicy {
     internal fun buildResumeRequest(
         request: Request,
         completedBytes: Long,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): Request {
         val resumeRangeHeader = buildResumeRangeHeader(completedBytes) ?: return request
         val validator = resolveResumeValidatorHeader(fingerprint)
@@ -211,7 +213,7 @@ internal object AudioDownloadTransferPolicy {
         request: Request,
         start: Long,
         length: Long,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?
     ): Request {
         val validator = resolveResumeValidatorHeader(fingerprint)
         return YouTubeGoogleVideoRangeSupport.buildChunkedRequest(
@@ -230,13 +232,13 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun resolveLatestResumeFingerprint(
-        fallback: ManagedDownloadStorage.WorkingResumeFingerprint?,
-        latest: ManagedDownloadStorage.WorkingResumeFingerprint?
-    ): ManagedDownloadStorage.WorkingResumeFingerprint? {
+        fallback: WorkingResumeFingerprint?,
+        latest: WorkingResumeFingerprint?
+    ): WorkingResumeFingerprint? {
         return latest ?: fallback
     }
 
-    internal fun parseContentRange(headers: Map<String, List<String>>): AudioDownloadManager.ParsedContentRange? {
+    internal fun parseContentRange(headers: Map<String, List<String>>): ParsedContentRange? {
         val value = responseHeaderValue(headers, "Content-Range") ?: return null
         val match = Regex("""^bytes\s+(\d+)-(\d+)/(\d+)$""", RegexOption.IGNORE_CASE)
             .matchEntire(value.trim()) ?: return null
@@ -246,7 +248,7 @@ internal object AudioDownloadTransferPolicy {
         if (start < 0L || end < start || total <= end) {
             return null
         }
-        return AudioDownloadManager.ParsedContentRange(start = start, end = end, total = total)
+        return ParsedContentRange(start = start, end = end, total = total)
     }
 
     internal fun parseUnsatisfiedContentRangeTotal(headers: Map<String, List<String>>): Long? {
@@ -267,7 +269,7 @@ internal object AudioDownloadTransferPolicy {
         headers: Map<String, List<String>>,
         expectedStart: Long,
         bodyLength: Long? = null
-    ): AudioDownloadManager.ParsedContentRange {
+    ): ParsedContentRange {
         val range = parseContentRange(headers)
             ?: throw IOException("缺少或非法 Content-Range")
         if (range.start != expectedStart) {
@@ -284,7 +286,7 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun isResumeResponseCompatible(
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
+        fingerprint: WorkingResumeFingerprint?,
         headers: Map<String, List<String>>,
         totalBytes: Long
     ): Boolean {
@@ -309,6 +311,12 @@ internal object AudioDownloadTransferPolicy {
         }?.value?.firstOrNull()?.takeIf(String::isNotBlank)
     }
 
+    /** 续传重置删除工作文件时会顺带删掉空的 operation 暂存目录，重新打开前要补回 */
+    internal fun openWorkingFileOutput(destFile: File, append: Boolean): FileOutputStream {
+        destFile.parentFile?.mkdirs()
+        return FileOutputStream(destFile, append)
+    }
+
     internal fun updateWorkingResumeFingerprint(
         destFile: File,
         requestUrl: String,
@@ -316,9 +324,9 @@ internal object AudioDownloadTransferPolicy {
         expectedContentLength: Long?
     ): Boolean {
         return runCatching {
-            ManagedDownloadStorage.updateWorkingResumeFingerprint(
+            updateWorkingResumeFingerprint(
                 workingFile = destFile,
-                fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(
+                fingerprint = WorkingResumeFingerprint(
                     sourceUrl = requestUrl,
                     etag = responseHeaderValue(headers, "ETag"),
                     lastModified = responseHeaderValue(headers, "Last-Modified"),
@@ -360,7 +368,7 @@ internal object AudioDownloadTransferPolicy {
     }
 
     internal fun shouldPreservePartialDownloadForRetry(
-        transportKind: AudioDownloadManager.DownloadTransportKind?,
+        transportKind: DownloadTransportKind?,
         existingBytes: Long,
         hasHlsResumeState: Boolean
     ): Boolean {
@@ -368,9 +376,9 @@ internal object AudioDownloadTransferPolicy {
             return false
         }
         return when (transportKind) {
-            AudioDownloadManager.DownloadTransportKind.DIRECT,
-            AudioDownloadManager.DownloadTransportKind.CHUNKED_RANGE -> true
-            AudioDownloadManager.DownloadTransportKind.HLS -> hasHlsResumeState
+            DownloadTransportKind.DIRECT,
+            DownloadTransportKind.CHUNKED_RANGE -> true
+            DownloadTransportKind.HLS -> hasHlsResumeState
         }
     }
 
@@ -380,31 +388,31 @@ internal object AudioDownloadTransferPolicy {
 
     internal fun resolveYouTubeDownloadResolveAttempts(
         forceRefresh: Boolean
-    ): List<AudioDownloadManager.YouTubeDownloadResolveAttempt> {
-        val attempts = mutableListOf<AudioDownloadManager.YouTubeDownloadResolveAttempt>()
+    ): List<YouTubeDownloadResolveAttempt> {
+        val attempts = mutableListOf<YouTubeDownloadResolveAttempt>()
         if (!forceRefresh) {
-            attempts += AudioDownloadManager.YouTubeDownloadResolveAttempt(
+            attempts += YouTubeDownloadResolveAttempt(
                 forceRefresh = false,
                 requireDirect = true,
                 timeoutMs = YOUTUBE_DOWNLOAD_SHARED_DIRECT_RESOLVE_TIMEOUT_MS,
                 shareInFlight = true
             )
         }
-        attempts += AudioDownloadManager.YouTubeDownloadResolveAttempt(
+        attempts += YouTubeDownloadResolveAttempt(
             forceRefresh = true,
             requireDirect = true,
             timeoutMs = YOUTUBE_DOWNLOAD_FRESH_DIRECT_RESOLVE_TIMEOUT_MS,
             shareInFlight = false
         )
         if (!forceRefresh) {
-            attempts += AudioDownloadManager.YouTubeDownloadResolveAttempt(
+            attempts += YouTubeDownloadResolveAttempt(
                 forceRefresh = false,
                 requireDirect = false,
                 timeoutMs = YOUTUBE_DOWNLOAD_SHARED_PLAYABLE_RESOLVE_TIMEOUT_MS,
                 shareInFlight = true
             )
         }
-        attempts += AudioDownloadManager.YouTubeDownloadResolveAttempt(
+        attempts += YouTubeDownloadResolveAttempt(
             forceRefresh = true,
             requireDirect = false,
             timeoutMs = YOUTUBE_DOWNLOAD_FRESH_PLAYABLE_RESOLVE_TIMEOUT_MS,
@@ -473,11 +481,20 @@ internal object AudioDownloadTransferPolicy {
         return isRefreshableYouTubeDownloadStatusCode(statusCode)
     }
 
-    // 403 表示服务端拒绝该直链: WEB_REMIX web-GVS 直链在脏 IP 下即便带 pot 也常被 403
-    // (同一直链能 range 播放却下不了) ; 据此让下载重试改走不需 pot 的 HLS 兜底
     internal fun isForbiddenYouTubeDownloadFailure(error: Throwable): Boolean {
         return extractYouTubeDownloadHttpStatus(error) == 403
     }
+
+    /**
+     * 403 之后要不要放弃所有直链改走 HLS
+     *
+     * 被拒的流已经交回解析端时, 只是那个 client 往后排, 其余不需要 token 的直链还能用;
+     * 交不回去 (不知道是哪条流) 或同一次下载已经被拒过一次, 才整体退到 HLS
+     */
+    internal fun shouldAvoidYouTubeDirectAfterForbidden(
+        rejectionReported: Boolean,
+        rejectedBefore: Boolean
+    ): Boolean = !rejectionReported || rejectedBefore
 
     private fun extractYouTubeDownloadHttpStatus(error: Throwable): Int? {
         if (error is java.util.concurrent.CancellationException) {
@@ -534,3 +551,15 @@ internal object AudioDownloadTransferPolicy {
     }
 
 }
+
+internal const val DOWNLOAD_READ_BUFFER_BYTES = 64L * 1024L
+
+internal const val YOUTUBE_DOWNLOAD_PREFERRED_CHUNK_SIZE_BYTES = 4L * 1024L * 1024L
+
+internal const val MAX_HLS_PLAYLIST_BYTES = 1L * 1024L * 1024L
+
+internal const val MAX_HLS_SEGMENT_BYTES = 64L * 1024L * 1024L
+
+internal const val DURABLE_CHECKPOINT_INTERVAL_BYTES = 1L * 1024L * 1024L
+
+internal const val DURABLE_CHECKPOINT_INTERVAL_NS = 500_000_000L

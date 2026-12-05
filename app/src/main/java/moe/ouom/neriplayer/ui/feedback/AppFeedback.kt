@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -123,6 +124,11 @@ object AppFeedback {
 
     @Volatile
     private var lastToastDedupState: FeedbackDedupState? = null
+
+    @VisibleForTesting
+    internal fun clearToastDedupForTest() = synchronized(toastDedupLock) {
+        lastToastDedupState = null
+    }
 
     @Volatile
     private var applicationContext: Context? = null

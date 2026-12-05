@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.download.playback
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -9,6 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class AudioDownloadPlaybackPolicyTest {
     @Test
@@ -93,7 +94,7 @@ class AudioDownloadPlaybackPolicyTest {
             downloadFinalized = true,
             metadataEmbeddingState = DownloadedAudioEmbeddingState.EMBEDDED_VERIFIED
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio),
             metadataByAudioName = mapOf(audio.name to finalized)
         )
@@ -133,7 +134,7 @@ class AudioDownloadPlaybackPolicyTest {
             downloadFinalized = true,
             metadataEmbeddingState = DownloadedAudioEmbeddingState.LEGACY_V15_FINALIZED
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio),
             metadataByAudioName = mapOf(audio.name to finalized)
         )
@@ -158,8 +159,8 @@ class AudioDownloadPlaybackPolicyTest {
         )
     }
 
-    private fun audio(name: String, reference: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun audio(name: String, reference: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

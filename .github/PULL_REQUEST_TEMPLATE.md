@@ -21,8 +21,18 @@
 - [ ] 我已更新相关文档或注释（如适用）/ I have updated relevant documentation or comments (if applicable)
 - [ ] 本次更改没有破坏原有行为 / This change does not break existing behavior
 - [ ] 本次更改向下兼容（如适用）/ This change is backward compatible (if applicable)
+- [ ] 改动只包含一个可独立审查的主题；超过 50 个文件或新增 1000 行时已拆分，或在下方说明无法拆分的原因 / The change covers one independently reviewable topic; above 50 files or 1,000 added lines it is split, or the reason it cannot be split is explained below
 - [ ] 没有提交密钥、Token 或其他敏感信息 / No secrets, tokens, or other sensitive information are committed
 - [ ] UI 变更已附截图或录屏（如适用）/ UI changes include screenshots or recordings (if applicable)
+
+## AI 协助 / AI assistance
+
+- [ ] 未使用 AI Agent 协助开发 / No AI agent was used for this change
+- [ ] 使用了 AI Agent 协助开发 / An AI agent assisted with this change
+
+使用的 AI 模型 / AI model(s) used:
+
+<!-- 使用了 AI Agent 时填写模型名称和版本，多个模型用逗号分隔 / If an AI agent was used, list the model name and version; separate multiple models with commas -->
 
 ## 其他信息 / Additional information
 

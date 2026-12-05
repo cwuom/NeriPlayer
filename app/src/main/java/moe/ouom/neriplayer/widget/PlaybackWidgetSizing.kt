@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.widget
 
 import android.appwidget.AppWidgetManager
-import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import kotlin.math.roundToInt
@@ -11,6 +10,9 @@ internal const val PLAYBACK_WIDGET_DEFAULT_COMPACT_WIDTH_DP = 110
 internal const val PLAYBACK_WIDGET_DEFAULT_HEIGHT_DP = 110
 internal const val PLAYBACK_WIDGET_DEFAULT_STRIP_HEIGHT_DP = 56
 internal const val PLAYBACK_WIDGET_FULL_CARD_MIN_HEIGHT_DP = 180
+private const val PLAYBACK_WIDGET_STRIP_MAX_HEIGHT_DP = 96
+private const val PLAYBACK_WIDGET_STRIP_WIDTH_TO_HEIGHT_RATIO = 4
+private const val PLAYBACK_WIDGET_FULL_CARD_MAX_HEIGHT_FRACTION = 0.6f
 
 internal data class PlaybackWidgetSize(
     val widthDp: Int,
@@ -85,7 +87,8 @@ internal fun playbackWidgetSizeVariantsFromOptions(
         ).coerceIn(1, 1_000),
     )
     val boundsSizes = listOf(fallback, landscape).distinct()
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return boundsSizes
+    if (PlaybackWidgetHostCompat.usesSingleRemoteViews) return boundsSizes.take(1)
+    if (!usesResponsivePlaybackWidgetRemoteViews()) return boundsSizes
     @Suppress("DEPRECATION")
     val hostSizes = options?.getParcelableArrayList<SizeF>(
         AppWidgetManager.OPTION_APPWIDGET_SIZES,
@@ -171,8 +174,34 @@ internal fun playbackWidgetLayoutSpec(
     )
 }
 
+internal fun playbackWidgetContentSize(
+    size: PlaybackWidgetSize,
+    hasProgress: Boolean,
+    isStrip: Boolean = false,
+): PlaybackWidgetSize {
+    val maximumHeightDp = when {
+        isStrip -> (size.widthDp / PLAYBACK_WIDGET_STRIP_WIDTH_TO_HEIGHT_RATIO)
+            .coerceIn(PLAYBACK_WIDGET_DEFAULT_STRIP_HEIGHT_DP, PLAYBACK_WIDGET_STRIP_MAX_HEIGHT_DP)
+        hasProgress -> (size.widthDp * PLAYBACK_WIDGET_FULL_CARD_MAX_HEIGHT_FRACTION)
+            .roundToInt().coerceAtLeast(PLAYBACK_WIDGET_DEFAULT_HEIGHT_DP)
+        else -> return size
+    }
+    return size.copy(heightDp = size.heightDp.coerceIn(1, maximumHeightDp))
+}
+
+internal fun playbackWidgetCompactScrimContentStart(size: PlaybackWidgetSize, fontScale: Float): Float {
+    val spec = playbackWidgetLayoutSpec(size, hasProgress = false)
+    val titleHeight = spec.titleTextSizeSp * fontScale * 1.4f
+    val subtitleHeight = if (fontScale >= 1.3f && size.heightDp < 130) 0f else {
+        spec.subtitleTextSizeSp * fontScale * 1.4f + 2f
+    }
+    // leave space for font metrics above the footer so bright covers keep readable labels
+    val footerHeight = spec.bottomPaddingDp + spec.controlsHeightDp + 6f + titleHeight + subtitleHeight + 8f
+    return ((size.heightDp - footerHeight) / size.heightDp.coerceAtLeast(1)).coerceIn(0.01f, 0.95f)
+}
+
 internal fun fullPlaybackWidgetCardHeightDp(size: PlaybackWidgetSize): Int {
-    return size.heightDp.coerceAtLeast(1)
+    return playbackWidgetContentSize(size, hasProgress = true).heightDp
 }
 
 internal fun shouldUseExpandedFullPlaybackWidgetLayout(

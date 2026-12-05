@@ -1,12 +1,14 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 import java.io.IOException
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongDeleteTarget
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadResult
 import org.junit.Assert.*
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class ManagedDownloadFullDeleteOwnershipTest {
     @Test fun `new execution and original pending receipt share physical publication ownership`() {
@@ -57,7 +59,7 @@ class ManagedDownloadFullDeleteOwnershipTest {
             planOwnedFullLibraryDeletion(inventory(listOfNotNull(audio, receipt.takeIf { hasReceipt }), listOf(owned, foreign),
                 if (hasReceipt) mapOf(receipt.reference to data) else emptyMap()), selectedSongs = listOf(song)).requestedReferences
         } else {
-            val snapshot = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+            val snapshot = emptyDownloadLibrarySnapshot().copy(
                 audioEntries = listOf(audio), audioEntriesByLookupKey = mapOf(audio.reference to audio),
                 metadataEntriesByAudioName = if (hasReceipt) mapOf(audio.name to receipt) else emptyMap(),
                 metadataByAudioName = if (hasReceipt) mapOf(audio.name to data) else emptyMap(),

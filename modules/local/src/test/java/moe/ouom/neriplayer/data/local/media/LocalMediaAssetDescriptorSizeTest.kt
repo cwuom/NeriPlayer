@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.resolveSizeFromAssetDescriptor
 import android.content.ContentResolver
 import android.content.Context
 import android.content.res.AssetFileDescriptor
@@ -26,7 +27,7 @@ class LocalMediaAssetDescriptorSizeTest {
         val descriptor = descriptor(length = 5_242_880L)
         doReturn(descriptor).`when`(resolver).openAssetFileDescriptor(audio, "r")
 
-        assertEquals(5_242_880L, LocalMediaSupport.resolveSizeFromAssetDescriptor(context, audio))
+        assertEquals(5_242_880L, resolveSizeFromAssetDescriptor(context, audio))
         verify(descriptor).close()
     }
 
@@ -34,23 +35,23 @@ class LocalMediaAssetDescriptorSizeTest {
     fun `unknown lengths and missing descriptors have no size`() {
         val unknown = descriptor(length = AssetFileDescriptor.UNKNOWN_LENGTH)
         doReturn(unknown).`when`(resolver).openAssetFileDescriptor(audio, "r")
-        assertNull(LocalMediaSupport.resolveSizeFromAssetDescriptor(context, audio))
+        assertNull(resolveSizeFromAssetDescriptor(context, audio))
         verify(unknown).close()
 
         doReturn(null).`when`(resolver).openAssetFileDescriptor(audio, "r")
-        assertNull(LocalMediaSupport.resolveSizeFromAssetDescriptor(context, audio))
+        assertNull(resolveSizeFromAssetDescriptor(context, audio))
     }
 
     @Test
     fun `provider failures have no size`() {
         doThrow(FileNotFoundException("deleted")).`when`(resolver).openAssetFileDescriptor(audio, "r")
 
-        assertNull(LocalMediaSupport.resolveSizeFromAssetDescriptor(context, audio))
+        assertNull(resolveSizeFromAssetDescriptor(context, audio))
     }
 
     @Test
     fun `remote uris are never opened`() {
-        assertNull(LocalMediaSupport.resolveSizeFromAssetDescriptor(context, uri(scheme = "https")))
+        assertNull(resolveSizeFromAssetDescriptor(context, uri(scheme = "https")))
         verifyNoInteractions(resolver)
     }
 

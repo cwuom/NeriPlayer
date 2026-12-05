@@ -6,7 +6,8 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.media3.common.C
-import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
+import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbExclusiveDeviceSelectionOutcome
 import moe.ouom.neriplayer.core.player.usb.device.selectUsbExclusiveDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBitDepthMode
@@ -55,6 +56,8 @@ internal fun describeUsbInputFormat(
 internal object UsbExclusiveOutputFormatResolver {
     private const val DEFAULT_USB_EXCLUSIVE_DEVICE_KEY = "auto"
     private const val MAX_COMPATIBLE_FALLBACK_SAMPLE_RATES = 12
+    private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort
+
     private data class OutputDescription(
         val sampleRate: Int,
         val channelCount: Int,
@@ -103,8 +106,8 @@ internal object UsbExclusiveOutputFormatResolver {
     ): UsbOutputFormatResolution {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return failure("audio_manager_unavailable")
-        val preferences = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.usbExclusivePreferences
+        val preferences = if (host.isPlayerInitialized()) {
+            host.usbExclusivePreferences
         } else {
             UsbExclusivePreferences()
         }.withBitPerfectSourceFormat()

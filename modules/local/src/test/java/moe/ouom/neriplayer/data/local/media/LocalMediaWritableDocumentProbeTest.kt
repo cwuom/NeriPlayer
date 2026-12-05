@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.isWritableDocumentUri
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -27,17 +28,17 @@ class LocalMediaWritableDocumentProbeTest {
         val descriptor = mock(ParcelFileDescriptor::class.java)
         doReturn(descriptor).`when`(resolver).openFileDescriptor(document, "rw")
 
-        assertTrue(LocalMediaSupport.isWritableDocumentUri(context, document))
+        assertTrue(isWritableDocumentUri(context, document))
         verify(descriptor).close()
     }
 
     @Test
     fun `documents without a descriptor or failing to open are not writable`() {
         doReturn(null).`when`(resolver).openFileDescriptor(document, "rw")
-        assertFalse(LocalMediaSupport.isWritableDocumentUri(context, document))
+        assertFalse(isWritableDocumentUri(context, document))
 
         doThrow(FileNotFoundException("read only volume")).`when`(resolver).openFileDescriptor(document, "rw")
-        assertFalse(LocalMediaSupport.isWritableDocumentUri(context, document))
+        assertFalse(isWritableDocumentUri(context, document))
     }
 
     @Test
@@ -46,7 +47,7 @@ class LocalMediaWritableDocumentProbeTest {
         doThrow(denial).`when`(resolver).openFileDescriptor(document, "rw")
 
         val thrown = assertThrows(SecurityException::class.java) {
-            LocalMediaSupport.isWritableDocumentUri(context, document)
+            isWritableDocumentUri(context, document)
         }
 
         assertSame(denial, thrown)

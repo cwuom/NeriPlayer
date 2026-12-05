@@ -1,20 +1,21 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.shouldApplyDownloadedPlaybackRequest
 import moe.ouom.neriplayer.core.download.policy.shouldTrustDirectPresentDownloadedSongReference
-import java.io.File
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 /** 锁定下载 catalog 与异步扫描之间的发布顺序 */
 class GlobalDownloadManagerCatalogRaceTest {
     @Test
     fun `formal present audio remains usable while snapshot is incomplete`() {
         val reference = "content://provider/downloads/Song.flac"
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Song.flac",
             reference = reference,
             mediaUri = reference,
@@ -22,7 +23,7 @@ class GlobalDownloadManagerCatalogRaceTest {
             sizeBytes = 1L,
             lastModifiedMs = 1L
         )
-        val staleSnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val staleSnapshot = emptyDownloadLibrarySnapshot().copy(
             rootEntriesComplete = false,
             audioEntries = listOf(audio),
             audioEntriesByLookupKey = mapOf(reference to audio),
@@ -74,13 +75,13 @@ class GlobalDownloadManagerCatalogRaceTest {
 
     @Test
     fun `optimistic catalog merge reads and publishes under one mutation lock`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "publishOptimisticDownloadedSongs")
-        val lockIndex = body.indexOf("synchronized(downloadedSongCatalogMutationLock)")
-        val readIndex = body.indexOf("downloadedSongsMutable.value")
-        val publishIndex = body.indexOf("publishDownloadedSongs(")
+        val lockIndex = body.indexOf("synchronized(downloadedSongCatalog.mutationLock)")
+        val readIndex = body.indexOf("downloadedSongCatalog.songs.value")
+        val publishIndex = body.indexOf("catalogPublication.publishDownloadedSongs(")
 
         assertTrue(lockIndex >= 0)
         assertTrue(readIndex > lockIndex)
@@ -89,22 +90,22 @@ class GlobalDownloadManagerCatalogRaceTest {
 
     @Test
     fun `optimistic catalog publication uses a bounded delta instead of a full rebuild`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val body = methodBody(source, "publishOptimisticDownloadedSongs")
 
         assertTrue(body.contains("CatalogPublishMode.DELTA"))
-        assertTrue(body.contains("publishDownloadedSongs("))
+        assertTrue(body.contains("catalogPublication.publishDownloadedSongs("))
         assertTrue(!body.contains("scheduleCatalogReconcile"))
     }
 
     @Test
     fun `finalized publication does not trigger a per-song full catalog reconcile`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "publishFinalizedDownload")
+        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
 
         assertTrue(body.contains("publishCompletedDownloadOptimistically"))
         assertTrue(!body.contains("scheduleCatalogReconcile(context, forceRefresh = false)"))
@@ -112,10 +113,10 @@ class GlobalDownloadManagerCatalogRaceTest {
 
     @Test
     fun `finalized publication reconciles a stale pending reference before promotion`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "publishFinalizedDownload")
+        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
         val reconcileIndex = body.indexOf("corePublicationCoordinator.promoteBeforePublication(")
         val promotionIndex = body.indexOf("ManagedDownloadStorage.promoteFinalizedPendingAudio(")
 
@@ -126,15 +127,15 @@ class GlobalDownloadManagerCatalogRaceTest {
 
     @Test
     fun `scanned catalog replacement rejects concurrent catalog or metadata mutations`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val reloadBody = methodBody(source, "reloadDownloadedSongs")
+        val reloadBody = downloadManagerWorkflowBody(source, "reloadDownloadedSongs")
         val helperBody = methodBody(source, "publishScannedDownloadedSongsIfCurrent")
 
         assertTrue(reloadBody.contains("catalogRevisionAtScanStart"))
         assertTrue(reloadBody.contains("publishScannedDownloadedSongsIfCurrent("))
-        assertTrue(helperBody.contains("synchronized(downloadedSongCatalogMutationLock)"))
+        assertTrue(helperBody.contains("synchronized(downloadedSongCatalog.mutationLock)"))
         assertTrue(helperBody.contains("expectedCatalogRevision"))
         assertTrue(helperBody.contains("expectedMetadataRevision"))
         assertTrue(helperBody.contains("publishDownloadedSongs(context, songs"))
@@ -149,14 +150,14 @@ class GlobalDownloadManagerCatalogRaceTest {
 
     @Test
     fun `downloaded playback cancels and guards an older asynchronous request`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/" +
                 "GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "playDownloadedSong")
+        val body = downloadManagerWorkflowBody(source, "playDownloadedSong")
 
-        assertTrue(body.contains("downloadedPlaybackRequestGeneration.incrementAndGet()"))
-        assertTrue(body.contains("downloadedPlaybackJob?.cancel()"))
+        assertTrue(body.contains("downloadedPlayback.nextRequestGeneration()"))
+        assertTrue(body.contains("downloadedPlayback.replaceJob {"))
         assertTrue(body.contains("isLatestDownloadedPlaybackRequest(requestGeneration)"))
         assertTrue(body.contains("Dispatchers.Main.immediate"))
     }
@@ -165,10 +166,5 @@ class GlobalDownloadManagerCatalogRaceTest {
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
             methodName = methodName
-        )
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
         )
 }

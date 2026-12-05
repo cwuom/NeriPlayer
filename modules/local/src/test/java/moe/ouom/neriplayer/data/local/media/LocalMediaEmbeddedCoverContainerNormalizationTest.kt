@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.normalizeEmbeddedCoverForContainerImpl
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import org.junit.Assert.assertArrayEquals
@@ -21,9 +22,9 @@ class LocalMediaEmbeddedCoverContainerNormalizationTest {
 
     @Test
     fun `non mp4 containers keep the cover bytes with a normalized mime type`() {
-        val flac = LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, "IMAGE/JPG", "flac")
-        val mp3 = LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, null, "mp3")
-        val ogg = LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, "image/webp", "ogg")
+        val flac = normalizeEmbeddedCoverForContainerImpl(source, "IMAGE/JPG", "flac")
+        val mp3 = normalizeEmbeddedCoverForContainerImpl(source, null, "mp3")
+        val ogg = normalizeEmbeddedCoverForContainerImpl(source, "image/webp", "ogg")
 
         assertSame(source, flac?.first)
         assertEquals("image/jpeg", flac?.second)
@@ -35,8 +36,8 @@ class LocalMediaEmbeddedCoverContainerNormalizationTest {
 
     @Test
     fun `mp4 containers keep jpeg and png covers as they are`() {
-        val png = LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, "image/png", " M4A ")
-        val jpeg = LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, "image/pjpeg", "mp4")
+        val png = normalizeEmbeddedCoverForContainerImpl(source, "image/png", " M4A ")
+        val jpeg = normalizeEmbeddedCoverForContainerImpl(source, "image/pjpeg", "mp4")
 
         assertSame(source, png?.first)
         assertEquals("image/png", png?.second)
@@ -67,7 +68,7 @@ class LocalMediaEmbeddedCoverContainerNormalizationTest {
                 }
             }
 
-            val result = LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, "image/webp", "m4a")
+            val result = normalizeEmbeddedCoverForContainerImpl(source, "image/webp", "m4a")
 
             assertArrayEquals(encoded, result?.first)
             assertEquals("image/jpeg", result?.second)
@@ -79,7 +80,7 @@ class LocalMediaEmbeddedCoverContainerNormalizationTest {
     @Test
     fun `mp4 covers that cannot be decoded are dropped`() {
         mockStatic(BitmapFactory::class.java).use { decoder ->
-            assertNull(LocalMediaSupport.normalizeEmbeddedCoverForContainer(source, "image/gif", "m4a"))
+            assertNull(normalizeEmbeddedCoverForContainerImpl(source, "image/gif", "m4a"))
             decoder.verify {
                 BitmapFactory.decodeByteArray(eq(source), eq(0), eq(source.size), any(BitmapFactory.Options::class.java))
             }

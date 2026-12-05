@@ -11,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.batch.ensureDurableBatchSnapshot
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -43,14 +42,14 @@ class DownloadBatchWaitingLifecycleTest {
         withDatabase { database, nextId ->
             val oldSong = fixtureSong(992L)
             val newSong = fixtureSong(993L)
-            val first = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val first = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(oldSong), database = database
             )).identity)
             val store = DownloadRecoveryRoomStore(context, database)
             val oldOperation = store.upsertWaitingStorageMutationWithRequests(
                 listOf(oldSong), batchIdentity = first
             ).operationIds.single()
-            val second = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val second = checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(oldSong, newSong), database = database
             ))
             val secondIdentity = checkNotNull(second.identity)
@@ -81,7 +80,7 @@ class DownloadBatchWaitingLifecycleTest {
         listOf("cancelled", "stopped", "excluded", "unreadable").forEach { mode ->
             withDatabase { database, nextId ->
                 val song = fixtureSong(994L)
-                val first = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+                val first = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                     context, nextId(), listOf(song), database = database
                 )).identity)
                 val operationId = DownloadRecoveryRoomStore(context, database)
@@ -98,7 +97,7 @@ class DownloadBatchWaitingLifecycleTest {
                         arrayOf(operationId)
                     )
                 }
-                val second = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+                val second = checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                     context, nextId(), listOf(song), database = database,
                     excludedOperationIds = if (mode == "excluded") setOf(operationId) else emptySet()
                 ))
@@ -115,7 +114,7 @@ class DownloadBatchWaitingLifecycleTest {
     fun explicitRetryPromotesWaitingIntentWithoutChangingItsOwnerOrNetworkPolicy() = runBlocking {
         withDatabase { database, nextId ->
             val song = fixtureSong(995L)
-            val first = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val first = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(song), database = database
             )).identity)
             val operationId = DownloadRecoveryRoomStore(context, database)
@@ -139,7 +138,7 @@ class DownloadBatchWaitingLifecycleTest {
     fun explicitlyResumedOwnerIsSelectedBeforeANewBatchIsCreated() = runBlocking {
         withDatabase { database, nextId ->
             val song = fixtureSong(996L)
-            val first = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val first = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(song), database = database
             )).identity)
             val store = DownloadRecoveryRoomStore(context, database)
@@ -154,7 +153,7 @@ class DownloadBatchWaitingLifecycleTest {
             assertEquals(1, DownloadExecutionRoomStore.prepareExplicitResumesForStableKeys(
                 context, listOf(song.stableKey()), database
             ))
-            val prepared = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val prepared = checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(song), database = database
             ))
             assertNull(prepared.identity)
@@ -169,7 +168,7 @@ class DownloadBatchWaitingLifecycleTest {
     fun oldRootOwnerIsRehomedWithoutCreatingAnUnboundBatch() = runBlocking {
         withDatabase { database, nextId ->
             val song = fixtureSong(997L)
-            val first = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val first = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(song), database = database
             )).identity)
             val store = DownloadRecoveryRoomStore(context, database)
@@ -183,7 +182,7 @@ class DownloadBatchWaitingLifecycleTest {
                 "UPDATE download_operation SET library_id = ? WHERE operation_id = ?",
                 arrayOf(oldRoot, operationId)
             )
-            val second = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val second = checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(song), database = database
             ))
             assertNull(second.identity)
@@ -202,15 +201,15 @@ class DownloadBatchWaitingLifecycleTest {
     fun forceNewCancellationBoundaryCannotBeHiddenByAnExistingOpenOwner() = runBlocking {
         withDatabase { database, nextId ->
             val song = fixtureSong(998L)
-            val first = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val first = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextId(), listOf(song), database = database
             )).identity)
             val operationId = DownloadRecoveryRoomStore(context, database)
                 .upsertWaitingStorageMutationWithRequests(listOf(song), batchIdentity = first)
                 .operationIds.single()
-            val added = GlobalDownloadManager.cancellationForceNewSongKeys.add(song.stableKey())
+            val added = GlobalDownloadManager.downloadCancellation.markForceNew(song.stableKey())
             try {
-                val second = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+                val second = checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                     context, nextId(), listOf(song), database = database
                 ))
                 assertTrue(second.reusedRequests.isEmpty())
@@ -220,7 +219,7 @@ class DownloadBatchWaitingLifecycleTest {
                 assertEquals(DownloadBatchMemberTerminal.NONE, database.downloadBatchDao()
                     .findMember(checkNotNull(second.identity).batchId, song.stableKey())?.terminalBits)
             } finally {
-                if (added) GlobalDownloadManager.cancellationForceNewSongKeys.remove(song.stableKey())
+                if (added) GlobalDownloadManager.downloadCancellation.clearForceNew(song.stableKey())
             }
         }
     }
@@ -236,10 +235,10 @@ class DownloadBatchWaitingLifecycleTest {
         val ids = mutableListOf<Long>()
         try {
             block(database) {
-                GlobalDownloadManager.batchDownloadPresentationIdGenerator.incrementAndGet().also(ids::add)
+                GlobalDownloadManager.batchPresentations.nextPresentationId().also(ids::add)
             }
         } finally {
-            ids.forEach(GlobalDownloadManager.durableBatchIdentityByPresentationId::remove)
+            ids.forEach(GlobalDownloadManager.batchPresentations::forgetDurableIdentity)
             database.close()
             context.deleteDatabase(name)
         }
@@ -252,12 +251,12 @@ class DownloadBatchWaitingLifecycleTest {
         ).build()
         var database = openDatabase()
         val presentationIds = mutableListOf<Long>()
-        fun nextPresentationId() = GlobalDownloadManager.batchDownloadPresentationIdGenerator
-            .incrementAndGet().also(presentationIds::add)
+        fun nextPresentationId() = GlobalDownloadManager.batchPresentations
+            .nextPresentationId().also(presentationIds::add)
         try {
             val song = SongItem(id = 991L, name = "batch-lifecycle", artist = "fixture", album = "fixture",
                 albumId = 0L, durationMs = 1_000L, coverUrl = null)
-            val firstIdentity = checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val firstIdentity = checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextPresentationId(), listOf(song), database = database
             )).identity)
             val waiting = DownloadRecoveryRoomStore(context, database)
@@ -272,7 +271,7 @@ class DownloadBatchWaitingLifecycleTest {
             database.close()
             database = openDatabase()
 
-            val secondSnapshot = checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+            val secondSnapshot = checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                 context, nextPresentationId(), listOf(song), database = database
             ))
             val secondIdentity = secondSnapshot.identity
@@ -299,7 +298,7 @@ class DownloadBatchWaitingLifecycleTest {
                 database.downloadBatchDao().findOpenBatches().isEmpty())
             assertNull(secondIdentity)
         } finally {
-            presentationIds.forEach(GlobalDownloadManager.durableBatchIdentityByPresentationId::remove)
+            presentationIds.forEach(GlobalDownloadManager.batchPresentations::forgetDurableIdentity)
             database.close()
             context.deleteDatabase(databaseName)
         }

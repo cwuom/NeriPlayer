@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.TerminalTemporaryWriteCleanupRetryPolicy
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,7 +27,7 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
 
     @Test
     fun `scheduler retries persisted cleanup without delaying under its mutex`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val schedulingBody = methodBody(source, "schedulePersistedTerminalTemporaryWriteCleanup")
@@ -43,20 +43,16 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
             .substringBefore("} else {")
         assertTrue(externalWaitBody.contains("failedAttempt = 0"))
         assertFalse(externalWaitBody.contains("delay("))
-        assertFalse(
-            schedulingBody.contains(
-                "terminalTemporaryWriteCleanupMutex.withLock {\n" +
-                    "                            delay("
-            )
-        )
+        // 清理锁只在 owner 方法内短暂持有，调度体不能直接拿锁后挂起等待
+        assertFalse(schedulingBody.contains("terminalTemporaryWriteCleanup.mutex"))
     }
 
     @Test
     fun `startup recovery failure wakes persisted cleanup without a synthetic target name`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val initializationBody = methodBody(source, "initialize")
+        val initializationBody = downloadManagerWorkflowBody(source, "initialize")
         val schedulingBody = methodBody(source, "schedulePersistedTerminalTemporaryWriteCleanup")
 
         assertTrue(initializationBody.contains("startupRecovery.failedCount > 0"))
@@ -70,16 +66,16 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
                 "targetNames: Collection<String> = emptyList()"
             )
         )
-        assertTrue(schedulingBody.contains("terminalTemporaryWriteCleanupWakeRequested = true"))
+        assertTrue(schedulingBody.contains("terminalTemporaryWriteCleanup.enqueue(targetNames)"))
         assertTrue(schedulingBody.contains("cleanupRequested || retryPending"))
     }
 
     @Test
     fun `late startup recovery failure also wakes persisted cleanup`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val observerBody = methodBody(source, "observeStorageStartupRecovery")
+        val observerBody = downloadManagerWorkflowBody(source, "observeStorageStartupRecovery")
 
         assertTrue(observerBody.contains("if (result.failedCount > 0)"))
         assertTrue(
@@ -91,20 +87,20 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
 
     @Test
     fun `single and batch cancellation failures wake persisted cleanup`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val singleCleanupBody = methodBodyFromSignature(
             source,
-            "internal suspend fun GlobalDownloadManager.cleanupCancelledPendingDownloadArtifacts(\n" +
-                "    context: Context,\n" +
-                "    song: SongItem,"
+            "internal suspend fun cleanupCancelledPendingDownloadArtifacts(\n" +
+                "        context: Context,\n" +
+                "        song: SongItem,"
         )
         val batchCleanupBody = methodBodyFromSignature(
             source,
-            "internal suspend fun GlobalDownloadManager.cleanupCancelledPendingDownloadArtifacts(\n" +
-                "    context: Context,\n" +
-                "    operationRequests: Collection<DownloadExecutionRequest>,"
+            "internal suspend fun cleanupCancelledPendingDownloadArtifacts(\n" +
+                "        context: Context,\n" +
+                "        operationRequests: Collection<DownloadExecutionRequest>,"
         )
 
         assertTrue(singleCleanupBody.contains("if (result.failedCount > 0)"))
@@ -120,11 +116,6 @@ class TerminalTemporaryWriteCleanupRetryPolicyTest {
             )
         )
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 
     private fun methodBody(source: String, methodName: String): String =
         moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(

@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,6 +16,7 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadTreeChildRegistryDocumentTest {
     @get:Rule
@@ -223,8 +223,8 @@ class ManagedDownloadTreeChildRegistryDocumentTest {
         )
     }
 
-    private fun storedEntry(name: String, reference: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String, reference: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

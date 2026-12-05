@@ -1,22 +1,22 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import java.io.File
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadMigrationTargetResolver {
     fun resolveFileTarget(
         parent: File,
         displayName: String,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
-        readExistingEntry: (File) -> ManagedDownloadStorage.StoredEntry?,
+        targetEntry: StoredEntry?,
+        readExistingEntry: (File) -> StoredEntry?,
         reserveName: (String) -> String,
-        onReuseMetadata: (ManagedDownloadStorage.StoredEntry) -> Unit,
-        onReuseFile: (ManagedDownloadStorage.StoredEntry) -> Unit,
-        preloadedMetadataCandidates: Collection<ManagedDownloadStorage.StoredEntry>? = null,
-        preloadedExistingEntry: ManagedDownloadStorage.StoredEntry? = null
+        onReuseMetadata: (StoredEntry) -> Unit,
+        onReuseFile: (StoredEntry) -> Unit,
+        preloadedMetadataCandidates: Collection<StoredEntry>? = null,
+        preloadedExistingEntry: StoredEntry? = null
     ): StoredWriteResult {
         val existing = File(parent, displayName)
         val alternateMetadataEntry = if (preloadedMetadataCandidates != null) {
@@ -72,13 +72,13 @@ internal object ManagedDownloadMigrationTargetResolver {
 
     fun resolveTreeTarget(
         displayName: String,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetNames: Set<String>,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
-        existingChildEntry: ManagedDownloadStorage.StoredEntry?,
+        targetEntry: StoredEntry?,
+        existingChildEntry: StoredEntry?,
         reserveName: (String) -> String,
-        onReuseMetadata: (ManagedDownloadStorage.StoredEntry) -> Unit,
-        onReuseFile: (ManagedDownloadStorage.StoredEntry) -> Unit
+        onReuseMetadata: (StoredEntry) -> Unit,
+        onReuseFile: (StoredEntry) -> Unit
     ): StoredWriteResult {
         val alternateMetadataEntry = findAlternateMetadataEntry(
             sourceEntry = sourceEntry,
@@ -106,9 +106,9 @@ internal object ManagedDownloadMigrationTargetResolver {
     }
 
     private fun reusedMetadataTarget(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        targetEntry: ManagedDownloadStorage.StoredEntry?
-    ): ManagedDownloadStorage.StoredEntry? {
+        sourceEntry: StoredEntry,
+        targetEntry: StoredEntry?
+    ): StoredEntry? {
         if (!ManagedDownloadTreeNaming.isMetadataName(sourceEntry.name)) {
             return null
         }
@@ -118,10 +118,10 @@ internal object ManagedDownloadMigrationTargetResolver {
     }
 
     private fun reusedEquivalentTarget(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
-        existingEntry: ManagedDownloadStorage.StoredEntry?
-    ): ManagedDownloadStorage.StoredEntry? {
+        sourceEntry: StoredEntry,
+        targetEntry: StoredEntry?,
+        existingEntry: StoredEntry?
+    ): StoredEntry? {
         return targetEntry
             ?.takeIf { entry -> ManagedDownloadMigrationNamePlanner.isEquivalentMigrationTarget(sourceEntry, entry) }
             ?: existingEntry
@@ -129,10 +129,10 @@ internal object ManagedDownloadMigrationTargetResolver {
     }
 
     private fun findAlternateMetadataEntry(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         displayName: String,
-        candidateEntries: Collection<ManagedDownloadStorage.StoredEntry>
-    ): ManagedDownloadStorage.StoredEntry? {
+        candidateEntries: Collection<StoredEntry>
+    ): StoredEntry? {
         val sourceAudioName = ManagedDownloadTreeNaming.metadataAudioName(sourceEntry.name)
             ?: return null
         return candidateEntries
@@ -148,14 +148,14 @@ internal object ManagedDownloadMigrationTargetResolver {
                         ManagedDownloadTreeNaming.metadataNameOrdinal(it.name, sourceAudioName)
                             ?: Int.MAX_VALUE
                     },
-                    ManagedDownloadStorage.StoredEntry::name
+                    StoredEntry::name
                 )
             )
     }
 
     private fun plannedWriteResult(displayName: String): StoredWriteResult {
         return StoredWriteResult(
-            entry = ManagedDownloadStorage.StoredEntry(
+            entry = StoredEntry(
                 name = displayName,
                 reference = "",
                 mediaUri = "",

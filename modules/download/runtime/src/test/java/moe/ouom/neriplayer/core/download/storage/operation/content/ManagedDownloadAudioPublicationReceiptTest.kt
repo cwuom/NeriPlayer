@@ -6,7 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.io.IOException
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import org.json.JSONObject
 import org.junit.After
@@ -19,6 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadAudioPublicationReceiptTest {
@@ -45,8 +45,8 @@ class ManagedDownloadAudioPublicationReceiptTest {
     /** Context-free invalidation: a context would schedule Room snapshot jobs that cannot open outside the app process. */
     @After
     fun tearDown() {
-        storage.clearTreeDirectoryCache()
-        storage.invalidateSnapshotCache()
+        storage.directoryAccessForTest().clearTreeDirectoryCache()
+        storage.snapshotPublicationForTest().invalidateSnapshotCache()
     }
 
     @Test
@@ -99,16 +99,16 @@ class ManagedDownloadAudioPublicationReceiptTest {
         val formal = File(rootDir, "$FINAL_NAME.npmeta.json")
 
         formal.writeText(identity().put("audioPublicationPending", false).toString())
-        val sealed = storage.readAudioPublicationMetadata(context, root, FINAL_NAME)!!
+        val sealed = storage.publicationReceiptForTest().readAudioPublicationMetadata(context, root, FINAL_NAME)!!
         assertEquals(pending.name, sealed.getJSONObject("audioPublicationReceipt").getString("sourceName"))
         assertFalse(sealed.getBoolean("audioPublicationPending"))
 
         formal.writeText(identity(operationId = "op-other").put("audioPublicationPending", false).toString())
-        assertFalse(storage.readAudioPublicationMetadata(context, root, FINAL_NAME)!!.has("audioPublicationPending"))
+        assertFalse(storage.publicationReceiptForTest().readAudioPublicationMetadata(context, root, FINAL_NAME)!!.has("audioPublicationPending"))
 
         File(rootDir, ".tmp/$FINAL_NAME.npmeta.pending.json").writeText(identity().put("audioPublicationReceipt", "x").toString())
         assertThrows(IOException::class.java) {
-            storage.readAudioPublicationMetadata(context, root, FINAL_NAME)
+            storage.publicationReceiptForTest().readAudioPublicationMetadata(context, root, FINAL_NAME)
         }
     }
 
@@ -117,7 +117,7 @@ class ManagedDownloadAudioPublicationReceiptTest {
         writePendingMetadata(identity())
 
         assertFalse(
-            storage.resumeAudioPublicationCopy(
+            storage.publicationReceiptForTest().resumeAudioPublicationCopy(
                 context, root, pending.name, FINAL_NAME, target.absolutePath, pending.reference
             )
         )

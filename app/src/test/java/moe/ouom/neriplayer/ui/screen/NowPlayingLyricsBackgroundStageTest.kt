@@ -4,21 +4,26 @@ import android.content.Context
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingBackgroundRawLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsBackgroundInputs
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadStages
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.hasDisplayableContent
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.resolveBackgroundServerLyricSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingLyricsBackgroundStageTest {
     private val context = Mockito.mock(Context::class.java)
@@ -129,7 +134,7 @@ class NowPlayingLyricsBackgroundStageTest {
                 override fun hasManagedDownload(song: SongItem) = managed
                 override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean) =
                     LocalLyricsScanMetadata("[00:01.00]source original", "[00:01.00]source translation", "[00:01.00]source romanized")
-                override fun fastDownloaded(context: Context, song: SongItem) = ManagedDownloadStorage.DownloadedLyricsBundle(
+                override fun fastDownloaded(context: Context, song: SongItem) = DownloadedLyricsBundle(
                     "[00:01.00]source original", "[00:01.00]source translation", "[00:01.00]source romanized",
                     hasOriginalSidecar = true, hasTranslatedSidecar = true, hasRomanizedSidecar = true)
                 override suspend fun preferred(song: SongItem, source: LyricSourcePreference): PreferredLyricSourceResult =
@@ -226,6 +231,47 @@ class NowPlayingLyricsBackgroundStageTest {
         assertEquals(1, romanizedReads)
         assertEquals("stored", background.lyrics.single().text)
         assertFalse(background.phoneticLyrics.isNotEmpty())
+    }
+
+    @Test
+    fun `background server lyric source helper applies only for unedited server originals`() {
+        val ref = ServerSongRef("00000000-0000-0000-0000-000000000001", "track")
+        val serverSong = SongItem(
+            ref.numericId, "Track", "Artist", "Album", 0L, 180_000L, null,
+            channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri
+        )
+        val entries = listOf(LyricEntry("Line", 1_000L, 2_000L))
+        val emptyRaw = NowPlayingBackgroundRawLyrics(null, null, null)
+
+        fun inputs(song: SongItem? = serverSong) =
+            NowPlayingLyricsBackgroundInputs(song, null, null, false, null, true)
+
+        assertNull(resolveBackgroundServerLyricSource(inputs(null), emptyRaw, entries) { _, _ -> LyricSourcePreference.Kugou })
+        assertNull(resolveBackgroundServerLyricSource(inputs(remote), emptyRaw, entries) { _, _ -> LyricSourcePreference.Kugou })
+        assertNull(resolveBackgroundServerLyricSource(inputs(serverSong), emptyRaw, emptyList()) { _, _ -> LyricSourcePreference.Kugou })
+        assertNull(resolveBackgroundServerLyricSource(inputs(serverSong.copy(lyricSyncEdited = true, matchedLyric = "[00:01.00]x")), emptyRaw, entries) { _, _ -> LyricSourcePreference.Kugou })
+        assertNull(resolveBackgroundServerLyricSource(inputs(serverSong), NowPlayingBackgroundRawLyrics("[00:01.00]stored", null, null), entries) { _, _ -> LyricSourcePreference.Kugou })
+
+        assertEquals(
+            LyricSourcePreference.Kugou,
+            resolveBackgroundServerLyricSource(inputs(serverSong), emptyRaw, entries) { _, wordTimed ->
+                assertTrue(wordTimed)
+                LyricSourcePreference.Kugou
+            }
+        )
+        assertEquals(
+            LyricSourcePreference.Kugou,
+            resolveBackgroundServerLyricSource(inputs(serverSong), NowPlayingBackgroundRawLyrics("   ", null, null), entries) { _, _ ->
+                LyricSourcePreference.Kugou
+            }
+        )
+        val collapsed = (1..6).joinToString("\n") { "[00:00.00]line$it" }
+        assertEquals(
+            LyricSourcePreference.LrcLib,
+            resolveBackgroundServerLyricSource(inputs(serverSong), NowPlayingBackgroundRawLyrics(collapsed, null, null), entries) { _, _ ->
+                LyricSourcePreference.LrcLib
+            }
+        )
     }
 
     private fun request(

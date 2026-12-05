@@ -17,6 +17,13 @@
     <string name="login_save_cookie">导入 Cookie 并登录</string>
     <string name="login_sending">发送中…</string>
     <string name="login_logging_in">登录中…</string>
+    <string name="login_phone">手机号登录</string>
+    <string name="login_phone_mode_sms">验证码</string>
+    <string name="login_phone_mode_password">密码</string>
+    <string name="login_country_code">区号</string>
+    <string name="login_phone_number">手机号</string>
+    <string name="login_password">密码</string>
+    <string name="login_phone_privacy_hint">手机号和密码只发送给网易云音乐官方接口，本机不保存密码</string>
     <string name="settings_cookie_cancelled">已取消读取 Cookie</string>
     <string name="settings_bili_login_success">哔哩哔哩登录成功</string>
     <string name="settings_netease_login_success">网易云登录成功</string>
@@ -119,6 +126,7 @@
     <string name="settings_account_sign_in_again">重新登录</string>
     <string name="settings_account_avatar">%1$s 账号头像</string>
     <string name="web_login_webview_unavailable">系统 WebView 不可用，无法打开网页登录。请在系统设置中启用或更新 Android System WebView 后重试</string>
+    <string name="web_login_renderer_gone">网页登录页意外中断，已关闭。请重新打开网页登录</string>
     <string name="auth_storage_checking">正在检查账号存储…</string>
     <string name="auth_storage_compatibility_title">账号存储保护已降级</string>
     <string name="auth_storage_compatibility_message">此设备的系统安全存储不可用。继续后，账号凭据将改用软件加密保存在应用私有目录中，重启后仍可使用，但缺少系统 Keystore 和硬件级密钥保护。请仅在信任此设备时继续。</string>

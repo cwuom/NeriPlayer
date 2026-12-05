@@ -24,7 +24,7 @@ class LocalAudioScanStageHeartbeatTest {
         emitter.lastDiscoveredSongs = 2
         emitter.lastVisitedDirectories = 5
 
-        val result = LocalAudioImportManager.awaitScanStage(
+        val result = awaitScanStage(
             emitter,
             LocalAudioScanPhase.QUERYING_MEDIA_STORE
         ) {
@@ -56,7 +56,7 @@ class LocalAudioScanStageHeartbeatTest {
         val emitter = LocalAudioScanProgressEmitter(scanId = 3L, startedAt = 0L) { reported += it }
 
         val failure = runCatching {
-            LocalAudioImportManager.awaitScanStage<String>(emitter, LocalAudioScanPhase.TRAVERSING) {
+            awaitScanStage<String>(emitter, LocalAudioScanPhase.TRAVERSING) {
                 throw IOException("provider disconnected")
             }
         }.exceptionOrNull()

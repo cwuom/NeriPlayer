@@ -23,6 +23,7 @@
 | --- | --- |
 | [README](README.md) | 面向用户和新贡献者：项目定位、核心特性、能力边界、安装构建、同步与隐私。 |
 | [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
+| [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
@@ -166,6 +167,27 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
   ```
 - CI 不运行生成和基准，Release 构建直接使用已提交的 profile。
+
+#### 应用内更新与增量包
+
+应用内更新只读 GitHub Releases：正式版取 `releases/latest`，Nightly 取最新的 `nightly-*` 预发布，CI 取滚动预发布 `ci-build`。
+
+- `ci-build` 尚未创建时，CI 通道改读 master 最近一次成功且 `neri-apk` 未过期的 Android CI 运行，按提交与开始时间判断新旧；产物需要登录才能下载，所以只提供跳转 GitHub 的入口。
+
+- 每个发布都需要 `build-metadata.json`；应用按 `build_uuid` 与 `build_timestamp` 判断新旧，按 ABI 选安装包。
+- `manual_release.yml` 在暂存产物后，以上一个同通道版本为基线调用 `.github/scripts/apk_delta.py release` 生成 `*.npdelta` 与 `delta-manifest.json`。
+  - 正式版的基线是最新正式版，Nightly 的基线是即将被清理的上一个 Nightly。
+- `android_ci.yml` 的 `publish-ci-channel` 只在 master 推送且全部门禁通过后运行：先上传新 APK 与补丁，最后覆盖元数据，再移动 `ci-build` 标签并删除旧文件。
+- NPDELTA1 先解压旧、新 APK 中的 deflate 条目，用 `bsdiff` 对比解压后的内容，记录每个条目复现原字节所需的压缩级别。端上按同一级别重新压缩。
+  - 只有标准 zlib 能逐字节复现的条目才会解压对比；其余条目按原始字节对比。
+  - 每个补丁发布前都会在 CI 中回放，结果与目标 APK 的 SHA-256 一致才会上传。
+- 补丁生成失败不影响发布；应用在补丁缺失、基线不匹配或合成后校验失败时，都会改为下载完整 APK。
+- 本地验证补丁：
+  ```bash
+  python3 -B .github/scripts/apk_delta.py generate --old old.apk --new new.apk --output new.npdelta
+  python3 -B .github/scripts/apk_delta.py apply --old old.apk --patch new.npdelta --output rebuilt.apk
+  ```
+  未安装 `bsdiff` 时脚本回退到只复制相同块的简易对比，补丁会明显变大，只适合验证格式。
 
 ---
 
@@ -362,9 +384,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 **`:playback:logic` 的 runtime 与音频处理**
 
-- PCM 声道平衡、响度归一化和音频可视化位于 `audio/processing` 与 `audio/reactive`。
+- PCM 声道平衡、响度归一化和音频可视化位于 `audio/processing` 与 `audio/reactive`。`audio/processing` 只依赖 `media3.common`；逐曲响度缓存、ReplayGain / R128 标签读取和读取标签的 `AudioSink` 包装位于 `:playback:runtime` 的 `audio/loudness`。缓存按“曲目稳定身份 + 实际音源”记录测量值而不是增益，最大提升和分源偏移改动后旧记录仍按新策略换算。
 - `runtime/stats`、`runtime/progress`、`runtime/transport`、`runtime/quality` 分别维护统计采集、播放进度、传输与音质控制，宿主通过对应 Port 提供副作用。
-- 播放命令与队列推进位于 `playback/PlayerManagerPlaybackExtensions.kt`。
+- 播放命令与起播位于 `playback/start/PlaybackStartCommands.kt` 和 `playback/start/SongPlaybackStart.kt`，播放控制与队列推进分别位于 `playback/PlaybackTransport.kt` 和 `playback/PlaybackQueueNavigation.kt`。
 
 **队列状态（`:playback:logic` 的 `queue/state` 与 `queue/policy`）**
 
@@ -413,7 +435,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 **播放启动、兜底与兼容**
 
-- `watchdog/PlayerManagerStartupWatchdogExtensions.kt`、`lifecycle/PlayerManagerLifecycleExtensions.kt`：启动看门狗、前后台健康审计、失败恢复和 USB 独占异常回退。
+- `lifecycle/PlayerInitialization.kt` 负责初始化与回滚；`watchdog/PlaybackStartupWatchdog.kt`、`watchdog/PlaybackRuntimeWatchdog.kt` 和 `usb/route/UsbPlaybackRouteOwner.kt` 负责启动看门狗、前后台健康审计、失败恢复和 USB 独占路由恢复。
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`：网易云无权限、无可用播放结果或试听片段时，切换到 Bilibili 播放兜底。
 - YouTube Music 播放兼容策略：
   - `YouTubeGoogleVideoRangeSupport.kt` 位于 `:platform` 的 `platform/youtube/api/transport/range/`。
@@ -690,7 +712,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 #### 4. 修改网易云播放兜底
 
-1. 入口在 `core/player/url/PlayerManagerUrlExtensions.kt` 的网易云 URL 解析流程。
+1. 入口在 `core/player/url/resolve/NeteasePlaybackUrls.kt` 的网易云 URL 解析流程，各音源的尝试顺序在同目录的 `SongUrlResolver.kt`。
 2. 匹配与打分逻辑在 `core/player/resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`。
 3. 兜底只处理网易云无权限、无可用播放结果或试听片段，不扩展为跨平台聚合搜索。
 4. 调整匹配策略时，同时考虑歌名、歌手、分 P、时长误差和缓存 key 稳定性。
@@ -725,8 +747,8 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `core/player/usb/transport/`
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
-   - `core/player/watchdog/PlayerManagerStartupWatchdogExtensions.kt`
-   - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
+   - `core/player/watchdog/PlaybackStartupWatchdog.kt`
+   - `core/player/audio/route/PlaybackAudioRouteControl.kt`、`core/player/usb/recovery/UsbExclusiveLivenessOwner.kt`
    - 相关测试
 2. 当前实现覆盖 **UAC1.0** 和兼容 **UAC2.0 Type I PCM** 设备。扩展到更复杂的 UAC2.0 拓扑或非 Type I PCM 设备时，同步更新文档、能力边界、诊断和兼容性假设。
 3. 同时考虑：
@@ -885,7 +907,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 15. 修改桌面小组件、启动器快捷方式或全局反馈
 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
-2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。
+2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
 4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。
@@ -932,21 +954,25 @@ adb logcat | grep NeriPlayer
 
 自动 CI：
 
-- 候选 APK 与测试并行构建，打包前运行 Native Release host 检查。
-- 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。
+- 候选 APK 与测试并行构建，打包前运行 Native USB 三组 host profile 及 DSP 的普通、ASan/UBSan 检查。
+- 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。0 号分片先按 `modules/**/src/androidTest/{java,kotlin}` 的实际源码校验库路由，再独立枚举 app 和库的非手动测试清单，最终执行并集必须与该清单完全一致。新增含仪器源码的库未登记或未进入分片会失败，性能采集模块 `baselineprofile` 单独验证。
+- 清单枚举把 app 和全部受检库的 connected 任务合并到一次 Gradle 调用，使用 `log=true` 与 `--no-parallel` 在同一模拟器上串行发现。先清理全部目标报告，再统一归档；每个模块都必须有非空报告，成功后清除发现报告，避免混入实际执行结果。
+- 独立兼容作业在 API 34 手机上执行旧 WAL 冻结回退用例，在 API 35 平板上执行首次启动布局用例。两条 lane 使用 `log=false`，只允许指定用例实际通过，skip 或前置条件不满足均失败；报告不加入普通分片并集，由最终聚合门禁单独复核。
 
 手动 Release：
 
-- 针对 `target_ref` 实际检出的源码，依次运行 JVM 测试、lint、可用的模块边界检查与 Native Release host 检查。
+- 正式版与 Nightly 在解码签名前及发布前，要求 `target_ref` 实际提交 SHA 对应的最新 Android CI 已成功完成，且同一轮次的 `Verify and publish APK` 聚合门禁成功；不接受 PR 合并提交、其它 SHA 或更早的成功结果。
+- 针对实际检出的源码，依次运行 JVM 测试、lint、可用的模块边界检查、USB 三组 host profile，以及 DSP 的普通与 ASan/UBSan 检查。Native 检查直接运行，不依赖另一个工作流的路径触发结果。
 - 验证报告以目标提交 SHA 命名。
 - `test_release` 默认为 `true`，生成未签名测试 APK 与草稿预发布。
 - `test_release` 设为 `false` 时，构建签名 APK 并正式发布。
-- 不含完整主 CI 的模拟器、Worker 与 CRAP 矩阵。
-- 历史版本使用对应的新旧 Native 测试入口，存在测试设施但缺少配置时拒绝发布。
+- 不重复运行主 CI 的模拟器、Worker 与 CRAP 矩阵，通过确切 SHA 的成功结果复用验证。未签名草稿不要求已有远端 CI 结果。
+- 分支、tag 或 SHA 均先解析为完整提交 SHA。历史版本使用对应的新旧 Native 测试入口，存在测试设施或 DSP 源码但缺少测试配置时拒绝发布；正式发布仍需该 SHA 的成功主 CI 聚合门禁。
 
 额外验证：
 
-- 模拟器、sanitizer 和真实 DAC 验证按变更风险执行。
+- API 28 等旧系统、其它平板场景与真实 DAC 验证按变更风险补充；常规模拟器分片使用 API 35 手机配置，兼容作业只覆盖上述两条指定回归。
+- 独立 Native CI 的四 ABI Debug 编译不在主 CI 聚合门禁的依赖图内；主 CI 通常打包 arm64 Release，手动/夜间发行实际编译并校验四个 ABI 的 Release APK。
 - 真实硬件不是每次发布的前置条件。
 
 #### 提交前检查
@@ -1001,6 +1027,7 @@ adb logcat | grep NeriPlayer
    ```
    - 内存 / 未定义行为检查使用独立构建目录，并传入 `-DDSP_TEST_SANITIZER=asan-ubsan`。
    - USB 的 sanitizer profile 不运行 DSP 测试。
+   - Native CI、候选 APK 打包与手动/夜间发行通过 `.github/scripts/run_native_host_tests.py` 自动执行 DSP 的两组检查。
 8. 修改一起听 Worker 时：
    ```bash
    npm ci --prefix np-submodule/NeriPlayer-LTW
@@ -1027,7 +1054,7 @@ adb logcat | grep NeriPlayer
 
 门禁规则：
 
-- `config/quality/crap-scope.json` 的 `source_patterns` 覆盖完整源文件，`method_scopes` 覆盖原入口中受拆分影响的方法。
+- `config/quality/crap-scope/` 按模块拆成多个 JSON，读取时按文件名合并；`source_patterns` 覆盖完整源文件，`method_scopes` 覆盖原入口中受拆分影响的方法。
 - 范围内任意方法 CRAP > 9 即失败，范围外的方法保留在完整报告中。
 - 分数用 JaCoCo 复杂度覆盖率近似路径覆盖率，不衡量 Native 代码，不替代耦合度审查。
 - `:app:check` 和 Android CI 均执行该门禁。
@@ -1043,9 +1070,19 @@ adb logcat | grep NeriPlayer
 
 行数预算：
 
-- `OwnedMainSourceLineBudgetTest` 要求受检自有主源码及组件严格少于 2000 物理行，USB `exclusive/` 下的自有 `.cpp` / `.h` 同在范围内。新增组件时同步维护测试中的文件清单。
-- `LocalManagementLineBudgetTest` 对下载、本地数据、媒体库及相关测试执行同样的限制。移动入口文件或拆分目录时，同步更新测试中的必需文件路径和扫描范围。
-- 第三方 libusb 和测试文件不受该上限约束。
+- `OwnedMainSourceLineBudgetTest` 扫描 app 与 `gradle/owned-modules.txt` 中全部模块的主源码，要求严格少于 2000 物理行，USB `exclusive/` 与 `dsp/` 下的自有 `.cpp` / `.h` 同在范围内。新增文件和模块无需登记。
+- `LocalManagementLineBudgetTest` 对下载、本地数据、媒体库及相关测试执行同样的限制，`modules/` 下的模块自动纳入。移动入口文件时，同步更新测试中的必需文件路径。
+- 第三方 libusb 和其余测试文件不受该上限约束。
+
+函数长度与白名单：
+
+- `verifyFunctionLength` 统计 app 与自有库主源码中每个 Kotlin 函数的代码行（不含空行和纯注释行），普通函数上限 120 行，`@Composable` 函数上限 200 行，阈值和豁免见 `config/quality/function-length.json`。
+- 已超限的函数记录在 `config/quality/function-length-baseline/<模块>.json`，只能变短。函数变短或删除后运行 `python3 -B tools_pub/quality/function_length.py --update-baseline` 收紧基线，该命令不会新增或放宽条目。
+- 按职责拆分函数，不要为过线机械切分。
+- `config/quality/domain-dependencies/` 按模块拆分字节码依赖白名单。没有理由的条目数受 `config/quality/domain-dependency-budget.json` 约束且只减不增；新增条目要在所在领域的 `reasons` 里写明原因，例如 `"reasons": {"java.net.*": "原因"}`。删除条目后运行 `python3 -B tools_pub/quality/domain_dependency_budget.py --tighten` 收紧预算。
+- [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
+- 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
+- `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
 
 #### 拆分约定
 
@@ -1100,6 +1137,8 @@ PR 描述包含：
 - 风险与兼容性影响
 - 测试方式
 - UI 变更的截图或录屏
+
+规模建议：一个 PR 只处理一个可独立审查的主题。超过 50 个文件或新增 1000 行时，CI 会在 summary 里提示拆分（不阻断）；优先按“接口与契约 → 实现 → 机械搬移”拆成连续的 PR，确实无法拆分时在描述里说明原因。
 
 不提交：
 

@@ -794,7 +794,9 @@ bool reconfigureOpenedPlayerPcmOutput(
     handle->device.subslotBytes = selection.uacVersion == 1
         ? selection.uac1.format.subslotBytes
         : selection.uac2.format.subslotBytes;
-    handle->device.frameBytes = handle->device.channelCount * handle->device.subslotBytes;
+    handle->device.frameBytes.store(
+        handle->device.channelCount * handle->device.subslotBytes, std::memory_order_release
+    );
     handle->device.audioStreamingInterface = selection.interfaceNumber;
     handle->device.audioControlInterface = selection.audioControlInterface;
     handle->device.alternateSetting = selection.alternateSetting;
@@ -1034,7 +1036,9 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
             std::this_thread::sleep_for(std::chrono::milliseconds(remainingCooldownMs));
             transitionGuard.lock();
         }
-        handle->device.frameBytes = handle->device.channelCount * handle->device.subslotBytes;
+        handle->device.frameBytes.store(
+            handle->device.channelCount * handle->device.subslotBytes, std::memory_order_release
+        );
 
         handle->device.dupFd = dup(fd);
         if (handle->device.dupFd < 0) {
@@ -1135,7 +1139,9 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         handle->device.subslotBytes = selection.uacVersion == 1
             ? selection.uac1.format.subslotBytes
             : selection.uac2.format.subslotBytes;
-        handle->device.frameBytes = handle->device.channelCount * handle->device.subslotBytes;
+        handle->device.frameBytes.store(
+            handle->device.channelCount * handle->device.subslotBytes, std::memory_order_release
+        );
         handle->device.uacClockSourceId = selection.uac2.clockSourceId;
         handle->device.uac1Format = selection.uac1.format;
         handle->device.uac1EndpointControls = selection.uac1.endpointControls;

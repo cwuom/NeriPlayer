@@ -85,7 +85,11 @@ internal fun isolatedAdvancedGlassHorizontalTransition(
  * iOS push between pages that bring their own opaque background: the new page slides in over the
  * full width on top while the old one drifts a third of the way left, and popping reverses it
  */
-internal fun iosPushContentTransform(forward: Boolean): ContentTransform {
+internal fun iosPushContentTransform(
+    forward: Boolean,
+    // AnimatedContent 只在页面首次进场时读取层级，页面会经返回重新进场的宿主要传相对离开页的值
+    targetContentZIndex: Float = if (forward) 1f else -1f
+): ContentTransform {
     val spec = tween<IntOffset>(
         durationMillis = if (forward) IOS_PUSH_OPEN_DURATION_MS else IOS_PUSH_CLOSE_DURATION_MS,
         easing = IOS_PUSH_EASING
@@ -95,13 +99,13 @@ internal fun iosPushContentTransform(forward: Boolean): ContentTransform {
         ContentTransform(
             targetContentEnter = slideInHorizontally(spec) { it },
             initialContentExit = slideOutHorizontally(spec, underlayOffset),
-            targetContentZIndex = 1f
+            targetContentZIndex = targetContentZIndex
         )
     } else {
         ContentTransform(
             targetContentEnter = slideInHorizontally(spec, underlayOffset),
             initialContentExit = slideOutHorizontally(spec) { it },
-            targetContentZIndex = -1f
+            targetContentZIndex = targetContentZIndex
         )
     }
 }

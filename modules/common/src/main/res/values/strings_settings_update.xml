@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings / App updates -->
+    <string name="settings_app_update">软件更新</string>
+    <string name="settings_app_update_desc">自动检查、更新通道与增量更新</string>
+    <string name="settings_app_update_check">自动检查更新</string>
+    <string name="settings_app_update_check_desc">启动时检查正式版并提醒；关闭后仍可随时手动检查</string>
+    <string name="settings_app_update_channel">更新通道</string>
+    <string name="settings_app_update_channel_desc">选择要接收的构建类型</string>
+    <string name="settings_app_update_delta">增量更新</string>
+    <string name="settings_app_update_delta_desc">只下载与当前版本的差异部分，合成失败时自动改用完整安装包</string>
+</resources>

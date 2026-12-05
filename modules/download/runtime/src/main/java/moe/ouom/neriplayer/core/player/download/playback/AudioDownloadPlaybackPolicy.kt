@@ -1,16 +1,21 @@
 package moe.ouom.neriplayer.core.player.download.playback
-
+import android.content.Context
+import java.util.Locale
+import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedAudioEntry
-import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_FILE_PREFIX
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_FILE_SUFFIX
-import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
+import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
-import org.json.JSONObject
-import java.util.Locale
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal fun shouldAbortDownloadWork(
     allDownloadsCancelled: Boolean,
@@ -429,9 +434,9 @@ internal fun selectIndexedLocalPlaybackResolution(
 }
 
 internal fun findReboundFinalizedManagedAudio(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+    snapshot: DownloadLibrarySnapshot,
     indexedReference: String
-): ManagedDownloadStorage.StoredEntry? {
+): StoredEntry? {
     if (!snapshot.rootEntriesComplete) return null
     val indexedFileName = ManagedDownloadStorage.normalizeManagedAudioFileName(indexedReference)
         ?.takeIf(String::isNotBlank)
@@ -458,14 +463,14 @@ internal fun resolveVisibleDownloadFileName(
 }
 
 internal fun canExposeManagedDownloadForPlayback(
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-    audio: ManagedDownloadStorage.StoredEntry?
+    snapshot: DownloadLibrarySnapshot?,
+    audio: StoredEntry?
 ): Boolean {
     return isFinalizedDownloadedAudioEntry(
         rootEntriesComplete = snapshot?.rootEntriesComplete == true,
         isPendingAudioWrite = audio?.isPendingAudioWrite == true,
         metadata = audio?.let { entry ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, entry)
+            metadataForAudioEntry(snapshot, entry)
         }
     )
 }
@@ -477,4 +482,22 @@ internal fun coreCommittedSeedMetadataJson(rawMetadata: String): String? {
             .put("artifactState", "CORE_COMMITTED")
             .toString()
     }.getOrNull()
+}
+
+internal fun safeToPlayableUri(reference: String?): String? {
+    return runCatching {
+        ManagedDownloadStorage.toPlayableUri(reference)
+    }.getOrNull()
+}
+
+internal fun getLyricsBundleFastImpl(
+    context: Context,
+    song: SongItem,
+    allowColdSafProbe: Boolean = true
+): DownloadedLyricsBundle {
+    return ManagedDownloadStorage.readLyricsBundleFast(
+        context = context,
+        song = song,
+        allowColdSafProbe = allowColdSafProbe
+    )
 }

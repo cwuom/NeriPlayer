@@ -33,6 +33,8 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- 仅在用户确认安装应用内更新时使用，系统会再弹出自己的确认页 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -148,6 +150,10 @@
             />
 
         <receiver
+            android:name=".core.update.install.AppUpdateInstallReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="true">
             <intent-filter>
@@ -192,6 +198,45 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_playback_4x1_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeriPlayerTransparentPlaybackWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playback_transparent_4x2_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_transparent_4x2_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeriPlayerTransparentCompactWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playback_transparent_2x2_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_transparent_2x2_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NeriPlayerTransparentStripWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_playback_transparent_4x1_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_transparent_4x1_info" />
         </receiver>
 
         <!-- FileProvider for sharing downloaded music files -->

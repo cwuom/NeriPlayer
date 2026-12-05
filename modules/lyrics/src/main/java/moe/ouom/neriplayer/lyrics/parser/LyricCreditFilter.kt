@@ -6,7 +6,8 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
  * 歌词里的制作信息与版权声明行
  *
  * 角色行 (作词/制作人/OP 等) 只在开头或结尾连续的制作信息区内删除, 正文中间的冒号行一律保留;
- * 翻唱/版权声明这类不可能是歌词的句子在任何位置都删除
+ * 翻唱/版权声明这类不可能是歌词的句子在任何位置都删除;
+ * 平台宣传语同样任何位置都删除, 但它可能插在任意两句之间, 所以不能作为边缘制作信息区的锚点
  */
 internal enum class LyricCreditLineKind {
     BLANK,
@@ -19,6 +20,9 @@ internal enum class LyricCreditLineKind {
 
     /** 翻唱、版权、翻译来源等声明 */
     NOTICE,
+
+    /** 酷狗/酷我等平台插入的授权声明和宣传语 */
+    PROMOTION,
     LYRIC
 }
 
@@ -34,7 +38,8 @@ fun <T> List<T>.withoutLyricCredits(textOf: (T) -> String): List<T> {
 }
 
 fun isLyricCreditOrNoticeLine(text: String): Boolean {
-    return classifyLyricCreditLine(text).isStrongCredit()
+    val kind = classifyLyricCreditLine(text)
+    return kind.isStrongCredit() || kind == LyricCreditLineKind.PROMOTION
 }
 
 internal fun classifyLyricCreditLines(texts: List<String>): List<LyricCreditLineKind> {
@@ -55,7 +60,7 @@ private fun isLeadingTitleLine(texts: List<String>, kinds: List<LyricCreditLineK
 }
 
 internal fun lyricCreditRemovalMask(kinds: List<LyricCreditLineKind>): BooleanArray {
-    val removed = BooleanArray(kinds.size) { kinds[it] == LyricCreditLineKind.NOTICE }
+    val removed = BooleanArray(kinds.size) { kinds[it].isRemovedAnywhere() }
     for (index in 0..leadingCreditBlockEnd(kinds)) {
         removed[index] = true
     }
@@ -107,7 +112,13 @@ private fun LyricCreditLineKind.isStrongCredit(): Boolean {
 }
 
 private fun LyricCreditLineKind.isCreditGap(): Boolean {
-    return this == LyricCreditLineKind.BLANK || this == LyricCreditLineKind.WEAK_CREDIT
+    return this == LyricCreditLineKind.BLANK ||
+        this == LyricCreditLineKind.WEAK_CREDIT ||
+        this == LyricCreditLineKind.PROMOTION
+}
+
+private fun LyricCreditLineKind.isRemovedAnywhere(): Boolean {
+    return this == LyricCreditLineKind.NOTICE || this == LyricCreditLineKind.PROMOTION
 }
 
 internal fun classifyLyricCreditLine(text: String): LyricCreditLineKind {
@@ -115,6 +126,7 @@ internal fun classifyLyricCreditLine(text: String): LyricCreditLineKind {
     return when {
         trimmed.isEmpty() -> LyricCreditLineKind.BLANK
         isLyricNoticeText(trimmed) -> LyricCreditLineKind.NOTICE
+        isLyricPromotionText(trimmed) -> LyricCreditLineKind.PROMOTION
         else -> classifyLyricRoleLine(stripEnclosingBrackets(trimmed))
     }
 }
@@ -157,6 +169,10 @@ private fun isEnglishCreditWord(word: String): Boolean {
 private fun isLyricNoticeText(line: String): Boolean {
     val lower = line.lowercase()
     return LyricNoticePhrases.any { lower.contains(it) } || LyricNoticePrefixRegex.containsMatchIn(lower)
+}
+
+private fun isLyricPromotionText(line: String): Boolean {
+    return LyricPromotionNoticeRegex.containsMatchIn(line.lowercase())
 }
 
 private fun stripEnclosingBrackets(line: String): String {
@@ -221,6 +237,36 @@ private val EnglishByCreditRegex = Regex("""^([A-Za-z][A-Za-z&/ ]{1,40}?)\s+by\s
 private val EnglishWordRegex = Regex("""[a-z]+""")
 private val TitleArtistSeparatorRegex = Regex("""\s[-–—]\s""")
 private val LyricNoticePrefixRegex = Regex("""^(?:©|℗|copyright\s*(?:©|\(c\)))""")
+
+/** 酷狗/酷我等平台插在歌词里的授权声明和宣传语, 输入已转小写 */
+private val LyricPromotionNoticeRegex = Regex(
+    listOf(
+        // 只认"未经许可/授权/同意"开头的声明, 避免误伤"未经风雨 不得不"这类正文
+        """未经.{0,12}(?:许可|授权|同意|允许).*?(?:不得|禁止|请勿|翻唱|盗版)""",
+        """本作品声明.*?著作权权利保留.*?不得""",
+        // 授权主体不跨空白和标点; "已获得"必须在行首, "我们已获得自由却不需要谁的授权"这类正文不算声明
+        """本作品[^\s\p{P}]{0,20}授权""",
+        """^[\p{P}\s]*(?:本(?:歌曲|单曲|专辑|录音))?已获得[^\s\p{P}]{0,20}授权""",
+        """版权所有\s*未经\s*许可\s*请勿\s*使用""",
+        """本字幕由\s*tme\s*ai\s*技术生成""",
+        """部分素材源自网络""",
+        """酷我音乐.*?特别出品""",
+        """酷狗.*?星曜计划""",
+        """星曜计划.*?企划""",
+        """酷狗.*?国潮""",
+        """听国潮.*?酷狗""",
+        """酷狗音乐.*?就是歌多""",
+        """万物皆可\s*dj.{0,2}企划""",
+        """听\s*dj\s*[,，]\s*到中国酷狗""",
+        """本歌曲来自.{0,2}飓风计划""",
+        """10亿现金激励.{0,2}千亿流量扶持""",
+        """此歌曲由\s*vemus\s*未音\s*app""",
+        """^[\p{P}\s]*(?:酷狗(?:音乐)?\s*)?黑胶复刻(?:版|计划)?[\p{P}\s]*$""",
+        """此歌曲为没有填词的纯音乐""",
+        """纯音乐\s*[,，]?\s*请(?:您)?欣赏""",
+        """想听的歌在评\s*论区"""
+    ).joinToString("|")
+)
 
 private const val OpeningBrackets = "【[(（「『〖<《"
 private const val ClosingBrackets = "】])）」』〗>》"

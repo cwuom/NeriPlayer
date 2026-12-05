@@ -51,33 +51,35 @@ class NowPlayingWideLyricsRenderingTest {
     private val position = MutableStateFlow(1_500L)
 
     @Test
-    fun narrowTabletKeepsTheFullAdvancedReadingStyleAcrossPageAndPreferenceChanges() {
+    fun narrowTabletKeepsTheFullReadingStyleAndFollowsTheAdvancedPreference() {
         verifyTabletReadingStyle(600.dp)
     }
 
     @Test
-    fun wideTabletKeepsTheFullAdvancedReadingStyleAcrossPageAndPreferenceChanges() {
+    fun wideTabletKeepsTheFullReadingStyleAndFollowsTheAdvancedPreference() {
         verifyTabletReadingStyle(1280.dp)
     }
 
     private fun verifyTabletReadingStyle(width: Dp) {
         render(width)
-        val original = assertFullAdvancedStyle()
+        // 同一渲染器在切换页面状态前后样式和尺寸不变
+        val baselines = mutableMapOf(false to assertFullReadingStyle(advanced = false))
         listOf(true to false, true to true, false to true, false to false).forEach { (page, advanced) ->
             composeRule.runOnIdle {
                 fullPage.value = page
                 advancedEnabled.value = advanced
             }
-            val current = assertFullAdvancedStyle()
-            assertEquals(original.layoutInput.style, current.layoutInput.style)
-            assertEquals(original.size, current.size)
+            val current = assertFullReadingStyle(advanced)
+            val baseline = baselines.getOrPut(advanced) { current }
+            assertEquals(baseline.layoutInput.style, current.layoutInput.style)
+            assertEquals(baseline.size, current.size)
         }
         composeRule.onNodeWithText(readingLine.text, useUnmergedTree = true)
             .performTouchInput { click() }
         composeRule.runOnIdle { assertEquals(listOf(readingLine.startTimeMs), seeks) }
     }
 
-    private fun assertFullAdvancedStyle(): TextLayoutResult {
+    private fun assertFullReadingStyle(advanced: Boolean): TextLayoutResult {
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodesWithText(readingLine.text, useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
@@ -87,9 +89,16 @@ class NowPlayingWideLyricsRenderingTest {
         val layouts = mutableListOf<TextLayoutResult>()
         line.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val result = layouts.single()
-        assertEquals(24f * 1.3f, result.layoutInput.style.fontSize.value, 0.001f)
-        assertEquals(FontWeight.Bold, result.layoutInput.style.fontWeight)
-        assertEquals(TextAlign.Start, result.layoutInput.style.textAlign)
+        val state = "advanced=$advanced"
+        assertEquals(state, 24f * 1.3f, result.layoutInput.style.fontSize.value, 0.001f)
+        // #750: 关闭高级歌词后平板改用居中的普通歌词, 不能再被强制成高级歌词
+        if (advanced) {
+            assertEquals(state, FontWeight.Bold, result.layoutInput.style.fontWeight)
+            assertEquals(state, TextAlign.Start, result.layoutInput.style.textAlign)
+        } else {
+            assertEquals(state, FontWeight.Medium, result.layoutInput.style.fontWeight)
+            assertEquals(state, TextAlign.Center, result.layoutInput.style.textAlign)
+        }
         return result
     }
 

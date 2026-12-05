@@ -14,6 +14,10 @@
 | `verifyCrap` | 结合方法复杂度与 JVM 测试覆盖率，检查指定范围的风险分数 |
 | `verifyModuleBoundaries` | 检查模块登记、源码归属、依赖方向、包目录和容量 |
 | `verifyDomainDependencies` | 检查受管包的直接 JVM 类依赖与宿主桥接成员调用 |
+| `verifyFunctionLength` | 新增 Kotlin 函数不得超过行数上限，基线中的超长函数只能变短 |
+| `verifyDomainDependencyBudget` | 字节码依赖白名单中没有理由的条目只减不增 |
+| `verifyTestReflectionBudget` | 各模块测试里按名字查找非公开成员的次数只减不增 |
+| `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
 
 ## 运行
 
@@ -35,7 +39,8 @@
 
 `verifyModularization` 包含：
 
-- 结构检查
+- 结构检查与模块依赖图一致性
+- 函数长度、白名单预算、上帝对象预算与测试反射预算 ratchet
 - `app` 与自有 JVM 库的 Debug JVM 测试
 - 合并 CRAP 报告
 - 域依赖检查
@@ -44,7 +49,7 @@
 
 `:local:verifySyncIntegrationCrap` 运行同步 Android 适配的 JVM 测试，是 `:local` 全量门禁之外的补充。
 
-14 个自有库登记在 [gradle/owned-modules.txt](../../gradle/owned-modules.txt)，模块职责见 [实现概览](../../docs/implementation.md#模块结构)。
+自有库统一登记在 [gradle/owned-modules.txt](../../gradle/owned-modules.txt)，模块职责见 [实现概览](../../docs/implementation.md#模块结构)。
 
 - **Kotlin/Java 模块**：完整收集覆盖率，独立 CRAP 任务使用统一阈值和各自源码范围
 - **`:native` 模块**：纯 Native Android library，仅参与模块登记、结构与 lint 检查
@@ -95,7 +100,7 @@
 
 ### 范围
 
-[config/quality/crap-scope.json](../../config/quality/crap-scope.json)：
+[config/quality/crap-scope/](../../config/quality/crap-scope/)（按模块拆分，读取时按文件名合并）：
 
 - `source_patterns` 选择完整文件
 - `method_scopes` 选择类与 JVM 方法名，包括构造方法和 Kotlin 默认参数方法
@@ -146,7 +151,7 @@
 
 ## 依赖
 
-依赖门禁分为源码结构检查与字节码直接依赖检查。规则定义在 [module_boundaries.py](./module_boundaries.py) 与 [domain-dependencies.json](../../config/quality/domain-dependencies.json)，不按目录名称推导依赖层级。
+依赖门禁分为源码结构检查与字节码直接依赖检查。规则定义在 [module_boundaries.py](./module_boundaries.py) 与 [domain-dependencies/](../../config/quality/domain-dependencies/)（按模块拆分），不按目录名称推导依赖层级。`module_boundaries.py` 同时检查 [模块依赖图](../../docs/architecture/module-graph.md) 是否与构建脚本一致。
 
 ### 源码与模块边界
 
@@ -183,7 +188,25 @@
 
 ```bash
 python3 -B tools_pub/quality/module_boundaries.py
+python3 -B tools_pub/quality/function_length.py
+python3 -B tools_pub/quality/domain_dependency_budget.py
+python3 -B tools_pub/quality/god_objects.py
+python3 -B tools_pub/quality/reflection_budget.py
+python3 -B tools_pub/quality/maintainability_score.py
 python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 ```
+
+收紧与更新：
+
+- `function_length.py --update-baseline`：函数变短或删除后降低、移除基线条目，不会新增或放宽
+- `function_length.py --stats`：输出函数长度分布（P50/P90/P95/P99/最大值）
+- `domain_dependency_budget.py --tighten`：删除白名单条目后降低预算，不会放宽
+- `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器、本地媒体与歌单单例等，`object` 和 `class` 都可登记）变小后降低预算，不会放宽。指标：对象体和主构造函数里的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
+- `reflection_budget.py --tighten`：测试里的反射减少后降低 `config/quality/test-reflection-budget.json` 的模块预算，降到 0 的模块从配置中删除，不会放宽。统计 `src/test`、`src/androidTest`、`src/testFixtures` 下 Kotlin/Java 代码中的 `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor`（含复数形式）与 `declaredFields`、`declaredMemberProperties` 等调用，注释和字符串内容不计，Kotlin 字符串模板 `${...}` 里的代码照常计入；未登记的模块预算为 0。被测类需要在测试中替换状态时，给它加 `@VisibleForTesting` 钩子（例如全局宿主的 `replaceForTest`），不要放宽预算
+- `maintainability_score.py` 还会拒绝顶层重导出：`val x get() = 对象.成员`、`val x = 对象.成员` 或无参 `fun x() = 对象.成员` 只是把注册对象的成员换个名字暴露出去，等于服务定位器，报错给出文件和行号
+- `maintainability_score.py --tighten`：评分上升后把 `config/quality/maintainability.json` 的 `floor` 提到当前分数，不会降低。分数比下限低出 `tolerance`（0.2 分）以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前应收紧一次
+- `module_graph.py --write`：重新生成模块依赖图
+
+CI 通过 `.github/scripts/quality_ratchets.py` 运行这六个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。两侧的可维护性评分都比下限低出容差以上（评分门禁本身失败）时，会用 PR 的质量工具和 `maintainability.json` 给基线重新打分，PR 的分数更低也算加重；分数仍在容差之内时不比较。
 
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。

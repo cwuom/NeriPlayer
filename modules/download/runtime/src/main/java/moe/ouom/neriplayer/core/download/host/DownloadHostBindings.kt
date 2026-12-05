@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.host
 
+import androidx.annotation.VisibleForTesting
+
 // 安装完整接口集合后再启动下载，避免初始化期间读取到不同宿主的依赖
 class DownloadHostBindings(
     val environment: DownloadEnvironment,
@@ -17,6 +19,12 @@ internal class DownloadHostRegistry {
         installed = bindings
     }
 
+    fun replace(bindings: DownloadHostBindings?): DownloadHostBindings? {
+        val previous = installed
+        installed = bindings
+        return previous
+    }
+
     fun bindings(): DownloadHostBindings = checkNotNull(installed) {
         "Download hosts must be installed before starting downloads"
     }
@@ -28,6 +36,10 @@ object DownloadHosts {
     fun install(bindings: DownloadHostBindings) {
         registry.install(bindings)
     }
+
+    /** 测试用：换掉已安装的宿主并返回旧值，测试结束时传回旧值还原，`null` 表示清空 */
+    @VisibleForTesting
+    fun replaceForTest(bindings: DownloadHostBindings?): DownloadHostBindings? = registry.replace(bindings)
 
     val environment: DownloadEnvironment get() = registry.bindings().environment
     val sources: DownloadSourceServices get() = registry.bindings().sources

@@ -111,16 +111,13 @@ class LocalPlaylistRepositoryReorderTest : LocalPlaylistRepositoryTestSupport() 
         val repository = fixture.repository
         val playlist = repository.playlists.value.single()
         val expected = playlist.songs.map { it.identity() }
-        repository.playlistCommitMutex.lock()
-        val (pending, commitsBeforeReject, versionBeforeReject) = try {
+        val (pending, commitsBeforeReject, versionBeforeReject) = repository.withPlaylistCommitLockForTest {
             val reorder = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
                 repository.reorderSongs(PLAYLIST_ID, expected.reversed(), expected)
             }
             assertFalse(reorder.isCompleted)
-            repository.publishLocked(listOf(playlist.copy(songs = playlist.songs.reversed().toMutableList())))
+            repository.publishLockedForTest(listOf(playlist.copy(songs = playlist.songs.reversed().toMutableList())))
             Triple(reorder, fixture.storage.commitCount, fixture.syncStore.mutationVersion)
-        } finally {
-            repository.playlistCommitMutex.unlock()
         }
 
         assertFalse(pending.await())

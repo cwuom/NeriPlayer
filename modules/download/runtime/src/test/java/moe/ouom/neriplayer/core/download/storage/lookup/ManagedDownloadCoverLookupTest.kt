@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.lookup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadCoverLookupTest {
 
@@ -181,11 +182,11 @@ class ManagedDownloadCoverLookupTest {
     }
 
     private fun snapshot(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        audioEntries: List<StoredEntry>,
         metadataByAudioName: Map<String, DownloadedAudioMetadata>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+        coverEntries: List<StoredEntry>
+    ): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = audioEntries,
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),
@@ -195,10 +196,10 @@ class ManagedDownloadCoverLookupTest {
             audioEntriesBySongId = emptyMap(),
             audioEntriesByMediaUri = emptyMap(),
             audioEntriesByRemoteTrackKey = emptyMap(),
-            coverEntriesByName = coverEntries.associateBy(ManagedDownloadStorage.StoredEntry::name),
+            coverEntriesByName = coverEntries.associateBy(StoredEntry::name),
             lyricEntriesByName = emptyMap(),
             knownReferences = (audioEntries + coverEntries)
-                .map(ManagedDownloadStorage.StoredEntry::reference)
+                .map(StoredEntry::reference)
                 .toSet()
         )
     }
@@ -215,19 +216,19 @@ class ManagedDownloadCoverLookupTest {
         )
     }
 
-    private fun audioEntry(name: String): ManagedDownloadStorage.StoredEntry {
+    private fun audioEntry(name: String): StoredEntry {
         return storedEntry(name, "/music/$name")
     }
 
-    private fun coverEntry(name: String): ManagedDownloadStorage.StoredEntry {
+    private fun coverEntry(name: String): StoredEntry {
         return storedEntry(name, "/music/Covers/$name")
     }
 
     private fun storedEntry(
         name: String,
         reference: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = "file://$reference",

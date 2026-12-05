@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.ResolvedInspectableLocalMedia
+import moe.ouom.neriplayer.data.local.media.lyrics.EmbeddedLyricsProbe
+import moe.ouom.neriplayer.data.local.media.tags.TagLibMetadata
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -19,33 +22,32 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
-import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class LocalMediaLyricsBaselineProvenanceTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule val directory = TemporaryFolder()
     private val context = mock(Context::class.java)
     private val resolver = mock(ContentResolver::class.java)
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
 
     @Before
     fun bindMediaHost() {
         doReturn(resolver).`when`(context).contentResolver
         LocalMediaHostAccess.bind(mock(LocalMediaDownloadAccess::class.java), mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
-        LocalMediaSupport.clearLyricsLookupCache()
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.cacheInvalidation.clearLyricsLookupCache()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @After
     fun restoreMediaHost() {
-        mediaAccessField.set(null, previousMediaAccess)
-        LocalMediaSupport.clearLyricsLookupCache()
-        LocalMediaSupport.invalidateSafReadCaches()
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
+        media.cacheInvalidation.clearLyricsLookupCache()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
@@ -55,8 +57,8 @@ class LocalMediaLyricsBaselineProvenanceTest {
         File(file.parentFile, "song_trans.lrc").writeText("")
         val song = song(file)
 
-        val result = withEmbeddedMetadata(song, file) {
-            LocalMediaSupport.inspectLyricsFast(context, song, includeStoredFallback = false, forceRefresh = true)
+        val result = withEmbeddedMetadata(song, file) { probe ->
+            media.lyricsReader(probe).inspectLyricsFast(context, song, includeStoredFallback = false, forceRefresh = true)
         }
 
         assertNull(result.originalLyricBaseline)
@@ -76,8 +78,8 @@ class LocalMediaLyricsBaselineProvenanceTest {
             File(file.parentFile, "missing_roma.lrc").absolutePath
         ))
 
-        val result = withEmbeddedMetadata(song, file) {
-            LocalMediaSupport.inspectLyricsFast(context, song, includeStoredFallback = false,
+        val result = withEmbeddedMetadata(song, file) { probe ->
+            media.lyricsReader(probe).inspectLyricsFast(context, song, includeStoredFallback = false,
                 knownSidecarReferences = references, forceRefresh = true)
         }
 
@@ -90,8 +92,8 @@ class LocalMediaLyricsBaselineProvenanceTest {
     fun `unresolved content sidecar discovery cannot establish empty originals from an empty tag`() {
         val song = song(audio("content")).copy(mediaUri = "content://media/external/audio/media/9", localFilePath = null)
 
-        val result = withEmbeddedMetadata(song, null) {
-            LocalMediaSupport.inspectLyricsFast(context, song, includeStoredFallback = false, forceRefresh = true)
+        val result = withEmbeddedMetadata(song, null) { probe ->
+            media.lyricsReader(probe).inspectLyricsFast(context, song, includeStoredFallback = false, forceRefresh = true)
         }
 
         assertNull(result.originalLyricBaseline)
@@ -106,8 +108,8 @@ class LocalMediaLyricsBaselineProvenanceTest {
         File(file.parentFile, "song_trans.lrc").writeText("actual translation")
         val song = song(file)
 
-        val result = withEmbeddedMetadata(song, file) {
-            LocalMediaSupport.inspectLyricsForScan(context, requireNotNull(song.localMediaUri()))
+        val result = withEmbeddedMetadata(song, file) { probe ->
+            media.scanner(probe).inspectLyricsForScan(context, requireNotNull(song.localMediaUri()))
         }
 
         assertNull(result.originalLyricBaseline)
@@ -120,9 +122,10 @@ class LocalMediaLyricsBaselineProvenanceTest {
         val file = audio("complete-known")
         val song = song(file)
 
-        withEmbeddedMetadata(song, file) {
+        withEmbeddedMetadata(song, file) { probe ->
+            val lyricsReader = media.lyricsReader(probe)
             listOf(false, true).forEach { complete ->
-                val result = LocalMediaSupport.inspectLyricsFast(context, song, includeStoredFallback = false,
+                val result = lyricsReader.inspectLyricsFast(context, song, includeStoredFallback = false,
                     knownSidecarReferences = LocalKnownSidecarReferences(NearbyLyricReferences(
                         null, null, null, lookupComplete = complete
                     )), forceRefresh = true)
@@ -135,21 +138,16 @@ class LocalMediaLyricsBaselineProvenanceTest {
         }
     }
 
-    private fun <T> withEmbeddedMetadata(song: SongItem, file: File?, block: () -> T): T {
+    private fun <T> withEmbeddedMetadata(song: SongItem, file: File?, block: (EmbeddedLyricsProbe) -> T): T {
         val uri = requireNotNull(song.localMediaUri())
-        val resolved = mock(LocalMediaSupport.ResolvedInspectableLocalMedia::class.java)
+        val resolved = mock(ResolvedInspectableLocalMedia::class.java)
         doReturn(uri).`when`(resolved).playableUri
         doReturn(file).`when`(resolved).file
         doReturn("song.flac").`when`(resolved).displayName
-        val embedded = mock(LocalMediaSupport.TagLibMetadata::class.java)
-        return mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportInspectionKt"),
-            Answer<Any?> { invocation ->
-                when (invocation.method.name) {
-                    "resolveInspectableLocalMedia" -> resolved
-                    "inspectTagLibMetadata" -> embedded
-                    else -> invocation.callRealMethod()
-                }
-            }).use { block() }
+        return block(object : EmbeddedLyricsProbe {
+            override fun resolve(context: Context, uri: Uri): ResolvedInspectableLocalMedia = resolved
+            override fun inspect(context: Context, media: ResolvedInspectableLocalMedia): TagLibMetadata = TagLibMetadata()
+        })
     }
 
     private fun audio(name: String): File = File(directory.newFolder(name), "song.flac").apply { writeText("audio") }

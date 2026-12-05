@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.playlist.usage
 
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -150,9 +151,11 @@ private fun mergeDuplicateUsageEntries(entries: List<UsageEntry>): UsageEntry? {
     )
 }
 
-class PlaylistUsageRepository internal constructor(
+class PlaylistUsageRepository @JvmOverloads internal constructor(
     context: Context,
-    private val roomStore: PlaylistUsageRoomStore? = null
+    private val roomStore: PlaylistUsageRoomStore? = null,
+    private val persistenceMutex: Mutex = Mutex(),
+    storageFactory: (Context) -> SecureTokenStorage = ::SecureTokenStorage
 ) {
     private val appContext = context.applicationContext
 
@@ -178,25 +181,33 @@ class PlaylistUsageRepository internal constructor(
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
     private val file: File by lazy { File(appContext.filesDir, "playlist_usage.json") }
-    private val syncStorage by lazy { SecureTokenStorage(appContext) }
+    private val syncStorage by lazy { storageFactory(appContext) }
     private val fallbackCounterDeviceId = "playlist-usage-${UUID.randomUUID()}"
     private val mutationLock = Any()
-    private val persistenceMutex = Mutex()
     private var persistenceGeneration = 0L
+    @VisibleForTesting
+    internal fun persistenceGenerationForTest(): Long = persistenceGeneration
+
     private val manuallyRemovedUsageKeys = mutableMapOf<String, Long>()
     private var manuallyRemovedUsageKeysLoaded = false
     @Volatile
     private var roomStorageEnabled = roomStore != null
     @Volatile
     private var initialized = false
+    @VisibleForTesting
+    internal fun isInitializedForTest(): Boolean = initialized
+
     private var initialLoadFailure: Exception? = null
     private val _flow = MutableStateFlow(emptyList<UsageEntry>())
     private val initialReadReady = MutableStateFlow(false)
     @Volatile
     private var persistedEntries = emptyList<UsageEntry>()
+    @VisibleForTesting
+    internal fun persistedEntriesForTest(): List<UsageEntry> = persistedEntries
+
     @Volatile
     private var baselineTrusted = false
     private var pendingUiChanges = false
@@ -232,6 +243,14 @@ class PlaylistUsageRepository internal constructor(
     }
 
     internal suspend fun awaitInitialLoad() = initialLoad.join()
+
+    /** 测试用：换掉后台作用域并返回旧值，旧作用域是否取消由调用方决定 */
+    @VisibleForTesting
+    internal fun replaceScopeForTest(replacement: CoroutineScope): CoroutineScope {
+        val previous = scope
+        scope = replacement
+        return previous
+    }
 
     private fun finishInitialLoad(loaded: List<UsageEntry>?) = synchronized(mutationLock) {
         initialLoadInFlight = false

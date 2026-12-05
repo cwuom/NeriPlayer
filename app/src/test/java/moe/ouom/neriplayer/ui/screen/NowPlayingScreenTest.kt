@@ -12,7 +12,6 @@ import org.junit.Test
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
@@ -83,6 +82,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseCompactNowPlayingPortra
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseNowPlayingToolbarDock
 import moe.ouom.neriplayer.ui.screen.nowplaying.syncNowPlayingQueueEntries
 import kotlin.math.pow
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingScreenTest {
 
@@ -414,7 +414,7 @@ class NowPlayingScreenTest {
             hasRomanizedSidecar = true,
             sourceResolved = true
         )
-        val indexed = ManagedDownloadStorage.DownloadedLyricsBundle(
+        val indexed = DownloadedLyricsBundle(
             lyric = "indexed original",
             translatedLyric = "indexed translation",
             romanizedLyric = "indexed romanized",
@@ -445,7 +445,7 @@ class NowPlayingScreenTest {
 
     @Test
     fun `managed download fast lyrics use indexed sidecar then metadata fallback`() {
-        val indexedSidecar = ManagedDownloadStorage.DownloadedLyricsBundle(
+        val indexedSidecar = DownloadedLyricsBundle(
             lyric = "indexed original",
             translatedLyric = null,
             romanizedLyric = null,
@@ -477,7 +477,7 @@ class NowPlayingScreenTest {
             shouldBackfillDownloadedLyricsAfterFastMiss(
                 isManagedLocalDownload = true,
                 canReadManagedDownloadLyrics = true,
-                fastLyrics = ManagedDownloadStorage.DownloadedLyricsBundle(
+                fastLyrics = DownloadedLyricsBundle(
                     lyric = null,
                     translatedLyric = null,
                     romanizedLyric = null
@@ -492,7 +492,7 @@ class NowPlayingScreenTest {
             shouldBackfillDownloadedLyricsAfterFastMiss(
                 isManagedLocalDownload = false,
                 canReadManagedDownloadLyrics = true,
-                fastLyrics = ManagedDownloadStorage.DownloadedLyricsBundle(
+                fastLyrics = DownloadedLyricsBundle(
                     lyric = "[00:00.00]sidecar",
                     translatedLyric = null,
                     romanizedLyric = null,
@@ -508,7 +508,7 @@ class NowPlayingScreenTest {
             shouldBackfillDownloadedLyricsAfterFastMiss(
                 isManagedLocalDownload = true,
                 canReadManagedDownloadLyrics = true,
-                fastLyrics = ManagedDownloadStorage.DownloadedLyricsBundle(
+                fastLyrics = DownloadedLyricsBundle(
                     lyric = "[00:00.00]sidecar",
                     translatedLyric = null,
                     romanizedLyric = null,
@@ -524,7 +524,7 @@ class NowPlayingScreenTest {
             shouldBackfillDownloadedLyricsAfterFastMiss(
                 isManagedLocalDownload = true,
                 canReadManagedDownloadLyrics = true,
-                fastLyrics = ManagedDownloadStorage.DownloadedLyricsBundle(
+                fastLyrics = DownloadedLyricsBundle(
                     lyric = "[00:00.00]sidecar",
                     translatedLyric = "[00:00.00]translation",
                     romanizedLyric = "[00:00.00]romanized",
@@ -1172,7 +1172,8 @@ class NowPlayingScreenTest {
         val queue = listOf(first, second, third)
         val selectedKeys = setOf(buildNowPlayingQueueEntries(queue)[1].key)
 
-        val invertedKeys = invertNowPlayingQueueSelection(queue, selectedKeys)
+        val queueKeys = buildNowPlayingQueueEntries(queue).mapTo(LinkedHashSet()) { it.key }
+        val invertedKeys = invertNowPlayingQueueSelection(queueKeys, selectedKeys)
 
         assertEquals(
             setOf(

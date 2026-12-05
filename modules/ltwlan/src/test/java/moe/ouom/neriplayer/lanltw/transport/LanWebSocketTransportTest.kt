@@ -15,12 +15,75 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class LanWebSocketTransportTest {
-    private class TransportFixture {
+    @Test fun destroyingTheRoomSurvivesTheLastPeerLeavingWhileThePeerCountIsRead() {
+        var shrinkOnRead = false
+        val fixture = TransportFixture { size, clear ->
+            if (shrinkOnRead) {
+                shrinkOnRead = false
+                clear()
+            }
+            size
+        }
+        val socket = fixture.open()
+        shrinkOnRead = true
+
+        fixture.server.destroyRoom()
+
+        assertEquals(listOf(LAN_ROOM_DESTROYED_CLOSE_CODE), socket.closeCodes)
+        assertEquals(fixture.joined, fixture.left)
+    }
+
+    @Test fun destroyingTheRoomNotifiesConnectedMembersWithoutAnOrdinaryDisconnect() = runBlocking {
+        withConnectedClient { server, events ->
+            server.destroyRoom()
+            assertEquals("destroyed", events.poll(2, TimeUnit.SECONDS))
+            assertNull(events.poll(150, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    @Test fun anUnexpectedServerStopStillReportsARecoverableDisconnect() = runBlocking {
+        withConnectedClient { server, events ->
+            server.stop(1500)
+            assertEquals("disconnected", events.poll(2, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test fun aRecreatedHostExplicitlyEndsReconnectionsToTheOldRoom() = runBlocking {
+        withConnectedClient(helloRoom = "old-room", expectJoin = false) { _, events ->
+            assertEquals("destroyed", events.poll(5, TimeUnit.SECONDS))
+            assertNull(events.poll(150, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    private suspend fun withConnectedClient(helloRoom: String = "room", expectJoin: Boolean = true,
+        block: suspend (LanWebSocketServer, LinkedBlockingQueue<String>) -> Unit) {
+        val clock = LanClock { System.nanoTime() / 1e6 }
+        val joined = LinkedBlockingQueue<String>()
+        val events = LinkedBlockingQueue<String>()
+        val server = LanWebSocketServer("room", "private-host-token", clock,
+            { id, _, _, _ -> joined.put(id) }, { _, _ -> }, {}, {})
+        val http = OkHttpClient()
+        val client = LanWebSocketClient(http, clock)
+        try {
+            server.start()
+            val port = withTimeout(5000) { server.ready.await() }
+            client.connect("http://127.0.0.1:$port/ws",
+                LanMessage("HELLO", protocolVersion = LAN_PROTOCOL_VERSION, roomId = helloRoom, name = "Member"),
+                {}, { _, _ -> }, { events.put("disconnected") }, { events.put("destroyed") })
+            if (expectJoin) assertNotNull(joined.poll(5, TimeUnit.SECONDS))
+            block(server, events)
+        } finally {
+            client.close(); server.stop(1500)
+            http.dispatcher.executorService.shutdown(); http.connectionPool.evictAll()
+        }
+    }
+
+    private class TransportFixture(peerCountForTest: ((Int, () -> Unit) -> Int)? = null) {
         var now = 1_000.0
         val joined = mutableListOf<String>()
         val left = mutableListOf<String>()
         val server = LanWebSocketServer("room", "secret", LanClock { now },
-            { id, _, _, _ -> joined.add(id) }, { _, _ -> }, left::add, {})
+            { id, _, _, _ -> joined.add(id) }, { _, _ -> }, left::add, {}, peerCountForTest)
 
         fun open(authenticate: Boolean = true): BlockedSocket {
             val socket = BlockedSocket(server)
@@ -35,8 +98,13 @@ class LanWebSocketTransportTest {
     private class BlockedSocket(private val server: LanWebSocketServer) : WebSocketImpl(server, Draft_6455()) {
         var forcedCloses = 0
         var sent = 0
+        val closeCodes = mutableListOf<Int>()
         override fun hasBufferedData() = true
         override fun send(text: String) { sent++ }
+        override fun close(code: Int, reason: String) {
+            closeCodes += code
+            server.onClosing(this, code, reason, false)
+        }
         override fun closeConnection(code: Int, reason: String) {
             forcedCloses++
             server.onClose(this, code, reason, false)
@@ -103,7 +171,7 @@ class LanWebSocketTransportTest {
         val client = LanWebSocketClient(http, clock)
         try {
             server.start(); val port = withTimeout(5000) { server.ready.await() }
-            for (oldVersion in listOf(2, 3)) {
+            for (oldVersion in listOf(2, 3, 6, 7, 8)) {
                 client.connect("http://127.0.0.1:$port/ws",
                     LanMessage("HELLO", protocolVersion = oldVersion, roomId = "room", name = "Member"),
                     {}, { m, _ -> incoming.put(m) }, {})

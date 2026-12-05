@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CURRENT_MANAGED_MIGRATION_REPLACEMENT_JOURNAL_VERSION
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
@@ -27,13 +28,14 @@ import moe.ouom.neriplayer.core.download.storage.migration.recovery.selectOrphan
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldRetryActiveMigrationJournal
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.shouldUseDirectMigrationReceiptValidation
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.upgradeLegacyMigrationReplacementJournal
-import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.isRestoredMigrationReplacementTarget
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.mergeMigrationCopyReceiptsForRecovery
 
 class ManagedDownloadMigrationRecoveryTest {
     @Test
@@ -45,7 +47,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `tree target receipt recovery uses direct probes before layout fallback`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val recovery = moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver
@@ -68,10 +70,10 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `receipt recovery cannot skip SAF layout validation`() {
-        val storage = locateProjectFile(
+        val storage = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
-        val finalizer = locateProjectFile(
+        val finalizer = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/recovery/" +
                 "ManagedDownloadMigrationFinalizer.kt"
         ).readText()
@@ -82,7 +84,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `source deletion recovery does not discard unresolved orphan replacements`() {
-        val storage = locateProjectFile(
+        val storage = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
         ).readText()
         val recoveryBlock = storage
@@ -232,7 +234,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
         val current = ManagedMigrationEntry(
             subdirectory = null,
-            entry = ManagedDownloadStorage.StoredEntry(
+            entry = StoredEntry(
                 name = "remaining.mp3",
                 reference = "content://source/remaining",
                 mediaUri = "content://source/remaining",
@@ -273,7 +275,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
         val current = ManagedMigrationEntry(
             subdirectory = null,
-            entry = ManagedDownloadStorage.StoredEntry(
+            entry = StoredEntry(
                 name = "track.mp3",
                 reference = "content://provider/tree-new/document/audio",
                 mediaUri = "content://provider/tree-new/document/audio",
@@ -534,7 +536,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `local replacement target with matching fingerprint and changed digest is restored`() {
-        val expected = ManagedDownloadStorage.StoredEntry(
+        val expected = StoredEntry(
             name = "track.mp3",
             reference = "/target/track.mp3",
             mediaUri = "file:///target/track.mp3",
@@ -542,7 +544,7 @@ class ManagedDownloadMigrationRecoveryTest {
             sizeBytes = 20L,
             lastModifiedMs = 20L
         )
-        val backup = ManagedDownloadStorage.StoredEntry(
+        val backup = StoredEntry(
             name = ".np-migration-backup-old",
             reference = "/target/.np-migration-backup-old",
             mediaUri = "file:///target/.np-migration-backup-old",
@@ -558,7 +560,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertTrue(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = restored.copy(sizeBytes = backup.sizeBytes),
                 replacementBackup = backup,
@@ -570,7 +572,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `restored replacement target rejects changed backup fingerprint`() {
-        val expected = ManagedDownloadStorage.StoredEntry(
+        val expected = StoredEntry(
             name = "track.mp3",
             reference = "/target/track.mp3",
             mediaUri = "file:///target/track.mp3",
@@ -578,7 +580,7 @@ class ManagedDownloadMigrationRecoveryTest {
             sizeBytes = 20L,
             lastModifiedMs = 20L
         )
-        val backup = ManagedDownloadStorage.StoredEntry(
+        val backup = StoredEntry(
             name = ".np-migration-backup-old",
             reference = "/target/.np-migration-backup-old",
             mediaUri = "file:///target/.np-migration-backup-old",
@@ -595,7 +597,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = changed,
                 replacementBackup = backup,
@@ -607,7 +609,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `restored replacement target rejects content matching the new target`() {
-        val expected = ManagedDownloadStorage.StoredEntry(
+        val expected = StoredEntry(
             name = "track.mp3",
             reference = "/target/track.mp3",
             mediaUri = "file:///target/track.mp3",
@@ -615,7 +617,7 @@ class ManagedDownloadMigrationRecoveryTest {
             sizeBytes = 20L,
             lastModifiedMs = 20L
         )
-        val backup = ManagedDownloadStorage.StoredEntry(
+        val backup = StoredEntry(
             name = ".np-migration-backup-old",
             reference = "/target/.np-migration-backup-old",
             mediaUri = "file:///target/.np-migration-backup-old",
@@ -631,7 +633,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = restored,
                 replacementBackup = backup,
@@ -643,7 +645,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `SAF replacement target requires the original backup identity`() {
-        val expected = ManagedDownloadStorage.StoredEntry(
+        val expected = StoredEntry(
             name = "track.mp3",
             reference = "content://provider/tree/root/document/new-target",
             mediaUri = "content://provider/tree/root/document/new-target",
@@ -651,7 +653,7 @@ class ManagedDownloadMigrationRecoveryTest {
             sizeBytes = 20L,
             lastModifiedMs = 20L
         )
-        val backup = ManagedDownloadStorage.StoredEntry(
+        val backup = StoredEntry(
             name = ".np-migration-backup-old",
             reference = "content://provider/tree/root/document/old-target",
             mediaUri = "content://provider/tree/root/document/old-target",
@@ -666,7 +668,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
 
         assertFalse(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = foreign,
                 replacementBackup = backup,
@@ -678,7 +680,7 @@ class ManagedDownloadMigrationRecoveryTest {
 
     @Test
     fun `SAF replacement target accepts the backup document after rename`() {
-        val expected = ManagedDownloadStorage.StoredEntry(
+        val expected = StoredEntry(
             name = "track.mp3",
             reference = "content://provider/tree/root/document/new-target",
             mediaUri = "content://provider/tree/root/document/new-target",
@@ -686,7 +688,7 @@ class ManagedDownloadMigrationRecoveryTest {
             sizeBytes = 20L,
             lastModifiedMs = 20L
         )
-        val backup = ManagedDownloadStorage.StoredEntry(
+        val backup = StoredEntry(
             name = ".np-migration-backup-old",
             reference = "content://provider/tree/root/document/old-target",
             mediaUri = "content://provider/tree/root/document/old-target",
@@ -697,7 +699,7 @@ class ManagedDownloadMigrationRecoveryTest {
         val restored = backup.copy(name = expected.name)
 
         assertTrue(
-            ManagedDownloadStorage.isRestoredMigrationReplacementTarget(
+            isRestoredMigrationReplacementTarget(
                 expectedTarget = expected,
                 actualTarget = restored,
                 replacementBackup = backup
@@ -716,7 +718,7 @@ class ManagedDownloadMigrationRecoveryTest {
         )
         val unrelated = copyReceipt(sourceReference = "content://source/other")
 
-        val merged = ManagedDownloadStorage.mergeMigrationCopyReceiptsForRecovery(
+        val merged = mergeMigrationCopyReceiptsForRecovery(
             persisted = mapOf(
                 stale.sourceReference to stale,
                 unrelated.sourceReference to unrelated
@@ -1064,7 +1066,7 @@ class ManagedDownloadMigrationRecoveryTest {
         backupName: String = ".np-migration-backup-old"
     ): ManagedMigrationReplacementPlan {
         val source = sourceEntry()
-        val target = ManagedDownloadStorage.StoredEntry(
+        val target = StoredEntry(
             name = "track.mp3",
             reference = "content://target/track",
             mediaUri = "content://target/track",
@@ -1085,7 +1087,7 @@ class ManagedDownloadMigrationRecoveryTest {
     private fun cleanupReceipt(
         sourceReference: String = "content://source/track"
     ): ManagedMigrationCleanupReceipt {
-        val target = ManagedDownloadStorage.StoredEntry(
+        val target = StoredEntry(
             name = "track.mp3",
             reference = "content://target/track",
             mediaUri = "content://target/track",
@@ -1102,8 +1104,8 @@ class ManagedDownloadMigrationRecoveryTest {
         )
     }
 
-    private fun sourceEntry(): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun sourceEntry(): StoredEntry {
+        return StoredEntry(
             name = "track.mp3",
             reference = "content://source/track",
             mediaUri = "content://source/track",
@@ -1117,10 +1119,10 @@ class ManagedDownloadMigrationRecoveryTest {
         sourceReference: String = "content://source/track",
         createdNew: Boolean = true,
         sourceAuthoritative: Boolean = true,
-        replacementBackup: ManagedDownloadStorage.StoredEntry? = null
+        replacementBackup: StoredEntry? = null
     ): ManagedMigrationCopyReceipt {
         val source = sourceEntry()
-        val target = ManagedDownloadStorage.StoredEntry(
+        val target = StoredEntry(
             name = "track.mp3",
             reference = "content://target/track",
             mediaUri = "content://target/track",
@@ -1155,8 +1157,8 @@ class ManagedDownloadMigrationRecoveryTest {
         )
     }
 
-    private fun backupEntry(name: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun backupEntry(name: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = "content://target/$name",
             mediaUri = "content://target/$name",
@@ -1165,9 +1167,4 @@ class ManagedDownloadMigrationRecoveryTest {
             lastModifiedMs = 1L
         )
     }
-
-    private fun locateProjectFile(path: String): File =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(
-            moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile(path)
-        )
 }

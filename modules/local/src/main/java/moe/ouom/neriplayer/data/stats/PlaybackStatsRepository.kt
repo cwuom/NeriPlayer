@@ -48,6 +48,11 @@ import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSink
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
+import java.time.LocalDate
+import java.time.ZoneId
+import moe.ouom.neriplayer.data.local.database.store.stats.readListeningReport
+import moe.ouom.neriplayer.data.stats.report.ListeningReport
+import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import java.io.IOException
 import java.util.UUID
 
@@ -402,6 +407,17 @@ class PlaybackStatsRepository internal constructor(
     suspend fun getStatForTrack(identityKey: String): TrackStat? = withContext(Dispatchers.IO) {
         if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
         roomStore.readTrack(identityKey)
+    }
+
+    suspend fun getStatsForTracks(identityKeys: Collection<String>): Map<String, TrackStat> = withContext(Dispatchers.IO) {
+        if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
+        roomStore.readTracks(identityKeys)
+    }
+
+    suspend fun readListeningReport(period: ListeningReportPeriod): ListeningReport = withContext(Dispatchers.IO) {
+        if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
+        val zone = ZoneId.systemDefault()
+        roomStore.readListeningReport(period, LocalDate.now(zone), zone)
     }
 
     suspend fun readInsights(query: PlaybackStatsQuery, rankLimit: Int = 10): PlaybackStatsInsights = withContext(Dispatchers.IO) {

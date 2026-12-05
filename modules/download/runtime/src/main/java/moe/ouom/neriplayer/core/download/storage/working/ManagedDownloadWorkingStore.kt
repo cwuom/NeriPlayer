@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download.storage.working
 
 import moe.ouom.neriplayer.data.identity.stableKey
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_FILE_PREFIX
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_FILE_SUFFIX
@@ -16,6 +15,10 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.io.ManagedDownloadAtomicFile
 import java.io.File
 import java.security.MessageDigest
+import moe.ouom.neriplayer.core.download.PendingResumableDownload
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseWorkingResumeMetadataSong
 
 internal object ManagedDownloadWorkingStore {
     private const val TAG = "ManagedDownloadStorage"
@@ -177,13 +180,13 @@ internal object ManagedDownloadWorkingStore {
 
     fun readWorkingResumeFingerprint(
         workingFile: File
-    ): ManagedDownloadStorage.WorkingResumeFingerprint? {
+    ): WorkingResumeFingerprint? {
         return readWorkingResumeFingerprintFile(buildWorkingResumeMetadataFile(workingFile))
     }
 
     fun updateWorkingResumeFingerprint(
         workingFile: File,
-        fingerprint: ManagedDownloadStorage.WorkingResumeFingerprint
+        fingerprint: WorkingResumeFingerprint
     ): Boolean {
         val metadataFile = buildWorkingResumeMetadataFile(workingFile)
         return runCatching {
@@ -276,7 +279,7 @@ internal object ManagedDownloadWorkingStore {
     fun listPendingResumableDownloadsInDirectory(
         stagingDir: File,
         nowMs: Long = System.currentTimeMillis()
-    ): List<ManagedDownloadStorage.PendingResumableDownload> {
+    ): List<PendingResumableDownload> {
         val metadataEntries = listResumeMetadataFiles(stagingDir)
         if (metadataEntries.isEmpty()) {
             return emptyList()
@@ -299,7 +302,7 @@ internal object ManagedDownloadWorkingStore {
         metadataFile: File,
         stagingDir: File,
         nowMs: Long
-    ): ManagedDownloadStorage.PendingResumableDownload? {
+    ): PendingResumableDownload? {
         if (!metadataFile.isFile) {
             return null
         }
@@ -318,12 +321,12 @@ internal object ManagedDownloadWorkingStore {
         val rawJson = runCatching {
             metadataFile.readText(Charsets.UTF_8)
         }.getOrNull() ?: return null
-        val song = ManagedDownloadStorage.parseWorkingResumeMetadataSong(rawJson)
+        val song = parseWorkingResumeMetadataSong(rawJson)
             ?: return null
         val operationId = runCatching {
             ManagedDownloadStorageJsonCodec.workingResumeOperationIdFromJson(rawJson)
         }.getOrNull()
-        return ManagedDownloadStorage.PendingResumableDownload(
+        return PendingResumableDownload(
             song = song,
             workingFile = workingFile,
             operationId = operationId ?: metadataFile.parentFile
@@ -335,13 +338,13 @@ internal object ManagedDownloadWorkingStore {
     fun cleanupStagingFilesInDirectory(
         stagingDir: File,
         nowMs: Long = System.currentTimeMillis()
-    ): ManagedDownloadStorage.StartupRecoveryResult {
+    ): StartupRecoveryResult {
         if (stagingDir.name != DOWNLOAD_STAGING_DIR_NAME) {
-            return ManagedDownloadStorage.StartupRecoveryResult()
+            return StartupRecoveryResult()
         }
         val stagingEntries = stagingDir.listFiles().orEmpty()
         if (stagingEntries.isEmpty()) {
-            return ManagedDownloadStorage.StartupRecoveryResult()
+            return StartupRecoveryResult()
         }
 
         var cleanedCount = 0
@@ -408,7 +411,7 @@ internal object ManagedDownloadWorkingStore {
                 "清理下载临时区完成: cleaned=$cleanedCount, failed=$failedCount, preserved=$preservedCount"
             )
         }
-        return ManagedDownloadStorage.StartupRecoveryResult(
+        return StartupRecoveryResult(
             cleanedCount = cleanedCount,
             failedCount = failedCount
         )
@@ -474,13 +477,13 @@ internal object ManagedDownloadWorkingStore {
             return false
         }
         return runCatching {
-            ManagedDownloadStorage.parseWorkingResumeMetadataSong(metadataFile.readText(Charsets.UTF_8)) != null
+            parseWorkingResumeMetadataSong(metadataFile.readText(Charsets.UTF_8)) != null
         }.getOrDefault(false)
     }
 
     private fun readWorkingResumeFingerprintFile(
         metadataFile: File
-    ): ManagedDownloadStorage.WorkingResumeFingerprint? {
+    ): WorkingResumeFingerprint? {
         if (!metadataFile.isFile) {
             return null
         }
@@ -564,7 +567,7 @@ internal object ManagedDownloadWorkingStore {
         }
         val metadata = buildWorkingResumeMetadataFile(workingFile)
         return runCatching {
-            ManagedDownloadStorage.parseWorkingResumeMetadataSong(
+            parseWorkingResumeMetadataSong(
                 metadata.readText(Charsets.UTF_8)
             )?.stableKey()
         }.getOrNull()

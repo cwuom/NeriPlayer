@@ -1,7 +1,11 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.ResolvedDownloadSource
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.transfer.verifyDownloadedAudioPayload
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
@@ -18,10 +22,7 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
-import moe.ouom.neriplayer.core.download.manager.runtime.validateExistingDownloadedAudio
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadIntegrityException
-import moe.ouom.neriplayer.core.player.download.sidecar.verifyDownloadedAudioPayload
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -37,6 +38,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(AndroidJUnit4::class)
 class DownloadedMp3IntegrityTest {
@@ -63,7 +65,7 @@ class DownloadedMp3IntegrityTest {
                 context = context,
                 audio = entry(audio),
                 song = song,
-                sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+                sidecarReferences = DownloadedSidecarReferences(
                     coverReference = cover.toURI().toString(), expectedCover = true,
                     expectedLyric = true, expectedTranslatedLyric = true, expectedRomanizedLyric = true,
                     lyricContent = song.matchedLyric,
@@ -90,13 +92,13 @@ class DownloadedMp3IntegrityTest {
     fun wrongDurationIsRejectedBeforeWritingAnyManagedCopy() = runBlocking {
         val audio = createSilentMp3()
         try {
-            val payload = AudioDownloadManager.DownloadedPayloadSummary(
+            val payload = DownloadedPayloadSummary(
                 actualBytes = audio.length(), expectedBytes = audio.length()
             )
-            AudioDownloadManager.verifyDownloadedAudioPayload(song(), audio, audio.name, payload)
+            verifyDownloadedAudioPayload(song(), audio, audio.name, payload)
             assertThrows(IOException::class.java) {
                 runBlocking {
-                    AudioDownloadManager.verifyDownloadedAudioPayload(
+                    verifyDownloadedAudioPayload(
                         song().copy(durationMs = 275_000L), audio, audio.name, payload
                     )
                 }
@@ -117,16 +119,16 @@ class DownloadedMp3IntegrityTest {
             val audio = createSilentMp3(frames)
             try {
                 val track = song().copy(durationMs = catalogDuration)
-                val payload = AudioDownloadManager.DownloadedPayloadSummary(audio.length(), audio.length())
+                val payload = DownloadedPayloadSummary(audio.length(), audio.length())
                 val plainError = runCatching {
-                    AudioDownloadManager.verifyDownloadedAudioPayload(track, audio, audio.name, payload)
+                    verifyDownloadedAudioPayload(track, audio, audio.name, payload)
                 }.exceptionOrNull()
                 if (plainCheckError == null) {
                     assertNull(plainError)
                 } else {
                     assertEquals(plainCheckError, (plainError as? DownloadIntegrityException)?.errorCode)
                 }
-                val verified = AudioDownloadManager.verifyDownloadedAudioPayload(
+                val verified = verifyDownloadedAudioPayload(
                     track, audio, audio.name, payload, source(audio)
                 )
                 assertTrue(requireNotNull(verified) in 195000L..200000L)
@@ -140,22 +142,22 @@ class DownloadedMp3IntegrityTest {
     fun corruptChecksumTruncationAndContradictorySourceSizeRemainRejected() = runBlocking {
         val audio = createSilentMp3()
         try {
-            val payload = AudioDownloadManager.DownloadedPayloadSummary(audio.length(), audio.length())
+            val payload = DownloadedPayloadSummary(audio.length(), audio.length())
             val verifiedSource = source(audio)
             val wrongHash = runCatching {
-                AudioDownloadManager.verifyDownloadedAudioPayload(
+                verifyDownloadedAudioPayload(
                     song(), audio, audio.name, payload, verifiedSource.copy(contentMd5 = "0".repeat(32))
                 )
             }.exceptionOrNull() as? DownloadIntegrityException
             assertEquals("DOWNLOAD_INTEGRITY_CHECKSUM_MISMATCH", wrongHash?.errorCode)
             val wrongSize = runCatching {
-                AudioDownloadManager.verifyDownloadedAudioPayload(
+                verifyDownloadedAudioPayload(
                     song(), audio, audio.name, payload,
                     verifiedSource.copy(contentLength = audio.length() + 417L)
                 )
             }.exceptionOrNull() as? DownloadIntegrityException
             assertEquals("DOWNLOAD_INTEGRITY_SIZE_MISMATCH", wrongSize?.errorCode)
-            assertTrue(requireNotNull(AudioDownloadManager.verifyDownloadedAudioPayload(
+            assertTrue(requireNotNull(verifyDownloadedAudioPayload(
                 song(), audio, audio.name, payload, verifiedSource.copy(
                     streamType = YouTubePlayableStreamType.HLS, contentMd5 = null,
                     contentLength = audio.length() + 417L
@@ -163,13 +165,13 @@ class DownloadedMp3IntegrityTest {
             )) > 0L)
             audio.writeBytes(audio.readBytes().copyOf(audio.length().toInt() / 2))
             val truncated = runCatching {
-                AudioDownloadManager.verifyDownloadedAudioPayload(song(), audio, audio.name, payload, verifiedSource)
+                verifyDownloadedAudioPayload(song(), audio, audio.name, payload, verifiedSource)
             }.exceptionOrNull() as? DownloadIntegrityException
             assertEquals("DOWNLOAD_INTEGRITY_SIZE_MISMATCH", truncated?.errorCode)
             audio.writeText("not an audio payload")
             val unreadable = runCatching {
-                AudioDownloadManager.verifyDownloadedAudioPayload(song(), audio, audio.name,
-                    AudioDownloadManager.DownloadedPayloadSummary(audio.length(), audio.length()), source(audio))
+                verifyDownloadedAudioPayload(song(), audio, audio.name,
+                    DownloadedPayloadSummary(audio.length(), audio.length()), source(audio))
             }.exceptionOrNull() as? DownloadIntegrityException
             assertEquals("DOWNLOAD_INTEGRITY_AUDIO_UNREADABLE", unreadable?.errorCode)
         } finally {
@@ -181,13 +183,13 @@ class DownloadedMp3IntegrityTest {
     fun exactSourceDurationWithoutChecksumStillRequiresMatchingAudio() = runBlocking {
         val audio = createSilentMp3()
         try {
-            val payload = AudioDownloadManager.DownloadedPayloadSummary(audio.length(), audio.length())
+            val payload = DownloadedPayloadSummary(audio.length(), audio.length())
             val source = source(audio).copy(contentMd5 = null, durationMs = 1300L)
-            assertTrue(requireNotNull(AudioDownloadManager.verifyDownloadedAudioPayload(
+            assertTrue(requireNotNull(verifyDownloadedAudioPayload(
                 song().copy(durationMs = 200869L), audio, audio.name, payload, source
             )) > 0L)
             val error = runCatching {
-                AudioDownloadManager.verifyDownloadedAudioPayload(
+                verifyDownloadedAudioPayload(
                     song(), audio, audio.name, payload, source.copy(durationMs = 200869L)
                 )
             }.exceptionOrNull() as? DownloadIntegrityException
@@ -209,9 +211,9 @@ class DownloadedMp3IntegrityTest {
         try {
             ManagedDownloadStorage.primeSettings(null, null)
             val track = song().copy(durationMs = 200869L)
-            val verifiedDuration = requireNotNull(AudioDownloadManager.verifyDownloadedAudioPayload(
+            val verifiedDuration = requireNotNull(verifyDownloadedAudioPayload(
                 track, audio, audio.name,
-                AudioDownloadManager.DownloadedPayloadSummary(audio.length(), audio.length()), source(audio)
+                DownloadedPayloadSummary(audio.length(), audio.length()), source(audio)
             ))
             val baseline = DownloadedAudioMetadata(
                 stableKey = track.stableKey(), durationMs = track.durationMs,
@@ -324,7 +326,7 @@ class DownloadedMp3IntegrityTest {
     @Test
     fun downloadStartCannotReuseRejectedOrExternallyDeletedSnapshotAudio() = runBlocking {
         val audio = createSilentMp3()
-        val cache = ManagedDownloadStorage.snapshotCacheStore
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
         val cacheKey = cache.currentKey(context)
         val previous = cache.cachedSnapshot(context, restorePersisted = false)
         val track = song().copy(durationMs = 275_000L)
@@ -333,7 +335,7 @@ class DownloadedMp3IntegrityTest {
             stableKey = track.stableKey(), artifactState = "CORE_COMMITTED", downloadFinalized = false
         )
         fun publish(value: DownloadedAudioMetadata) {
-            cache.putSnapshot(context, cacheKey, ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+            cache.putSnapshot(context, cacheKey, emptyDownloadLibrarySnapshot().copy(
                 audioEntries = listOf(stored), audioEntriesByLookupKey = mapOf(stored.reference to stored),
                 audioEntriesByStableKey = mapOf(track.stableKey() to listOf(stored)),
                 metadataByAudioName = mapOf(stored.name to value)
@@ -342,12 +344,12 @@ class DownloadedMp3IntegrityTest {
         try {
             publish(metadata)
             assertNull(GlobalDownloadManager.validateExistingDownloadedAudio(context, track, stored, metadata))
-            assertNull(AudioDownloadManager.findFastCachedManagedDownloadForStart(context, track))
+            assertNull(AudioDownloadManager.playbackCoordinator.findFastCachedManagedDownloadForStart(context, track))
             publish(metadata.copy(verifiedAudioDurationMs = 1306L))
-            assertEquals(stored, AudioDownloadManager.findFastCachedManagedDownloadForStart(context, track))
+            assertEquals(stored, AudioDownloadManager.playbackCoordinator.findFastCachedManagedDownloadForStart(context, track))
             publish(metadata.copy(downloadFinalized = true, artifactState = "COMPLETE"))
             assertTrue(audio.delete())
-            assertNull(AudioDownloadManager.findFastCachedManagedDownloadForStart(context, track))
+            assertNull(AudioDownloadManager.playbackCoordinator.findFastCachedManagedDownloadForStart(context, track))
             assertNull(GlobalDownloadManager.validateExistingDownloadedAudio(
                 context, track, stored, metadata.copy(downloadFinalized = true)
             ))
@@ -386,13 +388,13 @@ class DownloadedMp3IntegrityTest {
         outputStream().use { output -> repeat(frameCount) { output.write(frame) } }
     }
 
-    private fun source(file: File) = AudioDownloadManager.ResolvedDownloadSource(
+    private fun source(file: File) = ResolvedDownloadSource(
         url = "https://example.invalid/audio.mp3", contentLength = file.length(),
         contentMd5 = MessageDigest.getInstance("MD5").digest(file.readBytes())
             .joinToString("") { "%02x".format(it) }
     )
 
-    private fun entry(file: File) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(file: File) = StoredEntry(
         name = file.name, reference = file.toURI().toString(), mediaUri = file.toURI().toString(),
         localFilePath = file.absolutePath, sizeBytes = file.length(), lastModifiedMs = file.lastModified()
     )

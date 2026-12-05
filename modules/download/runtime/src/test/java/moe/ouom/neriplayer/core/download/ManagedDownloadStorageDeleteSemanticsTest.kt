@@ -13,18 +13,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.storage.operation.content.isMissingManagedDocumentFailure
+import moe.ouom.neriplayer.core.download.storage.operation.content.shouldRejectTransferSize
+import moe.ouom.neriplayer.core.download.storage.operation.content.verifiedCommittedByteCount
 
 class ManagedDownloadStorageDeleteSemanticsTest {
 
     @Test
     fun `missing saf document failures are treated as already deleted`() {
         assertTrue(
-            ManagedDownloadStorage.isMissingManagedDocumentFailure(
+            isMissingManagedDocumentFailure(
                 FileNotFoundException("Missing file for primary:neriplayer-download/test.flac")
             )
         )
         assertFalse(
-            ManagedDownloadStorage.isMissingManagedDocumentFailure(
+            isMissingManagedDocumentFailure(
                 IllegalArgumentException("Failed to determine if uri is child of primary:neriplayer-download")
             )
         )
@@ -38,11 +41,11 @@ class ManagedDownloadStorageDeleteSemanticsTest {
         val unrelatedError = IllegalStateException("provider offline")
 
         assertEquals(
-            ManagedDownloadStorage.isMissingManagedDocumentFailure(missingFileError),
+            isMissingManagedDocumentFailure(missingFileError),
             ManagedDownloadReferenceIo.isMissingDocumentFailure(missingFileError)
         )
         assertEquals(
-            ManagedDownloadStorage.isMissingManagedDocumentFailure(unrelatedError),
+            isMissingManagedDocumentFailure(unrelatedError),
             ManagedDownloadReferenceIo.isMissingDocumentFailure(unrelatedError)
         )
     }
@@ -50,7 +53,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     @Test
     fun `verified transfer does not reject a post processing size change`() {
         assertFalse(
-            ManagedDownloadStorage.shouldRejectTransferSize(
+            shouldRejectTransferSize(
                 expectedSizeBytes = 3_758_751L,
                 actualSizeBytes = 4_551_323L,
                 transferSizeVerified = true
@@ -61,7 +64,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     @Test
     fun `unverified transfer still rejects a materially short payload`() {
         assertTrue(
-            ManagedDownloadStorage.shouldRejectTransferSize(
+            shouldRejectTransferSize(
                 expectedSizeBytes = 1_000_000L,
                 actualSizeBytes = 900_000L,
                 transferSizeVerified = false
@@ -72,7 +75,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     @Test
     fun `unknown transfer length is never rejected by storage size guard`() {
         assertFalse(
-            ManagedDownloadStorage.shouldRejectTransferSize(
+            shouldRejectTransferSize(
                 expectedSizeBytes = null,
                 actualSizeBytes = 128L,
                 transferSizeVerified = false
@@ -146,7 +149,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     @Test
     fun `unrelated delete failures are not swallowed as missing document`() {
         assertFalse(
-            ManagedDownloadStorage.isMissingManagedDocumentFailure(
+            isMissingManagedDocumentFailure(
                 IllegalStateException("provider offline")
             )
         )
@@ -181,21 +184,21 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     fun `committed byte verification rejects short writes`() {
         assertEquals(
             128L,
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = 128L,
                 countedSizeBytes = null
             )
         )
         assertNull(
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = 64L,
                 countedSizeBytes = null
             )
         )
         assertNull(
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = 64L,
                 countedSizeBytes = 65L
@@ -207,7 +210,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     fun `committed byte verification falls back to counted bytes when reported size drifts`() {
         assertEquals(
             128L,
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = 64L,
                 countedSizeBytes = 128L
@@ -219,7 +222,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     fun `committed byte verification allows small saf size drift`() {
         assertEquals(
             129L,
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = 129L,
                 countedSizeBytes = null,
@@ -227,7 +230,7 @@ class ManagedDownloadStorageDeleteSemanticsTest {
             )
         )
         assertNull(
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = 130L,
                 countedSizeBytes = null,
@@ -240,14 +243,14 @@ class ManagedDownloadStorageDeleteSemanticsTest {
     fun `committed byte verification falls back to counted bytes when reported size is unavailable`() {
         assertEquals(
             128L,
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = null,
                 countedSizeBytes = 128L
             )
         )
         assertNull(
-            ManagedDownloadStorage.verifiedCommittedByteCount(
+            verifiedCommittedByteCount(
                 expectedSizeBytes = 128L,
                 reportedSizeBytes = null,
                 countedSizeBytes = 127L

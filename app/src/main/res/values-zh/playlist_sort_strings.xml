@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_sort_title">排序方式</string>
+    <string name="playlist_sort_done">完成</string>
+    <string name="playlist_sort_content_description">排序：%1$s</string>
+    <string name="playlist_sort_reset">恢复自定义顺序</string>
+    <string name="playlist_sort_chip_label">%1$s · %2$s</string>
+
+    <string name="playlist_sort_section_song">歌曲信息</string>
+    <string name="playlist_sort_section_stats">播放统计</string>
+    <string name="playlist_sort_section_organize">整理歌单</string>
+
+    <string name="playlist_sort_field_custom">自定义顺序</string>
+    <string name="playlist_sort_field_custom_summary">歌单保存的顺序，可在多选时拖动调整</string>
+    <string name="playlist_sort_field_title">歌名</string>
+    <string name="playlist_sort_field_artist">歌手</string>
+    <string name="playlist_sort_field_album">专辑</string>
+    <string name="playlist_sort_field_duration">时长</string>
+    <string name="playlist_sort_field_date_added">添加时间</string>
+    <string name="playlist_sort_field_play_count">播放次数</string>
+    <string name="playlist_sort_field_listen_time">收听时长</string>
+    <string name="playlist_sort_field_last_played">最近播放</string>
+
+    <string name="playlist_sort_direction_custom_asc">正序</string>
+    <string name="playlist_sort_direction_custom_desc">倒序</string>
+    <string name="playlist_sort_direction_text_asc">A → Z</string>
+    <string name="playlist_sort_direction_text_desc">Z → A</string>
+    <string name="playlist_sort_direction_duration_asc">短的在前</string>
+    <string name="playlist_sort_direction_duration_desc">长的在前</string>
+    <string name="playlist_sort_direction_date_asc">最早在前</string>
+    <string name="playlist_sort_direction_date_desc">最新在前</string>
+    <string name="playlist_sort_direction_count_asc">最少在前</string>
+    <string name="playlist_sort_direction_count_desc">最多在前</string>
+    <string name="playlist_sort_direction_last_played_asc">最久没听在前</string>
+    <string name="playlist_sort_direction_last_played_desc">最近听过在前</string>
+
+    <string name="playlist_sort_save_custom">永久应用排序</string>
+    <string name="playlist_sort_save_custom_summary">保存为自定义顺序</string>
+    <string name="playlist_sort_save_waiting_stats">正在读取播放统计…</string>
+    <string name="playlist_sort_organize_unavailable">已下载列表的顺序不能修改</string>
+
+    <string name="playlist_sort_saved">已永久应用排序</string>
+    <string name="playlist_sort_undone">已恢复原来的顺序</string>
+    <string name="playlist_sort_save_failed">歌单刚刚有改动，请重试</string>
+    <string name="playlist_sort_reorder_disabled">当前按%1$s排序，切回自定义顺序后才能拖动</string>
+
+    <plurals name="playlist_sort_hint_play_count">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
+    <string name="playlist_sort_hint_never_played">未播放</string>
+
+    <string name="playlist_play_compact_shuffle">随机</string>
+
+    <string name="playlist_sort_import_action">从 txt / csv 导入顺序</string>
+    <string name="playlist_sort_import_summary">按文件里的歌名重排，未提到的歌留在末尾</string>
+    <string name="playlist_sort_import_busy">读取中…</string>
+    <string name="playlist_sort_import_apply">应用导入的顺序</string>
+    <string name="playlist_sort_import_matched">匹配 %1$d 首，未匹配 %2$d 首</string>
+    <string name="playlist_sort_import_unmatched">未匹配：%1$s</string>
+    <string name="playlist_sort_import_empty">文件里没有匹配到歌单中的歌曲</string>
+    <string name="playlist_sort_import_too_large">文件超过 2 MB，请换一个更小的 txt / csv</string>
+    <string name="playlist_sort_import_too_many_rows">文件超过 %1$d 行，请换一个更小的 txt / csv</string>
+    <string name="playlist_sort_import_unreadable">无法读取这个文件，请确认是 utf-8 或 gbk 编码的 txt / csv</string>
+    <string name="playlist_sort_import_again">重新选择</string>
+</resources>

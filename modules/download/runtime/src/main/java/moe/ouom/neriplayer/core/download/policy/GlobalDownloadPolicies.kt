@@ -1,9 +1,19 @@
 package moe.ouom.neriplayer.core.download.policy
 
+import moe.ouom.neriplayer.core.download.artifact.*
+import moe.ouom.neriplayer.core.download.manager.admission.*
+import moe.ouom.neriplayer.core.download.manager.batch.*
+import moe.ouom.neriplayer.core.download.manager.catalog.*
+import moe.ouom.neriplayer.core.download.manager.facade.*
+import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.state.*
+import moe.ouom.neriplayer.core.player.download.*
+import moe.ouom.neriplayer.core.download.DownloadedSongMetadataSyncOutcome
+import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.runtime.POST_CORE_DOWNLOAD_OPERATION_STATES
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -19,21 +29,28 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
-import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
-import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.clear.DIRECTORY_CHANGE_DOWNLOAD_DEFERRED_ERROR
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.isFormalManagedAudioReference
 import moe.ouom.neriplayer.core.player.download.playback.isReadableManagedAudioPlaybackAllowed
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
+
+internal const val DOWNLOAD_TRANSIENT_FAILURE_ERROR_CODE = "DOWNLOAD_TRANSIENT_FAILURE"
+
+internal const val DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE = "NETWORK_UNAVAILABLE"
+
+internal const val DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE = "DOWNLOAD_SOURCE_PREVIEW_ONLY"
+
+internal const val DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE = "DOWNLOAD_SOURCE_UNAVAILABLE"
 
 internal fun shouldRebuildDownloadedLibrarySnapshot(recoveredArtifactCount: Int): Boolean {
     return recoveredArtifactCount > 0
@@ -201,7 +218,7 @@ internal data class PendingDownloadRecoverySummary(
  */
 internal fun observeDownloadedSongReferencesFromSnapshot(
     existingSongs: Collection<DownloadedSong>,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+    snapshot: DownloadLibrarySnapshot
 ): DownloadedSongReferenceCoverage {
     val observedReferences = buildSet {
         (snapshot.audioEntries + snapshot.pendingAudioEntries).forEach { entry ->
@@ -253,8 +270,8 @@ internal fun shouldAllowPendingCatalogPlayback(
 internal fun shouldTrustDirectPresentDownloadedSongReference(
     reference: String?,
     evidence: ManagedDownloadReferenceLookup.Result,
-    snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
-    cachedAudio: ManagedDownloadStorage.StoredEntry?,
+    snapshot: DownloadLibrarySnapshot?,
+    cachedAudio: StoredEntry?,
     recordedSizeBytes: Long? = null,
     observedSizeBytes: Long? = null
 ): Boolean {
@@ -273,7 +290,7 @@ internal fun shouldTrustDirectPresentDownloadedSongReference(
         audioIsPending = false,
         downloadActive = false,
         downloadCancelled = false,
-        metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, cachedAudio),
+        metadata = metadataForAudioEntry(snapshot, cachedAudio),
         allowLegacyPublishedAudio = true
     )
 }
@@ -336,9 +353,9 @@ internal fun shouldSchedulePostCoreEnrichmentRetry(
  * 把后台元数据旁路的异常收敛在任务边界，避免影响核心音频生命周期
  */
 internal suspend fun runDownloadedSongMetadataSyncSafely(
-    block: suspend () -> GlobalDownloadManager.DownloadedSongMetadataSyncOutcome,
+    block: suspend () -> DownloadedSongMetadataSyncOutcome,
     onFailure: (Throwable) -> Unit
-): GlobalDownloadManager.DownloadedSongMetadataSyncOutcome? {
+): DownloadedSongMetadataSyncOutcome? {
     return try {
         block()
     } catch (error: CancellationException) {
@@ -484,16 +501,16 @@ internal data class RecoveredDownloadTaskPresentation(
 internal fun downloadSourceUnavailableErrorCode(reason: DownloadFailureReason): String =
     when (reason) {
         DownloadFailureReason.PREVIEW_ONLY ->
-            GlobalDownloadManager.DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
+            DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
         DownloadFailureReason.SOURCE_UNAVAILABLE ->
-            GlobalDownloadManager.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
+            DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
     }
 
 internal fun downloadFailureReasonForErrorCode(errorCode: String?): DownloadFailureReason? =
     when (errorCode?.trim()) {
-        GlobalDownloadManager.DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE ->
+        DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE ->
             DownloadFailureReason.PREVIEW_ONLY
-        GlobalDownloadManager.DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE ->
+        DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE ->
             DownloadFailureReason.SOURCE_UNAVAILABLE
         else -> null
     }
@@ -520,7 +537,7 @@ internal fun recoveredDownloadTaskPresentation(
     val waitsForNetwork =
         (batchStateBits ?: 0) and DownloadBatchState.NETWORK_WAIT != 0 ||
             normalizedErrorCode == "NETWORK_POLICY_WAITING" ||
-            normalizedErrorCode == GlobalDownloadManager.DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE
+            normalizedErrorCode == DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE
     if (waitsForNetwork) {
         return RecoveredDownloadTaskPresentation(
             status = DownloadStatus.WAITING_NETWORK,

@@ -5,9 +5,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaServiceKeepAliveController
-import moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
 import org.junit.Assert.assertEquals
@@ -27,21 +26,20 @@ class DlnaCastGuardTest {
 
     @Test
     fun castingIsBlockedWhileListenTogetherOwnsPlayback() {
-        val applicationField = PlayerManager::class.java.getDeclaredField("application").apply { isAccessible = true }
-        val previousApplication = applicationField.get(null)
+        val previousApplication = PlayerManager.engine.applicationForTest
         val previousExternalAudio = LanPlaybackBinding.externalAudio
         try {
-            applicationField.set(null, RuntimeEnvironment.getApplication())
+            PlayerManager.engine.installForTest(application = RuntimeEnvironment.getApplication())
 
             LanPlaybackBinding.externalAudio = false
-            assertNull(PlayerManagerDlnaAdapter.castBlockedReason())
+            assertNull(PlayerManager.dlnaPlayback.castBlockedReason())
 
             // 一起听由独立的 LAN 引擎发声并消费播放命令，此时投送会和房间音频同时出声
             LanPlaybackBinding.externalAudio = true
-            assertNotNull(PlayerManagerDlnaAdapter.castBlockedReason())
+            assertNotNull(PlayerManager.dlnaPlayback.castBlockedReason())
         } finally {
             LanPlaybackBinding.externalAudio = previousExternalAudio
-            applicationField.set(null, previousApplication)
+            PlayerManager.engine.installForTest(application = previousApplication)
         }
     }
 

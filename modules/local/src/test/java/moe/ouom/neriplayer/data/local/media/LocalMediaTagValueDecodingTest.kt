@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.parseIndexedMetadata
+import moe.ouom.neriplayer.data.local.media.tags.decodeId3TextFrame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -27,13 +29,13 @@ class LocalMediaTagValueDecodingTest {
 
     @Test
     fun `indexed metadata keeps the number before the total`() {
-        assertEquals(3, LocalMediaSupport.parseIndexedMetadata("3/12"))
-        assertEquals(7, LocalMediaSupport.parseIndexedMetadata(" 7 "))
-        assertNull(LocalMediaSupport.parseIndexedMetadata("track/12"))
-        assertNull(LocalMediaSupport.parseIndexedMetadata(null))
+        assertEquals(3, parseIndexedMetadata("3/12"))
+        assertEquals(7, parseIndexedMetadata(" 7 "))
+        assertNull(parseIndexedMetadata("track/12"))
+        assertNull(parseIndexedMetadata(null))
     }
 
-    private fun decode(frameData: ByteArray) = LocalMediaSupport.decodeId3TextFrame(frameData)
+    private fun decode(frameData: ByteArray) = decodeId3TextFrame(frameData)
 
     private fun frame(encoding: Int, payload: ByteArray) = byteArrayOf(encoding.toByte()) + payload
 }

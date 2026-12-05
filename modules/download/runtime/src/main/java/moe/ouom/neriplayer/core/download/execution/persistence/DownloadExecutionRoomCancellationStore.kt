@@ -1,35 +1,36 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
-import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
-import moe.ouom.neriplayer.data.identity.stableKey
-
-import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.recovery.CLEARED_ARTIFACT_RECOVERY_STOP_STATES
 import android.content.Context
 import androidx.room.withTransaction
+import java.util.UUID
+import moe.ouom.neriplayer.core.download.execution.recovery.CLEARED_ARTIFACT_RECOVERY_STOP_STATES
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
-import java.util.UUID
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.CancellationSnapshot
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.OperationIdentity
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.StateEntry
+import moe.ouom.neriplayer.data.model.stableKey
 
 /**
  * 固化下载取消快照和终态清理的 Room 边界
  *
  * 所有批量取消继续只作用于调用方固定的 operation 集合，不能扫描并删除新代次任务
  */
-internal object DownloadExecutionRoomCancellationStore {
+
+internal class DownloadExecutionRoomCancellationStore(
+    private val access: DownloadExecutionRoomAccess,
+    private val reads: DownloadExecutionRoomReadStore,
+    private val networkPolicyCache: DownloadExecutionNetworkPolicyCache
+) {
     suspend fun listCancellationCandidates(
         context: Context,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): List<StateEntry> {
-        return DownloadExecutionRoomReadStore.listByStates(
+        return reads.listByStates(
             context = context,
-            states = DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES,
+            states = access.CANCELLATION_CANDIDATE_OPERATION_STATES,
             database = database
         )
     }
@@ -53,7 +54,7 @@ internal object DownloadExecutionRoomCancellationStore {
         while (true) {
             val page = dao.findAllOperationIdentitiesAfterOperationId(
                 afterOperationId = afterOperationId,
-                limit = DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE,
+                limit = access.OPERATION_QUERY_PAGE_SIZE,
             )
             if (page.isEmpty()) {
                 break
@@ -69,7 +70,7 @@ internal object DownloadExecutionRoomCancellationStore {
                 break
             }
             afterOperationId = nextOperationId
-            if (page.size < DownloadExecutionRoomStore.Access.OPERATION_QUERY_PAGE_SIZE) {
+            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) {
                 break
             }
         }
@@ -81,9 +82,9 @@ internal object DownloadExecutionRoomCancellationStore {
         context: Context,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): List<StateEntry> {
-        return DownloadExecutionRoomReadStore.listByStatesAnyLibrary(
+        return reads.listByStatesAnyLibrary(
             context = context,
-            states = DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES,
+            states = access.CANCELLATION_CANDIDATE_OPERATION_STATES,
             database = database
         )
     }
@@ -99,7 +100,7 @@ internal object DownloadExecutionRoomCancellationStore {
         return database.downloadOperationDao()
             .findAllHeadersByStableKeyAnyLibrary(
                 stableKey = normalizedKey,
-                states = DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES
+                states = access.CANCELLATION_CANDIDATE_OPERATION_STATES
             )
             .asSequence()
             .filter { header ->
@@ -123,7 +124,7 @@ internal object DownloadExecutionRoomCancellationStore {
         val dao = database.downloadOperationDao()
         val identities = mutableListOf<OperationIdentity>()
         val clearOwnershipStates = (
-            DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES +
+            access.CANCELLATION_CANDIDATE_OPERATION_STATES +
                 CLEARED_ARTIFACT_RECOVERY_STOP_STATES
             ).distinct()
         var afterOperationId = ""
@@ -131,7 +132,7 @@ internal object DownloadExecutionRoomCancellationStore {
             val page = dao.findCancellationIdentitiesAfterOperationId(
                 states = clearOwnershipStates,
                 afterOperationId = afterOperationId,
-                limit = DownloadExecutionRoomStore.Access.CANCELLATION_QUERY_PAGE_SIZE
+                limit = access.CANCELLATION_QUERY_PAGE_SIZE
             )
             if (page.isEmpty()) break
             identities += page.map { row ->
@@ -143,7 +144,7 @@ internal object DownloadExecutionRoomCancellationStore {
             }
             val nextOperationId = page.last().operationId
             if (nextOperationId <= afterOperationId ||
-                page.size < DownloadExecutionRoomStore.Access.CANCELLATION_QUERY_PAGE_SIZE
+                page.size < access.CANCELLATION_QUERY_PAGE_SIZE
             ) {
                 break
             }
@@ -160,11 +161,11 @@ internal object DownloadExecutionRoomCancellationStore {
     ): List<OperationIdentity> {
         val keys = stableKeys.map(String::trim).filter(String::isNotBlank).distinct()
         if (keys.isEmpty()) return emptyList()
-        return keys.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).flatMap { chunk ->
+        return keys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).flatMap { chunk ->
             database.downloadOperationDao()
                 .findAllHeadersByStableKeysAnyLibrary(
                     stableKeys = chunk,
-                    states = DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES
+                    states = access.CANCELLATION_CANDIDATE_OPERATION_STATES
                 )
                 .map { header ->
                     OperationIdentity(
@@ -186,21 +187,21 @@ internal object DownloadExecutionRoomCancellationStore {
             val page = database.withTransaction {
                 val dao = database.downloadOperationDao()
                 val candidates = dao.findCancellationCandidatesPageHeaders(
-                    states = DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES,
-                    limit = DownloadExecutionRoomStore.Access.CANCELLATION_QUERY_PAGE_SIZE
+                    states = access.CANCELLATION_CANDIDATE_OPERATION_STATES,
+                    limit = access.CANCELLATION_QUERY_PAGE_SIZE
                 )
                 val directCancellationIds = candidates.asSequence()
-                    .filter { header -> DownloadExecutionRoomStore.Access.requiresDirectCancellation(header) }
+                    .filter { header -> access.requiresDirectCancellation(header) }
                     .map(DownloadOperationHeaderRow::operationId)
                     .toList()
                 val commitBoundaryCancellationIds = candidates.asSequence()
-                    .filter { header -> DownloadExecutionRoomStore.Access.requiresCommitBoundaryCancellation(header) }
+                    .filter { header -> access.requiresCommitBoundaryCancellation(header) }
                     .map(DownloadOperationHeaderRow::operationId)
                     .toList()
-                directCancellationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
+                directCancellationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
                     dao.requestCancellations(ids, requestedAtMs)
                 }
-                commitBoundaryCancellationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
+                commitBoundaryCancellationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
                     dao.requestCommitBoundaryCancellations(ids, requestedAtMs)
                 }
                 candidates
@@ -213,7 +214,7 @@ internal object DownloadExecutionRoomCancellationStore {
         val dao = database.downloadOperationDao()
         val refreshedHeadersByOperationId = linkedMapOf<String, DownloadOperationHeaderRow>()
         headers.map(DownloadOperationHeaderRow::operationId)
-            .chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)
+            .chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)
             .forEach { operationIdChunk ->
                 dao.findAllHeadersByOperationIds(operationIdChunk).forEach { header ->
                     refreshedHeadersByOperationId[header.operationId] = header
@@ -222,18 +223,18 @@ internal object DownloadExecutionRoomCancellationStore {
         val entries = mutableListOf<StateEntry>()
         headers.forEach { header ->
             if (
-                !DownloadExecutionRoomStore.Access.requiresDirectCancellation(header) &&
-                    !DownloadExecutionRoomStore.Access.requiresCommitBoundaryCancellation(header)
+                !access.requiresDirectCancellation(header) &&
+                    !access.requiresCommitBoundaryCancellation(header)
             ) {
                 return@forEach
             }
             val refreshedHeader = refreshedHeadersByOperationId[header.operationId]
                 ?: return@forEach
-            val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, refreshedHeader)
+            val decoded = access.readRequestFromHeader(dao, refreshedHeader)
             val request = decoded.request
             if (request == null) {
                 if (decoded.payloadWasRead) {
-                    DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, refreshedHeader)
+                    access.invalidateMalformedPayload(database, refreshedHeader)
                 }
                 return@forEach
             }
@@ -302,21 +303,21 @@ internal object DownloadExecutionRoomCancellationStore {
         val requestedAtMs = System.currentTimeMillis()
         val headers = database.withTransaction {
             val dao = database.downloadOperationDao()
-            val candidates = ids.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).flatMap { chunk ->
+            val candidates = ids.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).flatMap { chunk ->
                 dao.findAllHeadersByOperationIds(chunk)
             }
             val directIds = candidates.asSequence()
-                .filter { header -> DownloadExecutionRoomStore.Access.requiresDirectCancellation(header) }
+                .filter { header -> access.requiresDirectCancellation(header) }
                 .map(DownloadOperationHeaderRow::operationId)
                 .toList()
             val commitBoundaryIds = candidates.asSequence()
-                .filter { header -> DownloadExecutionRoomStore.Access.requiresCommitBoundaryCancellation(header) }
+                .filter { header -> access.requiresCommitBoundaryCancellation(header) }
                 .map(DownloadOperationHeaderRow::operationId)
                 .toList()
-            directIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
+            directIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
                 dao.requestCancellations(chunk, requestedAtMs)
             }
-            commitBoundaryIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
+            commitBoundaryIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
                 dao.requestCommitBoundaryCancellations(chunk, requestedAtMs)
             }
             candidates
@@ -324,7 +325,7 @@ internal object DownloadExecutionRoomCancellationStore {
         val dao = database.downloadOperationDao()
         val refreshedHeadersByOperationId = linkedMapOf<String, DownloadOperationHeaderRow>()
         headers.map(DownloadOperationHeaderRow::operationId)
-            .chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)
+            .chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)
             .forEach { operationIdChunk ->
                 dao.findAllHeadersByOperationIds(operationIdChunk).forEach { header ->
                     refreshedHeadersByOperationId[header.operationId] = header
@@ -333,18 +334,18 @@ internal object DownloadExecutionRoomCancellationStore {
         val entries = mutableListOf<StateEntry>()
         headers.forEach { header ->
             if (
-                !DownloadExecutionRoomStore.Access.requiresDirectCancellation(header) &&
-                    !DownloadExecutionRoomStore.Access.requiresCommitBoundaryCancellation(header)
+                !access.requiresDirectCancellation(header) &&
+                    !access.requiresCommitBoundaryCancellation(header)
             ) {
                 return@forEach
             }
             val refreshedHeader = refreshedHeadersByOperationId[header.operationId]
                 ?: return@forEach
-            val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, refreshedHeader)
+            val decoded = access.readRequestFromHeader(dao, refreshedHeader)
             val request = decoded.request
             if (request == null) {
                 if (decoded.payloadWasRead) {
-                    DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, refreshedHeader)
+                    access.invalidateMalformedPayload(database, refreshedHeader)
                 }
                 return@forEach
             }
@@ -375,20 +376,20 @@ internal object DownloadExecutionRoomCancellationStore {
         val requestedAtMs = System.currentTimeMillis()
         return database.withTransaction {
             val dao = database.downloadOperationDao()
-            val headers = ids.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).flatMap { chunk ->
+            val headers = ids.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).flatMap { chunk ->
                 dao.findAllHeadersByOperationIds(chunk)
             }
             val directIds = headers.asSequence()
-                .filter { header -> DownloadExecutionRoomStore.Access.requiresDirectCancellation(header) }
+                .filter { header -> access.requiresDirectCancellation(header) }
                 .map(DownloadOperationHeaderRow::operationId)
                 .toList()
             val commitBoundaryIds = headers.asSequence()
-                .filter { header -> DownloadExecutionRoomStore.Access.requiresCommitBoundaryCancellation(header) }
+                .filter { header -> access.requiresCommitBoundaryCancellation(header) }
                 .map(DownloadOperationHeaderRow::operationId)
                 .toList()
-            directIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
+            directIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
                 dao.requestCancellations(chunk, requestedAtMs)
-            } + commitBoundaryIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
+            } + commitBoundaryIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
                 dao.requestCommitBoundaryCancellations(chunk, requestedAtMs)
             }
         }
@@ -402,7 +403,7 @@ internal object DownloadExecutionRoomCancellationStore {
         val ids = operationIds.map(String::trim).filter(String::isNotBlank).distinct()
         if (ids.isEmpty()) return 0
         val updatedAtMs = System.currentTimeMillis()
-        return ids.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
+        return ids.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
             database.downloadOperationDao().finalizeRequestedCancellations(
                 operationIds = chunk,
                 updatedAtMs = updatedAtMs
@@ -418,7 +419,7 @@ internal object DownloadExecutionRoomCancellationStore {
     ) {
         val keys = stableKeys.map(String::trim).filter(String::isNotBlank).distinct()
         if (keys.isEmpty()) return
-        keys.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
+        keys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
             database.withTransaction {
                 val dao = database.downloadOperationDao()
                 val operationIds = dao.findOperationIdsByStateAndStableKeys(state, chunk)
@@ -439,12 +440,12 @@ internal object DownloadExecutionRoomCancellationStore {
         val states = listOf("INVALID", METADATA_ACTION_REQUIRED_OPERATION_STATE)
         val keys = stableKeys.map(String::trim).filter(String::isNotBlank).distinct()
         val dao = database.downloadOperationDao()
-        keys.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
+        keys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
             database.withTransaction {
                 val operationIds = dao.findAllHeadersByStableKeysAnyLibrary(chunk, states)
                     .filter { header -> header.updatedAtMs <= updatedBeforeMs }
                     .map(DownloadOperationHeaderRow::operationId)
-                operationIds.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE)
+                operationIds.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE)
                     .forEach { operationIdsChunk ->
                         dao.dismissFailedProgressOperations(
                             operationIds = operationIdsChunk,
@@ -463,7 +464,7 @@ internal object DownloadExecutionRoomCancellationStore {
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ) {
         val ids = database.downloadOperationDao().findOperationIdsByState(state)
-        DownloadExecutionRoomStore.Access.deleteOperationsWithAdmissions(database, ids)
+        access.deleteOperationsWithAdmissions(database, ids)
     }
 
     suspend fun pruneTerminalOperations(
@@ -474,21 +475,21 @@ internal object DownloadExecutionRoomCancellationStore {
     ): Int {
         if (limit <= 0) return 0
         val ids = database.downloadOperationDao().findTerminalOperationIdsBefore(
-            states = DownloadExecutionRoomStore.Access.TERMINAL_STATES,
+            states = access.TERMINAL_STATES,
             cutoffMs = cutoffMs,
             limit = limit
         )
-        return DownloadExecutionRoomStore.Access.deleteOperationsWithAdmissions(database, ids)
+        return access.deleteOperationsWithAdmissions(database, ids)
     }
 
     suspend fun findOperationIdForSong(
         context: Context,
         songKey: String,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
-        states: List<String> = DownloadExecutionRoomStore.Access.ACTIVE_OPERATION_STATES
+        states: List<String> = access.ACTIVE_OPERATION_STATES
     ): String? {
         val normalizedSongKey = songKey.trim().takeIf(String::isNotEmpty) ?: return null
-        val libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val libraryId = access.currentLibraryId(context)
         val dao = database.downloadOperationDao()
         return dao.findLatestOperationIdByStableKey(
                 libraryId = libraryId,
@@ -498,7 +499,7 @@ internal object DownloadExecutionRoomCancellationStore {
                 stableKey = normalizedSongKey,
                 states = states
             ).firstOrNull { header -> !header.stopRequestedByUser }?.also { header ->
-                DownloadExecutionRoomStore.rehomeOperationToCurrentLibrary(
+                reads.rehomeOperationToCurrentLibrary(
                     context = context,
                     operationId = header.operationId,
                     stableKey = normalizedSongKey,
@@ -512,11 +513,11 @@ internal object DownloadExecutionRoomCancellationStore {
         context: Context,
         songKey: String,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
-        states: List<String> = DownloadExecutionRoomStore.Access.CANCELLATION_CANDIDATE_OPERATION_STATES,
+        states: List<String> = access.CANCELLATION_CANDIDATE_OPERATION_STATES,
         createdAtMsAtMost: Long? = null
     ): List<String> {
         val normalizedSongKey = songKey.trim().takeIf(String::isNotEmpty) ?: return emptyList()
-        val libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val libraryId = access.currentLibraryId(context)
         val dao = database.downloadOperationDao()
         // 目录迁移可能在新根目录先写入一行，而旧根目录仍保留活动行。
         // 取消必须覆盖两边，否则旧宿主和旧 lease 会继续挡住下一次下载
@@ -528,7 +529,7 @@ internal object DownloadExecutionRoomCancellationStore {
             createdAtMsAtMost == null || header.createdAtMs <= createdAtMsAtMost
         }
         eligibleRows.filter { header -> header.libraryId != libraryId }.forEach { header ->
-            DownloadExecutionRoomStore.rehomeOperationToCurrentLibrary(
+            reads.rehomeOperationToCurrentLibrary(
                 context = context,
                 operationId = header.operationId,
                 stableKey = normalizedSongKey,
@@ -581,10 +582,10 @@ internal object DownloadExecutionRoomCancellationStore {
             .map(String::trim)
             .filter(String::isNotBlank)
             .toSet()
-        val libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val libraryId = access.currentLibraryId(context)
         val dao = database.downloadOperationDao()
         val readableOperations = linkedMapOf<String, DownloadExecutionRequest>()
-        normalizedKeys.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { keyChunk ->
+        normalizedKeys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { keyChunk ->
             dao.findAllHeadersByStableKeys(
                 libraryId = libraryId,
                 stableKeys = keyChunk,
@@ -606,17 +607,17 @@ internal object DownloadExecutionRoomCancellationStore {
                 ) {
                     return@headerLoop
                 }
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request != null) {
                     readableOperations[entitySongKey] = request
                 } else if (decoded.payloadWasRead) {
-                    DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header)
+                    access.invalidateMalformedPayload(database, header)
                 }
             }
         }
         val unresolvedKeys = normalizedKeys.filterNot { key -> key in readableOperations }
-        unresolvedKeys.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { keyChunk ->
+        unresolvedKeys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { keyChunk ->
             dao.findAllHeadersByStableKeysAnyLibrary(
                 stableKeys = keyChunk,
                 states = states
@@ -637,16 +638,16 @@ internal object DownloadExecutionRoomCancellationStore {
                 ) {
                     return@headerLoop
                 }
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request == null) {
                     if (decoded.payloadWasRead) {
-                        DownloadExecutionRoomStore.Access.invalidateMalformedPayload(database, header)
+                        access.invalidateMalformedPayload(database, header)
                     }
                     return@headerLoop
                 }
                 if (header.libraryId != libraryId) {
-                    DownloadExecutionRoomStore.rehomeOperationToCurrentLibrary(
+                    reads.rehomeOperationToCurrentLibrary(
                         context = context,
                         operationId = header.operationId,
                         stableKey = header.stableKey,
@@ -705,16 +706,16 @@ internal object DownloadExecutionRoomCancellationStore {
             .map(String::trim)
             .filter(String::isNotBlank)
             .toSet()
-        val libraryId = DownloadExecutionRoomStore.Access.currentLibraryId(context)
+        val libraryId = access.currentLibraryId(context)
         val persistedNetworkPolicies = mutableListOf<Triple<String, Boolean, Long>>()
         val rehydratedStableKeys = database.withTransaction {
             val dao = database.downloadOperationDao()
             val candidatesByStableKey = linkedMapOf<String, MutableList<DownloadOperationHeaderRow>>()
-            songsByStableKey.keys.chunked(DownloadExecutionRoomStore.Access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { stableKeyChunk ->
+            songsByStableKey.keys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { stableKeyChunk ->
                 dao.findAllHeadersByStableKeys(
                     libraryId = libraryId,
                     stableKeys = stableKeyChunk,
-                    states = DownloadExecutionRoomStore.Access.REUSABLE_OPERATION_STATES
+                    states = access.REUSABLE_OPERATION_STATES
                 ).forEach { header ->
                     if (header.operationId in excludedIds) return@forEach
                     candidatesByStableKey.getOrPut(header.stableKey) { mutableListOf() } += header
@@ -729,7 +730,7 @@ internal object DownloadExecutionRoomCancellationStore {
                     return@forEach
                 }
                 val decodedCandidates = candidates.map { header ->
-                    header to DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
+                    header to access.readRequestFromHeader(dao, header)
                 }
                 if (decodedCandidates.any { (_, decoded) -> decoded.request != null }) {
                     return@forEach
@@ -745,7 +746,7 @@ internal object DownloadExecutionRoomCancellationStore {
                     userInitiated = userInitiated,
                     downloadAudioQuality = downloadAudioQuality
                 )
-                val payloadUpdatedAtMs = DownloadExecutionRoomStore.Access.nextPayloadUpdatedAt(
+                val payloadUpdatedAtMs = access.nextPayloadUpdatedAt(
                     previousUpdatedAtMs = existing.updatedAtMs,
                     requestedAtMs = updatedAtMs
                 )
@@ -753,8 +754,8 @@ internal object DownloadExecutionRoomCancellationStore {
                     operationId = existing.operationId,
                     libraryId = libraryId,
                     stableKey = stableKey,
-                    expectedStates = DownloadExecutionRoomStore.Access.REUSABLE_OPERATION_STATES,
-                    sourceHintJson = DownloadExecutionRoomStore.Access.requestToJson(request).toString(),
+                    expectedStates = access.REUSABLE_OPERATION_STATES,
+                    sourceHintJson = access.requestToJson(request).toString(),
                     updatedAtMs = payloadUpdatedAtMs
                 ) > 0
                 if (replaced) {
@@ -770,7 +771,7 @@ internal object DownloadExecutionRoomCancellationStore {
             recoveredKeys
         }
         persistedNetworkPolicies.forEach { (operationId, requiresWifi, payloadUpdatedAtMs) ->
-            DownloadExecutionRoomStore.cacheNetworkPolicy(
+            networkPolicyCache.put(
                 operationId = operationId,
                 requiresWifiNetwork = requiresWifi,
                 updatedAtMs = payloadUpdatedAtMs
@@ -779,4 +780,40 @@ internal object DownloadExecutionRoomCancellationStore {
         return rehydratedStableKeys
     }
 
+    suspend fun purgeAllCancelled(
+        context: Context,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ) {
+        listOf("CANCEL_REQUESTED", "CANCELLED").forEach { state ->
+            deleteByState(context, state, database)
+        }
+    }
+
+    /**
+     * 只有宿主和提交工作都完全停止后，才删除清空快照
+     */
+    suspend fun purgeFullyClearedOperations(
+        context: Context,
+        operationIds: Collection<String>,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): Int {
+        val ids = operationIds.map(String::trim).filter(String::isNotBlank).distinct()
+        return ids.chunked(SQLITE_IN_QUERY_CHUNK_SIZE).sumOf { chunk ->
+            database.withTransaction {
+                val dao = database.downloadOperationDao()
+                // core 文件保留时停止凭据也必须保留，否则目录恢复会重新创建旧任务
+                dao.retainClearedArtifactRecoveryStops(
+                    chunk, CLEARED_ARTIFACT_RECOVERY_STOP_STATES, System.currentTimeMillis()
+                )
+                val removableIds = dao.findAllHeadersByOperationIds(chunk)
+                    .filterNot { header ->
+                        header.stopRequestedByUser &&
+                            header.state in CLEARED_ARTIFACT_RECOVERY_STOP_STATES
+                    }
+                    .map { it.operationId }
+                dao.deleteHostAdmissions(chunk)
+                if (removableIds.isEmpty()) 0 else dao.deleteOperations(removableIds)
+            }
+        }
+    }
 }

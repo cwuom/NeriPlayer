@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import android.graphics.Bitmap
 import android.graphics.Color
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.ui.viewmodel.buildLocalOriginalSongInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.resolveEditSongLyricsForSave
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
@@ -15,12 +15,12 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.*
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class DownloadedM4aStagingRegressionTest {
     @Test fun fixtureIsAndroidParseable() = fixture(false) { file ->
@@ -53,10 +53,10 @@ class DownloadedM4aStagingRegressionTest {
         val outcome = runBlocking {
             DownloadedAudioTagWriter.write(
                 InstrumentationRegistry.getInstrumentation().targetContext,
-                ManagedDownloadStorage.StoredEntry(file.name, uri, uri, file.absolutePath, file.length(), file.lastModified()),
+                StoredEntry(file.name, uri, uri, file.absolutePath, file.length(), file.lastModified()),
                 SongItem(id = 5L, name = "failed title", artist = "artist", album = "album", albumId = 0L,
                     durationMs = 1000L, coverUrl = null, mediaUri = uri),
-                AudioDownloadManager.DownloadedSidecarReferences(
+                DownloadedSidecarReferences(
                     expectedCover = true, coverReference = if (missingReference) null else File(file.parentFile, "missing.png").toURI().toString()
                 ), true
             )
@@ -75,7 +75,7 @@ class DownloadedM4aStagingRegressionTest {
         try {
             val outcome = runBlocking {
                 DownloadedAudioTagWriter.write(context,
-                    ManagedDownloadStorage.StoredEntry(file.name, provider.toString(), provider.toString(), null, file.length(), file.lastModified()),
+                    StoredEntry(file.name, provider.toString(), provider.toString(), null, file.length(), file.lastModified()),
                     SongItem(id = 5L, name = "failed title", artist = "artist", album = "album", albumId = 0L,
                         durationMs = 1000L, coverUrl = null, mediaUri = provider.toString()), null, true)
             }
@@ -94,7 +94,7 @@ class DownloadedM4aStagingRegressionTest {
         try {
             val outcome = runBlocking {
                 DownloadedAudioTagWriter.write(context,
-                    ManagedDownloadStorage.StoredEntry(file.name, provider.toString(), provider.toString(), null, file.length(), file.lastModified()),
+                    StoredEntry(file.name, provider.toString(), provider.toString(), null, file.length(), file.lastModified()),
                     SongItem(id = 5L, name = "failed title", artist = "artist", album = "album", albumId = 0L,
                         durationMs = 1000L, coverUrl = null, mediaUri = provider.toString()), null, true)
             }
@@ -227,12 +227,12 @@ class DownloadedM4aStagingRegressionTest {
         val outcome = runBlocking {
             DownloadedAudioTagWriter.write(
                 InstrumentationRegistry.getInstrumentation().targetContext,
-                ManagedDownloadStorage.StoredEntry(file.name, uri, uri, if (pipe) null else file.absolutePath, file.length(), file.lastModified()),
+                StoredEntry(file.name, uri, uri, if (pipe) null else file.absolutePath, file.length(), file.lastModified()),
                 SongItem(id = 123L, name = "stage title", artist = "stage artist", album = "stage album",
                     albumId = 0L, durationMs = 1000L, coverUrl = null, mediaUri = uri,
                     matchedLyric = "[00:00.00]original", matchedTranslatedLyric = "[00:00.00]translation",
                     matchedRomanizedLyric = "[00:00.00]romanized"),
-                AudioDownloadManager.DownloadedSidecarReferences(
+                DownloadedSidecarReferences(
                     coverReference = cover.toURI().toString(), expectedCover = true,
                     expectedLyric = true, expectedTranslatedLyric = true, expectedRomanizedLyric = true,
                     lyricContent = "[00:00.00]new original",

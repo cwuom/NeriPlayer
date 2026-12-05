@@ -21,7 +21,9 @@ data class YouTubePlaybackRecoveryStrategy(
     val preferredQualityOverride: String,
     val requireDirect: Boolean,
     val preferM4a: Boolean,
-    val allowUnverifiedDirectFallback: Boolean = true
+    val allowUnverifiedDirectFallback: Boolean = true,
+    /** googlevideo 403 掉的那条链接, 恢复前交回解析端, 让这首歌换个 client */
+    val rejectedStreamUrl: String? = null
 )
 
 enum class RefreshResultKind {

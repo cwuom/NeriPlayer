@@ -1,0 +1,132 @@
+{
+  "PlayerManager": {
+    "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/PlayerManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 1534
+    }
+  },
+  "GlobalDownloadManager": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 1105
+    }
+  },
+  "ManagedDownloadStorage": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 981
+    }
+  },
+  "AudioDownloadManager": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 531
+    }
+  },
+  "LocalMediaSupport": {
+    "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/LocalMediaSupport.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 358
+    }
+  },
+  "LocalPlaylistRepository": {
+    "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/playlist/LocalPlaylistRepository.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 565
+    }
+  },
+  "LocalAudioImportManager": {
+    "path": "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 116
+    }
+  },
+  "DownloadExecutionRoomStore": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomStore.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 783
+    }
+  },
+  "DefaultDownloadExecutionHost": {
+    "path": "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/DownloadExecutionHost.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 156
+    }
+  },
+  "DlnaCastManager": {
+    "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/dlna/session/DlnaCastManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 77
+    }
+  },
+  "FloatingLyricsOverlayManager": {
+    "path": "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/FloatingLyricsOverlayManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 112
+    }
+  },
+  "LyriconManager": {
+    "path": "modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/lyricon/LyriconManager.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 37
+    }
+  },
+  "AudioReactive": {
+    "path": "modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/reactive/AudioReactive.kt",
+    "budget": {
+      "mutableProperties": 0,
+      "exposedMutableState": 0,
+      "extensionFiles": 0,
+      "extensionMembers": 0,
+      "lines": 56
+    }
+  }
+}

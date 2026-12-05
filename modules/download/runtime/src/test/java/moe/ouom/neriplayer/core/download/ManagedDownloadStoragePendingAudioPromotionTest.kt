@@ -16,6 +16,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.storage.operation.content.canReclaimEmptyPublicationTarget
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.canCreateTreePromotionTargetWithoutReplacing
+import moe.ouom.neriplayer.core.download.storage.operation.content.demotePublishedFileAudio
+import moe.ouom.neriplayer.core.download.storage.operation.content.parseDownloadedAudioMetadataJson
+import moe.ouom.neriplayer.core.download.storage.operation.content.promotePendingFileAudio
+import moe.ouom.neriplayer.core.download.storage.operation.content.resolvePendingAudioPromotionFinalName
+import moe.ouom.neriplayer.core.download.storage.operation.content.resolvePendingTreeAudioPromotionExpectedSize
+import moe.ouom.neriplayer.core.download.storage.operation.content.resolveStagedPendingPromotionFinalName
+import moe.ouom.neriplayer.core.download.storage.operation.content.rewritePendingMetadataAudioFileName
 
 class ManagedDownloadStoragePendingAudioPromotionTest {
     @Test
@@ -52,7 +60,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
     fun `tree promotion uses the counted tagged pending size instead of stale provider data`() {
         assertEquals(
             5_060_359L,
-            ManagedDownloadStorage.resolvePendingTreeAudioPromotionExpectedSize(
+            resolvePendingTreeAudioPromotionExpectedSize(
                 reportedSizeBytes = 4_955_786L,
                 countedSizeBytes = 5_060_359L
             )
@@ -63,13 +71,13 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
     fun `tree promotion counts pending audio when the provider omits its size`() {
         assertEquals(
             5_060_359L,
-            ManagedDownloadStorage.resolvePendingTreeAudioPromotionExpectedSize(
+            resolvePendingTreeAudioPromotionExpectedSize(
                 reportedSizeBytes = null,
                 countedSizeBytes = 5_060_359L
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolvePendingTreeAudioPromotionExpectedSize(
+            resolvePendingTreeAudioPromotionExpectedSize(
                 reportedSizeBytes = 0L,
                 countedSizeBytes = 0L
             )
@@ -81,28 +89,28 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
         val targetName = "song.mp3"
 
         assertFalse(
-            ManagedDownloadStorage.canCreateTreePromotionTargetWithoutReplacing(
+            canCreateTreePromotionTargetWithoutReplacing(
                 enumerationComplete = false,
                 existingNames = emptyList(),
                 targetName = targetName
             )
         )
         assertFalse(
-            ManagedDownloadStorage.canCreateTreePromotionTargetWithoutReplacing(
+            canCreateTreePromotionTargetWithoutReplacing(
                 enumerationComplete = true,
                 existingNames = listOf(targetName),
                 targetName = targetName
             )
         )
         assertFalse(
-            ManagedDownloadStorage.canCreateTreePromotionTargetWithoutReplacing(
+            canCreateTreePromotionTargetWithoutReplacing(
                 enumerationComplete = true,
                 existingNames = listOf(".$targetName.backup"),
                 targetName = targetName
             )
         )
         assertFalse(
-            ManagedDownloadStorage.canCreateTreePromotionTargetWithoutReplacing(
+            canCreateTreePromotionTargetWithoutReplacing(
                 enumerationComplete = true,
                 existingNames = listOf(
                     ".${targetName}.123e4567-e89b-12d3-a456-426614174000.backup"
@@ -111,7 +119,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             )
         )
         assertTrue(
-            ManagedDownloadStorage.canCreateTreePromotionTargetWithoutReplacing(
+            canCreateTreePromotionTargetWithoutReplacing(
                 enumerationComplete = true,
                 existingNames = listOf("$targetName.npdl_pending.123.pending"),
                 targetName = targetName
@@ -123,14 +131,14 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
     fun `tree promotion allocates a unique audio name for audio metadata and pending conflicts`() {
         assertEquals(
             "song (1).mp3",
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = true,
                 existingNames = listOf("song.mp3.npmeta.json"),
                 requestedName = "song.mp3"
             )
         )
 
-        val resolved = ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+        val resolved = resolvePendingAudioPromotionFinalName(
             enumerationComplete = true,
             existingNames = listOf(
                 "song.mp3",
@@ -148,21 +156,21 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
     fun `tree promotion name allocation handles canonical names and blocks active backups`() {
         assertEquals(
             "Caf\u00e9 (1).mp3",
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = true,
                 existingNames = listOf("Cafe\u0301.mp3"),
                 requestedName = "Caf\u00e9.mp3"
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = true,
                 existingNames = listOf(".song.mp3.backup"),
                 requestedName = "song.mp3"
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = true,
                 existingNames = listOf(".Cafe\u0301.mp3.backup"),
                 requestedName = "Caf\u00e9.mp3"
@@ -174,21 +182,21 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
     fun `tree promotion keeps requested name only when the complete directory has no conflict`() {
         assertEquals(
             "song.mp3",
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = true,
                 existingNames = emptyList(),
                 requestedName = "song.mp3"
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = false,
                 existingNames = emptyList(),
                 requestedName = "song.mp3"
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolvePendingAudioPromotionFinalName(
+            resolvePendingAudioPromotionFinalName(
                 enumerationComplete = true,
                 existingNames = emptyList(),
                 requestedName = "../song.mp3"
@@ -206,7 +214,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
 
         assertEquals(
             "song (1).mp3",
-            ManagedDownloadStorage.resolveStagedPendingPromotionFinalName(
+            resolveStagedPendingPromotionFinalName(
                 requestedName = "song.mp3",
                 stagedMetadata = stagedMetadata,
                 expectedStableKey = "42|netease|album",
@@ -224,7 +232,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
         )
 
         assertNull(
-            ManagedDownloadStorage.resolveStagedPendingPromotionFinalName(
+            resolveStagedPendingPromotionFinalName(
                 requestedName = "song.mp3",
                 stagedMetadata = stagedMetadata,
                 expectedStableKey = "different-stable-key",
@@ -232,7 +240,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolveStagedPendingPromotionFinalName(
+            resolveStagedPendingPromotionFinalName(
                 requestedName = "song.mp3",
                 stagedMetadata = stagedMetadata,
                 expectedStableKey = "42|netease|album",
@@ -240,7 +248,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolveStagedPendingPromotionFinalName(
+            resolveStagedPendingPromotionFinalName(
                 requestedName = "song.mp3",
                 stagedMetadata = stagedMetadata.copy(audioFileName = "another.mp3"),
                 expectedStableKey = "42|netease|album",
@@ -248,7 +256,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             )
         )
         assertNull(
-            ManagedDownloadStorage.resolveStagedPendingPromotionFinalName(
+            resolveStagedPendingPromotionFinalName(
                 requestedName = "song.mp3",
                 stagedMetadata = stagedMetadata.copy(audioFileName = " song (1).mp3 "),
                 expectedStableKey = "42|netease|album",
@@ -275,16 +283,16 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             }
             .toString()
         val parsedBeforeRename = requireNotNull(
-            ManagedDownloadStorage.parseDownloadedAudioMetadataJson(rawMetadata)
+            parseDownloadedAudioMetadataJson(rawMetadata)
         )
 
         val rewritten = requireNotNull(
-            ManagedDownloadStorage.rewritePendingMetadataAudioFileName(
+            rewritePendingMetadataAudioFileName(
                 rawMetadata = rawMetadata,
                 finalAudioName = "song (1).mp3"
             )
         )
-        val parsed = ManagedDownloadStorage.parseDownloadedAudioMetadataJson(rewritten)
+        val parsed = parseDownloadedAudioMetadataJson(rewritten)
         val rewrittenJson = JSONObject(rewritten)
 
         assertEquals(parsedBeforeRename.copy(audioFileName = "song (1).mp3"), parsed)
@@ -298,7 +306,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
     @Test
     fun `invalid pending metadata cannot be rewritten for a renamed audio target`() {
         assertNull(
-            ManagedDownloadStorage.rewritePendingMetadataAudioFileName(
+            rewritePendingMetadataAudioFileName(
                 rawMetadata = "{not-json",
                 finalAudioName = "song (1).mp3"
             )
@@ -323,7 +331,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
                     firstReady.complete(Unit)
                     gate.await()
                     runCatching {
-                        ManagedDownloadStorage.promotePendingFileAudio(
+                        promotePendingFileAudio(
                             root = root,
                             pendingName = firstPending.name,
                             finalName = finalName
@@ -334,7 +342,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
                     secondReady.complete(Unit)
                     gate.await()
                     runCatching {
-                        ManagedDownloadStorage.promotePendingFileAudio(
+                        promotePendingFileAudio(
                             root = root,
                             pendingName = secondPending.name,
                             finalName = finalName
@@ -367,7 +375,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             val published = File(root, "song.mp3").apply { writeText("published") }
             val pendingName = "song.mp3.npdl_pending.recovery.pending"
 
-            val demoted = ManagedDownloadStorage.demotePublishedFileAudio(
+            val demoted = demotePublishedFileAudio(
                 root = root,
                 publishedName = published.name,
                 pendingName = pendingName
@@ -379,7 +387,7 @@ class ManagedDownloadStoragePendingAudioPromotionTest {
             val replacement = File(root, "song.mp3").apply { writeText("new-published") }
             val existingPending = File(root, pendingName).apply { writeText("protected-pending") }
 
-            val rejected = ManagedDownloadStorage.demotePublishedFileAudio(
+            val rejected = demotePublishedFileAudio(
                 root = root,
                 publishedName = replacement.name,
                 pendingName = existingPending.name

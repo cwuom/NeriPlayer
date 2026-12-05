@@ -21,6 +21,8 @@ import org.mockito.Mockito.mockStatic
 import java.io.ByteArrayInputStream
 
 class LocalMediaContentLyricInspectionTest {
+    private val media = LocalMediaTestGraph()
+
     private val resolver = mock(ContentResolver::class.java)
     private val context = mock(Context::class.java).also { doReturn(resolver).`when`(it).contentResolver }
     private val treeUri = uri(TREE)
@@ -32,7 +34,7 @@ class LocalMediaContentLyricInspectionTest {
     @Before
     @After
     fun clearSafCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
@@ -41,7 +43,7 @@ class LocalMediaContentLyricInspectionTest {
         doReturn(ByteArrayInputStream(ORIGINAL_LYRIC.toByteArray())).`when`(resolver).openInputStream(originalUri)
 
         val inspection = withDocumentTree {
-            LocalMediaSupport.inspectLyricsFromContentUri(context, sourceUri, "Song.flac")
+            media.lyricsReader.inspectLyricsFromContentUri(context, sourceUri, "Song.flac")
         }
 
         assertEquals(
@@ -60,7 +62,7 @@ class LocalMediaContentLyricInspectionTest {
         doReturn(ByteArrayInputStream(TRANSLATED_LYRIC.toByteArray())).`when`(resolver).openInputStream(translatedUri)
 
         val inspection = withDocumentTree {
-            LocalMediaSupport.inspectLyricsFromContentUri(context, sourceUri, "Song.flac")
+            media.lyricsReader.inspectLyricsFromContentUri(context, sourceUri, "Song.flac")
         }
 
         assertEquals(
@@ -74,7 +76,7 @@ class LocalMediaContentLyricInspectionTest {
         stubParentListing(SOURCE_ROW)
 
         val inspection = withDocumentTree {
-            LocalMediaSupport.inspectLyricsFromContentUri(context, sourceUri, "Song.flac")
+            media.lyricsReader.inspectLyricsFromContentUri(context, sourceUri, "Song.flac")
         }
 
         assertEquals(expected(), inspection)

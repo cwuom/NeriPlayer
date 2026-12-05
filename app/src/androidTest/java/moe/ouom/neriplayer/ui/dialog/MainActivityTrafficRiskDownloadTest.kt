@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.dialog
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -149,14 +150,14 @@ class MainActivityTrafficRiskDownloadTest {
             settle()
 
             val requests = GlobalDownloadManager.trafficRiskDownloadRequests
-            check(requests is MutableSharedFlow<GlobalDownloadManager.TrafficRiskDownloadRequest>) {
+            check(requests is MutableSharedFlow<TrafficRiskDownloadRequest>) {
                 "download requests must expose the real mutable event stream for this integration fixture"
             }
             assertTrue("the app must be collecting download confirmation requests", requests.subscriptionCount.value > 0)
             val taskKeysBefore = GlobalDownloadManager.downloadTasks.value.map { it.song.stableKey() }.toSet()
             repeat(2) { attempt ->
                 runBlocking {
-                    requests.emit(GlobalDownloadManager.TrafficRiskDownloadRequest(
+                    requests.emit(TrafficRiskDownloadRequest(
                         id = 91_000L + attempt,
                         songs = listOf(SongItem(
                             id = 91_000L,

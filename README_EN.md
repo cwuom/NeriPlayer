@@ -1,4 +1,4 @@
-[English](./README_EN.md) | [中文](./README.md)
+[English](./README_EN.md) | [中文](./README.md) | [Türkçe](./README_TR.md)
 
 <h1 align="center">NeriPlayer</h1>
 
@@ -111,7 +111,7 @@ Architecture, startup flow, and tests are covered in [docs/implementation_EN.md]
 3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
 4. Switching categories keeps your query; searching inside an album filters only that album.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
-6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint.
+6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
 7. Long-press a song or select several, then choose Download to local. If the server allows it, files keep their original format, with progress and retries in the download manager.
 8. Finished downloads appear under Local music → Downloaded and stay playable offline or after you remove the profile.
 
@@ -137,7 +137,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Multi-source and local playback**: NetEase Cloud Music, Bilibili, YouTube Music, and local audio share one queue.
 - **Playback fallback**: NetEase lowers quality first; with the Bilibili fallback on, candidates are matched by title, artist, and duration, and repeated failures are skipped.
 - **YouTube Music compatibility**: valid identity cookies are kept and rotated; if a cached `player.js` or playback candidate fails, playback falls back to EJS / HLS.
-- **Audio effects**: self-built DSP with built-in presets, a 10-band equalizer, AutoEQ import, loudness leveling, and 32-bit high-resolution output. Everything is bypassed when off.
+- **Audio effects**: self-built DSP with built-in presets, a 10-band equalizer, AutoEQ import, per-track loudness leveling (remembers each song, reads ReplayGain tags, per-source offsets), and 32-bit high-resolution output. Everything is bypassed when off.
 - **USB exclusive output**: bit-perfect output to UAC1.0 and UAC2.0 Type I PCM DACs; responding to USB attach events can be turned off.
 - **DLNA / UPnP casting**: scan or manually add LAN renderers from the Now Playing output sheet, with lossless FLAC pass-through, WAV compatibility fallback, and adaptive direct streaming.
 - **Background playback**: music keeps playing through the foreground media service after you switch apps or swipe NeriPlayer out of Recents.
@@ -188,7 +188,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Two UI styles**: Material You and a preview **Clean** style, which supports liquid glass.
 - **Theme and display**: dynamic color, custom background, lyric font size, and UI scaling (0.6–1.2x on phones, 0.6–1.5x in car mode).
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
-- **Desktop and car**: three widget sizes, launcher shortcuts, and Bluetooth car metadata.
+- **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics.
 
 ### 👥 Listen Together
@@ -206,6 +206,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Offline mode**: detects network state and uses only local files and cache when offline.
 - **Safe mode**: after a JVM / Native crash or system ANR, enter safe mode to export logs.
 - **Developer mode**: tap the version number 7 times to enable debug probes and the log viewer.
+- **In-app updates**: check manually anytime in Settings → About → App updates and choose the Release, Nightly, or CI channel. Automatic checks are off by default; turn them on during setup or on that page. They apply to Release only. Delta packages are preferred, every package is verified with SHA-256 before installing, and a failed patch falls back to the full APK.
 
 ---
 
@@ -234,6 +235,7 @@ If you run into a problem with a Nightly prerelease, you’re welcome to [report
 
 1. Go to [Android CI](https://github.com/cwuom/NeriPlayer/actions/workflows/android_ci.yml), download the Artifacts from the latest successful build, and extract them.
 2. Or visit [NeriPlayer CI Builds](https://t.me/neriplayer_ci).
+3. Or pick the CI channel in Settings → About → App updates. After every master push that passes CI, the APK is synced to the rolling [`ci-build`](https://github.com/cwuom/NeriPlayer/releases/tag/ci-build) prerelease.
 
 > CI on the master branch uploads an `arm64-v8a` APK by default.
 

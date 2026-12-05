@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -55,6 +56,11 @@ class ConnectedTestsFixture(unittest.TestCase):
     def output(self, module="app"):
         return self.root / module / "build/outputs/androidTest-results/connected/debug"
 
+    def write_instrumented_source(self, module, language="java", filename="FixtureTest.kt"):
+        source = self.root / module / "src/androidTest" / language / "fixture" / filename
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("class FixtureTest")
+
     def write_report(self, cases, module="app"):
         output = self.output(module)
         output.mkdir(parents=True, exist_ok=True)
@@ -82,12 +88,18 @@ class ConnectedTestsFixture(unittest.TestCase):
             return subprocess.CompletedProcess(command, self.recovery_result)
         if runner.LOG_ONLY in command:
             self.inventory_runs += 1
-            listed = self.inventory or [(c, n) for c, n, _ in self.attempts[0][1]]
-            self.write_report([(c, n, None) for c, n in listed])
+            if ":app:connectedDebugAndroidTest" in command:
+                listed = self.inventory or [(c, n) for c, n, _ in self.attempts[0][1]]
+                self.write_report([(c, n, None) for c, n in listed])
+            for task in command:
+                if task in runner.MODULE_TASKS:
+                    self.write_report([self.case(name="libraryCase")], runner.MODULE_TASKS[task])
             return subprocess.CompletedProcess(command, self.inventory_result)
         if ":app:connectedDebugAndroidTest" not in command:
             self.module_runs += 1
-            self.write_report([self.case(name="libraryCase")], "modules/database")
+            for task in command:
+                if task in runner.MODULE_TASKS:
+                    self.write_report([self.case(name="libraryCase")], runner.MODULE_TASKS[task])
             return subprocess.CompletedProcess(command, self.module_result)
         result, cases, customize = self.attempts[self.app_runs]
         self.app_runs += 1
@@ -107,6 +119,147 @@ class ConnectedTestsFixture(unittest.TestCase):
 
 
 class ConnectedTestsRecoveryTest(ConnectedTestsFixture):
+    def test_full_inventory_is_independent_of_lane_filters_and_preserved_outside_xml_reports(self):
+        self.env["INSTRUMENTATION_COLLECT_FULL_INVENTORY"] = "true"
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
+        self.write_instrumented_source("modules/database")
+        self.env["INSTRUMENTATION_APP_ARGUMENTS"] += " -Pandroid.testInstrumentationRunnerArguments.notClass=OmittedTest"
+        self.inventory = [("ExampleTest", "focusCase"), ("OmittedTest", "missingFromRoutes")]
+        self.attempts = [(0, [self.case()], None)]
+        self.assertEqual(self.run_fixture(), 0)
+        inventory = self.root / "build/reports/emulator-host/expected-instrumentation.json"
+        self.assertTrue(inventory.is_file(), "a successful lane must retain the independent inventory")
+        self.assertEqual(json.loads(inventory.read_text()), {
+            "app": ["ExampleTest#focusCase", "OmittedTest#missingFromRoutes"],
+            "libraries": ["modules/database:ExampleTest#libraryCase"],
+        })
+        discovery = [c for c in self.commands if runner.LOG_ONLY in c]
+        self.assertEqual(len(discovery), 1)
+        self.assertIn("--no-parallel", discovery[0])
+        self.assertFalse(any("shardIndex" in a or "numShards" in a or "notClass=" in a for c in discovery for a in c))
+        self.assertEqual(len(list(self.root.rglob("TEST-*.xml"))), 2)
+
+    def test_full_inventory_batches_all_source_discovered_libraries_and_cleans_reports_before_and_after(self):
+        libraries = ("database", "local", "ltwlan", "playback/runtime", "sync")
+        tasks = [f":{name.replace('/', ':')}:connectedDebugAndroidTest" for name in libraries]
+        modules = ["app", *(f"modules/{name}" for name in libraries)]
+        for module in modules:
+            self.write_report([self.case(name="stale")], module)
+        for module in modules[1:]:
+            self.write_instrumented_source(module)
+        self.attempts = [(0, [self.case()], None)]
+
+        def enumerate_tests(arguments):
+            self.assertFalse(list(self.root.rglob("TEST-*.xml")), "every selected report must be cleared before Gradle")
+            return self.execute(arguments, env=self.env).returncode
+
+        runner.collect_full_inventory(self.root, tasks, enumerate_tests)
+        self.assertEqual(self.inventory_runs, 1)
+        self.assertEqual(self.commands[0][1:7], [":app:connectedDebugAndroidTest", *tasks])
+        self.assertIn("--no-parallel", self.commands[0])
+        self.assertIn(runner.LOG_ONLY, self.commands[0])
+        self.assertTrue(any("notAnnotation=" in argument for argument in self.commands[0]))
+        self.assertFalse(any("shardIndex" in argument or "numShards" in argument or "Class=" in argument
+                             for argument in self.commands[0]))
+        self.assertFalse(list(self.root.rglob("TEST-*.xml")), "discovery XML must not be counted as executed tests")
+        inventory = self.root / "build/reports/emulator-host/expected-instrumentation.json"
+        self.assertEqual(json.loads(inventory.read_text()), {
+            "app": ["ExampleTest#focusCase"],
+            "libraries": sorted(f"modules/{module}:ExampleTest#libraryCase" for module in libraries),
+        })
+        archive = self.root / "build/reports/emulator-host/full-instrumentation-inventory.zip"
+        with zipfile.ZipFile(archive) as evidence:
+            self.assertEqual(set(evidence.namelist()), {
+                f"{module}/build/outputs/androidTest-results/connected/debug/TEST-result.xml" for module in modules
+            })
+
+    def test_failed_inventory_batch_archives_partial_reports_without_creating_an_expected_inventory(self):
+        self.write_instrumented_source("modules/database")
+        commands = []
+
+        def failed_batch(arguments):
+            commands.append(arguments)
+            self.write_report([self.case()])
+            self.write_report([self.case("java.lang.AssertionError: listing failed")], "modules/database")
+            return 7
+
+        with self.assertRaisesRegex(ValueError, "complete test inventory"):
+            runner.collect_full_inventory(self.root, [":database:connectedDebugAndroidTest"], failed_batch)
+        self.assertEqual(len(commands), 1)
+        self.assertIn(":app:connectedDebugAndroidTest", commands[0])
+        self.assertIn(":database:connectedDebugAndroidTest", commands[0])
+        self.assertFalse((self.root / "build/reports/emulator-host/expected-instrumentation.json").exists())
+        archive = self.root / "build/reports/emulator-host/full-instrumentation-inventory.zip"
+        with zipfile.ZipFile(archive) as evidence:
+            self.assertEqual(set(evidence.namelist()), {
+                f"{module}/build/outputs/androidTest-results/connected/debug/TEST-result.xml"
+                for module in ("app", "modules/database")
+            })
+        self.assertEqual(len(list(self.root.rglob("TEST-*.xml"))), 2)
+
+    def test_successful_inventory_command_cannot_omit_one_library_report(self):
+        libraries = ("database", "local", "ltwlan", "playback/runtime", "sync")
+        tasks = [f":{name.replace('/', ':')}:connectedDebugAndroidTest" for name in libraries]
+        for name in libraries:
+            self.write_instrumented_source(f"modules/{name}")
+        commands = []
+
+        def incomplete_batch(arguments):
+            commands.append(arguments)
+            self.write_report([self.case()])
+            for name in libraries[:-1]:
+                self.write_report([self.case(name="listedCase")], f"modules/{name}")
+            return 0
+
+        with self.assertRaisesRegex(ValueError, "Missing testcase reports: modules/sync"):
+            runner.collect_full_inventory(self.root, tasks, incomplete_batch)
+        self.assertEqual(len(commands), 1)
+        self.assertFalse((self.root / "build/reports/emulator-host/expected-instrumentation.json").exists())
+        archive = self.root / "build/reports/emulator-host/full-instrumentation-inventory.zip"
+        with zipfile.ZipFile(archive) as evidence:
+            self.assertEqual(len(evidence.namelist()), 5)
+
+    def test_full_inventory_rejects_a_sync_library_omitted_from_the_lane(self):
+        self.env["INSTRUMENTATION_COLLECT_FULL_INVENTORY"] = "true"
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = (
+            ":database:connectedDebugAndroidTest :local:connectedDebugAndroidTest "
+            ":ltwlan:connectedDebugAndroidTest :playback:runtime:connectedDebugAndroidTest"
+        )
+        for module in ("database", "local", "ltwlan", "playback/runtime", "sync"):
+            self.write_instrumented_source(f"modules/{module}")
+        self.attempts = [(0, [self.case()], None)]
+        self.assertNotEqual(self.run_fixture(), 0)
+        self.assertEqual(self.commands, [], "missing library routing must fail before enumerating any tests")
+        self.assertIn("modules/sync", self.stdout.getvalue())
+
+    def test_full_inventory_rejects_an_unregistered_library_with_kotlin_test_sources(self):
+        self.env["INSTRUMENTATION_COLLECT_FULL_INVENTORY"] = "true"
+        self.write_instrumented_source("modules/future/logic", "kotlin")
+        self.attempts = [(0, [self.case()], None)]
+        self.assertNotEqual(self.run_fixture(), 0)
+        self.assertEqual(self.commands, [])
+        self.assertIn("Unregistered", self.stdout.getvalue())
+        self.assertIn("modules/future/logic", self.stdout.getvalue())
+
+    def test_source_route_discovery_ignores_generated_projects_and_non_source_assets(self):
+        self.env["INSTRUMENTATION_COLLECT_FULL_INVENTORY"] = "true"
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
+        self.write_instrumented_source("modules/database")
+        self.write_instrumented_source("modules/database/build/generated-project")
+        self.write_instrumented_source("modules/database/.gradle/generated-project")
+        self.write_instrumented_source("modules/assets-only", filename="README.md")
+        self.attempts = [(0, [self.case()], None)]
+        self.assertEqual(self.run_fixture(), 0)
+        inventory = self.root / "build/reports/emulator-host/expected-instrumentation.json"
+        self.assertEqual(json.loads(inventory.read_text())["libraries"], ["modules/database:ExampleTest#libraryCase"])
+
+    def test_inventory_discovery_failure_prevents_test_success(self):
+        self.env["INSTRUMENTATION_COLLECT_FULL_INVENTORY"] = "true"
+        self.inventory_result = 7
+        self.attempts = [(0, [self.case()], None)]
+        self.assertNotEqual(self.run_fixture(), 0)
+        self.assertEqual(self.app_runs, 0)
+
     def test_focus_failure_replays_the_entire_lane_and_archives_original_evidence(self):
         self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
         self.two_attempts()
@@ -488,6 +641,51 @@ class FlakyRetryTest(ConnectedTestsFixture):
                     self.assertNotEqual(self.run_fixture(runner.main), 0)
                 self.assertEqual(self.app_runs, app_runs)
                 self.assertEqual(status.read_text(), verdict + "\n")
+
+
+
+class FirstEmulatorArchiveTest(ConnectedTestsFixture):
+    def test_failed_lane_evidence_is_archived_and_cleared_for_a_fresh_emulator(self):
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
+        self.env["GITHUB_STEP_SUMMARY"] = str(self.root / "summary.md")
+        self.write_report([self.case(BUSINESS, "flaky"), self.case(ASSUMPTION, "skipped"), self.case(name="ok")])
+        self.write_report([self.case(name="libraryCase")], "modules/database")
+        host = self.root / runner.EMULATOR_HOST
+        (host / "nested").mkdir(parents=True)
+        (host / "connected-lane-status.txt").write_text("failed\n")
+        (host / "nested/focus-recovery-attempt-1.zip").write_text("evidence")
+
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+
+        self.assertFalse(list(self.root.rglob("TEST-*.xml")), "the replay must be the only counted attempt")
+        self.assertEqual([path.name for path in host.rglob("*") if path.is_file()], ["first-emulator-attempt.zip"])
+        with zipfile.ZipFile(self.root / runner.FIRST_EMULATOR_ARCHIVE) as evidence:
+            self.assertEqual(set(evidence.namelist()), {
+                "build/reports/emulator-host/connected-lane-status.txt",
+                "build/reports/emulator-host/nested/focus-recovery-attempt-1.zip",
+                "app/build/outputs/androidTest-results/connected/debug/TEST-result.xml",
+                "modules/database/build/outputs/androidTest-results/connected/debug/TEST-result.xml",
+            })
+        self.assertIn("Failed on the first emulator::ExampleTest#flaky;", self.stdout.getvalue())
+        self.assertNotIn("#skipped", self.stdout.getvalue())
+        self.assertNotIn("#ok", self.stdout.getvalue())
+        self.assertIn("- `ExampleTest#flaky`", (self.root / "summary.md").read_text())
+
+    def test_lane_lost_before_reports_is_still_archived_and_explained(self):
+        host = self.root / runner.EMULATOR_HOST
+        host.mkdir(parents=True)
+        (host / "connected-lane-status.txt").write_text("not-started\n")
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertIn("no failed testcase was reported", self.stdout.getvalue())
+        with zipfile.ZipFile(self.root / runner.FIRST_EMULATOR_ARCHIVE) as evidence:
+            self.assertEqual(evidence.namelist(), ["build/reports/emulator-host/connected-lane-status.txt"])
+
+    def test_unreadable_report_is_named_instead_of_aborting_the_replay(self):
+        self.output().mkdir(parents=True)
+        (self.output() / "TEST-broken.xml").write_text("<testsuite>")
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertIn("app: unreadable report TEST-broken.xml", self.stdout.getvalue())
+        self.assertFalse(list(self.root.rglob("TEST-*.xml")))
 
 
 if __name__ == "__main__":

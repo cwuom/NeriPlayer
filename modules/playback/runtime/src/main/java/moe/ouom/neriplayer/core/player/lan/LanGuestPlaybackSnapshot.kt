@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.lan
 
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
@@ -14,29 +13,34 @@ internal data class LanGuestPlaybackSnapshot(
     val mediaUrlResolvedAtMs: Long,
     val audioInfo: PlaybackAudioInfo?,
     val localPlaylistSource: LocalPlaylistPlaybackSource?,
+    val repeatMode: Int,
 ) {
-    fun restore() = with(PlayerManager) {
-        queueStore.restoreSession(queueSession.queue, queueSession.shuffleEnabled, queueSession.shuffleRestore)
-        bumpCurrentQueueDisplayRevision()
-        localPlaylistPlaybackSource = localPlaylistSource
-        _currentMediaUrl.value = mediaUrl
-        currentMediaUrlResolvedAtMs = mediaUrlResolvedAtMs
-        _currentPlaybackAudioInfo.value = audioInfo
-        setCurrentSongForPlayback(song)
-        _playbackPositionMs.value = positionMs
+    fun restore(playerHost: LanPlayerHost = PlayerManagerLanHostPort) {
+        playerHost.restoreQueueSession(queueSession)
+        playerHost.updateRepeatModeSetting(repeatMode)
+        playerHost.publishRepeatMode(repeatMode)
+        if (playerHost.isPlayerInitialized()) {
+            playerHost.syncLocalRepeatMode()
+            playerHost.setLocalShuffleMode(queueSession.shuffleEnabled)
+        }
+        playerHost.bumpCurrentQueueDisplayRevision()
+        playerHost.bindLocalPlaylistSource(localPlaylistSource)
+        playerHost.restorePlaybackMedia(mediaUrl, mediaUrlResolvedAtMs, audioInfo)
+        playerHost.setCurrentSongForPlayback(song)
+        playerHost.publishRoomPosition(positionMs)
     }
 
     companion object {
-        fun capture(): LanGuestPlaybackSnapshot = with(PlayerManager) {
+        fun capture(playerHost: LanPlayerHost = PlayerManagerLanHostPort): LanGuestPlaybackSnapshot =
             LanGuestPlaybackSnapshot(
-                queueSession = queueStore.sessionSnapshot(),
-                song = currentSongFlow.value,
-                positionMs = playbackPositionFlow.value,
-                mediaUrl = currentMediaUrlFlow.value,
-                mediaUrlResolvedAtMs = currentMediaUrlResolvedAtMs,
-                audioInfo = currentPlaybackAudioInfoFlow.value,
-                localPlaylistSource = localPlaylistPlaybackSource,
+                queueSession = playerHost.captureQueueSession(),
+                song = playerHost.currentSongFlow.value,
+                positionMs = playerHost.playbackPositionFlow.value,
+                mediaUrl = playerHost.currentMediaUrlFlow.value,
+                mediaUrlResolvedAtMs = playerHost.mediaUrlResolvedAtMs,
+                audioInfo = playerHost.currentPlaybackAudioInfoFlow.value,
+                localPlaylistSource = playerHost.localPlaylistSource,
+                repeatMode = playerHost.repeatModeSetting,
             )
-        }
     }
 }

@@ -17,6 +17,13 @@
     <string name="login_save_cookie">Import Cookie and Sign In</string>
     <string name="login_sending">Sending…</string>
     <string name="login_logging_in">Logging in…</string>
+    <string name="login_phone">Phone</string>
+    <string name="login_phone_mode_sms">SMS Code</string>
+    <string name="login_phone_mode_password">Password</string>
+    <string name="login_country_code">Code</string>
+    <string name="login_phone_number">Phone Number</string>
+    <string name="login_password">Password</string>
+    <string name="login_phone_privacy_hint">Your phone number and password go only to NetEase Cloud Music. The password is never stored on this device.</string>
     <string name="settings_cookie_cancelled">Cookie read cancelled</string>
     <string name="settings_bili_login_success">Bilibili login successful</string>
     <string name="settings_netease_login_success">NetEase login successful</string>
@@ -119,6 +126,7 @@
     <string name="settings_account_sign_in_again">Sign in again</string>
     <string name="settings_account_avatar">%1$s account avatar</string>
     <string name="web_login_webview_unavailable">System WebView is unavailable, so web sign-in cannot open. Enable or update Android System WebView in system settings and try again</string>
+    <string name="web_login_renderer_gone">The web sign-in page stopped unexpectedly and was closed. Open web sign-in again</string>
     <string name="auth_storage_checking">Checking account storage…</string>
     <string name="auth_storage_compatibility_title">Reduced account storage protection</string>
     <string name="auth_storage_compatibility_message">System secure storage is unavailable on this device. If you continue, account credentials will use software encryption in private app storage and remain available after a restart, but without system Keystore or hardware-backed key protection. Continue only if you trust this device.</string>

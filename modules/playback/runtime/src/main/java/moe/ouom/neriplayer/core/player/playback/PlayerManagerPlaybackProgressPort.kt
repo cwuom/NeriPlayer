@@ -6,11 +6,11 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.currentPositionMsOrZero
 import moe.ouom.neriplayer.core.player.durationMsOrZero
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
-    override fun rememberLongFormEnabled(): Boolean = PlayerManager.rememberLongFormPlaybackProgressEnabled
+    override fun rememberLongFormEnabled(): Boolean =
+        PlayerManager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
 
     override fun rememberedPosition(song: SongItem): Long =
         PlayerDependencies.repositories.playHistoryRepo.rememberedPlaybackPosition(song)
@@ -46,10 +46,10 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
     }
 
     override fun scheduleImmediateStatePersist() {
-        PlayerManager.scheduleStatePersist(debounceMs = 0L)
+        PlayerManager.statePersistence.scheduleStatePersist(debounceMs = 0L)
     }
 
-    override fun pendingMediaLoadActive(): Boolean = PlayerManager.isPendingMediaLoadActive()
+    override fun pendingMediaLoadActive(): Boolean = PlayerManager.playbackAttempt.isPendingMediaLoadActive()
 
-    override fun pendingMediaLoadPositionMs(): Long = PlayerManager.pendingMediaLoadPositionMs
+    override fun pendingMediaLoadPositionMs(): Long = PlayerManager.playbackAttempt.pendingMediaLoadPositionMs
 }

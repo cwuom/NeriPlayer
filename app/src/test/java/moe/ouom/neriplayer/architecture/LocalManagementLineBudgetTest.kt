@@ -57,23 +57,23 @@ internal object LocalManagementLineBudget {
     private const val REPOSITORY_MAIN_PACKAGE_ROOT =
         "modules/local/src/main/java/moe/ouom/neriplayer"
 
-    private val migratedRecursiveDirectories = listOf(
-        "modules/download/logic",
-        "modules/download/runtime",
-        "modules/playback/runtime",
-        "modules/local",
-        "modules/database",
-        "modules/platform",
-        "modules/model"
-    ).flatMap { module ->
-        listOf("main", "test", "androidTest").flatMap { sourceSet ->
-            listOf("core/download", "core/player/download", "data/local").map { family ->
-                "$module/src/$sourceSet/java/moe/ouom/neriplayer/$family"
+    // 按目录发现模块，新模块或迁入的本地管理源码不需要登记
+    private fun migratedRecursiveDirectories(root: File): List<String> {
+        val parents = File(root, "modules").listFiles().orEmpty().filter(File::isDirectory)
+        return (parents + parents.flatMap { it.listFiles().orEmpty().filter(File::isDirectory) })
+            .filter { File(it, "src").isDirectory }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .sorted()
+            .flatMap { module ->
+                listOf("main", "test", "androidTest").flatMap { sourceSet ->
+                    listOf("core/download", "core/player/download", "data/local").map { family ->
+                        "$module/src/$sourceSet/java/moe/ouom/neriplayer/$family"
+                    }
+                }
             }
-        }
     }
 
-    private val defaultScope = LocalManagementFileScope(
+    private fun defaultScope(root: File) = LocalManagementFileScope(
         recursiveDirectories = listOf(
             "$MAIN_PACKAGE_ROOT/core/download",
             "$MAIN_PACKAGE_ROOT/core/player/download",
@@ -86,7 +86,7 @@ internal object LocalManagementLineBudget {
             "$ANDROID_TEST_PACKAGE_ROOT/core/download",
             "$ANDROID_TEST_PACKAGE_ROOT/core/player/download",
             "$ANDROID_TEST_PACKAGE_ROOT/data/local"
-        ) + migratedRecursiveDirectories,
+        ) + migratedRecursiveDirectories(root),
         requiredFiles = listOf(
             "$DOWNLOAD_MAIN_PACKAGE_ROOT/core/download/GlobalDownloadManager.kt",
             "$DOWNLOAD_MAIN_PACKAGE_ROOT/core/download/ManagedDownloadStorage.kt",
@@ -126,7 +126,7 @@ internal object LocalManagementLineBudget {
 
     fun verify(
         projectRoot: File,
-        scope: LocalManagementFileScope = defaultScope
+        scope: LocalManagementFileScope = defaultScope(projectRoot.canonicalFile)
     ): LocalManagementLineBudgetReport {
         val root = projectRoot.canonicalFile
         val violations = mutableListOf<String>()

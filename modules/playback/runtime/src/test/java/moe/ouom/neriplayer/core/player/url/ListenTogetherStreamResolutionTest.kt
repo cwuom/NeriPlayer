@@ -13,8 +13,51 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.url.resolve.buildBiliListenTogetherStreamUrls
+import moe.ouom.neriplayer.core.player.url.resolve.selectBiliListenTogetherShareableStreams
 
 class ListenTogetherStreamResolutionTest {
+
+    @Test
+    fun `LAN cannot reuse a tokenless web stream from the captured player source`() {
+        val captured = "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&c=WEB_REMIX"
+
+        assertEquals(emptyList<String>(), lanPlayableStreamUrls(ListenTogetherChannels.YOUTUBE_MUSIC, listOf(captured)))
+    }
+
+    @Test
+    fun `LAN skips an untrusted direct candidate before applying the YouTube candidate limit`() {
+        val untrusted = "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&c=UNKNOWN&pot=fixture"
+        val trusted = "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&c=WEB_REMIX&pot=fixture"
+
+        assertEquals(listOf(trusted), lanPlayableStreamUrls(ListenTogetherChannels.YOUTUBE_MUSIC, listOf(untrusted, trusted)))
+    }
+
+    @Test
+    fun `LAN retains a trusted resolved stream and its actual quality metadata`() {
+        val tagged = decorateListenTogetherStreamUrl(
+            "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&c=WEB_REMIX&pot=fixture",
+            PlaybackAudioSource.YOUTUBE_MUSIC,
+            "very_high"
+        )
+
+        assertEquals(listOf(tagged), lanPlayableStreamUrls(ListenTogetherChannels.YOUTUBE_MUSIC, listOf(tagged)))
+    }
+
+    @Test
+    fun `LAN keeps anonymous clients that do not require a playback token`() {
+        for (client in listOf("VISIONOS", "ANDROID_VR")) {
+            val stream = "https://rr1---sn.googlevideo.com/videoplayback?source=youtube&c=$client"
+            assertEquals(listOf(stream), lanPlayableStreamUrls(ListenTogetherChannels.YOUTUBE_MUSIC, listOf(stream)))
+        }
+    }
+
+    @Test
+    fun `LAN direct trust checks do not change another platforms source selection`() {
+        val stream = "https://upos-sz-mirror.bilivideo.com/audio.m4a"
+
+        assertEquals(listOf(stream), lanPlayableStreamUrls(ListenTogetherChannels.BILIBILI, listOf(stream)))
+    }
 
     @Test
     fun `full direct result is eligible for listen together sharing`() {

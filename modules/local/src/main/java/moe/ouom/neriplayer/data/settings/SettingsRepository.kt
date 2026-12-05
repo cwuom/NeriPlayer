@@ -99,6 +99,7 @@ import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_PITCH
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_LOUDNESS_GAIN_MB
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_SPEED
 import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_VOLUME_BALANCE
+import moe.ouom.neriplayer.data.model.playback.PlaybackLoudnessSourceOffsets
 import moe.ouom.neriplayer.data.model.playback.PlaybackEqualizerPresetId
 import moe.ouom.neriplayer.data.model.playback.decodePlaybackEqualizerBandLevels
 import moe.ouom.neriplayer.data.model.playback.encodePlaybackEqualizerBandLevels
@@ -302,6 +303,24 @@ class SettingsRepository(private val context: Context) {
 
     val playbackServiceIdleShutdownMinutesFlow: Flow<Int> =
         autoSettingsRepository.playbackServiceIdleShutdownMinutesFlow
+
+    val playbackLoudnessMaxBoostDbFlow: Flow<Int> =
+        autoSettingsRepository.playbackLoudnessMaxBoostDbFlow
+
+    val playbackLoudnessSourceOffsetsFlow: Flow<PlaybackLoudnessSourceOffsets> =
+        combine(
+            autoSettingsRepository.playbackLoudnessOffsetNeteaseDbFlow,
+            autoSettingsRepository.playbackLoudnessOffsetBilibiliDbFlow,
+            autoSettingsRepository.playbackLoudnessOffsetYoutubeMusicDbFlow,
+            autoSettingsRepository.playbackLoudnessOffsetLocalDbFlow
+        ) { netease, bilibili, youtubeMusic, local ->
+            PlaybackLoudnessSourceOffsets(
+                neteaseDb = netease,
+                bilibiliDb = bilibili,
+                youtubeMusicDb = youtubeMusic,
+                localDb = local
+            )
+        }.distinctUntilChanged()
 
     val preferHighRefreshRateFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.general.preferHighRefreshRate)
@@ -622,6 +641,12 @@ class SettingsRepository(private val context: Context) {
     val homeRecommendedHiddenFlow: Flow<Set<String>> =
         autoSettingsRepository.homeRecommendedHiddenFlow.map { raw ->
             parseHomeSectionHidden(raw, HomeRecommendedSubSectionIds.DEFAULT_ORDER)
+        }.distinctUntilChanged()
+
+    /** 媒体库标签的自定义顺序，空列表表示跟随默认顺序。 */
+    val libraryTabOrderFlow: Flow<List<String>> =
+        autoSettingsRepository.libraryTabOrderFlow.map { raw ->
+            raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         }.distinctUntilChanged()
 
     val playbackFadeInFlow: Flow<Boolean> =
@@ -1162,6 +1187,8 @@ class SettingsRepository(private val context: Context) {
             prefs[SettingsKeys.FLOATING_LYRICS_HIDE_IN_APP] = normalized.hideInApp
             prefs[SettingsKeys.FLOATING_LYRICS_LONG_PRESS_DRAG_ENABLED] =
                 normalized.longPressDragEnabled
+            prefs[SettingsKeys.FLOATING_LYRICS_CLICK_THROUGH_ENABLED] =
+                normalized.clickThroughEnabled
             prefs[SettingsKeys.FLOATING_LYRICS_TEXT_COLOR] = normalized.textColorHex
             prefs[SettingsKeys.FLOATING_LYRICS_RENDER_STYLE] = normalized.renderStyle
             prefs[SettingsKeys.FLOATING_LYRICS_OUTLINE_COLOR] = normalized.outlineColorHex
@@ -1424,6 +1451,10 @@ class SettingsRepository(private val context: Context) {
         autoSettingsRepository.setHomeMajorOrder(
             encodeHomeSectionOrder(order.ifEmpty { HomeMajorSectionIds.DEFAULT_ORDER })
         )
+    }
+
+    suspend fun setLibraryTabOrder(order: List<String>) {
+        autoSettingsRepository.setLibraryTabOrder(order.joinToString(","))
     }
 
     suspend fun setHomeTrendingOrder(order: List<String>) {
@@ -1815,6 +1846,7 @@ internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreference
         enabled = valueOr(SettingsKeys.FLOATING_LYRICS_ENABLED, false),
         hideInApp = valueOr(SettingsKeys.FLOATING_LYRICS_HIDE_IN_APP, false),
         longPressDragEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_LONG_PRESS_DRAG_ENABLED, true),
+        clickThroughEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_CLICK_THROUGH_ENABLED, true),
         textColorHex = valueOr(SettingsKeys.FLOATING_LYRICS_TEXT_COLOR, "FFFFFF"),
         renderStyle = valueOr(SettingsKeys.FLOATING_LYRICS_RENDER_STYLE, FLOATING_LYRICS_RENDER_STYLE_SHADOW),
         outlineColorHex = valueOr(SettingsKeys.FLOATING_LYRICS_OUTLINE_COLOR, "121212"),

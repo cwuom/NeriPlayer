@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.flow
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.lan.LanSharedPresentation
 import moe.ouom.neriplayer.data.model.lan.LanStreamResource
+import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
+import moe.ouom.neriplayer.data.model.lan.LanQueueState
+import moe.ouom.neriplayer.data.model.lan.LanQueueEditResult
 import moe.ouom.neriplayer.lanltw.media.LanMediaServer
 
 data class LanPreparedSource(val track: ListenTogetherTrack, val streamResource: LanStreamResource,
@@ -12,11 +15,15 @@ data class LanPreparedSource(val track: ListenTogetherTrack, val streamResource:
 
 /** All calls occur on the player's application thread. Preparation must not start playback. */
 interface LanPlaybackPort {
+    val completeSourcePreparation: Boolean get() = false
     val preparedMediaId: String? get() = null
     val bufferedUntilSeconds: Double? get() = null
     val schedulingLeadMs: Double get() = 0.0
     val preparationError: String get() = "SOURCE"
     fun watchTransferProgress(handler: (Long, Long) -> Unit) = Unit
+    fun watchTransferProgress(handler: (Long, Long, () -> Boolean) -> Unit) {
+        watchTransferProgress { received, total -> handler(received, total) { true } }
+    }
     fun watchAudioFailure(handler: (String) -> Unit) = Unit
     fun watchHostTrackEnd(handler: (ListenTogetherTrack?, Boolean) -> Unit) = Unit
     fun roomTrackEnded(lastInPlaylist: Boolean) = Unit
@@ -33,6 +40,11 @@ interface LanPlaybackPort {
     fun mediaEndpoint(controlUrl: String, port: Int, token: String) = Unit
     fun sharedStreamResource(track: ListenTogetherTrack, resource: LanStreamResource?) = Unit
     fun currentTrack(): ListenTogetherTrack?
+    fun currentQueue(): LanQueueState? = null
+    fun sharedQueue(queue: LanQueueState) = Unit
+    fun queueEditResult(result: LanQueueEditResult) = Unit
+    fun queueConnectionLost() = Unit
+    fun watchQueueCommands(handler: (LanQueueEdit) -> Unit) = Unit
     fun positionSeconds(): Double
     fun isPlaying(): Boolean
     fun supported(): Boolean

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistSongArtwork
 import moe.ouom.neriplayer.ui.screen.playlist.PlayingIndicator
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernListItemSurface
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListPrimaryContentColor
+import moe.ouom.neriplayer.ui.screen.playlist.playlistReadableAccentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListTertiaryContentColor
 import moe.ouom.neriplayer.ui.screen.playlist.shouldResolveLocalPlaylistRowArtworkFallback
@@ -59,6 +61,7 @@ internal fun PlaylistModernSongRow(
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     compact: Boolean = false,
+    sortHint: String? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -94,7 +97,8 @@ internal fun PlaylistModernSongRow(
                     offlineMode = offlineMode,
                     resolveLocalFallback = resolveArtworkFallback,
                     downloadPresenceVersion = downloadPresenceVersion,
-                    allowEmbeddedCoverFallback = resolveArtworkFallback
+                    allowEmbeddedCoverFallback = resolveArtworkFallback,
+                    downloaded = downloaded
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -107,6 +111,7 @@ internal fun PlaylistModernSongRow(
                     )
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            sortHint?.let { PlaylistSortHintBadge(it) }
                             SongDownloadSubtitle(
                                 text = song.displayArtist(), downloaded = downloaded,
                                 modifier = Modifier.weight(1f), color = playlistModernListSecondaryContentColor()
@@ -114,6 +119,15 @@ internal fun PlaylistModernSongRow(
                             Spacer(Modifier.width(6.dp))
                             Text(formatDuration(song.durationMs), style = MaterialTheme.typography.bodySmall,
                                 color = playlistModernListSecondaryContentColor())
+                        }
+                    } else if (sortHint != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PlaylistSortHintBadge(sortHint)
+                            SongDownloadSubtitle(
+                                text = song.displayArtist(), downloaded = downloaded,
+                                modifier = Modifier.weight(1f),
+                                color = playlistModernListSecondaryContentColor()
+                            )
                         }
                     } else {
                         SongDownloadSubtitle(
@@ -150,4 +164,20 @@ internal fun PlaylistModernSongRow(
             }
         }
     }
+}
+
+/** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序 */
+@Composable
+private fun PlaylistSortHintBadge(text: String) {
+    val accent = playlistReadableAccentColor()
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = accent,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(end = 6.dp)
+            .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    )
 }

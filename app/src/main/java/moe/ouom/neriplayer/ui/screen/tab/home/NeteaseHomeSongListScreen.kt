@@ -182,8 +182,10 @@ fun NeteaseHomeSongListScreen(
 
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsStateWithLifecycle()
-    val favoriteSongLookup = remember(allPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+    val favoriteSongLookup by remember(allPlaylists, context) {
+        lazy(LazyThreadSafetyMode.NONE) {
+            FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
+        }
     }
     var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
@@ -195,6 +197,7 @@ fun NeteaseHomeSongListScreen(
     fun exitSelection() { selectionMode = false; clearSelection() }
 
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
     val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
     val repeatMode by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
@@ -362,11 +365,12 @@ fun NeteaseHomeSongListScreen(
             itemsIndexed(visibleSongs, key = { _, song -> "home-song-list:${song.id}" }) { index, song ->
                 PlaylistModernListItemSurface(coverUrl = coverUrl, offlineMode = offlineMode) {
                     SongRow(
+                        downloadPresenceVersion = downloadPresenceVersion,
                         index = index + 1,
                         song = song,
                         isCurrentSong = currentSong?.sameIdentityAs(song) == true,
                         animatePlayingIndicator = isPlaying,
-                        isFavorite = favoriteSongLookup.contains(song),
+                        isFavorite = { favoriteSongLookup.contains(song) },
                         onFavoriteToggle = ::toggleSongFavorite,
                         showCover = true,
                         selectionMode = selectionMode,

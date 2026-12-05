@@ -5,16 +5,25 @@ package moe.ouom.neriplayer.core.player.audio.reactive
 import androidx.media3.common.C
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioReactiveTest {
 
-    @After
-    fun resetReactiveState() {
-        AudioReactive.resetForTest()
+    @Test
+    fun `facade enablement updates observable state and notifies its listener`() {
+        val previousEnabled = AudioReactive.enabled
+        val changes = mutableListOf<Boolean>()
+        AudioReactive.setEnabledChangeListener { changes.add(it) }
+        try {
+            AudioReactive.setEnabled(!previousEnabled)
+            assertEquals(!previousEnabled, AudioReactive.enabled)
+            assertEquals(listOf(!previousEnabled), changes)
+        } finally {
+            AudioReactive.setEnabledChangeListener(null)
+            AudioReactive.setEnabled(previousEnabled)
+        }
     }
 
     @Test
@@ -29,17 +38,18 @@ class AudioReactiveTest {
 
     @Test
     fun `zero native effective volume keeps loud pcm quiet`() {
-        AudioReactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
-        AudioReactive.enabled = true
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        reactive.enabled = true
 
-        AudioReactive.handlePcmBuffer(
+        reactive.handlePcmBuffer(
             buffer = pcm16(Short.MAX_VALUE, Short.MAX_VALUE),
             effectiveVolume = 0f,
             nowNs = START_NS
         )
 
-        assertEquals(0f, AudioReactive.level.value, 0.0001f)
-        assertEquals(0f, AudioReactive.beat.value, 0.0001f)
+        assertEquals(0f, reactive.level.value, 0.0001f)
+        assertEquals(0f, reactive.beat.value, 0.0001f)
     }
 
     @Test
@@ -54,17 +64,18 @@ class AudioReactiveTest {
 
     @Test
     fun `disabled reactive ignores incoming pcm`() {
-        AudioReactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
-        AudioReactive.enabled = false
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        reactive.enabled = false
 
-        AudioReactive.handlePcmBuffer(
+        reactive.handlePcmBuffer(
             buffer = pcm16(Short.MAX_VALUE, Short.MAX_VALUE),
             effectiveVolume = 1f,
             nowNs = START_NS
         )
 
-        assertEquals(0f, AudioReactive.level.value, 0.0001f)
-        assertEquals(0f, AudioReactive.beat.value, 0.0001f)
+        assertEquals(0f, reactive.level.value, 0.0001f)
+        assertEquals(0f, reactive.beat.value, 0.0001f)
     }
 
     @Test
@@ -85,12 +96,12 @@ class AudioReactiveTest {
             C.ENCODING_INVALID to halfLevelPcm16(ByteOrder.LITTLE_ENDIAN)
         )
         formats.forEach { (encoding, buffer) ->
-            AudioReactive.resetForTest()
-            AudioReactive.teeSink.flush(44_100, 1, encoding)
-            AudioReactive.enabled = true
+            val reactive = AudioReactiveController()
+            reactive.teeSink.flush(44_100, 1, encoding)
+            reactive.enabled = true
             val inputOrder = buffer.order()
-            AudioReactive.handlePcmBuffer(buffer, 1f, START_NS)
-            assertEquals(0.7871068f, AudioReactive.level.value, 0.0001f)
+            reactive.handlePcmBuffer(buffer, 1f, START_NS)
+            assertEquals(0.7871068f, reactive.level.value, 0.0001f)
             assertEquals(0, buffer.position())
             assertEquals(inputOrder, buffer.order())
         }
@@ -103,13 +114,14 @@ class AudioReactiveTest {
             putFloat(Float.POSITIVE_INFINITY)
             flip()
         }
-        AudioReactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_FLOAT)
-        AudioReactive.enabled = true
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_FLOAT)
+        reactive.enabled = true
 
-        AudioReactive.handlePcmBuffer(buffer, 1f, START_NS)
+        reactive.handlePcmBuffer(buffer, 1f, START_NS)
 
-        assertEquals(0f, AudioReactive.level.value, 0f)
-        assertEquals(0f, AudioReactive.beat.value, 0f)
+        assertEquals(0f, reactive.level.value, 0f)
+        assertEquals(0f, reactive.beat.value, 0f)
         assertEquals(0, buffer.position())
     }
 
@@ -126,32 +138,32 @@ class AudioReactiveTest {
     }
 
     private fun reactiveLevelForVolume(effectiveVolume: Float): Float {
-        AudioReactive.resetForTest()
-        AudioReactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
-        AudioReactive.enabled = true
-        AudioReactive.handlePcmBuffer(
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        reactive.enabled = true
+        reactive.handlePcmBuffer(
             buffer = pcm16(Short.MAX_VALUE, Short.MAX_VALUE),
             effectiveVolume = effectiveVolume,
             nowNs = START_NS
         )
-        return AudioReactive.level.value
+        return reactive.level.value
     }
 
     private fun beatAfterSilence(elapsedNs: Long): Float {
-        AudioReactive.resetForTest()
-        AudioReactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
-        AudioReactive.enabled = true
-        AudioReactive.handlePcmBuffer(
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        reactive.enabled = true
+        reactive.handlePcmBuffer(
             buffer = pcm16(Short.MAX_VALUE, Short.MAX_VALUE),
             effectiveVolume = 1f,
             nowNs = START_NS
         )
-        AudioReactive.handlePcmBuffer(
+        reactive.handlePcmBuffer(
             buffer = pcm16(0, 0),
             effectiveVolume = 1f,
             nowNs = START_NS + elapsedNs
         )
-        return AudioReactive.beat.value
+        return reactive.beat.value
     }
 
     private fun pcm16(vararg samples: Short): ByteBuffer {

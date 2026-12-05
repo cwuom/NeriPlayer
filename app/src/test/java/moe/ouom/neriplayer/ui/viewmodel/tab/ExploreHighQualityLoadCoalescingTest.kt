@@ -19,10 +19,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
-import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth
-import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import org.junit.After
@@ -52,21 +49,15 @@ class ExploreHighQualityLoadCoalescingTest {
     private val client = mock(NeteaseClient::class.java)
     private val startedRequests = LinkedBlockingQueue<PendingRequest>()
     private val ownedRequests = CopyOnWriteArrayList<PendingRequest>()
-    private val restoredDelegates = mutableListOf<() -> Unit>()
+    private val cookieRepo = mock(NeteaseCookieRepository::class.java)
     private var viewModel: ExploreViewModel? = null
 
     @Before
     fun prepareDependencies() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val cookieRepo = mock(NeteaseCookieRepository::class.java)
         `when`(cookieRepo.cookieFlow).thenReturn(cookies)
         `when`(cookieRepo.authHealthFlow).thenReturn(MutableStateFlow(SavedCookieAuthHealth()))
         `when`(cookieRepo.getCookiesOnce()).thenAnswer { cookies.value }
-        val settingsRepo = mock(SettingsRepository::class.java)
-        `when`(settingsRepo.youtubeEnabledFlow).thenReturn(MutableStateFlow(false))
-        replaceLazy(AppContainer::class.java, "neteaseCookieRepo", cookieRepo)
-        replaceLazy(AppContainer::class.java, "settingsRepo", settingsRepo)
-        replaceLazy(PlayerManager::class.java, "neteaseClient", client)
         `when`(client.getHighQualityPlaylists(anyString(), anyInt(), anyLong())).thenAnswer { invocation ->
             val request = PendingRequest(invocation.getArgument(0))
             ownedRequests += request
@@ -80,7 +71,6 @@ class ExploreHighQualityLoadCoalescingTest {
         viewModel?.viewModelScope?.cancel()
         ownedRequests.forEach { it.release.countDown() }
         runBlocking { viewModel?.viewModelScope?.coroutineContext?.get(Job)?.join() }
-        restoredDelegates.asReversed().forEach { it() }
         Dispatchers.resetMain()
     }
 
@@ -101,7 +91,7 @@ class ExploreHighQualityLoadCoalescingTest {
     fun `same category entry requests retain the running response without cancelling or restarting it`(): Unit = runBlocking {
         val vm = createViewModel()
         val original = nextRequest()
-        val originalJob = highQualityJob(vm)
+        val originalJob = checkNotNull(vm.highQualityLoadJobForTest())
         assertEquals("全部", original.category)
 
         vm.loadHighQuality()
@@ -120,7 +110,7 @@ class ExploreHighQualityLoadCoalescingTest {
     fun `changing category cancels the old load and only publishes the selected category`(): Unit = runBlocking {
         val vm = createViewModel()
         val original = nextRequest()
-        val originalJob = highQualityJob(vm)
+        val originalJob = checkNotNull(vm.highQualityLoadJobForTest())
 
         vm.loadHighQuality("tag_pop")
         val replacement = nextRequest()
@@ -140,7 +130,7 @@ class ExploreHighQualityLoadCoalescingTest {
     fun `cookie change reloads the same category and rejects the previous account response`(): Unit = runBlocking {
         val vm = createViewModel()
         val previousAccount = nextRequest()
-        val previousJob = highQualityJob(vm)
+        val previousJob = checkNotNull(vm.highQualityLoadJobForTest())
 
         cookies.value = mapOf("MUSIC_U" to "synthetic-account-b")
         val currentAccount = nextRequest()
@@ -183,7 +173,10 @@ class ExploreHighQualityLoadCoalescingTest {
     }
 
     private fun createViewModel(): ExploreViewModel = ExploreViewModel(
-        ApplicationProvider.getApplicationContext()
+        application = ApplicationProvider.getApplicationContext(),
+        neteaseCookieRepository = { cookieRepo },
+        youtubeEnabledFlow = { MutableStateFlow(false) },
+        highQualityClient = { client }
     ).also {
         viewModel = it
         it.loadHighQuality()
@@ -197,17 +190,6 @@ class ExploreHighQualityLoadCoalescingTest {
 
     private suspend fun loadedState(vm: ExploreViewModel, id: Long): ExploreUiState = withTimeout(5_000L) {
         vm.uiState.first { !it.loading && it.playlists.map { playlist -> playlist.id } == listOf(id) }
-    }
-
-    private fun highQualityJob(vm: ExploreViewModel): Job = ExploreViewModel::class.java
-        .getDeclaredField("highQualityLoadJob").apply { isAccessible = true }.get(vm) as Job
-
-    private fun replaceLazy(owner: Class<*>, name: String, replacement: Any) {
-        val delegate = owner.getDeclaredField("$name\$delegate").apply { isAccessible = true }.get(null)
-        val field = delegate.javaClass.getDeclaredField("_value").apply { isAccessible = true }
-        val previous = field.get(delegate)
-        restoredDelegates += { field.set(delegate, previous) }
-        field.set(delegate, replacement)
     }
 
     private class PendingRequest(val category: String) {

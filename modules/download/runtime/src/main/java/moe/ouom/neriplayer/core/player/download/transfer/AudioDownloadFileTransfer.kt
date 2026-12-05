@@ -1,20 +1,11 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
+import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.runtime.deleteWorkingFile
-import moe.ouom.neriplayer.core.player.download.runtime.executeTrackedCall
-import moe.ouom.neriplayer.core.player.download.runtime.markTransferNetworkActivity
-import moe.ouom.neriplayer.core.player.download.runtime.publishProgress
-import moe.ouom.neriplayer.core.player.download.runtime.storageSpaceOwnerKey
-import moe.ouom.neriplayer.core.player.download.sidecar.ensureDownloadNotCancelled
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceGuard
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.network.range.ResumableHttpRangeSupport
@@ -28,6 +19,8 @@ import okio.BufferedSink
 import okio.BufferedSource
 import okio.buffer
 import okio.sink
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
 
 /**
  * 直链和 Range 分块传输引擎
@@ -104,7 +97,7 @@ internal class AudioDownloadFileTransfer(
         attemptId: Long? = null,
         operationId: String? = null,
         transferGeneration: Long? = null
-    ): AudioDownloadManager.DownloadedPayloadSummary = withContext(Dispatchers.IO) {
+    ): DownloadedPayloadSummary = withContext(Dispatchers.IO) {
         hooks.ensureDownloadNotCancelled(
             songId,
             songKey,
@@ -137,7 +130,7 @@ internal class AudioDownloadFileTransfer(
 
         val startNs = System.nanoTime()
         var resumedBytes = workingFileBytes(destFile)
-        val resumeFingerprint = ManagedDownloadStorage.readWorkingResumeFingerprint(destFile)
+        val resumeFingerprint = readWorkingResumeFingerprint(destFile)
         if (
             resumedBytes > 0L &&
             AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
@@ -205,10 +198,10 @@ internal class AudioDownloadFileTransfer(
         operationId: String?,
         transferGeneration: Long?,
         resumedBytes: Long,
-        resumeFingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
+        resumeFingerprint: WorkingResumeFingerprint?,
         startNs: Long,
         requireCompleteResponse: Boolean = false
-    ): AudioDownloadManager.DownloadedPayloadSummary {
+    ): DownloadedPayloadSummary {
         val responseHeaders = response.headers.toMultimap()
         if (resumedBytes > 0L && response.code == 416) {
             val expectedBytes = AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
@@ -224,7 +217,7 @@ internal class AudioDownloadFileTransfer(
                 expectedBytes != null &&
                 durableBytes == expectedBytes
             ) {
-                return AudioDownloadManager.DownloadedPayloadSummary(
+                return DownloadedPayloadSummary(
                     actualBytes = resumedBytes,
                     expectedBytes = expectedBytes
                 )
@@ -342,7 +335,7 @@ internal class AudioDownloadFileTransfer(
                 attemptId,
                 operationId
             ) {
-                FileOutputStream(destFile, appending)
+                AudioDownloadTransferPolicy.openWorkingFileOutput(destFile, appending)
             }
             val guardedOutput = DownloadStorageSpaceGuard.global.guardOutput(
                 output = output,
@@ -431,7 +424,7 @@ internal class AudioDownloadFileTransfer(
         if (!AudioDownloadTransferPolicy.isTransferSizeComplete(total.takeIf { it > 0L }, readSoFar)) {
             throw IOException("下载文件不完整: ${destFile.name}, $readSoFar/$total")
         }
-        return AudioDownloadManager.DownloadedPayloadSummary(
+        return DownloadedPayloadSummary(
             actualBytes = readSoFar,
             expectedBytes = total.takeIf { it > 0L },
             resumeMetadataAvailable = resumeMetadataWritten
@@ -449,7 +442,7 @@ internal class AudioDownloadFileTransfer(
         attemptId: Long?,
         operationId: String?,
         transferGeneration: Long?
-    ): AudioDownloadManager.DownloadedPayloadSummary = withContext(Dispatchers.IO) {
+    ): DownloadedPayloadSummary = withContext(Dispatchers.IO) {
         val startNs = System.nanoTime()
         AudioDownloadLog.d("开始分块下载文件: ${destFile.name}, songId=$songId")
         hooks.ensureDownloadNotCancelled(
@@ -462,7 +455,7 @@ internal class AudioDownloadFileTransfer(
         )
 
         var resumedBytes = workingFileBytes(destFile)
-        val resumeFingerprint = ManagedDownloadStorage.readWorkingResumeFingerprint(destFile)
+        val resumeFingerprint = readWorkingResumeFingerprint(destFile)
         if (
             resumedBytes > 0L &&
             AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
@@ -503,7 +496,7 @@ internal class AudioDownloadFileTransfer(
             attemptId,
             operationId
         ) {
-            FileOutputStream(destFile, resumedBytes > 0L)
+            AudioDownloadTransferPolicy.openWorkingFileOutput(destFile, resumedBytes > 0L)
         }
         val guardedOutput = DownloadStorageSpaceGuard.global.guardOutput(
             output = output,
@@ -684,7 +677,7 @@ internal class AudioDownloadFileTransfer(
         ) {
             throw IOException("分块下载不完整: ${destFile.name}, $downloadedBytes/$expectedBytes")
         }
-        AudioDownloadManager.DownloadedPayloadSummary(
+        DownloadedPayloadSummary(
             actualBytes = downloadedBytes,
             expectedBytes = expectedBytes,
             resumeMetadataAvailable = resumeMetadataAvailable
@@ -696,7 +689,7 @@ internal class AudioDownloadFileTransfer(
         request: Request,
         start: Long,
         requestedChunkLength: Long,
-        resumeFingerprint: ManagedDownloadStorage.WorkingResumeFingerprint?,
+        resumeFingerprint: WorkingResumeFingerprint?,
         sink: BufferedSink,
         displayFileName: String,
         songId: Long,
@@ -715,7 +708,7 @@ internal class AudioDownloadFileTransfer(
     ): ChunkDownloadResult {
         val effectiveFingerprint = AudioDownloadTransferPolicy.resolveLatestResumeFingerprint(
             fallback = resumeFingerprint,
-            latest = ManagedDownloadStorage.readWorkingResumeFingerprint(destFile)
+            latest = readWorkingResumeFingerprint(destFile)
         )
         val chunkRequest = AudioDownloadTransferPolicy.buildChunkResumeRequest(
             request = request,

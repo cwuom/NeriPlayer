@@ -395,7 +395,8 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         v2Snapshot.playbackReady = playbackReady;
         v2Snapshot.feedbackReusable = feedbackReusable;
         v2Snapshot.terminalFailure = terminalFailure;
-        v2Snapshot.nativeStreamGeneration = holder->recovery.nativeStreamGeneration;
+        v2Snapshot.nativeStreamGeneration =
+            holder->recovery.nativeStreamGeneration.load(std::memory_order_acquire);
         v2Snapshot.candidateId = runtimeCandidateId(holder.get());
         v2Snapshot.recoveryEpoch = holder->recovery.recoveryEpoch;
         v2Snapshot.recommendedAction = recovery.action;
@@ -418,16 +419,17 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         }
         const int64_t stagedPlayerFrames = holder->player.stagedPlayerFrames.load();
         const int64_t replayPlayerFrames = queuedPlayerReplayFrames(holder.get());
+        const int frameBytes = holder->device.frameBytes.load(std::memory_order_acquire);
         const int64_t queuedFrames = static_cast<int64_t>(
-            pcm.levelBytes / static_cast<size_t>(std::max(1, holder->device.frameBytes))
+            pcm.levelBytes / static_cast<size_t>(std::max(1, frameBytes))
         ) + stagedPlayerFrames + replayPlayerFrames;
-        const int64_t fifoMs = holder->device.sampleRate > 0 && holder->device.frameBytes > 0
+        const int64_t fifoMs = holder->device.sampleRate > 0 && frameBytes > 0
             ? static_cast<int64_t>(pcm.levelBytes) * 1000 /
-                (static_cast<int64_t>(holder->device.sampleRate) * holder->device.frameBytes)
+                (static_cast<int64_t>(holder->device.sampleRate) * frameBytes)
             : 0;
-        const int64_t bufferMs = holder->device.sampleRate > 0 && holder->device.frameBytes > 0
+        const int64_t bufferMs = holder->device.sampleRate > 0 && frameBytes > 0
             ? static_cast<int64_t>(pcm.capacityBytes) * 1000 /
-                (static_cast<int64_t>(holder->device.sampleRate) * holder->device.frameBytes)
+                (static_cast<int64_t>(holder->device.sampleRate) * frameBytes)
             : 0;
         const int minimumPacketFrames = holder->transfer.packetFramesMin.load() == std::numeric_limits<int>::max()
             ? 0

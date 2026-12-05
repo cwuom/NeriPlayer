@@ -1,0 +1,37 @@
+package moe.ouom.neriplayer.core.player.state
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlayerEventChannelsTest {
+    private val channels = PlayerEventChannels()
+
+    @Test
+    fun `playback commands buffer 32 behind a busy collector and drop the rest`() = runTest(UnconfinedTestDispatcher()) {
+        val command = PlaybackCommand(type = "PLAY", source = PlaybackCommandSource.LOCAL)
+        backgroundScope.launch { channels.playbackCommands.collect { awaitCancellation() } }
+
+        assertTrue("first command is handed to the collector", channels.tryEmitPlaybackCommand(command))
+        repeat(32) { assertTrue("buffered command $it", channels.tryEmitPlaybackCommand(command)) }
+        assertFalse("a full buffer drops instead of suspending", channels.tryEmitPlaybackCommand(command))
+    }
+
+    @Test
+    fun `playback commands reach an active collector`() = runTest(UnconfinedTestDispatcher()) {
+        val command = PlaybackCommand(type = "PAUSE", source = PlaybackCommandSource.LOCAL)
+        val received = async { channels.playbackCommands.first() }
+
+        assertTrue(channels.tryEmitPlaybackCommand(command))
+        assertSame(command, received.await())
+    }
+}

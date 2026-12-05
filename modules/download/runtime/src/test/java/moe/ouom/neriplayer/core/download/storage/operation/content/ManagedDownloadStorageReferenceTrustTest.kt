@@ -8,7 +8,6 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.MANAGED_LIBRARY_MANIFEST_FILE_NAME
 import moe.ouom.neriplayer.core.download.storage.delete.ManagedDownloadDeletePolicy
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
@@ -25,6 +24,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.classifyMigrationDeleteFailure
+import moe.ouom.neriplayer.core.download.storage.operation.restoreStoredEntryLastModified
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadStorageReferenceTrustTest {
@@ -37,24 +39,24 @@ class ManagedDownloadStorageReferenceTrustTest {
     /** Context-free invalidation: a context would schedule Room snapshot jobs that cannot open outside the app process. */
     @After
     fun tearDown() {
-        storage.clearTreeDirectoryCache()
-        storage.invalidateSnapshotCache()
+        storage.directoryAccessForTest().clearTreeDirectoryCache()
+        storage.snapshotPublicationForTest().invalidateSnapshotCache()
     }
 
     @Test
     fun `trusted references classify content, file uri and plain paths`() {
-        val content = storage.trustedManagedRef("content://com.example.docs/document/primary%3ASong.mp3")
-        val fileUri = storage.trustedManagedRef("file:///music/Song.mp3")
-        val path = storage.trustedManagedRef("/music/Song.mp3")
+        val content = trustedManagedRef("content://com.example.docs/document/primary%3ASong.mp3")
+        val fileUri = trustedManagedRef("file:///music/Song.mp3")
+        val path = trustedManagedRef("/music/Song.mp3")
 
         assertEquals(StorageReference.SafRef("content://com.example.docs/document/primary%3ASong.mp3".toUri()), content.reference)
         assertEquals(StorageReference.FileRef("/music/Song.mp3"), fileUri.reference)
         assertEquals("file:///music/Song.mp3", fileUri.externalReference)
         assertEquals(StorageReference.FileRef("/music/Song.mp3"), path.reference)
 
-        assertNull(storage.trustedManagedRefOrNull(null))
-        assertNull(storage.trustedManagedRefOrNull("   "))
-        assertEquals("/music/Song.mp3", storage.trustedManagedRefOrNull(" /music/Song.mp3 ")?.externalReference)
+        assertNull(trustedManagedRefOrNull(null))
+        assertNull(trustedManagedRefOrNull("   "))
+        assertEquals("/music/Song.mp3", trustedManagedRefOrNull(" /music/Song.mp3 ")?.externalReference)
     }
 
     @Test
@@ -64,10 +66,10 @@ class ManagedDownloadStorageReferenceTrustTest {
         val policy = ManagedDownloadDeletePolicy(
             managedFileRoots = listOf(root),
             managedTreeRoots = emptyList(),
-            trustedReferences = setOf(storage.trustedManagedRef(trustedContent))
+            trustedReferences = setOf(trustedManagedRef(trustedContent))
         )
 
-        val resolved = storage.resolveTrustedManagedReferences(
+        val resolved = resolveTrustedManagedReferences(
             listOf(
                 trustedContent,
                 "content://com.example.docs/document/primary%3AUntrusted.mp3",
@@ -89,11 +91,11 @@ class ManagedDownloadStorageReferenceTrustTest {
         val entry = StoredEntry(file.name, file.absolutePath, file.absolutePath, file.absolutePath, 0L, 0L)
         val remote = StoredEntry("Song.mp3", "content://docs/1", "content://docs/1", null, 0L, 0L)
 
-        storage.restoreStoredEntryLastModified(entry, 1_600_000_000_000L)
+        restoreStoredEntryLastModified(entry, 1_600_000_000_000L)
         assertEquals(1_600_000_000_000L, file.lastModified())
 
-        storage.restoreStoredEntryLastModified(entry, 0L)
-        storage.restoreStoredEntryLastModified(remote, 1_700_000_000_000L)
+        restoreStoredEntryLastModified(entry, 0L)
+        restoreStoredEntryLastModified(remote, 1_700_000_000_000L)
         assertEquals(1_600_000_000_000L, file.lastModified())
     }
 
@@ -104,9 +106,9 @@ class ManagedDownloadStorageReferenceTrustTest {
 
         assertEquals(
             StorageMutationResult.Missing,
-            storage.classifyMigrationDeleteFailure(context, storage.trustedManagedRef(missing.absolutePath))
+            classifyMigrationDeleteFailure(context, trustedManagedRef(missing.absolutePath))
         )
-        val accessible = storage.classifyMigrationDeleteFailure(context, storage.trustedManagedRef(existing.absolutePath))
+        val accessible = classifyMigrationDeleteFailure(context, trustedManagedRef(existing.absolutePath))
         assertTrue(accessible is StorageMutationResult.ProviderFailure)
     }
 
@@ -119,13 +121,13 @@ class ManagedDownloadStorageReferenceTrustTest {
 
         assertEquals(
             StorageMutationResult.OutOfScope,
-            storage.deleteEnumeratedMigrationReference(context, storage.trustedManagedRef(outside.absolutePath), root)
+            storage.migrationDeletionForTest().deleteEnumeratedMigrationReference(context, trustedManagedRef(outside.absolutePath), root)
         )
         assertTrue(outside.exists())
 
         assertEquals(
             StorageMutationResult.Deleted,
-            storage.deleteEnumeratedMigrationReference(context, storage.trustedManagedRef(audio.absolutePath), root)
+            storage.migrationDeletionForTest().deleteEnumeratedMigrationReference(context, trustedManagedRef(audio.absolutePath), root)
         )
         assertFalse(audio.exists())
     }
@@ -136,19 +138,19 @@ class ManagedDownloadStorageReferenceTrustTest {
         val root = ManagedDownloadRootHandle.FileRoot(rootDir)
         val manifest = File(rootDir, MANAGED_LIBRARY_MANIFEST_FILE_NAME)
 
-        assertNull(storage.findManagedLibraryManifestEntry(context, root))
-        assertNull(storage.readManagedLibraryIdBlocking(context, root))
+        assertNull(storage.manifestForTest().findManagedLibraryManifestEntry(context, root))
+        assertNull(storage.manifestForTest().readManagedLibraryIdBlocking(context, root))
 
-        val libraryId = storage.ensureManagedLibraryManifestBlocking(context, root)
+        val libraryId = storage.manifestForTest().ensureManagedLibraryManifestBlocking(context, root)
         assertEquals(libraryId, JSONObject(manifest.readText()).getString("libraryId"))
-        assertEquals(manifest.absolutePath, storage.findManagedLibraryManifestEntry(context, root)?.reference)
-        assertEquals(libraryId, storage.readManagedLibraryIdBlocking(context, root))
-        assertEquals(libraryId, storage.ensureManagedLibraryManifestBlocking(context, root))
+        assertEquals(manifest.absolutePath, storage.manifestForTest().findManagedLibraryManifestEntry(context, root)?.reference)
+        assertEquals(libraryId, storage.manifestForTest().readManagedLibraryIdBlocking(context, root))
+        assertEquals(libraryId, storage.manifestForTest().ensureManagedLibraryManifestBlocking(context, root))
 
         manifest.writeText("{broken")
-        assertNull(storage.readManagedLibraryIdBlocking(context, root))
+        assertNull(storage.manifestForTest().readManagedLibraryIdBlocking(context, root))
         manifest.writeText("""{"libraryId":"  "}""")
-        assertNull(storage.readManagedLibraryIdBlocking(context, root))
+        assertNull(storage.manifestForTest().readManagedLibraryIdBlocking(context, root))
     }
 
     @Test
@@ -157,7 +159,7 @@ class ManagedDownloadStorageReferenceTrustTest {
         val root = ManagedDownloadRootHandle.FileRoot(blocked)
 
         assertThrows(IOException::class.java) {
-            storage.ensureManagedLibraryManifestBlocking(context, root)
+            storage.manifestForTest().ensureManagedLibraryManifestBlocking(context, root)
         }
     }
 }

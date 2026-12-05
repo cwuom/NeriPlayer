@@ -1,5 +1,14 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.AudioTrackTechInfo
+import moe.ouom.neriplayer.data.local.media.inspection.QueriedContentInfo
+import moe.ouom.neriplayer.data.local.media.inspection.buildQuickLocalMediaDetails
+import moe.ouom.neriplayer.data.local.media.inspection.openTagLibDescriptor
+import moe.ouom.neriplayer.data.local.media.inspection.openWritableTagLibDescriptor
+import moe.ouom.neriplayer.data.local.media.inspection.queryContentInfo
+import moe.ouom.neriplayer.data.local.media.inspection.resolveInspectableLocalMedia
+import moe.ouom.neriplayer.data.local.media.inspection.resolveQueryFilePath
+import moe.ouom.neriplayer.data.local.media.tags.decodeTextBytes
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -14,7 +23,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.nio.charset.Charset
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.AudioTrackTechInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -50,10 +58,10 @@ class LocalMediaInspectionResolutionTest {
     fun `text bytes are decoded through a bom, utf8 or the best scoring charset`() {
         val utf8Bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "[00:01]歌词".toByteArray()
 
-        assertEquals("", LocalMediaSupport.decodeTextBytes(ByteArray(0)))
-        assertEquals("[00:01]歌词", LocalMediaSupport.decodeTextBytes(utf8Bom))
-        assertEquals("plain words", LocalMediaSupport.decodeTextBytes("plain words".toByteArray()))
-        assertEquals("你好世界", LocalMediaSupport.decodeTextBytes("你好世界".toByteArray(Charset.forName("GBK"))))
+        assertEquals("", decodeTextBytes(ByteArray(0)))
+        assertEquals("[00:01]歌词", decodeTextBytes(utf8Bom))
+        assertEquals("plain words", decodeTextBytes("plain words".toByteArray()))
+        assertEquals("你好世界", decodeTextBytes("你好世界".toByteArray(Charset.forName("GBK"))))
     }
 
     @Test
@@ -64,25 +72,25 @@ class LocalMediaInspectionResolutionTest {
             writeText("audio")
         }
 
-        assertEquals(raw.absolutePath, LocalMediaSupport.resolveQueryFilePath(raw.absolutePath, null, null))
-        assertEquals(raw.absolutePath, LocalMediaSupport.resolveQueryFilePath("${raw.absolutePath} (deleted)", null, null))
-        assertEquals(rebuilt.absolutePath, LocalMediaSupport.resolveQueryFilePath("/missing/raw.mp3", "Music/", "Song.mp3"))
-        assertEquals(rebuilt.absolutePath, LocalMediaSupport.resolveQueryFilePath("relative/raw.mp3", "Music", "Song.mp3"))
+        assertEquals(raw.absolutePath, resolveQueryFilePath(raw.absolutePath, null, null))
+        assertEquals(raw.absolutePath, resolveQueryFilePath("${raw.absolutePath} (deleted)", null, null))
+        assertEquals(rebuilt.absolutePath, resolveQueryFilePath("/missing/raw.mp3", "Music/", "Song.mp3"))
+        assertEquals(rebuilt.absolutePath, resolveQueryFilePath("relative/raw.mp3", "Music", "Song.mp3"))
     }
 
     @Test
     fun `query file paths without an existing candidate are unknown`() {
-        assertNull(LocalMediaSupport.resolveQueryFilePath(null, null, "Song.mp3"))
-        assertNull(LocalMediaSupport.resolveQueryFilePath(null, " ", "Song.mp3"))
-        assertNull(LocalMediaSupport.resolveQueryFilePath(null, "Music", " "))
-        assertNull(LocalMediaSupport.resolveQueryFilePath(null, "Music", "Missing.mp3"))
+        assertNull(resolveQueryFilePath(null, null, "Song.mp3"))
+        assertNull(resolveQueryFilePath(null, " ", "Song.mp3"))
+        assertNull(resolveQueryFilePath(null, "Music", " "))
+        assertNull(resolveQueryFilePath(null, "Music", "Missing.mp3"))
     }
 
     @Test
     fun `direct file uris are described from the file itself`() {
         val file = temporaryFolder.newFile("Song.flac").apply { writeBytes(ByteArray(7)) }
 
-        val info = LocalMediaSupport.queryContentInfo(context, Uri.fromFile(file))
+        val info = queryContentInfo(context, Uri.fromFile(file))
 
         assertEquals("Song.flac", info.displayName)
         assertEquals(7L, info.sizeBytes)
@@ -111,10 +119,10 @@ class LocalMediaInspectionResolutionTest {
             )
         )
 
-        val info = LocalMediaSupport.queryContentInfo(context, AUDIO_URI)
+        val info = queryContentInfo(context, AUDIO_URI)
 
         assertEquals(
-            LocalMediaSupport.QueriedContentInfo(
+            QueriedContentInfo(
                 displayName = "Track.mp3",
                 sizeBytes = 42L,
                 mimeType = "audio/mpeg",
@@ -132,19 +140,19 @@ class LocalMediaInspectionResolutionTest {
 
     @Test
     fun `empty or failing provider queries fall back to the provider mime type`() {
-        val expected = LocalMediaSupport.QueriedContentInfo(null, null, "audio/flac", null, null, null, null, null, null, null)
+        val expected = QueriedContentInfo(null, null, "audio/flac", null, null, null, null, null, null, null)
 
-        assertEquals(expected, LocalMediaSupport.queryContentInfo(context, AUDIO_URI))
+        assertEquals(expected, queryContentInfo(context, AUDIO_URI))
 
         FakeAudioProvider.failure = IllegalStateException("provider unavailable")
-        assertEquals(expected, LocalMediaSupport.queryContentInfo(context, AUDIO_URI))
+        assertEquals(expected, queryContentInfo(context, AUDIO_URI))
     }
 
     @Test
     fun `file uris resolve to the playable file and its name`() {
         val file = temporaryFolder.newFile("Song.FLAC")
 
-        val resolved = LocalMediaSupport.resolveInspectableLocalMedia(context, Uri.fromFile(file))
+        val resolved = resolveInspectableLocalMedia(context, Uri.fromFile(file))
 
         assertEquals(file.absolutePath, resolved.resolvedPath)
         assertEquals(file, resolved.file)
@@ -167,7 +175,7 @@ class LocalMediaInspectionResolutionTest {
             )
         )
 
-        val resolved = LocalMediaSupport.resolveInspectableLocalMedia(context, AUDIO_URI)
+        val resolved = resolveInspectableLocalMedia(context, AUDIO_URI)
 
         assertEquals(file, resolved.file)
         assertEquals(AUDIO_URI, resolved.playableUri)
@@ -179,7 +187,7 @@ class LocalMediaInspectionResolutionTest {
     fun `content uris without a file fall back to provider and uri names`() {
         FakeAudioProvider.rows = listOf(mapOf(OpenableColumns.DISPLAY_NAME to ".hidden"))
 
-        val hidden = LocalMediaSupport.resolveInspectableLocalMedia(context, AUDIO_URI, allowDescriptorFallback = false)
+        val hidden = resolveInspectableLocalMedia(context, AUDIO_URI, allowDescriptorFallback = false)
 
         assertNull(hidden.file)
         assertEquals(".hidden", hidden.displayName)
@@ -187,7 +195,7 @@ class LocalMediaInspectionResolutionTest {
         assertEquals("hidden", hidden.fileExtension)
 
         FakeAudioProvider.rows = emptyList()
-        val unnamed = LocalMediaSupport.resolveInspectableLocalMedia(context, AUDIO_URI)
+        val unnamed = resolveInspectableLocalMedia(context, AUDIO_URI)
 
         assertNull(unnamed.resolvedPath)
         assertEquals("7", unnamed.displayName)
@@ -207,11 +215,11 @@ class LocalMediaInspectionResolutionTest {
                 MediaStore.Audio.Media.DURATION to 0L
             )
         )
-        val resolved = LocalMediaSupport.resolveInspectableLocalMedia(context, AUDIO_URI)
+        val resolved = resolveInspectableLocalMedia(context, AUDIO_URI)
         val track = AudioTrackTechInfo("audio/mpeg", 320, 44_100, 2, 5_000L)
 
-        val details = LocalMediaSupport.buildQuickLocalMediaDetails(context, AUDIO_URI, resolved, track)
-        val withoutTrack = LocalMediaSupport.buildQuickLocalMediaDetails(context, AUDIO_URI, resolved, null)
+        val details = buildQuickLocalMediaDetails(context, AUDIO_URI, resolved, track)
+        val withoutTrack = buildQuickLocalMediaDetails(context, AUDIO_URI, resolved, null)
 
         assertEquals(5_000L, details.durationMs)
         assertEquals("audio/mpeg", details.audioMimeType)
@@ -233,10 +241,10 @@ class LocalMediaInspectionResolutionTest {
                 MediaStore.Audio.Media.DURATION to 4_000L
             )
         )
-        val resolved = LocalMediaSupport.resolveInspectableLocalMedia(context, AUDIO_URI, allowDescriptorFallback = false)
+        val resolved = resolveInspectableLocalMedia(context, AUDIO_URI, allowDescriptorFallback = false)
         val track = AudioTrackTechInfo("audio/mpeg", 320, 44_100, 2, 5_000L)
 
-        val details = LocalMediaSupport.buildQuickLocalMediaDetails(context, AUDIO_URI, resolved, track)
+        val details = buildQuickLocalMediaDetails(context, AUDIO_URI, resolved, track)
 
         assertEquals(4_000L, details.durationMs)
         assertNull(details.filePath)
@@ -246,18 +254,18 @@ class LocalMediaInspectionResolutionTest {
     fun `tag descriptors fall back from the provider to the local file`() {
         val file = temporaryFolder.newFile("Song.flac")
 
-        LocalMediaSupport.openTagLibDescriptor(context, Uri.fromFile(file), file).use { assertNotNull(it) }
-        LocalMediaSupport.openTagLibDescriptor(context, AUDIO_URI, file).use { assertNotNull(it) }
-        LocalMediaSupport.openWritableTagLibDescriptor(context, AUDIO_URI, file).use { assertNotNull(it) }
-        LocalMediaSupport.openWritableTagLibDescriptor(context, Uri.fromFile(file), file).use { assertNotNull(it) }
+        openTagLibDescriptor(context, Uri.fromFile(file), file).use { assertNotNull(it) }
+        openTagLibDescriptor(context, AUDIO_URI, file).use { assertNotNull(it) }
+        openWritableTagLibDescriptor(context, AUDIO_URI, file).use { assertNotNull(it) }
+        openWritableTagLibDescriptor(context, Uri.fromFile(file), file).use { assertNotNull(it) }
     }
 
     @Test
     fun `tag descriptors are unavailable without a readable source`() {
-        assertNull(LocalMediaSupport.openTagLibDescriptor(context, Uri.parse("https://example.com/a.flac"), null))
-        assertNull(LocalMediaSupport.openTagLibDescriptor(context, AUDIO_URI, null))
-        assertNull(LocalMediaSupport.openTagLibDescriptor(context, Uri.fromFile(File(temporaryFolder.root, "missing.flac")), null))
-        assertNull(LocalMediaSupport.openWritableTagLibDescriptor(context, AUDIO_URI, null))
+        assertNull(openTagLibDescriptor(context, Uri.parse("https://example.com/a.flac"), null))
+        assertNull(openTagLibDescriptor(context, AUDIO_URI, null))
+        assertNull(openTagLibDescriptor(context, Uri.fromFile(File(temporaryFolder.root, "missing.flac")), null))
+        assertNull(openWritableTagLibDescriptor(context, AUDIO_URI, null))
     }
 
     class FakeAudioProvider : ContentProvider() {

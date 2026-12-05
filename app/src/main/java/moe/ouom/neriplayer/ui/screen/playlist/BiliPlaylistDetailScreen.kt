@@ -23,10 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/15
  */
 
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
-import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -36,8 +34,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,71 +49,56 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material3.*
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.Clipboard
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil.compose.AsyncImage
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
-import moe.ouom.neriplayer.platform.bilibili.api.image.buildBiliThumbnailUrl
-import moe.ouom.neriplayer.platform.bilibili.skip.resolver.resolveBiliVideoSkipTargetOptions
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
+import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.BiliVideoSkipIntervalsSheet
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
+import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
 import moe.ouom.neriplayer.ui.viewmodel.tab.toFavoriteBrowseId
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -122,16 +106,10 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.util.format.formatDurationSec
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
-import moe.ouom.neriplayer.ui.util.copyMessageRes
-import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
-import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.core.player.PlayerManager
 import androidx.compose.runtime.saveable.rememberSaveable
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import kotlin.random.Random
-import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -182,10 +160,13 @@ fun BiliPlaylistDetailScreen(
         latestTrackCount = ui.header?.count?.coerceAtLeast(ui.videos.size) ?: ui.videos.size
     }
 
+    // 稍后再看是媒体库里的账号级入口，和云盘一样不进首页使用记录、不能收藏成歌单
+    val accountEntry = playlist.isWatchLater()
+
     // 在Screen销毁时更新使用记录，确保返回主页时卡片显示最新信息
     DisposableEffect(Unit) {
         onDispose {
-            latestHeader?.let { header ->
+            latestHeader?.takeUnless { accountEntry }?.let { header ->
                 AppContainer.launchBackgroundIo {
                     AppContainer.playlistUsageRepo.updateInfo(
                         id = header.mediaId,
@@ -217,8 +198,8 @@ fun BiliPlaylistDetailScreen(
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsState()
-    val isFavorite = remember(favorites, playlistId) {
-        favoriteRepo.isFavorite(playlistId, playlistSource)
+    val isFavorite = remember(favorites, playlistId, accountEntry) {
+        !accountEntry && favoriteRepo.isFavorite(playlistId, playlistSource)
     }
     LaunchedEffect(isFavorite, ui.header, ui.videos) {
         if (!isFavorite) return@LaunchedEffect
@@ -242,23 +223,14 @@ fun BiliPlaylistDetailScreen(
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavoriteSong: Boolean) {
-        val message = if (isFavoriteSong) favoriteRemovedText else favoriteAddedText
-        scope.launchLocalPlaylistMutation(
+        scope.launchToggleSongFavorite(
             operation = "toggleBiliDetailSongFavorite",
-            onResult = { result ->
-                if (result.isSuccess) {
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(message)
-                    }
-                }
-            }
-        ) {
-            if (isFavoriteSong) {
-                repo.removeFromFavorites(song)
-            } else {
-                repo.addToFavorites(song)
-            }
-        }
+            repository = repo,
+            snackbarHostState = snackbarHostState,
+            song = song,
+            isFavoriteSong = isFavoriteSong,
+            successMessage = if (isFavoriteSong) favoriteRemovedText else favoriteAddedText
+        )
     }
     val listState = rememberSaveable(
         playlist.kind.name,
@@ -305,138 +277,25 @@ fun BiliPlaylistDetailScreen(
         items = ui.videos,
         tokens = { video ->
             listOf(video.title, video.uploader, video.bvid, video.id.toString())
-        }
+        },
+        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
     )
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
         buildBiliPlaylistHeroCoverUrl(displayHeader.coverUrl)
     }
-    val playlistChromeColor = rememberPlaylistModernHeroBackgroundColor(
+    val chrome = rememberPlaylistDetailChrome(
         coverUrl = displayHeaderCoverUrl,
-        offlineMode = offlineMode
-    )
-    val density = LocalDensity.current
-    val searchVisible = shouldShowPlaylistSearch(
+        offlineMode = offlineMode,
         showSearch = showSearch,
-        selectionMode = selectionMode
+        selectionMode = selectionMode,
+        listState = listState,
+        searchVisibilityLabel = "bili-playlist-search-visibility",
+        searchInputFocused = { headerSearchFocused || dockedSearchFocused },
+        searchQuery = { searchQuery },
+        searchFocusRequester = searchFocusRequester,
+        keyboardController = keyboardController
     )
-    val searchVisibilityProgress = playlistModernSearchVisibilityProgress(
-        searchVisible = searchVisible,
-        label = "bili-playlist-search-visibility"
-    )
-    val searchVisibilityEased = resolvePlaylistEasedProgress(searchVisibilityProgress)
-    val playlistHeroHeight = interpolatePlaylistDp(
-        start = PlaylistModernHeroHeight,
-        end = PlaylistModernHeroSearchHeight,
-        fraction = searchVisibilityEased
-    )
-    // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
-    val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress by remember(
-        listState,
-        density,
-        playlistHeroHeight,
-        twoPane
-    ) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 1f
-            resolvePlaylistChromeCollapseProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                expandedHeroHeightPx = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.index == 0 }?.size ?: with(density) {
-                    playlistHeroHeight.roundToPx()
-                }
-            )
-        }
-    }
-    val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
-        playlistChromeCollapseProgress
-    )
-    val dockedSearchRevealProgress by remember(listState, density, twoPane) {
-        derivedStateOf {
-            if (twoPane) return@derivedStateOf 0f
-            resolvePlaylistDockedSearchRevealProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
-                revealDistancePx = with(density) {
-                    PlaylistModernDockedSearchSlotHeight.roundToPx()
-                }
-            )
-        }
-    }
-    val searchDockedVisualProgress = resolvePlaylistEasedProgress(
-        dockedSearchRevealProgress
-    )
-    val dockedSearchProgress = resolvePlaylistDockedSearchSlotProgress(
-        searchVisibilityProgress = searchVisibilityProgress,
-        dockedRevealProgress = dockedSearchRevealProgress
-    )
-    val searchSlotVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = dockedSearchProgress
-    )
-    val headerSearchAlpha = resolvePlaylistHeaderSearchAlpha(
-        searchVisibilityProgress = searchVisibilityProgress,
-        chromeCollapseProgress = if (twoPane) 0f else playlistChromeCollapseProgress
-    )
-    val headerSearchVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = headerSearchAlpha
-    )
-    val searchFieldFocusInHeader =
-        headerSearchVisible && dockedSearchRevealProgress < 0.5f
-    val searchFieldComposed = headerSearchVisible || searchSlotVisible
-    val playlistTopBarColor = resolvePlaylistTranslucentTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeVisualProgress
-    )
-    val playlistTopBarContentColor = interpolatePlaylistColor(
-        start = resolvePlaylistSolidTopBarContentColor(playlistChromeColor),
-        end = playlistModernCollapsedTopBarContentColor(),
-        fraction = playlistChromeVisualProgress
-    )
-    val playlistSelectionTopBarColor = resolvePlaylistSelectionTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val playlistSelectionTopBarContentColor = resolvePlaylistSelectionTopBarContentColor(
-        playlistColor = playlistChromeColor,
-        collapsedContentColor = playlistModernCollapsedTopBarContentColor(),
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsState(
-        initial = false
-    )
-    val backgroundImageUri by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsState(
-        initial = null
-    )
-    val hasCustomBackground = backgroundImageUri != null
-    LaunchedEffect(
-        showSearch,
-        selectionMode,
-        searchFieldComposed,
-        autoShowKeyboard,
-        searchFieldFocusInHeader
-    ) {
-        if (!searchFieldComposed) return@LaunchedEffect
-        val shouldAutoFocus = shouldRequestPlaylistSearchFocus(
-            showSearch,
-            selectionMode,
-            autoShowKeyboard
-        )
-        val shouldTransferFocus = shouldTransferPlaylistSearchFocus(
-            showSearch = showSearch,
-            selectionMode = selectionMode,
-            searchFieldComposed = searchFieldComposed,
-            searchInputFocused = headerSearchFocused || dockedSearchFocused,
-            searchQuery = searchQuery
-        )
-        if (!shouldAutoFocus && !shouldTransferFocus) return@LaunchedEffect
-        if (shouldAutoFocus) delay(120.milliseconds)
-        searchFocusRequester.requestFocus()
-        keyboardController?.show()
-    }
     fun playBiliPlaylist(shuffle: Boolean) {
         if (vm.uiState.value.error != null) return
         val startIndex = resolvePlaylistPlaybackStartIndex(
@@ -482,7 +341,7 @@ fun BiliPlaylistDetailScreen(
                                 text = ui.header?.title ?: playlist.title,
                                 // 标题已在头部大字展示, 顶栏只在头部滚走后淡入, 避免同屏出现两遍
                                 modifier = Modifier.graphicsLayer {
-                                        alpha = if (twoPane) 0f else playlistChromeVisualProgress
+                                        alpha = if (chrome.twoPane) 0f else chrome.visualProgress
                                     },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -511,7 +370,7 @@ fun BiliPlaylistDetailScreen(
                             }
 
                             // 收藏按钮
-                            HapticIconButton(onClick = {
+                            if (!accountEntry) HapticIconButton(onClick = {
                                 scope.launch {
                                     val header = ui.header ?: playlist
                                     if (isFavorite) {
@@ -537,7 +396,7 @@ fun BiliPlaylistDetailScreen(
                                     } else {
                                         stringResource(CoreCommonR.string.action_favorite_playlist)
                                     },
-                                    tint = playlistTopBarContentColor
+                                    tint = chrome.topBarContentColor
                                 )
                             }
 
@@ -546,19 +405,13 @@ fun BiliPlaylistDetailScreen(
                                     Icon(
                                         Icons.Outlined.Download,
                                         contentDescription = stringResource(CoreCommonR.string.download_manager),
-                                        tint = playlistTopBarContentColor
+                                        tint = chrome.topBarContentColor
                                     )
                                 }
                             }
                         },
                         windowInsets = WindowInsets.statusBars,
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = playlistTopBarColor,
-                            scrolledContainerColor = playlistTopBarColor,
-                            titleContentColor = playlistTopBarContentColor,
-                            navigationIconContentColor = playlistTopBarContentColor,
-                            actionIconContentColor = playlistTopBarContentColor
-                        )
+                        colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                     )
                 } else {
                     val allSelected = selectedIds.size == ui.videos.size && ui.videos.isNotEmpty()
@@ -604,18 +457,12 @@ fun BiliPlaylistDetailScreen(
                             )
                         },
                         windowInsets = WindowInsets.statusBars,
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = playlistSelectionTopBarColor,
-                            scrolledContainerColor = playlistSelectionTopBarColor,
-                            titleContentColor = playlistSelectionTopBarContentColor,
-                            navigationIconContentColor = playlistSelectionTopBarContentColor,
-                            actionIconContentColor = playlistSelectionTopBarContentColor
-                        )
+                        colors = playlistDetailTopBarColors(chrome.selectionTopBarColor, chrome.selectionTopBarContentColor)
                     )
                 }
 
                 PlaylistModernDockedSearchSlot(
-                    revealProgress = dockedSearchProgress,
+                    revealProgress = chrome.dockedSearchProgress,
                     coverUrl = displayHeaderCoverUrl,
                     offlineMode = offlineMode,
                     query = searchQuery,
@@ -623,22 +470,23 @@ fun BiliPlaylistDetailScreen(
                     placeholder = stringResource(CoreCommonR.string.search_playlist),
                     inputState = searchInputState,
                     onFocusChanged = { dockedSearchFocused = it },
-                    focusRequester = if (searchFieldFocusInHeader) {
+                    focusRequester = if (chrome.searchFieldFocusInHeader) {
                         null
                     } else {
                         searchFocusRequester
                     },
-                    dockedProgress = searchDockedVisualProgress
+                    dockedProgress = chrome.searchDockedVisualProgress
                 )
 
                 Box(modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 ) {
                     val activeSong = currentSong
-                    val currentVideoIndex = displayedVideos.indexOfFirst { video ->
-                        activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                            activeSong.id == video.id
+                    val currentVideoIndex = remember(displayedVideos, activeSong) {
+                        if (activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true) {
+                            displayedVideos.indexOfFirst { it.id == activeSong.id }
+                        } else -1
                     }
 
                     PlaylistModernVisualColorsProvider(
@@ -655,14 +503,14 @@ fun BiliPlaylistDetailScreen(
                                         displayHeader.count
                                     ),
                                     offlineMode = offlineMode,
-                                    height = playlistHeroHeight,
-                                    actionsRevealProgress = searchVisibilityEased,
+                                    height = chrome.heroHeight,
+                                    actionsRevealProgress = chrome.searchVisibilityEased,
                                     coverContentDescription = displayHeader.title,
-                                    actions = if (headerSearchVisible) {
+                                    actions = if (chrome.headerSearchVisible) {
                                         {
                                             Box(
                                                 modifier = Modifier.graphicsLayer {
-                                                    alpha = headerSearchAlpha
+                                                    alpha = chrome.headerSearchAlpha
                                                 }
                                             ) {
                                                 PlaylistModernHeroSearchField(
@@ -671,7 +519,7 @@ fun BiliPlaylistDetailScreen(
                                                     placeholder = stringResource(CoreCommonR.string.search_playlist),
                                                     inputState = searchInputState,
                                                     onFocusChanged = { headerSearchFocused = it },
-                                                    focusRequester = if (searchFieldFocusInHeader) {
+                                                    focusRequester = if (chrome.searchFieldFocusInHeader) {
                                                         searchFocusRequester
                                                     } else {
                                                         null
@@ -688,7 +536,7 @@ fun BiliPlaylistDetailScreen(
                             PlaylistModernActionSheet(
                                 coverUrl = displayHeaderCoverUrl,
                                 offlineMode = offlineMode,
-                                hasCustomBackground = hasCustomBackground
+                                hasCustomBackground = chrome.hasCustomBackground
                             ) {
                                     PlaylistModernPlaybackActions(
                                         songCount = ui.videos.size,
@@ -713,7 +561,7 @@ fun BiliPlaylistDetailScreen(
                             }
                         }
                         PlaylistTwoPaneBody(
-                            twoPane = twoPane,
+                            twoPane = chrome.twoPane,
                             modifier = Modifier.fillMaxSize(),
                             pane = {
                                 heroBlock()
@@ -727,14 +575,14 @@ fun BiliPlaylistDetailScreen(
                         ) {
                             item {
                                 // 两栏时头部和操作区搬进侧栏, 这里留空位保住索引, 定位和恢复滚动仍按固定偏移计算
-                                if (twoPane) PlaylistTwoPaneListTopGap() else heroBlock()
+                                if (chrome.twoPane) PlaylistTwoPaneListTopGap() else heroBlock()
                             }
 
                         item(
                             key = PLAYLIST_ACTIONS_KEY,
                             contentType = "playlist_actions"
                         ) {
-                                if (!twoPane) actionsBlock()
+                                if (!chrome.twoPane) actionsBlock()
                             }
 
                         when {
@@ -751,7 +599,15 @@ fun BiliPlaylistDetailScreen(
                                         ) {
                                             CircularProgressIndicator()
                                             Spacer(modifier = Modifier.width(12.dp))
-                                            Text(stringResource(AppR.string.bili_loading_favorites))
+                                            Text(
+                                                stringResource(
+                                                    if (accountEntry) {
+                                                        AppR.string.bili_loading_watch_later
+                                                    } else {
+                                                        AppR.string.bili_loading_favorites
+                                                    }
+                                                )
+                                            )
                                         }
                                     }
                                 }
@@ -907,19 +763,14 @@ fun BiliPlaylistDetailScreen(
                                 .filter { selectedIds.contains(it.bvid) }
                                 .map { it.toSongItem() }
                         }
-                        scope.launchLocalPlaylistMutation(
+                        scope.launchExportToNewLocalPlaylist(
                             operation = "createPlaylistFromBili",
-                            onResult = { result ->
-                                scope.showPlaylistBatchExportCreatedResult(
-                                    context = context,
-                                    snackbarHostState = snackbarHostState,
-                                    repository = repo,
-                                    result = result
-                                )
-                            }
-                        ) {
-                            repo.createPlaylistWithSongs(name, songs)
-                        }
+                            context = context,
+                            snackbarHostState = snackbarHostState,
+                            repository = repo,
+                            name = name,
+                            songs = songs
+                        )
                         exitSelection()
                         exitPartsSelection()
                     },
@@ -936,21 +787,14 @@ fun BiliPlaylistDetailScreen(
                                 .filter { selectedIds.contains(it.bvid) }
                                 .map { it.toSongItem() }
                         }
-                        scope.launchLocalPlaylistMutation(
+                        scope.launchExportToLocalPlaylist(
                             operation = "exportSongsFromBili",
-                            onResult = { result ->
-                                scope.showPlaylistBatchExportAddedResult(
-                                    context = context,
-                                    snackbarHostState = snackbarHostState,
-                                    repository = repo,
-                                    targetPlaylistId = playlist.id,
-                                    targetPlaylistName = playlist.name,
-                                    result = result
-                                )
-                            }
-                        ) {
-                            repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                        }
+                            context = context,
+                            snackbarHostState = snackbarHostState,
+                            repository = repo,
+                            target = playlist,
+                            songs = songs
+                        )
                         exitSelection()
                         exitPartsSelection()
                     }
@@ -967,38 +811,26 @@ fun BiliPlaylistDetailScreen(
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
                             val songs = ui.videos.map { it.toSongItem() }
-                            scope.launchLocalPlaylistMutation(
+                            scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromBiliAll",
-                                onResult = { result ->
-                                    scope.showPlaylistBatchExportCreatedResult(
-                                        context = context,
-                                        snackbarHostState = snackbarHostState,
-                                        repository = repo,
-                                        result = result
-                                    )
-                                }
-                            ) {
-                                repo.createPlaylistWithSongs(name, songs)
-                            }
+                                context = context,
+                                snackbarHostState = snackbarHostState,
+                                repository = repo,
+                                name = name,
+                                songs = songs
+                            )
                             showExportAllSheet = false
                         },
                         onExportToPlaylist = { playlist ->
                             val songs = ui.videos.map { it.toSongItem() }
-                            scope.launchLocalPlaylistMutation(
+                            scope.launchExportToLocalPlaylist(
                                 operation = "exportAllSongsFromBili",
-                                onResult = { result ->
-                                    scope.showPlaylistBatchExportAddedResult(
-                                        context = context,
-                                        snackbarHostState = snackbarHostState,
-                                        repository = repo,
-                                        targetPlaylistId = playlist.id,
-                                        targetPlaylistName = playlist.name,
-                                        result = result
-                                    )
-                                }
-                            ) {
-                                repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                            }
+                                context = context,
+                                snackbarHostState = snackbarHostState,
+                                repository = repo,
+                                target = playlist,
+                                songs = songs
+                            )
                             showExportAllSheet = false
                         }
                 )
@@ -1129,298 +961,4 @@ private fun BiliVideoItem.toSongItem(): SongItem {
         channelId = "bilibili",
         audioId = this.id.toString()
     )
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun VideoRow(
-    index: Int,
-    video: BiliVideoItem,
-    songItem: SongItem,
-    isFavorite: Boolean,
-    onFavoriteToggle: (SongItem, Boolean) -> Unit,
-    isCurrentSong: Boolean,
-    animatePlayingIndicator: Boolean,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelect: () -> Unit,
-    onLongPress: () -> Unit,
-    onClick: () -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    snackbarHostState: SnackbarHostState,
-    offlineMode: Boolean
-) {
-    val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val thumbnailUrl = remember(video.coverUrl) {
-        buildBiliThumbnailUrl(
-            imageUrl = video.coverUrl,
-            width = 192,
-            height = 108
-        )
-    }
-    val coverRequest = remember(context, thumbnailUrl, offlineMode) {
-        offlineCachedImageRequest(
-            context = context,
-            data = thumbnailUrl,
-            sizePx = 192,
-            allowHardware = false,
-            offlineMode = offlineMode
-        )
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = hapticRowAction(context, if (selectionMode) onToggleSelect else onClick),
-                onLongClick = onLongPress
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        VideoRowLeading(
-            index = index,
-            selectionMode = selectionMode,
-            selected = selected,
-            onToggleSelect = onToggleSelect
-        )
-
-        AsyncImage(
-            model = coverRequest,
-            contentDescription = video.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(width = 100.dp, height = 60.dp)
-                .clip(neriRoundedShape(8.dp))
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = video.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                color = playlistModernListPrimaryContentColor()
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = video.uploader,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor()
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        VideoRowTrailing(
-            isCurrentSong = isCurrentSong,
-            animatePlayingIndicator = animatePlayingIndicator,
-            durationSec = video.durationSec
-        )
-        
-        // 更多操作菜单
-        if (!selectionMode) {
-            VideoRowMoreMenu(
-                video = video,
-                songItem = songItem,
-                isFavorite = isFavorite,
-                onFavoriteToggle = onFavoriteToggle,
-                onPlayNext = onPlayNext,
-                onAddToQueueEnd = onAddToQueueEnd,
-                onCopySongInfo = copyVideoInfoAction(
-                    scope = scope,
-                    clipboard = clipboard,
-                    snackbarHostState = snackbarHostState,
-                    resources = composeResources,
-                    songInfo = "${video.title}-${video.uploader}"
-                )
-            )
-        }
-    }
-}
-
-private fun copyVideoInfoAction(
-    scope: CoroutineScope,
-    clipboard: Clipboard,
-    snackbarHostState: SnackbarHostState,
-    resources: Resources,
-    songInfo: String
-): () -> Unit = {
-    scope.launch {
-        val messageRes = clipboard.copyPlainTextSafely("text", songInfo).copyMessageRes()
-        snackbarHostState.showNeriSnackbar(resources.getString(messageRes))
-    }
-}
-
-@Composable
-private fun VideoRowLeading(
-    index: Int,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelect: () -> Unit
-) {
-    Box(
-        modifier = Modifier.width(40.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (selectionMode) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() }
-            )
-        } else {
-            Text(
-                text = index.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = playlistModernListTertiaryContentColor(),
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun VideoRowTrailing(
-    isCurrentSong: Boolean,
-    animatePlayingIndicator: Boolean,
-    durationSec: Int
-) {
-    if (isCurrentSong) {
-        PlayingIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            animate = animatePlayingIndicator
-        )
-    } else {
-        Text(
-            text = formatDurationSec(durationSec),
-            style = MaterialTheme.typography.bodySmall,
-            color = playlistModernListSecondaryContentColor()
-        )
-    }
-}
-
-@Composable
-private fun VideoRowMoreMenu(
-    video: BiliVideoItem,
-    songItem: SongItem,
-    isFavorite: Boolean,
-    onFavoriteToggle: (SongItem, Boolean) -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueueEnd: () -> Unit,
-    onCopySongInfo: () -> Unit
-) {
-    var showMoreMenu by remember { mutableStateOf(false) }
-    var showVideoSkipSheet by remember(video.bvid) { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { showMoreMenu = true }
-        ) {
-            Icon(
-                Icons.Filled.MoreVert,
-                contentDescription = stringResource(CoreCommonR.string.common_more_actions),
-                tint = playlistModernListSecondaryContentColor()
-            )
-        }
-        
-        DropdownMenu(
-            expanded = showMoreMenu,
-            onDismissRequest = { showMoreMenu = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.local_playlist_play_next)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onPlayNext()
-                    showMoreMenu = false
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.playlist_add_to_end)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onAddToQueueEnd()
-                    showMoreMenu = false
-                }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (isFavorite) {
-                                CoreCommonR.string.favorite_remove
-                            } else {
-                                CoreCommonR.string.favorite_add
-                            }
-                        )
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (isFavorite) {
-                            Icons.Filled.Favorite
-                        } else {
-                            Icons.Outlined.FavoriteBorder
-                        },
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onFavoriteToggle(songItem, isFavorite)
-                    showMoreMenu = false
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.bili_video_skip_manage)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.SkipNext,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    showMoreMenu = false
-                    showVideoSkipSheet = true
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(CoreCommonR.string.action_copy_song_info)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    onCopySongInfo()
-                    showMoreMenu = false
-                }
-            )
-        }
-    }
-    if (showVideoSkipSheet) {
-        BiliVideoSkipIntervalsSheet(
-            title = stringResource(CoreCommonR.string.bili_video_skip_title),
-            targetResolverKey = video.bvid,
-            loadTargetOptions = {
-                resolveBiliVideoSkipTargetOptions(
-                    bvid = video.bvid,
-                    client = AppContainer.biliClient
-                )
-            },
-            onDismiss = { showVideoSkipSheet = false }
-        )
-    }
 }

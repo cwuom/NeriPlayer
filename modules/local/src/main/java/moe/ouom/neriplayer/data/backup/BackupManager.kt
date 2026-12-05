@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.data.backup
  * Created: 2025/8/11
  */
 
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.sync.identity.identity
 import android.content.Context
@@ -40,6 +42,7 @@ import moe.ouom.neriplayer.data.model.transfer.TransferFailureKind
 import moe.ouom.neriplayer.data.model.transfer.TransferIOException
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.PlaylistRestoreResult
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.sync.SyncCoordinator
@@ -70,6 +73,9 @@ class BackupManager internal constructor(
     private val heapHeadroomBytes: () -> Long = {
         Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
     },
+    private val playlistRepository: (Context) -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(it) },
+    private val historyRepository: (Context) -> PlayHistoryRepository = { PlayHistoryRepository.getInstance(it) },
+    private val playbackStatsRepository: (Context) -> PlaybackStatsRepository = { PlaybackStatsRepository.getInstance(it) },
     private val storageFactory: (Context) -> SecureTokenStorage
 ) {
     constructor(context: Context) : this(context, storageFactory = ::SecureTokenStorage)
@@ -113,13 +119,13 @@ class BackupManager internal constructor(
      */
     suspend fun exportPlaylists(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val playlistRepo = LocalPlaylistRepository.getInstance(context)
+            val playlistRepo = playlistRepository(context)
             requirePlaylistInitialized(playlistRepo)
-            val historyRepo = PlayHistoryRepository.getInstance(context)
+            val historyRepo = historyRepository(context)
             if (!historyRepo.awaitInitialized()) {
                 throw TransferIOException(TransferFailureKind.PLAY_HISTORY_NOT_READY, "Play history initialization failed")
             }
-            val playbackStatsRepo = PlaybackStatsRepository.getInstance(context)
+            val playbackStatsRepo = playbackStatsRepository(context)
             if (!playbackStatsRepo.awaitInitialized()) {
                 throw TransferIOException(TransferFailureKind.PLAYBACK_STATS_NOT_READY, "Playback stats initialization failed")
             }
@@ -186,18 +192,16 @@ class BackupManager internal constructor(
                 }
 
                 SyncCoordinator.withExclusive {
-                    val playlistRepo = LocalPlaylistRepository.getInstance(context)
+                    val playlistRepo = playlistRepository(context)
                     requirePlaylistInitialized(playlistRepo)
-                    val historyRepo = PlayHistoryRepository.getInstance(context)
+                    val historyRepo = historyRepository(context)
                     if (!historyRepo.awaitInitialized()) {
                         throw TransferIOException(TransferFailureKind.PLAY_HISTORY_NOT_READY, "Play history initialization failed")
                     }
-                    val playbackStatsRepo = PlaybackStatsRepository.getInstance(context)
+                    val playbackStatsRepo = playbackStatsRepository(context)
                     if (!playbackStatsRepo.awaitInitialized()) {
                         throw TransferIOException(TransferFailureKind.PLAYBACK_STATS_NOT_READY, "Playback stats initialization failed")
                     }
-                    val currentPlaylists = playlistRepo.playlists.value.toMutableList()
-                    val playlistLookup = buildPlaylistLookup(currentPlaylists)
                     val syncStorage = storageFactory(context)
                     syncStorage.retainLegacyLyrics(SyncData(
                         playlists = backupPlaylists,
@@ -207,119 +211,16 @@ class BackupManager internal constructor(
                     check(syncStorage.setLyricOverridesIfMutationVersion(syncStorage.getSyncMutationVersion(), backupData.lyricOverrides.orEmpty())) {
                         "Local state changed while restoring lyric overrides"
                     }
-                    var restoreAddedAtFloor = maxOf(
-                        System.currentTimeMillis(),
-                        currentPlaylists.asSequence()
-                            .flatMap { it.songs.asSequence() }
-                            .maxOfOrNull { it.addedAt }
-                            ?: 0L,
-                        syncStorage.getPlaylistSongDeletions()
-                            .maxOfOrNull { it.deletedAt }
-                            ?: 0L
-                    )
-                    val restoredPlaylistIds = linkedSetOf<Long>()
-
-                    var importedCount = 0
-                    var skippedCount = 0
-                    var mergedCount = 0
-
-                    for (syncPlaylist in backupPlaylists) {
-                        val importedSystemDescriptor = SystemLocalPlaylists.resolve(
-                            syncPlaylist.id,
-                            syncPlaylist.name,
-                            context
-                        )
-                        val importedPlaylistName = importedSystemDescriptor?.currentName ?: syncPlaylist.name
-                        val importedPlaylistForMatch = LocalPlaylist(
-                            id = importedSystemDescriptor?.id ?: syncPlaylist.id,
-                            name = importedPlaylistName
-                        )
-
-                        val existingIndex = findMatchingPlaylistIndex(
-                            playlists = currentPlaylists,
-                            lookup = playlistLookup,
-                            importedPlaylist = importedPlaylistForMatch,
-                            importedSystemDescriptor = importedSystemDescriptor
-                        )
-
-                        if (existingIndex != -1) {
-                            // 如果存在同名歌单，进行智能合并
-                            val existingPlaylist = currentPlaylists[existingIndex]
-                            val mergeResult = BackupPlaylistRestorePolicy.mergePlaylist(
-                                existing = existingPlaylist,
-                                imported = syncPlaylist,
-                                addedAtFloor = restoreAddedAtFloor,
-                                modifiedAt = System.currentTimeMillis(),
-                                allocateTokens = syncStorage::nextSyncCausalTokens
-                            )
-
-                            if (mergeResult.hasChanges) {
-                                currentPlaylists[existingIndex] = mergeResult.playlist
-                                restoreAddedAtFloor = mergeResult.maxAssignedAddedAt
-                                restoredPlaylistIds += existingPlaylist.id
-                                mergedCount++
-                                NPLogger.d(
-                                    TAG,
-                                    context.resources.getQuantityString(
-                                        CoreCommonR.plurals.backup_playlist_merged,
-                                        mergeResult.addedSongs,
-                                        importedPlaylistName,
-                                        mergeResult.addedSongs
-                                    )
-                                )
-                            } else {
-                                skippedCount++
-                                NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_playlist_no_update, importedPlaylistName))
-                            }
-                        } else {
-                            // 创建新的歌单
-                            val newPlaylistId = nextImportedPlaylistId(playlistLookup, importedCount)
-                            val restoreResult = BackupPlaylistRestorePolicy.createPlaylist(
-                                playlistId = newPlaylistId,
-                                playlistName = importedPlaylistName,
-                                imported = syncPlaylist,
-                                addedAtFloor = restoreAddedAtFloor,
-                                modifiedAt = System.currentTimeMillis(),
-                                allocateTokens = syncStorage::nextSyncCausalTokens
-                            )
-                            val newPlaylist = restoreResult.playlist
-
-                            currentPlaylists.add(newPlaylist)
-                            registerPlaylist(playlistLookup, newPlaylist, currentPlaylists.lastIndex)
-                            restoreAddedAtFloor = restoreResult.maxAssignedAddedAt
-                            restoredPlaylistIds += newPlaylistId
-                            importedCount++
-                            NPLogger.d(
-                                TAG,
-                                context.resources.getQuantityString(
-                                    CoreCommonR.plurals.backup_playlist_created,
-                                    newPlaylist.songs.size,
-                                    importedPlaylistName,
-                                    newPlaylist.songs.size
-                                )
-                            )
+                    val result = withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_BACKUP) {
+                        playlistRepo.restorePlaylists { current ->
+                            mergeRestoredPlaylists(backupData, current, syncStorage)
                         }
                     }
-
-                    // 更新仓库
-                    playlistRepo.updatePlaylists(
-                        playlists = currentPlaylists,
-                        triggerSync = true,
-                        restoredPlaylistIds = restoredPlaylistIds
-                    )
                     importRecentPlays(historyRepo, backupData.recentPlays.orEmpty())
                     importPlaybackStats(
                         playbackStatsRepo = playbackStatsRepo,
                         statistics = content.statistics,
                         playbackStatsClearedAt = backupData.playbackStatsClearedAt
-                    )
-
-                    val result = ImportResult(
-                        importedCount = importedCount,
-                        skippedCount = skippedCount,
-                        mergedCount = mergedCount,
-                        totalCount = backupPlaylists.size,
-                        backupDate = backupData.exportDate ?: dateFormat.format(Date(backupData.timestamp))
                     )
 
                     NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_import_success_detail, result))
@@ -332,6 +233,120 @@ class BackupManager internal constructor(
             NPLogger.e(TAG, context.getString(CoreCommonR.string.backup_import_failed), e)
             Result.failure(e)
         }
+    }
+
+    private fun mergeRestoredPlaylists(
+        backupData: BackupData,
+        playlists: List<LocalPlaylist>,
+        syncStorage: SecureTokenStorage
+    ): PlaylistRestoreResult<ImportResult> {
+        val backupPlaylists = backupData.playlists.orEmpty()
+        val currentPlaylists = playlists.toMutableList()
+        val playlistLookup = buildPlaylistLookup(currentPlaylists)
+        var restoreAddedAtFloor = maxOf(
+            System.currentTimeMillis(),
+            currentPlaylists.asSequence()
+                .flatMap { it.songs.asSequence() }
+                .maxOfOrNull { it.addedAt }
+                ?: 0L,
+            syncStorage.getPlaylistSongDeletions()
+                .maxOfOrNull { it.deletedAt }
+                ?: 0L
+        )
+        val restoredPlaylistIds = linkedSetOf<Long>()
+
+        var importedCount = 0
+        var skippedCount = 0
+        var mergedCount = 0
+
+        for (syncPlaylist in backupPlaylists) {
+            val importedSystemDescriptor = SystemLocalPlaylists.resolve(
+                syncPlaylist.id,
+                syncPlaylist.name,
+                context
+            )
+            val importedPlaylistName = importedSystemDescriptor?.currentName ?: syncPlaylist.name
+            val importedPlaylistForMatch = LocalPlaylist(
+                id = importedSystemDescriptor?.id ?: syncPlaylist.id,
+                name = importedPlaylistName
+            )
+
+            val existingIndex = findMatchingPlaylistIndex(
+                playlists = currentPlaylists,
+                lookup = playlistLookup,
+                importedPlaylist = importedPlaylistForMatch,
+                importedSystemDescriptor = importedSystemDescriptor
+            )
+
+            if (existingIndex != -1) {
+                // 如果存在同名歌单，进行智能合并
+                val existingPlaylist = currentPlaylists[existingIndex]
+                val mergeResult = BackupPlaylistRestorePolicy.mergePlaylist(
+                    existing = existingPlaylist,
+                    imported = syncPlaylist,
+                    addedAtFloor = restoreAddedAtFloor,
+                    modifiedAt = System.currentTimeMillis(),
+                    allocateTokens = syncStorage::nextSyncCausalTokens
+                )
+
+                if (mergeResult.hasChanges) {
+                    currentPlaylists[existingIndex] = mergeResult.playlist
+                    restoreAddedAtFloor = mergeResult.maxAssignedAddedAt
+                    restoredPlaylistIds += existingPlaylist.id
+                    mergedCount++
+                    NPLogger.d(
+                        TAG,
+                        context.resources.getQuantityString(
+                            CoreCommonR.plurals.backup_playlist_merged,
+                            mergeResult.addedSongs,
+                            importedPlaylistName,
+                            mergeResult.addedSongs
+                        )
+                    )
+                } else {
+                    skippedCount++
+                    NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_playlist_no_update, importedPlaylistName))
+                }
+            } else {
+                // 创建新的歌单
+                val newPlaylistId = nextImportedPlaylistId(playlistLookup, importedCount)
+                val restoreResult = BackupPlaylistRestorePolicy.createPlaylist(
+                    playlistId = newPlaylistId,
+                    playlistName = importedPlaylistName,
+                    imported = syncPlaylist,
+                    addedAtFloor = restoreAddedAtFloor,
+                    modifiedAt = System.currentTimeMillis(),
+                    allocateTokens = syncStorage::nextSyncCausalTokens
+                )
+                val newPlaylist = restoreResult.playlist
+
+                currentPlaylists.add(newPlaylist)
+                registerPlaylist(playlistLookup, newPlaylist, currentPlaylists.lastIndex)
+                restoreAddedAtFloor = restoreResult.maxAssignedAddedAt
+                restoredPlaylistIds += newPlaylistId
+                importedCount++
+                NPLogger.d(
+                    TAG,
+                    context.resources.getQuantityString(
+                        CoreCommonR.plurals.backup_playlist_created,
+                        newPlaylist.songs.size,
+                        importedPlaylistName,
+                        newPlaylist.songs.size
+                    )
+                )
+            }
+        }
+        return PlaylistRestoreResult(
+            playlists = currentPlaylists,
+            restoredPlaylistIds = restoredPlaylistIds,
+            result = ImportResult(
+                importedCount = importedCount,
+                skippedCount = skippedCount,
+                mergedCount = mergedCount,
+                totalCount = backupPlaylists.size,
+                backupDate = backupData.exportDate ?: dateFormat.format(Date(backupData.timestamp))
+            )
+        )
     }
 
     private suspend fun requirePlaylistInitialized(repository: LocalPlaylistRepository) {
@@ -418,10 +433,7 @@ class BackupManager internal constructor(
         val imported = recentPlays.mapNotNull { BackupMetadataMapper.toPlayedEntry(it, context) }
         if (imported.isEmpty()) return
 
-        val merged = (imported + historyRepo.historyFlow.value)
-            .sortedByDescending { it.playedAt }
-            .distinctBy { "${it.id}|${it.album}|${it.localFilePath ?: it.mediaUri.orEmpty()}" }
-        historyRepo.updateHistory(merged)
+        historyRepo.mergeRestoredHistory(imported)
     }
 
     private suspend fun importPlaybackStats(
@@ -484,7 +496,7 @@ class BackupManager internal constructor(
             val backupData = readBackupMetadata(uri)
             val backupPlaylists = backupData.playlists.orEmpty()
 
-            val playlistRepo = LocalPlaylistRepository.getInstance(context)
+            val playlistRepo = playlistRepository(context)
             requirePlaylistInitialized(playlistRepo)
             val currentPlaylists = playlistRepo.playlists.value
             val playlistLookup = buildPlaylistLookup(currentPlaylists)

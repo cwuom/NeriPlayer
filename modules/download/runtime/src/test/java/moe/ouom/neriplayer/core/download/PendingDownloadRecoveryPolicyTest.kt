@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoverySummary
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,7 +45,7 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `metadata only pending evidence does not keep migration recovery open`() {
-        val scan = ManagedDownloadStorage.PendingArtifactScanResult(
+        val scan = PendingArtifactScanResult(
             count = 1,
             isComplete = true,
             migrationBlockingArtifactCount = 0,
@@ -77,7 +77,7 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `migration preflight persists waiting state and keeps retry recovery`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
                 "ManagedDownloadMigrationWorker.kt"
         ).readText()
@@ -93,10 +93,10 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `waiting migration operation is not cleared during pending recovery`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
+        val body = downloadManagerWorkflowBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
 
         assertTrue(body.contains("WaitingForRetry"))
         assertFalse(body.contains("ManagedLibraryProcessingCoordinator.complete("))
@@ -104,10 +104,10 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `migration recovery uses only pending artifacts that require audio recovery`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
+        val body = downloadManagerWorkflowBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
 
         assertTrue(body.contains("pendingScan.migrationBlockingArtifactCount"))
         assertTrue(body.contains("pendingScan.migrationMetadataOnlyArtifactCount"))
@@ -115,10 +115,10 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `source recovery cleans only durable cancelled operations before rescanning`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "recoverPendingAudioWritesFromRoot")
+        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
 
         assertTrue(body.contains("listByStatesAnyLibrary("))
         assertTrue(body.contains("CANCEL_REQUESTED"))
@@ -133,24 +133,14 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `private migration source keeps recovery on the default root`() {
-        val source = locateProjectFile(
+        val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "recoverPendingAudioWritesFromRoot")
+        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
 
         assertTrue(body.contains("val sourceRootRecovery = directoryMutationLeaseOwned"))
         assertTrue(body.contains("useDefaultRootWhenDirectoryUriMissing = sourceRootRecovery"))
         assertTrue(body.contains("directoryUri = directoryUri"))
-    }
-
-    private fun locateProjectFile(relativePath: String): File {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(directory, relativePath)
-            if (candidate.isFile) return moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(candidate)
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $relativePath")
     }
 
     private fun methodBody(source: String, methodName: String): String =

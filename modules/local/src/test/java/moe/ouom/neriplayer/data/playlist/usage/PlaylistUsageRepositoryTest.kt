@@ -30,6 +30,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -39,6 +40,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,13 +53,13 @@ import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
-import org.mockito.Mockito.CALLS_REAL_METHODS
 import org.mockito.Mockito.`when`
 import java.util.Locale
 
 class PlaylistUsageRepositoryTest {
     private val ownedScopes = mutableListOf<CoroutineScope>()
+    private var previousMediaAccess: LocalMediaHostAccess.Binding? = null
+    private var peekedCoverUri: String? = null
     private val cachedAppContextField = LanguageManager::class.java.getDeclaredField("cachedAppContext")
         .also { it.isAccessible = true }
     private val cachedAppLocaleField = LanguageManager::class.java.getDeclaredField("cachedAppLocale")
@@ -72,6 +74,7 @@ class PlaylistUsageRepositoryTest {
             ownedScopes.forEach { it.cancel() }
             ownedScopes.clear()
         } finally {
+            LocalMediaHostAccess.replaceForTest(previousMediaAccess)
             cachedAppContextField.set(LanguageManager, originalCachedAppContext)
             cachedAppLocaleField.set(LanguageManager, originalCachedAppLocale)
             Locale.setDefault(originalLocale)
@@ -86,12 +89,12 @@ class PlaylistUsageRepositoryTest {
         originalLocale = Locale.getDefault()
         cachedAppContextField.set(LanguageManager, null)
         cachedAppLocaleField.set(LanguageManager, null)
-        LocalMediaHostAccess.bind(
+        previousMediaAccess = LocalMediaHostAccess.replaceForTest(LocalMediaHostAccess.Binding(
             downloads = mock(LocalMediaDownloadAccess::class.java) { invocation ->
                 throw AssertionError("Unexpected download query in usage fixture: ${invocation.method.name}")
             },
             covers = object : LocalMediaCoverAccess {
-                override fun peekLocalCoverUri(song: SongItem): String? = null
+                override fun peekLocalCoverUri(song: SongItem): String? = peekedCoverUri
 
                 override fun getLocalCoverUri(
                     context: Context,
@@ -102,7 +105,7 @@ class PlaylistUsageRepositoryTest {
             crashLogs = CrashLogCleanup {
                 throw AssertionError("Unexpected crash log cleanup in usage fixture")
             }
-        )
+        ))
     }
 
     @Test
@@ -123,15 +126,11 @@ class PlaylistUsageRepositoryTest {
             source = PlaylistUsageRepository.SOURCE_LOCAL_ARTIST,
             now = 100L
         )
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.MediaDisplayExtensionsKt"), CALLS_REAL_METHODS).use { extensions ->
-            extensions.`when`<String?> { artist.displayCoverUrl(context, true) }
-                .thenReturn("file:///covers/refreshed.jpg")
-
-            repo.syncLocalArtistEntries(playlists, resolveLocalMetadataFallback = false)
-            assertEquals("file:///covers/stale.jpg", repo.frequentPlaylistsFlow.value.single().picUrl)
-            repo.syncLocalArtistEntries(playlists, resolveLocalMetadataFallback = true)
-            assertEquals("file:///covers/refreshed.jpg", repo.frequentPlaylistsFlow.value.single().picUrl)
-        }
+        peekedCoverUri = "file:///covers/refreshed.jpg"
+        repo.syncLocalArtistEntries(playlists, resolveLocalMetadataFallback = false)
+        assertEquals("file:///covers/stale.jpg", repo.frequentPlaylistsFlow.value.single().picUrl)
+        repo.syncLocalArtistEntries(playlists, resolveLocalMetadataFallback = true)
+        assertEquals("file:///covers/refreshed.jpg", repo.frequentPlaylistsFlow.value.single().picUrl)
     }
 
     @Test
@@ -918,8 +917,7 @@ class PlaylistUsageRepositoryTest {
             assertTrue(readStarted.await(5, TimeUnit.SECONDS))
             val recoveryScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
             ownedScopes.add(recoveryScope)
-            PlaylistUsageRepository::class.java.getDeclaredField("scope")
-                .also { it.isAccessible = true }.set(repository, recoveryScope)
+            repository.replaceScopeForTest(recoveryScope)
 
             repository.recordOpen(1, "opened", null, 3, source = "netease", now = 300)
             repository.updateInfo(1, "refreshed", null, 3, source = "netease", now = 400)
@@ -956,6 +954,27 @@ class PlaylistUsageRepositoryTest {
         }
     }
 
+    @Test
+    fun `replaceScopeForTest returns the previous scope and runs later usage persistence on the replacement`() = runTest {
+        var stored = emptyList<UsageEntry>()
+        val room = roomReturning(emptyList())
+        doAnswer {
+            stored = it.getArgument<List<UsageEntry>>(1).toList()
+            Unit
+        }.`when`(room).writeIncremental(anyList(), anyList(), anyLong())
+        val repository = createRepository(mockContext(), room)
+        val paused = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        ownedScopes.add(paused)
+        val previous = repository.replaceScopeForTest(paused)
+
+        repository.recordOpen(1, "opened", null, 3, source = "netease", now = 100)
+        assertEquals(listOf(1L), repository.frequentPlaylistsFlow.value.map { it.id })
+        assertTrue(stored.isEmpty())
+        runCurrent()
+        assertEquals(listOf(1L), stored.map { it.id })
+        assertSame(paused, repository.replaceScopeForTest(previous))
+    }
+
     private suspend fun roomReturning(entries: List<UsageEntry>): PlaylistUsageRoomStore {
         return mockPlaylistUsageRoomStore().also { room ->
             `when`(room.readIfRoomPrimary()).thenReturn(entries)
@@ -982,12 +1001,11 @@ class PlaylistUsageRepositoryTest {
             removals.remove(it.getArgument<String>(0))
             Unit
         }.`when`(storage).removePlaylistUsageDeletion(anyString(), anyBoolean())
-        val repository = PlaylistUsageRepository(context, room)
-        PlaylistUsageRepository::class.java.getDeclaredField("syncStorage\$delegate")
-            .also { it.isAccessible = true }.set(repository, lazy { storage })
+        val repository = PlaylistUsageRepository(context, room, storageFactory = { storage })
         if (awaitInitialLoad) runBlocking { repository.awaitInitialLoad() }
-        val scope = PlaylistUsageRepository::class.java.getDeclaredField("scope")
-            .also { it.isAccessible = true }.get(repository) as CoroutineScope
+        // 初始加载可能仍在仓库自建的作用域上运行，两个作用域都在测试结束时取消
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        ownedScopes.add(repository.replaceScopeForTest(scope))
         ownedScopes.add(scope)
         return repository
     }

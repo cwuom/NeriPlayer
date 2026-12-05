@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
-import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -18,6 +17,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class SettingsDownloadDirectoryFlowContractTest {
     @Test
@@ -46,7 +47,7 @@ class SettingsDownloadDirectoryFlowContractTest {
 
     @Test
     fun `picked grant has one cleanup owner until preparation succeeds`() {
-        val preparationFlow = locateProjectFile(
+        val preparationFlow = sourceFamilyFile(
             "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryPreparationOwner.kt"
         ).readText()
         val pickerFlow = selectionOwnerSource()
@@ -221,7 +222,7 @@ class SettingsDownloadDirectoryFlowContractTest {
     @Test
     fun `directory preflight has a bounded retryable deadline`() {
         val source = settingsSource()
-        val preflight = locateProjectFile(
+        val preflight = sourceFamilyFile(
             "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPreflight.kt"
         ).readText()
 
@@ -290,13 +291,13 @@ class SettingsDownloadDirectoryFlowContractTest {
 
     @Test
     fun `migration preflight enumerates each root once without reading every sidecar`() {
-        val storageSource = locateProjectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/facade/" +
-                "ManagedDownloadStorageFacadeSetup.kt"
+        val storageSource = sourceFamilyFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/operation/" +
+                "ManagedDownloadStorageMigration.kt"
         ).readText()
         val presenceProbe = storageSource
-            .substringAfter("internal suspend fun ManagedDownloadStorage.hasMigratableDownloadsImpl(")
-            .substringBefore("internal suspend fun ManagedDownloadStorage.hasActualDirectoryEntriesImpl(")
+            .substringAfter("internal suspend fun hasMigratableDownloadsImpl(")
+            .substringBefore("internal suspend fun hasActualDirectoryEntriesImpl(")
 
         assertEquals(
             1,
@@ -317,7 +318,7 @@ class SettingsDownloadDirectoryFlowContractTest {
             "modules/common/src/main/res/values/strings_settings_general.xml",
             "modules/common/src/main/res/values-zh/strings_settings_general.xml",
             "modules/common/src/main/res/values-en/strings_settings_general.xml"
-        ).map { path -> locateProjectFile(path).readText() }
+        ).map { path -> sourceFamilyFile(path).readText() }
 
         assertTrue(source.contains("targetNonEmpty"))
         assertTrue(source.contains("hasActualDirectoryEntries(context, targetUri)"))
@@ -367,7 +368,7 @@ class SettingsDownloadDirectoryFlowContractTest {
             "modules/common/src/main/res/values/strings_settings_general.xml",
             "modules/common/src/main/res/values-zh/strings_settings_general.xml",
             "modules/common/src/main/res/values-en/strings_settings_general.xml"
-        ).map { path -> locateProjectFile(path).readText() }
+        ).map { path -> sourceFamilyFile(path).readText() }
 
         localizedResources.forEach { resources ->
             val retryCopy = resources
@@ -515,8 +516,8 @@ class SettingsDownloadDirectoryFlowContractTest {
 
     @Test
     fun `durable migration progress suppresses preparation before shared processing starts`() {
-        val progress = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+        val progress = MigrationProgress(
+            stage = MigrationStage.COPYING,
             totalFiles = 1,
             processedFiles = 0,
             copiedFiles = 0,
@@ -553,8 +554,8 @@ class SettingsDownloadDirectoryFlowContractTest {
             isPreparing = false,
             isMigrating = false,
             processingState = ManagedLibraryProcessingState.Idle,
-            migrationProgress = ManagedDownloadStorage.MigrationProgress(
-                stage = ManagedDownloadStorage.MigrationStage.COPYING,
+            migrationProgress = MigrationProgress(
+                stage = MigrationStage.COPYING,
                 totalFiles = 1,
                 processedFiles = 0,
                 copiedFiles = 0,
@@ -585,15 +586,15 @@ class SettingsDownloadDirectoryFlowContractTest {
         assertTrue(source.contains("progress.totalFiles.coerceAtLeast(0)"))
     }
 
-    private fun selectionOwnerSource(): String = locateProjectFile(
+    private fun selectionOwnerSource(): String = sourceFamilyFile(
         "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectorySelectionOwner.kt"
     ).readText()
 
-    private fun pendingOwnerSource(): String = locateProjectFile(
+    private fun pendingOwnerSource(): String = sourceFamilyFile(
         "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryPendingOwner.kt"
     ).readText()
 
-    private fun resetFlow(): String = locateProjectFile(
+    private fun resetFlow(): String = sourceFamilyFile(
         "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/operation/SettingsDownloadDirectoryResetOwner.kt"
     ).readText()
 
@@ -614,21 +615,11 @@ class SettingsDownloadDirectoryFlowContractTest {
             "settings/SettingsScreen.kt",
             "settings/download/directory/SettingsDownloadDirectoryPresentation.kt"
         ).joinToString("\n") { relativePath ->
-            locateProjectFile("app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/$relativePath").readText()
+            sourceFamilyFile("app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/$relativePath").readText()
         }
     }
 
-    private fun migrationRecoverySource(): String = locateProjectFile(
+    private fun migrationRecoverySource(): String = sourceFamilyFile(
         "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/download/migration/SettingsDownloadDirectoryMigrationRecovery.kt"
     ).readText()
-
-    private fun locateProjectFile(path: String): File {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(directory, path)
-            if (candidate.isFile) return moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.resolve(candidate)
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $path")
-    }
 }

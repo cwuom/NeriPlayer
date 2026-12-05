@@ -76,24 +76,9 @@ internal data class NowPlayingProgressInfoSegment(
     val highlighted: Boolean = false
 )
 
+/** null 隐藏信息行，空列表在音轨信息加载期间保留行高。 */
 internal data class NowPlayingProgressInfoPresentation(
-    val segments: List<NowPlayingProgressInfoSegment>,
-    val reserveRowHeight: Boolean
-)
-
-internal fun nowPlayingVisibleProgressInfoSegments(
-    segments: List<NowPlayingProgressInfoSegment>,
-    phoneLandscape: Boolean
-): List<NowPlayingProgressInfoSegment> = if (phoneLandscape) emptyList() else segments
-
-internal fun shouldReserveNowPlayingProgressInfoSpace(
-    showQualitySwitch: Boolean,
-    showAudioCodec: Boolean,
-    showAudioSpec: Boolean,
-    playbackSpeed: Float,
-    phoneLandscape: Boolean
-): Boolean = !phoneLandscape && (
-    showQualitySwitch || showAudioCodec || showAudioSpec || shouldShowPlaybackSpeedBadge(playbackSpeed)
+    val segments: List<NowPlayingProgressInfoSegment>?
 )
 
 internal class NowPlayingProgressOwner(initialPositionMs: Long) {
@@ -220,15 +205,25 @@ internal fun buildNowPlayingProgressInfoPresentation(
     showAudioSpec: Boolean,
     playbackSpeed: Float,
     phoneLandscape: Boolean
+): NowPlayingProgressInfoPresentation = if (phoneLandscape) {
+    // 手机横屏空间紧凑，只保留可开关的音源规格
+    progressInfoPresentation(audioInfo, false, false, showAudioSpec, 1f)
+} else {
+    progressInfoPresentation(audioInfo, showQualitySwitch, showAudioCodec, showAudioSpec, playbackSpeed)
+}
+
+private fun progressInfoPresentation(
+    audioInfo: PlaybackAudioInfo?,
+    showQualitySwitch: Boolean,
+    showAudioCodec: Boolean,
+    showAudioSpec: Boolean,
+    playbackSpeed: Float
 ): NowPlayingProgressInfoPresentation {
-    val segments = buildNowPlayingProgressInfoSegments(
-        audioInfo, showQualitySwitch, showAudioCodec, showAudioSpec, playbackSpeed
-    )
+    val showRow = showQualitySwitch || showAudioCodec || showAudioSpec || shouldShowPlaybackSpeedBadge(playbackSpeed)
     return NowPlayingProgressInfoPresentation(
-        segments = nowPlayingVisibleProgressInfoSegments(segments, phoneLandscape),
-        reserveRowHeight = shouldReserveNowPlayingProgressInfoSpace(
-            showQualitySwitch, showAudioCodec, showAudioSpec, playbackSpeed, phoneLandscape
-        )
+        segments = if (showRow) {
+            buildNowPlayingProgressInfoSegments(audioInfo, showQualitySwitch, showAudioCodec, showAudioSpec, playbackSpeed)
+        } else null
     )
 }
 
@@ -243,9 +238,8 @@ internal fun buildNowPlayingProgressInfoSegments(
     return listOfNotNull(
         progressQualityBadge(audioInfo, showQualitySwitch),
         progressSpeedBadge(playbackSpeed),
-        progressCodecBadge(audioInfo, showAudioCodec),
-        progressSpecBadge(audioInfo, showAudioSpec)
-    )
+        progressCodecBadge(audioInfo, showAudioCodec)
+    ) + progressSpecBadges(audioInfo, showAudioSpec)
 }
 
 private fun progressQualityBadge(info: PlaybackAudioInfo, enabled: Boolean): NowPlayingProgressInfoSegment? =
@@ -261,9 +255,8 @@ private fun progressCodecBadge(info: PlaybackAudioInfo, enabled: Boolean): NowPl
     info.codecLabel?.takeIf { enabled && it.isNotBlank() }
         ?.let(::NowPlayingProgressInfoSegment)
 
-private fun progressSpecBadge(info: PlaybackAudioInfo, enabled: Boolean): NowPlayingProgressInfoSegment? =
-    info.specLabel?.takeIf { enabled && it.isNotBlank() }
-        ?.let(::NowPlayingProgressInfoSegment)
+private fun progressSpecBadges(info: PlaybackAudioInfo, enabled: Boolean): List<NowPlayingProgressInfoSegment> =
+    if (enabled) info.specParts.map(::NowPlayingProgressInfoSegment) else emptyList()
 
 private fun shouldShowPlaybackSpeedBadge(playbackSpeed: Float): Boolean {
     return (playbackSpeed * 100).roundToInt() != 100
@@ -282,7 +275,7 @@ private fun NowPlayingProgressInfoRow(
     val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
     Box(
         // 固定槽高让信息加载和字体回退不再改变封面的可用高度
-        modifier = modifier.height(lineHeight).testTag("nowPlayingProgressInfoRow"),
+        modifier = modifier.height(lineHeight),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -387,10 +380,8 @@ internal fun NowPlayingProgressSection(
     progressInfoPresentation: NowPlayingProgressInfoPresentation,
     seekEnabled: Boolean,
     activeContentColor: Color,
-    useWideLandscapeLayout: Boolean,
     onPreviewPositionChange: (Long?) -> Unit,
     modifier: Modifier = Modifier,
-    tabletLandscape: Boolean = false,
     progressRowModifier: Modifier = Modifier
 ) {
     val playbackSource = LocalNowPlayingPlaybackSource.current
@@ -430,17 +421,11 @@ internal fun NowPlayingProgressSection(
             lyricSeekHaptic = lyricSeekHaptic,
             modifier = Modifier.fillMaxWidth().then(progressRowModifier)
         )
-        if (progressInfoPresentation.reserveRowHeight || progressInfoPresentation.segments.isNotEmpty()) {
+        progressInfoPresentation.segments?.let { segments ->
             NowPlayingProgressInfoRow(
-                segments = progressInfoPresentation.segments,
+                segments = segments,
                 highlightedContentColor = activeContentColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = when {
-                        tabletLandscape -> (-1).dp
-                        useWideLandscapeLayout -> (-5).dp
-                        else -> (-6).dp
-                    })
+                modifier = Modifier.fillMaxWidth().testTag("nowPlayingProgressInfoRow")
             )
         }
     }

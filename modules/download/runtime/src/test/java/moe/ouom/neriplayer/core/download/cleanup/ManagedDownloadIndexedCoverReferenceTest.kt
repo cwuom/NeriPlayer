@@ -1,9 +1,10 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadIndexedCoverReferenceTest {
     @Test
@@ -29,7 +30,7 @@ class ManagedDownloadIndexedCoverReferenceTest {
 
     @Test
     fun `numbered audio prefers its own cover before the unnumbered base cover`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "Song (1).flac",
             reference = "/library/Song (1).flac",
             mediaUri = "/library/Song (1).flac",
@@ -51,7 +52,7 @@ class ManagedDownloadIndexedCoverReferenceTest {
         )
     }
 
-    private fun snapshot(vararg coverNames: String) = ManagedDownloadStorage.DownloadLibrarySnapshot(
+    private fun snapshot(vararg coverNames: String) = DownloadLibrarySnapshot(
         audioEntries = emptyList(),
         audioEntriesByLookupKey = emptyMap(),
         metadataEntriesByAudioName = emptyMap(),
@@ -62,7 +63,7 @@ class ManagedDownloadIndexedCoverReferenceTest {
         audioEntriesByMediaUri = emptyMap(),
         audioEntriesByRemoteTrackKey = emptyMap(),
         coverEntriesByName = coverNames.associateWith { name ->
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = name,
                 reference = "/library/Covers/$name",
                 mediaUri = "/library/Covers/$name",

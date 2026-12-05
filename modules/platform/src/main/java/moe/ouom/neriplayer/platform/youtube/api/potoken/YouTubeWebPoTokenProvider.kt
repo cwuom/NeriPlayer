@@ -23,21 +23,24 @@ package moe.ouom.neriplayer.platform.youtube.api.potoken
  * Updated: 2026/3/23
  */
 
-import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute
 import android.webkit.WebViewClient
+import androidx.annotation.VisibleForTesting
 import androidx.webkit.ScriptHandler
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
@@ -53,23 +56,52 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildBootstrapAuthFing
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeBootstrapHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.resolveBootstrapUserAgent
 import moe.ouom.neriplayer.platform.youtube.api.web.installYouTubeBackgroundWebViewGuard
+import moe.ouom.neriplayer.platform.youtube.api.web.interceptYouTubeSessionRotation
 import moe.ouom.neriplayer.platform.youtube.api.web.removeYouTubeBackgroundWebViewGuard
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.security.isAllowedMainFrameRequest
 import org.json.JSONObject
 import org.json.JSONTokener
 
+/**
+ * 发起 /player 请求的那份会话
+ *
+ * 页面不要求按 videoId 绑定时, GVS PoToken 要绑 /player 请求自己的身份 (yt-dlp 也是这么做的):
+ * 确认登录用 DATASYNC_ID, 否则用请求里的 visitorData. WebView 页面的 cookie 不一定和 bootstrap 同步,
+ * 游客态页面同样带着 "V…||" 形式的 DATASYNC_ID, 拿页面身份去绑会和请求对不上
+ */
+data class YouTubeGvsPoTokenSession(
+    val visitorData: String,
+    /** 只有 bootstrap 确认 LOGGED_IN 时才非空 */
+    val dataSyncId: String = "",
+    val remoteHost: String = ""
+) {
+    val identity: String
+        get() = dataSyncId.ifBlank { visitorData }
+}
+
 interface YouTubePoTokenProvider {
     suspend fun warmSession()
 
     suspend fun getWebRemixGvsPoToken(
         videoId: String,
-        visitorData: String,
-        remoteHost: String,
+        session: YouTubeGvsPoTokenSession,
         forceRefresh: Boolean = false
     ): String?
 
+    /** googlevideo 已经拒绝过的 token, 缓存里再留着, 下次解析还会把它拼进直链 */
+    fun invalidateGvsPoToken(token: String) {}
+
     fun clearSession() {}
+}
+
+internal fun resolveYouTubeGvsContentBinding(
+    videoId: String,
+    bindsToVideoId: Boolean,
+    session: YouTubeGvsPoTokenSession
+): String? {
+    val binding = if (bindsToVideoId) videoId else session.identity
+    return binding.takeIf { it.isNotBlank() }
 }
 
 private const val YOUTUBE_WEB_PO_WARM_BOOTSTRAP_URL = "https://music.youtube.com/"
@@ -90,8 +122,6 @@ private data class WebPoPageSnapshot(
     val readyState: String = "",
     val hasYtcfg: Boolean = false,
     val hasWebPoClient: Boolean = false,
-    val visitorData: String = "",
-    val dataSyncId: String = "",
     val bindsGvsTokenToVideoId: Boolean = false
 )
 
@@ -108,8 +138,21 @@ internal data class CachedWebPoToken(
  */
 internal fun buildYouTubePoTokenSessionKey(
     remoteHost: String,
-    authFingerprint: String
-): String = "$remoteHost|$authFingerprint"
+    authFingerprint: String,
+    sessionIdentity: String
+): String = "$remoteHost|$authFingerprint|$sessionIdentity"
+
+/** 被拒的 token 连同指向它的索引一起清掉, 下一次请求才会回到铸造路径 */
+internal fun removeRejectedYouTubePoToken(
+    token: String,
+    tokens: MutableMap<String, CachedWebPoToken>,
+    indexes: List<MutableMap<String, String>>
+): Boolean {
+    if (token.isBlank()) return false
+    val removed = tokens.entries.removeAll { it.value.token == token }
+    indexes.forEach { index -> index.entries.removeAll { it.value !in tokens } }
+    return removed
+}
 
 /** 取出还没过期的那份, 顺便把找不到和已过期两种情况收敛成一个出口 */
 internal fun selectUsableYouTubePoToken(
@@ -186,6 +229,13 @@ class YouTubeWebPoTokenProvider(
     @Volatile
     private var lastUnavailableLogAtMs: Long = 0L
 
+    @get:VisibleForTesting
+    internal val webViewForTest: WebView?
+        get() = webView
+
+    @VisibleForTesting
+    internal suspend fun ensureWebViewForTest(): WebView? = ensureWebView()
+
     override suspend fun warmSession() {
         // 未登录的 web GVS 更依赖 PoToken，按登录态早退会让匿名用户每次首播冷铸 token
         val auth = authProvider().normalized()
@@ -238,15 +288,28 @@ class YouTubeWebPoTokenProvider(
         destroyPreparedWebViewAsync()
     }
 
+    override fun invalidateGvsPoToken(token: String) {
+        val removed = synchronized(tokenCache) {
+            removeRejectedYouTubePoToken(
+                token = token,
+                tokens = tokenCache,
+                indexes = listOf(cacheKeyIndex, sessionScopedCacheKeys)
+            )
+        }
+        if (removed) {
+            NPLogger.w(TAG, "GVS PO token rejected by googlevideo, dropped from cache")
+        }
+    }
+
     override suspend fun getWebRemixGvsPoToken(
         videoId: String,
-        visitorData: String,
-        remoteHost: String,
+        session: YouTubeGvsPoTokenSession,
         forceRefresh: Boolean
     ): String? {
         val auth = authProvider().normalized()
         val requestGeneration = sessionGeneration
         val startedAtMs = System.currentTimeMillis()
+        val remoteHost = session.remoteHost
         if (webSession.isForegroundLoginActive) {
             NPLogger.d(TAG, "GVS PO token skipped because ${webSession.foregroundLoginSkipReason} videoId=$videoId")
             return null
@@ -257,6 +320,7 @@ class YouTubeWebPoTokenProvider(
                 videoId = videoId,
                 remoteHost = remoteHost,
                 authFingerprint = buildAuthFingerprint(auth),
+                sessionIdentity = session.identity,
                 nowMs = System.currentTimeMillis()
             )?.let { token ->
                 NPLogger.d(
@@ -280,23 +344,12 @@ class YouTubeWebPoTokenProvider(
                 // token 能用 6 小时，页面准备的 TTL 只有 20 分钟，
                 // 命中判断排在页面准备之后就等于让有效 token 也去付一次整页重载
                 if (!forceRefresh) {
-                    val indexKey = buildCacheKeyIndexKey(videoId, remoteHost, authFingerprint)
-                    val sessionKey = buildYouTubePoTokenSessionKey(remoteHost, authFingerprint)
-                    val cached = synchronized(tokenCache) {
-                        selectUsableYouTubePoToken(cacheKeyIndex[indexKey], tokenCache, now)
-                        // 会话级 token 对所有歌都成立, 换歌不该再起一次 WebView
-                            ?: selectUsableYouTubePoToken(sessionScopedCacheKeys[sessionKey], tokenCache, now)
-                    }
-                    if (cached != null) {
-                        synchronized(tokenCache) {
-                            touchCacheKey(cached.first, cached.second)
-                            cacheKeyIndex[indexKey] = cached.first
-                        }
+                    lookupCachedGvsPoToken(videoId, remoteHost, authFingerprint, session.identity, now)?.let { token ->
                         NPLogger.d(
                             TAG,
-                            "GVS PO token cache hit without page prepare videoId=$videoId ttlMs=${cached.second.expiresAtMs - now} elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+                            "GVS PO token cache hit without page prepare videoId=$videoId elapsedMs=${System.currentTimeMillis() - startedAtMs}"
                         )
-                        return@withLock cached.second.token
+                        return@withLock token
                     }
                 }
                 val pageSnapshot = ensurePreparedPage(
@@ -317,11 +370,10 @@ class YouTubeWebPoTokenProvider(
                     return@withLock null
                 }
 
-                val contentBinding = resolveContentBinding(
+                val contentBinding = resolveYouTubeGvsContentBinding(
                     videoId = videoId,
-                    pageSnapshot = pageSnapshot,
-                    visitorDataFallback = visitorData,
-                    isAuthenticated = auth.hasLoginCookies()
+                    bindsToVideoId = pageSnapshot.bindsGvsTokenToVideoId,
+                    session = session
                 ) ?: return@withLock null
 
                 val cacheKey = buildCacheKey(
@@ -357,12 +409,12 @@ class YouTubeWebPoTokenProvider(
                                     expiresAtMs = now + TOKEN_TTL_MS
                                 )
                                 cacheKeyIndex[
-                                    buildCacheKeyIndexKey(videoId, remoteHost, authFingerprint)
+                                    buildCacheKeyIndexKey(videoId, remoteHost, authFingerprint, session.identity)
                                 ] = cacheKey
                                 // 只有页面明确说了不按 videoId 绑, 这份才能拿去给别的歌用
                                 if (!pageSnapshot.bindsGvsTokenToVideoId) {
                                     sessionScopedCacheKeys[
-                                        buildYouTubePoTokenSessionKey(remoteHost, authFingerprint)
+                                        buildYouTubePoTokenSessionKey(remoteHost, authFingerprint, session.identity)
                                     ] = cacheKey
                                 }
                                 trimCacheLocked()
@@ -392,8 +444,9 @@ class YouTubeWebPoTokenProvider(
                                 "WebPoClient mint failed (attempt=${attempt + 1}): ${result?.error.orEmpty()}"
                             )
                             // 整页重建一次还铸不出来就不会因为多试几轮变好，
-                            // 每次失败都重跑会让单次调用累积十几秒
-                            if (rebuiltPageForMint) {
+                            // 每次失败都重跑会让单次调用累积十几秒；
+                            // 渲染进程退出后页面已释放（持锁期间只有释放会清空它），这次请求也不重建，留给下一次请求重新创建
+                            if (rebuiltPageForMint || webView == null) {
                                 return@withLock null
                             }
                             rebuiltPageForMint = true
@@ -420,22 +473,6 @@ class YouTubeWebPoTokenProvider(
                 setWebViewActive(active = false)
             }
         }
-    }
-
-    private fun resolveContentBinding(
-        videoId: String,
-        pageSnapshot: WebPoPageSnapshot,
-        visitorDataFallback: String,
-        isAuthenticated: Boolean
-    ): String? {
-        if (pageSnapshot.bindsGvsTokenToVideoId) {
-            return videoId.takeIf { it.isNotBlank() }
-        }
-        if (isAuthenticated) {
-            return pageSnapshot.dataSyncId.takeIf { it.isNotBlank() }
-        }
-        return pageSnapshot.visitorData.ifBlank { visitorDataFallback }
-            .takeIf { it.isNotBlank() }
     }
 
     private suspend fun ensurePreparedPage(
@@ -468,9 +505,13 @@ class YouTubeWebPoTokenProvider(
         for (bootstrapUrl in bootstrapUrls) {
             var readyWithoutClientCount = 0
             val loaded = withContext(Dispatchers.Main) {
+                // 渲染进程退出后实例已被销毁，这次准备直接放弃
+                if (webView !== activeWebView) return@withContext false
                 activeWebView.settings.userAgentString = auth.resolveBootstrapUserAgent()
                 activeWebView.stopLoading()
                 if (!WebViewNetworkRoute.awaitCurrent(activeWebView.context)) return@withContext false
+                // 等路由时主线程可能已处理渲染进程退出，加载前再确认一次
+                if (webView !== activeWebView) return@withContext false
                 activeWebView.loadUrl(bootstrapUrl)
                 true
             }
@@ -479,6 +520,7 @@ class YouTubeWebPoTokenProvider(
             val resolvedAttempts = maxAttempts.coerceAtLeast(1)
             for (attempt in 0 until resolvedAttempts) {
                 delay(PAGE_PREPARE_BACKOFF_MS.milliseconds)
+                if (webView !== activeWebView) return null
                 val snapshot = readPageSnapshot() ?: continue
                 if (snapshot.hasYtcfg && snapshot.hasWebPoClient) {
                     preparedAtMs = System.currentTimeMillis()
@@ -546,30 +588,36 @@ class YouTubeWebPoTokenProvider(
         }
     }
 
-    private fun destroyPreparedWebViewAsync() {
+    private fun destroyPreparedWebViewAsync(rendererGone: Boolean = false) {
         val activeWebView = webView ?: return
         val activeGuard = backgroundWebViewGuard
         webView = null
         backgroundWebViewGuard = null
         val destroyBlock = {
+            runCatching { removeYouTubeBackgroundWebViewGuard(activeGuard) }
             runCatching {
-                removeYouTubeBackgroundWebViewGuard(activeGuard)
                 // pauseTimers 会冻住整个进程里的 WebView，这里销毁前先把全局时钟恢复回来
                 activeWebView.resumeTimers()
-                activeWebView.onPause()
-                activeWebView.stopLoading()
+                // 渲染进程已退出的实例不能再加载页面，只能直接销毁
+                if (!rendererGone) {
+                    activeWebView.onPause()
+                    activeWebView.stopLoading()
+                }
                 activeWebView.removeJavascriptInterface(JS_BRIDGE_NAME)
                 activeWebView.webChromeClient = null
                 activeWebView.webViewClient = WebViewClient()
-                activeWebView.loadUrl("about:blank")
-                activeWebView.destroy()
+                if (!rendererGone) {
+                    activeWebView.loadUrl("about:blank")
+                }
             }
+            runCatching { activeWebView.destroy() }
             Unit
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             destroyBlock()
         } else {
-            activeWebView.post(destroyBlock)
+            // 这个 WebView 从不挂到窗口上，View.post 会一直留在 run queue 里不执行
+            Handler(Looper.getMainLooper()).post(destroyBlock)
         }
         synchronized(pendingBridgeResults) {
             pendingBridgeResults.values.forEach { deferred ->
@@ -637,16 +685,6 @@ class YouTubeWebPoTokenProvider(
                     readyState: document.readyState || '',
                     hasYtcfg: !!ytcfg,
                     hasWebPoClient: !!findFactory(),
-                    visitorData: String(
-                      getConfig('VISITOR_DATA')
-                        || getConfig('INNERTUBE_CONTEXT')?.client?.visitorData
-                        || ''
-                    ),
-                    dataSyncId: String(
-                      getConfig('DATASYNC_ID')
-                        || getConfig('datasyncId')
-                        || ''
-                    ),
                     bindsGvsTokenToVideoId: !!bindsToVideoId
                   });
                 })()
@@ -659,8 +697,6 @@ class YouTubeWebPoTokenProvider(
                 readyState = root.optString("readyState"),
                 hasYtcfg = root.optBoolean("hasYtcfg"),
                 hasWebPoClient = root.optBoolean("hasWebPoClient"),
-                visitorData = root.optString("visitorData"),
-                dataSyncId = root.optString("dataSyncId"),
                 bindsGvsTokenToVideoId = root.optBoolean("bindsGvsTokenToVideoId")
             )
         }.getOrNull()
@@ -732,6 +768,8 @@ class YouTubeWebPoTokenProvider(
         return try {
             withContext(Dispatchers.Main) {
                 if (requestGeneration != sessionGeneration || webView !== activeWebView) {
+                    // 实例在登记之后才被释放时，清理逻辑已经结束，这里自己收尾
+                    result.complete(null)
                     return@withContext
                 }
                 activeWebView.evaluateJavascript(script) { raw ->
@@ -758,6 +796,7 @@ class YouTubeWebPoTokenProvider(
         return try {
             withContext(Dispatchers.Main) {
                 if (requestGeneration != sessionGeneration || webView !== activeWebView) {
+                    deferred.complete("")
                     return@withContext
                 }
                 activeWebView.evaluateJavascript(
@@ -830,12 +869,14 @@ class YouTubeWebPoTokenProvider(
         videoId: String,
         remoteHost: String,
         authFingerprint: String,
+        sessionIdentity: String,
         nowMs: Long
     ): String? {
-        val indexKey = buildCacheKeyIndexKey(videoId, remoteHost, authFingerprint)
-        val sessionKey = buildYouTubePoTokenSessionKey(remoteHost, authFingerprint)
+        val indexKey = buildCacheKeyIndexKey(videoId, remoteHost, authFingerprint, sessionIdentity)
+        val sessionKey = buildYouTubePoTokenSessionKey(remoteHost, authFingerprint, sessionIdentity)
         return synchronized(tokenCache) {
             val cached = selectUsableYouTubePoToken(cacheKeyIndex[indexKey], tokenCache, nowMs)
+                // 会话级 token 对所有歌都成立, 换歌不该再起一次 WebView
                 ?: selectUsableYouTubePoToken(sessionScopedCacheKeys[sessionKey], tokenCache, nowMs)
                 ?: return@synchronized null
             touchCacheKey(cached.first, cached.second)
@@ -854,9 +895,10 @@ class YouTubeWebPoTokenProvider(
     private fun buildCacheKeyIndexKey(
         videoId: String,
         remoteHost: String,
-        authFingerprint: String
+        authFingerprint: String,
+        sessionIdentity: String
     ): String {
-        return "$videoId|$remoteHost|$authFingerprint"
+        return "$videoId|$remoteHost|$authFingerprint|$sessionIdentity"
     }
 
     private fun touchCacheKey(
@@ -899,6 +941,19 @@ class YouTubeWebPoTokenProvider(
                 return true
             }
             return false
+        }
+
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+            interceptYouTubeSessionRotation(request) ?: super.shouldInterceptRequest(view, request)
+
+        // 应用内的 WebView 共用渲染进程，这里返回 false 时渲染进程被回收或崩溃会连带结束整个应用
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            NPLogger.w(TAG, "WebPo renderer gone didCrash=${detail.didCrash()}, dropping prepared page")
+            // 旧实例已在销毁队列里，只有当前实例需要在这里释放
+            if (view === webView) {
+                destroyPreparedWebViewAsync(rendererGone = true)
+            }
+            return true
         }
     }
 

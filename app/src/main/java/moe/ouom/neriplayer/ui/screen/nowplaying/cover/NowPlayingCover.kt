@@ -3,43 +3,25 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.spring
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -47,15 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -64,8 +40,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
-import androidx.core.graphics.scale
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
@@ -73,30 +47,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingCoverPreviewDialog
-import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceBadge
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
-import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
-import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
-import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
-import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.animation.sharedCoverTarget
-import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
-import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
-import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val NowPlayingCoverImageCrossfadeMs = 220
 private const val NowPlayingCoverFrameCacheLimit = 3
-internal const val NowPlayingCoverBitmapMaxDimensionPx = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 private const val NowPlayingCoverNullGraceMs = 500L
 
 internal data class NowPlayingCoverFrame(
@@ -119,304 +80,10 @@ internal data class NowPlayingCoverRequest(
     val requestToken: Any = Unit
 )
 
-internal fun buildNowPlayingCoverRequest(
-    coverUrl: String?,
-    songKey: String?,
-    coverCacheKey: String?,
-    requestToken: Any = Unit
-): NowPlayingCoverRequest? {
-    val normalizedCoverUrl = normalizedCoverValue(coverUrl) ?: return null
-    return NowPlayingCoverRequest(
-        frame = NowPlayingCoverFrame(
-            coverUrl = normalizedCoverUrl,
-            cacheKey = coverCacheKey?.let { coverRequestCacheKey(it, normalizedCoverUrl) },
-            ownerSongKey = songKey,
-            requestToken = requestToken
-        ),
-        songKey = songKey,
-        requestToken = requestToken
-    )
-}
-
-private fun normalizedCoverValue(value: String?): String? =
-    value?.trim()?.takeIf(String::isNotEmpty)
-
-private fun coverRequestCacheKey(cacheKey: String, coverUrl: String): String =
-    "$cacheKey|data=$coverUrl"
-
-internal fun buildNowPlayingCoverCacheKey(
-    coverUrl: String?,
-    downloadPresenceVersion: Int,
-    assetRootGeneration: Long,
-    assetSongRevision: Long
-): String {
-    return listOf(
-        "nowplaying-cover",
-        coverUrl.orEmpty(),
-        downloadPresenceVersion,
-        assetRootGeneration,
-        assetSongRevision
-    ).joinToString("|")
-}
-
-internal fun resolveNowPlayingCoverOwnerKey(
-    currentSongKey: String?,
-    parentSongKey: String?
-): String? = currentSongKey ?: parentSongKey
-
-internal fun shouldOpenNowPlayingCoverPreviewOnTap(song: SongItem?): Boolean =
-    song != null && !song.isLocalSong()
-
-internal fun shouldOpenNowPlayingCoverPreviewOnLongPress(song: SongItem?): Boolean =
-    song != null
-
 internal enum class NowPlayingCoverPreviewAttempt {
     OPENED,
     UNAVAILABLE,
     IGNORED
-}
-
-internal fun resolveNowPlayingCoverCacheKeys(
-    requestSongKey: String?,
-    latestRequestSongKey: String?,
-    latestSongKeyAliases: List<String>
-): List<String> {
-    val key = normalizedCoverValue(requestSongKey) ?: return emptyList()
-    if (key != latestRequestSongKey) return listOf(key)
-    return listOf(key).plus(latestSongKeyAliases.mapNotNull(::normalizedCoverValue)).distinct()
-}
-
-internal fun shouldCommitNowPlayingCoverRequest(
-    completedRequest: NowPlayingCoverRequest,
-    latestRequest: NowPlayingCoverRequest?
-): Boolean = completedRequest == latestRequest
-
-internal fun shouldHandleNowPlayingCoverError(
-    failedRequest: NowPlayingCoverRequest?,
-    latestRequest: NowPlayingCoverRequest?
-): Boolean {
-    return failedRequest != null && latestRequest != null &&
-        shouldCommitNowPlayingCoverRequest(failedRequest, latestRequest)
-}
-
-internal fun sameNowPlayingCoverFrame(
-    first: NowPlayingCoverFrame?,
-    second: NowPlayingCoverFrame?
-): Boolean {
-    if (first == null || second == null) return first == second
-    return first.coverUrl == second.coverUrl
-}
-
-private fun sameNowPlayingCoverSource(
-    first: NowPlayingCoverFrame?,
-    second: NowPlayingCoverFrame?
-): Boolean {
-    if (first == null || second == null) return first == second
-    return first.coverUrl == second.coverUrl &&
-        first.cacheKey == second.cacheKey &&
-        first.ownerSongKey == second.ownerSongKey
-}
-
-internal fun shouldKeepNowPlayingCoverVisible(
-    currentSongKey: String?,
-    displayedFrame: NowPlayingCoverFrame?,
-    requestedFrame: NowPlayingCoverFrame?
-): Boolean {
-    return currentSongKey != null || displayedFrame != null || requestedFrame != null
-}
-
-internal fun sameNowPlayingCoverRequestFrame(
-    first: NowPlayingCoverFrame?,
-    second: NowPlayingCoverFrame?
-): Boolean = first?.requestIdentity() == second?.requestIdentity()
-
-private data class NowPlayingCoverRequestIdentity(
-    val coverUrl: String,
-    val cacheKey: String?,
-    val ownerSongKey: String?,
-    val requestToken: Any
-)
-
-private fun NowPlayingCoverFrame.requestIdentity(): NowPlayingCoverRequestIdentity =
-    NowPlayingCoverRequestIdentity(coverUrl, cacheKey, ownerSongKey, requestToken)
-
-private fun resolveNowPlayingCoverBitmap(
-    state: AsyncImagePainter.State.Success,
-    sizePx: Int
-): ImageBitmap? = runCatching {
-    val maxDimension = min(sizePx.coerceAtLeast(1), NowPlayingCoverBitmapMaxDimensionPx)
-    decodeNowPlayingCoverDrawable(state.result.drawable, maxDimension)
-}.getOrNull()
-
-private fun decodeNowPlayingCoverDrawable(
-    drawable: Drawable,
-    maxDimension: Int
-): ImageBitmap? = if (drawable is BitmapDrawable) {
-    decodeNowPlayingBitmapDrawable(drawable.bitmap, maxDimension)
-} else {
-    drawable.toBitmap(
-        width = maxDimension,
-        height = maxDimension,
-        config = Bitmap.Config.ARGB_8888
-    ).asImageBitmap()
-}
-
-private fun decodeNowPlayingBitmapDrawable(
-    sourceBitmap: Bitmap,
-    maxDimension: Int
-): ImageBitmap? {
-    val scale = min(
-        maxDimension.toFloat() / sourceBitmap.width.coerceAtLeast(1),
-        maxDimension.toFloat() / sourceBitmap.height.coerceAtLeast(1)
-    ).coerceAtMost(1f)
-    return if (scale < 1f) scaledNowPlayingCoverBitmap(sourceBitmap, scale)
-    else copyOriginalNowPlayingCoverBitmap(sourceBitmap)
-}
-
-private fun copyOriginalNowPlayingCoverBitmap(sourceBitmap: Bitmap): ImageBitmap? =
-    copyBitmapForRetainedDisplay(sourceBitmap)?.asImageBitmap()
-
-private fun scaledNowPlayingCoverBitmap(
-    sourceBitmap: Bitmap,
-    scale: Float
-): ImageBitmap = sourceBitmap.scale(
-    (sourceBitmap.width * scale).roundToInt().coerceAtLeast(1),
-    (sourceBitmap.height * scale).roundToInt().coerceAtLeast(1),
-    true
-).asImageBitmap()
-
-internal fun retainNowPlayingCoverFrame(
-    displayedFrame: NowPlayingCoverFrame?,
-    hasCurrentSong: Boolean
-): NowPlayingCoverFrame? {
-    return displayedFrame.takeIf { hasCurrentSong }
-}
-
-internal fun shouldClearNowPlayingCoverFrame(
-    currentSongKey: String?,
-    requestedCoverUrl: String?,
-    clearDelayElapsed: Boolean
-): Boolean {
-    return currentSongKey == null && requestedCoverUrl == null && clearDelayElapsed
-}
-
-internal fun shouldClearNowPlayingRetainedCoverAfterGrace(
-    currentSongKey: String?,
-    requestedCoverUrl: String?,
-    hasRetainedFrame: Boolean,
-    requestFailed: Boolean,
-    clearDelayElapsed: Boolean
-): Boolean {
-    if (!clearDelayElapsed || !hasRetainedFrame) return false
-    return shouldClearStoppedNowPlayingCover(currentSongKey, requestedCoverUrl, requestFailed)
-}
-
-private fun shouldClearStoppedNowPlayingCover(
-    currentSongKey: String?, requestedCoverUrl: String?, requestFailed: Boolean
-): Boolean = currentSongKey.isNullOrBlank() &&
-    (normalizedCoverValue(requestedCoverUrl) == null || requestFailed)
-
-internal fun shouldRetainNowPlayingCoverOnError(
-    currentSongKey: String?,
-    displayedFrame: NowPlayingCoverFrame?
-): Boolean = currentSongKey != null || displayedFrame != null
-
-internal fun resolveNowPlayingCoverRequestUrl(
-    resolvedCoverUrl: String?,
-    visualCoverUrl: String?,
-    visualCoverSongKey: String?,
-    currentSongKey: String?,
-    resolvedCoverSongKey: String? = null,
-    resolvedCoverOwnerRequired: Boolean = false
-): String? {
-    val resolved = normalizedCoverValue(resolvedCoverUrl)
-    if (resolved != null && resolvedCoverBelongsToSong(
-            resolvedCoverSongKey, currentSongKey, resolvedCoverOwnerRequired
-        )) return resolved
-    return visualCoverForSong(visualCoverUrl, visualCoverSongKey, currentSongKey)
-}
-
-private fun resolvedCoverBelongsToSong(
-    resolvedSongKey: String?, currentSongKey: String?, ownerRequired: Boolean
-): Boolean {
-    if (resolvedSongKey != null) return currentSongKey == null || resolvedSongKey == currentSongKey
-    return !ownerRequired
-}
-
-private fun visualCoverForSong(
-    visualCoverUrl: String?, visualSongKey: String?, currentSongKey: String?
-): String? {
-    val visual = normalizedCoverValue(visualCoverUrl) ?: return null
-    return visual.takeIf { currentSongKey != null &&
-        (visualSongKey == null || visualSongKey == currentSongKey) }
-}
-
-internal fun resolveNowPlayingVisibleCoverFrame(
-    displayedFrame: NowPlayingCoverFrame?,
-    requestedFrame: NowPlayingCoverFrame?,
-    hasCurrentSong: Boolean,
-    cachedFrame: NowPlayingCoverFrame? = null,
-    failedRequest: NowPlayingCoverRequest? = null,
-    clearRetainedFrame: Boolean = false
-): NowPlayingCoverFrame? {
-    if (!hasCurrentSong || clearRetainedFrame) return null
-    val failedFrame = failedRequest?.frame
-    val retainedFrame = newestCompatibleCoverFrame(cachedFrame ?: displayedFrame, requestedFrame)
-    if (retainedFrame?.decodedBitmap != null) return retainedFrame
-    if (shouldShowPendingRetainedFrame(retainedFrame, failedFrame)) return retainedFrame
-    return visibleRequestedCoverFrame(requestedFrame, failedFrame)
-}
-
-private fun visibleRequestedCoverFrame(
-    requested: NowPlayingCoverFrame?, failed: NowPlayingCoverFrame?
-): NowPlayingCoverFrame? = requested?.takeUnless { isFailedCoverFrame(it, failed) }
-
-private fun newestCompatibleCoverFrame(
-    retained: NowPlayingCoverFrame?, requested: NowPlayingCoverFrame?
-): NowPlayingCoverFrame? {
-    if (retained == null || requested == null) return retained
-    if (retained.decodedBitmap != null) return retained
-    return requested.takeIf { sameNowPlayingCoverSource(retained, it) } ?: retained
-}
-
-private fun shouldShowPendingRetainedFrame(
-    retained: NowPlayingCoverFrame?, failed: NowPlayingCoverFrame?
-): Boolean = retained != null && !isFailedCoverFrame(retained, failed)
-
-private fun isFailedCoverFrame(
-    frame: NowPlayingCoverFrame, failed: NowPlayingCoverFrame?
-): Boolean = failed != null && sameNowPlayingCoverRequestFrame(frame, failed)
-
-internal fun isNowPlayingCachedCoverFrameCompatible(
-    cachedFrame: NowPlayingCoverFrame?,
-    requestedFrame: NowPlayingCoverFrame?
-): Boolean {
-    if (!hasDecodedCoverFrame(cachedFrame)) return false
-    return requestedFrame == null || sameNowPlayingCoverSource(cachedFrame, requestedFrame)
-}
-
-internal fun isNowPlayingRetainedCoverFrameCompatible(
-    cachedFrame: NowPlayingCoverFrame?,
-    requestedFrame: NowPlayingCoverFrame?
-): Boolean {
-    if (!hasDecodedCoverFrame(cachedFrame)) return false
-    return requestedFrame == null || sameRetainedCoverOwner(requireNotNull(cachedFrame), requestedFrame)
-}
-
-private fun hasDecodedCoverFrame(frame: NowPlayingCoverFrame?): Boolean =
-    frame?.decodedBitmap != null
-
-private fun sameRetainedCoverOwner(
-    cachedFrame: NowPlayingCoverFrame, requestedFrame: NowPlayingCoverFrame
-): Boolean = cachedFrame.coverUrl == requestedFrame.coverUrl &&
-    cachedFrame.ownerSongKey == requestedFrame.ownerSongKey
-
-internal fun shouldAnimateNowPlayingCoverFrame(
-    previousFrame: NowPlayingCoverFrame?,
-    targetFrame: NowPlayingCoverFrame?
-): Boolean {
-    if (previousFrame == null || targetFrame == null) return false
-    return !sameNowPlayingCoverFrame(previousFrame, targetFrame)
 }
 
 internal data class NowPlayingCoverPresentation(
@@ -771,9 +438,6 @@ internal class NowPlayingCoverOwner(
     }
 }
 
-private fun normalizedCoverAliases(songKey: String?, songKeyAliases: List<String>): List<String> =
-    listOfNotNull(songKey).plus(songKeyAliases).filter(String::isNotBlank).distinct()
-
 @Composable
 internal fun rememberNowPlayingCoverOwner(): NowPlayingCoverOwner {
     val scope = rememberCoroutineScope()
@@ -791,69 +455,17 @@ internal data class NowPlayingCoverSource(
     val clearCover: Boolean = false
 )
 
-internal fun buildNowPlayingCoverSource(
-    coverUrl: String?,
-    songKey: String?,
-    songKeyAliases: List<String>,
-    downloadPresenceVersion: Int,
-    assetRootGeneration: Long,
-    assetSongRevision: Long,
-    song: SongItem?
-): NowPlayingCoverSource {
-    val clearCover = song.hasKnownEmptyLocalCover()
-    return NowPlayingCoverSource(
-        coverUrl = coverUrl.takeUnless { clearCover },
-        songKey = songKey,
-        songKeyAliases = songKeyAliases,
-        cacheKey = buildNowPlayingCoverCacheKey(
-            coverUrl, downloadPresenceVersion, assetRootGeneration, assetSongRevision
-        ),
-        contentDescription = song?.displayName().orEmpty(),
-        clearCover = clearCover
-    )
-}
-
-internal fun resolveNowPlayingCoverSize(
-    wideLandscape: Boolean,
-    landscape: Boolean,
-    windowWidth: Dp,
-    maxWidth: Dp,
-    maxHeight: Dp
-): Dp = when {
-    wideLandscape -> minOf(windowWidth * 0.40f, maxWidth * 0.82f, maxHeight * 0.42f)
-    landscape -> minOf(windowWidth * 0.45f, maxHeight * 0.5f, maxWidth)
-    // 竖屏封面是视觉主角, 让它接近七成宽而不是只占一半多
-    else -> minOf(maxWidth * 0.72f, maxHeight * 0.65f)
-}
-
-/** 父布局已经按约束算好封面边长, 面板只铺满给定的高度 */
-internal val NowPlayingParentSizedCover = Dp.Infinity
-
-internal fun resolveNowPlayingAdaptiveCoverSize(
-    maxWidth: Dp,
-    maxHeight: Dp,
-    preferredSize: Dp
-): Dp = minOf(maxWidth, maxHeight, preferredSize).coerceAtLeast(0.dp)
-
 internal data class NowPlayingCoverViewport(
     val windowWidth: Dp,
     val landscape: Boolean,
     val wideLandscape: Boolean
 )
 
-internal fun resolveNowPlayingCoverViewport(windowWidth: Dp, orientation: Int): NowPlayingCoverViewport {
-    val landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
-    return NowPlayingCoverViewport(windowWidth, landscape, landscape && windowWidth >= 480.dp)
-}
-
 @Composable
 internal fun currentNowPlayingCoverViewport(): NowPlayingCoverViewport {
     val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     return resolveNowPlayingCoverViewport(width, LocalConfiguration.current.orientation)
 }
-
-internal fun nowPlayingCoverArtworkAlpha(flight: SharedCoverFlightState?): Float =
-    if (flight?.hidesCovers == true) 0f else 1f
 
 @Composable
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -985,218 +597,35 @@ private fun NowPlayingCoverPanelImage(
 }
 
 @Composable
-@OptIn(ExperimentalSharedTransitionApi::class)
-private fun Modifier.nowPlayingCoverSharedModifier(
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope
-): Modifier = with(sharedTransitionScope) {
-    this@nowPlayingCoverSharedModifier.sharedElement(
-        rememberSharedContentState(NowPlayingLyricsSharedTransitionElement.COVER.key),
-        boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-        animatedVisibilityScope = animatedVisibilityScope
-    )
-}
-
-@Composable
 private fun NowPlayingCoverInteractiveImage(
     owner: NowPlayingCoverOwner,
     content: NowPlayingCoverPanelImageContent,
     preview: NowPlayingCoverPanelPreview,
     modifier: Modifier
 ) {
-    val previewModifier = Modifier.nowPlayingCoverPreviewModifier(
-        preview.song,
-        onTap = preview.action(owner, content.source.coverUrl, longPress = false),
-        onLongPress = preview.action(owner, content.source.coverUrl, longPress = true)
-    )
-    // 解析圆角让裁剪和投影轮廓都走 GPU 快路径; 路径轮廓在按压回弹和缩放变换下会丢角
-    val coverShape = RoundedCornerShape(NowPlayingCoverCornerRadius)
-    val imageModifier = Modifier.fillMaxSize()
-        .then(modifier)
-        .sharedCoverTarget(NowPlayingCoverCornerRadius)
-        // 单张大封面的投影走硬件渲染, 给画面一点纵深
-        .shadow(
-            elevation = NowPlayingCoverShadowElevation,
-            shape = coverShape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.32f),
-            spotColor = Color.Black.copy(alpha = 0.48f)
-        )
-        .clip(coverShape)
-        .background(coverSurfaceColor(content.source.coverUrl, MaterialTheme.colorScheme.primaryContainer))
-        .then(previewModifier)
-    NowPlayingCoverImageFrame(
-        owner, content.source, content.offlineMode, content.requestSizePx, imageModifier
-    )
-}
-
-@Composable
-private fun NowPlayingCoverImageFrame(
-    owner: NowPlayingCoverOwner,
-    source: NowPlayingCoverSource,
-    offlineMode: Boolean,
-    requestSizePx: Int,
-    modifier: Modifier
-) {
-    Box(modifier = modifier) {
+    val source = content.source
+    NowPlayingCoverFrame(
+        surfaceColor = coverSurfaceColor(source.coverUrl, MaterialTheme.colorScheme.primaryContainer),
+        onTap = preview.song?.let { preview.action(owner, source.coverUrl, longPress = false) },
+        onLongPress = preview.action(owner, source.coverUrl, longPress = true),
+        modifier = Modifier.fillMaxSize()
+            .then(modifier)
+            .sharedCoverTarget(NowPlayingCoverCornerRadius)
+    ) {
         StableNowPlayingCoverImage(
             owner = owner,
             coverUrl = source.coverUrl,
             songKey = source.songKey,
             songKeyAliases = source.songKeyAliases,
             context = LocalContext.current,
-            coverRequestSizePx = requestSizePx,
-            offlineMode = offlineMode,
+            coverRequestSizePx = content.requestSizePx,
+            offlineMode = content.offlineMode,
             coverCacheKey = source.cacheKey,
             contentDescription = source.contentDescription,
             modifier = Modifier.fillMaxSize(),
             clearCover = source.clearCover
         )
     }
-}
-
-private val NowPlayingCoverCornerRadius = 24.dp
-private val NowPlayingCoverShadowElevation = 20.dp
-private const val NowPlayingCoverPausedScale = 0.86f
-
-/**
- * Clean 暂停时封面收进一圈, 播放时弹回满尺寸; 沉浸模式同样生效, 宽横屏和歌词并排时保持不动
- * Material 的形变播放键已经表达了播放状态, 封面始终满尺寸
- */
-internal fun nowPlayingCoverRestScale(playing: Boolean, wideLandscape: Boolean, clean: Boolean): Float =
-    if (clean && !playing && !wideLandscape) NowPlayingCoverPausedScale else 1f
-
-private fun coverSurfaceColor(coverUrl: String?, placeholder: Color): Color =
-    if (coverUrl == null) placeholder else Color.Transparent
-
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.nowPlayingCoverPreviewModifier(
-    song: SongItem?,
-    onTap: () -> Unit,
-    onLongPress: () -> Unit
-): Modifier = if (song != null) {
-    combinedClickable(
-        onClick = onTap,
-        onLongClick = onLongPress
-    )
-} else this
-
-@Composable
-internal fun NowPlayingCoverSourceBadge(
-    show: Boolean,
-    animate: Boolean,
-    sourceType: PlaybackSourceType?,
-    modifier: Modifier,
-    coverFlight: NowPlayingLyricsCoverFlight? = null
-) {
-    val binding = NowPlayingCoverBadgeDrawingBinding(LocalSharedCoverFlight.current, coverFlight)
-    val unobscured by rememberNowPlayingCoverBadgeUnobscured(binding)
-    val visibleSource = sourceType.takeIf { show && unobscured }
-    val scale = rememberNowPlayingCoverBadgeScale(animate, visibleSource)
-    NowPlayingCoverVisibleBadge(visibleSource, scale, modifier)
-}
-
-private data class NowPlayingCoverBadgeDrawingBinding(
-    val parentFlight: SharedCoverFlightState?,
-    val coverFlight: NowPlayingLyricsCoverFlight?
-) {
-    val unobscured: Boolean
-        get() {
-            val parent = parentFlight
-            val child = coverFlight
-            if (parent != null && (parent.linked || parent.hidesCovers)) return false
-            return child == null || !child.hidesEndpoints
-        }
-}
-
-@Composable
-private fun rememberNowPlayingCoverBadgeUnobscured(
-    binding: NowPlayingCoverBadgeDrawingBinding
-): State<Boolean> = remember(binding) {
-    derivedStateOf(structuralEqualityPolicy()) { binding.unobscured }
-}
-
-@Composable
-private fun rememberNowPlayingCoverBadgeScale(
-    animate: Boolean,
-    sourceType: PlaybackSourceType?
-): State<Float> {
-    val input = NowPlayingCoverBadgeEntryInput(animate, sourceType)
-    val enterReady = rememberNowPlayingCoverBadgeEnterReady(input)
-    return animateFloatAsState(
-        targetValue = nowPlayingCoverBadgeScaleTarget(enterReady, sourceType),
-        animationSpec = nowPlayingCoverBadgeAnimationSpec(animate && enterReady),
-        label = "cover_source_badge_scale"
-    )
-}
-
-private data class NowPlayingCoverBadgeEntryInput(
-    val animate: Boolean,
-    val sourceType: PlaybackSourceType?
-)
-
-@Stable
-private class NowPlayingCoverBadgeEntryOwner {
-    private var input: NowPlayingCoverBadgeEntryInput? = null
-    var enterReady by mutableStateOf(false)
-        private set
-
-    fun updateInput(next: NowPlayingCoverBadgeEntryInput) {
-        if (input == next) return
-        input = next
-        enterReady = !next.animate
-    }
-
-    suspend fun awaitEntry(expected: NowPlayingCoverBadgeEntryInput) {
-        if (!expected.animate || expected.sourceType == null) return
-        // 等真实封面接回绘制后再开始，避免入场动画在父转场里提前播完
-        withFrameNanos { }
-        if (input == expected) enterReady = true
-    }
-}
-
-@Composable
-private fun rememberNowPlayingCoverBadgeEnterReady(
-    input: NowPlayingCoverBadgeEntryInput
-): Boolean {
-    val owner = remember { NowPlayingCoverBadgeEntryOwner() }
-    owner.updateInput(input)
-    LaunchedEffect(input) { owner.awaitEntry(input) }
-    return owner.enterReady
-}
-
-internal fun nowPlayingCoverBadgeScaleTarget(show: Boolean, sourceType: PlaybackSourceType?): Float =
-    if (show && sourceType != null) 1f else 0f
-
-private fun nowPlayingCoverBadgeAnimationSpec(animate: Boolean): AnimationSpec<Float> =
-    if (animate) tween(durationMillis = 520, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
-    else snap()
-
-@Composable
-private fun NowPlayingCoverVisibleBadge(
-    sourceType: PlaybackSourceType?,
-    scale: State<Float>,
-    modifier: Modifier
-) {
-    sourceType?.let { source -> NowPlayingCoverBadgeImage(source, scale, modifier) }
-}
-
-@Composable
-private fun NowPlayingCoverBadgeImage(
-    source: PlaybackSourceType,
-    scale: State<Float>,
-    modifier: Modifier
-) {
-    PlaybackSourceBadge(
-        source = source,
-        modifier = modifier.graphicsLayer {
-            val value = scale.value
-            transformOrigin = TransformOrigin.Center
-            scaleX = value
-            scaleY = value
-            alpha = value
-        }
-    )
 }
 
 @Composable
@@ -1391,30 +820,6 @@ private fun NowPlayingCoverLoadedFrame(
 }
 
 @Composable
-private fun NowPlayingCoverBitmap(bitmap: ImageBitmap, contentDescription: String?) {
-    Image(
-        bitmap = bitmap,
-        contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize()
-    )
-}
-
-@Composable
-private fun NowPlayingCoverPlaceholder() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.MusicNote,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    }
-}
-
-@Composable
 private fun NowPlayingCoverAsyncFrame(
     owner: NowPlayingCoverOwner,
     request: NowPlayingCoverRequest?,
@@ -1531,13 +936,6 @@ private fun NowPlayingCoverPreloadImage(
     )
 }
 
-internal fun shouldPreloadNowPlayingCover(
-    request: NowPlayingCoverRequest?,
-    failedRequest: NowPlayingCoverRequest?,
-    visibleFrame: NowPlayingCoverFrame?
-): Boolean = request != null && failedRequest == null &&
-    !sameNowPlayingCoverSource(request.frame, visibleFrame)
-
 private data class NowPlayingCoverImageInput(
     val context: Context,
     val frame: NowPlayingCoverFrame,
@@ -1550,18 +948,3 @@ private fun rememberNowPlayingCoverImageRequest(input: NowPlayingCoverImageInput
     remember(input) {
         nowPlayingCoverImageRequest(input.context, input.frame, input.sizePx, input.offlineMode)
     }
-
-private fun nowPlayingCoverImageRequest(
-    context: Context,
-    frame: NowPlayingCoverFrame,
-    sizePx: Int,
-    offlineMode: Boolean
-) = offlineCachedImageRequest(
-    context = context,
-    data = frame.coverUrl,
-    sizePx = sizePx,
-    allowHardware = false,
-    crossfade = false,
-    offlineMode = offlineMode,
-    cacheKey = frame.cacheKey
-)

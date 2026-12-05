@@ -1,0 +1,39 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/core/player/policy/audio/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/command/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/offload/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/pending/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/progress/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/skip/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/storage/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/wake/**/*.kt",
+    "moe/ouom/neriplayer/core/player/policy/service/**/*.kt",
+    "moe/ouom/neriplayer/core/player/runtime/**/*.kt",
+    "moe/ouom/neriplayer/core/player/audio/processing/**/*.kt",
+    "moe/ouom/neriplayer/core/player/audio/reactive/**/*.kt",
+    "moe/ouom/neriplayer/core/player/queue/state/PlayerQueueStateStore.kt",
+    "moe/ouom/neriplayer/core/player/queue/policy/PlayerQueueEditOwner.kt",
+    "moe/ouom/neriplayer/core/player/runtime/stats/PlaybackStatsOwner.kt",
+    "moe/ouom/neriplayer/core/player/runtime/stats/PlaybackStatsPendingWrites.kt",
+    "moe/ouom/neriplayer/core/player/queue/policy/PlayerQueueNavigationOwner.kt",
+    "moe/ouom/neriplayer/core/player/policy/command/LocalRoomControlRestriction.kt",
+    "moe/ouom/neriplayer/core/player/runtime/quality/PlaybackQualityOwner.kt",
+    "moe/ouom/neriplayer/core/player/runtime/transport/PlaybackTransportOwner.kt",
+    "moe/ouom/neriplayer/core/player/runtime/progress/PlaybackProgressOwner.kt",
+    "moe/ouom/neriplayer/core/player/queue/policy/order/*.kt",
+    "moe/ouom/neriplayer/core/player/queue/state/*.kt",
+    "moe/ouom/neriplayer/core/player/queue/policy/Player*.kt",
+    "moe/ouom/neriplayer/core/player/queue/policy/failure/*.kt"
+  ],
+  "method_scopes": [
+    {
+      "source": "moe/ouom/neriplayer/core/player/runtime/stats/TrackEndDeduplication.kt",
+      "class": "moe.ouom.neriplayer.core.player.runtime.stats.TrackEndDeduplicationKt",
+      "methods": [
+        "trackEndKeyForSong",
+        "shouldSkipDuplicateTrackEnd"
+      ]
+    }
+  ]
+}

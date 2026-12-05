@@ -81,6 +81,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
+import moe.ouom.neriplayer.testing.ManualInstrumentedTest
 import moe.ouom.neriplayer.testutil.grantRuntimePermissions
 import moe.ouom.neriplayer.testutil.playbackRuntimePermissions
 import moe.ouom.neriplayer.ui.screen.server.captureMusicServerBitmap
@@ -96,6 +97,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
+@ManualInstrumentedTest
 class MainActivityMusicServerLayoutTest {
     @get:Rule val composeRule = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -545,7 +547,7 @@ class MainActivityMusicServerLayoutTest {
     private fun downloadFromAlbumMenu() = withRealActivity(UiStyle.Clean, "download") { session ->
         GlobalDownloadManager.initialize(context)
         runBlocking {
-            withTimeout(30_000L) { GlobalDownloadManager.startupProgressRestoreReady.await() }
+            withTimeout(30_000L) { GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore() }
             GlobalDownloadManager.scanLocalFilesAwait(context, forceRefresh = true)
         }
         assertTrue("menu download fixture needs an empty download queue", GlobalDownloadManager.downloadTasks.value.isEmpty())

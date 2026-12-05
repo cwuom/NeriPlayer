@@ -54,9 +54,12 @@ internal fun shouldUseSettingsSplitLayout(
     windowWidth: Dp
 ): Boolean = shouldUseTabletSettingsTransitions(smallestScreenWidthDp) && windowWidth >= 840.dp
 
-/** Clean pages drop the hero card: the large top bar title already names the page. */
+/**
+ * Clean pages drop the hero card: the large top bar title already names the page.
+ * About draws its own brand hero, so it never takes the generic one.
+ */
 internal fun shouldShowSettingsDetailHeader(page: SettingsPage, clean: Boolean = false): Boolean =
-    page != SettingsPage.Accounts && !clean
+    page != SettingsPage.Accounts && page != SettingsPage.About && !clean
 
 /** Search anchors count the header as item 0; shift them when the header is not rendered. */
 internal fun settingsDetailListIndex(anchorIndex: Int, page: SettingsPage, clean: Boolean): Int =
