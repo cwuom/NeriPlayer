@@ -81,7 +81,11 @@ data class YouTubeGvsPoTokenSession(
 }
 
 interface YouTubePoTokenProvider {
-    suspend fun warmSession()
+    /**
+     * @return 页面能铸 token 时为 true，页面缺 ytcfg 或 WebPoClient 时为 false；
+     * 没拿到页面（正忙、前台登录中、WebView 起不来）时为 null，这说明不了会话铸不出 token
+     */
+    suspend fun warmSession(): Boolean?
 
     suspend fun getWebRemixGvsPoToken(
         videoId: String,
@@ -236,22 +240,22 @@ class YouTubeWebPoTokenProvider(
     @VisibleForTesting
     internal suspend fun ensureWebViewForTest(): WebView? = ensureWebView()
 
-    override suspend fun warmSession() {
+    override suspend fun warmSession(): Boolean? {
         // 未登录的 web GVS 更依赖 PoToken，按登录态早退会让匿名用户每次首播冷铸 token
         val auth = authProvider().normalized()
         if (webSession.isForegroundLoginActive) {
             NPLogger.d(TAG, "warmSession skipped because ${webSession.foregroundLoginSkipReason}")
-            return
+            return null
         }
         if (!accessMutex.tryLock()) {
             NPLogger.d(TAG, "warmSession skipped because provider is busy")
-            return
+            return null
         }
         val startedAtMs = System.currentTimeMillis()
         try {
             if (webSession.isForegroundLoginActive) {
                 NPLogger.d(TAG, "warmSession skipped because ${webSession.foregroundLoginSkipReason}")
-                return
+                return null
             }
             val preparedPage = try {
                 ensurePreparedPage(
@@ -264,12 +268,11 @@ class YouTubeWebPoTokenProvider(
             } finally {
                 setWebViewActive(active = false)
             }
-            NPLogger.d(
-                TAG,
-                // 缺 WebPoClient 时也会拿到快照, 只看非空会把铸不出 token 的页面报成 ready
-                "warmSession completed ready=${preparedPage?.let { it.hasYtcfg && it.hasWebPoClient } == true} " +
-                    "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
-            )
+            // 缺 WebPoClient 时也会拿到快照, 只看非空会把铸不出 token 的页面报成 ready;
+            // 没有快照时 (准备途中进了前台登录等) 不能报成 false, 否则会白白开启半小时 tokenless 优先
+            val ready = preparedPage?.let { it.hasYtcfg && it.hasWebPoClient }
+            NPLogger.d(TAG, "warmSession completed ready=$ready elapsedMs=${System.currentTimeMillis() - startedAtMs}")
+            return ready
         } finally {
             accessMutex.unlock()
         }
