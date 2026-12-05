@@ -93,7 +93,6 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
-import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
@@ -386,9 +385,8 @@ object PlayerManager {
 
     val audioEffectsSettingsFlow: StateFlow<AudioEffectsSettings>
         get() = audioEffectsOwner.settings
-    val audioEffectsOutputFlow: StateFlow<AudioEffectsOutput> get() = audioEffectsOwner.output
-    val audioOutputRouteFlow: StateFlow<AudioOutputRoute>
-        get() = audioEffectsOwner.route
+    val audioEffectsOutputFlow: StateFlow<AudioEffectsOutput>
+        get() = audioEffectsOwner.output
     val audioEffectsStatsFlow: StateFlow<AudioEffectsRuntimeStats>
         get() = AudioEffectsRuntimeState.stats
 

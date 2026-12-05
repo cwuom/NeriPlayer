@@ -81,7 +81,7 @@ class AudioEffectsOwnerTest {
 
         assertFalse(publisher.resolutions.last().active)
         assertEquals(2, publisher.resolutions.size)
-        assertEquals(AudioOutputRoute.BLUETOOTH, owner.route.value)
+        assertEquals(AudioOutputRoute.BLUETOOTH, owner.output.value.route)
         assertEquals(listOf(true, false), port.activeChanges)
     }
 

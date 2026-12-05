@@ -31,8 +31,6 @@ internal class AudioEffectsOwner(
 ) {
     private val mutableSettings = MutableStateFlow(AudioEffectsSettings())
     val settings: StateFlow<AudioEffectsSettings> = mutableSettings.asStateFlow()
-    private val mutableRoute = MutableStateFlow(AudioOutputRoute.SPEAKER)
-    val route: StateFlow<AudioOutputRoute> = mutableRoute.asStateFlow()
     private val mutableOutput = MutableStateFlow(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
     val output = mutableOutput.asStateFlow()
     private var persistJob: Job? = null
@@ -72,7 +70,6 @@ internal class AudioEffectsOwner(
     fun onRouteChanged(output: AudioEffectsOutput) {
         if (output == mutableOutput.value) return
         mutableOutput.value = output
-        mutableRoute.value = output.route
         publish("route")
     }
 
