@@ -5,8 +5,12 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.stats.toEntity
@@ -139,6 +143,13 @@ class PlaybackStatsInsightsRoomTest {
             assertEquals(listOf(60L, 0L, 0L, 0L, 0L, 0L, 0L), monday.weekdayListenMs)
             assertEquals(dayStartAt + 20, monday.earliestListenAt)
             assertEquals(1L, monday.activeDays)
+
+            for ((day, listenMs) in listOf(LocalDate.parse("2026-11-22") to 40L, LocalDate.parse("2026-11-23") to 60L)) {
+                val window = ListeningReportWindow(PlaybackStatsPeriod.DAY, day..day, ZoneOffset.UTC)
+                val report = store.readListeningReport(window)
+                assertEquals(listenMs, report.listenMs)
+                assertEquals(day, report.rhythm.earliestTrackListenDate)
+            }
         }
     }
 
@@ -149,20 +160,52 @@ class PlaybackStatsInsightsRoomTest {
         val november = ListeningReportPeriod(2026, 11)
         assertEquals(java.time.LocalDate.of(2024, 2, 29), ListeningReportPeriod(2024, 2).dates(today).endInclusive)
         withRoom { db, store ->
-            assertEquals(0L, store.readListeningReport(november, today, zone).trackCount)
+            assertEquals(0L, store.readListeningReport(november.window(today, zone)).trackCount)
             val song = track(1, "Artist", "Album", 100, monday)
             val legacy = track(2, "Other", "Album", 500, monday).copy(firstPlayedAt = monday - 32 * day)
             db.playbackStatsDao().upsertStats(listOf(song, legacy).map { it.toEntity() })
             db.playbackStatsDao().upsertBuckets(listOf(bucket(song).toEntity()))
-            val month = store.readListeningReport(november, today, zone)
+            val month = store.readListeningReport(november.window(today, zone))
             assertEquals(true, month.missingBreakdown)
             assertEquals(100L, month.listenMs)
             assertEquals("Song 1", month.tracks.single().name)
             assertEquals("Artist", month.artists.single().name)
-            val year = store.readListeningReport(ListeningReportPeriod(2026), today, zone)
-            assertEquals(today, year.dates.endInclusive)
+            val year = store.readListeningReport(ListeningReportPeriod(2026).window(today, zone))
+            assertEquals(today, year.window.dates?.endInclusive)
             assertEquals(600L, year.listenMs)
             assertEquals("Song 2", year.tracks.first().name)
+            val listened = java.time.Instant.ofEpochMilli(monday).atZone(zone).toLocalDate()
+            fun window(dates: ClosedRange<java.time.LocalDate>?) = ListeningReportWindow(PlaybackStatsPeriod.ALL, dates, zone)
+            assertEquals(100L, store.readListeningReport(window(listened..listened)).listenMs)
+            assertEquals(0L, store.readListeningReport(window(listened.plusDays(1)..today)).listenMs)
+            assertEquals(600L, store.readListeningReport(window(null)).listenMs)
+        }
+    }
+
+    @Test
+    fun allTimeReportsDistinguishUndatedPlaysFromKnownActiveDays() = runTest {
+        val all = ListeningReportWindow(PlaybackStatsPeriod.ALL, null, java.time.ZoneId.systemDefault())
+        withRoom { db, store ->
+            val known = track(1, "Artist", "Album", 100, monday)
+            val undated = track(2, "Other", "Album", 0, monday).copy(firstPlayedAt = monday - 2 * day)
+            val dao = db.playbackStatsDao()
+            dao.upsertStats(listOf(undated.toEntity()))
+            val legacyOnly = store.readListeningReport(all)
+            assertEquals(1L, legacyOnly.playCount)
+            assertEquals(0L, legacyOnly.activeDays)
+            assertEquals(Instant.ofEpochMilli(undated.firstPlayedAt).atZone(all.zone).toLocalDate(),
+                legacyOnly.rhythm.earliestTrackListenDate)
+            assertEquals(true, legacyOnly.missingBreakdown)
+            dao.upsertStats(listOf(known.toEntity()))
+            val knownDate = Instant.ofEpochMilli(known.firstPlayedAt).atZone(all.zone).toLocalDate()
+            dao.upsertBuckets(listOf(bucket(known).copy(recordedLocalDate = knownDate.toString()).toEntity()))
+            val mixed = store.readListeningReport(all)
+            assertEquals(legacyOnly.rhythm.earliestTrackListenDate, mixed.rhythm.earliestTrackListenDate)
+            assertEquals(2L, mixed.playCount)
+            assertEquals(1L, mixed.activeDays)
+            assertEquals(true, mixed.missingBreakdown)
+            dao.upsertStats(listOf(undated.copy(firstPlayedAt = monday).toEntity()))
+            assertEquals(false, store.readListeningReport(all).missingBreakdown)
         }
     }
 
