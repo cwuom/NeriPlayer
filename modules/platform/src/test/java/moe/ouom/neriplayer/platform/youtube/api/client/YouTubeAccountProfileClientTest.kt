@@ -114,6 +114,22 @@ class YouTubeAccountProfileClientTest {
     }
 
     @Test
+    fun `bootstrap without a login flag is a read failure rather than a sign out`() = runBlocking {
+        var requests = 0
+        val http = fixtureHttpClient { request ->
+            requests++
+            response(request, BOOTSTRAP.replace("\"LOGGED_IN\":true,", ""))
+        }
+        try {
+            val error = runCatching { YouTubeAccountProfileClient(http).getAccountProfile(AUTH) }.exceptionOrNull()
+            assertTrue(error is IOException)
+            assertEquals(1, requests)
+        } finally {
+            http.closeFixture()
+        }
+    }
+
+    @Test
     fun `bootstrap session index is used when authorization has no explicit selection`() = runBlocking {
         val requests = CopyOnWriteArrayList<Request>()
         val http = fixtureHttpClient { request ->

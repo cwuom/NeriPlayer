@@ -188,6 +188,46 @@ class SettingsAccountProfilesTest {
     }
 
     @Test
+    fun `youtube single guest page never confirms a sign out even on the last attempt`() = runTest {
+        clearYouTubeAccountProfileMemoryForTest()
+        val auth = YouTubeAuthBundle(cookieHeader = "SAPISID=synthetic; SID=synthetic", savedAt = 12L)
+        val snapshot = SettingsYouTubeAccountAuthorizationSnapshot(auth)
+        loadYouTubeAccountProfileIfCurrent(snapshot, { auth }, { true }) {
+            YouTubeAccountProfileResult.Loaded(YouTubeAccountProfile("Fixture", null))
+        }
+        val remembered = SettingsAccountProfileLoad.Loaded(SettingsAccountProfile("Fixture", null))
+
+        var errorsThenGuest = 0
+        assertEquals(
+            remembered,
+            loadYouTubeAccountProfileIfCurrent(snapshot, { auth }, { true }, retryDelaysMs = listOf(1L, 1L)) {
+                if (errorsThenGuest++ < 2) throw IOException("fixture proxy reset")
+                YouTubeAccountProfileResult.SignedOut
+            }
+        )
+        assertEquals(3, errorsThenGuest)
+
+        // 中间隔着一次读取失败的两次游客页不算连续
+        var guestErrorGuest = 0
+        assertEquals(
+            remembered,
+            loadYouTubeAccountProfileIfCurrent(snapshot, { auth }, { true }, retryDelaysMs = listOf(1L, 1L)) {
+                if (guestErrorGuest++ == 1) throw IOException("fixture proxy reset")
+                YouTubeAccountProfileResult.SignedOut
+            }
+        )
+        assertEquals(3, guestErrorGuest)
+
+        clearYouTubeAccountProfileMemoryForTest()
+        assertEquals(
+            SettingsAccountProfileLoad.Unavailable,
+            loadYouTubeAccountProfileIfCurrent(snapshot, { auth }, { true }, retryDelaysMs = emptyList()) {
+                YouTubeAccountProfileResult.SignedOut
+            }
+        )
+    }
+
+    @Test
     fun `youtube current account profile maps nickname and avatar without changing authorization`() = runTest {
         clearYouTubeAccountProfileMemoryForTest()
         val auth = YouTubeAuthBundle(cookieHeader = "SAPISID=synthetic-first; SID=synthetic-first", savedAt = 12L)

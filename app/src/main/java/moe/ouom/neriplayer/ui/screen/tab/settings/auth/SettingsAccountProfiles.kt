@@ -219,7 +219,7 @@ internal suspend fun loadYouTubeAccountProfileIfCurrent(
     loadProfile: suspend (YouTubeAuthBundle) -> YouTubeAccountProfileResult
 ): SettingsAccountProfileLoad {
     val attempts = retryDelaysMs.size + 1
-    var signedOutReads = 0
+    var consecutiveGuestPages = 0
     for (attempt in 0 until attempts) {
         if (attempt > 0) delay(retryDelaysMs[attempt - 1])
         // 用读取时的最新存档发请求, 快照里的 *PSIDTS 可能已经续期作废
@@ -242,15 +242,16 @@ internal suspend fun loadYouTubeAccountProfileIfCurrent(
                 return SettingsAccountProfileLoad.Loaded(profile)
             }
             YouTubeAccountProfileResult.SignedOut -> {
-                // 单次游客页可能撞上续期或风控抖动, 连续两次才算登录失效
-                signedOutReads++
-                if (signedOutReads >= 2 || attempt == attempts - 1) {
+                // 单次游客页可能撞上续期或风控抖动, 必须紧挨着读到两次才算登录失效;
+                // 重试用完时只有一次也不算, 按读取失败处理
+                consecutiveGuestPages++
+                if (consecutiveGuestPages >= 2) {
                     YouTubeAccountProfileMemory.forget()
                     return SettingsAccountProfileLoad.SignedOut
                 }
             }
             YouTubeAccountProfileResult.Unavailable -> return SettingsAccountProfileLoad.Unavailable
-            null -> Unit
+            null -> consecutiveGuestPages = 0
         }
     }
     return YouTubeAccountProfileMemory.recall(authorization.identity)

@@ -60,7 +60,10 @@ class YouTubeAccountProfileClient(private val okHttpClient: OkHttpClient) {
         )
         currentCoroutineContext().ensureActive()
         val bootstrap = YouTubeMusicParser.parseBootstrapConfig(html, snapshot.effectiveCookieHeader(), userAgent)
-        if (!bootstrap.loggedIn) return YouTubeAccountProfileResult.SignedOut
+        // 不完整的页面没有登录标志, 按读取失败交给调用方重试, 不能当成被登出
+        val loggedIn = YouTubeMusicParser.parseBootstrapLoggedInFlag(html)
+            ?: throw IOException("YouTube account profile bootstrap has no LOGGED_IN flag")
+        if (!loggedIn) return YouTubeAccountProfileResult.SignedOut
         val root = JSONObject(executeText(accountMenuRequest(snapshot, bootstrap, locale)))
         currentCoroutineContext().ensureActive()
         return parseYouTubeAccountProfile(root)
