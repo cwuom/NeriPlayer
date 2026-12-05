@@ -2,9 +2,6 @@ package moe.ouom.neriplayer.core.player.download.transfer
 
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
-import moe.ouom.neriplayer.data.model.download.DownloadProgress
-import moe.ouom.neriplayer.data.traffic.TrafficByteAccumulator
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -38,7 +35,7 @@ class AudioDownloadFileTransferResumeResetTest {
             .addInterceptor(Interceptor { chain -> partialContent(chain.request()) })
             .build()
         val transfer = AudioDownloadFileTransfer(
-            hooks = DirectHooks(),
+            hooks = RecordingTransferHooks(),
             readBufferBytes = 8_192L,
             preferredChunkSizeBytes = 1_048_576L
         )
@@ -68,62 +65,6 @@ class AudioDownloadFileTransferResumeResetTest {
             .header("ETag", "\"current\"")
             .body(BODY.toResponseBody("audio/mp4".toMediaType()))
             .build()
-    }
-
-    private class DirectHooks : AudioDownloadFileTransfer.Hooks {
-        override fun ensureDownloadNotCancelled(
-            songId: Long,
-            songKey: String,
-            destFile: File,
-            batchSessionId: Long?,
-            attemptId: Long?,
-            operationId: String?
-        ) = Unit
-
-        override fun <T> withWorkingFileMutation(
-            songKey: String,
-            stage: String,
-            batchSessionId: Long?,
-            attemptId: Long?,
-            operationId: String?,
-            block: () -> T
-        ): T = block()
-
-        override fun deleteWorkingFile(file: File?) {
-            deleteWorkingDownloadArtifacts(file)
-        }
-
-        override fun storageSpaceOwnerKey(
-            operationId: String?,
-            attemptId: Long?,
-            songKey: String,
-            file: File
-        ): String = "transfer-test:${file.absolutePath}"
-
-        override fun <T> executeTrackedCall(
-            client: OkHttpClient,
-            request: Request,
-            songKey: String,
-            operationId: String?,
-            block: (Response) -> T
-        ): T = client.newCall(request).execute().use(block)
-
-        override fun newTrafficAccumulator(): TrafficByteAccumulator =
-            TrafficByteAccumulator(Long.MAX_VALUE) {}
-
-        override fun markTransferNetworkActivity(
-            operationId: String?,
-            attemptId: Long?,
-            songKey: String,
-            transferGeneration: Long?
-        ) = Unit
-
-        override fun publishProgress(progress: DownloadProgress) = Unit
-
-        override fun resolveVisibleDownloadFileName(
-            requestedName: String,
-            actualName: String
-        ): String = requestedName
     }
 
     private companion object {

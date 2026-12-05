@@ -319,6 +319,36 @@ class AudioDownloadTransferPolicyTest {
         assertFalse(retry("   "))
     }
 
+    @Test
+    fun `signed googlevideo total needs lmt and clen on a googlevideo media url`() {
+        val signed = "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&lmt=17&clen=4500&sig=a"
+        assertEquals(4_500L, AudioDownloadTransferPolicy.signedGoogleVideoTotalBytes(signed))
+        for (url in listOf(
+            "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&clen=4500&sig=a",
+            "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&lmt=17&sig=a",
+            "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&lmt=0&clen=4500",
+            "https://cdn.example/videoplayback?id=track&itag=140&lmt=17&clen=4500"
+        )) {
+            assertNull(url, AudioDownloadTransferPolicy.signedGoogleVideoTotalBytes(url))
+        }
+    }
+
+    @Test
+    fun `signed googlevideo prefix resumes only for the same media version and length`() {
+        val renewed = "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&lmt=17&clen=4500&sig=new"
+        val recorded = WorkingResumeFingerprint(
+            sourceUrl = "https://rr1.googlevideo.com/videoplayback?id=track&itag=140&lmt=17&clen=4500&sig=old",
+            expectedContentLength = 4_500L
+        )
+        assertTrue(AudioDownloadTransferPolicy.hasResumeValidator(renewed, recorded))
+        assertFalse(AudioDownloadTransferPolicy.hasResumeValidator(renewed, null))
+        assertFalse(AudioDownloadTransferPolicy.hasResumeValidator(renewed.replace("lmt=17", "lmt=18"), recorded))
+        assertFalse(AudioDownloadTransferPolicy.hasResumeValidator(renewed.replace("itag=140", "itag=251"), recorded))
+        assertFalse(AudioDownloadTransferPolicy.hasResumeValidator(renewed, recorded.copy(expectedContentLength = 4_499L)))
+        assertFalse(AudioDownloadTransferPolicy.hasResumeValidator(renewed.replace("&lmt=17", ""), recorded))
+        assertTrue(AudioDownloadTransferPolicy.hasResumeValidator("https://cdn.example/audio.m4a", fingerprint("\"1\"")))
+    }
+
     private fun fingerprint(etag: String?): WorkingResumeFingerprint {
         return WorkingResumeFingerprint(
             sourceUrl = "https://cdn.example/audio.m4a",
