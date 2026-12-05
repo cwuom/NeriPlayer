@@ -17,6 +17,16 @@ import moe.ouom.neriplayer.R as AppR
 
 class AudioEffectsPresentationTest {
     @Test
+    fun `binding title omits only a leading output prefix and keeps hyphenated model names`() {
+        assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-ECHO"))
+        assertEquals("ECHO-Pro", deviceBindingLabel(AudioOutputRoute.USB, "usb-audio-ECHO-Pro"))
+        assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-ECHO"))
+        assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "Bluetooth-WH-1000XM5"))
+        assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "WH-1000XM5"))
+        assertEquals("USB-Audio-", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-"))
+    }
+
+    @Test
     fun `every built in preset has a display name`() {
         AudioEffectsBuiltInPresets.forEach { preset ->
             assertNotNull(preset.id, audioEffectsPresetNameRes(preset.id))

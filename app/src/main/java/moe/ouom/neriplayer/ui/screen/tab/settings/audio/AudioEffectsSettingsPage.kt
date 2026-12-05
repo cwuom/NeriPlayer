@@ -321,7 +321,7 @@ private fun AudioEffectsOverview(
         val bound = output.deviceKey in settings.deviceProfiles
         if (output.deviceKey != null) {
             AudioEffectsSwitchRow(
-                title = stringResource(AppR.string.audio_effects_bind_device, deviceLabel),
+                title = stringResource(AppR.string.audio_effects_bind_device, deviceBindingLabel(output.route, deviceLabel)),
                 description = stringResource(AppR.string.audio_effects_bind_device_desc),
                 checked = bound,
                 onCheckedChange = { enabled -> editor.settings { it.withDeviceBinding(output, enabled) } }
