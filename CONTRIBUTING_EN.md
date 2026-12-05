@@ -641,7 +641,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - Listening history sync (`core/player/report`):
   - NetEase and Bilibili each have a switch, off by default, shown on the accounts page rather than playback settings.
   - It only observes `currentSongFlow`, `isPlayingFlow`, and `playbackPositionFlow`; do not add report calls inside the playback core.
-  - NetEase uses the clientlog eapi endpoint as `os=osx`; the old weapi weblog returns success but is dropped server side, so do not switch back.
+  - NetEase uploads desktop-client NCBL logs (`_plv` / `_pld`, Zstandard frame) named after the phone (`Settings.Global.DEVICE_NAME`, or maker + model when unset), with a device ID derived from the login and that name, so one account on two phones shows two devices and renaming the phone starts a new one. A test-account run on 2026-12-05 showed the old eapi weblog (`os=osx`, random device ID) listed as an unknown device in the full listening device history and missing from the weekly ranking, and the web weapi weblog listed as web and also missing from the weekly ranking, so do not switch back to either (#858).
   - Bilibili heartbeats use the same parameters as PiliPlus and are skipped while the account has history paused.
   - Failed reports are only logged, never retried, and must not be treated as an expired login.
 - 32-bit high-resolution system output keeps the high-precision pipeline of regular system output and bypasses loudness normalization, channel balance, audio visualization, and in-app speed. When changing it, check the settings copy and tests together.

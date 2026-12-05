@@ -30,13 +30,8 @@ import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddTracksParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseFollowedArtistsParams
-import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_URL
-import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_USER_AGENT
+import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobble
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobbleIdentity
-import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseScrobbleHeader
-import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseScrobbleLogs
-import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseScrobblePayload
-import moe.ouom.neriplayer.platform.netease.api.request.neteaseScrobbleCookieHeader
 import moe.ouom.neriplayer.common.json.JsonUtil.jsonQuote
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
@@ -1387,42 +1382,30 @@ class NeteaseClient internal constructor(
         )
     }
 
-    // 同一进程内保持稳定，服务端按设备聚合客户端日志
-    private val scrobbleDeviceId: String = newNeteaseSessionCookieValue().uppercase(Locale.ROOT)
+    private val scrobbleUploader = NeteaseScrobbleUploader()
 
     /**
      * 听歌打卡，计入网易云的最近播放与听歌排行。
-     * 未登录时直接跳过；非 200 只抛出异常交给调用方记录，不能当作登录失效处理。
+     * 未登录时直接跳过；未被接收只抛出异常交给调用方记录，不能当作登录失效处理。
+     * durationSec 未知时传 0；completed 表示自然播完而不是中途切走；
+     * deviceName 是本机名称，网易云的播放记录按它显示设备。
      */
     @Throws(IOException::class)
-    suspend fun scrobbleSongCancellable(songId: Long, listenedSec: Long) {
+    suspend fun scrobbleSongCancellable(
+        songId: Long,
+        listenedSec: Long,
+        durationSec: Long,
+        completed: Boolean,
+        deviceName: String
+    ) {
         val session = sessionStore.currentSession()
         val musicU = session.persistedCookiesSnapshot()["MUSIC_U"]?.takeIf { it.isNotBlank() } ?: return
         withContext(Dispatchers.IO) { ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true) }
-        val identity = NeteaseScrobbleIdentity(
-            musicU = musicU,
-            csrf = session.requestCookiesForUrl(neteaseMainUrl)["__csrf"].orEmpty(),
-            deviceId = scrobbleDeviceId
-        )
-        // Cookie 必须与 eapi header 一致，不能让会话 CookieJar 覆盖成 os=pc
+        val identity = NeteaseScrobbleIdentity(musicU, session.requestCookiesForUrl(neteaseMainUrl), deviceName)
+        // Cookie 必须与加密元数据里的设备配置一致，不能让会话 CookieJar 混进网页端的 os=pc / appver
         val client = session.okHttpClient.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
-        val url = NETEASE_SCROBBLE_URL.toHttpUrl()
-        buildNeteaseScrobbleLogs(songId, listenedSec).forEach { log ->
-            val nowMs = System.currentTimeMillis()
-            val header = buildNeteaseScrobbleHeader(identity, nowMs, SecureRandom().nextInt(10_000))
-            val form = FormBody.Builder(StandardCharsets.UTF_8).apply {
-                NeteaseCrypto.eApiEncrypt(url.encodedPath, buildNeteaseScrobblePayload(log, header))
-                    .forEach { (name, value) -> add(name, value) }
-            }.build()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", NETEASE_SCROBBLE_USER_AGENT)
-                .header("Cookie", neteaseScrobbleCookieHeader(header))
-                .post(form)
-                .build()
-            val raw = executeRequestCancellable(client, request)
-            val code = runCatching { JSONObject(raw).optInt("code", -1) }.getOrDefault(-1)
-            if (code != 200) throw IOException("NetEase scrobble rejected: code=$code")
+        scrobbleUploader.upload(identity, NeteaseScrobble(songId, listenedSec, durationSec, completed)) { request ->
+            executeRequestCancellable(client, request)
         }
     }
 

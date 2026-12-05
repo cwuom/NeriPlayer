@@ -18,7 +18,7 @@ private const val REPORT_QUEUE_CAPACITY = 64
 internal interface PlatformPlayHistoryPort {
     fun neteaseSignedIn(): Boolean
     suspend fun biliSignedIn(): Boolean
-    suspend fun scrobbleNetease(songId: Long, listenedSec: Long)
+    suspend fun scrobbleNetease(songId: Long, listenedSec: Long, durationSec: Long, completed: Boolean)
     suspend fun resolveBiliTarget(song: SongItem): BiliPlayHistoryTarget?
     suspend fun reportBiliProgress(target: BiliPlayHistoryTarget, playedSec: Long)
 }
@@ -80,7 +80,12 @@ internal class PlatformPlayHistoryReporter(
         if (!shouldScrobbleNetease(event)) return
         report(PlayHistoryPlatform.NETEASE) {
             if (!port.neteaseSignedIn()) return@report
-            port.scrobbleNetease(songId = target.songId, listenedSec = event.listenedMs / 1000L)
+            port.scrobbleNetease(
+                songId = target.songId,
+                listenedSec = event.listenedMs / 1000L,
+                durationSec = event.song.durationMs.coerceAtLeast(0L) / 1000L,
+                completed = (event as? PlatformPlayReportEvent.Finished)?.completed == true
+            )
         }
     }
 

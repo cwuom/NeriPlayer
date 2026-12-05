@@ -447,7 +447,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 ### Other
 
 - Long-audio position memory never overrides a start position you set, and is not itself written back to third-party platform history.
-- Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes; Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
+- Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes, listed under this phone's name (such as OnePlus 15); Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
 - Bilibili SponsorBlock queries a public API and is disabled in Listen Together rooms.
 
 ---
@@ -459,7 +459,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 - Cache, downloads, local playlists, history, playback stats, settings, and auth data are stored on the device.
 - Metadata such as playlists, favorites, history, and playback stats syncs only when you enable GitHub or WebDAV sync.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
-- Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account.
+- Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.
 - Android system cloud backup and device transfer are disabled by default.
 - Access logs and risk-control policies on third-party platforms are handled under those platforms' own privacy policies.

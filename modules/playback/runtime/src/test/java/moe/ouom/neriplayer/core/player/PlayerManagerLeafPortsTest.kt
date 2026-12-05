@@ -61,6 +61,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
@@ -229,10 +230,22 @@ class PlayerManagerLeafPortsTest {
         val bili = mock(BiliClient::class.java)
         `when`(netease.hasLogin()).thenReturn(true)
         `when`(bili.hasPlayHistoryLogin()).thenReturn(false)
-        val port = AppPlatformPlayHistoryPort({ netease }, { bili })
+        val port = AppPlatformPlayHistoryPort({ netease }, { bili }, { "一加 15" })
 
         assertTrue(port.neteaseSignedIn())
         assertFalse(port.biliSignedIn())
+    }
+
+    @Test
+    fun `netease scrobbles carry the phone's own device name`() = runTest {
+        val netease = mock(NeteaseClient::class.java)
+        val port = AppPlatformPlayHistoryPort({ netease }, { mock(BiliClient::class.java) }, { "一加 15" })
+
+        port.scrobbleNetease(songId = 186016L, listenedSec = 200L, durationSec = 269L, completed = true)
+
+        // 挂起函数的续体参数每次都不同，直接看实际调用的前五个参数
+        val call = mockingDetails(netease).invocations.single { it.method.name == "scrobbleSongCancellable" }
+        assertEquals(listOf<Any>(186016L, 200L, 269L, true, "一加 15"), call.arguments.take(5))
     }
 
     @Test

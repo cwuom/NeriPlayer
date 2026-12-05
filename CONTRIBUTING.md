@@ -641,7 +641,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - 播放记录同步（`core/player/report`）：
   - 网易云与 Bilibili 各有一个开关，默认关闭，开关在账号页而不在播放设置页。
   - 只观察 `currentSongFlow`、`isPlayingFlow`、`playbackPositionFlow`，不在播放核心里加上报调用点。
-  - 网易云走 clientlog eapi 并以 `os=osx` 身份上报；旧的 weapi weblog 会返回成功但被服务端丢弃，不要改回去。
+  - 网易云按桌面客户端的 NCBL 加密日志（`_plv` / `_pld`，Zstd 帧）上传，设备名取本机名称（`Settings.Global.DEVICE_NAME`，没有时为厂商 + 型号），设备 ID 由登录态和设备名派生，同一账号登录在两台手机上各算一台设备，改设备名后算新设备。2026-12-05 用小号实测：旧的 eapi weblog（`os=osx`、随机设备 ID）在「完整听歌设备记录」里显示为未知设备且不进周排行，网页端 weapi weblog 显示为网页、同样不进周排行，不要改回这两种（#858）。
   - Bilibili 心跳参数与 PiliPlus 一致，账号暂停历史记录时不上报。
   - 上报失败只记日志，不重试，也不能当作登录失效处理。
 - 32-bit 高解析系统输出优先保留普通系统输出的高精度管线，并旁路响度均衡、声道平衡、音频可视化和应用内倍速。改动时同步确认设置文案和测试。
