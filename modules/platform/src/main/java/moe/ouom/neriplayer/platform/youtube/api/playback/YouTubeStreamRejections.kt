@@ -7,11 +7,13 @@ package moe.ouom.neriplayer.platform.youtube.api.playback
  * 某首歌某个 client 的流被拒后, 这首歌先问别的 client; 带 pot 的流连续被拒,
  * 说明这个会话铸出的 token 普遍不被认, 一段时间内整体先问不需要 token 的 client,
  * 省得每首歌都白付一次铸造、校验和回退. WEB_REMIX、WEB_CREATOR、TV 挂的是同一个会话 token,
- * 哪个 client 被拒都算数
+ * 哪个 client 被拒都算数. 铸不出 token、或不带 token 的流被拦下时同样先问不需要 token 的 client,
+ * 这种情况一次就够: 每首歌都要白等几秒, VISIONOS 却一次就成
  */
 internal object YouTubeStreamRejections {
     private const val GVS_REJECTION_THRESHOLD = 2
     private const val GVS_COOLDOWN_MS = 30L * 60L * 1000L
+    private const val TOKENLESS_FIRST_MS = 30L * 60L * 1000L
     private const val VIDEO_REJECTION_TTL_MS = 30L * 60L * 1000L
     private const val MAX_TRACKED_VIDEOS = 128
     private const val MAX_TRACKED_STREAMS = 128
@@ -19,6 +21,7 @@ internal object YouTubeStreamRejections {
     private val lock = Any()
     private var gvsRejections = 0
     private var gvsCoolingDownUntilMs = 0L
+    private var tokenlessFirstUntilMs = 0L
     private val rejectedClientsByVideo = LinkedHashMap<String, MutableMap<String, Long>>()
     // 同一条链接会从两个 repository、多次恢复里重复报上来, 只能算一次拒绝
     private val recordedStreams = LinkedHashSet<String>()
@@ -57,7 +60,23 @@ internal object YouTubeStreamRejections {
             ) {
                 gvsCoolingDownUntilMs = nowMs + GVS_COOLDOWN_MS
             }
+            if (!hadPoToken && clientName in DIRECT_CLIENTS_REQUIRING_PO_TOKEN) {
+                tokenlessFirstUntilMs = nowMs + TOKENLESS_FIRST_MS
+            }
             return true
+        }
+    }
+
+    /**
+     * 会话等了也没铸出 GVS token
+     *
+     * 这时要 token 的 client 解析一首就要白耗几秒 (等 token、尾字节探测) 才轮到 VISIONOS,
+     * 半小时内先问不需要 token 的 client; 要 token 的仍留在后面兜底登录才能放的内容
+     */
+    fun recordGvsTokenUnavailable(nowMs: Long = System.currentTimeMillis(), expectedGeneration: Long? = null) {
+        synchronized(lock) {
+            if (isStaleLocked(expectedGeneration)) return
+            tokenlessFirstUntilMs = nowMs + TOKENLESS_FIRST_MS
         }
     }
 
@@ -76,7 +95,11 @@ internal object YouTubeStreamRejections {
             clients?.entries?.removeAll { it.value <= nowMs }
             if (clients != null && clients.isEmpty()) rejectedClientsByVideo.remove(videoId)
             val rejected = clients?.keys?.toSet().orEmpty()
-            if (isGvsCoolingDownLocked(nowMs)) rejected + DIRECT_CLIENTS_REQUIRING_PO_TOKEN else rejected
+            if (isGvsCoolingDownLocked(nowMs) || nowMs < tokenlessFirstUntilMs) {
+                rejected + DIRECT_CLIENTS_REQUIRING_PO_TOKEN
+            } else {
+                rejected
+            }
         }
 
     fun isGvsCoolingDown(nowMs: Long = System.currentTimeMillis()): Boolean =
@@ -87,6 +110,7 @@ internal object YouTubeStreamRejections {
             generation++
             gvsRejections = 0
             gvsCoolingDownUntilMs = 0L
+            tokenlessFirstUntilMs = 0L
             rejectedClientsByVideo.clear()
             recordedStreams.clear()
         }

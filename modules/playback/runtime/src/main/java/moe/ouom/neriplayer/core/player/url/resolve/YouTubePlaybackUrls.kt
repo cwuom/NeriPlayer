@@ -85,6 +85,10 @@ internal class YouTubePlaybackUrls(
                     "NERI-PlayerManager",
                     "Resolved YouTube Music stream: videoId=$videoId, quality=$preferredQuality, recovery=${youtubeRecoveryStrategy != null}, preferM4a=$preferM4a, type=${resolvedPlayableAudio.streamType}, mime=${resolvedPlayableAudio.mimeType}, contentLength=${resolvedPlayableAudio.contentLength}, elapsedMs=${System.currentTimeMillis() - resolveStartedAtMs}"
                 )
+                // DLNA 由渲染器自己拉流，恢复和一起听分享也不会马上在本机打开这条直链
+                if (!requireDirectOverride && youtubeRecoveryStrategy == null) {
+                    youtubeMusicPlaybackRepository().warmStreamConnection(resolvedPlayableAudio)
+                }
                 SongUrlResult.Success(
                     url = resolvedPlayableAudio.url,
                     durationMs = resolvedPlayableAudio.durationMs.takeIf { it > 0L },

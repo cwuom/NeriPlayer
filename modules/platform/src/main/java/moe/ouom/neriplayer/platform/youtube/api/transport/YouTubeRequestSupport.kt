@@ -260,7 +260,9 @@ private fun YouTubeAuthBundle.stableAuthCacheCookieHeader(): String {
             ?.let { value -> stableCookies[key] = value }
     }
     if (stableCookies.isEmpty()) {
-        return effectiveCookieHeader()
+        // 游客态的访客 cookie 连 VISITOR_INFO1_LIVE 都会被响应反复换掉，拿它当指纹会让每次播放
+        // 都清空 bootstrap 和 PoToken 会话；游客 bootstrap 自带 visitorData，按 TTL 过期即可
+        return ""
     }
     return stableCookies.entries.joinToString("; ") { (key, value) -> "$key=$value" }
 }
