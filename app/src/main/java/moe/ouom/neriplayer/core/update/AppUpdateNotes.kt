@@ -17,7 +17,9 @@ internal object AppUpdateNotes {
     private val heading = Regex("^#{2,4}\\s+")
     private val bullet = Regex("^[*-]\\s+")
     private val link = Regex("\\[([^]]+)]\\([^)]+\\)")
-    private val pullRequestSuffix = Regex("(\\s+by @\\S+)?\\s+in https://\\S+$")
+    private val pullRequestSuffix = Regex("\\s+by @\\S+ in https://\\S+$")
+    // 只认 GitHub 生成的首次贡献句式，手写条目里的普通链接要原样保留
+    private val firstContributionSuffix = Regex("(made their first contribution) in https://\\S+$")
     private val referenceSuffix = Regex("\\s*[（(][^（）()]*#\\d+[^（）()]*[）)]\\s*$")
 
     fun parse(body: String): List<AppUpdateNoteSection> {
@@ -65,5 +67,6 @@ internal object AppUpdateNotes {
         .replace("**", "")
         .replace("`", "")
         .replace(pullRequestSuffix, "")
+        .replace(firstContributionSuffix, "$1")
         .trim()
 }

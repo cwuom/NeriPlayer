@@ -105,6 +105,17 @@ class AppUpdateNotesTest {
     }
 
     @Test
+    fun `plain links in hand written notes are kept`() {
+        // 只有生成式条目末尾的 PR 链接才去掉，手写条目里的普通链接要保留
+        val sections = AppUpdateNotes.parse("- Installation instructions in https://example.org/install")
+
+        assertEquals(
+            listOf(AppUpdateNoteSection("", listOf("Installation instructions in https://example.org/install"))),
+            sections
+        )
+    }
+
+    @Test
     fun `automatic checks run only for an enabled release channel once per interval`() {
         val interval = AppUpdatePolicy.AUTOMATIC_CHECK_INTERVAL_MS
         val now = 10 * interval
