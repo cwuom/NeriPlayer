@@ -15,11 +15,12 @@ val AudioEffectsGraphicBandFrequenciesHz: List<Float> = listOf(
     31.25f, 62.5f, 125f, 250f, 500f, 1_000f, 2_000f, 4_000f, 8_000f, 16_000f
 )
 
-enum class AudioOutputRoute(val storageValue: String) {
+enum class AudioOutputRoute(val storageValue: String, val supportsDeviceProfiles: Boolean = false) {
     SPEAKER("speaker"),
     WIRED("wired"),
-    BLUETOOTH("bluetooth"),
-    USB("usb"),
+    BLUETOOTH("bluetooth", true),
+    USB("usb", true),
+    HDMI("hdmi", true),
     OTHER("other");
 
     companion object {
@@ -37,7 +38,7 @@ data class AudioEffectsOutput(
     companion object {
         fun fromProductName(route: AudioOutputRoute, productName: CharSequence?): AudioEffectsOutput {
             val name = productName?.toString()?.trim()
-            if (route != AudioOutputRoute.BLUETOOTH && route != AudioOutputRoute.USB) return AudioEffectsOutput(route)
+            if (!route.supportsDeviceProfiles) return AudioEffectsOutput(route)
             if (name.isNullOrEmpty()) return AudioEffectsOutput(route)
             return AudioEffectsOutput(route, name)
         }

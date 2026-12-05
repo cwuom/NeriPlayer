@@ -13,6 +13,7 @@
     <string name="audio_effects_route_wired">Wired headphones</string>
     <string name="audio_effects_route_bluetooth">Bluetooth</string>
     <string name="audio_effects_route_usb">USB audio</string>
+    <string name="audio_effects_route_hdmi">HDMI</string>
     <string name="audio_effects_route_other">Other device</string>
     <string name="audio_effects_status_active">Processing · about %1$s of one CPU core</string>
     <string name="audio_effects_status_active_rate">Processing · %1$s · about %2$s of one CPU core</string>
@@ -216,7 +217,7 @@
     <string name="audio_effects_power_balanced_desc">A recommended balance of quality and battery</string>
     <string name="audio_effects_power_high_desc">Finer parameter changes and noise-shaped dither on 16-bit output. Uses slightly more battery.</string>
     <string name="audio_effects_per_output">Separate sound per device</string>
-    <string name="audio_effects_per_output_desc">Switch effects by output category. Bluetooth and USB devices can also have a preset for each product name.</string>
+    <string name="audio_effects_per_output_desc">Switch effects by output category. Bluetooth, USB and HDMI devices can also have a preset for each product name.</string>
     <string name="audio_effects_usb_apply">Use effects in USB exclusive mode</string>
     <string name="audio_effects_usb_apply_desc">Off by default to stay bit-perfect. Still skipped while bit-perfect output is on.</string>
     <string name="audio_effects_reset_all">Reset current sound</string>

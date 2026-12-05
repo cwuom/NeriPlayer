@@ -42,6 +42,28 @@ class AudioEffectsSettingsTest {
     }
 
     @Test
+    fun `HDMI inherits legacy other effects and restores separate display profiles`() {
+        val hdmi = AudioOutputRoute.HDMI
+        val tv = AudioEffectsOutput.fromProductName(hdmi, "TV")
+        val projector = AudioEffectsOutput.fromProductName(hdmi, "Projector")
+        val legacy = requireNotNull(AudioEffectsSettingsCodec.decodeOrNull(
+            """{"perOutputEnabled":true,"outputProfiles":{"other":{"enabled":true,"presetId":"rock"}}}"""
+        ))
+        val settings = legacy.withDeviceBinding(tv, true)
+            .updateProfileFor(hdmi, tv.deviceKey) { it.copy(presetId = "vocal_boost") }
+            .withDeviceBinding(projector, true)
+            .updateProfileFor(hdmi, projector.deviceKey) { it.copy(presetId = "bass_boost") }
+        val restored = requireNotNull(AudioEffectsSettingsCodec.decodeOrNull(AudioEffectsSettingsCodec.encode(settings)))
+        assertEquals("vocal_boost", restored.profileFor(hdmi, tv.deviceKey).presetId)
+        assertEquals("bass_boost", restored.profileFor(hdmi, projector.deviceKey).presetId)
+        assertEquals("rock", restored.withDeviceBinding(tv, false).profileFor(hdmi, tv.deviceKey).presetId)
+        val edited = restored.updateProfileFor(hdmi) { it.copy(presetId = "jazz") }
+        assertTrue(edited.profileFor(hdmi).enabled)
+        assertEquals("jazz", edited.profileFor(hdmi).presetId)
+        assertEquals("rock", edited.profileFor(AudioOutputRoute.OTHER).presetId)
+    }
+
+    @Test
     fun `normalization clamps unsafe values and repairs band lists`() {
         val sound = AudioEffectsSound(
             preampDb = 40f,

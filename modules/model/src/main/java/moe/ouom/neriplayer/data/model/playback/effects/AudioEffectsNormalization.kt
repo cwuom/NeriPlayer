@@ -95,7 +95,8 @@ fun AudioEffectsSettings.normalized(): AudioEffectsSettings = copy(
         .mapValues { it.value.normalized() },
     deviceProfiles = deviceProfiles
         .filterKeys { key ->
-            (key.startsWith("bluetooth:") || key.startsWith("usb:")) && key.substringAfter(':').isNotBlank()
+            AudioOutputRoute.fromStorageValue(key.substringBefore(':'))?.supportsDeviceProfiles == true &&
+                key.substringAfter(':', "").isNotBlank()
         }
         .mapValues { it.value.normalized() },
     userPresets = userPresets.mapNotNull { it.normalizedOrNull() }
@@ -137,8 +138,14 @@ private fun AudioEffectsSound.limiterNeutral(): Boolean =
             (limiterReleaseMs - NeutralSoundDefaults.limiterReleaseMs).isZero()
         )
 
+/** HDMI 以前属于“其他”，没有 HDMI 通用配置时沿用旧音效。 */
+fun AudioEffectsSettings.categoryProfileFor(route: AudioOutputRoute): AudioEffectsProfile {
+    val fallback = if (route == AudioOutputRoute.HDMI) outputProfiles[AudioOutputRoute.OTHER.storageValue] else null
+    return outputProfiles[route.storageValue] ?: fallback ?: main
+}
+
 fun AudioEffectsSettings.profileFor(route: AudioOutputRoute, deviceKey: String? = null): AudioEffectsProfile =
-    if (perOutputEnabled) deviceProfiles[deviceKey] ?: outputProfiles[route.storageValue] ?: main else main
+    if (perOutputEnabled) deviceProfiles[deviceKey] ?: categoryProfileFor(route) else main
 
 fun AudioEffectsSettings.withDeviceBinding(output: AudioEffectsOutput, enabled: Boolean): AudioEffectsSettings {
     val key = output.deviceKey ?: return this
@@ -160,7 +167,7 @@ fun AudioEffectsSettings.updateProfileFor(
         val updated = transform(deviceProfiles.getValue(deviceKey)).normalized()
         return copy(deviceProfiles = deviceProfiles + (deviceKey to updated))
     }
-    val current = outputProfiles[route.storageValue] ?: main
+    val current = categoryProfileFor(route)
     return copy(outputProfiles = outputProfiles + (route.storageValue to transform(current).normalized()))
 }
 

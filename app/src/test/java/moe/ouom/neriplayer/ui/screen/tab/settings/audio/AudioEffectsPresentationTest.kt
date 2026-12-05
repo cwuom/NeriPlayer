@@ -21,6 +21,7 @@ class AudioEffectsPresentationTest {
         assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-ECHO"))
         assertEquals("ECHO-Pro", deviceBindingLabel(AudioOutputRoute.USB, "usb-audio-ECHO-Pro"))
         assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-ECHO"))
+        assertEquals("TV-Pro", deviceBindingLabel(AudioOutputRoute.HDMI, "HDMI-ARC-TV-Pro"))
         assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "Bluetooth-WH-1000XM5"))
         assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "WH-1000XM5"))
         assertEquals("USB-Audio-", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-"))

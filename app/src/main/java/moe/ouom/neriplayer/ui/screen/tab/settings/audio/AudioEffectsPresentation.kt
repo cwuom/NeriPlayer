@@ -65,11 +65,13 @@ internal fun AudioEffectsPresetCategory?.tabLabelRes(): Int = when (this) {
 }
 
 private val usbNamePrefixes = listOf("USB-Audio-", "USB-")
+private val hdmiNamePrefixes = listOf("HDMI-eARC-", "HDMI-ARC-", "HDMI-Audio-", "HDMI-")
 private val bluetoothNamePrefixes = listOf("Bluetooth-Audio-", "Bluetooth-", "蓝牙-")
 
 internal fun deviceBindingLabel(route: AudioOutputRoute, productName: String): String {
     val prefixes = when (route) {
         AudioOutputRoute.USB -> usbNamePrefixes
+        AudioOutputRoute.HDMI -> hdmiNamePrefixes
         AudioOutputRoute.BLUETOOTH -> bluetoothNamePrefixes
         else -> return productName
     }
@@ -82,6 +84,7 @@ internal fun AudioOutputRoute.labelRes(): Int = when (this) {
     AudioOutputRoute.WIRED -> AppR.string.audio_effects_route_wired
     AudioOutputRoute.BLUETOOTH -> AppR.string.audio_effects_route_bluetooth
     AudioOutputRoute.USB -> AppR.string.audio_effects_route_usb
+    AudioOutputRoute.HDMI -> AppR.string.audio_effects_route_hdmi
     AudioOutputRoute.OTHER -> AppR.string.audio_effects_route_other
 }
 

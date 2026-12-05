@@ -113,6 +113,16 @@ class AudioOutputRouteMonitorPlaybackTest {
             listener.onRoutingChanged(track)
             assertEquals("bluetooth:${output.productName}", outputs.last().deviceKey)
         }
+        for (type in listOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC)) {
+            for (name in listOf("TV", "Projector", "TV", "HDMI", "HDMI_eARC", android.os.Build.MODEL, "")) {
+                current = device(type, name)
+                listener.onRoutingChanged(track)
+                assertEquals(AudioOutputRoute.HDMI, outputs.last().route)
+                val expected = if (name in listOf("TV", "Projector")) "hdmi:$name" else null
+                assertEquals(expected, outputs.last().deviceKey)
+            }
+        }
+        assertEquals(listOf(AudioDeviceInfo.TYPE_HDMI_EARC), audioOutputTypesForStreamDevices(0x40001))
         val dac = AudioEffectsOutput.fromProductName(AudioOutputRoute.USB, "Buds")
         monitor.onNativeOutputChanged(dac)
         assertEquals("usb:Buds", outputs.last().deviceKey)

@@ -41,9 +41,10 @@ private val SpeakerOutputTypes = setOf(
     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
     AUDIO_DEVICE_TYPE_BUILTIN_SPEAKER_SAFE
 )
+private const val AUDIO_DEVICE_TYPE_HDMI_EARC = 29
+private val HdmiOutputTypes = setOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AUDIO_DEVICE_TYPE_HDMI_EARC)
+private val GenericHdmiName = Regex("""hdmi(?:[ _-]?(?:audio|e?arc))?""", RegexOption.IGNORE_CASE)
 private val OtherOutputTypes = setOf(
-    AudioDeviceInfo.TYPE_HDMI,
-    AudioDeviceInfo.TYPE_HDMI_ARC,
     AudioDeviceInfo.TYPE_DOCK,
     AudioDeviceInfo.TYPE_FM
 )
@@ -83,20 +84,23 @@ private val StreamDeviceBits = listOf(
 
 /** 媒体流设备变化广播里的位掩码转成 AudioDeviceInfo 类型 */
 internal fun audioOutputTypesForStreamDevices(devices: Int): List<Int> =
-    StreamDeviceBits.filter { (bit, _) -> devices and bit != 0 }.map { it.second }.distinct()
+    // eARC 的设备值与 ARC 共用 0x40000 位。
+    if (devices == 0x40001) listOf(AUDIO_DEVICE_TYPE_HDMI_EARC)
+    else StreamDeviceBits.filter { (bit, _) -> devices and bit != 0 }.map { it.second }.distinct()
 
 internal fun AudioOutputRoute.Companion.fromDeviceType(type: Int): AudioOutputRoute? = when (type) {
     in UsbOutputTypes -> AudioOutputRoute.USB
     in WiredOutputTypes -> AudioOutputRoute.WIRED
     in BluetoothOutputTypes -> AudioOutputRoute.BLUETOOTH
     in SpeakerOutputTypes -> AudioOutputRoute.SPEAKER
+    in HdmiOutputTypes -> AudioOutputRoute.HDMI
     in OtherOutputTypes -> AudioOutputRoute.OTHER
     else -> null
 }
 
 /**
  * 没有系统路由结果时按媒体策略的常见优先级推断：
- * 蓝牙 > 有线 > USB > 其他外接 > 内置扬声器
+ * 蓝牙 > 有线 > USB > HDMI > 其他外接 > 内置扬声器
  */
 internal fun resolveAudioOutputRoute(routedTypes: List<Int>, connectedTypes: Collection<Int>): AudioOutputRoute {
     routedTypes.firstNotNullOfOrNull { AudioOutputRoute.fromDeviceType(it) }?.let { return it }
@@ -105,6 +109,7 @@ internal fun resolveAudioOutputRoute(routedTypes: List<Int>, connectedTypes: Col
         AudioOutputRoute.BLUETOOTH,
         AudioOutputRoute.WIRED,
         AudioOutputRoute.USB,
+        AudioOutputRoute.HDMI,
         AudioOutputRoute.OTHER
     ).firstOrNull { it in connected } ?: AudioOutputRoute.SPEAKER
 }
@@ -243,6 +248,10 @@ internal class AudioOutputRouteMonitor(
     private fun describeRoutedOutputs(devices: List<AudioDeviceInfo>): AudioEffectsOutput {
         val route = resolveAudioOutputRoute(devices.map { it.type }, emptyList())
         val device = devices.singleOrNull() ?: return AudioEffectsOutput(route)
-        return AudioEffectsOutput.fromProductName(route, device.productName)
+        val name = device.productName?.toString()?.trim()
+        if (route == AudioOutputRoute.HDMI && name != null && (name == Build.MODEL || GenericHdmiName.matches(name))) {
+            return AudioEffectsOutput(route)
+        }
+        return AudioEffectsOutput.fromProductName(route, name)
     }
 }
