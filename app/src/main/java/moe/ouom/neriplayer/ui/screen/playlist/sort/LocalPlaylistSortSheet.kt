@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.BottomSheetDefaults
@@ -65,12 +66,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.util.format.formatTotalDuration
@@ -237,18 +246,31 @@ internal fun LocalPlaylistSortStatusChip(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LocalPlaylistSortSheet(
-    order: LocalPlaylistSortOrder,
+    sort: LocalPlaylistSortBinding,
+    songs: List<SongItem>,
     canOrganize: Boolean,
-    statsLoading: Boolean,
-    onOrderChange: (LocalPlaylistSortOrder) -> Unit,
-    onSaveAsCustomOrder: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
+    val order = sort.order
+    val statsLoading = !sort.statsReady
+    val onOrderChange = sort.onOrderChange
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var importState by remember { mutableStateOf<PlaylistOrderImportState>(PlaylistOrderImportState.Idle) }
+    // 关闭动画期间按钮仍可点，只放行第一次，避免同一份顺序被提交两次
+    var dismissing by remember { mutableStateOf(false) }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importState = PlaylistOrderImportState.Loading
+        val snapshot = songs.toList()
+        scope.launch { importState = loadPlaylistOrderImport(context, uri, snapshot) }
+    }
 
     fun dismissThen(action: () -> Unit = {}) {
+        if (dismissing) return
+        dismissing = true
         scope.launch {
             runCatching { sheetState.hide() }
             onDismissRequest()
@@ -317,9 +339,69 @@ internal fun LocalPlaylistSortSheet(
                     else AppR.string.playlist_sort_save_custom_summary
                 ),
                 enabled = canOrganize && !order.isCustomOrder && !statsLoading,
-                onClick = { dismissThen(onSaveAsCustomOrder) }
+                onClick = { dismissThen(sort.onSaveAsCustomOrder) }
+            )
+
+            Spacer(Modifier.height(8.dp))
+            // 导入只看歌名和歌手，不依赖播放统计，统计加载中也可以用
+            PlaylistOrderImportSection(
+                state = importState,
+                enabled = canOrganize,
+                onPickFile = { importPicker.launchOrShowUnavailable(context, PLAYLIST_ORDER_DOCUMENT_MIME_TYPES) },
+                onApply = { match -> dismissThen { sort.onImportOrder(match) } }
             )
         }
+    }
+}
+
+@Composable
+private fun PlaylistOrderImportSection(
+    state: PlaylistOrderImportState,
+    enabled: Boolean,
+    onPickFile: () -> Unit,
+    onApply: (PlaylistOrderMatch) -> Unit
+) {
+    if (state !is PlaylistOrderImportState.Matched) {
+        val summary = when (state) {
+            PlaylistOrderImportState.Loading -> stringResource(AppR.string.playlist_sort_import_busy)
+            is PlaylistOrderImportState.Failed -> state.formatArg?.let { stringResource(state.messageRes, it) }
+                ?: stringResource(state.messageRes)
+            else -> stringResource(AppR.string.playlist_sort_import_summary)
+        }
+        SortOrganizeRow(
+            icon = Icons.Outlined.UploadFile,
+            title = stringResource(AppR.string.playlist_sort_import_action),
+            summary = summary,
+            enabled = enabled && state != PlaylistOrderImportState.Loading,
+            onClick = onPickFile
+        )
+        return
+    }
+    val match = state.match
+    val matchedSummary = stringResource(
+        AppR.string.playlist_sort_import_matched,
+        match.matchedCount,
+        match.unmatchedEntries.size
+    )
+    val unmatchedPreview = previewUnmatchedEntries(match.unmatchedEntries)
+    val summary = if (unmatchedPreview.isEmpty()) {
+        matchedSummary
+    } else {
+        val unmatchedSummary = stringResource(
+            AppR.string.playlist_sort_import_unmatched,
+            unmatchedPreview.joinToString("、")
+        )
+        "$matchedSummary · $unmatchedSummary"
+    }
+    SortOrganizeRow(
+        icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+        title = stringResource(AppR.string.playlist_sort_import_apply),
+        summary = summary,
+        enabled = enabled,
+        onClick = { onApply(match) }
+    )
+    HapticTextButton(onClick = onPickFile, enabled = enabled) {
+        Text(stringResource(AppR.string.playlist_sort_import_again))
     }
 }
 

@@ -844,11 +844,9 @@ internal fun LocalPlaylistDetailModernContent(
                 }
                 if (showSortSheet) {
                     LocalPlaylistSortSheet(
-                        order = sort.order,
+                        sort = sort,
+                        songs = localSongs,
                         canOrganize = sort.canOrganize && !blockSync,
-                        statsLoading = !sort.statsReady,
-                        onOrderChange = sort.onOrderChange,
-                        onSaveAsCustomOrder = sort.onSaveAsCustomOrder,
                         onDismissRequest = { showSortSheet = false }
                     )
                 }
