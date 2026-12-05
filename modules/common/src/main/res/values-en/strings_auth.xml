@@ -17,6 +17,13 @@
     <string name="login_save_cookie">Import Cookie and Sign In</string>
     <string name="login_sending">Sending…</string>
     <string name="login_logging_in">Logging in…</string>
+    <string name="login_phone">Phone</string>
+    <string name="login_phone_mode_sms">SMS Code</string>
+    <string name="login_phone_mode_password">Password</string>
+    <string name="login_country_code">Code</string>
+    <string name="login_phone_number">Phone Number</string>
+    <string name="login_password">Password</string>
+    <string name="login_phone_privacy_hint">Your phone number and password go only to NetEase Cloud Music. The password is never stored on this device.</string>
     <string name="settings_cookie_cancelled">Cookie read cancelled</string>
     <string name="settings_bili_login_success">Bilibili login successful</string>
     <string name="settings_netease_login_success">NetEase login successful</string>

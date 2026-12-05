@@ -719,45 +719,6 @@ class NeteaseClient internal constructor(
         return request(url, params, CryptoMode.LINUX, "POST", usePersistedCookies)
     }
 
-    // 认证相关
-    @Throws(IOException::class)
-    fun loginByPhone(phone: String, password: String, countryCode: Int = 86, remember: Boolean = true): String {
-        val params = mutableMapOf<String, Any>(
-            "phone" to phone,
-            "countrycode" to countryCode,
-            "remember" to remember.toString(),
-            "password" to NeteaseCrypto.md5Hex(password),
-            "type" to "1"
-        )
-        return callEApi("/w/login/cellphone", params, usePersistedCookies = false)
-    }
-
-    @Throws(IOException::class)
-    fun sendCaptcha(phone: String, ctcode: Int = 86): String {
-        val url = "https://interface.music.163.com/weapi/sms/captcha/sent"
-        val params = mapOf("cellphone" to phone, "ctcode" to ctcode.toString())
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = false)
-    }
-
-    @Throws(IOException::class)
-    fun verifyCaptcha(phone: String, captcha: String, ctcode: Int = 86): String {
-        val url = "https://interface.music.163.com/weapi/sms/captcha/verify"
-        val params = mapOf("cellphone" to phone, "captcha" to captcha, "ctcode" to ctcode.toString())
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = false)
-    }
-
-    @Throws(IOException::class)
-    fun loginByCaptcha(phone: String, captcha: String, ctcode: Int = 86, remember: Boolean = true): String {
-        val params = mutableMapOf<String, Any>(
-            "phone" to phone,
-            "countrycode" to ctcode.toString(),
-            "remember" to remember.toString(),
-            "type" to "1",
-            "captcha" to captcha
-        )
-        return callEApi("/w/login/cellphone", params, usePersistedCookies = false)
-    }
-
     // 业务接口
     @Throws(IOException::class)
     fun getRecommendedPlaylists(
