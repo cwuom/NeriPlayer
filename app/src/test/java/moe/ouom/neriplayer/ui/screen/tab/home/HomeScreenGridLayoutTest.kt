@@ -1,12 +1,16 @@
 package moe.ouom.neriplayer.ui.screen.tab.home
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,11 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -29,6 +37,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteasePlaylistSectionState
@@ -39,6 +48,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -96,16 +106,70 @@ class HomeScreenGridLayoutTest {
         assertTwoColumnHome(widthDp = 320f, density = 2.75f)
     }
 
-    private fun assertTwoColumnHome(widthDp: Float, density: Float) {
-        val playlists = List(6) { index ->
-            PlaylistSummary(
-                id = index + 1L,
-                name = "Grid playlist ${index + 1}",
-                picUrl = "",
-                playCount = 0L,
-                trackCount = 1
-            )
+    @Test
+    fun cleanHomeGridReachesTheScreenBottomUnderTheGestureBar() {
+        val playlists = gridPlaylists(count = 12)
+        val factory = homeViewModelFactory(playlists)
+        lateinit var gridState: LazyGridState
+        var density = 0f
+
+        composeRule.setContent {
+            if (contentVisible) {
+                val owner = requireNotNull(LocalViewModelStoreOwner.current)
+                remember(owner) { ViewModelProvider(owner, factory)[HomeViewModel::class.java] }
+                val localDensity = LocalDensity.current
+                SideEffect { density = localDensity.density }
+                gridState = rememberLazyGridState()
+                // 导航宿主给的底部预留已经包含悬浮底栏和手势条
+                CompositionLocalProvider(LocalMiniPlayerHeight provides BottomChromeReserve) {
+                    CleanHomeTheme {
+                        Box(Modifier.fillMaxSize().testTag(HostTag)) {
+                            HomeScreen(
+                                showContinueCard = false,
+                                showTrendingCard = false,
+                                showRadarCard = false,
+                                showRecommendedCard = true,
+                                offlineMode = false,
+                                gridState = gridState,
+                                radarPlaylistListState = rememberLazyListState(),
+                                topAppBarState = rememberTopAppBarState()
+                            )
+                        }
+                    }
+                }
+            }
         }
+
+        val host = composeRule.onNodeWithTag(HostTag).fetchSemanticsNode().boundsInRoot
+        val viewport = composeRule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            "首页网格的可见区域要一直延伸到屏幕底边，不能在手势条下方留出一截背景",
+            host.bottom,
+            viewport.bottom,
+            0.5f
+        )
+
+        composeRule.runOnIdle { gridState.dispatchRawDelta(100_000f) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertFalse("夹具必须能滚到底", gridState.canScrollForward) }
+        val lastCard = cardBounds(playlists.last().name)
+        assertTrue(
+            "滚到底时最后一张卡片仍要停在底栏预留区上方",
+            lastCard.bottom <= host.bottom - BottomChromeReserve.value * density + 0.5f
+        )
+    }
+
+    private fun gridPlaylists(count: Int) = List(count) { index ->
+        PlaylistSummary(
+            id = index + 1L,
+            name = "Grid playlist ${index + 1}",
+            picUrl = "",
+            playCount = 0L,
+            trackCount = 1
+        )
+    }
+
+    private fun homeViewModelFactory(playlists: List<PlaylistSummary>): ViewModelProvider.Factory {
         val state = MutableStateFlow(
             HomeUiState(
                 homeSourceReady = true,
@@ -120,10 +184,28 @@ class HomeScreenGridLayoutTest {
         // 只替换会启动网络加载的数据源，页面和普通歌单卡片保持真实渲染
         val viewModel = mock(HomeViewModel::class.java)
         `when`(viewModel.uiState).thenReturn(state)
-        val factory = object : ViewModelProvider.Factory {
+        return object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
                 requireNotNull(modelClass.cast(viewModel))
         }
+    }
+
+    @Composable
+    private fun CleanHomeTheme(content: @Composable () -> Unit) {
+        NeriTheme(
+            followSystemDark = false,
+            forceDark = false,
+            dynamicColor = false,
+            seedColorHex = "6750A4",
+            uiStyle = UiStyle.Clean,
+            animateColors = false,
+            content = content
+        )
+    }
+
+    private fun assertTwoColumnHome(widthDp: Float, density: Float) {
+        val playlists = gridPlaylists(count = 6)
+        val factory = homeViewModelFactory(playlists)
         val selectedPlaylists = mutableListOf<PlaylistSummary>()
         var actualDensity = 0f
         var actualWindowWidthDp = 0f
@@ -138,14 +220,7 @@ class HomeScreenGridLayoutTest {
                     actualDensity = localDensity.density
                     actualWindowWidthDp = windowSize.width / localDensity.density
                 }
-                NeriTheme(
-                    followSystemDark = false,
-                    forceDark = false,
-                    dynamicColor = false,
-                    seedColorHex = "6750A4",
-                    uiStyle = UiStyle.Clean,
-                    animateColors = false
-                ) {
+                CleanHomeTheme {
                     Surface(Modifier.fillMaxSize()) {
                         HomeScreen(
                             showContinueCard = false,
@@ -182,4 +257,9 @@ class HomeScreenGridLayoutTest {
 
     private fun cardBounds(name: String): Rect = composeRule.onNodeWithText(name)
         .assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+
+    private companion object {
+        const val HostTag = "home-grid-host"
+        val BottomChromeReserve = 112.dp
+    }
 }

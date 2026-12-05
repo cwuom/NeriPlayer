@@ -519,7 +519,8 @@ fun LibraryScreen(
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier
-                .padding(horizontal = pageHorizontalPadding, vertical = 12.dp)
+                // 底部不留外边距，列表要延伸到手势条下方
+                .padding(start = pageHorizontalPadding, end = pageHorizontalPadding, top = 12.dp)
                 .widthIn(max = 1180.dp)
                 .fillMaxWidth()
                 .weight(1f)

@@ -50,7 +50,7 @@
     "DownloadProgressScreen(()->Unit,LazyListState)": 502
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/history/RecentScreen.kt": {
-    "RecentScreen(()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 325
+    "RecentScreen(()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 323
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/host/ExploreHostScreen.kt": {
     "ExploreHostScreen((YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,(BiliUploaderSummary)->Unit,Boolean,(List<SongItem>,Int)->Unit,(List<SongItem>,Int,String?)->Unit,(PlaylistSummary)->String?,(SongItem)->Unit,(SongItem)->Unit,(SongItem)->Unit,(VideoBasicInfo,Int,String)->Unit,MainTabReselectRequests?,Boolean,HostSceneRenderer)": 347
@@ -83,7 +83,7 @@
     "BiliPlaylistDetailScreen(BiliPlaylist,()->Unit,(List<BiliVideoItem>,Int)->Unit,(VideoBasicInfo,Int,String)->Unit,Boolean,Boolean)": 796
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/LocalArtistDetailScreen.kt": {
-    "LocalArtistDetailScreen(String,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 389
+    "LocalArtistDetailScreen(String,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 387
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/LocalPlaylistDetailModernContent.kt": {
     "LocalPlaylistDetailModernContent(LocalPlaylistDetailModernContentScope)": 1140
@@ -101,10 +101,10 @@
     "DetailScreen(NeteaseCollectionDetailUiState,Long,String,String?,()->Unit,(()->Unit)?,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 630
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/YouTubeMusicPlaylistDetailScreen.kt": {
-    "YouTubeMusicPlaylistDetailScreen(YouTubeMusicPlaylist,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 696
+    "YouTubeMusicPlaylistDetailScreen(YouTubeMusicPlaylist,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 693
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/detail/PlaylistModernDetailFrame.kt": {
-    "PlaylistModernDetailFrame(PlaylistModernDetailHeader,PlaylistModernDetailSearch,LazyListState,SnackbarHostState,()->Unit,Int?,()->Unit,(()->Unit)?,String?,Modifier,Modifier,RowScope.(Color)->Unit,RowScope.()->Unit,ColumnScope.(Color)->Unit,()->Unit,LazyListScope.()->Unit,()->Unit)": 392
+    "PlaylistModernDetailFrame(PlaylistModernDetailHeader,PlaylistModernDetailSearch,LazyListState,SnackbarHostState,()->Unit,Int?,()->Unit,(()->Unit)?,String?,Modifier,Modifier,RowScope.(Color)->Unit,RowScope.()->Unit,ColumnScope.(Color)->Unit,()->Unit,LazyListScope.()->Unit,()->Unit)": 390
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/history/LocalPlaylistHistorySheet.kt": {
     "LocalPlaylistHistorySheet(Long?,()->Unit)": 273
