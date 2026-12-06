@@ -128,6 +128,15 @@ internal class FakeGenericUrlPrefetchPort(private val scope: CoroutineScope) : G
     override fun isNeteaseLocalFallbackEnabled(): Boolean = localFallbackEnabled
     override fun isReadableLocalMediaUri(url: String): Boolean = url in readableLocalUris
     override suspend fun resolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult? = localFallback(song)
+
+    var refusalPremises = PrefetchRefusalContext(
+        neteaseAccountKey = "account-a",
+        alternateSourcesDeferred = false,
+        localFallbackEnabled = false,
+        autoBiliSourceEnabled = false
+    )
+
+    override fun refusalContext(): PrefetchRefusalContext = refusalPremises
 }
 
 /** 默认播放器尚未初始化，前置检查到此为止；需要走完检查的测试再提供播放器、队列和网络 */
