@@ -6,6 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -13,7 +14,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.core.player.runtime.prefetch.GENERIC_URL_PREFETCH_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
 import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
@@ -67,7 +70,7 @@ class GenericUrlPrefetchOwnerTest {
         assertEquals(listOf(QUEUE[1]), port.resolvedSongs)
         assertNull("finished prefetch frees the slot", owner.inFlightJob)
         assertNull(owner.inFlightKey)
-        assertEquals("https://cdn.test/2.mp3", owner.consume("key-2", QUEUE[1])?.url)
+        assertEquals("https://cdn.test/2.mp3", owner.consumedUrl("key-2", QUEUE[1]))
         assertNull("a prefetched url is handed over only once", owner.consume("key-2", QUEUE[1]))
     }
 
@@ -91,25 +94,102 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
-    fun `shuffle and repeat one cancel the running prefetch`() = runTest {
+    fun `shuffle prefetches the next track of the reordered queue but never wraps into a reshuffle`() = runTest {
+        val (owner, port) = fixture()
+        port.shuffleEnabled = true
+        port.resolve = { song -> SongUrlResult.Success(url = "https://cdn.test/${song.id}.mp3") }
+
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertEquals("the shuffled queue is played in order", listOf(QUEUE[1]), port.resolvedSongs)
+
+        val running = Job()
+        owner.adoptInFlightForTest(running, "key-1")
+        port.index = QUEUE.lastIndex
+        port.repeat = Player.REPEAT_MODE_ALL
+        owner.prefetchNextTrack()
+
+        assertTrue("wrapping reshuffles, so the first track is unknown", running.isCancelled)
+        assertNull(owner.inFlightKey)
+        assertEquals(1, port.resolvedSongs.size)
+    }
+
+    @Test
+    fun `repeat one cancels the running prefetch`() = runTest {
         val (owner, port) = fixture()
         val running = Job()
         owner.adoptInFlightForTest(running, "key-2")
+        port.repeat = Player.REPEAT_MODE_ONE
 
-        port.shuffleEnabled = true
         owner.prefetchNextTrack()
 
         assertTrue(running.isCancelled)
         assertNull(owner.inFlightKey)
-
-        val again = Job()
-        owner.adoptInFlightForTest(again, "key-2")
-        port.shuffleEnabled = false
-        port.repeat = Player.REPEAT_MODE_ONE
-        owner.prefetchNextTrack()
-
-        assertTrue(again.isCancelled)
         assertTrue(port.resolvedSongs.isEmpty())
+    }
+
+    @Test
+    fun `a queue change retargets the prefetch only once the current track is ready`() = runTest {
+        val (owner, port) = fixture()
+        port.currentTrackReady = false
+
+        owner.retargetNextTrack()
+        assertNull("a starting track leaves the prefetch to its READY callback", owner.inFlightKey)
+
+        port.currentTrackReady = true
+        port.playlist = listOf(QUEUE[0], QUEUE[2], QUEUE[1])
+        owner.retargetNextTrack()
+        assertEquals("key-3", owner.inFlightKey)
+        owner.cancel("test_done")
+    }
+
+    @Test
+    fun `the prefetch resolves with a short retry budget`() = runTest {
+        val (owner, port) = fixture()
+
+        owner.prefetchNextTrack()
+        runCurrent()
+
+        assertEquals(GENERIC_URL_PREFETCH_RETRY_COUNT, port.retryBudgets.single().maxRetries)
+    }
+
+    @Test
+    fun `a definitive failure is handed to the waiting playback and not prefetched again`() = runTest {
+        val (owner, port) = fixture()
+        val gate = CompletableDeferred<SongUrlResult>()
+        port.resolve = { gate.await() }
+        port.failureKind = SongUrlFailureKind.DEFINITIVE
+        owner.prefetchNextTrack()
+        runCurrent()
+
+        val waiting = async { owner.consume("key-2", QUEUE[1]) }
+        runCurrent()
+        gate.complete(SongUrlResult.Failure)
+
+        assertSame(SongUrlResult.Failure, waiting.await())
+        owner.prefetchNextTrack()
+        assertNull("a remembered refusal is not prefetched again", owner.inFlightJob)
+        assertEquals(1, port.resolvedSongs.size)
+        assertNull("an older refusal is not handed to playback", owner.consume("key-2", QUEUE[1]))
+    }
+
+    @Test
+    fun `unconfirmed and transient failures are neither handed over nor remembered`() = runTest {
+        val (owner, port) = fixture()
+        listOf(SongUrlFailureKind.UNCONFIRMED, SongUrlFailureKind.TRANSIENT).forEach { kind ->
+            val gate = CompletableDeferred<SongUrlResult>()
+            port.resolve = { gate.await() }
+            port.failureKind = kind
+            owner.prefetchNextTrack()
+            runCurrent()
+
+            val waiting = async { owner.consume("key-2", QUEUE[1]) }
+            runCurrent()
+            gate.complete(SongUrlResult.Failure)
+
+            assertNull("$kind falls back to a full resolve", waiting.await())
+        }
+        assertEquals("every failure is prefetched again", 2, port.resolvedSongs.size)
     }
 
     @Test
@@ -254,7 +334,7 @@ class GenericUrlPrefetchOwnerTest {
         port.resolve = { SongUrlResult.Success(url = LOCAL_URI) }
         owner.prefetchNextTrack()
         runCurrent()
-        assertEquals(LOCAL_URI, owner.consume("key-2", QUEUE[1])?.url)
+        assertEquals(LOCAL_URI, owner.consumedUrl("key-2", QUEUE[1]))
         assertTrue("local files never enter the player cache", cachePort.synchronizedKeys.isEmpty())
 
         port.resolve = { SongUrlResult.Success(url = "http://plain.test/2.mp3") }
@@ -356,7 +436,7 @@ class GenericUrlPrefetchOwnerTest {
         owner.prefetchNextTrack()
         requireNotNull(owner.inFlightJob).join()
         assertTrue("playback owns the media key", cachePort.synchronizedKeys.isEmpty())
-        assertEquals("https://cdn.test/2.mp3", owner.consume("key-2", QUEUE[1])?.url)
+        assertEquals("https://cdn.test/2.mp3", owner.consumedUrl("key-2", QUEUE[1]))
 
         demand.clear("played")
         cachePort.synchronization = CachedPlaybackDescriptorSynchronizationResult.SKIPPED
@@ -395,7 +475,7 @@ class GenericUrlPrefetchOwnerTest {
 
         assertFalse("the failure stays inside the media prefetch", job.isCancelled)
         assertEquals(1, cachePort.cacheSizeReads)
-        assertEquals("https://cdn.test/2.mp3", owner.consume("key-2", QUEUE[1])?.url)
+        assertEquals("https://cdn.test/2.mp3", owner.consumedUrl("key-2", QUEUE[1]))
     }
 
     @Test
@@ -425,6 +505,9 @@ class GenericUrlPrefetchOwnerTest {
             Dispatchers.resetMain()
         }
     }
+
+    private suspend fun GenericUrlPrefetchOwner.consumedUrl(key: String, song: SongItem): String? =
+        (consume(key, song) as? SongUrlResult.Success)?.url
 
     private fun directResult() = SongUrlResult.Success(
         url = "https://cdn.test/2.mp3",

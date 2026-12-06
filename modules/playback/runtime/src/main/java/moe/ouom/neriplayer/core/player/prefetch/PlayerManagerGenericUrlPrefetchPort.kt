@@ -1,10 +1,14 @@
 package moe.ouom.neriplayer.core.player.prefetch
 
+import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.url.resolve.isDirectStreamUrl as isDirectPlaybackStreamUrl
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
@@ -12,6 +16,14 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
     override fun ioScope(): CoroutineScope = PlayerManager.ioScope
 
     override fun isApplicationInitialized(): Boolean = PlayerManager.isApplicationInitialized()
+
+    // 与 READY 回调里的预取条件一致：投屏时本机不播放，切歌途中的旧状态也不算；
+    // 局域网一起听由 LAN 引擎发声并往同一个状态流写 READY，本机播放器并没有就绪
+    override fun isCurrentTrackReady(): Boolean =
+        PlayerManager.playerPlaybackStateFlow.value == Player.STATE_READY &&
+            PlayerManager.playbackAttempt.acceptsPlayerCallback() &&
+            !DlnaCastManager.isCastingActive() &&
+            !LanPlaybackBinding.externalAudio
 
     override fun isShuffleEnabled(): Boolean = PlayerManager.player.shuffleModeEnabled
 
@@ -29,12 +41,14 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
 
     override fun cacheKey(song: SongItem): String = PlayerManager.computeCacheKey(song)
 
-    override suspend fun resolveForPrefetch(song: SongItem): SongUrlResult = PlayerManager.songUrlResolver.resolveSongUrl(
-        song = song,
-        allowGenericPrefetchCache = false,
-        sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
-        shouldApplyCacheMutation = { false }
-    )
+    override suspend fun resolveForPrefetch(song: SongItem, retryBudget: SongUrlRetryBudget): SongUrlResult =
+        PlayerManager.songUrlResolver.resolveSongUrl(
+            song = song,
+            allowGenericPrefetchCache = false,
+            sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
+            shouldApplyCacheMutation = { false },
+            retryBudget = retryBudget
+        )
 
     override fun currentTrackDurationMs(): Long = maxOf(
         PlayerManager.playbackDurationFlow.value,

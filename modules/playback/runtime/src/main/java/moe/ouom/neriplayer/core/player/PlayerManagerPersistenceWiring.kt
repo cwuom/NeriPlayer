@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.core.player.playback.ServerPlaybackRecovery
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.playback.volume.PlaybackVolumeOwner
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
+import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
@@ -211,7 +212,8 @@ internal object PlayerManagerPersistenceWiring {
         playbackResume: PlaybackResumeOwner,
         playbackAttempt: PlaybackAttemptOwner,
         heartbeat: PlaybackHeartbeat,
-        persistence: PlayerStatePersistence
+        persistence: PlayerStatePersistence,
+        genericUrlPrefetch: GenericUrlPrefetchOwner
     ): PlaybackQueueCommands = PlaybackQueueCommands(
         engine = engine,
         nowPlaying = nowPlaying,
@@ -222,6 +224,7 @@ internal object PlayerManagerPersistenceWiring {
         playbackAttempt = playbackAttempt,
         heartbeat = heartbeat,
         persistence = persistence,
+        genericUrlPrefetch = genericUrlPrefetch,
         port = PlayerManagerPlaybackQueueCommandsPort
     )
 
