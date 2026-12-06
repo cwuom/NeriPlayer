@@ -115,19 +115,30 @@ internal fun sortItems(
         DislikeSortField.NAME -> compareByText(collator) { it.name }
         DislikeSortField.SUBTITLE -> compareByText(collator) { it.subtitle }
         DislikeSortField.CREATED_TIME -> compareBy { it.entry.createdAtMs }
-        DislikeSortField.SUPPRESS_COUNT -> Comparator<DislikeListItem> { left, right ->
-            val leftCount = left.entry.suppressCount
-            val rightCount = right.entry.suppressCount
-            when {
-                leftCount == null && rightCount == null -> 0
-                leftCount == null -> 1
-                rightCount == null -> -1
-                else -> leftCount.compareTo(rightCount)
-            }
+        // C2：SUPPRESS_COUNT 不用 comparator.reversed()——那会把 null 翻到最前。
+        // 单独写 descending 比较器：只反转数值部分，null 永远排最后。
+        DislikeSortField.SUPPRESS_COUNT -> compareSuppressCount(order.descending)
+    }
+    return items.sortedWith(if (order.descending && order.field != DislikeSortField.SUPPRESS_COUNT) comparator.reversed() else comparator)
+}
+
+/**
+ * C2：抑制次数专用比较器。
+ *
+ * null（跟随全局默认、未显式设置次数）无论升降序都排最后：
+ * 直接对升序比较器取 reversed() 会把 null 翻到最前，与用户意图相反。
+ */
+private fun compareSuppressCount(descending: Boolean): Comparator<DislikeListItem> =
+    Comparator { left, right ->
+        val leftCount = left.entry.suppressCount
+        val rightCount = right.entry.suppressCount
+        when {
+            leftCount == null && rightCount == null -> 0
+            leftCount == null -> 1
+            rightCount == null -> -1
+            else -> if (descending) rightCount.compareTo(leftCount) else leftCount.compareTo(rightCount)
         }
     }
-    return items.sortedWith(if (order.descending) comparator.reversed() else comparator)
-}
 
 /** 文本比较：Collator 缺席时退回默认字符串比较，不让排序因环境差异崩溃。 */
 private fun compareByText(
