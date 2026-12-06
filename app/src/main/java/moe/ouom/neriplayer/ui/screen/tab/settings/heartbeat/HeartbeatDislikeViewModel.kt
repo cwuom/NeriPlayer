@@ -138,29 +138,29 @@ class HeartbeatDislikeViewModel(
     /**
      * 修改全局默认抑制次数。
      *
-     * 返回受影响的条目数：当前已用次数超过新默认值的条目会立即失效。
-     * 由调用方决定是否先弹确认——本条不阻止操作，只负责如实报告影响面。
+     * 受影响条目数由 [countEntriesExceedingSuppress] 在调整前预检，
+     * 由调用方决定是否先弹确认；本方法只负责落盘。
      */
-    fun setDefaultSuppressCount(count: Int): Int {
+    fun setDefaultSuppressCount(count: Int) {
         val clamped = count.coerceIn(MIN_SUPPRESS_COUNT, MAX_SUPPRESS_COUNT)
-        val affected = countEntriesExceedingSuppress(clamped)
         viewModelScope.launch {
             repository.setDefaultSuppressCount(clamped)
             defaultSuppress.value = repository.defaultSuppressCount()
         }
-        return affected
     }
 
-    /** 统计调整默认值后会失效的条目数，供 UI 弹确认前预检。 */
-    fun countEntriesExceedingSuppress(newDefault: Int): Int {
-        val nowMs = System.currentTimeMillis()
-        return visibleItems.value.count { item ->
-            val entry = item.entry
-            if (entry.permanent) return@count false
-            if (entry.suppressCount != null) return@count false
-            !entry.isBlockingAt(nowMs, newDefault)
-        }
-    }
+    /**
+     * C3：统计调整默认值后会失效的条目数，供 UI 弹确认前预检。
+     *
+     * 必须用仓库全量条目：visibleItems 只含当前筛选/搜索下的可见行，
+     * 在「失效」分类或搜索词下会漏掉绝大多数受影响的条目。
+     */
+    suspend fun countEntriesExceedingSuppress(newDefault: Int): Int =
+        countEntriesExceedingSuppressIn(
+            entries = repository.snapshotEntries(),
+            newDefault = newDefault,
+            nowMs = System.currentTimeMillis(),
+        )
 
     /**
      * 自动清理：移除全部已失效且超出宽限期的条目。
@@ -190,4 +190,15 @@ class HeartbeatDislikeViewModel(
         const val DEFAULT_SUPPRESS_FALLBACK = 2
         val DEFAULT_SORT = DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = true)
     }
+}
+
+/** C3：在全量条目上统计降低默认值后会失效的条目数，供纯逻辑测试直接验证。 */
+internal fun countEntriesExceedingSuppressIn(
+    entries: List<DislikeEntry>,
+    newDefault: Int,
+    nowMs: Long,
+): Int = entries.count { entry ->
+    if (entry.permanent) return@count false
+    if (entry.suppressCount != null) return@count false
+    !entry.isBlockingAt(nowMs, newDefault)
 }
