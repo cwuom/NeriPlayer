@@ -416,12 +416,12 @@ internal fun RadarPlaylistStrip(
     onShowSnackbar: (String) -> Unit,
     offlineMode: Boolean
 ) {
-    val cardWidth = if (currentWindowWidthDp() >= 600.dp) 172.dp else 148.dp
+    val cardWidth = homeShelfCardWidth(currentWindowWidthDp())
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = HomeShelfContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(HomeShelfCardSpacing)
     ) {
         items(
             items = playlists,
@@ -460,7 +460,7 @@ private fun RadarPlaylistCard(
             fastScrollableImageRequest(
                 context = context,
                 data = playlist.picUrl,
-                sizePx = 384,
+                sizePx = null,
                 offlineMode = offlineMode
             )
         }
@@ -568,7 +568,7 @@ fun PlaylistCard(
         fastScrollableImageRequest(
             context = context,
             data = playlist.picUrl,
-            sizePx = 384,
+            sizePx = null,
             offlineMode = offlineMode
         )
     }

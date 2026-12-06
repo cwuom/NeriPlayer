@@ -111,7 +111,6 @@ internal fun InternationalHomeArtworkCard(
                 url = cover,
                 fallback = typeIcon,
                 shape = if (isArtist) CircleShape else NeriDesign.tokens.coverLargeShape,
-                sizePx = 384,
                 offlineMode = offlineMode,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f)
             )
@@ -167,14 +166,13 @@ private fun InternationalHomeCover(
     url: String?,
     fallback: ImageVector,
     shape: Shape,
-    sizePx: Int,
     offlineMode: Boolean,
     modifier: Modifier
 ) {
     val context = LocalContext.current
-    val request = remember(context, url, sizePx, offlineMode) {
+    val request = remember(context, url, offlineMode) {
         url?.takeIf(String::isNotBlank)?.let {
-            fastScrollableImageRequest(context, it, sizePx = sizePx, offlineMode = offlineMode)
+            fastScrollableImageRequest(context, it, sizePx = null, offlineMode = offlineMode)
         }
     }
     Box(

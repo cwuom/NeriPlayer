@@ -37,6 +37,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,7 +91,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,7 +120,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
-import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import org.burnoutcrew.reorderable.ItemPosition
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
@@ -304,20 +306,18 @@ internal fun LocalPlaylistList(
                 .takeIf { it >= 0 }?.plus(playlistStartIndex) ?: -1
         }
     }
-    val windowWidthDp = currentWindowWidthDp()
-    val localArtistColumnCount = remember(windowWidthDp) {
-        ((windowWidthDp.value - 16f + 10f) / 130f).toInt().coerceAtLeast(1)
-    }
+    val cardShape = neriRoundedShape(12.dp)
+    // 平板边距、导航栏和 1180dp 上限都会让列表比窗口窄，歌手列数要按列表自己的宽度算
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val localArtistColumnCount = remember(maxWidth) { resolveLocalArtistColumnCount(maxWidth) }
     val localArtistRows = remember(displayedLocalArtists, localArtistColumnCount) {
         displayedLocalArtists.orEmpty().chunked(localArtistColumnCount)
     }
-
-    val cardShape = neriRoundedShape(12.dp)
     LazyColumn(
         state = reorderState.listState,
         contentPadding = PaddingValues(
-            start = 8.dp,
-            end = 8.dp,
+            start = LocalLibraryListHorizontalPadding,
+            end = LocalLibraryListHorizontalPadding,
             top = 8.dp,
             bottom = 8.dp + miniPlayerHeight
         ),
@@ -375,7 +375,7 @@ internal fun LocalPlaylistList(
                 key = { row -> row.joinToString(separator = "|") { artist -> artist.stableKey } }
             ) { rowArtists ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalArtistCardSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 5.dp)
@@ -931,6 +931,19 @@ internal fun LocalPlaylistList(
         }
     }
     }
+    }
+}
+
+private val LocalLibraryListHorizontalPadding = 8.dp
+private val LocalArtistMinCardWidth = 120.dp
+private val LocalArtistCardSpacing = 10.dp
+
+/** 传入整个列表的宽度，扣掉列表左右内边距才是歌手行真正可分的宽度 */
+internal fun resolveLocalArtistColumnCount(listWidth: Dp): Int {
+    if (!listWidth.isFinite) return 1
+    val rowWidth = listWidth - LocalLibraryListHorizontalPadding * 2
+    val slots = (rowWidth + LocalArtistCardSpacing) / (LocalArtistMinCardWidth + LocalArtistCardSpacing)
+    return slots.toInt().coerceAtLeast(1)
 }
 
 @Composable

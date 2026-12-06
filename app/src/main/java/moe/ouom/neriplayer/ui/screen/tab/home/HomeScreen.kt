@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Bolt
@@ -143,8 +144,7 @@ fun HomeScreen(
     usageEntries: List<UsageEntry> = emptyList(),
     usageLoaded: Boolean = true,
     offlineMode: Boolean = false,
-    continuePagerPage: Int = 0,
-    onContinuePagerPageChanged: (Int) -> Unit = {},
+    continueListState: LazyListState = rememberLazyListState(),
     onItemClick: (PlaylistSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onYouTubeCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
@@ -320,7 +320,7 @@ fun HomeScreen(
     val showNeteaseRadar = showRadarCard
     val showOnlineFeeds = !offlineMode
     val windowWidthDp = currentWindowWidthDp()
-    val isTabletLayout = windowWidthDp >= 720.dp
+    val isTabletLayout = isHomeTabletLayout(windowWidthDp)
     val isTabletDevice =
         LocalConfiguration.current.smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP
     val cleanStyle = NeriDesign.isClean
@@ -488,8 +488,7 @@ fun HomeScreen(
                     usageLoaded = usageLoaded,
                     localPlaylistUsageLookup = localPlaylistUsageLookup,
                     downloadedPlaybackCoverCandidates = downloadedPlaybackCoverCandidates,
-                    continuePagerPage = continuePagerPage,
-                    onContinuePagerPageChanged = onContinuePagerPageChanged,
+                    continueListState = continueListState,
                     onOpenRecent = onOpenRecent,
                     onSongClick = onSongClick,
                     onItemClick = onItemClick,
