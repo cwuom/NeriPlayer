@@ -130,6 +130,25 @@ class DislikeListFilterTest {
     }
 
     @Test
+    fun `C2 suppress count sorting keeps unset entries last in both directions`() {
+        val none = item(songEntry("none"))
+        val small = item(songEntry("small").copy(suppressCount = 1))
+        val large = item(songEntry("large").copy(suppressCount = 8))
+
+        val desc = sortItems(
+            listOf(none, small, large),
+            DislikeSortOrder(DislikeSortField.SUPPRESS_COUNT, descending = true),
+        )
+        val asc = sortItems(
+            listOf(none, small, large),
+            DislikeSortOrder(DislikeSortField.SUPPRESS_COUNT, descending = false),
+        )
+
+        assertEquals(listOf("large", "small", "none"), desc.map { it.entry.key })
+        assertEquals(listOf("small", "large", "none"), asc.map { it.entry.key })
+    }
+
+    @Test
     fun `sort by suppress count puts larger counts first and unset entries last`() {
         val small = item(songEntry("a").copy(suppressCount = 1))
         val large = item(songEntry("b").copy(suppressCount = 8))
