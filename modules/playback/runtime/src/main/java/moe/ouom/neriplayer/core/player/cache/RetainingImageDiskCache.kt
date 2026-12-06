@@ -96,6 +96,9 @@ internal fun embeddedRemoteCoverUrl(key: String): String? = embeddedUrlCandidate
     .distinct()
     .singleOrNull()
 
+/** 组合键未命中时，[RetainingImageDiskCache] 能否回退到 [url] 自己的条目 */
+fun imageCacheKeyFallsBackToUrl(key: String, url: String): Boolean = embeddedRemoteCoverUrl(key) == url
+
 private fun embeddedUrlCandidates(key: String): Sequence<String> = sequence {
     // 封面和模糊背景键的 URL 后面还有字段，每个切点都要试
     urlFirstKeyPrefixes.filter { (prefix, _) -> key.startsWith(prefix) }.forEach { (prefix, separator) ->
