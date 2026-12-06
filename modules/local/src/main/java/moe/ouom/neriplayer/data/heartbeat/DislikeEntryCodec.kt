@@ -15,11 +15,11 @@ internal val dislikeJsonShared = dislikeJson
 /**
  * 「不喜欢」名单的编解码。
  *
- * 拆成独立的纯函数而不是塞进 DislikedSongRepository，原因有二：
+ * 拆成独立的纯函数而不是塞进 [DislikedSongRepository]，原因有二：
  * 1. 迁移与脏数据兜底是这套功能里最容易出错的部分，独立成纯函数才能直接单测；
  * 2. 仓库类需要 Android Context，纯函数不需要，测试不必引入 Robolectric。
  *
- * 版本关系：v1 是 `List<String>`，只记录歌曲身份键；v2 是 DislikeEntry 数组，
+ * 版本关系：v1 是 `List<String>`，只记录歌曲身份键；v2 是 [DislikeEntry] 数组，
  * 每条自带策略。读取时优先 v2，v2 不存在或损坏才回退 v1，避免用户已有的标记丢失。
  */
 internal fun encodeDislikeEntries(entries: List<DislikeEntry>): String =

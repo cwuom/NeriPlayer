@@ -1,0 +1,193 @@
+package moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.purgeExpiredEntries
+
+/**
+ * 「不喜欢名单」二级页的状态持有者。
+ *
+ * 职责边界：本类只管状态与动作，筛选、搜索、排序、失效判定全部委托给
+ * [DislikeListFilter.kt] 与 [moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry]
+ * 里的纯函数；展示文本的解析通过 [itemFactory] 注入，
+ * 让本类不依赖曲库查询细节，测试时可传入固定实现。
+ */
+class HeartbeatDislikeViewModel(
+    private val repository: DislikedSongRepository,
+    private val itemFactory: DislikeItemFactory,
+) : ViewModel() {
+
+    private val query = MutableStateFlow("")
+    private val filter = MutableStateFlow(DislikeFilter.ALL)
+    private val sort = MutableStateFlow(DEFAULT_SORT)
+    private val selection = MutableStateFlow<Set<String>>(emptySet())
+    private val defaultSuppress = MutableStateFlow(DEFAULT_SUPPRESS_FALLBACK)
+
+    /** 全局默认抑制次数，新标记的歌曲继承该值。 */
+    val defaultSuppressCount: StateFlow<Int> = defaultSuppress.asStateFlow()
+
+    /** 当前分类筛选，供工具条显示。 */
+    val currentFilter: StateFlow<DislikeFilter> = filter.asStateFlow()
+
+    /** 当前排序方式，供排序面板回显。 */
+    val currentSort: StateFlow<DislikeSortOrder> = sort.asStateFlow()
+
+    /** 当前搜索词。 */
+    val currentQuery: StateFlow<String> = query.asStateFlow()
+
+    /** 已选中的条目键集合，用于多选操作条。 */
+    val selectedKeys: StateFlow<Set<String>> = selection.asStateFlow()
+
+    /** 当前筛选与搜索条件下应当展示的行。 */
+    val visibleItems: StateFlow<List<DislikeListItem>> = combine(
+        repository.entriesFlow,
+        query,
+        filter,
+        sort,
+        defaultSuppress,
+    ) { entries, currentQuery, currentFilter, currentSort, defaultCount ->
+        buildVisibleItems(
+            items = entries.map { entry -> itemFactory.create(entry) },
+            query = currentQuery,
+            filter = currentFilter,
+            sort = currentSort,
+            nowMs = System.currentTimeMillis(),
+            defaultSuppressCount = defaultCount,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), emptyList())
+
+    init {
+        viewModelScope.launch {
+            defaultSuppress.value = repository.defaultSuppressCount()
+            // 打开页面时清一次失效满宽限期的条目。放在这里而不是播放链路：
+            // 切歌路径已经够长，不该再背一次磁盘写入。
+            purgeExpired()
+        }
+    }
+
+    fun setQuery(value: String) {
+        query.value = value
+    }
+
+    fun setFilter(value: DislikeFilter) {
+        filter.value = value
+        // 换分类时清空选择：跨分类保留选中会让「全选」语义变得难以解释
+        selection.value = emptySet()
+    }
+
+    fun setSort(value: DislikeSortOrder) {
+        sort.value = value
+    }
+
+    /** 切换单行选中状态；多选模式下由行组件调用。 */
+    fun toggleSelection(key: String) {
+        selection.value = selection.value.toMutableSet().apply {
+            if (!add(key)) remove(key)
+        }
+    }
+
+    /** 全选当前可见行；已全选时清空。 */
+    fun toggleSelectAll() {
+        val visible = visibleItems.value.map { it.entry.key }.toSet()
+        selection.value = if (visible.isNotEmpty() && selection.value.containsAll(visible)) {
+            emptySet()
+        } else {
+            visible
+        }
+    }
+
+    /** 清空选择，退出多选模式时调用。 */
+    fun clearSelection() {
+        selection.value = emptySet()
+    }
+
+    /** 移出选中的条目；未选中任何条目时不做任何写入。 */
+    fun removeSelected() {
+        val keys = selection.value
+        if (keys.isEmpty()) return
+        viewModelScope.launch {
+            repository.remove(keys)
+            selection.value = emptySet()
+        }
+    }
+
+    /** 更新单条策略。 */
+    fun updatePolicy(entry: DislikeEntry) {
+        viewModelScope.launch {
+            repository.upsert(entry)
+        }
+    }
+
+    /** 从名单里移除单条条目，供详情面板的「移出名单」使用。 */
+    fun removeEntry(entry: DislikeEntry) {
+        viewModelScope.launch {
+            repository.remove(setOf(entry.key))
+            selection.value = selection.value - entry.key
+        }
+    }
+
+    /**
+     * 修改全局默认抑制次数。
+     *
+     * 返回受影响的条目数：当前已用次数超过新默认值的条目会立即失效。
+     * 由调用方决定是否先弹确认——本条不阻止操作，只负责如实报告影响面。
+     */
+    fun setDefaultSuppressCount(count: Int): Int {
+        val clamped = count.coerceIn(MIN_SUPPRESS_COUNT, MAX_SUPPRESS_COUNT)
+        val affected = countEntriesExceedingSuppress(clamped)
+        viewModelScope.launch {
+            repository.setDefaultSuppressCount(clamped)
+            defaultSuppress.value = repository.defaultSuppressCount()
+        }
+        return affected
+    }
+
+    /** 统计调整默认值后会失效的条目数，供 UI 弹确认前预检。 */
+    fun countEntriesExceedingSuppress(newDefault: Int): Int {
+        val nowMs = System.currentTimeMillis()
+        return visibleItems.value.count { item ->
+            val entry = item.entry
+            if (entry.permanent) return@count false
+            if (entry.suppressCount != null) return@count false
+            !entry.isBlockingAt(nowMs, newDefault)
+        }
+    }
+
+    /**
+     * 自动清理：移除全部已失效且超出宽限期的条目。
+     *
+     * 失效清理与手动删除走同一条 [DislikedSongRepository.remove]：
+     * 仓库内部统一写删除墓碑，另一台设备不会把清理掉的条目并回来。
+     */
+    fun purgeExpired() {
+        viewModelScope.launch {
+            val entries = repository.snapshotEntries()
+            if (entries.isEmpty()) return@launch
+            val survivors = purgeExpiredEntries(
+                entries = entries,
+                nowMs = System.currentTimeMillis(),
+                defaultSuppressCount = defaultSuppress.value,
+            )
+            if (survivors.size == entries.size) return@launch
+            val keepKeys = survivors.mapTo(HashSet()) { it.key }
+            val removeKeys = entries.mapNotNullTo(HashSet()) { it.key.takeIf { key -> key !in keepKeys } }
+            repository.remove(removeKeys)
+            selection.value = selection.value - removeKeys
+        }
+    }
+
+    private companion object {
+        const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
+        const val DEFAULT_SUPPRESS_FALLBACK = 2
+        val DEFAULT_SORT = DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = true)
+    }
+}

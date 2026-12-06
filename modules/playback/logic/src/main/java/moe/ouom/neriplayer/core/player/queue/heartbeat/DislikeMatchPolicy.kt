@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
  * 顺序按传入列表，不做优先级重排：调用方保证把更严格的条目排在前面
  * （永久拉黑优先），避免此处隐式改变用户意图。
  */
-public fun matchBlockingEntry(
+internal fun matchBlockingEntry(
     entries: List<DislikeEntry>,
     song: SongItem,
     nowMs: Long,
@@ -26,7 +26,7 @@ public fun matchBlockingEntry(
 }
 
 /** 单条条目是否对这首歌生效：策略尚未失效，且身份键指向同一目标。 */
-public fun matchesBlockingEntry(entry: DislikeEntry, song: SongItem, nowMs: Long): Boolean {
+internal fun matchesBlockingEntry(entry: DislikeEntry, song: SongItem, nowMs: Long): Boolean {
     if (!entry.isBlockingAt(nowMs)) return false
     return when (entry.kind) {
         DislikeKind.SONG -> entry.key == HeartbeatSongIdentity.identityKey(song)

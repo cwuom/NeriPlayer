@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.sync.policy.SyncBiliVideoSkipMergePolicy
 import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
+import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
 
 internal class AndroidSyncSnapshotBuilder(
     private val storage: SecureTokenStorage,
@@ -33,7 +34,7 @@ internal class AndroidSyncSnapshotBuilder(
      * 名单快照。
      *
      * 默认空是为了让既有测试按旧签名构造本类不被破坏；真实链路由
-     * AndroidSyncLocalDataStore 在进歌单提交锁之前预读名单并传入取数函数。
+     * [AndroidSyncLocalDataStore] 在进歌单提交锁之前预读名单并传入取数函数。
      */
     private val dislikeSnapshotProvider: () -> HeartbeatDislikeSyncSnapshot? = { null },
 ) {

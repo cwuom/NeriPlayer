@@ -13,14 +13,14 @@ import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligence
  * 心动模式「下一首」的**官方接口**实现。
  *
  * 分层约束（任务书 §3.2）：
- * - 本类在 `playback/runtime`，负责把 `logic` 层的 HeartbeatNextTrackSelector 契约
- *   适配到 `platform` 层的 NeteasePlaymodeIntelligenceRepository；
- * - `playback/logic` 不认识 NeteasePlaymodeIntelligenceRepository，只认识上面的接口，
+ * - 本类在 `playback/runtime`，负责把 `logic` 层的 [HeartbeatNextTrackSelector] 契约
+ *   适配到 `platform` 层的 [NeteasePlaymodeIntelligenceRepository]；
+ * - `playback/logic` 不认识 [NeteasePlaymodeIntelligenceRepository]，只认识上面的接口，
  *   因此由本类在边界处做转换，域依赖方向保持为 `runtime → platform`，不会反向。
  *
  * 合规红线（任务书 §1.3 / §3.3）：
  * - 官方返回的歌曲**原样透传**，本类绝不做二次排序、二次过滤；
- * - NeteasePlaymodeIntelligenceRepository 已保证任何失败都返回 null（不抛异常），
+ * - `NeteasePlaymodeIntelligenceRepository` 已保证任何失败都返回 null（不抛异常），
  *   这里再兜一层 catch，防止实现被替换后违约把播放链路打断。
  *
  * 「不喜欢」名单的处理（用户显式授权，见交付方案）：

@@ -49,7 +49,7 @@ object SyncDislikeMergePolicy {
         val candidates = (local + remote)
             .filter { it.key.isNotBlank() && it.isValidKind() }
             .groupBy { it.key to it.kind }
-            .map { (_, group) -> pickNewer(group) }
+            .map { (identity, group) -> pickNewer(group) }
 
         if (deletions.isEmpty()) return candidates
 

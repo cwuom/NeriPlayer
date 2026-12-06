@@ -11,9 +11,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.heartbeat.evictionOf
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.heartbeat.evictionOf
 import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
@@ -73,7 +73,7 @@ class DislikedSongRepository(context: Context) {
     /**
      * 完整条目（含策略），供管理界面与选歌链路使用。
      *
-     * 与 dislikedKeysFlow 的关系：后者是前者的键视图，保留给既有调用点，
+     * 与 [dislikedKeysFlow] 的关系：后者是前者的键视图，保留给既有调用点，
      * 两者读的是同一份底层数据，不会出现状态分裂。
      */
     val entriesFlow: Flow<List<DislikeEntry>> = appContext.dislikedSongDataStore.data
@@ -132,7 +132,7 @@ class DislikedSongRepository(context: Context) {
     }
 
     /**
-     * 记录一次「抑制策略命中并放行」，用于把 DislikeEntry.suppressUsed 累加。
+     * 记录一次「抑制策略命中并放行」，用于把 [DislikeEntry.suppressUsed] 累加。
      *
      * 只影响抑制次数，不改动日期与永久拉黑：后两者由时间与用户操作决定。
      */
@@ -172,7 +172,7 @@ class DislikedSongRepository(context: Context) {
         }
     }
 
-    /** 全局默认抑制次数；未设置时取 DEFAULT_SUPPRESS_COUNT。 */
+    /** 全局默认抑制次数；未设置时取 [DEFAULT_SUPPRESS_COUNT]。 */
     suspend fun defaultSuppressCount(): Int =
         appContext.dislikedSongDataStore.data
             .map { prefs -> prefs[DislikedDefaultSuppressKey]?.toIntOrNull() ?: DEFAULT_SUPPRESS_COUNT }
@@ -229,6 +229,9 @@ class DislikedSongRepository(context: Context) {
      *
      * 做成 toggle 而不是分开的 add/remove：UI 只有一个菜单项，
      * 两次点击之间名单可能被别处改过，用一次性读-改-写更不容易出现状态打架。
+     *
+     * 写入 v2 结构；[disliked] 默认不启用抑制策略，由全局默认值接管，
+     * 与改造前的重试次数口径一致。
      */
     suspend fun toggle(identityKey: String): Boolean = toggle(identityKey, DislikeKind.SONG)
 

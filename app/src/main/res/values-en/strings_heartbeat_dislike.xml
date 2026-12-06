@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Search & toolbar -->
+    <string name="heartbeat_dislike_search_hint">Search title or artist</string>
+    <string name="heartbeat_dislike_sort">Sort</string>
+    <string name="heartbeat_dislike_selection_enter">Select</string>
+    <string name="heartbeat_dislike_selection_exit">Exit selection</string>
+
+    <!-- Filter menu -->
+    <string name="heartbeat_dislike_filter_all">All</string>
+    <string name="heartbeat_dislike_filter_permanent">Permanent</string>
+    <string name="heartbeat_dislike_filter_suppress">Skip limit</string>
+    <string name="heartbeat_dislike_filter_date">Timed</string>
+    <string name="heartbeat_dislike_filter_expired">Expired</string>
+    <string name="heartbeat_dislike_filter_current">Current</string>
+
+    <!-- Sort fields and direction -->
+    <string name="heartbeat_dislike_sort_name">Title</string>
+    <string name="heartbeat_dislike_sort_subtitle">Artist</string>
+    <string name="heartbeat_dislike_sort_created">Marked at</string>
+    <string name="heartbeat_dislike_sort_suppress">Skip limit</string>
+    <string name="heartbeat_dislike_sort_ascending">Ascending</string>
+    <string name="heartbeat_dislike_sort_descending">Descending</string>
+    <string name="heartbeat_dislike_sort_toggle">Flip</string>
+
+    <!-- Global default skip limit -->
+    <string name="heartbeat_dislike_default_title">Default skip limit</string>
+    <string name="heartbeat_dislike_default_value">%1$d×</string>
+    <string name="heartbeat_dislike_default_desc">Newly marked songs inherit this value. Lowering it moves entries whose used count exceeds the new limit to the Expired tab.</string>
+
+    <!-- Selection bar -->
+    <string name="heartbeat_dislike_selected_count">%1$d selected</string>
+    <string name="heartbeat_dislike_select_all">Select all</string>
+    <string name="heartbeat_dislike_deselect_all">Deselect all</string>
+    <string name="heartbeat_dislike_remove_selected">Remove</string>
+
+    <!-- Confirmation dialogs -->
+    <string name="heartbeat_dislike_confirm_remove_title">Remove from list</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Remove the %1$d selected entries? They will no longer be filtered.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">Remove</string>
+    <string name="heartbeat_dislike_confirm_default_title">Change default skip limit</string>
+    <string name="heartbeat_dislike_confirm_default_message">%1$d entries already used more skips than the new default. They will move to the Expired tab.</string>
+    <string name="heartbeat_dislike_confirm">Confirm</string>
+    <string name="heartbeat_dislike_cancel">Cancel</string>
+
+    <!-- Empty states -->
+    <string name="heartbeat_dislike_empty_query">No entry matches \"%1$s\"</string>
+    <string name="heartbeat_dislike_empty_expired">No expired entries</string>
+    <string name="heartbeat_dislike_empty_default">Nothing marked yet</string>
+    <string name="heartbeat_dislike_empty_hint">Tap \"Don\'t like this song\" in the player overflow menu and it shows up here</string>
+
+    <!-- Detail sheet -->
+    <string name="heartbeat_dislike_policy_suppress">Skip limit</string>
+    <string name="heartbeat_dislike_policy_suppress_value">%1$d×</string>
+    <string name="heartbeat_dislike_policy_suppress_slider">Skip limit %1$d×</string>
+    <string name="heartbeat_dislike_policy_date">Timed block</string>
+    <string name="heartbeat_dislike_policy_date_value">%1$d d</string>
+    <string name="heartbeat_dislike_policy_date_slider">Block for %1$d d</string>
+    <string name="heartbeat_dislike_policy_permanent">Permanent block</string>
+    <string name="heartbeat_dislike_policy_remove">Remove from list</string>
+    <string name="heartbeat_dislike_policy_note">Note: skip limit and timed block release the entry as soon as either one is met</string>
+
+    <!-- Inline policy labels -->
+    <string name="heartbeat_dislike_label_permanent">Permanent</string>
+    <string name="heartbeat_dislike_label_suppress">Skip %1$d×</string>
+    <string name="heartbeat_dislike_label_block">Block %1$d d</string>
+    <string name="heartbeat_dislike_label_separator"> · </string>
+
+    <!-- Entry kind subtitles -->
+    <string name="heartbeat_dislike_kind_song">Song</string>
+    <string name="heartbeat_dislike_kind_artist">Artist</string>
+</resources>

@@ -128,6 +128,8 @@
     <string name="heartbeat_mode_content_description">Heartbeat mode</string>
     <string name="heartbeat_dislike_action">Don\'t like this song</string>
     <string name="heartbeat_dislike_marked">Marked as disliked</string>
+    <string name="heartbeat_dislike_artist_action">Don\'t like this artist</string>
+    <string name="heartbeat_dislike_artist_marked">Marked this artist as disliked</string>
 
     <!-- DLNA Lossless Casting -->
     <string name="dlna_section_title">DLNA Lossless Cast</string>

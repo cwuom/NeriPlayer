@@ -56,14 +56,14 @@ internal class AndroidSyncLocalDataStore(
     /**
      * 名单快照的预读结果。
      *
-     * 为什么在锁外先读：DislikedSongRepository.syncSnapshot 是挂起函数，
+     * 为什么在锁外先读：[DislikedSongRepository.syncSnapshot] 是挂起函数，
      * 而歌单提交锁的回调 `read: () -> T` 不接受挂起。把唯一会挂起的读取
      * 挪到进锁之前，锁内只做纯内存组装，既不破坏作者的锁语义，名单也保持
      * 与其余快照同一事务边界（读不到就当空名单，下次同步再并）。
      */
     private var pendingDislikeSnapshot: HeartbeatDislikeSyncSnapshot? = null
 
-    /** 给 AndroidSyncSnapshotBuilder 的取数口：锁内同步读预读结果。 */
+    /** 给 [AndroidSyncSnapshotBuilder] 的取数口：锁内同步读预读结果。 */
     internal fun consumePendingDislikeSnapshot(): HeartbeatDislikeSyncSnapshot? =
         pendingDislikeSnapshot.also { pendingDislikeSnapshot = null }
 

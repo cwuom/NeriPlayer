@@ -128,6 +128,8 @@
     <string name="heartbeat_mode_content_description">心动模式</string>
     <string name="heartbeat_dislike_action">不喜欢这首歌</string>
     <string name="heartbeat_dislike_marked">已标记不喜欢</string>
+    <string name="heartbeat_dislike_artist_action">不喜欢这位歌手</string>
+    <string name="heartbeat_dislike_artist_marked">已标记不喜欢该歌手</string>
 
     <!-- DLNA Lossless Casting -->
     <string name="dlna_section_title">DLNA 无损投送</string>
