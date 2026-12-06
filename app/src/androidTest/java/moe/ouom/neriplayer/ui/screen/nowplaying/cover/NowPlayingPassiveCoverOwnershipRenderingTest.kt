@@ -104,7 +104,7 @@ class NowPlayingPassiveCoverOwnershipRenderingTest {
                                 key(generation) {
                                     StableNowPlayingCoverImage(
                                         owner, source.coverUrl, source.songKey, LocalContext.current,
-                                        NowPlayingCoverBitmapMaxDimensionPx, false, source.cacheKey,
+                                        NowPlayingCoverHandoffMaxDimensionPx, false, source.cacheKey,
                                         source.contentDescription, Modifier.fillMaxSize(), source.songKeyAliases
                                     )
                                 }

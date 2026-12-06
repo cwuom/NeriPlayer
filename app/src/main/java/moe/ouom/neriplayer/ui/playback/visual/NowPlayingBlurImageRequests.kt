@@ -6,6 +6,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import moe.ouom.neriplayer.ui.theme.background.BlurTransformation
+import moe.ouom.neriplayer.util.media.imageDiskCacheKey
 
 internal fun nowPlayingBlurImageCacheKey(
     coverUrl: String?,
@@ -48,7 +49,8 @@ internal fun nowPlayingBlurImageRequest(
         .size(imageSizePx)
         .precision(Precision.INEXACT)
         .memoryCacheKey(cacheKey)
-        .diskCacheKey(cacheKey)
+        // 磁盘只缓存原图字节，远程封面与其他界面共用 URL 条目，离线时也能复用已缓存的原图
+        .diskCacheKey(imageDiskCacheKey(coverUrl, cacheKey))
         .networkCachePolicy(nowPlayingBlurNetworkCachePolicy(offlineMode, coverUrl))
         .transformations(nowPlayingBlurTransformations(context, blurStrength))
 }

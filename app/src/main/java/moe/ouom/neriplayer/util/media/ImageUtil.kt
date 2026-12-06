@@ -61,11 +61,7 @@ fun offlineCachedImageRequest(
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
-    cacheKey?.trim()?.takeIf(String::isNotEmpty)?.let { resolvedCacheKey ->
-        builder
-            .memoryCacheKey(resolvedCacheKey)
-            .diskCacheKey(resolvedCacheKey)
-    }
+    applyImageCacheKeys(builder, data, cacheKey)
     if (localSource && !resolvedAllowHardware) {
         builder.bitmapConfig(Bitmap.Config.RGB_565)
     }
@@ -101,11 +97,7 @@ fun fastScrollableImageRequest(
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
-    cacheKey?.trim()?.takeIf(String::isNotEmpty)?.let { resolvedCacheKey ->
-        builder
-            .memoryCacheKey(resolvedCacheKey)
-            .diskCacheKey(resolvedCacheKey)
-    }
+    applyImageCacheKeys(builder, data, cacheKey)
     if (isLocalImageSource(data)) {
         builder
             .allowHardware(false)
@@ -118,6 +110,19 @@ fun fastScrollableImageRequest(
     }
     return builder.build()
 }
+
+private fun applyImageCacheKeys(builder: ImageRequest.Builder, data: Any?, cacheKey: String?) {
+    val resolvedCacheKey = cacheKey?.trim()?.takeIf(String::isNotEmpty) ?: return
+    builder.memoryCacheKey(resolvedCacheKey)
+    imageDiskCacheKey(data, resolvedCacheKey)?.let(builder::diskCacheKey)
+}
+
+/**
+ * 远程图片的原始字节与界面无关，磁盘缓存统一落在 URL 上，各界面和离线模式才能复用同一份下载；
+ * 本地和 content 来源保留带版本的键，避免本地封面混进远程 URL 的缓存条目
+ */
+internal fun imageDiskCacheKey(data: Any?, cacheKey: String): String? =
+    cacheKey.takeUnless { isRemoteImageSource(data) }
 
 fun isRemoteImageSource(data: Any?): Boolean {
     val normalized = data?.toString()?.trim()?.lowercase().orEmpty()
@@ -142,7 +147,9 @@ internal data class RetainedPlaybackCoverBitmap(
     val ownerKey: String,
     val coverUrl: String,
     val cacheKey: String?,
-    val bitmap: ImageBitmap
+    val bitmap: ImageBitmap,
+    /** 播放页写入的缩小副本记录它对应的显示边长，重新进入时据此决定是否换成清晰帧 */
+    val decodedTargetPx: Int? = null
 )
 
 /**
@@ -160,7 +167,8 @@ internal object RetainedPlaybackCoverBitmapCache {
         ownerKey: String?,
         coverUrl: String?,
         cacheKey: String?,
-        bitmap: ImageBitmap
+        bitmap: ImageBitmap,
+        decodedTargetPx: Int? = null
     ) {
         val normalizedOwner = ownerKey?.trim()?.takeIf(String::isNotEmpty) ?: return
         val normalizedCover = coverUrl?.trim()?.takeIf(String::isNotEmpty) ?: return
@@ -168,7 +176,8 @@ internal object RetainedPlaybackCoverBitmapCache {
             ownerKey = normalizedOwner,
             coverUrl = normalizedCover,
             cacheKey = cacheKey?.trim()?.takeIf(String::isNotEmpty),
-            bitmap = bitmap
+            bitmap = bitmap,
+            decodedTargetPx = decodedTargetPx
         )
         synchronized(entries) {
             entries[cacheEntryKey(normalizedOwner, normalizedCover)] = entry

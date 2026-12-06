@@ -60,9 +60,15 @@ class RetainingImageDiskCache(
     internal fun knownKeys(): Set<String> = registry.keys()
 
     internal fun matchesCover(key: String, url: String): Boolean =
-        imageCacheKeyMatchesCover(key, url) || aliases(url).any { imageCacheKeyMatchesCover(key, it) }
+        imageCacheKeyMatchesCover(key, url) || legacyAliases(url).any { imageCacheKeyMatchesCover(key, it) }
 
-    private fun aliases(key: String): List<String> = fallbackKeys(key).filter { it != key }.distinct()
+    private fun legacyAliases(key: String): List<String> = fallbackKeys(key).filter { it != key }.distinct()
+
+    private fun aliases(key: String): List<String> {
+        // 各界面的组合键未命中时回退到内嵌的远程 URL，复用按 URL 落盘的同一份原图
+        val embedded = embeddedRemoteCoverUrl(key)?.let { listOf(it) + fallbackKeys(it) }.orEmpty()
+        return (fallbackKeys(key) + embedded).filter { it != key }.distinct()
+    }
 
     @Synchronized
     internal fun snapshotForEstimate(key: String): DiskCache.Snapshot? = delegate.openSnapshot(key)
@@ -72,6 +78,17 @@ class RetainingImageDiskCache(
 
 private val coverVersionSuffix = Regex("[0-9]+\\|[0-9]+\\|[0-9]+")
 private val blurStrengthPrefix = Regex("(?:null|[0-9]+\\.[0-9]+(?:E-?[0-9]+)?):.+")
+private val embeddedRemoteCoverPatterns = listOf(
+    Regex("^nowplaying-cover\\|(https?://.+?)\\|[0-9]+\\|[0-9]+\\|[0-9]+(?:\\|data=.+)?$"),
+    Regex("^nowplaying-blur:(https?://.+?):(?:null|[0-9]+\\.[0-9]+(?:E-?[0-9]+)?):.+$"),
+    Regex("^playlist-row-cover\\|(?:.*\\|)?(https?://[^|]+)$"),
+    Regex("\\|data=(https?://.+)$")
+)
+
+/** imageCacheKeyMatchesCover 的反向规则：只取出 http(s) 地址，本地路径和 content 来源从不回退到 URL 条目 */
+internal fun embeddedRemoteCoverUrl(key: String): String? = embeddedRemoteCoverPatterns.asSequence()
+    .mapNotNull { pattern -> pattern.find(key)?.groupValues?.get(1) }
+    .firstOrNull { url -> url != key && imageCacheKeyMatchesCover(key, url) }
 
 internal fun imageCacheKeyMatchesCover(key: String, url: String): Boolean {
     if (key == url) return true

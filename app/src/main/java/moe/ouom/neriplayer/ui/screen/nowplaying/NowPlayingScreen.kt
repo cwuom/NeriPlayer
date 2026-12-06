@@ -175,7 +175,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverPanel
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingLyricsCoverFlightLayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.PassiveNowPlayingCoverImage
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.rememberNowPlayingLyricsCoverFlight
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverBitmapMaxDimensionPx
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverHandoffMaxDimensionPx
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.StableNowPlayingCoverImage
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverPreviewHost
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarActions
@@ -1203,7 +1203,7 @@ fun NowPlayingScreen(
                                         coverUrl = coverSource.coverUrl,
                                         songKey = coverSource.songKey,
                                         context = context,
-                                        coverRequestSizePx = NowPlayingCoverBitmapMaxDimensionPx,
+                                        coverRequestSizePx = NowPlayingCoverHandoffMaxDimensionPx,
                                         offlineMode = offlineMode,
                                         coverCacheKey = coverSource.cacheKey,
                                         contentDescription = coverSource.contentDescription,
