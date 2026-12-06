@@ -268,6 +268,50 @@ class DislikedSongRepository(context: Context) {
      */
     suspend fun toggle(identityKey: String): Boolean = toggle(identityKey, DislikeKind.SONG)
 
+    /**
+     * D1：标记时带上真实 SongItem 的展示元数据。
+     *
+     * 只在新增分支写入；已有条目保持用户之前编辑过的策略与元数据，不被覆盖。
+     */
+    suspend fun toggle(
+        identityKey: String,
+        kind: DislikeKind,
+        displayName: String,
+        displaySubtitle: String,
+        coverUrl: String?,
+    ): Boolean {
+        val key = identityKey.trim()
+        if (key.isEmpty()) return false
+        val current = snapshotEntries()
+        if (current.any { it.key == key && it.kind == kind }) {
+            return toggle(identityKey, kind) // 已标记：走原路径取消
+        }
+        val nowMs = System.currentTimeMillis()
+        val newEntry = DislikeEntry(
+            key = key,
+            kind = kind,
+            createdAtMs = nowMs,
+            updatedAtMs = nowMs,
+            displayName = displayName.takeIf { it.isNotBlank() },
+            displaySubtitle = displaySubtitle.takeIf { it.isNotBlank() },
+            coverUrl = coverUrl?.takeIf { it.isNotBlank() },
+        )
+        val (kept, evicted) = evictionOf(current + newEntry)
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedKeyV2] = encodeDislikeEntries(kept)
+            prefs[DislikedDeletionKey] = encodeDislikeDeletions(
+                SyncDislikeMergePolicy.mergeDeletions(
+                    decodeDislikeDeletions(prefs[DislikedDeletionKey]),
+                    evicted.map {
+                        SyncDislikeDeletion(key = it.key, kind = it.kind.name, deletedAt = nowMs)
+                    },
+                )
+            )
+            prefs.remove(DislikedKey)
+        }
+        return true
+    }
+
     /** 带类型的切换，供「不喜欢这位歌手」入口使用。 */
     suspend fun toggle(identityKey: String, kind: DislikeKind): Boolean {
         val key = identityKey.trim()
