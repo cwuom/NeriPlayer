@@ -93,6 +93,12 @@ fun AudioEffectsSettings.normalized(): AudioEffectsSettings = copy(
     outputProfiles = outputProfiles
         .filterKeys { AudioOutputRoute.fromStorageValue(it) != null }
         .mapValues { it.value.normalized() },
+    deviceProfiles = deviceProfiles
+        .filterKeys { key ->
+            AudioOutputRoute.fromStorageValue(key.substringBefore(':'))?.supportsDeviceProfiles == true &&
+                key.substringAfter(':', "").isNotBlank()
+        }
+        .mapValues { it.value.normalized() },
     userPresets = userPresets.mapNotNull { it.normalizedOrNull() }
         .distinctBy { it.id }
         .take(AUDIO_EFFECTS_USER_PRESET_LIMIT),
@@ -132,15 +138,36 @@ private fun AudioEffectsSound.limiterNeutral(): Boolean =
             (limiterReleaseMs - NeutralSoundDefaults.limiterReleaseMs).isZero()
         )
 
-fun AudioEffectsSettings.profileFor(route: AudioOutputRoute): AudioEffectsProfile =
-    if (perOutputEnabled) outputProfiles[route.storageValue] ?: main else main
+/** HDMI 以前属于“其他”，没有 HDMI 通用配置时沿用旧音效。 */
+fun AudioEffectsSettings.categoryProfileFor(route: AudioOutputRoute): AudioEffectsProfile {
+    val fallback = if (route == AudioOutputRoute.HDMI) outputProfiles[AudioOutputRoute.OTHER.storageValue] else null
+    return outputProfiles[route.storageValue] ?: fallback ?: main
+}
+
+fun AudioEffectsSettings.profileFor(route: AudioOutputRoute, deviceKey: String? = null): AudioEffectsProfile =
+    if (perOutputEnabled) deviceProfiles[deviceKey] ?: categoryProfileFor(route) else main
+
+fun AudioEffectsSettings.withDeviceBinding(output: AudioEffectsOutput, enabled: Boolean): AudioEffectsSettings {
+    val key = output.deviceKey ?: return this
+    val profiles = if (enabled) {
+        deviceProfiles + (key to profileFor(output.route, key))
+    } else {
+        deviceProfiles - key
+    }
+    return copy(deviceProfiles = profiles)
+}
 
 fun AudioEffectsSettings.updateProfileFor(
     route: AudioOutputRoute,
+    deviceKey: String? = null,
     transform: (AudioEffectsProfile) -> AudioEffectsProfile
 ): AudioEffectsSettings {
     if (!perOutputEnabled) return copy(main = transform(main).normalized())
-    val current = outputProfiles[route.storageValue] ?: main
+    if (deviceKey != null && deviceKey in deviceProfiles) {
+        val updated = transform(deviceProfiles.getValue(deviceKey)).normalized()
+        return copy(deviceProfiles = deviceProfiles + (deviceKey to updated))
+    }
+    val current = categoryProfileFor(route)
     return copy(outputProfiles = outputProfiles + (route.storageValue to transform(current).normalized()))
 }
 

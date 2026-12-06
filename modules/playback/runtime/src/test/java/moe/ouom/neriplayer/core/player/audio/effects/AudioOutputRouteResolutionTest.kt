@@ -40,7 +40,8 @@ class AudioOutputRouteResolutionTest {
             AudioOutputRoute.USB,
             resolveAudioOutputRoute(emptyList(), listOf(speaker, AudioDeviceInfo.TYPE_USB_DEVICE))
         )
-        assertEquals(AudioOutputRoute.OTHER, resolveAudioOutputRoute(emptyList(), listOf(AudioDeviceInfo.TYPE_HDMI)))
+        assertEquals(AudioOutputRoute.HDMI, resolveAudioOutputRoute(emptyList(), listOf(AudioDeviceInfo.TYPE_HDMI)))
+        assertEquals(AudioOutputRoute.OTHER, resolveAudioOutputRoute(emptyList(), listOf(AudioDeviceInfo.TYPE_DOCK)))
     }
 
     @Test

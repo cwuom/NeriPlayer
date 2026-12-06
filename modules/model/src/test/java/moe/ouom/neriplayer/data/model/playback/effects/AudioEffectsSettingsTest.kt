@@ -9,6 +9,61 @@ import org.junit.Test
 
 class AudioEffectsSettingsTest {
     @Test
+    fun `Bluetooth and USB keys use the routed product name within their own category`() {
+        val bt = AudioEffectsOutput.fromProductName(AudioOutputRoute.BLUETOOTH, " Buds ")
+        assertEquals("bluetooth:Buds", bt.deviceKey)
+        assertEquals("Buds", bt.displayName)
+        assertEquals("usb:Buds", AudioEffectsOutput.fromProductName(AudioOutputRoute.USB, "Buds").deviceKey)
+        assertEquals("usb:DAC", AudioEffectsOutput.fromProductName(AudioOutputRoute.USB, "DAC").deviceKey)
+        assertNull(AudioEffectsOutput.fromProductName(AudioOutputRoute.USB, " ").deviceKey)
+        assertNull(AudioEffectsOutput.fromProductName(AudioOutputRoute.SPEAKER, "Phone").deviceKey)
+    }
+
+    @Test
+    fun `named device bindings survive restore and inherit the existing category on removal`() {
+        val headphones = AudioEffectsOutput(AudioOutputRoute.BLUETOOTH, "Buds")
+        val car = headphones.copy(displayName = "Car")
+        val usb = AudioEffectsOutput(AudioOutputRoute.USB, "Buds")
+        val legacy = """{"perOutputEnabled":true,"outputProfiles":{"bluetooth":{"enabled":true}}}"""
+        val settings = requireNotNull(AudioEffectsSettingsCodec.decodeOrNull(legacy))
+        val bound = settings.withDeviceBinding(headphones, true)
+            .updateProfileFor(headphones.route, headphones.deviceKey) { it.copy(presetId = "vocal") }
+            .withDeviceBinding(usb, true)
+            .updateProfileFor(usb.route, usb.deviceKey) { it.copy(presetId = "bass") }
+        val restored = requireNotNull(AudioEffectsSettingsCodec.decodeOrNull(AudioEffectsSettingsCodec.encode(bound)))
+
+        assertEquals("vocal", restored.profileFor(headphones.route, headphones.deviceKey).presetId)
+        assertEquals("bass", restored.profileFor(usb.route, usb.deviceKey).presetId)
+        assertEquals(settings.profileFor(car.route), restored.profileFor(car.route, car.deviceKey))
+        assertEquals(restored.main, restored.copy(perOutputEnabled = false).profileFor(usb.route, usb.deviceKey))
+        val unbound = restored.withDeviceBinding(headphones, false)
+        assertEquals(settings.profileFor(headphones.route), unbound.profileFor(headphones.route, headphones.deviceKey))
+        assertEquals(setOf(usb.deviceKey), unbound.deviceProfiles.keys)
+    }
+
+    @Test
+    fun `HDMI inherits legacy other effects and restores separate display profiles`() {
+        val hdmi = AudioOutputRoute.HDMI
+        val tv = AudioEffectsOutput.fromProductName(hdmi, "TV")
+        val projector = AudioEffectsOutput.fromProductName(hdmi, "Projector")
+        val legacy = requireNotNull(AudioEffectsSettingsCodec.decodeOrNull(
+            """{"perOutputEnabled":true,"outputProfiles":{"other":{"enabled":true,"presetId":"rock"}}}"""
+        ))
+        val settings = legacy.withDeviceBinding(tv, true)
+            .updateProfileFor(hdmi, tv.deviceKey) { it.copy(presetId = "vocal_boost") }
+            .withDeviceBinding(projector, true)
+            .updateProfileFor(hdmi, projector.deviceKey) { it.copy(presetId = "bass_boost") }
+        val restored = requireNotNull(AudioEffectsSettingsCodec.decodeOrNull(AudioEffectsSettingsCodec.encode(settings)))
+        assertEquals("vocal_boost", restored.profileFor(hdmi, tv.deviceKey).presetId)
+        assertEquals("bass_boost", restored.profileFor(hdmi, projector.deviceKey).presetId)
+        assertEquals("rock", restored.withDeviceBinding(tv, false).profileFor(hdmi, tv.deviceKey).presetId)
+        val edited = restored.updateProfileFor(hdmi) { it.copy(presetId = "jazz") }
+        assertTrue(edited.profileFor(hdmi).enabled)
+        assertEquals("jazz", edited.profileFor(hdmi).presetId)
+        assertEquals("rock", edited.profileFor(AudioOutputRoute.OTHER).presetId)
+    }
+
+    @Test
     fun `normalization clamps unsafe values and repairs band lists`() {
         val sound = AudioEffectsSound(
             preampDb = 40f,

@@ -17,6 +17,29 @@ import moe.ouom.neriplayer.R as AppR
 
 class AudioEffectsPresentationTest {
     @Test
+    fun `binding title omits only a leading output prefix and keeps hyphenated model names`() {
+        assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-ECHO"))
+        assertEquals("ECHO-Pro", deviceBindingLabel(AudioOutputRoute.USB, "usb-audio-ECHO-Pro"))
+        assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-ECHO"))
+        assertEquals("TV-Pro", deviceBindingLabel(AudioOutputRoute.HDMI, "HDMI-ARC-TV-Pro"))
+        assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "Bluetooth-WH-1000XM5"))
+        assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "WH-1000XM5"))
+        assertEquals("USB-Audio-", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-"))
+    }
+
+    @Test
+    fun `USB binding title strips spaced audio prefixes without splitting the model`() {
+        val route = AudioOutputRoute.USB
+        assertEquals("ECHO-B", deviceBindingLabel(route, "USB-Audio - ECHO-B"))
+        assertEquals("ECHO-B", deviceBindingLabel(route, "Audio - ECHO-B"))
+        assertEquals("ECHO", deviceBindingLabel(route, "USB - Audio - ECHO"))
+        assertEquals("ECHO", deviceBindingLabel(route, "USB Audio - ECHO"))
+        assertEquals("Audio-Technica AT-2020", deviceBindingLabel(route, "Audio-Technica AT-2020"))
+        assertEquals("Audio-Technica AT-2020", deviceBindingLabel(route, "USB-Audio - Audio-Technica AT-2020"))
+        assertEquals("Audio - ", deviceBindingLabel(route, "Audio - "))
+    }
+
+    @Test
     fun `every built in preset has a display name`() {
         AudioEffectsBuiltInPresets.forEach { preset ->
             assertNotNull(preset.id, audioEffectsPresetNameRes(preset.id))

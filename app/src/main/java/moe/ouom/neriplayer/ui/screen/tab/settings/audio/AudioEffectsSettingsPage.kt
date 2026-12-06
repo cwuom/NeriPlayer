@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsBuiltInPresets
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsProfile
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
@@ -71,6 +73,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.deleteUserPreset
 import moe.ouom.neriplayer.data.model.playback.effects.effective
 import moe.ouom.neriplayer.data.model.playback.effects.profileFor
 import moe.ouom.neriplayer.data.model.playback.effects.saveUserPreset
+import moe.ouom.neriplayer.data.model.playback.effects.withDeviceBinding
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -87,15 +90,16 @@ import moe.ouom.neriplayer.R as AppR
 @Composable
 internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier = Modifier) {
     val settings by PlayerManager.audioEffectsSettingsFlow.collectAsStateWithLifecycle()
-    val route by PlayerManager.audioOutputRouteFlow.collectAsStateWithLifecycle()
+    val output by PlayerManager.audioEffectsOutputFlow.collectAsStateWithLifecycle()
+    val route = output.route
     val stats by PlayerManager.audioEffectsStatsFlow.collectAsStateWithLifecycle()
     val soundState by PlayerManager.playbackSoundStateFlow.collectAsStateWithLifecycle()
-    val editor = remember(route) { AudioEffectsEditor(route) }
-    val profile = settings.profileFor(route)
+    val editor = remember(output) { AudioEffectsEditor(route, output.deviceKey) }
+    val profile = settings.profileFor(route, output.deviceKey)
     var section by rememberSaveable { mutableStateOf(AudioEffectsSection.PRESETS) }
-    var confirmReset by remember(route) { mutableStateOf<AudioEffectsSection?>(null) }
+    var confirmReset by remember(output) { mutableStateOf<AudioEffectsSection?>(null) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MiuixSettingsSectionCard { AudioEffectsOverview(settings, profile, route, stats, editor) }
+        MiuixSettingsSectionCard { AudioEffectsOverview(settings, profile, output, stats, editor) }
         AudioEffectsSectionTabs(
             selected = section,
             isModified = { it.isModified(profile, settings, soundState) },
@@ -114,7 +118,9 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
             }
         }
         CompositionLocalProvider(LocalAudioEffectsSectionEnabled provides sectionEnabled) {
-            AudioEffectsSectionContent(section, settings, profile, route, soundState, usbExclusive, editor)
+            key(output, settings.perOutputEnabled, output.deviceKey in settings.deviceProfiles) {
+                AudioEffectsSectionContent(section, settings, profile, route, soundState, usbExclusive, editor)
+            }
         }
         if (section.resettable) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
@@ -298,7 +304,7 @@ private fun AudioEffectsGlassButton(text: String, onClick: () -> Unit) {
 private fun AudioEffectsOverview(
     settings: AudioEffectsSettings,
     profile: AudioEffectsProfile,
-    route: AudioOutputRoute,
+    output: AudioEffectsOutput,
     stats: AudioEffectsRuntimeStats,
     editor: AudioEffectsEditor
 ) {
@@ -308,10 +314,20 @@ private fun AudioEffectsOverview(
         checked = profile.enabled,
         onCheckedChange = { enabled -> editor.profile { it.copy(enabled = enabled) } }
     )
-    val routeLabel = stringResource(route.labelRes())
-    AudioEffectsNote(stringResource(AppR.string.audio_effects_route_format, routeLabel))
+    val routeLabel = stringResource(output.route.labelRes())
+    val deviceLabel = output.displayName ?: routeLabel
+    AudioEffectsNote(stringResource(AppR.string.audio_effects_route_format, deviceLabel))
     if (settings.perOutputEnabled) {
-        AudioEffectsNote(stringResource(AppR.string.audio_effects_editing_route, routeLabel))
+        val bound = output.deviceKey in settings.deviceProfiles
+        if (output.deviceKey != null) {
+            AudioEffectsSwitchRow(
+                title = stringResource(AppR.string.audio_effects_bind_device, deviceBindingLabel(output.route, deviceLabel)),
+                description = stringResource(AppR.string.audio_effects_bind_device_desc),
+                checked = bound,
+                onCheckedChange = { enabled -> editor.settings { it.withDeviceBinding(output, enabled) } }
+            )
+        }
+        AudioEffectsNote(stringResource(AppR.string.audio_effects_editing_route, if (bound) deviceLabel else routeLabel))
     }
     val statusText = when (val status = resolveAudioEffectsStatus(stats)) {
         is AudioEffectsStatus.Processing -> if (status.sampleRateKhz != null) {
