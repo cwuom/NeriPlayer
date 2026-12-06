@@ -28,10 +28,7 @@ internal object SyncDislikeChangeDetector {
             a.blockUntilMs == b.blockUntilMs &&
             a.permanent == b.permanent &&
             a.createdAtMs == b.createdAtMs &&
-            a.updatedAtMs == b.updatedAtMs &&
-            a.displayName == b.displayName &&
-            a.displaySubtitle == b.displaySubtitle &&
-            a.coverUrl == b.coverUrl
+            a.updatedAtMs == b.updatedAtMs
 
     private fun sameDeletion(a: SyncDislikeDeletion, b: SyncDislikeDeletion): Boolean =
         a.deletedAt == b.deletedAt
