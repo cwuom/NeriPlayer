@@ -174,6 +174,94 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `a refusal is not handed over once its account or alternate source policy changed`() = runTest {
+        val (owner, port) = fixture()
+        val launchedUnder = port.refusalPremises
+        val changes = mapOf<String, (PrefetchRefusalContext) -> PrefetchRefusalContext>(
+            "another account" to { it.copy(neteaseAccountKey = "account-b") },
+            "signed out" to { it.copy(neteaseAccountKey = null) },
+            "left the listen together room" to { it.copy(alternateSourcesDeferred = !it.alternateSourcesDeferred) },
+            "local fallback toggled" to { it.copy(localFallbackEnabled = !it.localFallbackEnabled) },
+            "bili auto source toggled" to { it.copy(autoBiliSourceEnabled = !it.autoBiliSourceEnabled) }
+        )
+        changes.forEach { (change, apply) ->
+            owner.release()
+            port.refusalPremises = launchedUnder
+            val gate = CompletableDeferred<SongUrlResult>()
+            port.resolve = { gate.await() }
+            port.failureKind = SongUrlFailureKind.DEFINITIVE
+            owner.prefetchNextTrack()
+            runCurrent()
+
+            val waiting = async { owner.consume("key-2", QUEUE[1]) }
+            runCurrent()
+            port.refusalPremises = apply(launchedUnder)
+            gate.complete(SongUrlResult.Failure)
+
+            assertNull("$change: playback resolves the song again", waiting.await())
+        }
+        assertEquals(changes.size, port.resolvedSongs.size)
+    }
+
+    @Test
+    fun `a refusal re-checks the local fallback that a later scan may have matched`() = runTest {
+        val (owner, port) = fixture()
+        val local = SongUrlResult.Success(url = "content://media/external/audio/media/2")
+        val lookups = mutableListOf<SongItem>()
+        var scanned = false
+        port.localFallback = { song -> lookups += song; local.takeIf { scanned } }
+        port.refusalPremises = port.refusalPremises.copy(localFallbackEnabled = true)
+        port.failureKind = SongUrlFailureKind.DEFINITIVE
+        suspend fun handOver(): SongUrlResult? {
+            owner.release()
+            val gate = CompletableDeferred<SongUrlResult>()
+            port.resolve = { gate.await() }
+            owner.prefetchNextTrack()
+            runCurrent()
+            val waiting = async { owner.consume("key-2", QUEUE[1]) }
+            runCurrent()
+            gate.complete(SongUrlResult.Failure)
+            return waiting.await()
+        }
+
+        assertSame("no local match yet keeps the refusal", SongUrlResult.Failure, handOver())
+        scanned = true
+        assertSame("a file the scan matched since then is played", local, handOver())
+
+        port.refusalPremises = port.refusalPremises.copy(alternateSourcesDeferred = true)
+        assertSame("deferred alternate sources never use the local file", SongUrlResult.Failure, handOver())
+        port.refusalPremises = port.refusalPremises.copy(alternateSourcesDeferred = false, localFallbackEnabled = false)
+        assertSame(SongUrlResult.Failure, handOver())
+        assertEquals(listOf(QUEUE[1], QUEUE[1]), lookups)
+    }
+
+    @Test
+    fun `a cached new target cancels the prefetch of the target it replaced`() = runTest {
+        val (owner, port) = fixture()
+        cache.put("key-2", SongUrlResult.Success(url = "https://cdn.test/2.mp3"), NOW_MS)
+        val gate = CompletableDeferred<SongUrlResult>()
+        port.resolve = { gate.await() }
+        port.playlist = listOf(QUEUE[0], QUEUE[2], QUEUE[1])
+        owner.retargetNextTrack()
+        runCurrent()
+        val replaced = owner.inFlightJob
+        assertEquals("key-3", owner.inFlightKey)
+
+        port.playlist = QUEUE
+        owner.retargetNextTrack()
+
+        assertTrue("the old target stops resolving and downloading", replaced!!.isCancelled)
+        assertNull(owner.inFlightKey)
+        assertEquals(listOf(QUEUE[2]), port.resolvedSongs)
+
+        val sameTarget = Job()
+        owner.adoptInFlightForTest(sameTarget, "key-2")
+        owner.retargetNextTrack()
+        assertFalse("a running prefetch of the cached target itself is kept", sameTarget.isCancelled)
+        owner.cancel("test_done")
+    }
+
+    @Test
     fun `unconfirmed and transient failures are neither handed over nor remembered`() = runTest {
         val (owner, port) = fixture()
         listOf(SongUrlFailureKind.UNCONFIRMED, SongUrlFailureKind.TRANSIENT).forEach { kind ->

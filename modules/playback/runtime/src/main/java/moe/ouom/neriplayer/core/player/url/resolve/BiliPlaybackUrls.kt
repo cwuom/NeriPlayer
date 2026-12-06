@@ -60,6 +60,7 @@ internal class BiliPlaybackUrls(
         try {
             val streams = resolveBiliStreamsWithSpeculativePlayUrl(
                 storedIds = song.biliStoredPlaybackIdsOrNull(),
+                speculationScope = runtimeSession.ioScope,
                 resolveSong = { resolveBiliSong(song, biliClient()) },
                 onResolved = { resolved -> publishResolvedBiliSkipTargets(song, resolved, playbackRequestTokenOverride) },
                 fetchStreams = { bvid, cid ->

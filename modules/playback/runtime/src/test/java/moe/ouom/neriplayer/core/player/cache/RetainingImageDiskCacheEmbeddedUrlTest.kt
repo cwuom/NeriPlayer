@@ -95,6 +95,21 @@ class RetainingImageDiskCacheEmbeddedUrlTest {
     }
 
     @Test
+    fun `a blur key that splits into more than one cover URL never falls back`() {
+        val ambiguous = "https://covers.example/art:1.5:variant.jpg"
+        val key = "nowplaying-blur:$ambiguous:4.0:revision"
+        val delegate = realCache()
+        write(delegate, "https://covers.example/art")
+        write(delegate, ambiguous)
+
+        assertNull(embeddedRemoteCoverUrl(key))
+        assertNull(track(delegate).openSnapshot(key))
+        val withPort = "https://covers.example:8443/art.jpg"
+        assertEquals(withPort, embeddedRemoteCoverUrl("nowplaying-blur:$withPort:4.0:revision"))
+        assertEquals(url, embeddedRemoteCoverUrl("playlist-row-cover|https://media.test/a|generation=1|$url"))
+    }
+
+    @Test
     fun `fallback aliases of the embedded URL are consulted too`() {
         val delegate = realCache()
         write(delegate, "https://legacy.test/cover")
@@ -122,6 +137,25 @@ class RetainingImageDiskCacheEmbeddedUrlTest {
         assertTrue(result.success)
         assertNull(delegate.openSnapshot(url))
         requireNotNull(disk.openSnapshot("https://cover.example/kept")).close()
+    }
+
+    @Test
+    fun `clearing a surface key keeps the legacy address a retained cover still uses`() = runTest {
+        val current = "https://current.test/cover"
+        val legacy = "https://legacy.test/cover"
+        val delegate = realCache()
+        val disk = RetainingImageDiskCache(delegate, File(temporary.root, "legacy-aliases")) {
+            if (it == current) listOf(legacy) else emptyList()
+        }
+        val key = "netease:42|data=$current"
+        write(disk, key)
+        write(disk, legacy)
+
+        val result = clearRetainingImageCache(loader(disk), setOf(legacy))
+
+        assertTrue(result.success)
+        assertNull(delegate.openSnapshot(key))
+        requireNotNull(delegate.openSnapshot(legacy)).close()
     }
 
     @Test

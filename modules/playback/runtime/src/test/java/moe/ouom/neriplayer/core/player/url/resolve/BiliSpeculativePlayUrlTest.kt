@@ -3,11 +3,14 @@ package moe.ouom.neriplayer.core.player.url.resolve
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.data.model.bilibili.playback.ResolvedBiliSong
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
@@ -67,11 +70,39 @@ class BiliSpeculativePlayUrlTest {
         val failedView: suspend () -> ResolvedBiliSong? = { yield(); null }
         val pagelessView: suspend () -> ResolvedBiliSong? = { yield(); resolved(BVID, 0L) }
 
-        assertNull(resolveBiliStreamsWithSpeculativePlayUrl(STORED, failedView, { skipTargets += it.ids() }, fetch))
-        assertNull(resolveBiliStreamsWithSpeculativePlayUrl(STORED, pagelessView, { skipTargets += it.ids() }, fetch))
+        assertNull(resolveBiliStreamsWithSpeculativePlayUrl(STORED, backgroundScope, failedView, { skipTargets += it.ids() }, fetch))
+        assertNull(resolveBiliStreamsWithSpeculativePlayUrl(STORED, backgroundScope, pagelessView, { skipTargets += it.ids() }, fetch))
+        runCurrent()
 
         assertEquals(2, cancelledFetches)
         assertTrue(skipTargets.isEmpty())
+    }
+
+    @Test
+    fun `a discarded playurl that cannot be cancelled does not hold the result`() = runTest {
+        val stalled = CompletableDeferred<Unit>()
+        val fetch: suspend (String, Long) -> String = { bvid, cid ->
+            requests += bvid to cid
+            // B 站请求是阻塞调用，取消后也要等它自己返回
+            if (cid == STORED.cid) withContext(NonCancellable) { stalled.await() }
+            "streams:$bvid:$cid"
+        }
+        try {
+            val refetched = async {
+                resolveBiliStreamsWithSpeculativePlayUrl(STORED, backgroundScope, { yield(); resolved(BVID, 33L) }, {}, fetch)
+            }
+            val failed = async {
+                resolveBiliStreamsWithSpeculativePlayUrl(STORED, backgroundScope, { yield(); null }, {}, fetch)
+            }
+            runCurrent()
+
+            assertTrue("a stale cid is refetched without waiting for the stalled request", refetched.isCompleted)
+            assertEquals("streams:$BVID:33", refetched.await())
+            assertTrue("a failed view is reported without waiting for the stalled request", failed.isCompleted)
+            assertNull(failed.await())
+        } finally {
+            stalled.complete(Unit)
+        }
     }
 
     @Test
@@ -95,12 +126,13 @@ class BiliSpeculativePlayUrlTest {
         assertEquals(listOf(BVID to 22L), requests)
     }
 
-    private suspend fun resolve(
+    private suspend fun TestScope.resolve(
         storedIds: BiliStoredPlaybackIds?,
         failStored: Boolean = false,
         resolveSong: suspend () -> ResolvedBiliSong?
     ): String? = resolveBiliStreamsWithSpeculativePlayUrl(
         storedIds = storedIds,
+        speculationScope = backgroundScope,
         // view 至少挂起一次，让并行的 playurl 先发出，和真实网络请求的时序一致
         resolveSong = { yield(); resolveSong() },
         onResolved = { skipTargets += it.ids() },

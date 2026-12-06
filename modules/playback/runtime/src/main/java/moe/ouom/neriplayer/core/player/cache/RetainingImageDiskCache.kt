@@ -42,7 +42,7 @@ class RetainingImageDiskCache(
     @Synchronized
     override fun remove(key: String): Boolean {
         var removed = false
-        for (candidate in listOf(key) + aliases(key)) {
+        for (candidate in removalCandidates(key)) {
             if (delegate.remove(candidate)) {
                 registry.remove(candidate)
                 removed = true
@@ -70,6 +70,10 @@ class RetainingImageDiskCache(
         return (fallbackKeys(key) + embedded).filter { it != key }.distinct()
     }
 
+    // 内嵌 URL 的旧地址别名只用于读取：保留集合可能只认旧地址，而清理只按组合键本身判断是否保留
+    private fun removalCandidates(key: String): List<String> =
+        (listOf(key) + legacyAliases(key) + listOfNotNull(embeddedRemoteCoverUrl(key))).distinct()
+
     @Synchronized
     internal fun snapshotForEstimate(key: String): DiskCache.Snapshot? = delegate.openSnapshot(key)
 
@@ -78,17 +82,36 @@ class RetainingImageDiskCache(
 
 private val coverVersionSuffix = Regex("[0-9]+\\|[0-9]+\\|[0-9]+")
 private val blurStrengthPrefix = Regex("(?:null|[0-9]+\\.[0-9]+(?:E-?[0-9]+)?):.+")
-private val embeddedRemoteCoverPatterns = listOf(
-    Regex("^nowplaying-cover\\|(https?://.+?)\\|[0-9]+\\|[0-9]+\\|[0-9]+(?:\\|data=.+)?$"),
-    Regex("^nowplaying-blur:(https?://.+?):(?:null|[0-9]+\\.[0-9]+(?:E-?[0-9]+)?):.+$"),
-    Regex("^playlist-row-cover\\|(?:.*\\|)?(https?://[^|]+)$"),
-    Regex("\\|data=(https?://.+)$")
-)
+private val remoteCoverUrl = Regex("https?://.+")
+private const val SURFACE_DATA_MARKER = "|data="
+private const val PLAYLIST_ROW_PREFIX = "playlist-row-cover|"
+private val urlFirstKeyPrefixes = listOf("nowplaying-cover|" to "|", "nowplaying-blur:" to ":")
 
-/** imageCacheKeyMatchesCover 的反向规则：只取出 http(s) 地址，本地路径和 content 来源从不回退到 URL 条目 */
-internal fun embeddedRemoteCoverUrl(key: String): String? = embeddedRemoteCoverPatterns.asSequence()
-    .mapNotNull { pattern -> pattern.find(key)?.groupValues?.get(1) }
-    .firstOrNull { url -> url != key && imageCacheKeyMatchesCover(key, url) }
+/**
+ * imageCacheKeyMatchesCover 的反向规则：只取出 http(s) 地址，本地路径和 content 来源从不回退到 URL 条目。
+ * URL 自身可以含分隔符，键能按多种方式切出合法地址时无法确定原图，宁可未命中也不回退到别的图片。
+ */
+internal fun embeddedRemoteCoverUrl(key: String): String? = embeddedUrlCandidates(key)
+    .filter { url -> url != key && remoteCoverUrl.matches(url) && imageCacheKeyMatchesCover(key, url) }
+    .distinct()
+    .singleOrNull()
+
+private fun embeddedUrlCandidates(key: String): Sequence<String> = sequence {
+    // 封面和模糊背景键的 URL 后面还有字段，每个切点都要试
+    urlFirstKeyPrefixes.filter { (prefix, _) -> key.startsWith(prefix) }.forEach { (prefix, separator) ->
+        occurrences(key, separator, prefix.length).forEach { end -> yield(key.substring(prefix.length, end)) }
+    }
+    // 列表行键前面的身份字段本身含 |，URL 固定追加在最后一段
+    if (key.startsWith(PLAYLIST_ROW_PREFIX)) yield(key.substringAfterLast('|'))
+    occurrences(key, SURFACE_DATA_MARKER, 0).forEach { marker ->
+        yield(key.substring(marker + SURFACE_DATA_MARKER.length))
+    }
+}
+
+private fun occurrences(key: String, separator: String, from: Int): Sequence<Int> =
+    generateSequence(key.indexOf(separator, from).takeIf { it >= 0 }) { previous ->
+        key.indexOf(separator, previous + 1).takeIf { it >= 0 }
+    }
 
 internal fun imageCacheKeyMatchesCover(key: String, url: String): Boolean {
     if (key == url) return true

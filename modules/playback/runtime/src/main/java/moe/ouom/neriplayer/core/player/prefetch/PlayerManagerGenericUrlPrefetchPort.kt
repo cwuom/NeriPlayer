@@ -61,4 +61,12 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
 
     override suspend fun resolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult? =
         PlayerManager.neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)
+
+    override fun refusalContext(): PrefetchRefusalContext = PrefetchRefusalContext(
+        // 按登录凭据的摘要区分账号，不保留凭据本身
+        neteaseAccountKey = PlayerManager.neteaseClient.commentCacheSessionKey(),
+        alternateSourcesDeferred = PlayerManager.songUrlResolver.defersNeteaseAlternateSources(),
+        localFallbackEnabled = isNeteaseLocalFallbackEnabled(),
+        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled()
+    )
 }

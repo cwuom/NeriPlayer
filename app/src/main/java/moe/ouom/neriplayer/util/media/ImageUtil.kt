@@ -61,7 +61,7 @@ fun offlineCachedImageRequest(
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
-    applyImageCacheKeys(builder, data, cacheKey)
+    applyImageCacheKeys(builder, data, cacheKey, offlineMode)
     if (localSource && !resolvedAllowHardware) {
         builder.bitmapConfig(Bitmap.Config.RGB_565)
     }
@@ -101,7 +101,7 @@ fun fastScrollableImageRequest(
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
     if (sizePx != null) builder.size(sizePx)
-    applyImageCacheKeys(builder, data, cacheKey)
+    applyImageCacheKeys(builder, data, cacheKey, offlineMode)
     if (isLocalImageSource(data)) {
         builder
             .allowHardware(false)
@@ -115,18 +115,28 @@ fun fastScrollableImageRequest(
     return builder.build()
 }
 
-private fun applyImageCacheKeys(builder: ImageRequest.Builder, data: Any?, cacheKey: String?) {
+private fun applyImageCacheKeys(
+    builder: ImageRequest.Builder,
+    data: Any?,
+    cacheKey: String?,
+    offlineMode: Boolean
+) {
     val resolvedCacheKey = cacheKey?.trim()?.takeIf(String::isNotEmpty) ?: return
     builder.memoryCacheKey(resolvedCacheKey)
-    imageDiskCacheKey(data, resolvedCacheKey)?.let(builder::diskCacheKey)
+    imageDiskCacheKey(data, resolvedCacheKey, offlineMode)?.let(builder::diskCacheKey)
 }
 
 /**
- * 远程图片的原始字节与界面无关，磁盘缓存统一落在 URL 上，各界面和离线模式才能复用同一份下载；
+ * 远程图片的原始字节与界面无关，联网时磁盘缓存统一落在 URL 上，各界面复用同一份下载。
+ * 离线时无法重新下载，改读内嵌该 URL 的界面组合键：升级前的封面只存在组合键下，
+ * 组合键未命中时 RetainingImageDiskCache 会回退到 URL 条目。
  * 本地和 content 来源保留带版本的键，避免本地封面混进远程 URL 的缓存条目
  */
-internal fun imageDiskCacheKey(data: Any?, cacheKey: String): String? =
-    cacheKey.takeUnless { isRemoteImageSource(data) }
+internal fun imageDiskCacheKey(data: Any?, cacheKey: String, offlineMode: Boolean): String? = when {
+    !isRemoteImageSource(data) -> cacheKey
+    offlineMode && cacheKey.contains(data.toString().trim()) -> cacheKey
+    else -> null
+}
 
 fun isRemoteImageSource(data: Any?): Boolean {
     val normalized = data?.toString()?.trim()?.lowercase().orEmpty()
