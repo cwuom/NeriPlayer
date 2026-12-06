@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoMoreInteractions
 
@@ -83,6 +84,34 @@ class BiliSongResolverFallbackTest {
             listOf("BV1uVRiBXETe", "BV1uVRiBXETe"),
             http.requestsTo(VIEW_PATH).map { it.url.queryParameter("bvid") }
         )
+    }
+
+    @Test
+    fun `stored playback ids are the ids both bvid entry points resolve first`() = runBlocking {
+        val client = mock(BiliClient::class.java)
+        `when`(client.getVideoBasicInfoByBvid(DESKTOP_BVID))
+            .thenReturn(video(aid = 123L, bvid = DESKTOP_BVID, pages = listOf(intro, chorus)))
+        val favoritePart = song(album = "Bilibili|22|$DESKTOP_BVID", subAudioId = "22")
+        val desktopPart = desktopSong().copy(subAudioId = "22")
+
+        for (stored in listOf(favoritePart, desktopPart)) {
+            val ids = stored.biliStoredPlaybackIdsOrNull()
+            val resolved = resolveBiliSong(stored, client)
+
+            assertEquals(BiliStoredPlaybackIds(bvid = DESKTOP_BVID, cid = 22L), ids)
+            assertEquals(ids, resolved?.let { BiliStoredPlaybackIds(it.videoInfo.bvid, it.cid) })
+        }
+        verify(client, times(2)).getVideoBasicInfoByBvid(DESKTOP_BVID)
+        verifyNoMoreInteractions(client)
+    }
+
+    @Test
+    fun `stored playback ids need a resolvable song with both a bvid and a cid`() {
+        assertNull(song(album = "Bilibili||$DESKTOP_BVID").biliStoredPlaybackIdsOrNull())
+        assertNull(song(album = "Bilibili|22", subAudioId = "22").biliStoredPlaybackIdsOrNull())
+        assertNull(desktopSong().biliStoredPlaybackIdsOrNull())
+        assertNull(song(id = 0L, album = "Bilibili|22|$DESKTOP_BVID", audioId = null).biliStoredPlaybackIdsOrNull())
+        assertNull(song(album = "Netease|22|$DESKTOP_BVID").copy(channelId = "netease").biliStoredPlaybackIdsOrNull())
     }
 
     @Test
@@ -204,6 +233,7 @@ class BiliSongResolverFallbackTest {
 
     private companion object {
         const val VIEW_PATH = "/x/web-interface/wbi/view"
+        const val DESKTOP_BVID = "BV1uVRiBXETe"
         val DESKTOP_VIDEO = """
             {"code":0,"data":{
               "aid":116516876124856,"bvid":"BV1uVRiBXETe","title":"Whole video title","duration":41255,
