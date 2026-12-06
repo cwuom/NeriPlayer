@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.data.heartbeat
 
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,5 +87,50 @@ class DislikedSongRepositoryTest {
         assertEquals(1L, exhaustedAtAfterUse(
             explicit.copy(exhaustedAtMs = 1L), used = 3, nowMs = 10_000L, defaultSuppressCount = 5,
         ))
+    }
+
+    @Test
+    fun `B2 synced entries merge keeps newer local edit and does not replace whole list`() {
+        // 事务内读到的当前值：用户刚把 suppressCount 从 2 改到 5（时间戳更新）
+        val localEdited = DislikeEntry(
+            "netease:1", DislikeKind.SONG, suppressCount = 5, suppressUsed = 3,
+            updatedAtMs = 200L,
+        )
+        // 事务外捕获的远端快照还是旧策略（时间戳 100）
+        val staleRemote = DislikeEntry(
+            "netease:1", DislikeKind.SONG, suppressCount = 2, suppressUsed = 2,
+            updatedAtMs = 100L,
+        )
+        val remoteAdd = DislikeEntry("netease:2", DislikeKind.SONG, updatedAtMs = 100L)
+
+        val merged = SyncDislikeMergePolicy.mergeEntries(
+            local = listOf(localEdited.toSyncDislikeEntry()),
+            remote = listOf(staleRemote.toSyncDislikeEntry(), remoteAdd.toSyncDislikeEntry()),
+            deletions = emptyList<SyncDislikeDeletion>(),
+        )
+
+        val byKey = merged.associateBy { it.key }
+        assertEquals(5, byKey["netease:1"]!!.suppressCount)
+        assertEquals(3, byKey["netease:1"]!!.suppressUsed)
+        assertEquals(setOf("netease:1", "netease:2"), byKey.keys)
+    }
+
+    @Test
+    fun `B3 batch suppress increment adds exactly one per rejected entry`() {
+        val hits = setOf(
+            DislikeEntry("netease:1", DislikeKind.SONG, suppressCount = 3, suppressUsed = 0),
+            DislikeEntry("netease:2", DislikeKind.SONG, suppressCount = 3, suppressUsed = 2),
+        )
+        val untouched = DislikeEntry("netease:3", DislikeKind.SONG, suppressUsed = 1)
+
+        val updated = hits.map { incrementSuppressUsed(it, nowMs = 10_000L, defaultSuppressCount = 2) }
+
+        assertEquals(1, updated[0].suppressUsed)
+        assertEquals(null, updated[0].exhaustedAtMs)
+        assertEquals(3, updated[1].suppressUsed)
+        assertEquals(10_000L, updated[1].exhaustedAtMs)
+        // 不在命中集合里的条目原样保留
+        assertEquals(1, untouched.suppressUsed)
+        assertEquals(null, untouched.exhaustedAtMs)
     }
 }
