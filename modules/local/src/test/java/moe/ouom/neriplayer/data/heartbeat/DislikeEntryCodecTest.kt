@@ -95,6 +95,26 @@ class DislikeEntryCodecTest {
     }
 
     @Test
+    fun `D1 display metadata round trips and old entries without metadata stay valid`() {
+        val withMeta = DislikeEntry(
+            key = "netease:1",
+            kind = DislikeKind.SONG,
+            displayName = "夜曲",
+            displaySubtitle = "周杰伦",
+            coverUrl = "https://example.com/cover.jpg",
+        )
+        val oldEntry = DislikeEntry("artist:逃跑计划", DislikeKind.ARTIST)
+
+        val decoded = decodeDislikeEntries(encodeDislikeEntries(listOf(withMeta, oldEntry)), rawV1 = null)
+
+        assertEquals("夜曲", decoded[0].displayName)
+        assertEquals("周杰伦", decoded[0].displaySubtitle)
+        assertEquals("https://example.com/cover.jpg", decoded[0].coverUrl)
+        assertEquals(null, decoded[1].displayName)
+        assertEquals(null, decoded[1].coverUrl)
+    }
+
+    @Test
     fun `A1 adding N plus one entry evicts oldest keeps newest and leaves others intact`() {
         val existing = (1..DEFAULT_DISLIKED_LIMIT).map { index ->
             DislikeEntry("netease:$index", DislikeKind.SONG, createdAtMs = index.toLong())
