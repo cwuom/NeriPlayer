@@ -26,27 +26,31 @@ internal data class DislikeKindStrings(
 )
 
 /**
- * 兜底解析器：拿不到曲库信息时用身份键兜底，保证列表永远有内容可显示。
+ * D1：展示元数据解析器。
  *
- * 真实装配时会先查本地库与网易云缓存，查不到才落到这里；
- * 这一点比「列表出现空白行」重要得多——用户至少还能认出那是哪首歌。
+ * 优先使用 [DislikeEntry] 上标记的当时持久化的真实 SongItem 元数据
+ * （歌名、歌手、封面），老条目或离线无缓存时回退到从身份键解析，
+ * 保证列表永远有内容可显示，不会出现空白行。
+ *
+ * 这里就是「song → metadata」的解析入口：标记时由仓库把真实数据落盘，
+ * 列表渲染时读回，避免了在 UI 层同步查询曲库/网络缓存。
  */
 internal class FallbackDislikeItemFactory(
     private val kindStrings: DislikeKindStrings,
 ) : DislikeItemFactory {
     override fun create(entry: DislikeEntry): DislikeListItem = DislikeListItem(
         entry = entry,
-        name = displayNameOf(entry),
-        subtitle = displaySubtitleOf(entry),
-        coverUrl = null,
+        name = entry.displayName?.takeIf { it.isNotBlank() } ?: displayNameFromKey(entry),
+        subtitle = entry.displaySubtitle?.takeIf { it.isNotBlank() } ?: displaySubtitleFromKind(entry),
+        coverUrl = entry.coverUrl?.takeIf { it.isNotBlank() },
     )
 
-    private fun displayNameOf(entry: DislikeEntry): String = when (entry.kind) {
+    private fun displayNameFromKey(entry: DislikeEntry): String = when (entry.kind) {
         DislikeKind.ARTIST -> entry.key.removePrefix(ARTIST_KEY_PREFIX)
         DislikeKind.SONG -> entry.key.substringAfterLast(':')
     }
 
-    private fun displaySubtitleOf(entry: DislikeEntry): String =
+    private fun displaySubtitleFromKind(entry: DislikeEntry): String =
         if (entry.kind == DislikeKind.ARTIST) kindStrings.artist else kindStrings.song
 
     private companion object {
