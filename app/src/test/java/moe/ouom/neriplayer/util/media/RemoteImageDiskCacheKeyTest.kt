@@ -36,8 +36,10 @@ class RemoteImageDiskCacheKeyTest {
         assertEquals(surfaceKey, imageDiskCacheKey(remote, surfaceKey, offlineMode = true))
         assertEquals(surfaceKey, imageDiskCacheKey(" $remote ", surfaceKey, offlineMode = true))
         assertNull(imageDiskCacheKey(remote, surfaceKey, offlineMode = false))
-        // 不含 URL 的键无法回退到 URL 条目，离线仍直接读 URL
+        // 缓存层取不回 URL 的键无法回退到 URL 条目，离线仍直接读 URL
         assertNull(imageDiskCacheKey(remote, "surface", offlineMode = true))
+        assertNull(imageDiskCacheKey(remote, "surface:$remote", offlineMode = true))
+        assertNull(imageDiskCacheKey(remote, "netease:42|data=${remote}b", offlineMode = true))
 
         val requests = listOf(
             offlineCachedImageRequest(context, remote, sizePx = 980, offlineMode = true, cacheKey = surfaceKey),
