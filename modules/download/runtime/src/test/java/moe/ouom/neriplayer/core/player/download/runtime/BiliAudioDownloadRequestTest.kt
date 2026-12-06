@@ -26,6 +26,22 @@ class BiliAudioDownloadRequestTest {
     }
 
     @Test
+    fun `trusted stream hosts request an open ended range like playback does`() {
+        for (host in listOf("cdn.bilivideo.com", "cdn.bilivideo.cn", "b-demo.edge.mountaintoys.cn")) {
+            val request = buildBiliAudioDownloadRequest("https://$host/audio.m4a", emptyMap())
+
+            // 海外 CDN 对无 Range 的全量 GET 返回 567，首包必须显式请求 bytes=0-
+            assertEquals(host, "bytes=0-", request.header("Range"))
+        }
+        for (url in listOf(
+            "https://bilivideo.com.attacker.example/audio.m4a",
+            "https://library.example/audio.m4a"
+        )) {
+            assertNull(url, buildBiliAudioDownloadRequest(url, emptyMap()).header("Range"))
+        }
+    }
+
+    @Test
     fun `only trusted encrypted stream requests receive account cookies`() {
         val cookies = mapOf("SESSDATA" to "synthetic-session")
         for (url in listOf(

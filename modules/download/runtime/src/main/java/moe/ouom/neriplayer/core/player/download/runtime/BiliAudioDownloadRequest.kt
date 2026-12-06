@@ -7,12 +7,18 @@ import okhttp3.Request
 internal fun buildBiliAudioDownloadRequest(url: String, cookies: Map<String, String>): Request {
     val target = url.toHttpUrl()
     val cookieHeader = cookies.entries.joinToString("; ") { (key, value) -> "$key=$value" }
+    val trustedStreamHost = isBiliStreamHost(target.host)
     return Request.Builder()
         .url(target)
         .header("User-Agent", BILI_UA)
         .header("Referer", BILI_REFERER)
         .apply {
-            if (target.isHttps && isBiliStreamHost(target.host) && cookieHeader.isNotBlank()) {
+            // 海外 CDN 节点会拒绝不带 Range 的全量 GET（HTTP 567），首包也显式请求开区间；
+            // 续传请求会由续传逻辑覆盖此头，服务端忽略 Range 时仍走整包响应分支。
+            if (trustedStreamHost) {
+                header("Range", "bytes=0-")
+            }
+            if (target.isHttps && trustedStreamHost && cookieHeader.isNotBlank()) {
                 header("Cookie", cookieHeader)
             }
         }
