@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,8 @@ internal fun HeartbeatDislikePage(
     var detailItem by remember { mutableStateOf<DislikeListItem?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     var confirmDefaultChange by remember { mutableStateOf<Int?>(null) }
+    var pendingAffected by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     val nowMs = remember(items) { System.currentTimeMillis() }
 
     Column(modifier.fillMaxSize()) {
@@ -95,11 +98,16 @@ internal fun HeartbeatDislikePage(
         DefaultSuppressSection(
             count = defaultSuppress,
             onCountChange = { next ->
-                val affected = viewModel.countEntriesExceedingSuppress(next)
-                if (affected > 0) {
-                    confirmDefaultChange = next
-                } else {
-                    viewModel.setDefaultSuppressCount(next)
+                // C3：countEntriesExceedingSuppress 改 suspend 读仓库全量条目，
+                // 用协程作用域发起预检，结果回到主线程再决定是否弹确认。
+                scope.launch {
+                    val affected = viewModel.countEntriesExceedingSuppress(next)
+                    if (affected > 0) {
+                        pendingAffected = affected
+                        confirmDefaultChange = next
+                    } else {
+                        viewModel.setDefaultSuppressCount(next)
+                    }
                 }
             },
         )
@@ -197,7 +205,8 @@ internal fun HeartbeatDislikePage(
         )
     }
     confirmDefaultChange?.let { pending ->
-        val affected = viewModel.countEntriesExceedingSuppress(pending)
+        // C3：全量预检已在触发时异步算好，弹窗只展示结果，不再重复同步计算
+        val affected = pendingAffected
         DensityScaledAlertDialog(
             onDismissRequest = { confirmDefaultChange = null },
             title = { Text(stringResource(R.string.heartbeat_dislike_confirm_default_title)) },
