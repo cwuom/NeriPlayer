@@ -214,6 +214,8 @@ data class ExploreUiState(
     val searchKeyword: String = "",
     val searchDisplayQuery: String = "",
     val selectedSearchSource: SearchSource = SearchSource.NETEASE,
+    // 首个浏览默认来源应用前, selectedSearchSource 只是构造时的临时值, 国际版随后会切走
+    val browseSourceSettled: Boolean = false,
     val selectedNeteaseSearchType: NeteaseExploreSearchType = NeteaseExploreSearchType.SONG,
     val selectedBilibiliSearchType: BilibiliExploreSearchType = BilibiliExploreSearchType.SONG,
     val selectedYouTubeMusicSearchType: YouTubeExploreSearchType = YouTubeExploreSearchType.SONG,
@@ -429,6 +431,9 @@ class ExploreViewModel @JvmOverloads constructor(
         browseDefault = source
         if (searchQuery.isBlank() && (previous == null || _uiState.value.selectedSearchSource == previous)) {
             setSearchSource(source)
+        }
+        if (!_uiState.value.browseSourceSettled) {
+            _uiState.value = _uiState.value.copy(browseSourceSettled = true)
         }
     }
 
