@@ -60,6 +60,7 @@ internal object AppUpdateNotesMarkdown {
     private val appendixHeadings = listOf("commits", "build metadata")
     private val htmlComment = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
     private val htmlTag = Regex("<[^>]+>")
+    private val whitespace = Regex("\\s+")
 
     fun parse(
         body: String,
@@ -101,9 +102,16 @@ internal object AppUpdateNotesMarkdown {
         return appendixHeadings.any(title::startsWith)
     }
 
-    // GitHub 生成的说明开头常带 <!-- --> 注释，网页上看不到；其他 HTML 只保留文字
-    private fun htmlText(html: String): String? =
-        html.replace(htmlComment, "").replace(htmlTag, "").trim().takeIf(String::isNotEmpty)
+    // GitHub 生成的说明开头常带 <!-- --> 注释，网页上看不到；其他 HTML 像浏览器一样合并空白，只有 <br> 换行
+    private fun htmlText(html: String): String? = html
+        .replace(htmlComment, "")
+        .replace(whitespace, " ")
+        .replace(AppUpdateNoteLinks.lineBreakTag, "\n")
+        .replace(htmlTag, "")
+        .lines()
+        .joinToString("\n", transform = String::trim)
+        .trim()
+        .takeIf(String::isNotEmpty)
 }
 
 private fun Node.children(): Sequence<Node> = generateSequence(firstChild) { it.next }
@@ -169,12 +177,12 @@ private class AppUpdateNoteTextBuilder(private val repository: String) {
 private object AppUpdateNoteLinks {
     // 与 GitHub 一致：前面紧跟字母或数字时不算引用和提及，如 abc#1、邮箱地址
     val pattern = Regex(
-        "https?://[^\\s<>（）【】「」，。、；：！？]+" +
+        "(?i:https?)://[^\\s<>（）【】「」，。、；：！？]+" +
             "|(?<![\\w/#])(?:([A-Za-z0-9][\\w.-]*/[\\w.-]+))?#(\\d+)\\b" +
             "|(?<![\\w@/])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\\b"
     )
     private const val TRAILING_PUNCTUATION = ".,:;!?'\"*_~"
-    private val lineBreakTag = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    val lineBreakTag = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
 
     /** 返回显示文字和链接；裸链接末尾的标点不算进链接 */
     fun resolve(match: MatchResult, repository: String): Pair<String, String> {
@@ -182,13 +190,19 @@ private object AppUpdateNoteLinks {
         return when {
             number.isNotEmpty() -> match.value to "https://github.com/${owner.ifEmpty { repository }}/issues/$number"
             user.isNotEmpty() -> match.value to "https://github.com/$user"
-            else -> trimUrl(match.value).let { it to it }
+            else -> trimUrl(match.value).let { it to normalizeScheme(it) }
         }
     }
 
     /** 只放行 http(s)，说明里的其他协议和相对路径按普通文字显示 */
     fun safeUrl(destination: String): String? = destination.trim().takeIf {
         it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+    }?.let(::normalizeScheme)
+
+    // Intent 按协议匹配浏览器时区分大小写，HTTPS:// 会找不到可打开的应用
+    private fun normalizeScheme(url: String): String {
+        val end = url.indexOf("://")
+        return url.substring(0, end).lowercase() + url.substring(end)
     }
 
     fun isLineBreakTag(html: String): Boolean = lineBreakTag.matches(html.trim())

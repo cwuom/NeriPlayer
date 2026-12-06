@@ -197,6 +197,29 @@ class AppUpdateNotesMarkdownTest {
     }
 
     @Test
+    fun `line breaks survive an html block and other html whitespace collapses`() {
+        // 以单独一行 <br> 开头时整段都是 HTML 块，换行曾随标签一起被删掉
+        val body = "<br>\n第一行<br>第二行\n<b>粗</b>\n  体"
+
+        assertEquals(listOf(paragraph("第一行\n第二行 粗 体")), AppUpdateNotesMarkdown.parse(body))
+    }
+
+    @Test
+    fun `uppercase schemes are linked and opened in lowercase`() {
+        val body = "见 HTTPS://example.org/help 或 [文档](HTTP://example.org/docs)"
+
+        val content = (AppUpdateNotesMarkdown.parse(body).single() as AppUpdateNoteBlock.Paragraph).content
+
+        assertEquals(
+            listOf(
+                "HTTPS://example.org/help" to "https://example.org/help",
+                "文档" to "http://example.org/docs"
+            ),
+            content.links()
+        )
+    }
+
+    @Test
     fun `empty notes and notes with only the appendix have no blocks`() {
         assertTrue(AppUpdateNotesMarkdown.parse("").isEmpty())
         assertTrue(AppUpdateNotesMarkdown.parse("## Commits\n- 13a2b4b05 fix: something").isEmpty())
