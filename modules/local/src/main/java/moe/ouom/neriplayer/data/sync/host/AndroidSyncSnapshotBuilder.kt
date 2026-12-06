@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.data.sync.mapping.toSyncBiliVideoSkipRule
 import moe.ouom.neriplayer.data.sync.policy.SyncBiliVideoSkipMergePolicy
 import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
+import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
 
 internal class AndroidSyncSnapshotBuilder(
     private val storage: SecureTokenStorage,
@@ -27,7 +28,14 @@ internal class AndroidSyncSnapshotBuilder(
     private val playHistoryRepo: PlayHistoryRepository,
     private val playlistUsageRepo: PlaylistUsageRepository,
     private val localPlaylistPlaybackStatsRepo: LocalPlaylistPlaybackStatsRepository,
-    private val biliVideoSkipRepo: BiliVideoSkipRepository
+    private val biliVideoSkipRepo: BiliVideoSkipRepository,
+    /**
+     * 名单快照。
+     *
+     * 默认空是为了让既有测试按旧签名构造本类不被破坏；真实链路由
+     * AndroidSyncLocalDataStore 在进歌单提交锁之前预读名单并传入取数函数。
+     */
+    private val dislikeSnapshotProvider: () -> HeartbeatDislikeSyncSnapshot? = { null },
 ) {
     fun build(localizedContext: Context, playbackStatsClearedAt: Long): SyncData {
         val deviceId = getDeviceId()
@@ -40,6 +48,8 @@ internal class AndroidSyncSnapshotBuilder(
         val (syncPlaylistUsageStats, syncPlaylistUsageDeletions) = playlistUsageRepo.syncStatsAndDeletions()
         val localPlaylistPlaybackSnapshot = localPlaylistPlaybackStatsRepo.syncSnapshot()
         val syncBiliVideoSkipRules = videoSkipRules()
+        // 没有注入名单仓库（老测试路径）时视为空名单，不触发任何读取
+        val syncDislikeSnapshot = dislikeSnapshotProvider.invoke()
 
         val data = SyncData(
             deviceId = deviceId,
@@ -57,11 +67,12 @@ internal class AndroidSyncSnapshotBuilder(
             localPlaylistPlaybackStats = localPlaylistPlaybackSnapshot.stats,
             localPlaylistPlaybackBuckets = localPlaylistPlaybackSnapshot.buckets,
             biliVideoSkipRules = syncBiliVideoSkipRules,
-            lyricOverrides = storage.getLyricOverrides() + storage.getLegacyLyricCandidates()
+            lyricOverrides = storage.getLyricOverrides() + storage.getLegacyLyricCandidates(),
+            dislikeEntries = syncDislikeSnapshot?.entries.orEmpty(),
+            dislikeDeletions = syncDislikeSnapshot?.deletions.orEmpty(),
         )
         return SyncSongLyricMergePolicy.prepareLegacy(data)
     }
-
     private fun recentPlayDeletions(): List<moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion> {
         val syncRecentPlayDeletions = storage.getRecentPlayDeletions()
             .map {
