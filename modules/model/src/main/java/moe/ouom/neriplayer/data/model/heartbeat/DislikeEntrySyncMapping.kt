@@ -25,9 +25,6 @@ fun DislikeEntry.toSyncDislikeEntry(): SyncDislikeEntry = SyncDislikeEntry(
     createdAtMs = createdAtMs,
     // 未记录修改时间的老条目退回标记时间，保证合并时仍能比出新旧
     updatedAtMs = effectiveUpdatedAtMs(),
-    displayName = displayName,
-    displaySubtitle = displaySubtitle,
-    coverUrl = coverUrl,
 )
 
 /**
@@ -49,7 +46,4 @@ fun SyncDislikeEntry.toDislikeEntry(): DislikeEntry = DislikeEntry(
     createdAtMs = createdAtMs,
     exhaustedAtMs = null,
     updatedAtMs = updatedAtMs,
-    displayName = displayName,
-    displaySubtitle = displaySubtitle,
-    coverUrl = coverUrl,
 )
