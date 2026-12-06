@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.queue.heartbeat.matchBlockingEntry
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligenceRepository
 
 /**
@@ -88,15 +89,25 @@ class OfficialHeartbeatSource(
         val nowMs = System.currentTimeMillis()
         val blockedKeys = currentQueue.mapTo(HashSet()) { HeartbeatSongIdentity.identityKey(it) }
         blockedKeys.add(HeartbeatSongIdentity.identityKey(currentSong))
-        return try {
+        // B3：批量 predicate 是同步 lambda，不能逐条 suspend 写盘。
+        // 先收集被拒绝的 count-limited 命中条目，取完批次后一次性累加。
+        val rejected = HashSet<Pair<String, DislikeKind>>()
+        val result = try {
             repository.fetchSongBatch(currentSong.id, limit) { candidate ->
-                HeartbeatSongIdentity.identityKey(candidate) !in blockedKeys &&
-                    matchBlockingEntry(entries, candidate, nowMs, defaultSuppressCount) == null
+                val identityKey = HeartbeatSongIdentity.identityKey(candidate)
+                if (identityKey in blockedKeys) return@fetchSongBatch false
+                val blocked = matchBlockingEntry(entries, candidate, nowMs, defaultSuppressCount)
+                if (blocked != null && !blocked.permanent) {
+                    rejected.add(blocked.key to blocked.kind)
+                }
+                blocked == null
             }
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             emptyList()
         }
+        recordSuppressUsedBatch(rejected)
+        return result
     }
 
     /** 单次官方请求，失败一律折算成 null（不打断播放链路）。 */
@@ -124,6 +135,14 @@ class OfficialHeartbeatSource(
     private suspend fun readDefaultSuppressCount(): Int {
         val local = dislikedSongRepository ?: return DEFAULT_RETRY_FALLBACK
         return runCatching { local.defaultSuppressCount() }.getOrDefault(DEFAULT_RETRY_FALLBACK)
+    }
+
+    /** B3：批量拒绝后一次性累加；失败只记日志，统计不准不该影响播放。 */
+    private suspend fun recordSuppressUsedBatch(keys: Set<Pair<String, DislikeKind>>) {
+        if (keys.isEmpty()) return
+        val local = dislikedSongRepository ?: return
+        runCatching { local.markSuppressUsedBatch(keys) }
+            .onFailure { error -> NPLogger.w(TAG, "批量记录抑制次数失败: ${keys.size} 条", error) }
     }
 
     /** 放行后记录一次使用；失败只记日志，统计不准不该影响播放。 */
