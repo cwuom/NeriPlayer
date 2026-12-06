@@ -13,6 +13,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
+import moe.ouom.neriplayer.util.media.isRemoteImageSource
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -213,15 +214,20 @@ private fun scaledNowPlayingCoverBitmap(
     true
 )
 
-/** 歌词页小封面与主封面共用 owner，较小目标的解码结果不能覆盖同一请求已有的清晰帧 */
+/** 歌词页小封面与主封面共用 owner，较小目标的解码结果不能覆盖同一封面已有的清晰帧 */
 internal fun hasSharperNowPlayingCoverFrame(
     frames: Iterable<NowPlayingCoverFrame>,
     frame: NowPlayingCoverFrame,
     targetPx: Int
 ): Boolean = frames.any { candidate ->
     candidate.decodedBitmap != null && (candidate.decodedTargetPx ?: 0) > targetPx &&
-        sameNowPlayingCoverRequestFrame(candidate, frame)
+        (sameNowPlayingCoverRequestFrame(candidate, frame) || sameRemoteNowPlayingCover(candidate, frame))
 }
+
+// 远程封面的原图按 URL 落盘，缓存版本变化不会换图，版本切换期间也要挡住小尺寸结果；
+// 本地封面换版本可能换了文件内容，只认同一请求
+private fun sameRemoteNowPlayingCover(candidate: NowPlayingCoverFrame, frame: NowPlayingCoverFrame): Boolean =
+    isRemoteImageSource(frame.coverUrl) && sameRetainedCoverOwner(candidate, frame)
 
 internal fun retainNowPlayingCoverFrame(
     displayedFrame: NowPlayingCoverFrame?,

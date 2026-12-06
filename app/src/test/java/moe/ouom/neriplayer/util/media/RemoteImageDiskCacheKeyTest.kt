@@ -21,11 +21,32 @@ class RemoteImageDiskCacheKeyTest {
 
     @Test
     fun `remote sources share the URL disk entry while local sources keep their versioned key`() {
-        assertNull(imageDiskCacheKey(remote, "surface"))
-        assertNull(imageDiskCacheKey(" HTTP://p1.music.126.net/a.jpg ", "surface"))
-        assertEquals("surface", imageDiskCacheKey(content, "surface"))
-        assertEquals("surface", imageDiskCacheKey(local, "surface"))
-        assertEquals("surface", imageDiskCacheKey(null, "surface"))
+        assertNull(imageDiskCacheKey(remote, "surface", offlineMode = false))
+        assertNull(imageDiskCacheKey(" HTTP://p1.music.126.net/a.jpg ", "surface", offlineMode = false))
+        for (offline in listOf(false, true)) {
+            assertEquals("surface", imageDiskCacheKey(content, "surface", offline))
+            assertEquals("surface", imageDiskCacheKey(local, "surface", offline))
+            assertEquals("surface", imageDiskCacheKey(null, "surface", offline))
+        }
+    }
+
+    @Test
+    fun `offline remote covers read the legacy surface key that embeds their URL`() {
+        val surfaceKey = "netease:42|data=$remote"
+        assertEquals(surfaceKey, imageDiskCacheKey(remote, surfaceKey, offlineMode = true))
+        assertEquals(surfaceKey, imageDiskCacheKey(" $remote ", surfaceKey, offlineMode = true))
+        assertNull(imageDiskCacheKey(remote, surfaceKey, offlineMode = false))
+        // 不含 URL 的键无法回退到 URL 条目，离线仍直接读 URL
+        assertNull(imageDiskCacheKey(remote, "surface", offlineMode = true))
+
+        val requests = listOf(
+            offlineCachedImageRequest(context, remote, sizePx = 980, offlineMode = true, cacheKey = surfaceKey),
+            fastScrollableImageRequest(context, remote, offlineMode = true, cacheKey = surfaceKey)
+        )
+        for (request in requests) {
+            assertEquals(surfaceKey, request.memoryCacheKey?.key)
+            assertEquals(surfaceKey, request.diskCacheKey)
+        }
     }
 
     @Test
@@ -53,11 +74,14 @@ class RemoteImageDiskCacheKeyTest {
     }
 
     @Test
-    fun `blur backdrop reuses the remote cover bytes even when offline`() {
+    fun `blur backdrop shares the URL entry online and reads its legacy key offline`() {
         val blurKey = nowPlayingBlurImageCacheKey(remote, null, "revision")
-        val remoteRequest = nowPlayingBlurImageRequest(context, remote, null, 640, "revision", true).build()
-        assertEquals(blurKey, remoteRequest.memoryCacheKey?.key)
-        assertNull(remoteRequest.diskCacheKey)
+        val onlineRequest = nowPlayingBlurImageRequest(context, remote, null, 640, "revision", false).build()
+        assertEquals(blurKey, onlineRequest.memoryCacheKey?.key)
+        assertNull(onlineRequest.diskCacheKey)
+        val offlineRequest = nowPlayingBlurImageRequest(context, remote, null, 640, "revision", true).build()
+        assertEquals(blurKey, offlineRequest.memoryCacheKey?.key)
+        assertEquals(blurKey, offlineRequest.diskCacheKey)
 
         val localKey = nowPlayingBlurImageCacheKey(content, null, "revision")
         val localRequest = nowPlayingBlurImageRequest(context, content, null, 640, "revision", true).build()

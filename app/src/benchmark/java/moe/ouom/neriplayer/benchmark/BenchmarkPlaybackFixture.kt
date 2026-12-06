@@ -24,6 +24,8 @@ private const val COVER_COUNT = 8
 private const val COVER_SIZE_PX = 1_200
 private const val TONE_SECONDS = 30
 private const val SAMPLE_RATE = 22_050
+private const val TONE_DATA_BYTES = TONE_SECONDS * SAMPLE_RATE * 2
+private const val WAV_HEADER_BYTES = 44
 private const val LYRIC_LINES = 60
 private const val SONG_ID_BASE = 9_000_000_000L
 
@@ -31,13 +33,19 @@ private const val SONG_ID_BASE = 9_000_000_000L
 internal suspend fun prepareBenchmarkPlaylist(context: Context) {
     val repository = LocalPlaylistRepository.getInstance(context)
     repository.awaitInitialized()
-    if (repository.playlists.value.any { it.name == BENCHMARK_PLAYLIST_NAME && it.songs.size == SONG_COUNT }) {
-        return
-    }
+    val existing = repository.playlists.value.filter { it.name == BENCHMARK_PLAYLIST_NAME }
+    if (existing.any { it.songs.size == SONG_COUNT }) return
+    // 被改动过的旧歌单先删掉：同名歌单还在时新歌单会被改名，旅程按名字找到的仍是旧的
+    existing.forEach { repository.deletePlaylist(it.id) }
     val mediaDir = File(context.filesDir, "benchmark-media").apply { mkdirs() }
-    val audio = File(mediaDir, "tone.wav").also { if (!it.exists()) writeTone(it) }
+    val audio = File(mediaDir, "tone.wav").also {
+        // 长度不对说明上次写到一半就失败了
+        if (it.length() != (WAV_HEADER_BYTES + TONE_DATA_BYTES).toLong()) it.writeAtomically(::writeTone)
+    }
     val covers = (0 until COVER_COUNT).map { index ->
-        File(mediaDir, "cover-$index.png").also { if (!it.exists()) writeCover(it, index) }
+        File(mediaDir, "cover-$index.png").also {
+            if (!it.exists()) it.writeAtomically { partial -> writeCover(partial, index) }
+        }
     }
     val songs = (0 until SONG_COUNT).map { index ->
         val id = SONG_ID_BASE + index
@@ -77,12 +85,20 @@ private fun lyricFor(title: String): String = buildString {
     }
 }
 
+/** 先写临时文件再改名：中途失败（比如空间不足）不会在最终路径留下会被当成已生成的残缺文件 */
+private fun File.writeAtomically(write: (File) -> Unit) {
+    val partial = File(parentFile, "$name.partial")
+    partial.delete()
+    write(partial)
+    check(partial.renameTo(this)) { "cannot move ${partial.name} into place" }
+}
+
 private fun writeTone(file: File) {
     val samples = TONE_SECONDS * SAMPLE_RATE
-    val dataBytes = samples * 2
+    val dataBytes = TONE_DATA_BYTES
     DataOutputStream(file.outputStream().buffered()).use { out ->
         out.writeBytes("RIFF")
-        out.writeIntLe(36 + dataBytes)
+        out.writeIntLe(WAV_HEADER_BYTES - 8 + dataBytes)
         out.writeBytes("WAVEfmt ")
         out.writeIntLe(16)
         out.writeShortLe(1)
