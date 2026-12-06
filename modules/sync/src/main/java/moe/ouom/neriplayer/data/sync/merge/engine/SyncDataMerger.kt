@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageDeletionPolicy
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
 
 class SyncDataMerger(
     private val host: SyncMergeHost,
@@ -94,6 +95,12 @@ class SyncDataMerger(
             local = local.biliVideoSkipRules,
             remote = remote.biliVideoSkipRules
         )
+        val mergedDislikeSections = SyncDislikeMergePolicy.merge(
+            local = local.dislikeEntries,
+            remote = remote.dislikeEntries,
+            localDeletions = local.dislikeDeletions,
+            remoteDeletions = remote.dislikeDeletions,
+        )
 
         val mergedData = SyncData(
             deviceId = local.deviceId,
@@ -116,7 +123,11 @@ class SyncDataMerger(
             localPlaylistPlaybackStats = finalizedLocalPlaylistPlaybackStats.stats,
             localPlaylistPlaybackBuckets = finalizedLocalPlaylistPlaybackStats.buckets,
             biliVideoSkipRules = mergedBiliVideoSkipRules,
-            lyricOverrides = mergedLyricOverrides
+            lyricOverrides = mergedLyricOverrides,
+            dislikeEntries = mergedDislikeSections,
+            dislikeDeletions = SyncDislikeMergePolicy.mergeDeletions(
+                local.dislikeDeletions, remote.dislikeDeletions
+            )
         )
 
         return SyncMergeResult(
