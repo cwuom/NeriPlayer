@@ -47,27 +47,37 @@ internal fun HeartbeatDislikeDetailSheet(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val entry = item.entry
-    var suppressEnabled by remember(entry.key, entry.suppressCount) {
+    // C1：sheet 内部持有当前条目。每次 apply 都用返回值刷新，
+    // 连续编辑（先改次数再改日期）才不会基于打开时的旧对象互相覆盖。
+    var currentEntry by remember(item.entry.key, item.entry.kind) {
+        mutableStateOf(item.entry)
+    }
+    val entry = currentEntry
+    var suppressEnabled by remember(entry.key) {
         mutableStateOf(entry.suppressCount != null)
     }
-    var suppressValue by remember(entry.key, entry.suppressCount) {
+    var suppressValue by remember(entry.key) {
         mutableFloatStateOf(entry.currentSuppressForSlider(defaultSuppressCount).toFloat())
     }
-    var dateEnabled by remember(entry.key, entry.blockUntilMs) {
+    var dateEnabled by remember(entry.key) {
         mutableStateOf(remainingDays(entry, nowMs) != null)
     }
-    var dateValue by remember(entry.key, entry.blockUntilMs) {
+    var dateValue by remember(entry.key) {
         mutableFloatStateOf(DEFAULT_BLOCK_DAYS_FALLBACK.toFloat())
     }
-    var permanentEnabled by remember(entry.key, entry.permanent) {
+    var permanentEnabled by remember(entry.key) {
         mutableStateOf(entry.permanent)
+    }
+
+    fun applyAndRefresh(next: DislikeEntry) {
+        currentEntry = next
+        onEntryChange(next)
     }
 
     fun writeSuppress(enabled: Boolean) {
         suppressEnabled = enabled
         if (enabled) permanentEnabled = false
-        onEntryChange(
+        applyAndRefresh(
             applySuppressPolicy(
                 entry = entry,
                 enabled = enabled,
@@ -80,7 +90,7 @@ internal fun HeartbeatDislikeDetailSheet(
     fun writeDate(enabled: Boolean, days: Int = dateValue.toInt()) {
         dateEnabled = enabled
         if (enabled) permanentEnabled = false
-        onEntryChange(applyDatePolicy(entry, enabled, days, nowMs))
+        applyAndRefresh(applyDatePolicy(entry, enabled, days, nowMs))
     }
 
     fun writePermanent(enabled: Boolean) {
@@ -89,7 +99,7 @@ internal fun HeartbeatDislikeDetailSheet(
             suppressEnabled = false
             dateEnabled = false
         }
-        onEntryChange(applyPermanentPolicy(entry, enabled, nowMs))
+        applyAndRefresh(applyPermanentPolicy(entry, enabled, nowMs))
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
