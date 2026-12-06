@@ -264,6 +264,34 @@ class NowPlayingCoverDisplayResolutionTest {
     }
 
     @Test
+    fun `a small decode of the new version does not replace the sharp frame of the old one`() = runTest {
+        val decoder = OffMainDecoder()
+        val owner = NowPlayingCoverOwner(this, decodeContext = decoder.dispatcher)
+        val key = uniqueKey("version-small")
+        val first = requireNotNull(owner.newRequest(coverUrl(key), key, "nowplaying-cover|1"))
+        owner.presentation(first, key, emptyList())
+        owner.completeDecodedFrame(first, first.frame, success(bitmap(1200, 1200)), 1036)
+        decoder.drain(this)
+        val sharp = requireNotNull(owner.displayedFrame)
+        owner.onPresented(key, owner.presentation(first, key, emptyList()))
+
+        val bumped = requireNotNull(owner.newRequest(coverUrl(key), key, "nowplaying-cover|2"))
+        owner.onPresented(key, owner.presentation(bumped, key, emptyList()))
+        // 共用 owner 的歌词页先完成新版本的 512 解码
+        owner.completeDecodedFrame(bumped, bumped.frame, success(bitmap(1200, 1200)), 512)
+        decoder.drain(this)
+        assertSame(sharp, owner.displayedFrame)
+        assertSame(sharp, owner.presentation(bumped, key, emptyList()).visibleFrame)
+
+        owner.completeDecodedFrame(bumped, bumped.frame, success(bitmap(1200, 1200)), 1036)
+        decoder.drain(this)
+        val refreshed = owner.presentation(bumped, key, emptyList()).visibleFrame
+        assertEquals(bumped.frame.cacheKey, refreshed?.cacheKey)
+        assertEquals(1036, refreshed?.decodedBitmap?.width)
+        owner.close()
+    }
+
+    @Test
     fun `failed or recycled sources reject the request instead of publishing`() = runTest {
         val decoder = OffMainDecoder()
         val owner = NowPlayingCoverOwner(this, decodeContext = decoder.dispatcher)
@@ -307,7 +335,7 @@ class NowPlayingCoverDisplayResolutionTest {
     }
 
     @Test
-    fun `sharper frame lookup is limited to decoded frames of the same request`() {
+    fun `sharper frame lookup is limited to decoded frames of the same cover`() {
         val request = requireNotNull(buildNowPlayingCoverRequest(coverUrl("lookup"), "lookup", "g1", "token"))
         val marker = bitmap(4, 4).asImageBitmap()
         val sharp = request.frame.copy(decodedBitmap = marker, decodedTargetPx = 1036)
@@ -315,7 +343,19 @@ class NowPlayingCoverDisplayResolutionTest {
         assertFalse(hasSharperNowPlayingCoverFrame(listOf(sharp), request.frame, 1036))
         assertFalse(hasSharperNowPlayingCoverFrame(listOf(sharp.copy(decodedTargetPx = null)), request.frame, 512))
         assertFalse(hasSharperNowPlayingCoverFrame(listOf(sharp.copy(decodedBitmap = null)), request.frame, 512))
-        assertFalse(hasSharperNowPlayingCoverFrame(listOf(sharp.copy(requestToken = "other")), request.frame, 512))
+        assertTrue("远程原图不随版本变化", hasSharperNowPlayingCoverFrame(
+            listOf(sharp.copy(cacheKey = "g2", requestToken = "other")), request.frame, 512
+        ))
+        assertFalse(hasSharperNowPlayingCoverFrame(listOf(sharp.copy(ownerSongKey = "other")), request.frame, 512))
+        assertFalse(hasSharperNowPlayingCoverFrame(listOf(sharp.copy(coverUrl = coverUrl("other"))), request.frame, 512))
+
+        val local = requireNotNull(buildNowPlayingCoverRequest("/storage/emulated/0/a.jpg", "lookup", "g1", "token"))
+        val localSharp = local.frame.copy(decodedBitmap = marker, decodedTargetPx = 1036)
+        assertTrue(hasSharperNowPlayingCoverFrame(listOf(localSharp), local.frame, 512))
+        assertFalse("本地封面换版本可能换了内容", hasSharperNowPlayingCoverFrame(
+            listOf(localSharp.copy(cacheKey = "g2")), local.frame, 512
+        ))
+        assertFalse(hasSharperNowPlayingCoverFrame(listOf(localSharp.copy(requestToken = "other")), local.frame, 512))
     }
 
     /** 独立调度器模拟后台解码线程，只有显式排空时解码才会执行 */
