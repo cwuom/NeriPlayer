@@ -5,7 +5,8 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 internal class ManagedDownloadFileChildNameCache(
-    private val writeCacheValidateIntervalMs: Long
+    private val writeCacheValidateIntervalMs: Long,
+    private val nowMs: () -> Long = System::currentTimeMillis
 ) {
     private val namesByDirectory = ConcurrentHashMap<String, CachedChildNames>()
     private val reservationLocks = ConcurrentHashMap<String, Any>()
@@ -18,7 +19,7 @@ internal class ManagedDownloadFileChildNameCache(
                 existingNames = cachedNames(dir, cacheKey),
                 desiredName = desiredName
             ).also { reservedName ->
-                rememberName(cacheKey, reservedName, System.currentTimeMillis())
+                rememberName(cacheKey, reservedName, nowMs())
             }
         }
     }
@@ -27,15 +28,18 @@ internal class ManagedDownloadFileChildNameCache(
         rememberName(
             cacheKey = dir.absolutePath,
             childName = childName,
-            refreshedAtMs = System.currentTimeMillis()
+            refreshedAtMs = nowMs()
         )
     }
 
     fun forgetName(dir: File, childName: String) {
         val cacheKey = dir.absolutePath
         val cached = namesByDirectory[cacheKey] ?: return
+        // 只从集合里移除，不能把 refreshedAtMs 推到当前时间：
+        // 删除后的集合仍然来自删除前那次列举，把它标记成"刚列举完"等于把旧快照的
+        // 信任窗再延长一整个 interval，期间任何进程外写入（文件管理器改名/移入、
+        // MediaStore 或 SAF 重新物化文档）都看不到，续名会撞上磁盘上已存在的文件。
         cached.names -= childName
-        cached.refreshedAtMs = System.currentTimeMillis()
     }
 
     fun clear() {
@@ -44,7 +48,7 @@ internal class ManagedDownloadFileChildNameCache(
     }
 
     private fun cachedNames(dir: File, cacheKey: String): Set<String> {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         namesByDirectory[cacheKey]
             ?.takeIf { cached ->
                 cached.isComplete &&
@@ -52,11 +56,17 @@ internal class ManagedDownloadFileChildNameCache(
             }
             ?.let { return it.names }
 
-        val refreshedNames = dir.listFiles()
-            ?.mapNotNull(File::getName)
-            .orEmpty()
+        val cached = namesByDirectory[cacheKey]
+        val listedChildren = dir.listFiles()
+        if (listedChildren == null) {
+            // listFiles() 返回 null 表示目录不存在或列举失败（SAF 抖动、目录被占用、I/O 错误），
+            // 不能当成"完整的空目录"缓存：否则接下来一整个 interval 内所有续名都按空目录
+            // 计算，冲突检测失效。已记住的预留名必须原样返回，避免同一批并发写拿到同名。
+            cached?.isComplete = false
+            return cached?.names.orEmpty()
+        }
         val refreshed = CachedChildNames(
-            initialNames = refreshedNames,
+            initialNames = listedChildren.mapNotNull(File::getName),
             initialRefreshedAtMs = now,
             initialComplete = true
         )

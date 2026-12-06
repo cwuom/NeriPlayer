@@ -244,13 +244,40 @@ internal object ManagedDownloadRecoveryFiles {
         if (!legacyDir.isDirectory || legacyDir.absolutePath == targetDir.absolutePath) {
             return
         }
+        val result = migrateStagingDirectory(legacyDir, targetDir)
+        if (result.failedCount > 0) {
+            NPLogger.w(
+                TAG,
+                "迁移下载暂存目录未完成: moved=${result.movedCount}, " +
+                    "skipped=${result.skippedCount}, failed=${result.failedCount}，" +
+                    "旧目录保留在 ${legacyDir.absolutePath}"
+            )
+        } else if (result.movedCount > 0 || result.skippedCount > 0) {
+            NPLogger.d(
+                TAG,
+                "迁移下载暂存目录完成: moved=${result.movedCount}, skipped=${result.skippedCount}"
+            )
+        }
+    }
+
+    /**
+     * 把旧版本写在 cacheDir 的断点目录搬到 filesDir。
+     *
+     * renameTo 在目录被占用或跨卷时会失败，失败后必须退化为复制 + 长度校验，
+     * 否则旧断点会静默滞留在 cacheDir（清理逻辑只扫 filesDir）并且没有被上报的机会。
+     */
+    internal fun migrateStagingDirectory(
+        legacyDir: File,
+        targetDir: File,
+        renameTo: (File, File) -> Boolean = { source, target -> source.renameTo(target) }
+    ): LegacyStagingMigrationResult {
         val legacyEntries = legacyDir.listFiles().orEmpty()
         if (legacyEntries.isEmpty()) {
-            return
+            return LegacyStagingMigrationResult()
         }
         if (!targetDir.exists() && !targetDir.mkdirs()) {
             NPLogger.w(TAG, "创建下载暂存目录失败，跳过旧断点迁移: ${targetDir.absolutePath}")
-            return
+            return LegacyStagingMigrationResult(failedCount = legacyEntries.size)
         }
 
         var movedCount = 0
@@ -262,17 +289,47 @@ internal object ManagedDownloadRecoveryFiles {
                 skippedCount++
                 return@forEach
             }
-            if (entry.renameTo(target)) {
+            if (moveStagingEntry(entry, target, renameTo)) {
                 movedCount++
             } else {
                 failedCount++
             }
         }
-        if (movedCount > 0 || skippedCount > 0 || failedCount > 0) {
-            NPLogger.d(
-                TAG,
-                "迁移下载暂存目录完成: moved=$movedCount, skipped=$skippedCount, failed=$failedCount"
-            )
+        if (failedCount == 0) {
+            // 只有目录已经空了才会成功，跳过项仍然留在旧目录里，不会被静默删除
+            runCatching { legacyDir.delete() }
+        }
+        return LegacyStagingMigrationResult(
+            movedCount = movedCount,
+            skippedCount = skippedCount,
+            failedCount = failedCount
+        )
+    }
+
+    private fun moveStagingEntry(
+        source: File,
+        target: File,
+        renameTo: (File, File) -> Boolean
+    ): Boolean {
+        if (renameTo(source, target)) {
+            return true
+        }
+        return runCatching {
+            if (source.isDirectory) {
+                source.copyRecursively(target, overwrite = false)
+            } else {
+                source.copyTo(target, overwrite = false)
+                if (target.length() != source.length()) {
+                    target.delete()
+                    return false
+                }
+            }
+            source.deleteRecursively()
+            true
+        }.getOrElse { error ->
+            NPLogger.w(TAG, "迁移旧下载断点失败: ${source.name}: ${error.message}")
+            runCatching { target.deleteRecursively() }
+            false
         }
     }
 
@@ -282,3 +339,9 @@ internal object ManagedDownloadRecoveryFiles {
         )
     }
 }
+
+internal data class LegacyStagingMigrationResult(
+    val movedCount: Int = 0,
+    val skippedCount: Int = 0,
+    val failedCount: Int = 0
+)
