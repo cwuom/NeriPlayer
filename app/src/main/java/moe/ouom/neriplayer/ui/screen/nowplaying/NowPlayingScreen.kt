@@ -126,6 +126,7 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
+import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -646,12 +647,10 @@ fun NowPlayingScreen(
 
     // 点击即切换, 回流后撤销覆盖
     var favOverride by remember(currentSong) { mutableStateOf<Boolean?>(null) }
-    val isFavoriteComputed = remember(currentSong, playlists) {
+    val favoriteSongLookup = rememberFavoriteSongLookup(playlists, context)
+    val isFavoriteComputed = remember(currentSong, favoriteSongLookup) {
         val song = currentSong ?: return@remember false
-        playlists
-            .firstOrNull { FavoritesPlaylist.isSystemPlaylist(it, context) }
-            ?.songs
-            ?.any { FavoritesPlaylist.matchesSong(it, song) } == true
+        favoriteSongLookup.contains(song)
     }
     LaunchedEffect(isFavoriteComputed) {
         if (favOverride == isFavoriteComputed) {

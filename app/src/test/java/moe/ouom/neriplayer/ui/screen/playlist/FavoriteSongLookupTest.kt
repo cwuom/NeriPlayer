@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +85,39 @@ class FavoriteSongLookupTest {
     }
 
     @Test
+    fun `a lookup over mixed favorites agrees with scanning every favorite`() {
+        val corpus = mixedPlatformSongs()
+        val favoriteLists = listOf(corpus, emptyList()) + corpus.map(::listOf) + listOf(
+            corpus.filterIndexed { index, _ -> index % 2 == 0 },
+            corpus.filterIndexed { index, _ -> index % 2 == 1 }
+        )
+        favoriteLists.forEach { favorites ->
+            val lookup = FavoriteSongLookup(favorites)
+            corpus.forEach { query ->
+                assertEquals(
+                    "收藏=${favorites.map(SongItem::id)} 查询=$query",
+                    favorites.any { FavoritesPlaylist.matchesSong(it, query) },
+                    lookup.contains(query)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `the mixed corpus covers cross-representation matches`() {
+        val corpus = mixedPlatformSongs().associateBy(SongItem::id)
+        fun matches(favorite: Long, query: Long) =
+            FavoriteSongLookup(listOf(corpus.getValue(favorite))).contains(corpus.getValue(query))
+        assertTrue("网易收藏应认出关联它的本地歌", matches(42L, 99L))
+        assertTrue("同一文件的本地副本互认", matches(120L, 121L))
+        assertTrue("同一 content 引用的本地副本互认", matches(99L, 130L))
+        assertTrue("改名的服务器歌仍是同一首", matches(SUBSONIC_ID, SUBSONIC_RENAMED_ID))
+        assertTrue("同一 YouTube 视频的不同条目互认", matches(7L, 9L))
+        assertFalse("不同 YouTube 视频不能互认", matches(7L, 8L))
+        assertFalse("不同平台的歌不能互认", matches(77L, 42L))
+    }
+
+    @Test
     fun `row queries use the prepared snapshot without reading the favorites list again`() {
         var reads = 0
         val source = object : AbstractList<SongItem>() {
@@ -102,6 +136,45 @@ class FavoriteSongLookupTest {
         assertEquals(preparationReads, reads)
     }
 
+    private fun mixedPlatformSongs(): List<SongItem> {
+        val ref = ServerSongRef("00000000-0000-0000-0000-000000000001", "track / 中文")
+        val subsonic = remoteSong(SUBSONIC_ID).copy(
+            album = "Server Album", channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri
+        )
+        val spacedFile = localSong().copy(
+            id = 120L, audioId = null, matchedSongId = null, matchedLyricSource = null,
+            mediaUri = "/storage/emulated/0/Music/My Song.flac", localFilePath = "/storage/emulated/0/Music/My Song.flac"
+        )
+        return listOf(
+            remoteSong(), remoteSong(43L),
+            remoteSong(7L).copy(
+                album = "youtubeMusic", channelId = "youtubeMusic", audioId = "dQw4w9WgXcQ",
+                mediaUri = "https://music.youtube.com/watch?v=dQw4w9WgXcQ"
+            ),
+            remoteSong(9L).copy(
+                name = "Same video", album = "youtubeMusic", channelId = "youtubeMusic", audioId = "dQw4w9WgXcQ",
+                mediaUri = "https://music.youtube.com/watch?v=dQw4w9WgXcQ"
+            ),
+            remoteSong(8L).copy(
+                album = "youtubeMusic", channelId = "youtubeMusic", audioId = "9bZkp7q19f0",
+                mediaUri = "https://music.youtube.com/watch?v=9bZkp7q19f0"
+            ),
+            remoteSong(77L).copy(album = "bilibili", channelId = "bilibili"),
+            subsonic,
+            subsonic.copy(id = SUBSONIC_RENAMED_ID, name = "Renamed on server"),
+            localSong(),
+            localSong().copy(id = 130L, name = "Same content copy", matchedSongId = null, matchedLyricSource = null),
+            localSong().copy(
+                id = 140L, audioId = "140", mediaUri = "content://media/external/audio/media/140", matchedSongId = "43"
+            ),
+            spacedFile,
+            spacedFile.copy(
+                id = 121L, name = "Same file copy", localFilePath = null,
+                mediaUri = "file:///storage/emulated/0/Music/My%20Song.flac"
+            )
+        )
+    }
+
     private fun remoteSong(id: Long = 42L) = SongItem(
         id = id, name = "Remote $id", artist = "Artist", album = "netease", albumId = 0L,
         durationMs = 60_000L, coverUrl = null, channelId = "netease", audioId = id.toString()
@@ -112,4 +185,9 @@ class FavoriteSongLookupTest {
         mediaUri = "content://media/external/audio/media/99", matchedLyricSource = MusicPlatform.CLOUD_MUSIC,
         matchedSongId = "42"
     )
+
+    private companion object {
+        const val SUBSONIC_ID = 500L
+        const val SUBSONIC_RENAMED_ID = 501L
+    }
 }
