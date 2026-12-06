@@ -45,7 +45,18 @@ internal interface GenericUrlPrefetchPort {
     fun isNeteaseLocalFallbackEnabled(): Boolean
     fun isReadableLocalMediaUri(url: String): Boolean
     suspend fun resolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult?
+
+    /** 网易云拒绝结论成立的前提；预取发出后其中任何一项变了，结论就不能交给起播 */
+    fun refusalContext(): PrefetchRefusalContext
 }
+
+/** 拒绝只对发出请求的账号和当时允许的替代音源成立：换账号、进出一起听或改换源设置后都要重新完整解析 */
+internal data class PrefetchRefusalContext(
+    val neteaseAccountKey: String?,
+    val alternateSourcesDeferred: Boolean,
+    val localFallbackEnabled: Boolean,
+    val autoBiliSourceEnabled: Boolean
+)
 
 /**
  * 预解析自动续播的下一首地址，直链再预取媒体开头；服务端曲目交给 [ServerMediaPrefetcher]，共用同一个预取槽。
@@ -64,6 +75,15 @@ internal class GenericUrlPrefetchOwner(
         private set
     var inFlightKey: String? = null
         private set
+
+    // 只在预取槽仍被占用时读取，每次占槽都会覆盖
+    private var inFlightRefusal: RefusalRecord? = null
+
+    /** 在途地址预取确认拒绝时填入当时的前提，等这次预取的起播据此判断结论还算不算数 */
+    private class RefusalRecord {
+        @Volatile
+        var premises: PrefetchRefusalContext? = null
+    }
 
     fun prefetchNextTrack() {
         if (!port.isApplicationInitialized()) return
@@ -130,10 +150,16 @@ internal class GenericUrlPrefetchOwner(
         val activeJob = inFlightJob
             ?.takeIf { it.isActive && inFlightKey == cacheKey }
             ?: return null
+        val refusal = inFlightRefusal
         activeJob.join()
-        // 只认刚等到的结论：之前留下的拒绝记录可能已被登录或换源设置推翻
-        if (cache.isDefinitiveFailure(cacheKey, clock())) return SongUrlResult.Failure
+        if (refusalStillHolds(cacheKey, refusal)) return SongUrlResult.Failure
         return consumeValid(cacheKey, song)
+    }
+
+    /** 只认刚等到、且前提没变的结论：之前留下的拒绝记录可能已被登录或换源设置推翻 */
+    private fun refusalStillHolds(cacheKey: String, refusal: RefusalRecord?): Boolean {
+        val refusedUnder = refusal?.premises ?: return false
+        return cache.isDefinitiveFailure(cacheKey, clock()) && refusedUnder == port.refusalContext()
     }
 
     /** 播放器释放时静默取消在途预取，并丢弃已预取的地址 */
@@ -148,6 +174,7 @@ internal class GenericUrlPrefetchOwner(
     fun adoptInFlightForTest(job: Job?, key: String?) {
         inFlightJob = job
         inFlightKey = key
+        inFlightRefusal = null
     }
 
     private fun prefetchSequentialNextTrack() {
@@ -181,8 +208,13 @@ internal class GenericUrlPrefetchOwner(
         inFlightJob?.isActive == true && inFlightKey == cacheKey
 
     /** 占用预取槽；任务结束时只清理仍属于自己的槽位 */
-    private fun launchInSlot(cacheKey: String, block: suspend CoroutineScope.() -> Unit) {
+    private fun launchInSlot(
+        cacheKey: String,
+        refusal: RefusalRecord? = null,
+        block: suspend CoroutineScope.() -> Unit
+    ) {
         inFlightKey = cacheKey
+        inFlightRefusal = refusal
         val launchedJob = port.ioScope().launch(block = block)
         inFlightJob = launchedJob
         launchedJob.invokeOnCompletion {
@@ -196,20 +228,28 @@ internal class GenericUrlPrefetchOwner(
     private fun prefetchNextUrlTrack(nextSong: SongItem) {
         val cacheKey = port.cacheKey(nextSong)
         assert(cacheKey.isNotBlank()) { "generic URL prefetch cache key must not be blank" }
-        if (cache.containsFresh(cacheKey, clock())) return
+        if (cache.containsFresh(cacheKey, clock())) {
+            // 新目标已有结论；改队列前的旧目标不再需要，别让它继续解析和下载
+            if (!isInFlight(cacheKey)) cancel(reason = "replace_target")
+            return
+        }
         if (isInFlight(cacheKey)) {
             return
         }
 
         cancel(reason = "replace_target")
-        launchInSlot(cacheKey) { resolveNextUrlTrack(nextSong, cacheKey) }
+        val refusal = RefusalRecord()
+        launchInSlot(cacheKey, refusal) { resolveNextUrlTrack(nextSong, cacheKey, refusal) }
     }
 
-    private suspend fun resolveNextUrlTrack(nextSong: SongItem, cacheKey: String) {
+    private suspend fun resolveNextUrlTrack(nextSong: SongItem, cacheKey: String, refusal: RefusalRecord) {
         try {
+            // 请求发出前记下前提：之后再换账号，这次请求仍是按旧账号发出的
+            val premises = port.refusalContext()
             val retryBudget = SongUrlRetryBudget(maxRetries = GENERIC_URL_PREFETCH_RETRY_COUNT)
             val result = port.resolveForPrefetch(nextSong, retryBudget)
             if (result is SongUrlResult.Failure && retryBudget.lastFailureKind == SongUrlFailureKind.DEFINITIVE) {
+                refusal.premises = premises
                 rememberDefinitiveFailure(nextSong, cacheKey)
             }
             // 本地兜底命中的受限歌曲同样值得预取, 否则消费方会白等一个不落盘的任务
