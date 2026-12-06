@@ -152,14 +152,31 @@ internal class GenericUrlPrefetchOwner(
             ?: return null
         val refusal = inFlightRefusal
         activeJob.join()
-        if (refusalStillHolds(cacheKey, refusal)) return SongUrlResult.Failure
-        return consumeValid(cacheKey, song)
+        return resultAfterPrefetch(cacheKey, song, refusal)
+    }
+
+    private suspend fun resultAfterPrefetch(
+        cacheKey: String,
+        song: SongItem,
+        refusal: RefusalRecord?
+    ): SongUrlResult? {
+        val refusedUnder = heldRefusal(cacheKey, refusal) ?: return consumeValid(cacheKey, song)
+        return localSourceAfterRefusal(song, refusedUnder) ?: SongUrlResult.Failure
     }
 
     /** 只认刚等到、且前提没变的结论：之前留下的拒绝记录可能已被登录或换源设置推翻 */
-    private fun refusalStillHolds(cacheKey: String, refusal: RefusalRecord?): Boolean {
-        val refusedUnder = refusal?.premises ?: return false
-        return cache.isDefinitiveFailure(cacheKey, clock()) && refusedUnder == port.refusalContext()
+    private fun heldRefusal(cacheKey: String, refusal: RefusalRecord?): PrefetchRefusalContext? {
+        val refusedUnder = refusal?.premises ?: return null
+        return refusedUnder.takeIf { cache.isDefinitiveFailure(cacheKey, clock()) && it == port.refusalContext() }
+    }
+
+    /** 预取查过本地匹配之后扫描可能刚提交了可读文件，完整解析在拒绝后也会查本地，交出拒绝前同样再查一次 */
+    private suspend fun localSourceAfterRefusal(
+        song: SongItem,
+        refusedUnder: PrefetchRefusalContext
+    ): SongUrlResult.Success? {
+        if (!refusedUnder.localFallbackEnabled || refusedUnder.alternateSourcesDeferred) return null
+        return port.resolveNeteaseMatchedLocalSource(song) as? SongUrlResult.Success
     }
 
     /** 播放器释放时静默取消在途预取，并丢弃已预取的地址 */
