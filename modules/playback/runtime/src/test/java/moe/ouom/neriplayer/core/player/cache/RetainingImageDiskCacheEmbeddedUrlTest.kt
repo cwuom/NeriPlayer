@@ -8,6 +8,7 @@ import java.io.File
 import kotlinx.coroutines.test.runTest
 import okio.buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -92,6 +93,9 @@ class RetainingImageDiskCacheEmbeddedUrlTest {
         assertEquals(url, embeddedRemoteCoverUrl("playlist-row-cover|$url"))
         assertNull(embeddedRemoteCoverUrl("playlist-row-cover|$url|"))
         assertNull(embeddedRemoteCoverUrl("mini|data=file:///sdcard/a.jpg"))
+        assertTrue(imageCacheKeyFallsBackToUrl("mini|data=$url", url))
+        assertFalse(imageCacheKeyFallsBackToUrl("surface:$url", url))
+        assertFalse(imageCacheKeyFallsBackToUrl("mini|data=${url}b", url))
     }
 
     @Test

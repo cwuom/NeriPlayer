@@ -29,6 +29,7 @@ import coil.size.Precision
 import coil.request.ImageRequest
 import coil.request.CachePolicy
 import coil.transform.Transformation
+import moe.ouom.neriplayer.core.player.cache.imageCacheKeyFallsBackToUrl
 import moe.ouom.neriplayer.data.traffic.isOfflineModeNow
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.LinkedHashMap
@@ -124,13 +125,13 @@ private fun applyImageCacheKeys(
 
 /**
  * 远程图片的原始字节与界面无关，联网时磁盘缓存统一落在 URL 上，各界面复用同一份下载。
- * 离线时无法重新下载，改读内嵌该 URL 的界面组合键：升级前的封面只存在组合键下，
- * 组合键未命中时 RetainingImageDiskCache 会回退到 URL 条目。
+ * 离线时无法重新下载，改读界面组合键：升级前的封面只存在组合键下，
+ * 只有缓存层能从组合键取回同一 URL、未命中时回退到 URL 条目，才用组合键，否则仍直接读 URL 条目。
  * 本地和 content 来源保留带版本的键，避免本地封面混进远程 URL 的缓存条目
  */
 internal fun imageDiskCacheKey(data: Any?, cacheKey: String, offlineMode: Boolean): String? = when {
     !isRemoteImageSource(data) -> cacheKey
-    offlineMode && cacheKey.contains(data.toString().trim()) -> cacheKey
+    offlineMode && imageCacheKeyFallsBackToUrl(cacheKey, data.toString().trim()) -> cacheKey
     else -> null
 }
 
