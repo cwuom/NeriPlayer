@@ -29,7 +29,6 @@ class PrepareAndroidEmulatorTest(unittest.TestCase):
         installer.write_text(f"#!{sys.executable}\n" + '''import json
 import os
 from pathlib import Path
-import shutil
 import sys
 
 sdk = Path(__file__).resolve().parents[3]
@@ -40,17 +39,16 @@ if arguments[:1] != [f"--sdk_root={sdk}"]:
     sys.exit("the installer must target the SDK used to launch the emulator")
 mode = os.environ["FAKE_REPAIR_MODE"]
 package = sdk / "emulator"
-if arguments[1:] == ["--uninstall", "emulator"]:
-    if mode == "uninstall-fails":
-        sys.exit(5)
-    if not (package / "source.properties").exists():
-        sys.exit("the emulator package is not installed")
-    shutil.rmtree(package, ignore_errors=True)
-elif arguments[1:] == ["--install", "emulator"]:
+if arguments[1:] == ["--install", "emulator"]:
     if mode == "install-fails":
         sys.exit(6)
-    if (package / "source.properties").exists():
+    # 与 sdkmanager 一致：任一 emulator* 目录有元数据就算已安装；不认识的非空目录不覆盖，改装到下一个 emulator-N
+    if any((path / "source.properties").exists() for path in sdk.glob("emulator*")):
         sys.exit(0)
+    suffix = 2
+    while package.is_symlink() or (package.exists() and any(package.iterdir())):
+        package = sdk / f"emulator-{suffix}"
+        suffix += 1
     package.mkdir(parents=True, exist_ok=True)
     (package / "source.properties").write_text("Pkg.Revision=1\\n")
     if mode != "metadata-only":
@@ -113,7 +111,7 @@ else:
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assert_usable_package()
-        self.assertEqual(self.operations(), [["--uninstall", "emulator"], ["--install", "emulator"]])
+        self.assertEqual(self.operations(), [["--install", "emulator"]])
 
     def test_headless_sdk_does_not_require_unused_gui_libraries(self):
         self.env["FAKE_HEADLESS_ONLY"] = "1"
@@ -149,7 +147,7 @@ else:
 
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assert_usable_package()
-                self.assertEqual(self.operations(), [["--uninstall", "emulator"], ["--install", "emulator"]])
+                self.assertEqual(self.operations(), [["--install", "emulator"]])
 
     def test_existing_binary_with_a_missing_interpreter_is_repaired(self):
         self.binary.write_text("#!/definitely-missing-android-emulator-loader\n")
@@ -167,24 +165,56 @@ else:
 
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.binary.exists())
-        self.assertEqual(self.operations(), [["--uninstall", "emulator"], ["--install", "emulator"]])
+        self.assertEqual(self.operations(), [["--install", "emulator"]])
+        self.assertIn(f"{self.package}/ [source.properties]", result.stderr)
 
     def test_installer_failure_is_propagated_without_an_unbounded_retry(self):
-        for mode, operations in [
-            ("uninstall-fails", [["--uninstall", "emulator"]]),
-            ("install-fails", [["--uninstall", "emulator"], ["--install", "emulator"]]),
-        ]:
-            with self.subTest(mode=mode):
-                self.write_package()
-                self.binary.unlink()
-                if self.calls.exists():
-                    self.calls.unlink()
-                self.env["FAKE_REPAIR_MODE"] = mode
+        self.binary.unlink()
+        self.env["FAKE_REPAIR_MODE"] = "install-fails"
 
-                result = self.prepare()
+        result = self.prepare()
 
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(self.operations(), operations)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.operations(), [["--install", "emulator"]])
+
+    def assert_repaired_in_place(self):
+        unrelated = self.sdk / "emulator-extras/keep.txt"
+        unrelated.parent.mkdir()
+        unrelated.write_text("unrelated\n")
+
+        result = self.prepare()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_usable_package()
+        self.assertFalse(self.package.is_symlink())
+        self.assertEqual(sorted(path.name for path in self.sdk.glob("emulator*")), ["emulator", "emulator-extras"])
+        self.assertTrue(unrelated.is_file())
+        self.assertEqual(self.operations(), [["--install", "emulator"]])
+
+    def test_leftover_directory_without_metadata_is_replaced_in_place(self):
+        shutil.rmtree(self.package)
+        (self.package / "lib").mkdir(parents=True)
+        (self.package / "lib/stale.bin").write_bytes(b"partial")
+
+        self.assert_repaired_in_place()
+
+    def test_stale_alternate_install_does_not_block_the_reinstall(self):
+        shutil.rmtree(self.package)
+        alternate = self.sdk / "emulator-2"
+        alternate.mkdir()
+        (alternate / "source.properties").write_text("Pkg.Revision=1\n")
+
+        self.assert_repaired_in_place()
+
+    def test_package_link_is_replaced_without_touching_its_target(self):
+        shutil.rmtree(self.package)
+        target = self.root / "shared emulator"
+        target.mkdir()
+        (target / "stale.bin").write_bytes(b"partial")
+        self.package.symlink_to(target)
+
+        self.assert_repaired_in_place()
+        self.assertEqual((target / "stale.bin").read_bytes(), b"partial")
 
 
 if __name__ == "__main__":
