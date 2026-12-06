@@ -705,7 +705,16 @@ private fun DislikeSongAction(song: SongItem) {
         icon = if (isDisliked) Icons.Filled.ThumbDownFilled else Icons.Outlined.ThumbDownOutlined,
         hue = if (isDisliked) MoreHueRed else MoreHueOrange,
         onClick = {
-            scope.launch { AppContainer.dislikedSongRepo.toggle(songKey) }
+            scope.launch {
+                // D1：标记时持久化真实 song 的展示元数据，离线也能显示
+                AppContainer.dislikedSongRepo.toggle(
+                    songKey,
+                    DislikeKind.SONG,
+                    displayName = song.name,
+                    displaySubtitle = song.artist,
+                    coverUrl = song.coverUrl,
+                )
+            }
         }
     )
 }
@@ -738,7 +747,13 @@ private fun DislikeArtistAction(song: SongItem) {
         hue = if (isDisliked) MoreHueRed else MoreHueOrange,
         onClick = {
             scope.launch {
-                AppContainer.dislikedSongRepo.toggle(artistKey, DislikeKind.ARTIST)
+                AppContainer.dislikedSongRepo.toggle(
+                    artistKey,
+                    DislikeKind.ARTIST,
+                    displayName = song.artist,
+                    displaySubtitle = "",
+                    coverUrl = null,
+                )
             }
         }
     )
