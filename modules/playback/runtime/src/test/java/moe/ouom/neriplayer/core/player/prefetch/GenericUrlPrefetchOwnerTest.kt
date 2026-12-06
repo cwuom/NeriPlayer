@@ -204,6 +204,38 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `a refusal re-checks the local fallback that a later scan may have matched`() = runTest {
+        val (owner, port) = fixture()
+        val local = SongUrlResult.Success(url = "content://media/external/audio/media/2")
+        val lookups = mutableListOf<SongItem>()
+        var scanned = false
+        port.localFallback = { song -> lookups += song; local.takeIf { scanned } }
+        port.refusalPremises = port.refusalPremises.copy(localFallbackEnabled = true)
+        port.failureKind = SongUrlFailureKind.DEFINITIVE
+        suspend fun handOver(): SongUrlResult? {
+            owner.release()
+            val gate = CompletableDeferred<SongUrlResult>()
+            port.resolve = { gate.await() }
+            owner.prefetchNextTrack()
+            runCurrent()
+            val waiting = async { owner.consume("key-2", QUEUE[1]) }
+            runCurrent()
+            gate.complete(SongUrlResult.Failure)
+            return waiting.await()
+        }
+
+        assertSame("no local match yet keeps the refusal", SongUrlResult.Failure, handOver())
+        scanned = true
+        assertSame("a file the scan matched since then is played", local, handOver())
+
+        port.refusalPremises = port.refusalPremises.copy(alternateSourcesDeferred = true)
+        assertSame("deferred alternate sources never use the local file", SongUrlResult.Failure, handOver())
+        port.refusalPremises = port.refusalPremises.copy(alternateSourcesDeferred = false, localFallbackEnabled = false)
+        assertSame(SongUrlResult.Failure, handOver())
+        assertEquals(listOf(QUEUE[1], QUEUE[1]), lookups)
+    }
+
+    @Test
     fun `a cached new target cancels the prefetch of the target it replaced`() = runTest {
         val (owner, port) = fixture()
         cache.put("key-2", SongUrlResult.Success(url = "https://cdn.test/2.mp3"), NOW_MS)
