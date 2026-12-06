@@ -56,6 +56,16 @@ data class DislikeEntry(
      * 默认取 0 表示未记录，合并时视作与 [createdAtMs] 同值。
      */
     val updatedAtMs: Long = 0L,
+    /**
+     * D1：标记时从真实 [moe.ouom.neriplayer.data.model.SongItem] 记录的展示元数据。
+     *
+     * 为什么存下来而不是每次打开页面再查曲库：条目只存身份键，曲库/缓存可能被清空，
+     * 离线时列表会整片空白；标记那一刻的歌名、歌手与封面是当时确定的事实，
+     * 持久化后离线也能认出是哪首歌。字段都有默认值，老条目解码后为空，由 UI 回退解析。
+     */
+    val displayName: String? = null,
+    val displaySubtitle: String? = null,
+    val coverUrl: String? = null,
 ) {
 
     /**
