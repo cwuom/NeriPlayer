@@ -21,7 +21,7 @@ import moe.ouom.neriplayer.data.model.heartbeat.purgeExpiredEntries
  * 里的纯函数；展示文本的解析通过 [itemFactory] 注入，
  * 让本类不依赖曲库查询细节，测试时可传入固定实现。
  */
-class HeartbeatDislikeViewModel(
+internal class HeartbeatDislikeViewModel(
     private val repository: DislikedSongRepository,
     private val itemFactory: DislikeItemFactory,
 ) : ViewModel() {
