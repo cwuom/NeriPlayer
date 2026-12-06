@@ -28,11 +28,6 @@ data class SyncDislikeEntry(
     val permanent: Boolean = false,
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
-    // D1：展示元数据随同步传播，平板端离线也能显示歌名/歌手/封面。
-    // 追加在末尾且带默认值，老客户端解析时忽略新字段，不影响兼容性。
-    val displayName: String? = null,
-    val displaySubtitle: String? = null,
-    val coverUrl: String? = null,
 )
 
 /**
