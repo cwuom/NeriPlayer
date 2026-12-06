@@ -53,6 +53,12 @@ internal class SongUrlResolver(
     private val bili: BiliPlaybackUrls,
     private val youtube: YouTubePlaybackUrls
 ) {
+    /** 一起听听众共享链接时先等房主的音源，网易云的本地和 B 站替代音源都往后放 */
+    internal fun defersNeteaseAlternateSources(): Boolean =
+        shouldPreferListenTogetherSourceBeforeNeteaseFallback(
+            listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
+        )
+
     internal suspend fun resolveSongUrl(
         song: SongItem,
         forceRefresh: Boolean = false,
@@ -77,10 +83,7 @@ internal class SongUrlResolver(
             controllerLinkConfirmedUnavailable =
                 listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song)
         )
-        val shouldDeferNeteaseAlternateSources =
-            shouldPreferListenTogetherSourceBeforeNeteaseFallback(
-                listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
-            )
+        val shouldDeferNeteaseAlternateSources = defersNeteaseAlternateSources()
         if (LocalSongSupport.isLocalSong(song, engine.application)) {
             val sourceContext = LocalPlaybackMediaResolver.sourceContext(song, engine.application)
             val rawLocalReference = sourceContext?.reference
