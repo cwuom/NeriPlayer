@@ -18,36 +18,61 @@ class BaselineProfileGenerator {
 
     /** 只有冷启动到首屏的路径进入 startup profile，R8 按它重排 dex。 */
     @Test
-    fun startup() = rule.collect(
-        packageName = targetPackage,
-        includeInStartupProfile = true
-    ) {
-        // 首次安装后先看到引导页；fixture 广播会拉起进程，杀掉后才是冷启动
-        killProcess()
-        setOnboardingCompleted(false)
-        killProcess()
-        pressHome()
-        startActivityAndWait()
-        waitForOnboarding()
+    fun startup() {
+        clearTargetAppData()
+        rule.collect(
+            packageName = targetPackage,
+            includeInStartupProfile = true
+        ) {
+            // 首次安装后先看到引导页；fixture 广播会拉起进程，杀掉后才是冷启动
+            killProcess()
+            setOnboardingCompleted(false)
+            killProcess()
+            pressHome()
+            startActivityAndWait()
+            waitForOnboarding()
 
-        // 老用户的常规冷启动直接进主界面
-        killProcess()
-        setOnboardingCompleted(true)
-        killProcess()
-        pressHome()
-        startActivityAndWait()
-        waitForMainScreen()
+            // 老用户的常规冷启动直接进主界面
+            killProcess()
+            setOnboardingCompleted(true)
+            killProcess()
+            pressHome()
+            startActivityAndWait()
+            waitForMainScreen()
+        }
     }
 
     /** 首屏之后的切页与滚动只进 baseline profile，避免撑大启动 dex。 */
     @Test
-    fun mainTabs() = rule.collect(packageName = targetPackage) {
+    fun mainTabs() {
+        // 测试方法按名字哈希排序，mainTabs 在 openSong 之后跑，先清掉点歌留下的歌单和队列
+        clearTargetAppData()
+        rule.collect(packageName = targetPackage) {
+            killProcess()
+            setOnboardingCompleted(true)
+            killProcess()
+            pressHome()
+            startActivityAndWait()
+            waitForMainScreen()
+            browseMainTabs()
+        }
+    }
+
+    /** 点歌、展开播放页（封面、取色、歌词、控件）再返回，首次点歌不再走解释执行。 */
+    @Test
+    fun openSong() = rule.collect(packageName = targetPackage) {
         killProcess()
         setOnboardingCompleted(true)
+        preparePlaybackFixture()
         killProcess()
         pressHome()
         startActivityAndWait()
         waitForMainScreen()
-        browseMainTabs()
+        openBenchmarkPlaylist()
+        repeat(OPEN_SONG_ROUNDS) { round -> playSongAndOpenNowPlaying(index = round) }
+    }
+
+    private companion object {
+        const val OPEN_SONG_ROUNDS = 3
     }
 }
