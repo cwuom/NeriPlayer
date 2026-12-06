@@ -1,1 +1,373 @@
-PLACEHOLDER_A1
+package moe.ouom.neriplayer.data.heartbeat
+
+import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.heartbeat.evictionOf
+import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
+
+private const val TAG = "DislikedSong"
+private val DislikedKey = stringPreferencesKey("disliked_v1")
+private val DislikedKeyV2 = stringPreferencesKey("disliked_v2")
+private val DislikedDeletionKey = stringPreferencesKey("disliked_deletions_v1")
+private val DislikedDefaultSuppressKey = stringPreferencesKey("disliked_default_suppress")
+
+/** 全局默认抑制次数，与改造前的固定重试次数保持一致。 */
+internal const val DEFAULT_SUPPRESS_COUNT = 2
+
+/** 抑制次数可调范围，UI 滑杆与数据校验共用。 */
+internal const val MIN_SUPPRESS_COUNT = 1
+internal const val MAX_SUPPRESS_COUNT = 10
+
+/** 日期拉黑可调范围（天）。 */
+internal const val MIN_BLOCK_DAYS = 1
+internal const val MAX_BLOCK_DAYS = 60
+
+private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+
+private val Context.dislikedSongDataStore by preferencesDataStore(
+    name = "disliked_songs",
+    corruptionHandler = ReplaceFileCorruptionHandler {
+        NPLogger.e(TAG, "disliked song DataStore is corrupted", it)
+        emptyPreferences()
+    }
+)
+
+/**
+ * 心动模式「不喜欢」名单。
+ *
+ * 为什么是本地数据而不是官方数据：网易云没有「给某首歌打不喜欢」的通用接口。
+ * 实际探测到的两个相近接口语义都不对——`/api/v2/discovery/recommend/dislike`
+ * 是「每日推荐不感兴趣」、`/api/radio/trash/add` 是「私人FM垃圾桶」，
+ * 都不能表达「心动模式不要推这首」。所以名单只能自己存。
+ *
+ * 为什么用 DataStore 而不是 Room：名单量级只有几十到几百条，没有 SQL 查询需求；
+ * 而 Room 加表要把数据库版本从 20 升到 21、登记迁移、导出 schema、补两套迁移测试，
+ * 一旦漏登会让老用户升级后打不开数据库（见 `NeriUserDataDatabase` 的注释警告）。
+ * 用 DataStore 存一个 JSON 数组是零迁移风险的做法，项目里的搜索历史也是这么做的。
+ *
+ * 键的生成**不在这里**：本类只存不透明字符串，由调用方统一用
+ * `HeartbeatSongIdentity.identityKey(song)` 生成，保证「标记时」与「选歌时」算的是同一个键。
+ * `modules/local` 不依赖 `playback/logic`（域依赖门禁），所以不能在这里引用评分器。
+ */
+class DislikedSongRepository(context: Context) {
+    private val appContext = context.applicationContext
+
+    /** 当前名单，供 UI 观察（用于把菜单项显示成「已标记」状态）。 */
+    val dislikedKeysFlow: Flow<Set<String>> = appContext.dislikedSongDataStore.data
+        .map { prefs -> decodeEntries(prefs).mapNotNullTo(mutableSetOf()) { it.key } }
+
+    /**
+     * 完整条目（含策略），供管理界面与选歌链路使用。
+     *
+     * 与 [dislikedKeysFlow] 的关系：后者是前者的键视图，保留给既有调用点，
+     * 两者读的是同一份底层数据，不会出现状态分裂。
+     */
+    val entriesFlow: Flow<List<DislikeEntry>> = appContext.dislikedSongDataStore.data
+        .map { prefs -> decodeEntries(prefs) }
+
+    /**
+     * 一次性快照，供选歌链路同步取用。
+     *
+     * 用 `first()` 只取第一帧而不是 `collect`：DataStore 的 data 是热流，
+     * 持续收集会一直挂着不返回。
+     */
+    suspend fun snapshot(): Set<String> =
+        appContext.dislikedSongDataStore.data
+            .map { prefs -> decodeEntries(prefs).mapNotNullTo(mutableSetOf()) { it.key } }
+            .first()
+
+    /** 条目快照，语义同 [snapshot]，用于需要策略的调用方。 */
+    suspend fun snapshotEntries(): List<DislikeEntry> =
+        appContext.dislikedSongDataStore.data
+            .map { prefs -> decodeEntries(prefs) }
+            .first()
+
+    /**
+     * 写入或替换一条条目。
+     *
+     * 同键覆盖而不是追加：用户在详情面板改策略时要落到原条目上，
+     * 追加会让同一首歌出现两条互相冲突的记录。
+     *
+     * 首次写入即把 v1 迁移结果落盘到 v2，之后 v1 不再被读取。
+     */
+    suspend fun upsert(entry: DislikeEntry) {
+        val key = entry.key.trim()
+        if (key.isEmpty()) return
+        appContext.dislikedSongDataStore.edit { prefs ->
+            val current = decodeEntries(prefs)
+            val replaced = current.filterNot { existing ->
+                existing.key == key && existing.kind == entry.kind
+            }
+            val next = trimDislikeEntries(replaced + entry.copy(key = key))
+            prefs[DislikedKeyV2] = encodeDislikeEntries(next)
+            // 迁移完成后清掉 v1，避免以后 v2 被清空时旧标记复活
+            prefs.remove(DislikedKey)
+        }
+    }
+
+    /**
+     * 批量移除，供管理界面的多选删除使用。
+     *
+     * 同时写删除墓碑：同步是合并而不是覆盖，光删本地条目，
+     * 另一台设备的旧快照下次同步又会把它并回来。
+     */
+    suspend fun remove(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val current = snapshotEntries()
+        removeWithTombstones(current.filter { it.key in keys })
+    }
+
+    /**
+     * 记录一次「抑制策略命中并放行」，用于把 [DislikeEntry.suppressUsed] 累加。
+     *
+     * 只影响抑制次数，不改动日期与永久拉黑：后两者由时间与用户操作决定。
+     */
+    suspend fun markSuppressUsed(key: String, kind: DislikeKind) {
+        val nowMs = System.currentTimeMillis()
+        val effectiveCount = defaultSuppressCount()
+        appContext.dislikedSongDataStore.edit { prefs ->
+            val current = decodeEntries(prefs)
+            val target = current.firstOrNull { it.key == key && it.kind == kind } ?: return@edit
+            val used = target.suppressUsed + 1
+            val updated = target.copy(
+                suppressUsed = used,
+                // A3：抑制次数用尽时记下失效时刻，自动清理依赖它
+                exhaustedAtMs = exhaustedAtAfterUse(target, used, nowMs, effectiveCount),
+            )
+            val next = current - target + updated
+            prefs[DislikedKeyV2] = encodeDislikeEntries(next)
+        }
+    }
+
+    /**
+     * 写入一批删除墓碑并从名单里移除对应条目。
+     *
+     * 淘汰（超上限丢最旧）与自动清理（失效满宽限期）走的也是删除路径，
+     * 它们与用户手动删除在同步层面必须一视同仁：**都必须写墓碑**。
+     * 否则本机清理掉之后，另一台设备的快照在下次合并时会把条目原样并回来，
+     * 用户会看到「明明清掉了又出现」——这是双设备场景最典型的复活 bug。
+     */
+    private suspend fun removeWithTombstones(entries: Collection<DislikeEntry>) {
+        if (entries.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        appContext.dislikedSongDataStore.edit { prefs ->
+            val removedKeys = entries.mapTo(HashSet()) { it.key }
+            val next = decodeEntries(prefs).filterNot { it.key in removedKeys }
+            prefs[DislikedKeyV2] = encodeDislikeEntries(next)
+            prefs[DislikedDeletionKey] = encodeDislikeDeletions(
+                SyncDislikeMergePolicy.mergeDeletions(
+                    decodeDislikeDeletions(prefs[DislikedDeletionKey]),
+                    entries.map {
+                        SyncDislikeDeletion(key = it.key, kind = it.kind.name, deletedAt = nowMs)
+                    },
+                )
+            )
+            prefs.remove(DislikedKey)
+        }
+    }
+
+    /** 全局默认抑制次数；未设置时取 [DEFAULT_SUPPRESS_COUNT]。 */
+    suspend fun defaultSuppressCount(): Int =
+        appContext.dislikedSongDataStore.data
+            .map { prefs -> prefs[DislikedDefaultSuppressKey]?.toIntOrNull() ?: DEFAULT_SUPPRESS_COUNT }
+            .first()
+
+    /** 设置全局默认抑制次数，超出范围时钳制到合法区间。 */
+    suspend fun setDefaultSuppressCount(count: Int) {
+        val clamped = count.coerceIn(MIN_SUPPRESS_COUNT, MAX_SUPPRESS_COUNT)
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedDefaultSuppressKey] = clamped.toString()
+        }
+    }
+
+    /**
+     * 同步快照：把本地名单转成同步协议形态，并带上待传播的删除墓碑。
+     *
+     * 墓碑存在本地同一个 DataStore 里而不是单独一个：两者永远一起读一起写，
+     * 分两个文件反而要处理「条目写成功、墓碑写失败」的半成品状态。
+     */
+    suspend fun syncSnapshot(): HeartbeatDislikeSyncSnapshot {
+        val prefs = appContext.dislikedSongDataStore.data.first()
+        val entries = decodeEntries(prefs).map { it.toSyncDislikeEntry() }
+        val deletions = decodeDislikeDeletions(prefs[DislikedDeletionKey])
+        return HeartbeatDislikeSyncSnapshot(entries = entries, deletions = deletions)
+    }
+
+    /**
+     * 把合并后的远端名单落回本地。
+     *
+     * 直接整份覆盖而不是逐条 upsert：合并已经在协议层做完，落地只负责写；
+     * 逐条写会触发多次 DataStore 事务，且中途失败会留下半份数据。
+     */
+    suspend fun applySyncedEntries(
+        entries: List<DislikeEntry>,
+        deletions: List<SyncDislikeDeletion>,
+    ) {
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedKeyV2] = encodeDislikeEntries(trimDislikeEntries(entries))
+            val merged = SyncDislikeMergePolicy.mergeDeletions(
+                decodeDislikeDeletions(prefs[DislikedDeletionKey]),
+                deletions,
+            )
+            prefs[DislikedDeletionKey] = encodeDislikeDeletions(merged)
+            prefs.remove(DislikedKey)
+        }
+    }
+
+    /** 读取并统一迁移：优先 v2，缺失或损坏时回退 v1。 */
+    private fun decodeEntries(prefs: androidx.datastore.preferences.core.Preferences): List<DislikeEntry> =
+        decodeDislikeEntries(rawV2 = prefs[DislikedKeyV2], rawV1 = prefs[DislikedKey])
+
+    /**
+     * 切换一首歌的标记状态，返回切换后是否处于「不喜欢」。
+     *
+     * 做成 toggle 而不是分开的 add/remove：UI 只有一个菜单项，
+     * 两次点击之间名单可能被别处改过，用一次性读-改-写更不容易出现状态打架。
+     *
+     * 写入 v2 结构；[disliked] 默认不启用抑制策略，由全局默认值接管，
+     * 与改造前的重试次数口径一致。
+     */
+    suspend fun toggle(identityKey: String): Boolean = toggle(identityKey, DislikeKind.SONG)
+
+    /** 带类型的切换，供「不喜欢这位歌手」入口使用。 */
+    suspend fun toggle(identityKey: String, kind: DislikeKind): Boolean {
+        val key = identityKey.trim()
+        if (key.isEmpty()) return false
+        val current = snapshotEntries()
+        val existing = current.firstOrNull { it.key == key && it.kind == kind }
+        if (existing != null) {
+            removeWithTombstones(listOf(existing))
+            return false
+        }
+        // 超上限时淘汰最旧的，而不是丢弃新条目：把新标记追加到末尾后，
+        // trimDislikeEntries 按标记时间保留最新的，刚点的这首一定会留下。
+        val nowMs = System.currentTimeMillis()
+        // A1：DislikeEviction 声明顺序是 (kept, evicted)，写反会让超上限时
+        // 刚标记的歌被当成淘汰项写墓碑，旧条目反而留下。
+        val (kept, evicted) = evictionOf(current + DislikeEntry(
+            key = key,
+            kind = kind,
+            createdAtMs = nowMs,
+            updatedAtMs = nowMs,
+        ))
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedKeyV2] = encodeDislikeEntries(kept)
+            prefs[DislikedDeletionKey] = encodeDislikeDeletions(
+                SyncDislikeMergePolicy.mergeDeletions(
+                    decodeDislikeDeletions(prefs[DislikedDeletionKey]),
+                    // 被淘汰的旧条目同样要留墓碑：否则另一台设备的旧快照
+                    // 下次合并会把它并回来，又挤掉刚标记的新条目
+                    evicted.map {
+                        SyncDislikeDeletion(key = it.key, kind = it.kind.name, deletedAt = nowMs)
+                    },
+                )
+            )
+            prefs.remove(DislikedKey)
+        }
+        return true
+    }
+
+    /**
+     * 清空整份名单。
+     *
+     * 保留在代码里是为了兼容旧调用点；新界面不再提供「一键清空」入口，
+     * 清空必须走多选 + 二次确认。
+     *
+     * 每条被清掉的条目都补一个墓碑：不补的话，另一台设备下次同步
+     * 会把整份名单又推回来，用户会以为清空没生效。
+     */
+    suspend fun clear() {
+        removeWithTombstones(snapshotEntries())
+    }
+}
+
+/**
+ * 名单上限：歌曲与歌手分别计量。
+ *
+ * 取这两个数而不是无上限：整份名单以单个 JSON 存在 DataStore 里，每次读取都要
+ * 全量解码，写入要整块覆盖；条数越多，解码开销与写放大都越明显。
+ *
+ * 歌手上限远小于歌曲：一条歌手条目会连带屏蔽该歌手的全部作品，
+ * 实际使用中很少需要比歌曲更多的歌手配额。
+ */
+internal const val MAX_SONG_ENTRIES = 1000
+internal const val MAX_ARTIST_ENTRIES = 200
+
+/**
+ * 迁移兼容用：旧代码里的统一上限名字。
+ *
+ * 保留常量名是为了让既有测试与调用点零改动，取值等同歌曲上限。
+ */
+internal const val DEFAULT_DISLIKED_LIMIT = MAX_SONG_ENTRIES
+
+/** 同步快照：条目与删除墓碑成对取，保证两者出自同一次读取。 */
+data class HeartbeatDislikeSyncSnapshot(
+    val entries: List<SyncDislikeEntry> = emptyList(),
+    val deletions: List<SyncDislikeDeletion> = emptyList(),
+)
+
+internal fun decodeDislikedKeys(raw: String?): Set<String> {
+    if (raw.isNullOrBlank()) return emptySet()
+    return runCatching {
+        dislikeJsonShared.decodeFromString<List<String>>(raw)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .take(DEFAULT_DISLIKED_LIMIT)
+            .toSet()
+    }.getOrElse { error ->
+        NPLogger.w(TAG, "decode disliked keys failed: ${error.message}")
+        emptySet()
+    }
+}
+
+/**
+ * 解码删除墓碑。
+ *
+ * 损坏时返回空列表而不是抛异常：墓碑丢失只会让个别已删条目在极端情况下复活，
+ * 而抛异常会让整次同步失败，代价更大。
+ */
+internal fun decodeDislikeDeletions(raw: String?): List<SyncDislikeDeletion> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return runCatching {
+        dislikeJsonShared.decodeFromString<List<SyncDislikeDeletion>>(raw)
+            .filter { it.key.isNotBlank() }
+    }.getOrElse { error ->
+        NPLogger.w(TAG, "decode dislike deletions failed: ${error.message}")
+        emptyList()
+    }
+}
+
+/** 编码删除墓碑；墓碑本身也做一次合并去重，避免同一 key 堆多条。 */
+internal fun encodeDislikeDeletions(deletions: List<SyncDislikeDeletion>): String =
+    dislikeJsonShared.encodeToString(SyncDislikeMergePolicy.mergeDeletions(deletions, emptyList()))
+
+/**
+ * A3：累加抑制次数后的失效时刻。
+ *
+ * 次数判定统一走 effectiveSuppressCount：null 条目跟随全局默认。
+ * 已有失效时刻保持原值，避免后续写回把宽限期起点推后。
+ */
+internal fun exhaustedAtAfterUse(
+    entry: DislikeEntry,
+    used: Int,
+    nowMs: Long,
+    defaultSuppressCount: Int,
+): Long? {
+    entry.exhaustedAtMs?.let { return it }
+    val limit = entry.effectiveSuppressCount(defaultSuppressCount) ?: return null
+    return nowMs.takeIf { used >= limit }
+}
