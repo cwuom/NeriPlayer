@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.heartbeat.evictionOf
+import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
@@ -142,12 +143,7 @@ class DislikedSongRepository(context: Context) {
         appContext.dislikedSongDataStore.edit { prefs ->
             val current = decodeEntries(prefs)
             val target = current.firstOrNull { it.key == key && it.kind == kind } ?: return@edit
-            val used = target.suppressUsed + 1
-            val updated = target.copy(
-                suppressUsed = used,
-                // A3：抑制次数用尽时记下失效时刻，自动清理依赖它
-                exhaustedAtMs = exhaustedAtAfterUse(target, used, nowMs, effectiveCount),
-            )
+            val updated = incrementSuppressUsed(target, nowMs, effectiveCount)
             val next = current - target + updated
             prefs[DislikedKeyV2] = encodeDislikeEntries(next)
         }
@@ -177,6 +173,26 @@ class DislikedSongRepository(context: Context) {
                 )
             )
             prefs.remove(DislikedKey)
+        }
+    }
+
+    /**
+     * B3：批量选歌路径一次性累加多条抑制使用次数。
+     *
+     * 单事务完成，避免循环里逐条 suspend 写盘：批量拒绝可能命中十几条，
+     * 逐条写要开十几次 DataStore 事务，还会让 UI 观察到中间态。
+     */
+    suspend fun markSuppressUsedBatch(keys: Set<Pair<String, DislikeKind>>) {
+        if (keys.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        val effectiveCount = defaultSuppressCount()
+        appContext.dislikedSongDataStore.edit { prefs ->
+            val current = decodeEntries(prefs)
+            val updated = current.map { entry ->
+                if ((entry.key to entry.kind) !in keys) entry
+                else incrementSuppressUsed(entry, nowMs, effectiveCount)
+            }
+            prefs[DislikedKeyV2] = encodeDislikeEntries(updated)
         }
     }
 
@@ -210,20 +226,29 @@ class DislikedSongRepository(context: Context) {
     /**
      * 把合并后的远端名单落回本地。
      *
-     * 直接整份覆盖而不是逐条 upsert：合并已经在协议层做完，落地只负责写；
-     * 逐条写会触发多次 DataStore 事务，且中途失败会留下半份数据。
+     * B2：必须在 edit{} 事务内读当前 prefs 再合并——事务外捕获的快照可能在
+     * 写入前被用户在详情面板改过策略，整份覆盖会把这些编辑悄悄冲掉。
+     * 合并规则按 key+kind：updatedAtMs 新者胜、suppressUsed 取大；
+     * 删除按墓碑处理，只在墓碑时间晚于条目修改时间时移除，绝不整份替换。
      */
     suspend fun applySyncedEntries(
         entries: List<DislikeEntry>,
         deletions: List<SyncDislikeDeletion>,
     ) {
         appContext.dislikedSongDataStore.edit { prefs ->
-            prefs[DislikedKeyV2] = encodeDislikeEntries(trimDislikeEntries(entries))
-            val merged = SyncDislikeMergePolicy.mergeDeletions(
-                decodeDislikeDeletions(prefs[DislikedDeletionKey]),
-                deletions,
+            val local = decodeEntries(prefs).map { it.toSyncDislikeEntry() }
+            val localDeletions = decodeDislikeDeletions(prefs[DislikedDeletionKey])
+            val mergedDeletions = SyncDislikeMergePolicy.mergeDeletions(localDeletions, deletions)
+            val mergedEntries = SyncDislikeMergePolicy.mergeEntries(
+                local = local,
+                // 远端条目转成协议形态再合并，保留双方各自的 suppressUsed
+                remote = entries.map { it.toSyncDislikeEntry() },
+                deletions = mergedDeletions,
             )
-            prefs[DislikedDeletionKey] = encodeDislikeDeletions(merged)
+            prefs[DislikedKeyV2] = encodeDislikeEntries(
+                trimDislikeEntries(mergedEntries.map { it.toDislikeEntry() })
+            )
+            prefs[DislikedDeletionKey] = encodeDislikeDeletions(mergedDeletions)
             prefs.remove(DislikedKey)
         }
     }
@@ -370,4 +395,17 @@ internal fun exhaustedAtAfterUse(
     entry.exhaustedAtMs?.let { return it }
     val limit = entry.effectiveSuppressCount(defaultSuppressCount) ?: return null
     return nowMs.takeIf { used >= limit }
+}
+
+/** B3：批量累加时对单条的计算，供纯逻辑测试直接验证。 */
+internal fun incrementSuppressUsed(
+    entry: DislikeEntry,
+    nowMs: Long,
+    defaultSuppressCount: Int,
+): DislikeEntry {
+    val used = entry.suppressUsed + 1
+    return entry.copy(
+        suppressUsed = used,
+        exhaustedAtMs = exhaustedAtAfterUse(entry, used, nowMs, defaultSuppressCount),
+    )
 }
