@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser.FailureReason
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -144,6 +145,16 @@ class SongUrlResolverNeteaseRetryTest {
         assertEquals(0, autoBiliSearches)
         assertEquals(3, requestedLevels.size)
         assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `alternate sources are deferred only while a listener shares the room audio link`() = runTest {
+        val resolver = resolver()
+        assertFalse(resolver.defersNeteaseAlternateSources())
+
+        `when`(listenTogetherGate.isAudioLinkFallbackEnabled()).thenReturn(true)
+
+        assertTrue(resolver.defersNeteaseAlternateSources())
     }
 
     @Test
