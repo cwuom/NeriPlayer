@@ -7,10 +7,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.runtime.prefetch.GENERIC_URL_PREFETCH_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
 import moe.ouom.neriplayer.core.player.runtime.prefetch.resolveGenericMediaPrefetchBytes
 import moe.ouom.neriplayer.core.player.runtime.prefetch.resolveGenericMediaPrefetchCacheKey
 import moe.ouom.neriplayer.core.player.runtime.prefetch.resolveGenericUrlPrefetchTtlMs
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
 import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
@@ -23,6 +27,9 @@ import moe.ouom.neriplayer.data.model.server.isServerSong
 internal interface GenericUrlPrefetchPort {
     fun ioScope(): CoroutineScope
     fun isApplicationInitialized(): Boolean
+
+    /** 当前曲已就绪且不在切歌途中，这时预取才不会和起播抢网络 */
+    fun isCurrentTrackReady(): Boolean
     fun isShuffleEnabled(): Boolean
     fun repeatMode(): Int
     fun currentIndex(): Int
@@ -32,17 +39,28 @@ internal interface GenericUrlPrefetchPort {
     fun isDirectStreamUrl(url: String?): Boolean
     fun cacheKey(song: SongItem): String
 
-    /** 投机解析：不读预取缓存，不触发解析副作用，也不改动缓存 */
-    suspend fun resolveForPrefetch(song: SongItem): SongUrlResult
+    /** 投机解析：不读预取缓存，不触发解析副作用，也不改动缓存；重试次数和失败类别经 [retryBudget] 往返 */
+    suspend fun resolveForPrefetch(song: SongItem, retryBudget: SongUrlRetryBudget): SongUrlResult
     fun currentTrackDurationMs(): Long
     fun isNeteaseLocalFallbackEnabled(): Boolean
     fun isReadableLocalMediaUri(url: String): Boolean
     suspend fun resolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult?
+
+    /** 网易云拒绝结论成立的前提；预取发出后其中任何一项变了，结论就不能交给起播 */
+    fun refusalContext(): PrefetchRefusalContext
 }
 
+/** 拒绝只对发出请求的账号和当时允许的替代音源成立：换账号、进出一起听或改换源设置后都要重新完整解析 */
+internal data class PrefetchRefusalContext(
+    val neteaseAccountKey: String?,
+    val alternateSourcesDeferred: Boolean,
+    val localFallbackEnabled: Boolean,
+    val autoBiliSourceEnabled: Boolean
+)
+
 /**
- * 顺序播放时预解析下一首的地址，直链再预取媒体开头；服务端曲目交给 [ServerMediaPrefetcher]，共用同一个预取槽。
- * 预取槽沿用原先的线程约定，不额外加锁
+ * 预解析自动续播的下一首地址，直链再预取媒体开头；服务端曲目交给 [ServerMediaPrefetcher]，共用同一个预取槽。
+ * 随机播放已物理重排队列，下一首同样按队列顺序取。预取槽沿用原先的线程约定，不额外加锁
  */
 internal class GenericUrlPrefetchOwner(
     private val port: GenericUrlPrefetchPort,
@@ -58,14 +76,28 @@ internal class GenericUrlPrefetchOwner(
     var inFlightKey: String? = null
         private set
 
+    // 只在预取槽仍被占用时读取，每次占槽都会覆盖
+    private var inFlightRefusal: RefusalRecord? = null
+
+    /** 在途地址预取确认拒绝时填入当时的前提，等这次预取的起播据此判断结论还算不算数 */
+    private class RefusalRecord {
+        @Volatile
+        var premises: PrefetchRefusalContext? = null
+    }
+
     fun prefetchNextTrack() {
         if (!port.isApplicationInitialized()) return
 
-        if (port.isShuffleEnabled() || port.repeatMode() == Player.REPEAT_MODE_ONE) {
-            cancel(reason = "non_sequential_playback_mode")
+        if (port.repeatMode() == Player.REPEAT_MODE_ONE) {
+            cancel(reason = "repeat_one")
             return
         }
         prefetchSequentialNextTrack()
+    }
+
+    /** 队列或随机模式变了，按新顺序重新对准下一首；当前曲还没就绪时留给 READY 回调 */
+    fun retargetNextTrack() {
+        if (port.isCurrentTrackReady()) prefetchNextTrack()
     }
 
     fun cancel(reason: String) {
@@ -104,18 +136,47 @@ internal class GenericUrlPrefetchOwner(
         inFlightKey = null
     }
 
+    /**
+     * 交出预取到的地址；正在等的预取确认服务端拒绝时返回 [SongUrlResult.Failure]，
+     * 其余情况返回 null，由调用方完整解析
+     */
     suspend fun consume(
         cacheKey: String,
         song: SongItem
-    ): SongUrlResult.Success? {
+    ): SongUrlResult? {
         // 服务端地址是本地引用，起播不能等待投机媒体 IO
         if (song.isServerSong()) return null
         consumeValid(cacheKey, song)?.let { return it }
         val activeJob = inFlightJob
             ?.takeIf { it.isActive && inFlightKey == cacheKey }
             ?: return null
+        val refusal = inFlightRefusal
         activeJob.join()
-        return consumeValid(cacheKey, song)
+        return resultAfterPrefetch(cacheKey, song, refusal)
+    }
+
+    private suspend fun resultAfterPrefetch(
+        cacheKey: String,
+        song: SongItem,
+        refusal: RefusalRecord?
+    ): SongUrlResult? {
+        val refusedUnder = heldRefusal(cacheKey, refusal) ?: return consumeValid(cacheKey, song)
+        return localSourceAfterRefusal(song, refusedUnder) ?: SongUrlResult.Failure
+    }
+
+    /** 只认刚等到、且前提没变的结论：之前留下的拒绝记录可能已被登录或换源设置推翻 */
+    private fun heldRefusal(cacheKey: String, refusal: RefusalRecord?): PrefetchRefusalContext? {
+        val refusedUnder = refusal?.premises ?: return null
+        return refusedUnder.takeIf { cache.isDefinitiveFailure(cacheKey, clock()) && it == port.refusalContext() }
+    }
+
+    /** 预取查过本地匹配之后扫描可能刚提交了可读文件，完整解析在拒绝后也会查本地，交出拒绝前同样再查一次 */
+    private suspend fun localSourceAfterRefusal(
+        song: SongItem,
+        refusedUnder: PrefetchRefusalContext
+    ): SongUrlResult.Success? {
+        if (!refusedUnder.localFallbackEnabled || refusedUnder.alternateSourcesDeferred) return null
+        return port.resolveNeteaseMatchedLocalSource(song) as? SongUrlResult.Success
     }
 
     /** 播放器释放时静默取消在途预取，并丢弃已预取的地址 */
@@ -130,11 +191,17 @@ internal class GenericUrlPrefetchOwner(
     fun adoptInFlightForTest(job: Job?, key: String?) {
         inFlightJob = job
         inFlightKey = key
+        inFlightRefusal = null
     }
 
     private fun prefetchSequentialNextTrack() {
-        val nextIndex = sequentialNextIndex()
-        val nextSong = port.currentPlaylist().getOrNull(nextIndex)
+        val playlist = port.currentPlaylist()
+        val nextSong = PlayerQueueNavigationOwner.prefetchNextIndex(
+            queueSize = playlist.size,
+            currentIndex = port.currentIndex(),
+            repeatMode = port.repeatMode(),
+            shuffleEnabled = port.isShuffleEnabled()
+        )?.let(playlist::getOrNull)
         if (nextSong?.isServerSong() == true) {
             prefetchNextServerTrack(nextSong)
             return
@@ -144,12 +211,6 @@ internal class GenericUrlPrefetchOwner(
             return
         }
         prefetchNextUrlTrack(nextSong)
-    }
-
-    private fun sequentialNextIndex(): Int = when {
-        port.currentIndex() + 1 in port.currentPlaylist().indices -> port.currentIndex() + 1
-        port.repeatMode() == Player.REPEAT_MODE_ALL && port.currentPlaylist().size > 1 -> 0
-        else -> -1
     }
 
     /** 本地、YouTube 和直链曲目不需要预解析地址 */
@@ -164,8 +225,13 @@ internal class GenericUrlPrefetchOwner(
         inFlightJob?.isActive == true && inFlightKey == cacheKey
 
     /** 占用预取槽；任务结束时只清理仍属于自己的槽位 */
-    private fun launchInSlot(cacheKey: String, block: suspend CoroutineScope.() -> Unit) {
+    private fun launchInSlot(
+        cacheKey: String,
+        refusal: RefusalRecord? = null,
+        block: suspend CoroutineScope.() -> Unit
+    ) {
         inFlightKey = cacheKey
+        inFlightRefusal = refusal
         val launchedJob = port.ioScope().launch(block = block)
         inFlightJob = launchedJob
         launchedJob.invokeOnCompletion {
@@ -179,27 +245,37 @@ internal class GenericUrlPrefetchOwner(
     private fun prefetchNextUrlTrack(nextSong: SongItem) {
         val cacheKey = port.cacheKey(nextSong)
         assert(cacheKey.isNotBlank()) { "generic URL prefetch cache key must not be blank" }
-        if (cache.containsFresh(cacheKey, clock())) return
+        if (cache.containsFresh(cacheKey, clock())) {
+            // 新目标已有结论；改队列前的旧目标不再需要，别让它继续解析和下载
+            if (!isInFlight(cacheKey)) cancel(reason = "replace_target")
+            return
+        }
         if (isInFlight(cacheKey)) {
             return
         }
 
         cancel(reason = "replace_target")
-        launchInSlot(cacheKey) { resolveNextUrlTrack(nextSong, cacheKey) }
+        val refusal = RefusalRecord()
+        launchInSlot(cacheKey, refusal) { resolveNextUrlTrack(nextSong, cacheKey, refusal) }
     }
 
-    private suspend fun resolveNextUrlTrack(nextSong: SongItem, cacheKey: String) {
+    private suspend fun resolveNextUrlTrack(nextSong: SongItem, cacheKey: String, refusal: RefusalRecord) {
         try {
-            val result = port.resolveForPrefetch(nextSong)
+            // 请求发出前记下前提：之后再换账号，这次请求仍是按旧账号发出的
+            val premises = port.refusalContext()
+            val retryBudget = SongUrlRetryBudget(maxRetries = GENERIC_URL_PREFETCH_RETRY_COUNT)
+            val result = port.resolveForPrefetch(nextSong, retryBudget)
+            if (result is SongUrlResult.Failure && retryBudget.lastFailureKind == SongUrlFailureKind.DEFINITIVE) {
+                refusal.premises = premises
+                rememberDefinitiveFailure(nextSong, cacheKey)
+            }
             // 本地兜底命中的受限歌曲同样值得预取, 否则消费方会白等一个不落盘的任务
             if (result is SongUrlResult.Success && isPrefetchableUrl(result.url)) {
                 cache.put(
                     key = cacheKey,
                     result = result,
                     nowMs = clock(),
-                    ttlMsOverride = resolveGenericUrlPrefetchTtlMs(
-                        currentTrackDurationMs = port.currentTrackDurationMs()
-                    )
+                    ttlMsOverride = prefetchTtlMs()
                 )
                 if (port.isDirectStreamUrl(result.url)) {
                     prefetchTrackMedia(
@@ -223,6 +299,18 @@ internal class GenericUrlPrefetchOwner(
             )
         }
     }
+
+    /** 服务端已明确拒绝：有效期内不再重复预取，正在等这次预取的起播也直接沿用结论 */
+    private fun rememberDefinitiveFailure(song: SongItem, cacheKey: String) {
+        cache.putDefinitiveFailure(cacheKey, clock(), prefetchTtlMs())
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "generic URL prefetch confirmed unavailable: song=${song.name}, key=$cacheKey"
+        )
+    }
+
+    private fun prefetchTtlMs(): Long =
+        resolveGenericUrlPrefetchTtlMs(currentTrackDurationMs = port.currentTrackDurationMs())
 
     private fun isPrefetchableUrl(url: String): Boolean =
         !url.startsWith(OFFLINE_CACHE_URL_PREFIX) &&

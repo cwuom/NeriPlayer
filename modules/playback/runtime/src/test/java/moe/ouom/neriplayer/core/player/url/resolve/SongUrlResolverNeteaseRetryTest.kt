@@ -1,0 +1,274 @@
+package moe.ouom.neriplayer.core.player.url.resolve
+
+import android.app.Application
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
+import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.prefetch.FakeGenericUrlPrefetchPort
+import moe.ouom.neriplayer.core.player.prefetch.FakePrefetchCachePort
+import moe.ouom.neriplayer.core.player.prefetch.FakeServerMediaPrefetchPort
+import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
+import moe.ouom.neriplayer.core.player.prefetch.PlaybackDemandTracker
+import moe.ouom.neriplayer.core.player.prefetch.PlayerCacheMediaPrefetcher
+import moe.ouom.neriplayer.core.player.prefetch.ServerMediaPrefetcher
+import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
+import moe.ouom.neriplayer.core.player.resolver.netease.NeteaseFallbackResolver
+import moe.ouom.neriplayer.core.player.runtime.source.SONG_URL_RESOLUTION_RETRY_COUNT
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
+import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
+import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
+import moe.ouom.neriplayer.core.player.url.ServerPlayback
+import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
+import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
+import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
+import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
+import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlayerEvent
+import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser.FailureReason
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.Mockito.RETURNS_DEFAULTS
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.mockito.stubbing.Answer
+
+/** 走真实的 SongUrlResolver 和 NeteasePlaybackUrls，网易云接口用脚本应答代替 */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SongUrlResolverNeteaseRetryTest {
+    private val requestedLevels = mutableListOf<String>()
+    private var respond: (String) -> String = { NO_COPYRIGHT }
+    private val client: NeteaseClient = mock(NeteaseClient::class.java, Answer<Any?> { invocation ->
+        if (invocation.method.name == "getSongDownloadUrl") {
+            requestedLevels += invocation.getArgument<String>(1)
+            respond(invocation.getArgument(1))
+        } else {
+            RETURNS_DEFAULTS.answer(invocation)
+        }
+    })
+    private val shownErrors = mutableListOf<String>()
+    private val events = object : PlaybackUrlEventsPort {
+        override fun getLocalizedString(resId: Int, vararg args: Any): String = "res-$resId"
+
+        override fun postPlayerEvent(event: PlayerEvent) {
+            if (event is PlayerEvent.ShowError) shownErrors += event.message
+        }
+    }
+    private val engine = mock(PlayerEngineHandles::class.java).also {
+        `when`(it.application).thenReturn(mock(Application::class.java))
+    }
+    private val quality = mock(TrafficAwarePlaybackQuality::class.java).also {
+        `when`(it.effectiveNeteaseQuality()).thenReturn("exhigh")
+    }
+    private val listenTogetherGate = mock(ListenTogetherPlaybackGate::class.java)
+    private val listenTogetherStreams = mock(ListenTogetherStreams::class.java)
+    private var autoBiliEnabled = false
+    private val autoBiliAnswers = ArrayDeque<SongUrlResult.Success?>()
+    private var autoBiliSearches = 0
+    private val fallback: NeteaseFallbackResolver = mock(NeteaseFallbackResolver::class.java, Answer<Any?> { invocation ->
+        when (invocation.method.name) {
+            "isAutoBiliSourceEnabled" -> autoBiliEnabled
+            "tryResolveNeteaseAutoBiliSource" -> {
+                autoBiliSearches++
+                autoBiliAnswers.removeFirstOrNull()
+            }
+            else -> RETURNS_DEFAULTS.answer(invocation)
+        }
+    })
+    private val netease = NeteasePlaybackUrls(
+        engine = engine,
+        neteaseClient = { client },
+        trafficAwarePlaybackQuality = quality,
+        neteaseFallbackResolver = fallback,
+        listenTogetherStreams = listenTogetherStreams,
+        events = events
+    )
+
+    @Test
+    fun `a song without copyright walks the quality cascade once and skips the backoff`() = runTest {
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(listOf("exhigh", "higher", "standard"), requestedLevels)
+        assertEquals(0L, currentTime)
+        assertEquals(listOf(noPermissionMessage()), shownErrors)
+    }
+
+    @Test
+    fun `a refusal is retried once when the bili auto source search came up empty`() = runTest {
+        autoBiliEnabled = true
+        val biliSource = SongUrlResult.Success(url = "https://upos.example/bili.m4s")
+        autoBiliAnswers += listOf(null, biliSource)
+
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(biliSource, result)
+        assertEquals(2, autoBiliSearches)
+        assertEquals(6, requestedLevels.size)
+        assertEquals(250L, currentTime)
+        assertTrue(shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `a refusal is reported once after the retried bili search also finds nothing`() = runTest {
+        autoBiliEnabled = true
+
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(6, requestedLevels.size)
+        assertEquals(listOf(noPermissionMessage()), shownErrors)
+    }
+
+    @Test
+    fun `a refusal stays final when listen together defers the bili search`() = runTest {
+        autoBiliEnabled = true
+        `when`(listenTogetherGate.isAudioLinkFallbackEnabled()).thenReturn(true)
+
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(0, autoBiliSearches)
+        assertEquals(3, requestedLevels.size)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `alternate sources are deferred only while a listener shares the room audio link`() = runTest {
+        val resolver = resolver()
+        assertFalse(resolver.defersNeteaseAlternateSources())
+
+        `when`(listenTogetherGate.isAudioLinkFallbackEnabled()).thenReturn(true)
+
+        assertTrue(resolver.defersNeteaseAlternateSources())
+    }
+
+    @Test
+    fun `an empty url without a refusal is retried once`() = runTest {
+        respond = { NO_URL }
+
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(6, requestedLevels.size)
+        assertEquals(250L, currentTime)
+        assertEquals(listOf("res-${CoreCommonR.string.error_no_play_url}"), shownErrors)
+    }
+
+    @Test
+    fun `a network error keeps the full retry ladder`() = runTest {
+        respond = { throw IOException("connection reset") }
+
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(SONG_URL_RESOLUTION_RETRY_COUNT + 1, requestedLevels.size)
+        assertEquals(3_750L, currentTime)
+    }
+
+    @Test
+    fun `listen together keeps suppressing the resolver error`() = runTest {
+        `when`(listenTogetherGate.isAudioLinkFallbackEnabled()).thenReturn(true)
+
+        val result = resolver().resolveSongUrl(SONG)
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(3, requestedLevels.size)
+        assertTrue(shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `playback reuses the refusal of the prefetch it waited for`() = runTest {
+        val gate = CompletableDeferred<SongUrlResult>()
+        val prefetchPort = FakeGenericUrlPrefetchPort(this).apply {
+            playlist = listOf(SONG.copy(id = 2L), SONG)
+            cacheKeyOf = { CACHE_KEY }
+            failureKind = SongUrlFailureKind.DEFINITIVE
+            resolve = { gate.await() }
+        }
+        val prefetch = prefetchOwner(prefetchPort)
+        prefetch.prefetchNextTrack()
+        runCurrent()
+
+        val playback = async { resolver(prefetch).resolveSongUrl(SONG) }
+        runCurrent()
+        gate.complete(SongUrlResult.Failure)
+
+        assertSame(SongUrlResult.Failure, playback.await())
+        assertTrue("the prefetch verdict is not resolved again", requestedLevels.isEmpty())
+        assertEquals(listOf(noPermissionMessage()), shownErrors)
+    }
+
+    @Test
+    fun `server answers are classified by how final they are`() {
+        assertSame(SongUrlFailureKind.DEFINITIVE, neteaseFailureKind(FailureReason.NO_PERMISSION))
+        assertSame(SongUrlFailureKind.UNCONFIRMED, neteaseFailureKind(FailureReason.NO_PLAY_URL))
+        assertSame(SongUrlFailureKind.TRANSIENT, neteaseFailureKind(FailureReason.UNKNOWN))
+        assertSame(SongUrlFailureKind.TRANSIENT, neteaseFailureKind(null))
+    }
+
+    private fun noPermissionMessage() = "res-${CoreCommonR.string.player_netease_no_permission_switch_platform}"
+
+    private fun TestScope.prefetchOwner(port: FakeGenericUrlPrefetchPort): GenericUrlPrefetchOwner {
+        val cachePort = FakePrefetchCachePort()
+        val demand = PlaybackDemandTracker()
+        return GenericUrlPrefetchOwner(
+            port = port,
+            cachePort = cachePort,
+            media = PlayerCacheMediaPrefetcher(cachePort, demand),
+            serverPrefetch = ServerMediaPrefetcher(FakeServerMediaPrefetchPort(), cachePort, demand),
+            demand = demand,
+            clock = { testScheduler.currentTime }
+        )
+    }
+
+    private fun resolver(
+        prefetch: GenericUrlPrefetchOwner = mock(GenericUrlPrefetchOwner::class.java)
+    ) = SongUrlResolver(
+        engine = engine,
+        currentMedia = CurrentPlaybackMediaOwner(),
+        playbackAttempt = PlaybackAttemptOwner(Any()) { 0L },
+        listenTogetherGate = listenTogetherGate,
+        listenTogetherStreams = listenTogetherStreams,
+        playbackMediaItems = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
+            if (invocation.method.name.startsWith("computeCacheKey")) CACHE_KEY else RETURNS_DEFAULTS.answer(invocation)
+        }),
+        playbackUrlCache = mock(PlaybackUrlCache::class.java),
+        localPlayback = mock(LocalPlaybackUrls::class.java),
+        genericUrlPrefetch = prefetch,
+        storagePermissionEvents = mock(StoragePermissionEvents::class.java),
+        serverPlayback = mock(ServerPlayback::class.java),
+        netease = netease,
+        bili = mock(BiliPlaybackUrls::class.java),
+        youtube = mock(YouTubePlaybackUrls::class.java)
+    )
+
+    private companion object {
+        const val CACHE_KEY = "netease-1-exhigh"
+        const val NO_COPYRIGHT = """{"code":200,"data":[{"id":1,"url":null,"code":404}]}"""
+        const val NO_URL = """{"code":200,"data":[{"id":1,"url":null,"code":200}]}"""
+        val SONG = SongItem(
+            id = 1L,
+            name = "Unavailable",
+            artist = "Artist",
+            album = "Album",
+            albumId = 10L,
+            durationMs = 180_000L,
+            coverUrl = null
+        )
+    }
+}

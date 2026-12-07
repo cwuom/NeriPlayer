@@ -113,6 +113,33 @@ class PlayerQueueNavigationOwnerTest {
     }
 
     @Test
+    fun `the prefetch target after a shuffle is the next queued song`() {
+        val shuffled = requireNotNull(
+            PlayerQueueNavigationOwner.sequentialShuffle(queue(listOf(first, second, third), 1)) { it.reverse() }
+        )
+        val prefetchIndex = PlayerQueueNavigationOwner.prefetchNextIndex(
+            shuffled.playlist.size, shuffled.currentIndex, QueueRepeatMode.OFF, shuffleEnabled = true
+        )
+
+        assertEquals(shuffled.currentIndex + 1, prefetchIndex)
+        assertEquals(
+            PlayerQueueNavigationOwner.nextStep(shuffled.playlist.size, shuffled.currentIndex, QueueRepeatMode.OFF, false)?.index,
+            prefetchIndex
+        )
+    }
+
+    @Test
+    fun `the prefetch target never guesses a reshuffled wrap or a repeated song`() {
+        assertEquals(0, PlayerQueueNavigationOwner.prefetchNextIndex(3, 2, QueueRepeatMode.ALL, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(3, 2, QueueRepeatMode.ALL, shuffleEnabled = true))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(3, 2, QueueRepeatMode.OFF, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(3, 0, QueueRepeatMode.ONE, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(1, 0, QueueRepeatMode.ALL, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(0, -1, QueueRepeatMode.ALL, shuffleEnabled = false))
+        assertEquals(0, PlayerQueueNavigationOwner.prefetchNextIndex(3, -1, QueueRepeatMode.OFF, shuffleEnabled = true))
+    }
+
+    @Test
     fun `restore shuffle follows current song and keeps refreshed metadata`() {
         val refreshedSecond = second.copy(name = "Refreshed")
         val current = queue(listOf(second, third, first), 0)
