@@ -46,6 +46,7 @@ internal const val HomeScrollKeyNeteaseRadarPlaylistsContent = "$HomeScrollKeyNe
 
 internal const val HomeContentTypeHeader = "home:header"
 internal const val HomeContentTypeContinue = "home:continue"
+internal const val HomeContentTypeContinueCard = "home:continue-card"
 internal const val HomeContentTypeSongPager = "home:song-pager"
 internal const val HomeContentTypeRadarPlaylists = "home:radar-playlists"
 internal const val HomeContentTypeRadarPlaylistCard = "home:radar-playlist-card"
@@ -58,6 +59,21 @@ internal const val HomeContentTypeBiliHotCard = "home:bili-hot-card"
 internal const val HomeContentTypePlaylistCard = "home:playlist-card"
 internal const val HomeContentTypeLoading = "home:loading"
 internal const val HomeContentTypeError = "home:error"
+
+/** 首页唯一的平板断点：页边距、网格和横向卡片一起切换，600-719dp 的窗口不会混用两套密度 */
+private val HomeTabletLayoutMinWidth = 720.dp
+
+internal fun isHomeTabletLayout(windowWidth: Dp): Boolean = windowWidth >= HomeTabletLayoutMinWidth
+
+/**
+ * 继续播放和雷达歌单共用的横向卡片宽度。用固定 dp 而不是按行宽切槽位，
+ * 卡片才会随系统显示大小和应用界面缩放等比变化，也不会在槽位数切换处跳变
+ */
+internal fun homeShelfCardWidth(windowWidth: Dp): Dp =
+    if (isHomeTabletLayout(windowWidth)) 172.dp else 148.dp
+
+internal val HomeShelfContentPadding = 8.dp
+internal val HomeShelfCardSpacing = 12.dp
 
 /** 首页及其"更多"二级页共用的网格尺寸, 保证两处卡片大小与间距一致 */
 internal data class HomeGridSpec(

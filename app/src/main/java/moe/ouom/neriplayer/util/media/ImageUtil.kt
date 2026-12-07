@@ -82,10 +82,14 @@ fun offlineCachedImageRequest(
     return builder.build()
 }
 
+/**
+ * @param sizePx 传 null 时交给 AsyncImage 按封面实际布局约束解析尺寸，卡片在高密度屏或界面放大后
+ *   不会被固定像素请求拉伸发虚；只适用于封面尺寸有界的布局
+ */
 fun fastScrollableImageRequest(
     context: Context,
     data: Any?,
-    sizePx: Int = 512,
+    sizePx: Int? = 512,
     crossfade: Boolean = true,
     offlineMode: Boolean = context.isOfflineModeNow(),
     cacheKey: String? = null
@@ -93,11 +97,11 @@ fun fastScrollableImageRequest(
     val remoteSource = isRemoteImageSource(data)
     val builder = ImageRequest.Builder(context)
         .data(data)
-        .size(sizePx)
         .precision(Precision.INEXACT)
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
+    if (sizePx != null) builder.size(sizePx)
     applyImageCacheKeys(builder, data, cacheKey, offlineMode)
     if (isLocalImageSource(data)) {
         builder

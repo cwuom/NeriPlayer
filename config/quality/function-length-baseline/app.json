@@ -119,7 +119,7 @@
     "ExploreScreen(LazyGridState,TopAppBarState,String,(String)->Unit,LazyListState,String?,(String?)->Unit,Boolean,(PlaylistSummary)->Unit,(BiliPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,(NeteaseArtistSummary)->Unit,(List<SongItem>,Int)->Unit,(SongItem)->Unit,(SongItem)->Unit,(SongItem)->Unit,(VideoBasicInfo,Int,String)->Unit,MainTabReselectRequests?)": 991
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/home/HomeScreen.kt": {
-    "HomeScreen(Boolean,Boolean,Boolean,Boolean,Boolean,List<UsageEntry>,Boolean,Boolean,Int,(Int)->Unit,(PlaylistSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,LazyGridState,LazyListState,TopAppBarState,(Map<String,Int>)->Unit,(UsageEntry)->Unit,(List<SongItem>,Int)->Unit,(BiliMusicRankType)->Unit,()->Unit,(List<BiliVideoItem>,Int)->Unit,(List<BiliVideoItem>,Int)->Unit,(NeteaseHomeSongSource)->Unit,(NeteaseHomePlaylistSource)->Unit,()->Unit,()->Unit)": 408
+    "HomeScreen(Boolean,Boolean,Boolean,Boolean,Boolean,List<UsageEntry>,Boolean,Boolean,LazyListState,(PlaylistSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,LazyGridState,LazyListState,TopAppBarState,(Map<String,Int>)->Unit,(UsageEntry)->Unit,(List<SongItem>,Int)->Unit,(BiliMusicRankType)->Unit,()->Unit,(List<BiliVideoItem>,Int)->Unit,(List<BiliVideoItem>,Int)->Unit,(NeteaseHomeSongSource)->Unit,(NeteaseHomePlaylistSource)->Unit,()->Unit,()->Unit)": 406
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/home/NeteaseHomeSongListScreen.kt": {
     "NeteaseHomeSongListScreen(NeteaseHomeSongSource,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 359

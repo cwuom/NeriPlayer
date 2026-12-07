@@ -64,8 +64,6 @@ internal class HomeMajorSectionEnv(
     val usageLoaded: Boolean = true,
     val localPlaylistUsageLookup: Map<Long, LocalPlaylist> = emptyMap(),
     val downloadedPlaybackCoverCandidates: List<SongItem> = emptyList(),
-    val continuePagerPage: Int = 0,
-    val onContinuePagerPageChanged: (Int) -> Unit = {},
     val onOpenRecent: (UsageEntry) -> Unit = {},
     val onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     val onItemClick: (PlaylistSummary) -> Unit = {},
@@ -77,6 +75,7 @@ internal class HomeMajorSectionEnv(
     val onFavoriteToggle: (SongItem, Boolean) -> Unit = { _, _ -> },
     val onShowSnackbar: (String) -> Unit = {},
     val offlineMode: Boolean = false,
+    val continueListState: LazyListState,
     val radarPlaylistListState: LazyListState,
     val loadingText: String,
     val registerKey: (String) -> String,
@@ -119,8 +118,7 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
                 localPlaylistLookup = env.localPlaylistUsageLookup,
                 localFilesCoverCandidates = env.downloadedPlaybackCoverCandidates,
                 onClick = env.onOpenRecent,
-                savedPage = env.continuePagerPage,
-                onPageChanged = env.onContinuePagerPageChanged,
+                listState = env.continueListState,
                 offlineMode = env.offlineMode
             )
         } else {

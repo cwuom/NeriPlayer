@@ -6,16 +6,15 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -25,14 +24,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -40,7 +37,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -54,30 +50,14 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
-import kotlin.math.ceil
 import moe.ouom.neriplayer.R as AppR
 
-private const val HomeContinueHorizontalPaddingDp = 8f
-private const val HomeContinueCardSpacingDp = 12f
-private const val HomeContinueCardMaxWidthDp = 140f
 internal const val HomeContinueEntryLimit = 12
 internal const val HomeLocalPlaylistCoverCandidateLimit = 24
 private const val HomeDownloadedCoverSourceLimit = 64
-private const val HomeContinueThreeSlotWidthDp = 300f
-private const val HomeContinueTabletWidthDp = 600f
-
-private class ContinuePageModel(
-    val items: List<UsageEntry>,
-    val page: Int,
-    val cardsPerPage: Int,
-    val cardWidth: Dp,
-    val localPlaylistLookup: Map<Long, LocalPlaylist>,
-    val localFilesCoverCandidates: List<SongItem>,
-    val offlineMode: Boolean,
-    val onClick: (UsageEntry) -> Unit
-)
 
 private class ContinueCardModel(
     val entry: UsageEntry,
@@ -96,10 +76,6 @@ internal fun shouldShowHomeContinueSection(
     usageLoaded: Boolean,
     hasUsage: Boolean
 ): Boolean = showContinueCard && (!usageLoaded || hasUsage)
-
-internal fun resolveHomeContinuePagerPage(savedPage: Int, pageCount: Int): Int {
-    return savedPage.coerceIn(0, pageCount.coerceAtLeast(1) - 1)
-}
 
 internal fun shouldResolveHomeContinueLocalCoverFallback(
     persistedCoverUrl: String?,
@@ -134,94 +110,39 @@ private fun DownloadedSong.hasHomeCover(): Boolean {
 
 private fun String?.hasHomeCoverValue(): Boolean = this?.trim()?.isNotEmpty() == true
 
+/**
+ * 和雷达歌单同一套横向卡片：固定卡宽、自由滚动，滚动位置由宿主持有，离开首页再回来仍停在原处
+ */
 @Composable
 internal fun ContinueSection(
     items: List<UsageEntry>,
     localPlaylistLookup: Map<Long, LocalPlaylist>,
     localFilesCoverCandidates: List<SongItem>,
     onClick: (UsageEntry) -> Unit,
-    savedPage: Int,
-    onPageChanged: (Int) -> Unit,
+    listState: LazyListState,
     offlineMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val cardsPerPage = remember(maxWidth) {
-            resolveHomeContinueCardsPerPage(maxWidth.value)
-        }
-        val cardWidth = remember(maxWidth, cardsPerPage) {
-            resolveHomeContinueCardWidthDp(
-                containerWidthDp = maxWidth.value,
-                cardsPerPage = cardsPerPage
-            ).dp
-        }
-        val pageCount = remember(items.size, cardsPerPage) {
-            ceil(items.size / cardsPerPage.toFloat()).toInt().coerceAtLeast(1)
-        }
-        val initialPage = remember(savedPage, pageCount) {
-            resolveHomeContinuePagerPage(savedPage, pageCount)
-        }
-        val pagerState = rememberPagerState(
-            initialPage = initialPage,
-            pageCount = { pageCount }
-        )
-        LaunchedEffect(pagerState.currentPage) {
-            onPageChanged(pagerState.currentPage)
-        }
-
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clipToBounds()
-        ) { page ->
-            ContinuePage(
-                model = ContinuePageModel(
-                    items = items,
-                    page = page,
-                    cardsPerPage = cardsPerPage,
-                    cardWidth = cardWidth,
-                    localPlaylistLookup = localPlaylistLookup,
+    val cardModifier = Modifier.width(homeShelfCardWidth(currentWindowWidthDp()))
+    LazyRow(
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = HomeShelfContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(HomeShelfCardSpacing)
+    ) {
+        items(items = items, contentType = { HomeContentTypeContinueCard }) { entry ->
+            ContinueSlot(
+                ContinueCardModel(
+                    entry = entry,
+                    localPlaylist = resolveHomeContinuePlaylist(entry, localPlaylistLookup, LocalContext.current),
                     localFilesCoverCandidates = localFilesCoverCandidates,
                     offlineMode = offlineMode,
-                    onClick = onClick
-                ),
+                    modifier = cardModifier,
+                    onEntryClick = onClick
+                )
             )
         }
     }
-}
-
-@Composable
-private fun ContinuePage(model: ContinuePageModel) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HomeContinueHorizontalPaddingDp.dp),
-        horizontalArrangement = Arrangement.spacedBy(HomeContinueCardSpacingDp.dp)
-    ) {
-        repeat(model.cardsPerPage) { slot ->
-            ContinuePageSlot(model, slot)
-        }
-    }
-}
-
-@Composable
-private fun ContinuePageSlot(model: ContinuePageModel, slot: Int) {
-    val entry = model.items.getOrNull(model.page * model.cardsPerPage + slot)
-    if (entry == null) {
-        Spacer(Modifier.width(model.cardWidth))
-        return
-    }
-    ContinueSlot(
-        ContinueCardModel(
-            entry = entry,
-            localPlaylist = resolveHomeContinuePlaylist(entry, model.localPlaylistLookup, LocalContext.current),
-            localFilesCoverCandidates = model.localFilesCoverCandidates,
-            offlineMode = model.offlineMode,
-            modifier = Modifier.width(model.cardWidth),
-            onEntryClick = model.onClick
-        )
-    )
 }
 
 @Composable
@@ -368,7 +289,7 @@ private fun ContinueCover(displayName: String, coverUrl: String?, offlineMode: B
         model = fastScrollableImageRequest(
             context = LocalContext.current,
             data = coverUrl,
-            sizePx = 384,
+            sizePx = null,
             offlineMode = offlineMode
         ),
         contentDescription = displayName,
@@ -413,28 +334,4 @@ private fun ContinueRemoveMenu(
             onClick = onRemove
         )
     }
-}
-
-internal fun resolveHomeContinueCardsPerPage(containerWidthDp: Float): Int {
-    val preferredMinimumSlots = if (containerWidthDp >= HomeContinueThreeSlotWidthDp) 3 else 2
-    val availableWidth = (containerWidthDp - HomeContinueHorizontalPaddingDp * 2f)
-        .coerceAtLeast(0f)
-    val slotsNeededToAvoidSlack = ceil(
-        (availableWidth + HomeContinueCardSpacingDp) /
-            (HomeContinueCardMaxWidthDp + HomeContinueCardSpacingDp)
-    ).toInt()
-    val tabletMinimumSlots = if (containerWidthDp >= HomeContinueTabletWidthDp) 4 else 0
-    return maxOf(preferredMinimumSlots, tabletMinimumSlots, slotsNeededToAvoidSlack, 1)
-}
-
-internal fun resolveHomeContinueCardWidthDp(
-    containerWidthDp: Float,
-    cardsPerPage: Int
-): Float {
-    val slots = cardsPerPage.coerceAtLeast(1)
-    val availableWidth = containerWidthDp -
-        HomeContinueHorizontalPaddingDp * 2f -
-        HomeContinueCardSpacingDp * (slots - 1)
-    return (availableWidth / slots)
-        .coerceAtLeast(0f)
 }
