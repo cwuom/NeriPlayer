@@ -26,6 +26,8 @@ internal interface PlaybackVolumePort {
     fun isCastingActive(): Boolean
     fun isPendingMediaLoadActive(): Boolean
     fun isPlaying(): Boolean
+    /** 挂起到播放器真正开始播放；在主线程的淡入任务里调用，随任务取消 */
+    suspend fun awaitPlayerPlaying()
     fun isPlaybackActiveForRouteRestore(): Boolean
     fun shouldMuteListenTogetherListenerForAudioRouteLoss(): Boolean
     fun resetRuntimeWatchdog(reason: String)
@@ -101,6 +103,8 @@ internal class PlaybackVolumeOwner(private val port: PlaybackVolumePort) {
         if (steps <= 0) return
         val stepDelay = (fadeDurationMs / steps).coerceAtLeast(1L)
         volumeFadeJob = port.mainScope.launch {
+            // 网络源从 play() 到出声可能要几百毫秒，按挂钟爬升会在静音中走完；只等这一次，缓冲恢复后不会重新淡入
+            port.awaitPlayerPlaying()
             repeat(steps) { step ->
                 delay(stepDelay.milliseconds)
                 if (!port.isPlayerInitialized()) return@launch

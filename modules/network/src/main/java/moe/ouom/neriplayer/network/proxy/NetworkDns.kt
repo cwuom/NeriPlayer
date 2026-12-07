@@ -35,12 +35,15 @@ object NetworkDns : Dns {
     }
 
     fun configure(url: HttpUrl?) {
-        if (url == null) {
-            resolver = Dns.SYSTEM
-            return
+        configure(url) { endpoint ->
+            transport.connectionPool.evictAll()
+            buildDohResolver(endpoint, transport)
         }
-        transport.connectionPool.evictAll()
-        resolver = buildDohResolver(url, transport)
+    }
+
+    /** 每次配置都换一份空缓存，旧解析器或旧代理下得到的地址不会带到新配置 */
+    internal fun configure(url: HttpUrl?, buildResolver: (HttpUrl) -> Dns) {
+        resolver = url?.let { CachingDns(buildResolver(it)) } ?: Dns.SYSTEM
     }
 
     override fun lookup(hostname: String): List<InetAddress> {
@@ -72,4 +75,37 @@ internal fun buildDohResolver(url: HttpUrl, transport: OkHttpClient): Dns {
         .systemDns(bootstrapDns)
         .post(true)
         .build()
+}
+
+private const val DNS_CACHE_TTL_NANOS = 60_000_000_000L
+private const val DNS_CACHE_MAX_ENTRIES = 64
+
+/**
+ * DnsOverHttps 本身不缓存，每条新连接都要多一次 DoH 往返；按主机缓存成功结果，
+ * 失败不缓存以免把一次网络抖动固定成解析失败
+ */
+internal class CachingDns(
+    private val delegate: Dns,
+    private val ttlNanos: Long = DNS_CACHE_TTL_NANOS,
+    private val maxEntries: Int = DNS_CACHE_MAX_ENTRIES,
+    private val nanoTime: () -> Long = System::nanoTime
+) : Dns {
+    private class Entry(val addresses: List<InetAddress>, val resolvedAtNanos: Long)
+
+    private val entries = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?): Boolean =
+            size > maxEntries
+    }
+
+    override fun lookup(hostname: String): List<InetAddress> {
+        synchronized(entries) {
+            val cached = entries[hostname]
+            if (cached != null && nanoTime() - cached.resolvedAtNanos < ttlNanos) return cached.addresses
+        }
+        val addresses = delegate.lookup(hostname).toList()
+        if (addresses.isNotEmpty()) {
+            synchronized(entries) { entries[hostname] = Entry(addresses, nanoTime()) }
+        }
+        return addresses
+    }
 }
