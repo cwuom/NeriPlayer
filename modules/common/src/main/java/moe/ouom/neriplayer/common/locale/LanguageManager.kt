@@ -76,7 +76,7 @@ object LanguageManager {
             putString(KEY_LANGUAGE, language.code)
         }
         val locale = resolveLocale(context, language)
-        syncPlatformApplicationLocale(context, language, locale)
+        syncPlatformApplicationLocale(context, language, locale, refresh = true)
         if (Locale.getDefault() != locale) {
             Locale.setDefault(locale)
         }
@@ -87,15 +87,21 @@ object LanguageManager {
     private var cachedAppContext: Context? = null
     private var cachedAppLocale: Locale? = null
 
+    // 通知、小组件等热路径每次都会取本地化 Context，记住上次确认过的平台语言，免得每次都跨进程读取
+    private var confirmedPlatformLocales: LocaleList? = null
+
     /**
      * 应用语言设置到 Context
      * Apply language setting to Context
+     *
+     * 用户在系统设置里改应用语言时只能靠进程启动或配置变化感知，这些入口需传
+     * [refreshPlatformLocales] 重新读取平台值并纠正
      */
     @Synchronized
-    fun applyLanguage(context: Context): Context {
+    fun applyLanguage(context: Context, refreshPlatformLocales: Boolean = false): Context {
         val language = getCurrentLanguage(context)
         val locale = resolveLocale(context, language)
-        syncPlatformApplicationLocale(context, language, locale)
+        syncPlatformApplicationLocale(context, language, locale, refreshPlatformLocales)
 
         val isAppContext = context.applicationContext === context
         if (isAppContext && cachedAppContext != null && cachedAppLocale == locale) {
@@ -156,20 +162,25 @@ object LanguageManager {
     private fun syncPlatformApplicationLocale(
         context: Context,
         language: Language,
-        locale: Locale
+        locale: Locale,
+        refresh: Boolean
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return
         }
-        val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
-            ?: return
         val locales = when (language) {
             Language.SYSTEM -> LocaleList.getEmptyLocaleList()
             Language.CHINESE, Language.ENGLISH -> LocaleList(locale)
         }
+        if (!refresh && locales == confirmedPlatformLocales) {
+            return
+        }
+        val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
+            ?: return
         if (localeManager.applicationLocales != locales) {
             localeManager.applicationLocales = locales
         }
+        confirmedPlatformLocales = locales
     }
 
     /**
@@ -187,7 +198,7 @@ object LanguageManager {
      * Initialize language setting (call in Application)
      */
     fun init(context: Context) {
-        applyLanguage(context)
+        applyLanguage(context, refreshPlatformLocales = true)
     }
 
 }

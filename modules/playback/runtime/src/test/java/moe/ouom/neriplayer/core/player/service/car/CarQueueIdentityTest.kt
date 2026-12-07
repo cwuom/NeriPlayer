@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.player.service.car
 
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -38,6 +41,45 @@ class CarQueueIdentityTest {
         val beforeClear = cache.entries(songs)
         cache.clear()
         assertNotSame(beforeClear, cache.entries(songs))
+    }
+
+    @Test
+    fun `a copied queue holding the same songs reuses the computed identities`() {
+        val cache = CarQueueIdentityCache()
+        val songs = List(2_000) { song(it % 700L) }
+        val first = cache.entries(songs)
+
+        assertSame(first, cache.entries(songs.toList()))
+        assertSame(first, cache.entries(ArrayList(songs)))
+
+        val equalCopies = songs.map { it.copy() }
+        val recomputed = cache.entries(equalCopies)
+        assertNotSame(first, recomputed)
+        assertEquals(first.map { it.id }, recomputed.map { it.id })
+
+        val replacedLast = equalCopies.toMutableList().apply { this[lastIndex] = song(5_000) }
+        val rebuilt = cache.entries(replacedLast)
+        assertNotSame(recomputed, rebuilt)
+        assertEquals(first.dropLast(1).map { it.id }, rebuilt.dropLast(1).map { it.id })
+        assertNotSame(rebuilt, cache.entries(replacedLast.dropLast(1)))
+    }
+
+    @Test
+    fun `queue ids stay the sha-256 of each stable key and its occurrence`() {
+        val songs = List(2_000) { song(it % 700L) }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val occurrences = mutableMapOf<String, Int>()
+        val expected = songs.map { song ->
+            val key = song.stableKey()
+            val occurrence = occurrences.getOrDefault(key, 0).also { occurrences[key] = it + 1 }
+            ByteBuffer.wrap(digest.digest("$key\u0000$occurrence".toByteArray(Charsets.UTF_8))).long and Long.MAX_VALUE
+        }
+
+        val entries = CarQueueIdentityCache().entries(songs)
+
+        assertEquals(expected, entries.map { it.id })
+        assertEquals(songs.indices.toList(), entries.map { it.index })
+        assertEquals(songs.size, entries.map { it.id }.toSet().size)
     }
 
     @Test
