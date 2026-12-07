@@ -47,6 +47,24 @@ class NowPlayingLyricSettingsSheetTest {
     }
 
     @Test
+    fun `offset commits only after the value changes and tracks the latest drag`() {
+        val state = LyricBehaviorSheetState(0L)
+        assertFalse(state.hasPendingOffsetCommit)
+
+        state.setSliderValue(200f)
+        assertTrue(state.hasPendingOffsetCommit)
+        assertEquals(200L, state.currentOffset)
+
+        state.markOffsetCommitted()
+        assertFalse(state.hasPendingOffsetCommit)
+
+        // 连续第二次拖动必须产生新的待提交值，而不是沿用第一次的
+        state.setSliderValue(250f)
+        assertTrue(state.hasPendingOffsetCommit)
+        assertEquals(250L, state.currentOffset)
+    }
+
+    @Test
     fun `offset text and color preserve signed neutral behavior`() {
         assertEquals("+50 ms", formatLyricOffset(50))
         assertEquals("-50 ms", formatLyricOffset(-50))
