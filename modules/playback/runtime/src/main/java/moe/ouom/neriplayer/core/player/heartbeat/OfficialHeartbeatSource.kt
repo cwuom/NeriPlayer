@@ -30,11 +30,14 @@ import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligence
  * - 永久拉黑命中即放弃本次候选，不再重试放行；
  * - 抑制策略按条目自身的次数重试，用尽后放行并把该条目的使用次数加一，
  *   与详情面板里「二者命中一个即取消拉黑」的口径一致；
+ * - 抑制次数用尽的最后一次放行会通过 [onSuppressExhausted] 通知外部；
+ *   回调只观察，不参与选歌，也不改变放行结果；
  * - 名单读取失败按「没有标记」处理：本地数据问题不该影响官方推荐。
  */
 class OfficialHeartbeatSource(
     private val repository: NeteasePlaymodeIntelligenceRepository,
     private val dislikedSongRepository: DislikedSongRepository? = null,
+    private val onSuppressExhausted: (SongItem) -> Unit = {},
 ) : HeartbeatNextTrackSelector {
 
     override suspend fun selectNext(
@@ -63,7 +66,11 @@ class OfficialHeartbeatSource(
                     TAG,
                     "官方候选命中「不喜欢」名单且抑制次数已用尽，放行: ${song.name}/${song.id}",
                 )
+                val reachesLimit = shouldNotifySuppressExhausted(blocked, retryLimit)
                 recordSuppressUsed(blocked)
+                if (reachesLimit) {
+                    onSuppressExhausted(song)
+                }
                 return song
             }
             attempt++
@@ -163,4 +170,19 @@ class OfficialHeartbeatSource(
          */
         internal const val DEFAULT_RETRY_FALLBACK = 2
     }
+}
+
+/**
+ * 本次放行是否会让条目累计抑制次数达到上限。
+ *
+ * 只对「靠抑制次数拦截」的条目返回 true：纯日期条目即使 [retryLimit] 恰好等于
+ * 全局默认值，也不能提示「抑制次数用尽」。老条目三个策略字段全空时按全局默认
+ * 次数生效，仍算抑制策略。
+ *
+ * 放在类外是为了能直接单测：判定只读 [DislikeEntry] 的字段，不碰仓库与网络。
+ */
+internal fun shouldNotifySuppressExhausted(entry: DislikeEntry, retryLimit: Int): Boolean {
+    val usesSuppressPolicy = entry.suppressCount != null ||
+        (entry.suppressCount == null && entry.blockUntilMs == null)
+    return usesSuppressPolicy && entry.suppressUsed + 1 >= retryLimit
 }

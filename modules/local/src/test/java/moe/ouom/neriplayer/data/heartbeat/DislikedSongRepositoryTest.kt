@@ -133,4 +133,25 @@ class DislikedSongRepositoryTest {
         assertEquals(1, untouched.suppressUsed)
         assertEquals(null, untouched.exhaustedAtMs)
     }
+
+    @Test
+    fun `removeRefs deletes only the matching kind`() {
+        // 歌曲与歌手用同一段文本作为 key：这是旧实现最容易误删的场景
+        val song = DislikeEntry("同一段文本", DislikeKind.SONG, createdAtMs = 1L)
+        val artist = DislikeEntry("同一段文本", DislikeKind.ARTIST, createdAtMs = 2L)
+
+        val plan = removalPlanOf(
+            current = listOf(song, artist),
+            targets = setOf("同一段文本" to DislikeKind.SONG),
+        )
+        val tombstones = tombstonesOf(plan.removed, deletedAtMs = 10L)
+
+        assertEquals(listOf(artist), plan.kept)
+        assertEquals(listOf(song), plan.removed)
+        // 墓碑只能有一条，且类型必须是 SONG；多写会让对端的歌手条目一起消失
+        assertEquals(1, tombstones.size)
+        assertEquals("同一段文本", tombstones.single().key)
+        assertEquals(DislikeKind.SONG.name, tombstones.single().kind)
+        assertEquals(10L, tombstones.single().deletedAt)
+    }
 }

@@ -135,6 +135,23 @@ class SyncDislikeMergePolicyTest {
         assertEquals(listOf("netease:1"), merged.map { it.key })
     }
 
+    @Test
+    fun `stale high suppress used behind a tombstone does not leak into the revived entry`() {
+        val merged = mergeDislikeEntries(
+            local = listOf(
+                entry(key = "netease:1", suppressCount = 5, suppressUsed = 2, updatedAt = 100L),
+                entry(key = "netease:1", suppressCount = 5, suppressUsed = 0, updatedAt = 310L),
+            ),
+            remote = emptyList(),
+            deletions = listOf(
+                SyncDislikeDeletion(key = "netease:1", kind = DISLIKE_KIND_SONG, deletedAt = 200L)
+            ),
+        )
+
+        assertEquals(0, merged.single().suppressUsed)
+        assertEquals(310L, merged.single().updatedAtMs)
+    }
+
     private fun entry(
         key: String,
         kind: String = DISLIKE_KIND_SONG,

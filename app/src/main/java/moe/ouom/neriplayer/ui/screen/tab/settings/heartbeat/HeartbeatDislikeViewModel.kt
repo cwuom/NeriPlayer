@@ -2,15 +2,21 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.heartbeat.purgeExpiredEntries
 
 /**
@@ -29,7 +35,7 @@ internal class HeartbeatDislikeViewModel(
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(DislikeFilter.ALL)
     private val sort = MutableStateFlow(DEFAULT_SORT)
-    private val selection = MutableStateFlow<Set<String>>(emptySet())
+    private val selection = MutableStateFlow<Set<Pair<String, DislikeKind>>>(emptySet())
     private val defaultSuppress = MutableStateFlow(DEFAULT_SUPPRESS_FALLBACK)
 
     /** 全局默认抑制次数，新标记的歌曲继承该值。 */
@@ -44,8 +50,25 @@ internal class HeartbeatDislikeViewModel(
     /** 当前搜索词。 */
     val currentQuery: StateFlow<String> = query.asStateFlow()
 
-    /** 已选中的条目键集合，用于多选操作条。 */
-    val selectedKeys: StateFlow<Set<String>> = selection.asStateFlow()
+    /** 已选中的条目身份集合，用于多选操作条。 */
+    val selectedKeys: StateFlow<Set<Pair<String, DislikeKind>>> = selection.asStateFlow()
+
+    /**
+     * 每分钟发一次当前时刻，驱动「日期拉黑」到期后的列表重算。
+     *
+     * WhileSubscribed 在页面退到后台后停掉上游，这个循环随之取消；
+     * 放在 Default 而不是主线程，避免时间计算占 UI 线程。
+     */
+    private val nowTick: Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(REMINDER_TICK_MS)
+        }
+    }.flowOn(Dispatchers.Default)
+
+    /** 默认次数与当前时刻合成一个刷新信号，保证 combine 不超过 5 个上游。 */
+    private val refreshSignal: Flow<Pair<Int, Long>> =
+        combine(defaultSuppress, nowTick) { count, now -> count to now }
 
     /** 当前筛选与搜索条件下应当展示的行。 */
     val visibleItems: StateFlow<List<DislikeListItem>> = combine(
@@ -53,15 +76,15 @@ internal class HeartbeatDislikeViewModel(
         query,
         filter,
         sort,
-        defaultSuppress,
-    ) { entries, currentQuery, currentFilter, currentSort, defaultCount ->
+        refreshSignal,
+    ) { entries, currentQuery, currentFilter, currentSort, refresh ->
         buildVisibleItems(
             items = entries.map { entry -> itemFactory.create(entry) },
             query = currentQuery,
             filter = currentFilter,
             sort = currentSort,
-            nowMs = System.currentTimeMillis(),
-            defaultSuppressCount = defaultCount,
+            nowMs = refresh.second,
+            defaultSuppressCount = refresh.first,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), emptyList())
 
@@ -89,15 +112,18 @@ internal class HeartbeatDislikeViewModel(
     }
 
     /** 切换单行选中状态；多选模式下由行组件调用。 */
-    fun toggleSelection(key: String) {
+    fun toggleSelection(key: String, kind: DislikeKind) {
+        val identity = key to kind
         selection.value = selection.value.toMutableSet().apply {
-            if (!add(key)) remove(key)
+            if (!add(identity)) remove(identity)
         }
     }
 
     /** 全选当前可见行；已全选时清空。 */
     fun toggleSelectAll() {
-        val visible = visibleItems.value.map { it.entry.key }.toSet()
+        val visible = visibleItems.value.mapTo(HashSet<Pair<String, DislikeKind>>()) {
+            it.entry.key to it.entry.kind
+        }
         selection.value = if (visible.isNotEmpty() && selection.value.containsAll(visible)) {
             emptySet()
         } else {
@@ -112,10 +138,10 @@ internal class HeartbeatDislikeViewModel(
 
     /** 移出选中的条目；未选中任何条目时不做任何写入。 */
     fun removeSelected() {
-        val keys = selection.value
-        if (keys.isEmpty()) return
+        val refs = selection.value
+        if (refs.isEmpty()) return
         viewModelScope.launch {
-            repository.remove(keys)
+            repository.removeRefs(refs)
             selection.value = emptySet()
         }
     }
@@ -129,9 +155,10 @@ internal class HeartbeatDislikeViewModel(
 
     /** 从名单里移除单条条目，供详情面板的「移出名单」使用。 */
     fun removeEntry(entry: DislikeEntry) {
+        val identity = entry.key to entry.kind
         viewModelScope.launch {
-            repository.remove(setOf(entry.key))
-            selection.value = selection.value - entry.key
+            repository.removeRefs(listOf(identity))
+            selection.value = selection.value - identity
         }
     }
 
@@ -165,7 +192,7 @@ internal class HeartbeatDislikeViewModel(
     /**
      * 自动清理：移除全部已失效且超出宽限期的条目。
      *
-     * 失效清理与手动删除走同一条 [DislikedSongRepository.remove]：
+     * 失效清理与手动删除走同一条 [DislikedSongRepository.removeRefs]：
      * 仓库内部统一写删除墓碑，另一台设备不会把清理掉的条目并回来。
      */
     fun purgeExpired() {
@@ -178,15 +205,19 @@ internal class HeartbeatDislikeViewModel(
                 defaultSuppressCount = defaultSuppress.value,
             )
             if (survivors.size == entries.size) return@launch
-            val keepKeys = survivors.mapTo(HashSet()) { it.key }
-            val removeKeys = entries.mapNotNullTo(HashSet()) { it.key.takeIf { key -> key !in keepKeys } }
-            repository.remove(removeKeys)
-            selection.value = selection.value - removeKeys
+            val survivorIds = survivors.mapTo(HashSet<Pair<String, DislikeKind>>()) { it.key to it.kind }
+            val removedIds = entries
+                .map { it.key to it.kind }
+                .filterNot { it in survivorIds }
+                .toSet()
+            repository.removeRefs(removedIds)
+            selection.value = selection.value - removedIds
         }
     }
 
     private companion object {
         const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
+        const val REMINDER_TICK_MS = 60_000L
         const val DEFAULT_SUPPRESS_FALLBACK = 2
         val DEFAULT_SORT = DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = true)
     }

@@ -121,10 +121,26 @@ class DislikedSongRepository(context: Context) {
     }
 
     /**
+     * 按 (key, kind) 完整身份删除。
+     *
+     * 为什么不能只传 key：歌曲与歌手可能使用同一段文本作为 key，
+     * 只按 key 匹配会同时删掉另一类型并写双份墓碑，同步后两边一起消失。
+     * 参数形状与 [markSuppressUsedBatch] 保持一致。
+     */
+    suspend fun removeRefs(refs: Collection<Pair<String, DislikeKind>>) {
+        if (refs.isEmpty()) return
+        val targets = refs.toSet()
+        val current = snapshotEntries()
+        removeWithTombstones(current.filter { (it.key to it.kind) in targets })
+    }
+
+    /**
      * 批量移除，供管理界面的多选删除使用。
      *
      * 同时写删除墓碑：同步是合并而不是覆盖，光删本地条目，
      * 另一台设备的旧快照下次同步又会把它并回来。
+     *
+     * @deprecated 会同时删除同文本 key 的另一类型条目，新代码请用 [removeRefs]。
      */
     suspend fun remove(keys: Set<String>) {
         if (keys.isEmpty()) return
@@ -160,16 +176,14 @@ class DislikedSongRepository(context: Context) {
     private suspend fun removeWithTombstones(entries: Collection<DislikeEntry>) {
         if (entries.isEmpty()) return
         val nowMs = System.currentTimeMillis()
+        val targets = entries.mapTo(HashSet<Pair<String, DislikeKind>>()) { it.key to it.kind }
         appContext.dislikedSongDataStore.edit { prefs ->
-            val removedKeys = entries.mapTo(HashSet()) { it.key }
-            val next = decodeEntries(prefs).filterNot { it.key in removedKeys }
-            prefs[DislikedKeyV2] = encodeDislikeEntries(next)
+            val plan = removalPlanOf(decodeEntries(prefs), targets)
+            prefs[DislikedKeyV2] = encodeDislikeEntries(plan.kept)
             prefs[DislikedDeletionKey] = encodeDislikeDeletions(
                 SyncDislikeMergePolicy.mergeDeletions(
                     decodeDislikeDeletions(prefs[DislikedDeletionKey]),
-                    entries.map {
-                        SyncDislikeDeletion(key = it.key, kind = it.kind.name, deletedAt = nowMs)
-                    },
+                    tombstonesOf(plan.removed, nowMs),
                 )
             )
             prefs.remove(DislikedKey)
@@ -345,6 +359,17 @@ data class HeartbeatDislikeSyncSnapshot(
     val deletions: List<SyncDislikeDeletion> = emptyList(),
 )
 
+/**
+ * 一次按身份删除的计算结果。
+ *
+ * 与 [DislikeEviction] 的 kept/evicted 形状保持一致：调用方拿 [kept] 落盘、
+ * 拿 [removed] 写墓碑，两个动作不会各算一遍而出现分歧。
+ */
+internal data class DislikeRemovalPlan(
+    val kept: List<DislikeEntry>,
+    val removed: List<DislikeEntry>,
+)
+
 internal fun decodeDislikedKeys(raw: String?): Set<String> {
     if (raw.isNullOrBlank()) return emptySet()
     return runCatching {
@@ -408,4 +433,36 @@ internal fun incrementSuppressUsed(
         suppressUsed = used,
         exhaustedAtMs = exhaustedAtAfterUse(entry, used, nowMs, defaultSuppressCount),
     )
+}
+
+/**
+ * 计算按 (key, kind) 精确删除后的留存与移除清单。
+ *
+ * 为什么把筛选从 DataStore 事务里抽出来：删除的判定必须能单独测试。
+ * 同文本 key 的歌曲与歌手是两类条目，只按 key 过滤会把另一类一起删掉，
+ * 还会写出一条本不该存在的墓碑，同步后两台设备一起消失。
+ *
+ * 用 `partition` 一次遍历同时得到两侧结果，避免「算留存」与「算墓碑」
+ * 各写一遍过滤条件，日后改了一处漏了另一处。
+ */
+internal fun removalPlanOf(
+    current: List<DislikeEntry>,
+    targets: Set<Pair<String, DislikeKind>>,
+): DislikeRemovalPlan {
+    val (kept, removed) = current.partition { (it.key to it.kind) !in targets }
+    return DislikeRemovalPlan(kept = kept, removed = removed)
+}
+
+/**
+ * 把被移除的条目转成删除墓碑。
+ *
+ * 墓碑必须与被删条目一一对应：多写会把没删的类型也从对端抹掉，
+ * 少写会让真正删掉的条目在下次同步时复活。抽成函数是为了让
+ * 「删了什么」与「写了哪些墓碑」共用同一份输入，不会各算一遍。
+ */
+internal fun tombstonesOf(
+    entries: Collection<DislikeEntry>,
+    deletedAtMs: Long,
+): List<SyncDislikeDeletion> = entries.map {
+    SyncDislikeDeletion(key = it.key, kind = it.kind.name, deletedAt = deletedAtMs)
 }

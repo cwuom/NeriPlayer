@@ -23,6 +23,10 @@ object SyncDislikeMergePolicy {
      * 3. `suppressUsed` 取两侧较大值：跳过次数是「已经消耗掉」的事实，
      *    取小等于让用户白看一遍已经跳过的歌
      * 4. 墓碑比条目新 → 删除；条目比墓碑新 → 保留（用户重新标记过）
+     *
+     * 墓碑过滤必须在 [pickNewer] 之前：同一身份可能同时带回墓碑前的高
+     * `suppressUsed` 旧版本和墓碑后的新版本，先取较新再裁会把旧版本的次数
+     * 带进来，合并结果与本地落地对不上。
      */
     fun merge(
         local: List<SyncDislikeEntry>,
@@ -36,28 +40,24 @@ object SyncDislikeMergePolicy {
     }
 
     /**
-     * 逐条合并，不做墓碑裁剪。
+     * 逐条合并，并按墓碑裁剪。
      *
      * 单独暴露是因为调用方有时已持有合并后的墓碑（例如交由本地落地），
-     * 再裁一次属于重复劳动。
+     * 再裁一次属于重复劳动；重复调用是幂等的。
      */
     fun mergeEntries(
         local: List<SyncDislikeEntry>,
         remote: List<SyncDislikeEntry>,
         deletions: List<SyncDislikeDeletion>,
     ): List<SyncDislikeEntry> {
-        val candidates = (local + remote)
-            .filter { it.key.isNotBlank() && it.isValidKind() }
+        val deletionByKey = deletions.associateBy { it.key to it.kind }
+        return (local + remote)
+            .filter { entry ->
+                entry.key.isNotBlank() && entry.isValidKind() &&
+                    (deletionByKey[entry.key to entry.kind]?.let { entry.updatedAtMs >= it.deletedAt } ?: true)
+            }
             .groupBy { it.key to it.kind }
             .map { (identity, group) -> pickNewer(group) }
-
-        if (deletions.isEmpty()) return candidates
-
-        val deletionByKey = deletions.associateBy { it.key to it.kind }
-        return candidates.filter { entry ->
-            val deletion = deletionByKey[entry.key to entry.kind] ?: return@filter true
-            entry.updatedAtMs > deletion.deletedAt
-        }
     }
 
     /** 同一身份的两份快照取较新者；修改时间相同保留先出现的那份。 */

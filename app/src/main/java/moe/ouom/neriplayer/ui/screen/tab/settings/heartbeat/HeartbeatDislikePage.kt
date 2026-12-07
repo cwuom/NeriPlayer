@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,7 +68,7 @@ internal fun HeartbeatDislikePage(
     val currentSort by viewModel.currentSort.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
 
-    var query by remember { mutableStateOf("") }
+    val query by viewModel.currentQuery.collectAsStateWithLifecycle()
     var selectionMode by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
@@ -81,10 +82,7 @@ internal fun HeartbeatDislikePage(
     Column(modifier.fillMaxSize()) {
         DislikeToolbar(
             query = query,
-            onQueryChange = {
-                query = it
-                viewModel.setQuery(it)
-            },
+            onQueryChange = viewModel::setQuery,
             filter = currentFilter,
             onOpenFilter = { showFilterSheet = true },
             onOpenSort = { showSortSheet = true },
@@ -115,7 +113,7 @@ internal fun HeartbeatDislikePage(
         if (selectedKeys.isNotEmpty()) {
             SelectionActionBar(
                 count = selectedKeys.size,
-                allSelected = items.isNotEmpty() && items.all { it.entry.key in selectedKeys },
+                allSelected = items.isNotEmpty() && items.all { (it.entry.key to it.entry.kind) in selectedKeys },
                 onToggleAll = viewModel::toggleSelectAll,
                 onRemove = { confirmRemove = true },
             )
@@ -124,20 +122,26 @@ internal fun HeartbeatDislikePage(
         if (items.isEmpty()) {
             EmptyState(filter = currentFilter, query = query)
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 480.dp),
+            ) {
                 items(items, key = { it.entry.key + it.entry.kind.name }) { item ->
                     HeartbeatDislikeRow(
                         item = item,
                         durationText = null,
                         selectionMode = selectionMode,
-                        selected = item.entry.key in selectedKeys,
+                        selected = (item.entry.key to item.entry.kind) in selectedKeys,
                         nowMs = nowMs,
                         onClick = { detailItem = item },
                         onLongClick = {
                             selectionMode = true
-                            viewModel.toggleSelection(item.entry.key)
+                            viewModel.toggleSelection(item.entry.key, item.entry.kind)
                         },
-                        onToggleSelection = { viewModel.toggleSelection(item.entry.key) },
+                        onToggleSelection = {
+                            viewModel.toggleSelection(item.entry.key, item.entry.kind)
+                        },
                         onOpenDetail = { detailItem = item },
                     )
                 }

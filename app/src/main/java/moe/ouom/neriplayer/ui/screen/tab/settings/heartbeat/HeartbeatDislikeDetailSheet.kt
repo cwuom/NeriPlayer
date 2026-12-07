@@ -63,7 +63,12 @@ internal fun HeartbeatDislikeDetailSheet(
         mutableStateOf(remainingDays(entry, nowMs) != null)
     }
     var dateValue by remember(entry.key) {
-        mutableFloatStateOf(DEFAULT_BLOCK_DAYS_FALLBACK.toFloat())
+        mutableFloatStateOf(
+            entry.currentBlockDaysForSlider(
+                nowMs = System.currentTimeMillis(),
+                fallbackDays = DEFAULT_BLOCK_DAYS_FALLBACK,
+            ).toFloat()
+        )
     }
     var permanentEnabled by remember(entry.key) {
         mutableStateOf(entry.permanent)

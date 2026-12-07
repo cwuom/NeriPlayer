@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,6 +34,10 @@ internal fun HeartbeatDislikeRoute(modifier: Modifier = Modifier) {
             repository = AppContainer.dislikedSongRepo,
             itemFactory = itemFactory,
         )
+    }
+    // ViewModel.init 只在首次创建时跑一次；进程存活期间再次进入本页时补一次清理。
+    LaunchedEffect(viewModel) {
+        viewModel.purgeExpired()
     }
     HeartbeatDislikePage(viewModel = viewModel, modifier = modifier)
 }
