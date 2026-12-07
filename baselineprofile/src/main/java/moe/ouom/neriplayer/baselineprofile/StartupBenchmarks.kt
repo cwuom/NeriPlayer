@@ -26,20 +26,24 @@ class StartupBenchmarks {
     fun startupCompilationBaselineProfiles() =
         benchmark(CompilationMode.Partial(BaselineProfileMode.Require))
 
-    private fun benchmark(compilationMode: CompilationMode) = rule.measureRepeated(
-        packageName = targetPackage,
-        metrics = listOf(StartupTimingMetric()),
-        compilationMode = compilationMode,
-        startupMode = StartupMode.COLD,
-        iterations = 10,
-        setupBlock = {
-            setOnboardingCompleted(true)
-            // fixture 广播会拉起应用进程，杀掉后才是真正的冷启动
-            killProcess()
-            pressHome()
+    private fun benchmark(compilationMode: CompilationMode) {
+        // 同一次运行里 OpenSongBenchmarks 会留下 2000 首的歌单和播放队列，冷启动会恢复它们，先回到刚安装的状态
+        clearTargetAppData()
+        rule.measureRepeated(
+            packageName = targetPackage,
+            metrics = listOf(StartupTimingMetric()),
+            compilationMode = compilationMode,
+            startupMode = StartupMode.COLD,
+            iterations = 10,
+            setupBlock = {
+                setOnboardingCompleted(true)
+                // fixture 广播会拉起应用进程，杀掉后才是真正的冷启动
+                killProcess()
+                pressHome()
+            }
+        ) {
+            startActivityAndWait()
+            waitForMainScreen()
         }
-    ) {
-        startActivityAndWait()
-        waitForMainScreen()
     }
 }
