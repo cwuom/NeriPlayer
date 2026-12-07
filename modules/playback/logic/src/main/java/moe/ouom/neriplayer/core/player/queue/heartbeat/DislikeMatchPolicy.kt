@@ -15,8 +15,12 @@ import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
  *
  * 顺序按传入列表，不做优先级重排：调用方保证把更严格的条目排在前面
  * （永久拉黑优先），避免此处隐式改变用户意图。
+ *
+ * 可见性为 public：`:playback:runtime` 是独立模块，`OfficialHeartbeatSource`
+ * 两处调用都在模块外，`internal` 会让生产代码编译失败。真正需要隐藏的是
+ * 单条判定的 [matchesBlockingEntry]，它保持 `internal`。
  */
-internal fun matchBlockingEntry(
+fun matchBlockingEntry(
     entries: List<DislikeEntry>,
     song: SongItem,
     nowMs: Long,
