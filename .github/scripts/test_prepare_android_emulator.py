@@ -1,3 +1,6 @@
+import contextlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -5,10 +8,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("prepare_android_emulator.py")
+GRADLE_DAEMON_MAIN = b"org.gradle.launcher.daemon.bootstrap.GradleDaemon"
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location("prepare_android_emulator", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
 
 
 class PrepareAndroidEmulatorTest(unittest.TestCase):
@@ -21,6 +34,9 @@ class PrepareAndroidEmulatorTest(unittest.TestCase):
         self.binary = self.package / "emulator"
         self.hardware = self.package / "lib/hardware-properties.ini"
         self.calls = self.root / "sdkmanager-calls.jsonl"
+        # 不读宿主机的 /proc，开发机上常驻的 Gradle daemon 不能拖慢或影响这些用例
+        self.proc = self.root / "proc"
+        self.proc.mkdir()
         self.env = dict(os.environ, ANDROID_HOME=str(self.sdk),
                         ANDROID_SDK_ROOT=str(self.root / "other sdk"),
                         FAKE_SDK_CALLS=str(self.calls), FAKE_REPAIR_MODE="healthy")
@@ -37,6 +53,9 @@ with open(os.environ["FAKE_SDK_CALLS"], "a") as output:
     output.write(json.dumps(arguments) + "\\n")
 if arguments[:1] != [f"--sdk_root={sdk}"]:
     sys.exit("the installer must target the SDK used to launch the emulator")
+for daemon in filter(None, os.environ.get("FAKE_GRADLE_DAEMONS", "").split(os.pathsep)):
+    if Path(daemon).exists():
+        sys.exit("the SDK changed while a Gradle daemon was still exiting")
 mode = os.environ["FAKE_REPAIR_MODE"]
 package = sdk / "emulator"
 if arguments[1:] == ["--install", "emulator"]:
@@ -80,9 +99,26 @@ else:
                                "print('test emulator version')\n")
         self.binary.chmod(0o755)
 
-    def prepare(self):
-        return subprocess.run([sys.executable, "-B", str(SCRIPT)], env=self.env,
-                              capture_output=True, text=True, timeout=30)
+    def prepare(self, daemon_timeout=5.0):
+        script = load_script()
+        script.PROC_ROOT = self.proc
+        script.GRADLE_EXIT_TIMEOUT_SECONDS = daemon_timeout
+        script.GRADLE_EXIT_POLL_SECONDS = 0.02
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = script.main()
+        return subprocess.CompletedProcess([str(SCRIPT)], code, stdout.getvalue(), stderr.getvalue())
+
+    def add_process(self, pid, *arguments):
+        entry = self.proc / str(pid)
+        entry.mkdir()
+        (entry / "cmdline").write_bytes(b"\0".join(arguments) + b"\0")
+        return entry
+
+    def add_gradle_daemon(self, pid=2994):
+        return self.add_process(pid, b"/opt/jdk/bin/java", b"-Xmx4g", b"-cp", b"gradle-daemon-main-8.14.jar",
+                                GRADLE_DAEMON_MAIN, b"8.14.3")
 
     def operations(self):
         return [json.loads(line)[1:] for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
@@ -215,6 +251,42 @@ else:
 
         self.assert_repaired_in_place()
         self.assertEqual((target / "stale.bin").read_bytes(), b"partial")
+
+    def test_sdk_is_changed_only_after_the_build_daemon_exits(self):
+        self.binary.unlink()
+        daemon = self.add_gradle_daemon()
+        self.add_process(3000, b"/opt/jdk/bin/java", b"-jar", b"unrelated.jar")
+        self.add_process(3001, b"pgrep", b"-f", GRADLE_DAEMON_MAIN)
+        (self.proc / "3002").mkdir()
+        self.env["FAKE_GRADLE_DAEMONS"] = str(daemon)
+        exit_daemon = threading.Timer(0.3, shutil.rmtree, [daemon])
+        exit_daemon.start()
+        self.addCleanup(exit_daemon.cancel)
+
+        result = self.prepare()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Waiting up to 5s for Gradle daemon [2994] to exit", result.stdout)
+        self.assertIn("Gradle daemon exited after", result.stdout)
+        self.assert_usable_package()
+        self.assertEqual(self.operations(), [["--install", "emulator"]])
+
+    def test_daemon_that_never_exits_only_delays_the_check(self):
+        self.add_gradle_daemon()
+
+        result = self.prepare(daemon_timeout=0.2)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("::warning::Gradle daemon [2994] is still running", result.stdout)
+        self.assertEqual(self.operations(), [])
+
+    def test_host_without_proc_does_not_wait(self):
+        shutil.rmtree(self.proc)
+
+        result = self.prepare()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Gradle daemon", result.stdout)
 
 
 if __name__ == "__main__":
