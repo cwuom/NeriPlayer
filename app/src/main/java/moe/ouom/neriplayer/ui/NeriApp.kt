@@ -333,7 +333,7 @@ private fun NeriAppContent(
         AppPlaybackActions(nowPlaying, playbackStartup.scheduleAudioServiceStart)
     }
 
-    val themeSeed = resolveAppThemeSeed(visual, prefs)
+    val themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor)
 
     NeriTheme(
         followSystemDark = followSystemDark,

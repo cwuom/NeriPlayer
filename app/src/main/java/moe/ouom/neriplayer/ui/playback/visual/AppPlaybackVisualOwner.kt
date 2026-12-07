@@ -278,6 +278,27 @@ internal fun resolveActiveCoverSeedHex(
     }
 }
 
+/**
+ * 取色加载结束后的样本；新封面取不到颜色时丢掉上一首的样本，
+ * 主题不再沿用旧封面色，仍属于当前封面或当前歌曲的样本照旧保留
+ */
+internal fun resolveLoadedPlaybackCoverSeed(
+    previous: PlaybackCoverSeed?,
+    coverUrl: String,
+    songKey: String?,
+    loadedSeedHex: String?
+): PlaybackCoverSeed? {
+    if (loadedSeedHex != null) return PlaybackCoverSeed(coverUrl, loadedSeedHex, songKey)
+    val stillCurrent = resolveActiveCoverSeedHex(
+        visualCoverUrl = coverUrl,
+        sampledCoverUrl = previous?.coverUrl,
+        sampledSeedHex = previous?.seedHex,
+        currentSongKey = songKey,
+        sampledSongKey = previous?.songKey
+    ) != null
+    return previous.takeIf { stillCurrent }
+}
+
 internal fun resolveCoverSeedWarmupDelayMillis(
     showNowPlaying: Boolean,
     dynamicColorEnabled: Boolean,

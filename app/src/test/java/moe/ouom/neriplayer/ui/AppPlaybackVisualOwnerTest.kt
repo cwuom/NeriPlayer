@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.playback.visual.BackdropAccentRequest
 import moe.ouom.neriplayer.ui.playback.visual.BackdropAccentSampleSource
+import moe.ouom.neriplayer.ui.playback.visual.PlaybackCoverSeed
 import moe.ouom.neriplayer.ui.playback.visual.PlaybackVisualCoverRequest
 import moe.ouom.neriplayer.ui.playback.visual.PlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.playback.visual.backdropAccentColor
@@ -13,6 +14,7 @@ import moe.ouom.neriplayer.ui.playback.visual.isCurrentAccentRequest
 import moe.ouom.neriplayer.ui.playback.visual.loadBackdropAccent
 import moe.ouom.neriplayer.ui.playback.visual.playbackVisualCoverRequest
 import moe.ouom.neriplayer.ui.playback.visual.resolveActiveCoverSeedHex
+import moe.ouom.neriplayer.ui.playback.visual.resolveLoadedPlaybackCoverSeed
 import moe.ouom.neriplayer.ui.playback.visual.resolvePlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.playback.visual.shouldClearRetainedPlaybackVisualCoverAfterGrace
 import moe.ouom.neriplayer.ui.playback.visual.shouldCommitRetainedPlaybackVisualCoverClear
@@ -224,6 +226,19 @@ class AppPlaybackVisualOwnerTest {
             )
         )
         assertNull(resolveActiveCoverSeedHex("same", "same", null))
+    }
+
+    @Test
+    fun failedCoverSamplingDropsOnlyASeedThatBelongsToAnotherSong() {
+        val previous = PlaybackCoverSeed("cover-a", "111111", "song-a")
+        assertEquals(
+            PlaybackCoverSeed("cover-b", "222222", "song-b"),
+            resolveLoadedPlaybackCoverSeed(previous, "cover-b", "song-b", "222222")
+        )
+        assertNull(resolveLoadedPlaybackCoverSeed(previous, "cover-b", "song-b", null))
+        assertNull(resolveLoadedPlaybackCoverSeed(null, "cover-b", "song-b", null))
+        assertEquals(previous, resolveLoadedPlaybackCoverSeed(previous, "cover-a", "song-b", null))
+        assertEquals(previous, resolveLoadedPlaybackCoverSeed(previous, "cover-a-large", "song-a", null))
     }
 
     @Test

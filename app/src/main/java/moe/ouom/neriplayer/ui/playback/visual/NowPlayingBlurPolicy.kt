@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.ui.playback.visual
 
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.screen.playlist.indexOfPlayingSong
 import moe.ouom.neriplayer.util.media.isRemoteImageSource
 
 /**
@@ -40,7 +40,7 @@ internal fun nowPlayingBlurNeighborSongs(
     coverUrl: String?
 ): List<SongItem> {
     if (currentSong == null || !isRemoteImageSource(coverUrl)) return emptyList()
-    val currentIndex = queue.indexOfFirst { it.sameIdentityAs(currentSong) }
+    val currentIndex = indexOfPlayingSong(queue, currentSong)
     if (currentIndex < 0) return emptyList()
     return listOfNotNull(
         queue.getOrNull(currentIndex - 1),
