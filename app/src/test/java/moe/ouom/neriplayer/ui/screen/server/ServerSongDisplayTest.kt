@@ -53,6 +53,26 @@ class ServerSongDisplayTest {
         assertEquals(source.name, result.name)
     }
 
+    @Test fun `batch section resolution isolates profiles and skips empty sections`() {
+        val first = song(firstProfile)
+        val second = song(secondProfile)
+        val saved = first.copy(customName = "Custom First")
+        val sections = linkedMapOf(
+            firstProfile to listOf(first),
+            secondProfile to listOf(second),
+            "empty" to emptyList()
+        )
+        val resolved = resolveServerDisplaySongSections(sections, listOf(saved), emptyList(), null)
+        assertEquals("Custom First", resolved.getValue(firstProfile).single().customName)
+        assertEquals(second, resolved.getValue(secondProfile).single())
+        assertTrue(resolved.getValue("empty").isEmpty())
+
+        val emptySections = mapOf(firstProfile to emptyList<SongItem>(), secondProfile to emptyList())
+        assertSame(emptySections, resolveServerDisplaySongSections(emptySections, listOf(saved), emptyList(), null))
+        assertSame(sections, resolveServerDisplaySongSections(sections, emptyList(), emptyList(), null))
+        assertTrue(resolveServerDisplaySongs(emptyList(), listOf(saved), emptyList(), null).isEmpty())
+    }
+
     private fun song(profileId: String): SongItem {
         val ref = ServerSongRef(profileId, "same raw song / 中文")
         return SongItem(7L, "Server title", "Server artist", "Album", 0L, 200_000L, null,

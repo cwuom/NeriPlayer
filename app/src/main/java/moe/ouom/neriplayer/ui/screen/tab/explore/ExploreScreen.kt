@@ -147,7 +147,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
@@ -174,7 +173,6 @@ import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.auth.buildRefreshObserverFingerprint
@@ -187,10 +185,11 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
@@ -202,7 +201,6 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedRes
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreViewModel
@@ -215,7 +213,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.shouldLoadExploreSearchMore
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
-import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -226,25 +223,16 @@ private const val SEARCH_INPUT_DEBOUNCE_MS = 300L
 
 internal fun exploreSearchSourceDisplayOrder(
     isInternational: Boolean,
-    youtubeEnabled: Boolean
-): List<SearchSource> {
-    return if (!youtubeEnabled) {
-        listOf(SearchSource.NETEASE, SearchSource.BILIBILI, SearchSource.LINK_RECOGNITION)
-    } else if (isInternational) {
-        listOf(
-            SearchSource.YOUTUBE_MUSIC,
-            SearchSource.NETEASE,
-            SearchSource.BILIBILI,
-            SearchSource.LINK_RECOGNITION
-        )
-    } else {
-        listOf(
-            SearchSource.NETEASE,
-            SearchSource.BILIBILI,
-            SearchSource.YOUTUBE_MUSIC,
-            SearchSource.LINK_RECOGNITION
-        )
+    youtubeEnabled: Boolean,
+    musicServerEnabled: Boolean = false
+): List<SearchSource> = buildList {
+    when {
+        !youtubeEnabled -> addAll(listOf(SearchSource.NETEASE, SearchSource.BILIBILI))
+        isInternational -> addAll(listOf(SearchSource.YOUTUBE_MUSIC, SearchSource.NETEASE, SearchSource.BILIBILI))
+        else -> addAll(listOf(SearchSource.NETEASE, SearchSource.BILIBILI, SearchSource.YOUTUBE_MUSIC))
     }
+    if (musicServerEnabled) add(SearchSource.MUSIC_SERVER)
+    add(SearchSource.LINK_RECOGNITION)
 }
 
 internal fun shouldClearExploreSearchQuery(
@@ -256,6 +244,16 @@ internal fun shouldClearExploreSearchQuery(
             current == SearchSource.LINK_RECOGNITION
         )
 }
+
+/**
+ * 最后一台服务器被停用或移除后，选中的来源已没有标签。
+ * 设置读出前的首帧按国内顺序排列，要等默认来源确定后再回退，否则国际化模式会落到网易云。
+ */
+internal fun exploreSearchSourceFallback(
+    selected: SearchSource,
+    sources: List<SearchSource>,
+    browseReady: Boolean
+): SearchSource? = if (browseReady && selected !in sources) sources.firstOrNull() else null
 
 @Composable
 internal fun ExploreSearchPagerEffect(
@@ -369,6 +367,7 @@ private fun searchSourceLabel(source: SearchSource): String {
         SearchSource.YOUTUBE_MUSIC -> stringResource(CoreCommonR.string.explore_tab_youtube)
         SearchSource.NETEASE -> stringResource(AppR.string.platform_netease_short)
         SearchSource.BILIBILI -> stringResource(AppR.string.platform_bilibili)
+        SearchSource.MUSIC_SERVER -> stringResource(CoreCommonR.string.server_my_music)
         SearchSource.LINK_RECOGNITION -> stringResource(CoreCommonR.string.explore_tab_links)
     }
 }
@@ -452,11 +451,15 @@ fun ExploreScreen(
     onSongPlayNext: (SongItem) -> Unit = {},
     onSongAddToQueueEnd: (SongItem) -> Unit = {},
     onPlayParts: (VideoBasicInfo, Int, String) -> Unit = { _, _, _ -> },
+    onServerAlbumClick: (ServerAlbum) -> Unit = {},
+    onServerArtistClick: (ServerArtist) -> Unit = {},
+    serverListState: LazyListState = rememberLazyListState(),
+    serverScrollContextKey: String? = null,
+    onServerScrollContextKeyChange: (String?) -> Unit = {},
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
-    val clipboard = LocalClipboard.current
     if (offlineMode) {
         ExploreOfflineContent(topAppBarState)
         return
@@ -529,8 +532,9 @@ fun ExploreScreen(
     val isInternational = internationalSetting == true
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val orderedSearchSources = remember(isInternational, youtubeEnabled) {
-        exploreSearchSourceDisplayOrder(isInternational, youtubeEnabled)
+    val musicServerEnabled = rememberMusicServerSearchEnabled()
+    val orderedSearchSources = remember(isInternational, youtubeEnabled, musicServerEnabled) {
+        exploreSearchSourceDisplayOrder(isInternational, youtubeEnabled, musicServerEnabled)
     }
     val initialSearchPage = remember(orderedSearchSources, ui.selectedSearchSource) {
         orderedSearchSources.indexOf(ui.selectedSearchSource).takeIf { it >= 0 } ?: 0
@@ -541,6 +545,7 @@ fun ExploreScreen(
     )
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val songActionHandlers = rememberExploreSongActionHandlers(repo, snackbarHostState, localPlaylistsReady)
     val windowWidthDp = currentWindowWidthDp()
     val isTabletLayout = windowWidthDp >= 720.dp
     val searchPanelHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
@@ -600,6 +605,9 @@ fun ExploreScreen(
         if (internationalSetting == null) return@LaunchedEffect
         vm.applyBrowseDefault(orderedSearchSources.first(), searchQuery)
         browseReady = true
+    }
+    LaunchedEffect(browseReady, orderedSearchSources, ui.selectedSearchSource) {
+        exploreSearchSourceFallback(ui.selectedSearchSource, orderedSearchSources, browseReady)?.let(vm::setSearchSource)
     }
     val contentPreferences by YouTubeContentSettings.preferences.collectAsStateWithLifecycle()
     val catalogKey = contentPreferences.catalogKey(YouTubeContentSettings.systemLocale())
@@ -767,6 +775,9 @@ fun ExploreScreen(
         snapAnimationSpec = null,
         canScroll = {
             when {
+                ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> shouldAllowCollapsingTopAppBar(
+                    serverListState.canScrollForward, serverListState.canScrollBackward, topAppBarState.collapsedFraction
+                )
                 searchQuery.isNotEmpty() -> shouldAllowCollapsingTopAppBar(
                     canScrollForward = searchListState.canScrollForward,
                     canScrollBackward = searchListState.canScrollBackward,
@@ -797,6 +808,7 @@ fun ExploreScreen(
     val scrollExploreToTop: suspend () -> Unit = {
         scrollMainTabToTop(topAppBarState) {
             when {
+                ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> serverListState.scrollToTopForReselect()
                 searchQuery.isNotEmpty() -> searchListState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.NETEASE -> gridState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.YOUTUBE_MUSIC ->
@@ -967,7 +979,26 @@ fun ExploreScreen(
                     .fillMaxWidth()
             ) { page ->
                 val currentSource = orderedSearchSources[page]
-                if (searchQuery.isNotEmpty()) {
+                if (currentSource == SearchSource.MUSIC_SERVER) {
+                    ServerExploreTab(
+                        query = if (searchQuery.isBlank()) "" else effectiveSearchKeyword,
+                        active = page == pagerState.currentPage,
+                        repo = repo,
+                        favoriteSongLookup = favoriteSongLookup,
+                        localPlaylistsReady = localPlaylistsReady,
+                        songActionHandlers = songActionHandlers,
+                        offlineMode = offlineMode,
+                        listState = serverListState,
+                        scrollContextKey = serverScrollContextKey,
+                        onScrollContextKeyChange = onServerScrollContextKeyChange,
+                        onSongClick = onSongClick,
+                        onSongPlayPreservingQueue = onSongPlayPreservingQueue,
+                        onSongPlayNext = onSongPlayNext,
+                        onSongAddToQueueEnd = onSongAddToQueueEnd,
+                        onAlbumClick = onServerAlbumClick,
+                        onArtistClick = onServerArtistClick
+                    )
+                } else if (searchQuery.isNotEmpty()) {
                     if (shouldRenderExploreSearchResults(page, pagerState.currentPage)) {
                         when {
                             ui.searching -> {
@@ -1081,61 +1112,9 @@ fun ExploreScreen(
                                                     },
                                                     onPlayNext = { onSongPlayNext(song) },
                                                     onAddToQueueEnd = { onSongAddToQueueEnd(song) },
-                                                    onDownload = {
-                                                        GlobalDownloadManager.startDownload(
-                                                            context,
-                                                            song
-                                                        )
-                                                        scope.launch {
-                                                            snackbarHostState.showNeriSnackbar(
-                                                                composeResources.getString(
-                                                                    CoreCommonR.string.download_starting,
-                                                                    song.displayName()
-                                                                )
-                                                            )
-                                                        }
-                                                    },
-                                                    onToggleFavorite = {
-                                                        if (localPlaylistsReady) {
-                                                            scope.launchLocalPlaylistMutation(
-                                                                "toggleFavoriteFromExplore"
-                                                            ) {
-                                                                val isFavoriteAtAction =
-                                                                    FavoritesPlaylist
-                                                                        .firstOrNull(
-                                                                            repo.playlists.value,
-                                                                            context
-                                                                        )
-                                                                        ?.songs
-                                                                        ?.any {
-                                                                            FavoritesPlaylist.matchesSong(it, song)
-                                                                        } == true
-                                                                if (isFavoriteAtAction) {
-                                                                    repo.removeFromFavorites(song)
-                                                                } else {
-                                                                    repo.addToFavorites(song)
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                    onCopyInfo = {
-                                                        scope.launch {
-                                                            val result =
-                                                                clipboard.copyPlainTextSafely(
-                                                                    label = "text",
-                                                                    text = buildExploreSongInfo(
-                                                                        song
-                                                                    )
-                                                                )
-                                                            snackbarHostState.showNeriSnackbar(
-                                                                composeResources.getString(
-                                                                    exploreClipboardMessageRes(
-                                                                        result
-                                                                    )
-                                                                )
-                                                            )
-                                                        }
-                                                    }
+                                                    onDownload = { songActionHandlers.download(song) },
+                                                    onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
+                                                    onCopyInfo = { songActionHandlers.copyInfo(song) }
                                                 )
                                             )
                                         }
@@ -1259,6 +1238,7 @@ fun ExploreScreen(
                                 gridState = youtubeGridState
                             )
                         }
+                        SearchSource.MUSIC_SERVER -> Unit
                         SearchSource.LINK_RECOGNITION -> {
                             Box(Modifier.fillMaxSize(), Alignment.Center) {
                                 Text(
