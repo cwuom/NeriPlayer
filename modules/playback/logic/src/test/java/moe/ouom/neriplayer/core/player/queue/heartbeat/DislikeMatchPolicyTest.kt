@@ -120,6 +120,11 @@ class DislikeMatchPolicyTest {
         name = name,
         artist = artist,
         album = "",
+        // SongItem 的 albumId / durationMs / coverUrl 没有默认值，测试构造必须补齐；
+        // 这三个字段只参与展示，不影响身份键与匹配判定。
+        albumId = 0L,
+        durationMs = 0L,
+        coverUrl = null,
     )
 
     private fun identityKeyOf(song: SongItem): String =
