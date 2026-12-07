@@ -57,6 +57,7 @@ internal object PlaybackWidgetUpdater {
     private var lastArtworkInput: Bitmap? = null
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
+    private val installedWidgetIdCache = InstalledWidgetIdCache()
 
     private data class WidgetProvider(
         val provider: Class<out NeriPlayerBaseWidgetProvider>,
@@ -102,7 +103,7 @@ internal object PlaybackWidgetUpdater {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         try {
             widgetProviders.filter { isPlaybackWidgetWithProgress(it.layoutRes) }.forEach { widget ->
-                appWidgetManager.getAppWidgetIds(ComponentName(context, widget.provider)).forEach { id ->
+                installedWidgetIds(context, appWidgetManager, widget.provider).forEach { id ->
                     val sizes = playbackWidgetSizeVariantsFromOptions(
                         appWidgetManager.getAppWidgetOptions(id), hasProgress = true,
                     )
@@ -153,8 +154,18 @@ internal object PlaybackWidgetUpdater {
     internal fun hasInstalledWidgets(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         return widgetProviders.any { widget ->
-            appWidgetManager.getAppWidgetIds(ComponentName(context, widget.provider)).isNotEmpty()
+            installedWidgetIds(context, appWidgetManager, widget.provider).isNotEmpty()
         }
+    }
+
+    internal fun invalidateInstalledWidgetIds(provider: Class<*>) = installedWidgetIdCache.invalidate(provider)
+
+    private fun installedWidgetIds(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        provider: Class<*>,
+    ): IntArray = installedWidgetIdCache.ids(provider) {
+        appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
     }
 
     private fun updateAllInstalledWidgets(
@@ -178,7 +189,7 @@ internal object PlaybackWidgetUpdater {
         visuals: PlaybackWidgetVisuals,
         transparent: Boolean,
     ) {
-        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
+        val ids = installedWidgetIds(context, appWidgetManager, provider)
         updateWidgets(
             context = context,
             appWidgetManager = appWidgetManager,

@@ -141,6 +141,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
+import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
@@ -622,14 +623,10 @@ fun LyricsScreen(
             // 收藏按钮 (与 NowPlaying 保持一致的逻辑)
             val playlists by playbackSource.playlistsFlow.collectAsStateWithLifecycle()
             val localPlaylistsReady by playbackSource.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-            val isFavoriteComputed = remember(currentSong, playlists) {
+            val favoriteSongLookup = rememberFavoriteSongLookup(playlists, context)
+            val isFavoriteComputed = remember(currentSong, favoriteSongLookup) {
                 val song = currentSong
-                if (song == null) {
-                    false
-                } else {
-                    val fav = playlists.firstOrNull { FavoritesPlaylist.isSystemPlaylist(it, context) }
-                    fav?.songs?.any { FavoritesPlaylist.matchesSong(it, song) } == true
-                }
+                song != null && favoriteSongLookup.contains(song)
             }
             var favOverride by remember(currentSong) { mutableStateOf<Boolean?>(null) }
             LaunchedEffect(isFavoriteComputed) {

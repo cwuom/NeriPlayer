@@ -63,6 +63,22 @@ object PlayerQueueNavigationOwner {
         return wrappedNextStep(repeatMode, force)
     }
 
+    /**
+     * 自动续播的下一首，供预取对准目标。随机播放已经物理重排队列，下一首同样是 +1；
+     * 随机加列表循环在队尾回绕时会重新洗牌，0 号位会换歌，所以不预取；单曲循环也不预取
+     */
+    fun prefetchNextIndex(
+        queueSize: Int,
+        currentIndex: Int,
+        repeatMode: Int,
+        shuffleEnabled: Boolean,
+    ): Int? {
+        if (repeatMode == QueueRepeatMode.ONE) return null
+        val step = nextStep(queueSize, currentIndex, repeatMode, force = false) ?: return null
+        if (step.reshuffleAtWrap && shuffleEnabled) return null
+        return step.index.takeIf { it != currentIndex }
+    }
+
     private fun wrappedNextStep(repeatMode: Int, force: Boolean): QueueNavigationStep? = when {
         force || repeatMode == QueueRepeatMode.ALL -> QueueNavigationStep(0, reshuffleAtWrap = true)
         // 单曲循环只约束自动续播: 手动切歌在队尾仍要能回到开头, 否则最后一首的"下一首"完全失效

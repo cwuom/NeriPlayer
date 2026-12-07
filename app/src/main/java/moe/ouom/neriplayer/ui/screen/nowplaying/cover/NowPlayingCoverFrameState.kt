@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.runtime.State
@@ -10,14 +11,21 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
-import coil.compose.AsyncImagePainter
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
+import moe.ouom.neriplayer.util.media.isRemoteImageSource
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal const val NowPlayingCoverBitmapMaxDimensionPx = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
+// 主封面按实际显示边长取图，1440 覆盖 QHD 手机竖屏和平板沉浸封面，同时限制单帧内存
+internal const val NowPlayingCoverDisplayMaxDimensionPx = 1440
+// 迷你播放器交接和常驻缓存仍用 512 副本，跨页面常驻的位图内存不随显示帧变大
+internal const val NowPlayingCoverHandoffMaxDimensionPx = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
+
+internal fun nowPlayingCoverDisplayTargetPx(sizePx: Int): Int =
+    sizePx.coerceIn(1, NowPlayingCoverDisplayMaxDimensionPx)
+
 internal fun buildNowPlayingCoverRequest(
     coverUrl: String?,
     songKey: String?,
@@ -127,50 +135,99 @@ private data class NowPlayingCoverRequestIdentity(
 private fun NowPlayingCoverFrame.requestIdentity(): NowPlayingCoverRequestIdentity =
     NowPlayingCoverRequestIdentity(coverUrl, cacheKey, ownerSongKey, requestToken)
 
-internal fun resolveNowPlayingCoverBitmap(
-    state: AsyncImagePainter.State.Success,
-    sizePx: Int
-): ImageBitmap? = runCatching {
-    val maxDimension = min(sizePx.coerceAtLeast(1), NowPlayingCoverBitmapMaxDimensionPx)
-    decodeNowPlayingCoverDrawable(state.result.drawable, maxDimension)
+internal data class NowPlayingCoverHandoff(
+    val bitmap: ImageBitmap,
+    val decodedTargetPx: Int?
+)
+
+internal data class NowPlayingDecodedCover(
+    val display: ImageBitmap,
+    val targetPx: Int,
+    val handoff: NowPlayingCoverHandoff
+)
+
+/** 在主线程只取出源位图；非位图 Drawable 可能正被界面绘制，仍在主线程按交接上限栅格化 */
+internal fun nowPlayingCoverSourceBitmap(drawable: Drawable, targetPx: Int): Bitmap? = runCatching {
+    if (drawable is BitmapDrawable) {
+        drawable.bitmap
+    } else {
+        val rasterPx = min(targetPx, NowPlayingCoverHandoffMaxDimensionPx)
+        drawable.toBitmap(width = rasterPx, height = rasterPx, config = Bitmap.Config.ARGB_8888)
+    }
 }.getOrNull()
 
-private fun decodeNowPlayingCoverDrawable(
-    drawable: Drawable,
-    maxDimension: Int
-): ImageBitmap? = if (drawable is BitmapDrawable) {
-    decodeNowPlayingBitmapDrawable(drawable.bitmap, maxDimension)
-} else {
-    drawable.toBitmap(
-        width = maxDimension,
-        height = maxDimension,
-        config = Bitmap.Config.ARGB_8888
-    ).asImageBitmap()
+/** 缩放和复制约 1000px 的位图要数毫秒，调用方需放到后台线程执行 */
+internal fun decodeNowPlayingCover(source: Bitmap, targetPx: Int): NowPlayingDecodedCover? = runCatching {
+    val display = displayNowPlayingCoverBitmap(source, targetPx) ?: return null
+    // 高清帧有数 MB，先让 RenderThread 异步上传纹理，展开动画里首次绘制时不再同步上传
+    display.prepareToDraw()
+    val displayImage = display.asImageBitmap()
+    NowPlayingDecodedCover(displayImage, targetPx, nowPlayingCoverHandoff(display, displayImage, targetPx))
+}.getOrNull()
+
+/**
+ * 封面区域都是正方形 Crop，Coil 也按 FILL 解码；先居中裁成正方形再按短边缩到目标边长，
+ * 横版视频封面才不会在屏上被放大，单帧内存仍不超过 targetPx²。
+ * 显示帧会比 Coil 的 Drawable 活得久，未裁剪缩放时也要持有独立副本
+ */
+private fun displayNowPlayingCoverBitmap(source: Bitmap, targetPx: Int): Bitmap? {
+    if (source.isRecycled) return null
+    val side = min(source.width, source.height).coerceAtLeast(1)
+    val displaySide = min(side, targetPx)
+    if (source.width == source.height && displaySide == side) return copyBitmapForRetainedDisplay(source)
+    val scale = displaySide.toFloat() / side
+    return Bitmap.createBitmap(
+        source,
+        (source.width - side) / 2,
+        (source.height - side) / 2,
+        side,
+        side,
+        Matrix().apply { setScale(scale, scale) },
+        true
+    )
 }
 
-private fun decodeNowPlayingBitmapDrawable(
-    sourceBitmap: Bitmap,
-    maxDimension: Int
-): ImageBitmap? {
-    val scale = min(
-        maxDimension.toFloat() / sourceBitmap.width.coerceAtLeast(1),
-        maxDimension.toFloat() / sourceBitmap.height.coerceAtLeast(1)
-    ).coerceAtMost(1f)
-    return if (scale < 1f) scaledNowPlayingCoverBitmap(sourceBitmap, scale)
-    else copyOriginalNowPlayingCoverBitmap(sourceBitmap)
+private fun nowPlayingCoverHandoff(
+    display: Bitmap,
+    displayImage: ImageBitmap,
+    targetPx: Int
+): NowPlayingCoverHandoff {
+    val scale = nowPlayingCoverFitScale(display, NowPlayingCoverHandoffMaxDimensionPx)
+    if (scale >= 1f) return NowPlayingCoverHandoff(displayImage, targetPx)
+    return NowPlayingCoverHandoff(
+        scaledNowPlayingCoverBitmap(display, scale).asImageBitmap(),
+        NowPlayingCoverHandoffMaxDimensionPx
+    )
 }
 
-private fun copyOriginalNowPlayingCoverBitmap(sourceBitmap: Bitmap): ImageBitmap? =
-    copyBitmapForRetainedDisplay(sourceBitmap)?.asImageBitmap()
+private fun nowPlayingCoverFitScale(source: Bitmap, maxDimension: Int): Float = min(
+    maxDimension.toFloat() / source.width.coerceAtLeast(1),
+    maxDimension.toFloat() / source.height.coerceAtLeast(1)
+).coerceAtMost(1f)
 
 private fun scaledNowPlayingCoverBitmap(
     sourceBitmap: Bitmap,
     scale: Float
-): ImageBitmap = sourceBitmap.scale(
+): Bitmap = sourceBitmap.scale(
     (sourceBitmap.width * scale).roundToInt().coerceAtLeast(1),
     (sourceBitmap.height * scale).roundToInt().coerceAtLeast(1),
     true
-).asImageBitmap()
+)
+
+/** 歌词页小封面与主封面共用 owner，较小目标的解码结果不能覆盖同一封面已有的清晰帧 */
+internal fun hasSharperNowPlayingCoverFrame(
+    frames: Iterable<NowPlayingCoverFrame>,
+    frame: NowPlayingCoverFrame,
+    targetPx: Int
+): Boolean = frames.any { candidate ->
+    candidate.decodedBitmap != null && (candidate.decodedTargetPx ?: 0) > targetPx &&
+        (sameNowPlayingCoverRequestFrame(candidate, frame) || sameRemoteNowPlayingCover(candidate, frame))
+}
+
+// 远程封面的原图按 URL 落盘，缓存版本变化不会换图，版本切换期间也要挡住小尺寸结果；
+// 本地封面换版本可能换了文件内容，只认同一请求
+private fun sameRemoteNowPlayingCover(candidate: NowPlayingCoverFrame, frame: NowPlayingCoverFrame): Boolean =
+    isRemoteImageSource(frame.coverUrl) && sameRetainedCoverOwner(candidate, frame)
 
 internal fun retainNowPlayingCoverFrame(
     displayedFrame: NowPlayingCoverFrame?,
@@ -312,9 +369,16 @@ internal fun normalizedCoverAliases(songKey: String?, songKeyAliases: List<Strin
 internal fun shouldPreloadNowPlayingCover(
     request: NowPlayingCoverRequest?,
     failedRequest: NowPlayingCoverRequest?,
-    visibleFrame: NowPlayingCoverFrame?
+    visibleFrame: NowPlayingCoverFrame?,
+    sizePx: Int = 0
 ): Boolean = request != null && failedRequest == null &&
-    !sameNowPlayingCoverSource(request.frame, visibleFrame)
+    (!sameNowPlayingCoverSource(request.frame, visibleFrame) || needsSharperNowPlayingCover(visibleFrame, sizePx))
+
+// 交接副本或歌词页小封面解码的帧低于当前显示边长时，后台按显示尺寸再取一次并原地替换
+private fun needsSharperNowPlayingCover(frame: NowPlayingCoverFrame?, sizePx: Int): Boolean {
+    val decodedTargetPx = frame?.decodedTargetPx ?: return false
+    return frame.decodedBitmap != null && decodedTargetPx < nowPlayingCoverDisplayTargetPx(sizePx)
+}
 
 internal fun nowPlayingCoverImageRequest(
     context: Context,

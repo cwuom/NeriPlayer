@@ -28,8 +28,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import moe.ouom.neriplayer.ui.theme.neriSearchFieldShape
@@ -90,7 +88,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -917,18 +914,11 @@ fun ExploreScreen(
                             }
                         )
                     }
-                    if (ui.selectedSearchSource == SearchSource.NETEASE && !ui.isNeteaseLoggedIn) {
-                        ExploreInlineNotice(
-                            text = stringResource(CoreCommonR.string.netease_login_required_search),
-                            warning = true
-                        )
-                    }
-                    if (ui.selectedSearchSource == SearchSource.LINK_RECOGNITION) {
-                        ExploreInlineNotice(
-                            text = stringResource(CoreCommonR.string.explore_link_input_hint),
-                            warning = false
-                        )
-                    }
+                    ExploreHeaderSourceNotice(
+                        selectedSearchSource = ui.selectedSearchSource,
+                        isNeteaseLoggedIn = ui.isNeteaseLoggedIn,
+                        sourceSettled = ui.browseSourceSettled
+                    )
                     ExploreSearchHistoryRow(
                         history = visibleSearchHistory,
                         visible = shouldShowSearchHistory,
@@ -1259,14 +1249,10 @@ fun ExploreScreen(
                                 gridState = youtubeGridState
                             )
                         }
-                        SearchSource.LINK_RECOGNITION -> {
-                            Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                Text(
-                                    text = stringResource(CoreCommonR.string.explore_link_recognition_placeholder),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
+                        SearchSource.LINK_RECOGNITION -> ExploreLinkRecognitionPlaceholder(
+                            horizontalPadding = searchPanelHorizontalPadding,
+                            bottomPadding = miniPlayerHeight
+                        )
                     }
                 }
             }
@@ -1509,36 +1495,6 @@ private fun ExploreMaterialSourceSwitcher(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ExploreInlineNotice(text: String, warning: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (warning) colors.errorContainer.copy(alpha = 0.6f)
-                else colors.surfaceContainerHigh
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (warning) Icons.Outlined.ErrorOutline else Icons.Outlined.Info,
-            contentDescription = null,
-            tint = if (warning) colors.onErrorContainer else colors.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (warning) colors.onErrorContainer else colors.onSurfaceVariant
-        )
     }
 }
 

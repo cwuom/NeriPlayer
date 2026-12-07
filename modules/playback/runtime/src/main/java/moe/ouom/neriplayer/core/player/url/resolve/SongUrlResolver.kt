@@ -14,7 +14,7 @@ import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
-import moe.ouom.neriplayer.core.player.runtime.source.SONG_URL_RESOLUTION_RETRY_COUNT
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.core.player.runtime.source.retrySongUrlResolution
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -53,6 +53,12 @@ internal class SongUrlResolver(
     private val bili: BiliPlaybackUrls,
     private val youtube: YouTubePlaybackUrls
 ) {
+    /** 一起听听众共享链接时先等房主的音源，网易云的本地和 B 站替代音源都往后放 */
+    internal fun defersNeteaseAlternateSources(): Boolean =
+        shouldPreferListenTogetherSourceBeforeNeteaseFallback(
+            listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
+        )
+
     internal suspend fun resolveSongUrl(
         song: SongItem,
         forceRefresh: Boolean = false,
@@ -63,7 +69,8 @@ internal class SongUrlResolver(
         deferNeteaseAutoBiliAlternates: Boolean = false,
         shouldApplyCacheMutation: () -> Boolean = { true },
         preferYouTubeM4a: Boolean = false,
-        requireYouTubeDirect: Boolean = false
+        requireYouTubeDirect: Boolean = false,
+        retryBudget: SongUrlRetryBudget = SongUrlRetryBudget()
     ): SongUrlResult {
         val serverSong = song.isServerSong()
         logSongUrlResolutionRequest(
@@ -76,10 +83,7 @@ internal class SongUrlResolver(
             controllerLinkConfirmedUnavailable =
                 listenTogetherGate.isAuthoritativeStreamConfirmedUnavailable(song)
         )
-        val shouldDeferNeteaseAlternateSources =
-            shouldPreferListenTogetherSourceBeforeNeteaseFallback(
-                listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
-            )
+        val shouldDeferNeteaseAlternateSources = defersNeteaseAlternateSources()
         if (LocalSongSupport.isLocalSong(song, engine.application)) {
             val sourceContext = LocalPlaybackMediaResolver.sourceContext(song, engine.application)
             val rawLocalReference = sourceContext?.reference
@@ -117,7 +121,8 @@ internal class SongUrlResolver(
                         allowGenericPrefetchCache = allowGenericPrefetchCache,
                         playbackRequestTokenOverride = playbackRequestTokenOverride,
                         deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
-                        shouldApplyCacheMutation = shouldApplyCacheMutation
+                        shouldApplyCacheMutation = shouldApplyCacheMutation,
+                        retryBudget = retryBudget
                     )
                 }
             } else {
@@ -166,7 +171,8 @@ internal class SongUrlResolver(
             requireYouTubeDirect = requireYouTubeDirect,
             initialListenTogetherFallback = initialListenTogetherFallback,
             suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
-            shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources
+            shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
+            retryBudget = retryBudget
         )
     }
 
@@ -184,7 +190,8 @@ internal class SongUrlResolver(
         requireYouTubeDirect: Boolean,
         initialListenTogetherFallback: SongUrlResult.Success?,
         suppressListenTogetherResolverErrors: Boolean,
-        shouldDeferNeteaseAlternateSources: Boolean
+        shouldDeferNeteaseAlternateSources: Boolean,
+        retryBudget: SongUrlRetryBudget
     ): SongUrlResult {
         val isYouTubeTrack = PlaybackMediaItemFactory.isYouTubeSource(song)
         val effectiveYouTubePreferM4a = youtubeRecoveryStrategy?.preferM4a ?: preferYouTubeM4a
@@ -231,14 +238,19 @@ internal class SongUrlResolver(
                 preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
             )
         }
+        var prefetchConfirmedFailure = false
         if (!forceRefresh && allowGenericPrefetchCache && !isYouTubeTrack) {
-            genericUrlPrefetch.consume(cacheKey, song)?.let { prefetchedResult ->
-                bili.prepareBiliPlaybackSkipsForResolvedPlayback(song)
-                return mergeListenTogetherFallbackResult(
-                    localResult = prefetchedResult,
-                    listenTogetherFallback = initialListenTogetherFallback,
-                    preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
-                )
+            when (val prefetchedResult = genericUrlPrefetch.consume(cacheKey, song)) {
+                is SongUrlResult.Success -> {
+                    bili.prepareBiliPlaybackSkipsForResolvedPlayback(song)
+                    return mergeListenTogetherFallbackResult(
+                        localResult = prefetchedResult,
+                        listenTogetherFallback = initialListenTogetherFallback,
+                        preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
+                    )
+                }
+                SongUrlResult.Failure -> prefetchConfirmedFailure = true
+                else -> Unit
             }
         }
         if (serverSong) {
@@ -258,7 +270,9 @@ internal class SongUrlResolver(
             suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
             shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
             isYouTubeTrack = isYouTubeTrack,
-            fallbackNormalYouTubeCached = fallbackNormalYouTubeCached
+            fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
+            retryBudget = retryBudget,
+            prefetchConfirmedFailure = prefetchConfirmedFailure
         )
     }
 
@@ -275,7 +289,9 @@ internal class SongUrlResolver(
         suppressListenTogetherResolverErrors: Boolean,
         shouldDeferNeteaseAlternateSources: Boolean,
         isYouTubeTrack: Boolean,
-        fallbackNormalYouTubeCached: SongUrlResult.Success?
+        fallbackNormalYouTubeCached: SongUrlResult.Success?,
+        retryBudget: SongUrlRetryBudget,
+        prefetchConfirmedFailure: Boolean
     ): SongUrlResult {
         val resolverSideEffects = if (
             initialListenTogetherFallback != null || suppressListenTogetherResolverErrors
@@ -284,18 +300,24 @@ internal class SongUrlResolver(
         } else {
             sideEffects
         }
-        val result = retrySongUrlResolution { retryAttempt ->
-            val isFinalAttempt = retryAttempt == SONG_URL_RESOLUTION_RETRY_COUNT
+        val suppressResolverError = fallbackNormalYouTubeCached != null ||
+            initialListenTogetherFallback != null ||
+            suppressListenTogetherResolverErrors
+        // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
+        val result = if (prefetchConfirmedFailure) {
+            netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects)
+        } else retrySongUrlResolution(
+            retryCount = retryBudget.maxRetries,
+            shouldRetry = retryBudget::allowsRetry
+        ) { retryAttempt ->
+            val isFinalAttempt = retryAttempt == retryBudget.maxRetries
             if (retryAttempt > 0) {
                 NPLogger.w(
                     "NERI-PlayerManager",
-                    "resolveSongUrl: retry=$retryAttempt/$SONG_URL_RESOLUTION_RETRY_COUNT, song=${song.name}, source=${song.album}"
+                    "resolveSongUrl: retry=$retryAttempt/${retryBudget.maxRetries}, song=${song.name}, source=${song.album}"
                 )
             }
-            val suppressError = fallbackNormalYouTubeCached != null ||
-                !isFinalAttempt ||
-                initialListenTogetherFallback != null ||
-                suppressListenTogetherResolverErrors
+            val suppressError = suppressResolverError || !isFinalAttempt
             when {
                 isYouTubeTrack -> youtube.getYouTubeMusicAudioUrl(
                     song = song,
@@ -314,11 +336,12 @@ internal class SongUrlResolver(
                 )
                 else -> netease.getNeteaseSongUrl(
                     song = song,
-                    suppressError = suppressError,
+                    suppressError = suppressResolverError,
                     sideEffects = resolverSideEffects,
                     allowLocalFallback = !shouldDeferNeteaseAlternateSources,
                     allowAutoBiliFallback = !shouldDeferNeteaseAlternateSources,
-                    deferAutoBiliAlternates = deferNeteaseAutoBiliAlternates && !listenTogetherGate.isActive()
+                    deferAutoBiliAlternates = deferNeteaseAutoBiliAlternates && !listenTogetherGate.isActive(),
+                    retryFollows = { kind -> retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1) }
                 )
             }
         }

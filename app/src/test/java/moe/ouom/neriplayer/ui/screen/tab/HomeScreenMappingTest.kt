@@ -8,15 +8,16 @@ import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.resolveHomeContinuePlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.buildHomeSongInfo
+import moe.ouom.neriplayer.ui.screen.tab.home.homeGridSpec
 import moe.ouom.neriplayer.ui.screen.tab.home.homeLocalFilesCoverCandidates
-import moe.ouom.neriplayer.ui.screen.tab.home.resolveHomeContinueCardWidthDp
-import moe.ouom.neriplayer.ui.screen.tab.home.resolveHomeContinueCardsPerPage
-import moe.ouom.neriplayer.ui.screen.tab.home.resolveHomeContinuePagerPage
+import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
+import moe.ouom.neriplayer.ui.screen.tab.home.isHomeTabletLayout
 import moe.ouom.neriplayer.ui.screen.tab.home.selectContinueCoverUrl
 import moe.ouom.neriplayer.ui.screen.tab.home.shouldResolveHomeContinueLocalCoverFallback
 import moe.ouom.neriplayer.ui.screen.tab.home.shouldShowHomeContinueSection
 import moe.ouom.neriplayer.ui.screen.tab.home.shouldValidateHomeContinueCoverReference
 import moe.ouom.neriplayer.ui.screen.tab.home.toPlayableSongItem
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,13 +60,6 @@ class HomeScreenMappingTest {
         )
         assertTrue(shouldValidateHomeContinueCoverReference("content://old-root/cover.jpg"))
         assertFalse(shouldValidateHomeContinueCoverReference("https://example.com/cover.jpg"))
-    }
-
-    @Test
-    fun `continue pager restores the saved page and clamps removed pages`() {
-        assertEquals(1, resolveHomeContinuePagerPage(savedPage = 1, pageCount = 2))
-        assertEquals(0, resolveHomeContinuePagerPage(savedPage = 1, pageCount = 1))
-        assertEquals(0, resolveHomeContinuePagerPage(savedPage = -1, pageCount = 2))
     }
 
     @Test
@@ -178,45 +172,35 @@ class HomeScreenMappingTest {
     }
 
     @Test
-    fun continueCardsFitRegularPhonePageWithoutPeekingNextCard() {
-        val containerWidthDp = 360f
-        val cardsPerPage = resolveHomeContinueCardsPerPage(containerWidthDp)
-        val cardWidthDp = resolveHomeContinueCardWidthDp(containerWidthDp, cardsPerPage)
-        val occupiedWidthDp = cardWidthDp * cardsPerPage + 12f * (cardsPerPage - 1) + 16f
-
-        assertEquals(3, cardsPerPage)
-        assertEquals(106.67f, cardWidthDp, 0.01f)
-        assertTrue(occupiedWidthDp <= containerWidthDp)
+    fun continueAndRadarShelfCardsKeepAFixedDpWidthOnPhones() {
+        // 固定 dp 才会随显示大小和界面缩放等比变大；旧的按行宽切槽位在 360dp 手机上只有 106.67dp
+        assertEquals(148.dp, homeShelfCardWidth(308.dp))
+        assertEquals(148.dp, homeShelfCardWidth(360.dp))
+        assertEquals(148.dp, homeShelfCardWidth(411.dp))
     }
 
     @Test
-    fun continueCardsFillThreeSlotsWhenPhoneContentCanFitThem() {
-        val containerWidthDp = 320f
-        val cardsPerPage = resolveHomeContinueCardsPerPage(containerWidthDp)
-        val cardWidthDp = resolveHomeContinueCardWidthDp(containerWidthDp, cardsPerPage)
-        val occupiedWidthDp = cardWidthDp * cardsPerPage + 12f * (cardsPerPage - 1) + 16f
-
-        assertEquals(3, cardsPerPage)
-        assertEquals(93.33f, cardWidthDp, 0.01f)
-        assertTrue(occupiedWidthDp <= containerWidthDp)
+    fun shelfCardsSwitchToTabletSizeAtTheHomeGridBreakpoint() {
+        // 600-719dp 的折叠屏内屏和分屏仍是手机网格，横向卡片也必须保持手机尺寸
+        assertFalse(isHomeTabletLayout(690.dp))
+        assertEquals(16.dp, homeGridSpec(isHomeTabletLayout(690.dp), clean = false).pageHorizontalPadding)
+        assertEquals(148.dp, homeShelfCardWidth(690.dp))
+        assertEquals(148.dp, homeShelfCardWidth(719.dp))
+        assertTrue(isHomeTabletLayout(720.dp))
+        assertEquals(28.dp, homeGridSpec(isHomeTabletLayout(720.dp), clean = false).pageHorizontalPadding)
+        assertEquals(172.dp, homeShelfCardWidth(720.dp))
+        assertEquals(172.dp, homeShelfCardWidth(1280.dp))
     }
 
     @Test
-    fun continueCardsShrinkInsteadOfOverflowingTinyPages() {
-        val containerWidthDp = 240f
-        val cardsPerPage = resolveHomeContinueCardsPerPage(containerWidthDp)
-        val cardWidthDp = resolveHomeContinueCardWidthDp(containerWidthDp, cardsPerPage)
-        val occupiedWidthDp = cardWidthDp * cardsPerPage + 12f * (cardsPerPage - 1) + 16f
-
-        assertEquals(2, cardsPerPage)
-        assertEquals(106f, cardWidthDp, 0.01f)
-        assertTrue(occupiedWidthDp <= containerWidthDp)
-    }
-
-    @Test
-    fun continueCardsUseMoreSlotsOnWidePages() {
-        assertEquals(4, resolveHomeContinueCardsPerPage(600f))
-        assertEquals(6, resolveHomeContinueCardsPerPage(840f))
+    fun shelfCardWidthNeverShrinksAsTheWindowGrows() {
+        // 旧实现在容器 299dp→300dp 时从 135.5dp 跳到 86.7dp
+        var previous = homeShelfCardWidth(240.dp)
+        for (widthDp in 241..1400) {
+            val current = homeShelfCardWidth(widthDp.dp)
+            assertTrue("${widthDp}dp: $current < $previous", current >= previous)
+            previous = current
+        }
     }
 
     @Test

@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.network.proxy
 
 import java.net.InetAddress
+import java.net.UnknownHostException
 import java.nio.ByteBuffer
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.OkHttp
@@ -11,6 +13,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,6 +53,78 @@ class NetworkDnsTest {
         } finally {
             transport.dispatcher.executorService.shutdown()
             transport.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun `encrypted answers are reused per host until the TTL expires`() {
+        var now = 0L
+        val upstream = CountingDns()
+        val dns = CachingDns(upstream, ttlNanos = 1_000L, nanoTime = { now })
+
+        assertEquals(listOf(upstream.address), dns.lookup("music.example"))
+        now = 999L
+        assertEquals(listOf(upstream.address), dns.lookup("music.example"))
+        assertEquals(listOf("music.example"), upstream.queries)
+
+        dns.lookup("cdn.example")
+        now = 1_000L
+        dns.lookup("music.example")
+        assertEquals(listOf("music.example", "cdn.example", "music.example"), upstream.queries)
+    }
+
+    @Test
+    fun `failed lookups are not cached`() {
+        val upstream = CountingDns().apply { failure = UnknownHostException("offline") }
+        val dns = CachingDns(upstream, nanoTime = { 0L })
+
+        assertThrows(UnknownHostException::class.java) { dns.lookup("music.example") }
+        upstream.failure = null
+        assertEquals(listOf(upstream.address), dns.lookup("music.example"))
+        dns.lookup("music.example")
+
+        assertEquals(listOf("music.example", "music.example"), upstream.queries)
+    }
+
+    @Test
+    fun `the cache keeps only the most recently used hosts`() {
+        val upstream = CountingDns()
+        val dns = CachingDns(upstream, maxEntries = 2, nanoTime = { 0L })
+
+        for (host in listOf("a.example", "b.example", "a.example", "c.example", "a.example", "b.example")) {
+            dns.lookup(host)
+        }
+
+        assertEquals(listOf("a.example", "b.example", "c.example", "b.example"), upstream.queries)
+    }
+
+    @Test
+    fun `configuring a resolver starts from an empty cache`() {
+        val endpoint = requireNotNull(parseDohEndpoint(DnsProvider.Cloudflare.url))
+        val upstream = CountingDns()
+        try {
+            NetworkDns.configure(endpoint) { upstream }
+            NetworkDns.lookup("music.example.com")
+            NetworkDns.lookup("music.example.com")
+            assertEquals(1, upstream.queries.size)
+
+            NetworkDns.configure(endpoint) { upstream }
+            NetworkDns.lookup("music.example.com")
+            assertEquals(2, upstream.queries.size)
+        } finally {
+            NetworkDns.configure(null)
+        }
+    }
+
+    private class CountingDns : Dns {
+        val address: InetAddress = InetAddress.getByAddress(byteArrayOf(10, 20, 30, 40))
+        val queries = mutableListOf<String>()
+        var failure: UnknownHostException? = null
+
+        override fun lookup(hostname: String): List<InetAddress> {
+            queries += hostname
+            failure?.let { throw it }
+            return listOf(address)
         }
     }
 

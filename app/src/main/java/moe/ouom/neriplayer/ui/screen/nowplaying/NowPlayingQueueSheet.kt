@@ -64,7 +64,7 @@ import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
-import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
@@ -362,9 +362,7 @@ internal fun NowPlayingQueueSheet(
     val displayedQueue = remember(displayedQueueItems) {
         displayedQueueItems.map { it.song }
     }
-    val favoriteSongs = remember(allLocalPlaylists, context) {
-        FavoritesPlaylist.firstOrNull(allLocalPlaylists, context)?.songs.orEmpty()
-    }
+    val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -666,8 +664,8 @@ internal fun NowPlayingQueueSheet(
                         contentType = { _, _ -> "queue_song" }
                     ) { index, entry ->
                         ReorderableItem(state = reorderState, key = entry.key) { isDragging ->
-                            val isFavoriteSong = remember(favoriteSongs, entry.song) {
-                                favoriteSongs.any { FavoritesPlaylist.matchesSong(it, entry.song) }
+                            val isFavoriteSong = remember(favoriteSongLookup, entry.song) {
+                                favoriteSongLookup.contains(entry.song)
                             }
                             val isDislikedSong = remember(dislikedKeys, entry.song) {
                                 HeartbeatSongIdentity.identityKey(entry.song) in dislikedKeys

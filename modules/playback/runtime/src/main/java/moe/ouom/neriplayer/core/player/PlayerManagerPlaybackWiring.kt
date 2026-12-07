@@ -264,7 +264,8 @@ internal object PlayerManagerPlaybackWiring {
         songPlaybackStart: SongPlaybackStart,
         playbackTransport: PlaybackTransport,
         eventChannels: PlayerEventChannels,
-        statePersistenceWriter: PlaybackStateWriter
+        statePersistenceWriter: PlaybackStateWriter,
+        genericUrlPrefetch: GenericUrlPrefetchOwner
     ): PlaybackQueueNavigation = PlaybackQueueNavigation(
         engine = engine,
         runtimeSession = runtimeSession,
@@ -284,7 +285,8 @@ internal object PlayerManagerPlaybackWiring {
         statePersistenceWriter = statePersistenceWriter,
         lifecycle = PlayerManagerPlaybackLifecyclePort,
         commandGuard = PlayerManagerPlaybackCommandGuardPort,
-        songPublication = PlayerManagerPlaybackSongPublicationPort
+        songPublication = PlayerManagerPlaybackSongPublicationPort,
+        genericUrlPrefetch = genericUrlPrefetch
     )
 
     fun createPlaybackStartCommands(

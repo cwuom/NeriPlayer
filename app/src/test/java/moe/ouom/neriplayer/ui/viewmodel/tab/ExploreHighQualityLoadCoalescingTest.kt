@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -85,6 +86,33 @@ class ExploreHighQualityLoadCoalescingTest {
         vm.setSearchSource(SearchSource.NETEASE)
         vm.applyBrowseDefault(SearchSource.BILIBILI, "")
         assertEquals(SearchSource.NETEASE, vm.uiState.value.selectedSearchSource)
+    }
+
+    @Test
+    fun `the selected source stays provisional until the first browse default is applied`() {
+        val vm = createViewModel()
+        assertFalse(vm.uiState.value.browseSourceSettled)
+        val observed = CopyOnWriteArrayList<ExploreUiState>()
+        vm.viewModelScope.launch { vm.uiState.collect { observed += it } }
+
+        vm.applyBrowseDefault(SearchSource.BILIBILI, "")
+        assertEquals(SearchSource.BILIBILI, vm.uiState.value.selectedSearchSource)
+        assertTrue(vm.uiState.value.browseSourceSettled)
+        assertTrue(
+            "the provisional source must never be published as settled: $observed",
+            observed.none { it.browseSourceSettled && it.selectedSearchSource != SearchSource.BILIBILI }
+        )
+
+        vm.setSearchSource(SearchSource.NETEASE)
+        assertTrue("later source changes keep the settled flag", vm.uiState.value.browseSourceSettled)
+    }
+
+    @Test
+    fun `an active search settles the source without switching it`() {
+        val vm = createViewModel()
+        vm.applyBrowseDefault(SearchSource.BILIBILI, "demo")
+        assertEquals(SearchSource.NETEASE, vm.uiState.value.selectedSearchSource)
+        assertTrue(vm.uiState.value.browseSourceSettled)
     }
 
     @Test

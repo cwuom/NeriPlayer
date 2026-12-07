@@ -83,7 +83,7 @@ class ServerMediaPrefetcherTest {
     }
 
     @Test
-    fun `only the sequential next server track of a ready player may prefetch`() = runServerTest {
+    fun `only the next queued server track of a ready player may prefetch`() = runServerTest {
         readyForPrefetch()
         assertTrue("ready next track", prefetcher.canStartServerPrefetch(REF.cacheKey))
 
@@ -92,7 +92,7 @@ class ServerMediaPrefetcherTest {
         demand.clear("played")
 
         `when`(player.shuffleModeEnabled).thenReturn(true)
-        assertFalse("shuffle", prefetcher.canStartServerPrefetch(REF.cacheKey))
+        assertTrue("shuffle plays the reordered queue in order", prefetcher.canStartServerPrefetch(REF.cacheKey))
         `when`(player.shuffleModeEnabled).thenReturn(false)
 
         port.repeat = Player.REPEAT_MODE_ONE
@@ -112,6 +112,10 @@ class ServerMediaPrefetcherTest {
 
         port.repeat = Player.REPEAT_MODE_ALL
         assertTrue("wrapped to the first track", prefetcher.canStartServerPrefetch(REF.cacheKey))
+
+        `when`(player.shuffleModeEnabled).thenReturn(true)
+        assertFalse("a shuffled wrap reshuffles the queue", prefetcher.canStartServerPrefetch(REF.cacheKey))
+        `when`(player.shuffleModeEnabled).thenReturn(false)
 
         port.playlist = listOf(SONG)
         port.index = 0
