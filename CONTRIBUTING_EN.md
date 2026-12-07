@@ -27,6 +27,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
 | [Kotlin helpers](docs/kotlin-helpers_EN.md) | Usage and boundaries of helpers for request generations, units, player reads, and coroutine results. |
 | [Music server API](docs/music-server-api.md) | **Preview feature, not sufficiently tested.** HTTP endpoints, authentication, source identity, and cache contracts (Chinese). |
+| [Heartbeat dislike list](docs/heartbeat-dislike-management_EN.md) | Data contract, matching, expiry and purge, sync and backup boundaries of the dislike list. |
 | [Quality gates](tools_pub/quality/README_EN.md) | Scope, commands, and verification limits of the CRAP, source ownership, and dependency checks. |
 | [Native source licensing](modules/native/src/main/cpp/README.md) | Alternative-license scope of NeriPlayer-owned native source, third-party exclusions, and the dual-license statement for external contributions. |
 | [Native USB host gate](modules/native/src/main/cpp/tests/usb/config/host-gate-contract.md) | USB host gate, CI coverage, and real-device verification boundary. |
