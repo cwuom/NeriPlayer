@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +24,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,6 +71,8 @@ internal fun HeartbeatDislikePage(
 ) {
     val items by viewModel.visibleItems.collectAsStateWithLifecycle()
     val defaultSuppress by viewModel.defaultSuppressCount.collectAsStateWithLifecycle()
+    val defaultBlockDays by viewModel.defaultBlockDays.collectAsStateWithLifecycle()
+    val defaultPermanent by viewModel.defaultPermanent.collectAsStateWithLifecycle()
     val currentFilter by viewModel.currentFilter.collectAsStateWithLifecycle()
     val currentSort by viewModel.currentSort.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
@@ -74,6 +81,7 @@ internal fun HeartbeatDislikePage(
     var selectionMode by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
+    var showBatchPolicy by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<DislikeListItem?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     var confirmDefaultChange by remember { mutableStateOf<Int?>(null) }
@@ -95,9 +103,11 @@ internal fun HeartbeatDislikePage(
             },
         )
 
-        DefaultSuppressSection(
-            count = defaultSuppress,
-            onCountChange = { next ->
+        DefaultPolicyTemplateSection(
+            suppressCount = defaultSuppress,
+            blockDays = defaultBlockDays,
+            permanent = defaultPermanent,
+            onSuppressChange = { next ->
                 // C3：countEntriesExceedingSuppress 改 suspend 读仓库全量条目，
                 // 用协程作用域发起预检，结果回到主线程再决定是否弹确认。
                 scope.launch {
@@ -110,6 +120,8 @@ internal fun HeartbeatDislikePage(
                     }
                 }
             },
+            onBlockDaysChange = viewModel::setDefaultBlockDays,
+            onPermanentChange = viewModel::setDefaultPermanent,
         )
 
         if (selectedKeys.isNotEmpty()) {
@@ -117,6 +129,7 @@ internal fun HeartbeatDislikePage(
                 count = selectedKeys.size,
                 allSelected = items.isNotEmpty() && items.all { (it.entry.key to it.entry.kind) in selectedKeys },
                 onToggleAll = viewModel::toggleSelectAll,
+                onBatchEdit = { showBatchPolicy = true },
                 onRemove = { confirmRemove = true },
             )
         }
@@ -182,6 +195,16 @@ internal fun HeartbeatDislikePage(
                 detailItem = null
             },
             onDismiss = { detailItem = null },
+        )
+    }
+    if (showBatchPolicy) {
+        BatchPolicyDialog(
+            defaultSuppressCount = defaultSuppress,
+            onConfirm = { suppress, days, permanent ->
+                viewModel.applyPolicyToSelected(suppress, days, permanent)
+                showBatchPolicy = false
+            },
+            onDismiss = { showBatchPolicy = false },
         )
     }
     if (confirmRemove) {
@@ -291,44 +314,118 @@ private fun DislikeToolbar(
     }
 }
 
-/** 全局默认抑制次数：滑杆 + 说明，调整后新标记的条目继承该值。 */
+/**
+ * 全局默认策略模板：抑制次数 / 日期拉黑 / 永久拉黑 三行。
+ *
+ * 新标记的条目按此模板初始化（见 DislikedSongRepository.toggle）；
+ * 勾选永久拉黑时另两行失效，与详情面板的互斥规则保持一致。
+ */
 @Composable
-private fun DefaultSuppressSection(count: Int, onCountChange: (Int) -> Unit) {
-    var local by remember(count) { mutableIntStateOf(count) }
+private fun DefaultPolicyTemplateSection(
+    suppressCount: Int,
+    blockDays: Int,
+    permanent: Boolean,
+    onSuppressChange: (Int) -> Unit,
+    onBlockDaysChange: (Int) -> Unit,
+    onPermanentChange: (Boolean) -> Unit,
+) {
+    var suppressLocal by remember(suppressCount) { mutableIntStateOf(suppressCount) }
+    var blockLocal by remember(blockDays) {
+        mutableIntStateOf(if (blockDays > 0) blockDays else DEFAULT_BLOCK_DAYS)
+    }
+    val dateEnabled = blockDays > 0 && !permanent
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.heartbeat_dislike_default_title),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = stringResource(R.string.heartbeat_dislike_default_value, count),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = stringResource(R.string.heartbeat_dislike_default_title),
+            style = MaterialTheme.typography.bodyLarge,
+        )
         Text(
             text = stringResource(R.string.heartbeat_dislike_default_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        androidx.compose.material3.Slider(
-            value = local.toFloat(),
-            onValueChange = { local = it.toInt() },
-            valueRange = MIN_SUPPRESS_COUNT.toFloat()..MAX_SUPPRESS_COUNT.toFloat(),
-            steps = MAX_SUPPRESS_COUNT - MIN_SUPPRESS_COUNT - 1,
-            onValueChangeFinished = { onCountChange(local) },
+        Spacer(Modifier.height(4.dp))
+
+        // 行1：抑制次数（永久拉黑时失效，故勾选框置灰）
+        DefaultPolicyToggleRow(
+            label = stringResource(R.string.heartbeat_dislike_policy_suppress),
+            valueText = stringResource(R.string.heartbeat_dislike_default_value, suppressCount),
+            checked = !permanent,
+            enabled = false,
+            onCheckedChange = {},
+        )
+        if (!permanent) {
+            androidx.compose.material3.Slider(
+                value = suppressLocal.toFloat(),
+                onValueChange = { suppressLocal = it.toInt() },
+                valueRange = MIN_SUPPRESS_COUNT.toFloat()..MAX_SUPPRESS_COUNT.toFloat(),
+                steps = MAX_SUPPRESS_COUNT - MIN_SUPPRESS_COUNT - 1,
+                onValueChangeFinished = { onSuppressChange(suppressLocal) },
+            )
+        }
+
+        // 行2：日期拉黑（勾选才生效，取消时写 0）
+        DefaultPolicyToggleRow(
+            label = stringResource(R.string.heartbeat_dislike_policy_date),
+            valueText = if (dateEnabled) stringResource(R.string.heartbeat_dislike_policy_date_value, blockLocal) else "",
+            checked = dateEnabled,
+            enabled = !permanent,
+            onCheckedChange = { on -> onBlockDaysChange(if (on) blockLocal else 0) },
+        )
+        if (dateEnabled) {
+            androidx.compose.material3.Slider(
+                value = blockLocal.toFloat(),
+                onValueChange = { blockLocal = it.toInt() },
+                valueRange = MIN_BLOCK_DAYS.toFloat()..MAX_BLOCK_DAYS.toFloat(),
+                steps = MAX_BLOCK_DAYS - MIN_BLOCK_DAYS - 1,
+                onValueChangeFinished = { onBlockDaysChange(blockLocal) },
+            )
+        }
+
+        // 行3：永久拉黑（勾选即整套模板转为永久）
+        DefaultPolicyToggleRow(
+            label = stringResource(R.string.heartbeat_dislike_policy_permanent),
+            valueText = "",
+            checked = permanent,
+            enabled = true,
+            onCheckedChange = onPermanentChange,
         )
     }
 }
 
-/** 多选操作条：全选与移出。 */
+/** 默认策略模板的一行：勾选框 + 标题 + 右侧当前值。 */
+@Composable
+private fun DefaultPolicyToggleRow(
+    label: String,
+    valueText: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        if (valueText.isNotEmpty()) {
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 多选操作条：批量改策略、全选、移出。 */
 @Composable
 private fun SelectionActionBar(
     count: Int,
     allSelected: Boolean,
     onToggleAll: () -> Unit,
+    onBatchEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Row(
@@ -343,6 +440,9 @@ private fun SelectionActionBar(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f)
         )
+        TextButton(onClick = onBatchEdit) {
+            Text(stringResource(R.string.heartbeat_dislike_batch_edit))
+        }
         TextButton(onClick = onToggleAll) {
             Text(
                 stringResource(
@@ -502,3 +602,96 @@ internal fun DislikeSortField.label(): String = when (this) {
     DislikeSortField.CREATED_TIME -> stringResource(R.string.heartbeat_dislike_sort_created)
     DislikeSortField.SUPPRESS_COUNT -> stringResource(R.string.heartbeat_dislike_sort_suppress)
 }
+
+/**
+ * 多选批量改策略的弹窗。
+ *
+ * 与单条详情面板同一套三项策略与互斥规则，只是作用对象是当前选中集合；
+ * 抑制次数默认按全局默认值起步，日期未勾选时传 null 表示清空该策略。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchPolicyDialog(
+    defaultSuppressCount: Int,
+    onConfirm: (suppressCount: Int?, blockDays: Int?, permanent: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var suppressLocal by remember { mutableIntStateOf(defaultSuppressCount) }
+    var suppressEnabled by remember { mutableStateOf(true) }
+    var blockLocal by remember { mutableIntStateOf(DEFAULT_BLOCK_DAYS) }
+    var dateEnabled by remember { mutableStateOf(false) }
+    var permanentEnabled by remember { mutableStateOf(false) }
+
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.heartbeat_dislike_batch_edit)) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                DefaultPolicyToggleRow(
+                    label = stringResource(R.string.heartbeat_dislike_policy_suppress),
+                    valueText = stringResource(R.string.heartbeat_dislike_default_value, suppressLocal),
+                    checked = suppressEnabled && !permanentEnabled,
+                    enabled = !permanentEnabled,
+                    onCheckedChange = { suppressEnabled = it },
+                )
+                if (suppressEnabled && !permanentEnabled) {
+                    Slider(
+                        value = suppressLocal.toFloat(),
+                        onValueChange = { suppressLocal = it.toInt() },
+                        valueRange = MIN_SUPPRESS_COUNT.toFloat()..MAX_SUPPRESS_COUNT.toFloat(),
+                        steps = MAX_SUPPRESS_COUNT - MIN_SUPPRESS_COUNT - 1,
+                    )
+                }
+                DefaultPolicyToggleRow(
+                    label = stringResource(R.string.heartbeat_dislike_policy_date),
+                    valueText = if (dateEnabled && !permanentEnabled) {
+                        stringResource(R.string.heartbeat_dislike_policy_date_value, blockLocal)
+                    } else {
+                        ""
+                    },
+                    checked = dateEnabled && !permanentEnabled,
+                    enabled = !permanentEnabled,
+                    onCheckedChange = { dateEnabled = it },
+                )
+                if (dateEnabled && !permanentEnabled) {
+                    Slider(
+                        value = blockLocal.toFloat(),
+                        onValueChange = { blockLocal = it.toInt() },
+                        valueRange = MIN_BLOCK_DAYS.toFloat()..MAX_BLOCK_DAYS.toFloat(),
+                        steps = MAX_BLOCK_DAYS - MIN_BLOCK_DAYS - 1,
+                    )
+                }
+                DefaultPolicyToggleRow(
+                    label = stringResource(R.string.heartbeat_dislike_policy_permanent),
+                    valueText = "",
+                    checked = permanentEnabled,
+                    enabled = true,
+                    onCheckedChange = { permanentEnabled = it },
+                )
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.heartbeat_dislike_policy_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirm(
+                    if (suppressEnabled && !permanentEnabled) suppressLocal else null,
+                    if (dateEnabled && !permanentEnabled) blockLocal else null,
+                    permanentEnabled,
+                )
+            }) { Text(stringResource(R.string.heartbeat_dislike_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.heartbeat_dislike_cancel)) }
+        },
+    )
+}
+
+/** 默认策略模板里日期拉黑行的初始天数；未启用时滑杆从这个值起步。 */
+private const val DEFAULT_BLOCK_DAYS = 3
