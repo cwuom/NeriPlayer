@@ -69,4 +69,6 @@
     <!-- Entry kind subtitles -->
     <string name="heartbeat_dislike_kind_song">Song</string>
     <string name="heartbeat_dislike_kind_artist">Artist</string>
+    <!-- Detail dialog dismiss action -->
+    <string name="heartbeat_dislike_close">Close</string>
 </resources>
