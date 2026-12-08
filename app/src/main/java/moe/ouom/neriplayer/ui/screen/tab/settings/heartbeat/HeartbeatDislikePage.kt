@@ -74,12 +74,14 @@ internal fun HeartbeatDislikePage(
     val defaultPermanent by viewModel.defaultPermanent.collectAsStateWithLifecycle()
     val defaultSuppressEnabled by viewModel.defaultSuppressEnabled.collectAsStateWithLifecycle()
     val currentFilter by viewModel.currentFilter.collectAsStateWithLifecycle()
+    val currentKindFilter by viewModel.currentKindFilter.collectAsStateWithLifecycle()
     val currentSort by viewModel.currentSort.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
 
     val query by viewModel.currentQuery.collectAsStateWithLifecycle()
     var selectionMode by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showKindSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showBatchPolicy by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<DislikeListItem?>(null) }
@@ -95,6 +97,8 @@ internal fun HeartbeatDislikePage(
             onQueryChange = viewModel::setQuery,
             filter = currentFilter,
             onOpenFilter = { showFilterSheet = true },
+            kindFilter = currentKindFilter,
+            onOpenKind = { showKindSheet = true },
             onOpenSort = { showSortSheet = true },
             selectionMode = selectionMode,
             onToggleSelectionMode = {
@@ -174,6 +178,16 @@ internal fun HeartbeatDislikePage(
                 showFilterSheet = false
             },
             onDismiss = { showFilterSheet = false },
+        )
+    }
+    if (showKindSheet) {
+        KindSheet(
+            current = currentKindFilter,
+            onSelect = {
+                viewModel.setKindFilter(it)
+                showKindSheet = false
+            },
+            onDismiss = { showKindSheet = false },
         )
     }
     if (showSortSheet) {
@@ -264,13 +278,15 @@ internal fun HeartbeatDislikePage(
     }
 }
 
-/** 顶部工具条：搜索框 + 分类 / 排序 / 多选三个入口。 */
+/** 顶部工具条：搜索框 + 分类 / 类型 / 排序 / 多选四个入口。 */
 @Composable
 private fun DislikeToolbar(
     query: String,
     onQueryChange: (String) -> Unit,
     filter: DislikeFilter,
     onOpenFilter: () -> Unit,
+    kindFilter: DislikeKindFilter,
+    onOpenKind: () -> Unit,
     onOpenSort: () -> Unit,
     selectionMode: Boolean,
     onToggleSelectionMode: () -> Unit,
@@ -295,6 +311,10 @@ private fun DislikeToolbar(
         ) {
             TextButton(onClick = onOpenFilter) {
                 Text(filter.label())
+            }
+            // 类型与分类并列：两者是正交的筛选维度，用同一个控件形态保持一致
+            TextButton(onClick = onOpenKind) {
+                Text(kindFilter.label())
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenSort) {
@@ -575,7 +595,57 @@ private fun FilterSheet(
     )
 }
 
-/** 排序面板：四个字段 + 升降序切换，居中卡片弹窗。 */
+/** 排序面板：两个字段 + 升降序切换，居中卡片弹窗。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KindSheet(
+    current: DislikeKindFilter,
+    onSelect: (DislikeKindFilter) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.heartbeat_dislike_kind_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                DislikeKindFilter.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = option.label(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (option == current) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (option == current) {
+                            Text(
+                                text = stringResource(R.string.heartbeat_dislike_filter_current),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.heartbeat_dislike_close))
+            }
+        },
+    )
+}
+
+/** 排序面板：两个字段 + 升降序切换，居中卡片弹窗。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SortSheet(
@@ -658,9 +728,14 @@ internal fun DislikeFilter.label(): String = when (this) {
 @Composable
 internal fun DislikeSortField.label(): String = when (this) {
     DislikeSortField.NAME -> stringResource(R.string.heartbeat_dislike_sort_name)
-    DislikeSortField.SUBTITLE -> stringResource(R.string.heartbeat_dislike_sort_subtitle)
     DislikeSortField.CREATED_TIME -> stringResource(R.string.heartbeat_dislike_sort_created)
-    DislikeSortField.SUPPRESS_COUNT -> stringResource(R.string.heartbeat_dislike_sort_suppress)
+}
+
+/** 类型筛选的展示名。 */
+@Composable
+internal fun DislikeKindFilter.label(): String = when (this) {
+    DislikeKindFilter.SONG -> stringResource(R.string.heartbeat_dislike_kind_song)
+    DislikeKindFilter.ARTIST -> stringResource(R.string.heartbeat_dislike_kind_artist)
 }
 
 /**
