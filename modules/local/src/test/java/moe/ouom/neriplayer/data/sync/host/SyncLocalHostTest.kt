@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
+import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipRule
@@ -477,7 +478,13 @@ class SyncLocalHostTest {
             `when`(localStats.syncSnapshot()).thenReturn(LocalPlaylistPlaybackSyncSnapshot(emptyList(), emptyList()))
             `when`(skip.snapshot()).thenReturn(emptyList())
         }
-        val store by lazy { AndroidSyncLocalDataStore(context, storage, playlist, favorites, playHistory, stats, usage, localStats, skip) { context } }
+        val store by lazy {
+            AndroidSyncLocalDataStore(
+                context, storage, playlist, favorites, playHistory, stats, usage, localStats, skip,
+                // 名单仓库显式 mock：默认值会拿 mock Context 建 DataStore，构造即 NPE
+                mock(DislikedSongRepository::class.java),
+            ) { context }
+        }
         suspend fun configureReady() {
             doAnswer { invocation -> invocation.getArgument<() -> SyncData>(0).invoke() }
                 .`when`(playlist).withCommittedSyncSnapshot(anySnapshotReader())
