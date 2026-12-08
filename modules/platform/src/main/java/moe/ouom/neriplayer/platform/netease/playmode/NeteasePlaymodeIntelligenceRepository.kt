@@ -132,7 +132,7 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
     ) {
         val playlistId = likedPlaylistFor(userId) ?: return
         val pendingSeeds = arrayListOf(seedSongId)
-        val seenSeeds = hashSetOf(seedSongId)
+        val seenSeeds = linkedSetOf(seedSongId)
         var rounds = 0
         while (rounds < MAX_BATCH_ROUNDS && pendingSeeds.isNotEmpty()) {
             val seed = pendingSeeds.removeAt(pendingSeeds.lastIndex)
