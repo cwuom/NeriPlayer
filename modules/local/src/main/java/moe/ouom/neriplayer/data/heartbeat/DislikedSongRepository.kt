@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,8 @@ private val DislikedKey = stringPreferencesKey("disliked_v1")
 private val DislikedKeyV2 = stringPreferencesKey("disliked_v2")
 private val DislikedDeletionKey = stringPreferencesKey("disliked_deletions_v1")
 private val DislikedDefaultSuppressKey = stringPreferencesKey("disliked_default_suppress")
+private val DislikedDefaultBlockDaysKey = intPreferencesKey("disliked_default_block_days")
+private val DislikedDefaultPermanentKey = booleanPreferencesKey("disliked_default_permanent")
 
 /** 全局默认抑制次数，与改造前的固定重试次数保持一致。 */
 internal const val DEFAULT_SUPPRESS_COUNT = 2
@@ -36,6 +40,9 @@ internal const val MAX_SUPPRESS_COUNT = 10
 /** 日期拉黑可调范围（天）。 */
 internal const val MIN_BLOCK_DAYS = 1
 internal const val MAX_BLOCK_DAYS = 60
+
+/** 一天的毫秒数；默认日期拉黑按天数换算成绝对截止时刻。 */
+internal const val DAY_MS = 24L * 60L * 60L * 1000L
 
 private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
@@ -116,6 +123,46 @@ class DislikedSongRepository(context: Context) {
             val next = trimDislikeEntries(replaced + entry.copy(key = key))
             prefs[DislikedKeyV2] = encodeDislikeEntries(next)
             // 迁移完成后清掉 v1，避免以后 v2 被清空时旧标记复活
+            prefs.remove(DislikedKey)
+        }
+    }
+
+    /**
+     * 多选批量套用策略。
+     *
+     * 与单条详情面板同一套互斥规则：永久拉黑清空日期与次数上限；
+     * 日期按天数换算成绝对截止时刻；日期未勾选时写 null 而不是保留旧值，
+     * 否则「取消日期拉黑」在批量场景下会失效。
+     */
+    suspend fun applyPolicy(
+        refs: Collection<Pair<String, DislikeKind>>,
+        suppressCount: Int?,
+        blockDays: Int?,
+        permanent: Boolean,
+    ) {
+        if (refs.isEmpty()) return
+        val targets = refs.toSet()
+        val nowMs = System.currentTimeMillis()
+        appContext.dislikedSongDataStore.edit { prefs ->
+            val current = decodeEntries(prefs)
+            val updated = current.map { entry ->
+                if ((entry.key to entry.kind) !in targets) {
+                    entry
+                } else {
+                    entry.copy(
+                        suppressCount = if (permanent) null else suppressCount,
+                        blockUntilMs = when {
+                            permanent -> null
+                            blockDays != null && blockDays > 0 -> nowMs + blockDays.toLong() * DAY_MS
+                            else -> null
+                        },
+                        permanent = permanent,
+                        updatedAtMs = nowMs,
+                        exhaustedAtMs = if (permanent) null else entry.exhaustedAtMs,
+                    )
+                }
+            }
+            prefs[DislikedKeyV2] = encodeDislikeEntries(updated)
             prefs.remove(DislikedKey)
         }
     }
@@ -225,6 +272,38 @@ class DislikedSongRepository(context: Context) {
     }
 
     /**
+     * 全局默认日期拉黑天数；0 表示新标记条目不默认带日期拉黑。
+     *
+     * 与「默认抑制次数」「默认永久拉黑」一起构成默认策略模板：
+     * 新标记的条目按模板初始化，用户不必逐条进去设日期。
+     */
+    suspend fun defaultBlockDays(): Int =
+        appContext.dislikedSongDataStore.data
+            .map { prefs -> prefs[DislikedDefaultBlockDaysKey] ?: 0 }
+            .first()
+
+    /** 设置全局默认日期拉黑天数，钳制到 0..[MAX_BLOCK_DAYS]；0 表示不启用。 */
+    suspend fun setDefaultBlockDays(days: Int) {
+        val clamped = days.coerceIn(0, MAX_BLOCK_DAYS)
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedDefaultBlockDaysKey] = clamped
+        }
+    }
+
+    /** 全局默认永久拉黑；为真时新标记条目直接永久拉黑，日期与次数不再生效。 */
+    suspend fun defaultPermanent(): Boolean =
+        appContext.dislikedSongDataStore.data
+            .map { prefs -> prefs[DislikedDefaultPermanentKey] ?: false }
+            .first()
+
+    /** 设置全局默认永久拉黑。 */
+    suspend fun setDefaultPermanent(enabled: Boolean) {
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedDefaultPermanentKey] = enabled
+        }
+    }
+
+    /**
      * 同步快照：把本地名单转成同步协议形态，并带上待传播的删除墓碑。
      *
      * 墓碑存在本地同一个 DataStore 里而不是单独一个：两者永远一起读一起写，
@@ -297,9 +376,20 @@ class DislikedSongRepository(context: Context) {
         val nowMs = System.currentTimeMillis()
         // A1：DislikeEviction 声明顺序是 (kept, evicted)，写反会让超上限时
         // 刚标记的歌被当成淘汰项写墓碑，旧条目反而留下。
+        // 新条目继承全局默认策略模板：永久拉黑优先，与日期、次数互斥；
+        // 日期按天数换算成绝对截止时刻，与详情面板的口径一致。
+        val defaultDays = defaultBlockDays()
+        val defaultPermanent = defaultPermanent()
+        val inheritedBlockUntilMs = if (defaultPermanent || defaultDays <= 0) {
+            null
+        } else {
+            nowMs + defaultDays.toLong() * DAY_MS
+        }
         val (kept, evicted) = evictionOf(current + DislikeEntry(
             key = key,
             kind = kind,
+            blockUntilMs = inheritedBlockUntilMs,
+            permanent = defaultPermanent,
             createdAtMs = nowMs,
             updatedAtMs = nowMs,
         ))
