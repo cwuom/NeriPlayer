@@ -390,13 +390,20 @@ class DislikedSongRepository(context: Context) {
         val nowMs = System.currentTimeMillis()
         // A1：DislikeEviction 声明顺序是 (kept, evicted)，写反会让超上限时
         // 刚标记的歌被当成淘汰项写墓碑，旧条目反而留下。
-        // 新条目继承全局默认策略模板：永久拉黑优先，与日期、次数互斥；
-        // 日期按天数换算成绝对截止时刻，与详情面板的口径一致。
+        // 新条目继承全局默认策略模板。四种组合分别映射到 DislikeEntry 的分支：
+        // - 只抑制：suppressCount=null、无日期 → isBlockingAt 走 else 支，按全局默认次数
+        // - 只日期：suppressCount=null、有日期 → 走「仅日期」支，次数不参与
+        // - 抑制+日期：两者都要生效，必须把次数写成显式值，否则会落进「仅日期」支
+        // - 永久：permanent=true，另两项清空
         val defaultDays = defaultBlockDays()
         val defaultPermanent = defaultPermanent()
-        // 模板里关掉「抑制次数」时，新条目写 0 表示不按次数拦截；
-        // 注意 DislikeEntry 里 null 的含义是「跟随全局默认」，不能用 null 表达关闭
         val suppressEnabledInTemplate = defaultSuppressEnabled()
+        val explicitSuppressCount = if (suppressEnabledInTemplate && defaultDays > 0) {
+            // 两项同时启用时写显式次数，让判定走「与」分支
+            defaultSuppressCount()
+        } else {
+            null
+        }
         val inheritedBlockUntilMs = if (defaultPermanent || defaultDays <= 0) {
             null
         } else {
@@ -405,7 +412,7 @@ class DislikedSongRepository(context: Context) {
         val (kept, evicted) = evictionOf(current + DislikeEntry(
             key = key,
             kind = kind,
-            suppressCount = if (suppressEnabledInTemplate) null else 0,
+            suppressCount = explicitSuppressCount,
             blockUntilMs = inheritedBlockUntilMs,
             permanent = defaultPermanent,
             createdAtMs = nowMs,
