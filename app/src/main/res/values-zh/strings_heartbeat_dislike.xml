@@ -69,4 +69,6 @@
     <!-- 条目类型副标题 -->
     <string name="heartbeat_dislike_kind_song">歌曲</string>
     <string name="heartbeat_dislike_kind_artist">歌手</string>
+    <!-- 重读弹窗的关闭按钮 -->
+    <string name="heartbeat_dislike_close">关闭</string>
 </resources>
