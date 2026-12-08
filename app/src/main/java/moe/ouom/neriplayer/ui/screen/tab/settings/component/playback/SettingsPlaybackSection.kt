@@ -171,10 +171,7 @@ internal fun SettingsPlaybackSection(
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             ) {
-                MiuixSettingsSectionIntro(
-                    title = stringResource(CoreCommonR.string.settings_playback_section_behavior),
-                    description = stringResource(CoreCommonR.string.settings_playback_section_behavior_desc)
-                )
+                PlaybackBehaviorSettingsIntro(highlightTargetId, highlightPulse, onHighlightFinished)
 
                 PlaybackSwitchItem(
                     setting = AutoSettingsMetadata.requireSetting(

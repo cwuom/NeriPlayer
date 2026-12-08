@@ -1351,6 +1351,52 @@ class NeteaseClient internal constructor(
         return callWeApi("/radio/like", buildSongLikeParams(songId, like, time), usePersistedCookies = true)
     }
 
+    fun openFavoriteSession(): FavoriteSession? =
+        sessionStore.currentSession().takeIf { it.hasLogin() }?.let { FavoriteSession(it) }
+
+    inner class FavoriteSession internal constructor(private val session: NeteaseRequestSession) {
+        val isCurrent: Boolean
+            get() = sessionStore.currentSession() === session
+
+        fun accountId(): Long = validate {
+            val response = requestFavoriteEndpoint(session, "/w/nuser/account/get", emptyMap())
+            parseCurrentUserId(response).also { check(it > 0L) }
+        }
+
+        fun likedIds(accountId: Long): Set<Long> = validate {
+            val response = JSONObject(
+                requestFavoriteEndpoint(session, "/song/like/get", mapOf("uid" to accountId.toString()))
+            )
+            check(response.optInt("code") == 200) { "Could not read NetEase favorites" }
+            val ids = response.getJSONArray("ids")
+            (0 until ids.length()).mapTo(linkedSetOf()) { index ->
+                ids.getLong(index).also { check(it > 0L) }
+            }
+        }
+
+        fun setLiked(songId: Long, liked: Boolean) = validate {
+            val params = buildSongLikeParams(songId, liked)
+            val response = JSONObject(requestFavoriteEndpoint(session, "/radio/like", params))
+            check(response.optInt("code") == 200) { "Could not update NetEase favorite" }
+        }
+
+        private inline fun <T> validate(request: () -> T): T {
+            check(isCurrent) { "NetEase account changed" }
+            val result = request()
+            check(isCurrent) { "NetEase account changed" }
+            return result
+        }
+    }
+
+    private fun requestFavoriteEndpoint(
+        session: NeteaseRequestSession,
+        path: String,
+        params: Map<String, Any>
+    ): String = requestForSession(
+        session, "https://music.163.com/weapi$path", params, CryptoMode.WEAPI, "POST",
+        usePersistedCookies = true
+    )
+
     internal fun createSongLiker(): (Long) -> String {
         val session = sessionStore.currentSession()
         return { songId ->
@@ -1422,7 +1468,10 @@ class NeteaseClient internal constructor(
      */
     @Throws(IOException::class)
     fun getCurrentUserId(): Long {
-        val raw = getCurrentUserAccount()
+        return parseCurrentUserId(getCurrentUserAccount())
+    }
+
+    private fun parseCurrentUserId(raw: String): Long {
         val root = JSONObject(raw)
         if (root.optInt("code", -1) != 200) {
             throw IllegalStateException("获取用户信息失败: $raw")

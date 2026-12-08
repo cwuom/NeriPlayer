@@ -34,6 +34,22 @@ import moe.ouom.neriplayer.ksp.annotations.autoSwitchSetting
 
 abstract class PlaybackSettingsSection protected constructor() {
     @AutoSetting(
+        key = "favorite_target",
+        type = SettingValueType.String,
+        defaultString = "LOCAL",
+        order = 8,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly,
+        exportable = false
+    )
+    val favoriteTarget = autoStringSetting(
+        key = "favorite_target",
+        defaultValue = "LOCAL",
+        titleRes = CoreCommonR.string.favorite_target_title,
+        descriptionRes = CoreCommonR.string.favorite_target_description
+    )
+
+    @AutoSetting(
         key = "playback_fade_in",
         type = SettingValueType.Boolean,
         defaultBoolean = true,

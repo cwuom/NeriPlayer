@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="favorite_target_title">红心收藏目标</string>
+    <string name="favorite_target_description">设置播放页如何收藏网易云歌曲。其他歌曲仍收藏到本地。</string>
+    <string name="favorite_target_local">仅本地</string>
+    <string name="favorite_target_netease">仅网易云</string>
+    <string name="favorite_target_both">本地和网易云</string>
+    <string name="favorite_target_sync_description">两边同步会先合并已有收藏，之后同步新增和取消收藏。</string>
+    <string name="favorite_netease_sync_now">立即同步</string>
+    <string name="favorite_netease_sync_in_progress">正在同步收藏</string>
+    <string name="favorite_netease_sync_complete">收藏已同步</string>
+    <string name="favorite_netease_sync_failed">网易云收藏同步失败，请检查登录状态和网络后重试。</string>
     <string name="notification_channel_live_lyrics">Live 正在播放</string>
     <string name="notification_channel_live_lyrics_description">以 Android Live Update 显示正在播放的歌曲、歌词、进度与播放控制</string>
     <!-- Settings / Playback & Lyrics -->

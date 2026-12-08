@@ -1419,6 +1419,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             return
         }
         AppContainer.listenTogetherSessionManager.onApplicationForegrounded()
+        lifecycleScope.launch { AppContainer.neteaseFavoriteSync.refresh() }
         startPendingExternalAudioServiceIfNeeded()
     }
 
