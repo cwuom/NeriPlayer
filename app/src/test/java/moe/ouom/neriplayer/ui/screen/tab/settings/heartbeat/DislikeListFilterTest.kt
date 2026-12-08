@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -101,6 +102,40 @@ class DislikeListFilterTest {
         assertEquals(emptyList<String>(), applyFilter(listOf(legacy), DislikeFilter.ALL, NOW, 1).map { it.entry.key })
     }
 
+    // ---------- 类型筛选 ----------
+
+    @Test
+    fun `kind filter song keeps only songs and artist keeps only artists`() {
+        val song = item(songEntry("s1"))
+        val artistA = item(artistEntry("artist:a"))
+        val artistB = item(artistEntry("artist:b"))
+        val all = listOf(song, artistA, artistB)
+
+        val songs = applyKindFilter(all, DislikeKindFilter.SONG)
+        val artists = applyKindFilter(all, DislikeKindFilter.ARTIST)
+
+        assertEquals(listOf("s1"), songs.map { it.entry.key })
+        assertEquals(setOf("artist:a", "artist:b"), artists.map { it.entry.key }.toSet())
+    }
+
+    @Test
+    fun `kind filter is independent from category filter`() {
+        val permanentSong = item(songEntry("song-perm").copy(permanent = true))
+        val permanentArtist = item(artistEntry("artist-perm").copy(permanent = true))
+        val plainSong = item(songEntry("song-plain").copy(suppressCount = 3))
+
+        // 先按分类取永久，再按类型取歌手 → 只剩永久歌手
+        val afterCategory = applyFilter(
+            listOf(permanentSong, permanentArtist, plainSong),
+            DislikeFilter.PERMANENT,
+            NOW,
+            2,
+        )
+        val afterKind = applyKindFilter(afterCategory, DislikeKindFilter.ARTIST)
+
+        assertEquals(listOf("artist-perm"), afterKind.map { it.entry.key })
+    }
+
     // ---------- 排序 ----------
 
     @Test
@@ -117,6 +152,39 @@ class DislikeListFilterTest {
     }
 
     @Test
+    fun `sort by created time ascending puts oldest first`() {
+        val older = item(songEntry("a").copy(createdAtMs = 100L))
+        val newer = item(songEntry("b").copy(createdAtMs = 200L))
+
+        val result = sortItems(
+            listOf(newer, older),
+            DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = false),
+        )
+
+        assertEquals(listOf("a", "b"), result.map { it.entry.key })
+    }
+
+    @Test
+    fun `created time sorting keeps missing timestamps last in both directions`() {
+        val migrated = item(songEntry("migrated").copy(createdAtMs = 0L))
+        val older = item(songEntry("older").copy(createdAtMs = 100L))
+        val newer = item(songEntry("newer").copy(createdAtMs = 200L))
+
+        val desc = sortItems(
+            listOf(migrated, older, newer),
+            DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = true),
+        )
+        val asc = sortItems(
+            listOf(migrated, older, newer),
+            DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = false),
+        )
+
+        // v1 迁移来的条目没有标记时间，不能当成 1970 年挤在某一端
+        assertEquals(listOf("newer", "older", "migrated"), desc.map { it.entry.key })
+        assertEquals(listOf("older", "newer", "migrated"), asc.map { it.entry.key })
+    }
+
+    @Test
     fun `sort by name follows collation order`() {
         val alpha = item(songEntry("a"), name = "阿尔法")
         val beta = item(songEntry("b"), name = "贝塔")
@@ -130,36 +198,60 @@ class DislikeListFilterTest {
     }
 
     @Test
-    fun `C2 suppress count sorting keeps unset entries last in both directions`() {
-        val none = item(songEntry("none"))
-        val small = item(songEntry("small").copy(suppressCount = 1))
-        val large = item(songEntry("large").copy(suppressCount = 8))
+    fun `name sorting interleaves chinese and latin by pinyin`() {
+        // 拼音首字母：Alan=a、贝塔=b、周杰伦=z。按拼音排应为 Alan → 贝塔 → 周杰伦，
+        // 若直接用系统 Collator，汉字会整体排在拉丁字母之后，顺序会变成 Alan → 贝塔 → 周杰伦
+        // 的反面（周杰伦在最后之外还可能整体挪到 Alan 之前），这里断言穿插结果。
+        val alan = item(songEntry("alan"), name = "Alan Walker")
+        val bei = item(songEntry("bei"), name = "贝塔")
+        val zhou = item(songEntry("zhou"), name = "周杰伦")
 
-        val desc = sortItems(
-            listOf(none, small, large),
-            DislikeSortOrder(DislikeSortField.SUPPRESS_COUNT, descending = true),
-        )
-        val asc = sortItems(
-            listOf(none, small, large),
-            DislikeSortOrder(DislikeSortField.SUPPRESS_COUNT, descending = false),
+        val result = sortItems(
+            listOf(zhou, bei, alan),
+            DislikeSortOrder(DislikeSortField.NAME, descending = false),
         )
 
-        assertEquals(listOf("large", "small", "none"), desc.map { it.entry.key })
-        assertEquals(listOf("small", "large", "none"), asc.map { it.entry.key })
+        assertEquals(listOf("alan", "bei", "zhou"), result.map { it.entry.key })
     }
 
     @Test
-    fun `sort by suppress count puts larger counts first and unset entries last`() {
-        val small = item(songEntry("a").copy(suppressCount = 1))
-        val large = item(songEntry("b").copy(suppressCount = 8))
-        val none = item(songEntry("c"))
+    fun `name sorting is stable for identical names and keeps original order`() {
+        val first = item(songEntry("first"), name = "同名")
+        val second = item(songEntry("second"), name = "同名")
 
         val result = sortItems(
-            listOf(small, large, none),
-            DislikeSortOrder(DislikeSortField.SUPPRESS_COUNT, descending = true),
+            listOf(first, second),
+            DislikeSortOrder(DislikeSortField.NAME, descending = false),
         )
 
-        assertEquals(listOf("b", "a", "c"), result.map { it.entry.key })
+        assertEquals(listOf("first", "second"), result.map { it.entry.key })
+    }
+
+    @Test
+    fun `blank name sinks to the end regardless of direction`() {
+        val blank = item(songEntry("blank"), name = "   ")
+        val named = item(songEntry("named"), name = "夜曲")
+
+        val desc = sortItems(
+            listOf(blank, named),
+            DislikeSortOrder(DislikeSortField.NAME, descending = true),
+        )
+        val asc = sortItems(
+            listOf(blank, named),
+            DislikeSortOrder(DislikeSortField.NAME, descending = false),
+        )
+
+        assertEquals(listOf("named", "blank"), desc.map { it.entry.key })
+        assertEquals(listOf("named", "blank"), asc.map { it.entry.key })
+    }
+
+    @Test
+    fun `single element and empty input short circuit unchanged`() {
+        val only = item(songEntry("a"))
+        val order = DislikeSortOrder(DislikeSortField.NAME, descending = true)
+
+        assertEquals(listOf(only), sortItems(listOf(only), order))
+        assertTrue(sortItems(emptyList(), order).isEmpty())
     }
 
     // ---------- 搜索 ----------
@@ -206,12 +298,31 @@ class DislikeListFilterTest {
             items = listOf(kept, filteredOut, searchedOut),
             query = "海鸥",
             filter = DislikeFilter.SUPPRESS,
+            kindFilter = DislikeKindFilter.SONG,
             sort = DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = true),
             nowMs = NOW,
             defaultSuppressCount = 2,
         )
 
         assertEquals(listOf("a"), result.map { it.entry.key })
+    }
+
+    @Test
+    fun `pipeline drops artists when song kind is selected`() {
+        val song = item(songEntry("song"), name = "夜曲")
+        val artist = item(artistEntry("artist:周杰伦"), name = "周杰伦")
+
+        val result = buildVisibleItems(
+            items = listOf(song, artist),
+            query = "",
+            filter = DislikeFilter.ALL,
+            kindFilter = DislikeKindFilter.SONG,
+            sort = DislikeSortOrder(DislikeSortField.NAME, descending = false),
+            nowMs = NOW,
+            defaultSuppressCount = 2,
+        )
+
+        assertEquals(listOf("song"), result.map { it.entry.key })
     }
 
     @Test
