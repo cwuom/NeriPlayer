@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.data.local.playlist.favorites
 
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -30,5 +35,61 @@ class NeteaseFavoriteReconciliationTest {
         assertEquals(setOf(10L), plan.removeLocal)
         assertEquals(setOf(30L), plan.addRemote)
         assertEquals(setOf(20L), plan.removeRemote)
+    }
+
+    @Test
+    fun `retained lyric-matched local copy preserves shared NetEase membership`() {
+        val remote = SongItem(
+            id = 42L,
+            name = "Song 42",
+            artist = "Artist",
+            album = "Album",
+            albumId = 0L,
+            durationMs = 1_000L,
+            coverUrl = null,
+            channelId = "netease",
+            audioId = "42"
+        )
+        val local = SongItem(
+            id = 99L,
+            name = "Song 42",
+            artist = "Artist",
+            album = LocalSongSupport.LOCAL_ALBUM_IDENTITY,
+            albumId = 0L,
+            durationMs = 1_000L,
+            coverUrl = null,
+            mediaUri = "/music/local.mp3",
+            localFilePath = "/music/local.mp3",
+            channelId = "local",
+            matchedLyricSource = MusicPlatform.CLOUD_MUSIC,
+            matchedSongId = "42"
+        )
+        val merged = FavoritesPlaylist.mergedSongs(
+            listOf(
+                LocalPlaylist(
+                    id = FavoritesPlaylist.SYSTEM_ID,
+                    name = "我喜欢的音乐",
+                    songs = mutableListOf(remote, local)
+                )
+            )
+        )
+
+        val localMap = localNeteaseFavoriteSongs(merged)
+        val retainedPlan = planNeteaseFavoriteChanges(
+            local = localMap.keys,
+            remote = setOf(42L),
+            previouslyShared = setOf(42L)
+        )
+        val remoteRemovedPlan = planNeteaseFavoriteChanges(
+            local = localMap.keys,
+            remote = emptySet(),
+            previouslyShared = setOf(42L)
+        )
+
+        assertEquals(setOf(42L), localMap.keys)
+        assertEquals(emptySet<Long>(), retainedPlan.removeRemote)
+        assertEquals(emptySet<Long>(), retainedPlan.addLocal)
+        assertEquals(setOf(42L), remoteRemovedPlan.removeLocal)
+        assertEquals(merged, remoteRemovedPlan.removeLocal.flatMap { localMap[it].orEmpty() })
     }
 }

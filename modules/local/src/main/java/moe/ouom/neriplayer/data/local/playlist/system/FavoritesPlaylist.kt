@@ -94,7 +94,10 @@ object FavoritesPlaylist {
     fun originalNeteaseSongId(song: SongItem): Long? =
         neteaseIdFromIdentity(favoriteRemoteIdentity(song))
 
-    private fun neteaseFavoriteSongId(song: SongItem): Long? {
+    /**
+     * 收藏去重和 [matchesSong] 使用的网易云曲目 ID，包含歌词匹配到网易云的本地副本
+     */
+    fun neteaseFavoriteSongId(song: SongItem): Long? {
         // 收藏可关联本地匹配结果，扫描和队列仍保留文件自身身份
         val remoteIdentity = favoriteRemoteIdentity(song)
         if (remoteIdentity != null) return neteaseIdFromIdentity(remoteIdentity)

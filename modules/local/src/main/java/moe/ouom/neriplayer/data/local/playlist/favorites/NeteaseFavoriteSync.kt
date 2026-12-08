@@ -59,11 +59,11 @@ class NeteaseFavoriteSync(
         if (target == FavoriteTarget.BOTH) reconcile(current)
     }
 
-    suspend fun setLiked(song: SongItem, like: Boolean, expectedAccount: Long): Boolean = perform {
+    suspend fun setLiked(song: SongItem, like: Boolean, expectedAccount: Long?): Boolean = perform {
         val id = FavoritesPlaylist.originalNeteaseSongId(song) ?: error("Missing NetEase song ID")
         val target = settings.favoriteTargetFlow.first()
         check(target != FavoriteTarget.LOCAL)
-        val current = checkNotNull(snapshot.value?.takeIf { it.session.isCurrent && it.account == expectedAccount })
+        val current = resolveSnapshotForWrite(target, expectedAccount)
         val repository = if (target == FavoriteTarget.BOTH) requireLocalFavorites() else null
         val shared = repository?.let { settings.sharedNeteaseFavoriteIds(current.account) }
         if (repository != null && shared != null && !like && id in localSongs(repository)) {
@@ -96,6 +96,17 @@ class NeteaseFavoriteSync(
         }
     }
 
+    private suspend fun resolveSnapshotForWrite(target: FavoriteTarget, expectedAccount: Long?): Snapshot {
+        val active = snapshot.value?.takeIf { it.session.isCurrent }
+        if (expectedAccount != null) {
+            return checkNotNull(active?.takeIf { it.account == expectedAccount })
+        }
+        if (active != null) return active
+        val loaded = loadSnapshot()
+        if (target == FavoriteTarget.BOTH) reconcile(loaded)
+        return checkNotNull(snapshot.value?.takeIf { it.session.isCurrent && it.account == loaded.account })
+    }
+
     private fun loadSnapshot(): Snapshot {
         val session = client().openFavoriteSession() ?: error("NetEase login required")
         val account = session.accountId()
@@ -110,10 +121,8 @@ class NeteaseFavoriteSync(
         check(it.awaitInitialized()) { "Local favorites unavailable" }
     }
 
-    private fun localSongs(repository: LocalPlaylistRepository): Map<Long, SongItem> =
-        FavoritesPlaylist.firstOrNull(repository.playlists.value)?.songs.orEmpty()
-            .mapNotNull { song -> FavoritesPlaylist.originalNeteaseSongId(song)?.let { it to song } }
-            .toMap()
+    private fun localSongs(repository: LocalPlaylistRepository): Map<Long, List<SongItem>> =
+        localNeteaseFavoriteSongs(FavoritesPlaylist.firstOrNull(repository.playlists.value)?.songs.orEmpty())
 
     private suspend fun reconcile(current: Snapshot) {
         val repository = requireLocalFavorites()
@@ -135,7 +144,7 @@ class NeteaseFavoriteSync(
                 check(current.session.isCurrent)
                 repository.removeSongsFromPlaylistByIdentity(
                     favorites.id,
-                    changes.removeLocal.mapNotNull(local::get)
+                    changes.removeLocal.flatMap { local[it].orEmpty() }
                 )
             }
             val latestLocal = localSongs(repository)

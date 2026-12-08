@@ -206,7 +206,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricOf
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
-import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import moe.ouom.neriplayer.ui.screen.playback.resolveListenTogetherProgressSeekEnabled
 import moe.ouom.neriplayer.util.media.saveCoverToPictures
 import kotlin.time.Duration.Companion.milliseconds
@@ -1116,7 +1115,8 @@ fun NowPlayingScreen(
     NowPlayingLyricsSharedMotion(lyricsPredictiveBackPreviewActive) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-            LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation
+            LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
+            LocalNowPlayingFavorite provides favorite
         ) {
             // 歌词页和宽屏歌词共用一个可拖动的转场，返回手势按进度淡回播放页
             val lyricsTransition = rememberHostPredictiveBackTransition(
@@ -1422,20 +1422,9 @@ fun NowPlayingScreen(
 
                             val coverCommentAvailable = commentSource != null
                             val coverLyricsAvailable = lyrics.isNotEmpty()
-                            val onFavoriteCover: () -> Unit = favorite.onRemoteClick ?: {
-                                val song = currentSong
-                                if (song != null) {
-                                    val willFav = nextFavoriteStateAfterTap(favorite.liked)
-                                    launchWithLocalSyncWarning(
-                                        song = song,
-                                        actionLabel = CoreCommonR.string.favorite_add,
-                                        warnForLocalSync = shouldConfirmFavoriteSync(song, willFav, context)
-                                    ) {
-                                        favorite.showLocalSelection(willFav)
-                                        playbackSource.toggleCurrentFavorite()
-                                    }
-                                }
-                            }
+                            val onFavoriteCover = favorite.onClick(
+                                currentSong, context, ::launchWithLocalSyncWarning, playbackSource::toggleCurrentFavorite
+                            )
                             val onCoverPreviewUnavailable: () -> Unit = {
                                 screenScope.launch {
                                     snackbarHostState.showNeriSnackbar(
