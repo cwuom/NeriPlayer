@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -38,6 +39,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as
  * 每次勾选立即写回 [onEntryChange]，不设「保存」按钮：用户点一下就走，
  * 不必再确认一次；写回失败由上层统一提示。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeartbeatDislikeDetailSheet(
     item: DislikeListItem,
