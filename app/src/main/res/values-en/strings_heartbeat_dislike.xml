@@ -58,7 +58,7 @@
     <string name="heartbeat_dislike_policy_date_slider">Block for %1$d d</string>
     <string name="heartbeat_dislike_policy_permanent">Permanent block</string>
     <string name="heartbeat_dislike_policy_remove">Remove from list</string>
-    <string name="heartbeat_dislike_policy_note">Note: skip limit and timed block release the entry as soon as either one is met</string>
+    <string name="heartbeat_dislike_policy_note">Note: skip limit and timed block release the entry as soon as either one is met; when none is selected, the default policy applies</string>
 
     <!-- Inline policy labels -->
     <string name="heartbeat_dislike_label_permanent">Permanent</string>
