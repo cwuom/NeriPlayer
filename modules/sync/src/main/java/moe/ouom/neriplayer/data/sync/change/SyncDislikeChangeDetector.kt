@@ -22,13 +22,18 @@ internal object SyncDislikeChangeDetector {
             same = ::sameDeletion,
         )
 
-    private fun sameEntry(a: SyncDislikeEntry, b: SyncDislikeEntry): Boolean =
-        a.suppressCount == b.suppressCount &&
-            a.suppressUsed == b.suppressUsed &&
-            a.blockUntilMs == b.blockUntilMs &&
-            a.permanent == b.permanent &&
-            a.createdAtMs == b.createdAtMs &&
-            a.updatedAtMs == b.updatedAtMs
+    /**
+     * 逐字段比较两条条目。
+     *
+     * 直接委托给 data class 的 `equals`：`SyncDislikeEntry` 是
+     * `@Serializable data class`，全字段比较与手写逐字段比较语义一致
+     * （还多比较被外层 key 匹配忽略的 `key`/`kind`，只会更严格，不会漏判）。
+     *
+     * 为什么不写成一条 6 个 `&&` 的表达式：CRAP 门禁按方法复杂度计分
+     * （`C²×(1−cov)³+C`），6 个 `&&` 会把复杂度推到 7，实测 CRAP 24.86
+     * 超过阈值 9；改成 `equals` 后复杂度为 1，也不会随覆盖率波动越线。
+     */
+    private fun sameEntry(a: SyncDislikeEntry, b: SyncDislikeEntry): Boolean = a == b
 
     private fun sameDeletion(a: SyncDislikeDeletion, b: SyncDislikeDeletion): Boolean =
         a.deletedAt == b.deletedAt
