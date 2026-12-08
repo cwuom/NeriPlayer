@@ -51,7 +51,6 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 
 /**
  * 「不喜欢」名单管理页。
@@ -73,6 +72,7 @@ internal fun HeartbeatDislikePage(
     val defaultSuppress by viewModel.defaultSuppressCount.collectAsStateWithLifecycle()
     val defaultBlockDays by viewModel.defaultBlockDays.collectAsStateWithLifecycle()
     val defaultPermanent by viewModel.defaultPermanent.collectAsStateWithLifecycle()
+    val defaultSuppressEnabled by viewModel.defaultSuppressEnabled.collectAsStateWithLifecycle()
     val currentFilter by viewModel.currentFilter.collectAsStateWithLifecycle()
     val currentSort by viewModel.currentSort.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
@@ -107,6 +107,8 @@ internal fun HeartbeatDislikePage(
             suppressCount = defaultSuppress,
             blockDays = defaultBlockDays,
             permanent = defaultPermanent,
+            suppressEnabled = defaultSuppressEnabled,
+            onSuppressEnabledChange = viewModel::setDefaultSuppressEnabled,
             onSuppressChange = { next ->
                 // C3：countEntriesExceedingSuppress 改 suspend 读仓库全量条目，
                 // 用协程作用域发起预检，结果回到主线程再决定是否弹确认。
@@ -325,6 +327,8 @@ private fun DefaultPolicyTemplateSection(
     suppressCount: Int,
     blockDays: Int,
     permanent: Boolean,
+    suppressEnabled: Boolean,
+    onSuppressEnabledChange: (Boolean) -> Unit,
     onSuppressChange: (Int) -> Unit,
     onBlockDaysChange: (Int) -> Unit,
     onPermanentChange: (Boolean) -> Unit,
@@ -346,15 +350,27 @@ private fun DefaultPolicyTemplateSection(
         )
         Spacer(Modifier.height(4.dp))
 
-        // 行1：抑制次数（永久拉黑时失效，故勾选框置灰）
+        // 行1：抑制次数（可取消；取消时说明「不按次数拦截」）
         DefaultPolicyToggleRow(
             label = stringResource(R.string.heartbeat_dislike_policy_suppress),
-            valueText = stringResource(R.string.heartbeat_dislike_default_value, suppressCount),
-            checked = !permanent,
-            enabled = false,
-            onCheckedChange = {},
+            valueText = if (suppressEnabled && !permanent) {
+                stringResource(R.string.heartbeat_dislike_default_value, suppressCount)
+            } else {
+                ""
+            },
+            checked = suppressEnabled && !permanent,
+            enabled = true,
+            onCheckedChange = { on ->
+                // 勾选时若永久拉黑在场，先取消它，避免用户还要多按一次
+                if (on) {
+                    if (permanent) onPermanentChange(false)
+                    onSuppressEnabledChange(true)
+                } else {
+                    onSuppressEnabledChange(false)
+                }
+            },
         )
-        if (!permanent) {
+        if (suppressEnabled && !permanent) {
             androidx.compose.material3.Slider(
                 value = suppressLocal.toFloat(),
                 onValueChange = { suppressLocal = it.toInt() },
@@ -369,8 +385,17 @@ private fun DefaultPolicyTemplateSection(
             label = stringResource(R.string.heartbeat_dislike_policy_date),
             valueText = if (dateEnabled) stringResource(R.string.heartbeat_dislike_policy_date_value, blockLocal) else "",
             checked = dateEnabled,
-            enabled = !permanent,
-            onCheckedChange = { on -> onBlockDaysChange(if (on) blockLocal else 0) },
+            enabled = true,
+            onCheckedChange = { on ->
+                if (on) {
+                    // 永久拉黑与日期互斥：先取消永久，再把抑制次数补回来
+                    if (permanent) onPermanentChange(false)
+                    if (!suppressEnabled) onSuppressEnabledChange(true)
+                    onBlockDaysChange(blockLocal)
+                } else {
+                    onBlockDaysChange(0)
+                }
+            },
         )
         if (dateEnabled) {
             androidx.compose.material3.Slider(
@@ -487,7 +512,7 @@ private fun EmptyState(filter: DislikeFilter, query: String) {
     }
 }
 
-/** 分类下拉：五项单选。 */
+/** 分类下拉：五项单选，居中卡片弹窗。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterSheet(
@@ -495,40 +520,52 @@ private fun FilterSheet(
     onSelect: (DislikeFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            DislikeFilter.entries.forEach { option ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelect(option) }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = option.label(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (option == current) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (option == current) {
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                DislikeFilter.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = stringResource(R.string.heartbeat_dislike_filter_current),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = option.label(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (option == current) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f),
                         )
+                        if (option == current) {
+                            Text(
+                                text = stringResource(R.string.heartbeat_dislike_filter_current),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.heartbeat_dislike_close))
+            }
+        },
+    )
 }
 
-/** 排序面板：四个字段 + 升降序切换。 */
+/** 排序面板：四个字段 + 升降序切换，居中卡片弹窗。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SortSheet(
@@ -536,56 +573,68 @@ private fun SortSheet(
     onSelect: (DislikeSortOrder) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            DislikeSortField.entries.forEach { field ->
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.heartbeat_dislike_sort)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                DislikeSortField.entries.forEach { field ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(current.copy(field = field)) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = field.label(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (field == current.field) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelect(current.copy(field = field)) }
+                        .clickable { onSelect(current.copy(descending = !current.descending)) }
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = field.label(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (field == current.field) {
-                            MaterialTheme.colorScheme.primary
+                        text = if (current.descending) {
+                            stringResource(R.string.heartbeat_dislike_sort_descending)
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            stringResource(R.string.heartbeat_dislike_sort_ascending)
                         },
+                        style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
+                    TextButton(onClick = { onSelect(current.copy(descending = !current.descending)) }) {
+                        Text(stringResource(R.string.heartbeat_dislike_sort_toggle))
+                    }
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(current.copy(descending = !current.descending)) }
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (current.descending) {
-                        stringResource(R.string.heartbeat_dislike_sort_descending)
-                    } else {
-                        stringResource(R.string.heartbeat_dislike_sort_ascending)
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { onSelect(current.copy(descending = !current.descending)) }) {
-                    Text(stringResource(R.string.heartbeat_dislike_sort_toggle))
-                }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.heartbeat_dislike_close))
             }
-        }
-    }
+        },
+    )
 }
 
-/** 分类的展示名。 */
-@Composable
+
 internal fun DislikeFilter.label(): String = when (this) {
     DislikeFilter.ALL -> stringResource(R.string.heartbeat_dislike_filter_all)
     DislikeFilter.PERMANENT -> stringResource(R.string.heartbeat_dislike_filter_permanent)
