@@ -29,6 +29,7 @@ private val DislikedDeletionKey = stringPreferencesKey("disliked_deletions_v1")
 private val DislikedDefaultSuppressKey = stringPreferencesKey("disliked_default_suppress")
 private val DislikedDefaultBlockDaysKey = intPreferencesKey("disliked_default_block_days")
 private val DislikedDefaultPermanentKey = booleanPreferencesKey("disliked_default_permanent")
+private val DislikedDefaultSuppressEnabledKey = booleanPreferencesKey("disliked_default_suppress_enabled")
 
 /** 全局默认抑制次数，与改造前的固定重试次数保持一致。 */
 internal const val DEFAULT_SUPPRESS_COUNT = 2
@@ -290,6 +291,19 @@ class DislikedSongRepository(context: Context) {
         }
     }
 
+    /** 全局默认模板里是否启用「抑制次数」这一行；默认启用。 */
+    suspend fun defaultSuppressEnabled(): Boolean =
+        appContext.dislikedSongDataStore.data
+            .map { prefs -> prefs[DislikedDefaultSuppressEnabledKey] ?: true }
+            .first()
+
+    /** 设置全局默认模板的「抑制次数」开关。 */
+    suspend fun setDefaultSuppressEnabled(enabled: Boolean) {
+        appContext.dislikedSongDataStore.edit { prefs ->
+            prefs[DislikedDefaultSuppressEnabledKey] = enabled
+        }
+    }
+
     /** 全局默认永久拉黑；为真时新标记条目直接永久拉黑，日期与次数不再生效。 */
     suspend fun defaultPermanent(): Boolean =
         appContext.dislikedSongDataStore.data
@@ -380,6 +394,9 @@ class DislikedSongRepository(context: Context) {
         // 日期按天数换算成绝对截止时刻，与详情面板的口径一致。
         val defaultDays = defaultBlockDays()
         val defaultPermanent = defaultPermanent()
+        // 模板里关掉「抑制次数」时，新条目写 0 表示不按次数拦截；
+        // 注意 DislikeEntry 里 null 的含义是「跟随全局默认」，不能用 null 表达关闭
+        val suppressEnabledInTemplate = defaultSuppressEnabled()
         val inheritedBlockUntilMs = if (defaultPermanent || defaultDays <= 0) {
             null
         } else {
@@ -388,6 +405,7 @@ class DislikedSongRepository(context: Context) {
         val (kept, evicted) = evictionOf(current + DislikeEntry(
             key = key,
             kind = kind,
+            suppressCount = if (suppressEnabledInTemplate) null else 0,
             blockUntilMs = inheritedBlockUntilMs,
             permanent = defaultPermanent,
             createdAtMs = nowMs,
