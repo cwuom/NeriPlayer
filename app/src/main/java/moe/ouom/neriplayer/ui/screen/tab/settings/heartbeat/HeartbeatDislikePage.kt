@@ -361,13 +361,15 @@ private fun DefaultPolicyTemplateSection(
             checked = suppressEnabled && !permanent,
             enabled = true,
             onCheckedChange = { on ->
-                // 勾选时若永久拉黑在场，先取消它，避免用户还要多按一次
                 if (on) {
+                    // 勾选时若永久拉黑在场，先取消它，避免用户还要多按一次
                     if (permanent) onPermanentChange(false)
                     onSuppressEnabledChange(true)
-                } else {
+                } else if (permanent) {
+                    // 永久在场时允许关闭抑制：此时策略由永久承担
                     onSuppressEnabledChange(false)
                 }
+                // 其余情况忽略：三项至少保留一项，抑制是唯一可独立生效的基础策略
             },
         )
         if (suppressEnabled && !permanent) {
@@ -413,7 +415,15 @@ private fun DefaultPolicyTemplateSection(
             valueText = "",
             checked = permanent,
             enabled = true,
-            onCheckedChange = onPermanentChange,
+            onCheckedChange = { on ->
+                if (on) {
+                    onPermanentChange(true)
+                } else if (suppressEnabled) {
+                    // 抑制仍在时允许取消永久
+                    onPermanentChange(false)
+                }
+                // 抑制已关时忽略：否则三项全空，条目将没有任何拦截策略
+            },
         )
     }
 }
