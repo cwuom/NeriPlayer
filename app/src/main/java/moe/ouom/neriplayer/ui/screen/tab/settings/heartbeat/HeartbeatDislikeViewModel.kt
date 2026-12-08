@@ -30,6 +30,13 @@ import moe.ouom.neriplayer.data.model.heartbeat.purgeExpiredEntries
 internal class HeartbeatDislikeViewModel(
     private val repository: DislikedSongRepository,
     private val itemFactory: DislikeItemFactory,
+    /**
+     * 条目元信息加载器：入参是待解析的 songId 集合，返回 id → 元信息。
+     *
+     * 默认 null 让既有测试按旧签名构造不被破坏；生产侧由 Route 注入
+     * 走网易云批量详情接口的实现。
+     */
+    private val metadataLoader: (suspend (Set<Long>) -> Map<Long, CachedDislikeMetadata>)? = null,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -40,6 +47,9 @@ internal class HeartbeatDislikeViewModel(
     private val defaultBlockDaysState = MutableStateFlow(0)
     private val defaultPermanentState = MutableStateFlow(false)
     private val defaultSuppressEnabledState = MutableStateFlow(true)
+
+    /** 元信息批次号：每拉完一批就自增，驱动 visibleItems 重新取工厂。 */
+    private val metadataRevision = MutableStateFlow(0)
 
     /** 全局默认抑制次数，新标记的歌曲继承该值。 */
     val defaultSuppressCount: StateFlow<Int> = defaultSuppress.asStateFlow()
@@ -82,21 +92,27 @@ internal class HeartbeatDislikeViewModel(
     private val refreshSignal: Flow<Pair<Int, Long>> =
         combine(defaultSuppress, nowTick) { count, now -> count to now }
 
+    /** 刷新信号与元信息批次合并，避免 combine 超过 5 个上游。 */
+    private val listSignal: Flow<Triple<Int, Long, Int>> =
+        combine(refreshSignal, metadataRevision) { refresh, revision ->
+            Triple(refresh.first, refresh.second, revision)
+        }
+
     /** 当前筛选与搜索条件下应当展示的行。 */
     val visibleItems: StateFlow<List<DislikeListItem>> = combine(
         repository.entriesFlow,
         query,
         filter,
         sort,
-        refreshSignal,
-    ) { entries, currentQuery, currentFilter, currentSort, refresh ->
+        listSignal,
+    ) { entries, currentQuery, currentFilter, currentSort, signal ->
         buildVisibleItems(
             items = entries.map { entry -> itemFactory.create(entry) },
             query = currentQuery,
             filter = currentFilter,
             sort = currentSort,
-            nowMs = refresh.second,
-            defaultSuppressCount = refresh.first,
+            nowMs = signal.second,
+            defaultSuppressCount = signal.first,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), emptyList())
 
@@ -109,6 +125,26 @@ internal class HeartbeatDislikeViewModel(
             // 打开页面时清一次失效满宽限期的条目。放在这里而不是播放链路：
             // 切歌路径已经够长，不该再背一次磁盘写入。
             purgeExpired()
+            refreshMetadata()
+        }
+    }
+
+    /**
+     * 拉取名单里缺失的歌曲元信息。
+     *
+     * 只请求缓存里没有的 id：网易云批量详情接口一次可带多条，但重复请求没有意义。
+     * 失败静默忽略——列表回退成身份键展示，不影响增删改等主流程。
+     */
+    fun refreshMetadata() {
+        val loader = metadataLoader ?: return
+        viewModelScope.launch {
+            val missing = repository.snapshotEntries()
+                .mapNotNull { it.songIdOrNull() }
+                .toSet()
+            if (missing.isEmpty()) return@launch
+            val loaded = runCatching { loader(missing) }.getOrElse { return@launch }
+            if (loaded.isEmpty()) return@launch
+            metadataRevision.value += 1
         }
     }
 
