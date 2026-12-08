@@ -7,6 +7,8 @@ import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
@@ -51,6 +53,8 @@ internal class AndroidSyncSnapshotBuilder(
         val syncBiliVideoSkipRules = videoSkipRules()
         // 没有注入名单仓库（老测试路径）时视为空名单，不触发任何读取
         val syncDislikeSnapshot = dislikeSnapshotProvider.invoke()
+        // 解构在 build 外层完成，避免两处 `?.…orEmpty()` 抬高本方法复杂度
+        val (dislikeEntries, dislikeDeletions) = dislikeSections(syncDislikeSnapshot)
 
         val data = SyncData(
             deviceId = deviceId,
@@ -69,11 +73,23 @@ internal class AndroidSyncSnapshotBuilder(
             localPlaylistPlaybackBuckets = localPlaylistPlaybackSnapshot.buckets,
             biliVideoSkipRules = syncBiliVideoSkipRules,
             lyricOverrides = storage.getLyricOverrides() + storage.getLegacyLyricCandidates(),
-            dislikeEntries = syncDislikeSnapshot?.entries.orEmpty(),
-            dislikeDeletions = syncDislikeSnapshot?.deletions.orEmpty(),
+            dislikeEntries = dislikeEntries,
+            dislikeDeletions = dislikeDeletions,
         )
         return SyncSongLyricMergePolicy.prepareLegacy(data)
     }
+
+    /**
+     * 取出名单的两个集合。
+     *
+     * 单独成方法而不是写在 [build] 里：`?.…orEmpty()` 每处都算一个分支点，
+     * 直接写在 build 中会把该方法的 CRAP 推到阈值以上（实测 17.8 > 9）。
+     * 未注入取数函数（老测试路径）时两者都是空列表。
+     */
+    private fun dislikeSections(
+        snapshot: HeartbeatDislikeSyncSnapshot?,
+    ): Pair<List<SyncDislikeEntry>, List<SyncDislikeDeletion>> =
+        snapshot?.entries.orEmpty() to snapshot?.deletions.orEmpty()
     private fun recentPlayDeletions(): List<moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion> {
         val syncRecentPlayDeletions = storage.getRecentPlayDeletions()
             .map {
