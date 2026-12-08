@@ -58,7 +58,7 @@
     <string name="heartbeat_dislike_policy_date_slider">拉黑时间 %1$d 天</string>
     <string name="heartbeat_dislike_policy_permanent">永久拉黑</string>
     <string name="heartbeat_dislike_policy_remove">移出名单</string>
-    <string name="heartbeat_dislike_policy_note">注：抑制次数和日期拉黑二者命中一个即取消拉黑</string>
+    <string name="heartbeat_dislike_policy_note">注：抑制次数和日期拉黑二者命中一个即取消拉黑；均不选择时按默认执行</string>
 
     <!-- 行内策略标签 -->
     <string name="heartbeat_dislike_label_permanent">永久拉黑</string>
