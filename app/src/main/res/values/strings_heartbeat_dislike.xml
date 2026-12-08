@@ -15,13 +15,14 @@
     <string name="heartbeat_dislike_filter_current">当前</string>
 
     <!-- 排序字段与方向 -->
-    <string name="heartbeat_dislike_sort_name">歌曲名</string>
-    <string name="heartbeat_dislike_sort_subtitle">歌手</string>
-    <string name="heartbeat_dislike_sort_created">标记时间</string>
-    <string name="heartbeat_dislike_sort_suppress">抑制次数</string>
+    <string name="heartbeat_dislike_sort_name">名称</string>
+    <string name="heartbeat_dislike_sort_created">加入时间</string>
     <string name="heartbeat_dislike_sort_ascending">升序</string>
     <string name="heartbeat_dislike_sort_descending">降序</string>
     <string name="heartbeat_dislike_sort_toggle">切换</string>
+
+    <!-- 类型筛选 -->
+    <string name="heartbeat_dislike_kind_title">类型</string>
 
     <!-- 全局默认抑制次数 -->
     <string name="heartbeat_dislike_default_title">默认抑制次数</string>
