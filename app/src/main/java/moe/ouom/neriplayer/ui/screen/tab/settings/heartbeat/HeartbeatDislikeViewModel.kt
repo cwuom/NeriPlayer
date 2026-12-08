@@ -214,15 +214,11 @@ internal class HeartbeatDislikeViewModel(
         }
     }
 
-    /** 设置默认模板的「抑制次数」开关；关闭时同时清空日期模板，避免出现只剩日期却永不生效的组合。 */
+    /** 设置默认模板的「抑制次数」开关；关闭后条目只按日期策略判定（「只日期」组合）。 */
     fun setDefaultSuppressEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setDefaultSuppressEnabled(enabled)
             defaultSuppressEnabledState.value = repository.defaultSuppressEnabled()
-            if (!enabled && repository.defaultBlockDays() != 0) {
-                repository.setDefaultBlockDays(0)
-                defaultBlockDaysState.value = 0
-            }
         }
     }
 
