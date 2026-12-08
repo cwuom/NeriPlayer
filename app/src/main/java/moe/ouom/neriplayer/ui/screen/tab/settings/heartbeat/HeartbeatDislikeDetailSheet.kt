@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -27,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
+import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 
 /**
  * 单条条目的策略详情面板。
@@ -109,104 +111,113 @@ internal fun HeartbeatDislikeDetailSheet(
         applyAndRefresh(applyPermanentPolicy(entry, enabled, nowMs))
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (item.subtitle.isNotEmpty()) {
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(Modifier.fillMaxWidth()) {
                 Text(
-                    text = item.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = item.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
                 )
+                if (item.subtitle.isNotEmpty()) {
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider()
-
-            PolicyToggleRow(
-                label = stringResource(R.string.heartbeat_dislike_policy_suppress),
-                valueText = stringResource(
-                    R.string.heartbeat_dislike_policy_suppress_value,
-                    suppressValue.toInt()
-                ),
-                checked = suppressEnabled,
-                onCheckedChange = ::writeSuppress,
-            )
-            if (suppressEnabled) {
-                PolicySlider(
-                    label = stringResource(
-                        R.string.heartbeat_dislike_policy_suppress_slider,
-                        suppressValue.toInt()
-                    ),
-                    value = suppressValue,
-                    valueRange = MIN_SUPPRESS_COUNT.toFloat()..MAX_SUPPRESS_COUNT.toFloat(),
-                    steps = MAX_SUPPRESS_COUNT - MIN_SUPPRESS_COUNT - 1,
-                    onValueChange = { suppressValue = it },
-                    onValueChangeFinished = { writeSuppress(true) },
-                )
-            }
-
-            PolicyToggleRow(
-                label = stringResource(R.string.heartbeat_dislike_policy_date),
-                valueText = stringResource(
-                    R.string.heartbeat_dislike_policy_date_value,
-                    dateValue.toInt()
-                ),
-                checked = dateEnabled,
-                onCheckedChange = { writeDate(it) },
-            )
-            if (dateEnabled) {
-                PolicySlider(
-                    label = stringResource(
-                        R.string.heartbeat_dislike_policy_date_slider,
-                        dateValue.toInt()
-                    ),
-                    value = dateValue,
-                    valueRange = MIN_BLOCK_DAYS.toFloat()..MAX_BLOCK_DAYS.toFloat(),
-                    steps = MAX_BLOCK_DAYS - MIN_BLOCK_DAYS - 1,
-                    onValueChange = { dateValue = it },
-                    onValueChangeFinished = { writeDate(true) },
-                )
-            }
-
-            PolicyToggleRow(
-                label = stringResource(R.string.heartbeat_dislike_policy_permanent),
-                valueText = "",
-                checked = permanentEnabled,
-                onCheckedChange = ::writePermanent,
-            )
-
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider()
-            Text(
-                text = stringResource(R.string.heartbeat_dislike_policy_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-            HorizontalDivider()
-
-            TextButton(
-                onClick = onRemove,
+        },
+        text = {
+            // 弹窗高度有上限：三项策略加两条滑杆在窄屏上会超出，内容区自行滚动
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
+                    .verticalScroll(rememberScrollState()),
             ) {
-                Text(
-                    text = stringResource(R.string.heartbeat_dislike_policy_remove),
-                    color = MaterialTheme.colorScheme.error
+                PolicyToggleRow(
+                    label = stringResource(R.string.heartbeat_dislike_policy_suppress),
+                    valueText = stringResource(
+                        R.string.heartbeat_dislike_policy_suppress_value,
+                        suppressValue.toInt()
+                    ),
+                    checked = suppressEnabled,
+                    onCheckedChange = ::writeSuppress,
                 )
+                if (suppressEnabled) {
+                    PolicySlider(
+                        label = stringResource(
+                            R.string.heartbeat_dislike_policy_suppress_slider,
+                            suppressValue.toInt()
+                        ),
+                        value = suppressValue,
+                        valueRange = MIN_SUPPRESS_COUNT.toFloat()..MAX_SUPPRESS_COUNT.toFloat(),
+                        steps = MAX_SUPPRESS_COUNT - MIN_SUPPRESS_COUNT - 1,
+                        onValueChange = { suppressValue = it },
+                        onValueChangeFinished = { writeSuppress(true) },
+                    )
+                }
+
+                PolicyToggleRow(
+                    label = stringResource(R.string.heartbeat_dislike_policy_date),
+                    valueText = stringResource(
+                        R.string.heartbeat_dislike_policy_date_value,
+                        dateValue.toInt()
+                    ),
+                    checked = dateEnabled,
+                    onCheckedChange = { writeDate(it) },
+                )
+                if (dateEnabled) {
+                    PolicySlider(
+                        label = stringResource(
+                            R.string.heartbeat_dislike_policy_date_slider,
+                            dateValue.toInt()
+                        ),
+                        value = dateValue,
+                        valueRange = MIN_BLOCK_DAYS.toFloat()..MAX_BLOCK_DAYS.toFloat(),
+                        steps = MAX_BLOCK_DAYS - MIN_BLOCK_DAYS - 1,
+                        onValueChange = { dateValue = it },
+                        onValueChangeFinished = { writeDate(true) },
+                    )
+                }
+
+                PolicyToggleRow(
+                    label = stringResource(R.string.heartbeat_dislike_policy_permanent),
+                    valueText = "",
+                    checked = permanentEnabled,
+                    onCheckedChange = ::writePermanent,
+                )
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.heartbeat_dislike_policy_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                HorizontalDivider()
+
+                TextButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.heartbeat_dislike_policy_remove),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.heartbeat_dislike_close))
+            }
+        },
+    )
 }
 
 /** 一行策略开关：左侧勾选、中间标题、右侧当前值。 */
