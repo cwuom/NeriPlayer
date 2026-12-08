@@ -37,9 +37,17 @@ internal class HeartbeatDislikeViewModel(
     private val sort = MutableStateFlow(DEFAULT_SORT)
     private val selection = MutableStateFlow<Set<Pair<String, DislikeKind>>>(emptySet())
     private val defaultSuppress = MutableStateFlow(DEFAULT_SUPPRESS_FALLBACK)
+    private val defaultBlockDaysState = MutableStateFlow(0)
+    private val defaultPermanentState = MutableStateFlow(false)
 
     /** 全局默认抑制次数，新标记的歌曲继承该值。 */
     val defaultSuppressCount: StateFlow<Int> = defaultSuppress.asStateFlow()
+
+    /** 全局默认日期拉黑天数；0 表示新标记条目不默认带日期拉黑。 */
+    val defaultBlockDays: StateFlow<Int> = defaultBlockDaysState.asStateFlow()
+
+    /** 全局默认永久拉黑；为真时新标记条目直接永久拉黑。 */
+    val defaultPermanent: StateFlow<Boolean> = defaultPermanentState.asStateFlow()
 
     /** 当前分类筛选，供工具条显示。 */
     val currentFilter: StateFlow<DislikeFilter> = filter.asStateFlow()
@@ -91,6 +99,8 @@ internal class HeartbeatDislikeViewModel(
     init {
         viewModelScope.launch {
             defaultSuppress.value = repository.defaultSuppressCount()
+            defaultBlockDaysState.value = repository.defaultBlockDays()
+            defaultPermanentState.value = repository.defaultPermanent()
             // 打开页面时清一次失效满宽限期的条目。放在这里而不是播放链路：
             // 切歌路径已经够长，不该再背一次磁盘写入。
             purgeExpired()
@@ -153,6 +163,20 @@ internal class HeartbeatDislikeViewModel(
         }
     }
 
+    /**
+     * 多选批量套用策略。
+     *
+     * 落库后清空选择：批量改完通常接着看结果，留着选中态容易误触下一次操作。
+     */
+    fun applyPolicyToSelected(suppressCount: Int?, blockDays: Int?, permanent: Boolean) {
+        val refs = selection.value
+        if (refs.isEmpty()) return
+        viewModelScope.launch {
+            repository.applyPolicy(refs, suppressCount, blockDays, permanent)
+            selection.value = emptySet()
+        }
+    }
+
     /** 从名单里移除单条条目，供详情面板的「移出名单」使用。 */
     fun removeEntry(entry: DislikeEntry) {
         val identity = entry.key to entry.kind
@@ -173,6 +197,27 @@ internal class HeartbeatDislikeViewModel(
         viewModelScope.launch {
             repository.setDefaultSuppressCount(clamped)
             defaultSuppress.value = repository.defaultSuppressCount()
+        }
+    }
+
+    /** 设置全局默认日期拉黑天数；0 表示不启用。 */
+    fun setDefaultBlockDays(days: Int) {
+        val clamped = days.coerceIn(0, MAX_BLOCK_DAYS)
+        viewModelScope.launch {
+            repository.setDefaultBlockDays(clamped)
+            defaultBlockDaysState.value = repository.defaultBlockDays()
+        }
+    }
+
+    /** 设置全局默认永久拉黑；勾选时清空日期模板，与互斥规则一致。 */
+    fun setDefaultPermanent(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDefaultPermanent(enabled)
+            defaultPermanentState.value = repository.defaultPermanent()
+            if (enabled && repository.defaultBlockDays() != 0) {
+                repository.setDefaultBlockDays(0)
+                defaultBlockDaysState.value = 0
+            }
         }
     }
 
