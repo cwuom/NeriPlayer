@@ -1369,9 +1369,11 @@ class NeteaseClient internal constructor(
             )
             check(response.optInt("code") == 200) { "Could not read NetEase favorites" }
             val ids = response.getJSONArray("ids")
-            (0 until ids.length()).mapTo(linkedSetOf()) { index ->
-                ids.getLong(index).also { check(it > 0L) }
+            val result = ArrayList<Long>(ids.length())
+            for (index in 0 until ids.length()) {
+                result.add(ids.getLong(index).also { check(it > 0L) })
             }
+            result.toSet()
         }
 
         fun setLiked(songId: Long, liked: Boolean) = validate {
