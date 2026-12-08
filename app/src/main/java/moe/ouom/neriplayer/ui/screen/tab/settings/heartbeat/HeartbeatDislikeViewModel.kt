@@ -39,6 +39,7 @@ internal class HeartbeatDislikeViewModel(
     private val defaultSuppress = MutableStateFlow(DEFAULT_SUPPRESS_FALLBACK)
     private val defaultBlockDaysState = MutableStateFlow(0)
     private val defaultPermanentState = MutableStateFlow(false)
+    private val defaultSuppressEnabledState = MutableStateFlow(true)
 
     /** 全局默认抑制次数，新标记的歌曲继承该值。 */
     val defaultSuppressCount: StateFlow<Int> = defaultSuppress.asStateFlow()
@@ -48,6 +49,9 @@ internal class HeartbeatDislikeViewModel(
 
     /** 全局默认永久拉黑；为真时新标记条目直接永久拉黑。 */
     val defaultPermanent: StateFlow<Boolean> = defaultPermanentState.asStateFlow()
+
+    /** 默认模板里「抑制次数」这一行是否启用。 */
+    val defaultSuppressEnabled: StateFlow<Boolean> = defaultSuppressEnabledState.asStateFlow()
 
     /** 当前分类筛选，供工具条显示。 */
     val currentFilter: StateFlow<DislikeFilter> = filter.asStateFlow()
@@ -101,6 +105,7 @@ internal class HeartbeatDislikeViewModel(
             defaultSuppress.value = repository.defaultSuppressCount()
             defaultBlockDaysState.value = repository.defaultBlockDays()
             defaultPermanentState.value = repository.defaultPermanent()
+            defaultSuppressEnabledState.value = repository.defaultSuppressEnabled()
             // 打开页面时清一次失效满宽限期的条目。放在这里而不是播放链路：
             // 切歌路径已经够长，不该再背一次磁盘写入。
             purgeExpired()
@@ -206,6 +211,18 @@ internal class HeartbeatDislikeViewModel(
         viewModelScope.launch {
             repository.setDefaultBlockDays(clamped)
             defaultBlockDaysState.value = repository.defaultBlockDays()
+        }
+    }
+
+    /** 设置默认模板的「抑制次数」开关；关闭时同时清空日期模板，避免出现只剩日期却永不生效的组合。 */
+    fun setDefaultSuppressEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDefaultSuppressEnabled(enabled)
+            defaultSuppressEnabledState.value = repository.defaultSuppressEnabled()
+            if (!enabled && repository.defaultBlockDays() != 0) {
+                repository.setDefaultBlockDays(0)
+                defaultBlockDaysState.value = 0
+            }
         }
     }
 
