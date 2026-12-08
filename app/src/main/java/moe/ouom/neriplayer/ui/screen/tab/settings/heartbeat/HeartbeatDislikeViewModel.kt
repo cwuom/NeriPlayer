@@ -41,6 +41,7 @@ internal class HeartbeatDislikeViewModel(
 
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(DislikeFilter.ALL)
+    private val kindFilter = MutableStateFlow(DislikeKindFilter.SONG)
     private val sort = MutableStateFlow(DEFAULT_SORT)
     private val selection = MutableStateFlow<Set<Pair<String, DislikeKind>>>(emptySet())
     private val defaultSuppress = MutableStateFlow(DEFAULT_SUPPRESS_FALLBACK)
@@ -65,6 +66,9 @@ internal class HeartbeatDislikeViewModel(
 
     /** 当前分类筛选，供工具条显示。 */
     val currentFilter: StateFlow<DislikeFilter> = filter.asStateFlow()
+
+    /** 当前类型筛选（歌曲 / 歌手），供工具条显示。 */
+    val currentKindFilter: StateFlow<DislikeKindFilter> = kindFilter.asStateFlow()
 
     /** 当前排序方式，供排序面板回显。 */
     val currentSort: StateFlow<DislikeSortOrder> = sort.asStateFlow()
@@ -93,9 +97,14 @@ internal class HeartbeatDislikeViewModel(
         combine(defaultSuppress, nowTick) { count, now -> count to now }
 
     /** 刷新信号与元信息批次合并，避免 combine 超过 5 个上游。 */
-    private val listSignal: Flow<Triple<Int, Long, Int>> =
-        combine(refreshSignal, metadataRevision) { refresh, revision ->
-            Triple(refresh.first, refresh.second, revision)
+    private val listSignal: Flow<DislikeListSignal> =
+        combine(refreshSignal, metadataRevision, kindFilter) { refresh, revision, kind ->
+            DislikeListSignal(
+                defaultSuppressCount = refresh.first,
+                nowMs = refresh.second,
+                metadataRevision = revision,
+                kindFilter = kind,
+            )
         }
 
     /** 当前筛选与搜索条件下应当展示的行。 */
@@ -110,9 +119,10 @@ internal class HeartbeatDislikeViewModel(
             items = entries.map { entry -> itemFactory.create(entry) },
             query = currentQuery,
             filter = currentFilter,
+            kindFilter = signal.kindFilter,
             sort = currentSort,
-            nowMs = signal.second,
-            defaultSuppressCount = signal.first,
+            nowMs = signal.nowMs,
+            defaultSuppressCount = signal.defaultSuppressCount,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), emptyList())
 
@@ -155,6 +165,12 @@ internal class HeartbeatDislikeViewModel(
     fun setFilter(value: DislikeFilter) {
         filter.value = value
         // 换分类时清空选择：跨分类保留选中会让「全选」语义变得难以解释
+        selection.value = emptySet()
+    }
+
+    /** 切换条目类型筛选；同样清空选择，理由与分类切换一致。 */
+    fun setKindFilter(value: DislikeKindFilter) {
+        kindFilter.value = value
         selection.value = emptySet()
     }
 
@@ -316,6 +332,21 @@ internal class HeartbeatDislikeViewModel(
         val DEFAULT_SORT = DislikeSortOrder(DislikeSortField.CREATED_TIME, descending = true)
     }
 }
+
+/**
+ * 列表刷新信号：把默认次数、当前时刻、元信息批次与类型筛选打包成一个值。
+ *
+ * 为什么打包：`combine` 最多只有 5 个上游，而列表需要同时响应
+ * 条目流、搜索词、分类、排序与上述四类信号，共 8 个来源。
+ * 先把低频信号合成一个，再与高频的四个一起 combine，既不超过上限，
+ * 也保证任一来源变化都会驱动列表重算。
+ */
+private data class DislikeListSignal(
+    val defaultSuppressCount: Int,
+    val nowMs: Long,
+    val metadataRevision: Int,
+    val kindFilter: DislikeKindFilter,
+)
 
 /** C3：在全量条目上统计降低默认值后会失效的条目数，供纯逻辑测试直接验证。 */
 internal fun countEntriesExceedingSuppressIn(
