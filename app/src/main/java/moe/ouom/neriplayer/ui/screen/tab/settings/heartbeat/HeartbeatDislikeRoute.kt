@@ -9,6 +9,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.di.AppContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 
 /**
@@ -26,13 +29,16 @@ internal fun HeartbeatDislikeRoute(modifier: Modifier = Modifier) {
     )
     // 每次重组都新建工厂对象本身无害，但它被当成 viewModel 的构造参数时
     // 会参与 remembered 的键，故用 remember 固定下来，避免无谓重建 ViewModel。
-    val itemFactory = remember(kindStrings) {
-        FallbackDislikeItemFactory(kindStrings)
+    // 元信息缓存跨重组存活：工厂本身会被 remember 重建，缓存不能跟着丢
+    val metadataCache = remember { DislikeMetadataCache() }
+    val itemFactory = remember(kindStrings, metadataCache) {
+        CachedDislikeItemFactory(metadataCache, kindStrings)
     }
     val viewModel: HeartbeatDislikeViewModel = viewModel {
         HeartbeatDislikeViewModel(
             repository = AppContainer.dislikedSongRepo,
             itemFactory = itemFactory,
+            metadataLoader = { ids -> loadDislikeMetadata(ids, metadataCache) },
         )
     }
     // ViewModel.init 只在首次创建时跑一次；进程存活期间再次进入本页时补一次清理。
@@ -70,3 +76,62 @@ internal fun LazyListScope.settingsHeartbeatDislikePageItem(selectedPage: Settin
         HeartbeatDislikeRoute()
     }
 }
+
+/**
+ * 批量拉取歌曲元信息并写入缓存。
+ *
+ * 只请求缓存里缺失的 id：网易云批量详情一次可带多条，重复请求没有意义。
+ * 任何异常都折算成空结果——列表会回退成身份键展示，不该因为网络问题让页面不可用。
+ *
+ * 为什么自己解析 JSON 而不用 `parseNeteaseSongDetail`：那个函数只取 `songs[0]`，
+ * 批量请求会丢掉除第一首外的全部结果；按 id 从 `songs[]` 里精确匹配才能一次拿全。
+ */
+private suspend fun loadDislikeMetadata(
+    ids: Set<Long>,
+    cache: DislikeMetadataCache,
+): Map<Long, CachedDislikeMetadata> = withContext(Dispatchers.IO) {
+    val missing = ids.filter { cache.get(it) == null }
+    if (missing.isEmpty()) return@withContext emptyMap()
+    val result = mutableMapOf<Long, CachedDislikeMetadata>()
+    missing.chunked(METADATA_BATCH_SIZE).forEach { batch ->
+        val raw = runCatching {
+            AppContainer.neteaseClient.getSongDetailCancellable(batch)
+        }.getOrNull() ?: return@forEach
+        runCatching {
+            val root = JSONObject(raw)
+            if (root.optInt("code", -1) != 200) return@runCatching
+            val songs = root.optJSONArray("songs") ?: return@runCatching
+            for (index in 0 until songs.length()) {
+                val song = songs.optJSONObject(index) ?: continue
+                val id = song.optLong("id", 0L)
+                if (id <= 0L) continue
+                val name = song.optString("name").orEmpty()
+                if (name.isBlank()) continue
+                val artists = song.optJSONArray("ar")
+                val artist = buildString {
+                    if (artists != null) {
+                        for (i in 0 until artists.length()) {
+                            val item = artists.optJSONObject(i) ?: continue
+                            val artistName = item.optString("name").orEmpty()
+                            if (artistName.isBlank()) continue
+                            if (isNotEmpty()) append(" / ")
+                            append(artistName)
+                        }
+                    }
+                }
+                val album = song.optJSONObject("al")
+                result[id] = CachedDislikeMetadata(
+                    name = name,
+                    artist = artist,
+                    coverUrl = album?.optString("picUrl")?.takeIf { it.isNotBlank() },
+                )
+            }
+        }
+    }
+    cache.putAll(result)
+    result
+}
+
+/** 网易云批量详情接口单次建议条数，过大会被服务端截断。 */
+private const val METADATA_BATCH_SIZE = 20
+
