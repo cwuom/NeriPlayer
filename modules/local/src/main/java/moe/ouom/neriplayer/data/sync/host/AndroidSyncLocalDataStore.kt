@@ -119,7 +119,7 @@ internal class AndroidSyncLocalDataStore(
             // 名单快照在进歌单提交锁之前读取（唯一挂起点），锁内不再有挂起调用
             // 失败必须向上抛：吞掉会生成「名单为空」的快照，合并时按空集覆盖云端，
             // 上传成功后云端名单被清空，本机数据随之丢失。
-            pendingDislikeSnapshot = dislikedSongRepo.syncSnapshot()
+            readPendingDislikeSnapshot()
             val coreStarted = System.nanoTime()
             val core = playlistRepo.withCommittedSyncSnapshot {
                 snapshotBuilder.build(readLocalizedContext(), captured.state.clearedAt)
@@ -131,6 +131,16 @@ internal class AndroidSyncLocalDataStore(
             try { captured.playback.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
             throw failure
         }
+    }
+
+    /**
+     * 预读名单快照并暂存。
+     *
+     * 单独成方法是为了把「唯一挂起点」隔离出来：`snapshot()` 方法体内已有
+     * try/catch 与多处调用，再内联这行会抬高它的 CRAP；本方法只有一次调用，复杂度为 1。
+     */
+    private suspend fun readPendingDislikeSnapshot() {
+        pendingDislikeSnapshot = dislikedSongRepo.syncSnapshot()
     }
 
     override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean {
