@@ -365,11 +365,11 @@ private fun DefaultPolicyTemplateSection(
                     // 勾选时若永久拉黑在场，先取消它，避免用户还要多按一次
                     if (permanent) onPermanentChange(false)
                     onSuppressEnabledChange(true)
-                } else if (permanent) {
-                    // 永久在场时允许关闭抑制：此时策略由永久承担
+                } else if (dateEnabled || permanent) {
+                    // 日期或永久仍在，允许关掉抑制（即「只日期」组合）
                     onSuppressEnabledChange(false)
                 }
-                // 其余情况忽略：三项至少保留一项，抑制是唯一可独立生效的基础策略
+                // 其余情况忽略：三项至少保留一项，不能全部取消
             },
         )
         if (suppressEnabled && !permanent) {
@@ -390,13 +390,13 @@ private fun DefaultPolicyTemplateSection(
             enabled = true,
             onCheckedChange = { on ->
                 if (on) {
-                    // 永久拉黑与日期互斥：先取消永久，再把抑制次数补回来
+                    // 永久拉黑与日期互斥：先取消永久
                     if (permanent) onPermanentChange(false)
-                    if (!suppressEnabled) onSuppressEnabledChange(true)
                     onBlockDaysChange(blockLocal)
-                } else {
+                } else if (suppressEnabled || permanent) {
                     onBlockDaysChange(0)
                 }
+                // 抑制与永久都没勾时忽略：否则三项全空
             },
         )
         if (dateEnabled) {
@@ -418,11 +418,11 @@ private fun DefaultPolicyTemplateSection(
             onCheckedChange = { on ->
                 if (on) {
                     onPermanentChange(true)
-                } else if (suppressEnabled) {
-                    // 抑制仍在时允许取消永久
+                } else if (suppressEnabled || dateEnabled) {
+                    // 抑制或日期仍在时允许取消永久
                     onPermanentChange(false)
                 }
-                // 抑制已关时忽略：否则三项全空，条目将没有任何拦截策略
+                // 另两项都没勾时忽略：否则三项全空
             },
         )
     }
