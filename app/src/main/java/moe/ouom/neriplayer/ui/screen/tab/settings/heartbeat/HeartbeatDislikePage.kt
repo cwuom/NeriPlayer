@@ -644,7 +644,8 @@ private fun SortSheet(
     )
 }
 
-
+/** 分类的展示名。 */
+@Composable
 internal fun DislikeFilter.label(): String = when (this) {
     DislikeFilter.ALL -> stringResource(R.string.heartbeat_dislike_filter_all)
     DislikeFilter.PERMANENT -> stringResource(R.string.heartbeat_dislike_filter_permanent)
