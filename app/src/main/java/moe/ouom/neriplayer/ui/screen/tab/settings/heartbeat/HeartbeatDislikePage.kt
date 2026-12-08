@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -387,6 +388,7 @@ private fun EmptyState(filter: DislikeFilter, query: String) {
 }
 
 /** 分类下拉：五项单选。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterSheet(
     current: DislikeFilter,
@@ -427,6 +429,7 @@ private fun FilterSheet(
 }
 
 /** 排序面板：四个字段 + 升降序切换。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SortSheet(
     current: DislikeSortOrder,
