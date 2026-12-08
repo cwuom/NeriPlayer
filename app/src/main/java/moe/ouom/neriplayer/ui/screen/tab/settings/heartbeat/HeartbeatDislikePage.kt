@@ -224,58 +224,95 @@ internal fun HeartbeatDislikePage(
         )
     }
     if (confirmRemove) {
-        DensityScaledAlertDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text(stringResource(R.string.heartbeat_dislike_confirm_remove_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.heartbeat_dislike_confirm_remove_message,
-                        selectedKeys.size
-                    )
-                )
+        RemoveSelectedDialog(
+            selectedCount = selectedKeys.size,
+            onConfirm = {
+                viewModel.removeSelected()
+                confirmRemove = false
+                selectionMode = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeSelected()
-                    confirmRemove = false
-                    selectionMode = false
-                }) { Text(stringResource(R.string.heartbeat_dislike_confirm_remove_action)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRemove = false }) {
-                    Text(stringResource(R.string.heartbeat_dislike_cancel))
-                }
-            },
+            onDismiss = { confirmRemove = false },
         )
     }
     confirmDefaultChange?.let { pending ->
         // C3：全量预检已在触发时异步算好，弹窗只展示结果，不再重复同步计算
-        val affected = pendingAffected
-        DensityScaledAlertDialog(
-            onDismissRequest = { confirmDefaultChange = null },
-            title = { Text(stringResource(R.string.heartbeat_dislike_confirm_default_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.heartbeat_dislike_confirm_default_message,
-                        affected
-                    )
-                )
+        DefaultSuppressConfirmDialog(
+            affectedCount = pendingAffected,
+            onConfirm = {
+                viewModel.setDefaultSuppressCount(pending)
+                confirmDefaultChange = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setDefaultSuppressCount(pending)
-                    confirmDefaultChange = null
-                }) { Text(stringResource(R.string.heartbeat_dislike_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDefaultChange = null }) {
-                    Text(stringResource(R.string.heartbeat_dislike_cancel))
-                }
-            },
+            onDismiss = { confirmDefaultChange = null },
         )
     }
+}
+
+/**
+ * 移出名单的二次确认。
+ *
+ * 抽成独立 Composable 而不是内联在 [HeartbeatDislikePage] 里：
+ * 页面函数已有工具条、默认模板、选择条、列表与五个弹窗，
+ * 行数一旦超过作者的门禁上限（200 行）就会让 CI 的 function_length 失败。
+ */
+@Composable
+private fun RemoveSelectedDialog(
+    selectedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.heartbeat_dislike_confirm_remove_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.heartbeat_dislike_confirm_remove_message,
+                    selectedCount,
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.heartbeat_dislike_confirm_remove_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.heartbeat_dislike_cancel))
+            }
+        },
+    )
+}
+
+/** 调整默认抑制次数前的二次确认：展示会因此失效的条目数。 */
+@Composable
+private fun DefaultSuppressConfirmDialog(
+    affectedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DensityScaledAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.heartbeat_dislike_confirm_default_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.heartbeat_dislike_confirm_default_message,
+                    affectedCount,
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.heartbeat_dislike_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.heartbeat_dislike_cancel))
+            }
+        },
+    )
 }
 
 /** 顶部工具条：搜索框 + 分类 / 类型 / 排序 / 多选四个入口。 */
