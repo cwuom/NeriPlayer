@@ -71,4 +71,6 @@
     <string name="heartbeat_dislike_kind_artist">歌手</string>
     <!-- 重读弹窗的关闭按钮 -->
     <string name="heartbeat_dislike_close">关闭</string>
+    <!-- 多选操作条的批量改策略按钮 -->
+    <string name="heartbeat_dislike_batch_edit">批量更改</string>
 </resources>
