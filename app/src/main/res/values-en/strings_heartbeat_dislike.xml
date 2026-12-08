@@ -71,4 +71,6 @@
     <string name="heartbeat_dislike_kind_artist">Artist</string>
     <!-- Detail dialog dismiss action -->
     <string name="heartbeat_dislike_close">Close</string>
+    <!-- Bulk policy edit action in selection bar -->
+    <string name="heartbeat_dislike_batch_edit">Bulk edit</string>
 </resources>
