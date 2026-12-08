@@ -245,5 +245,7 @@ internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.FloatingLyricsPosition -> SettingsPage.ExternalLyrics
     // 只从关于页进入，返回时回到关于页而不是设置首页
     SettingsPage.AppUpdate -> SettingsPage.About
+    // 只从播放设置页的心动说明行进入，返回时回到播放设置而不是设置首页
+    SettingsPage.HeartbeatDislike -> SettingsPage.Playback
     else -> null
 }
