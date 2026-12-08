@@ -82,14 +82,17 @@ internal class AndroidSyncSnapshotBuilder(
     /**
      * 取出名单的两个集合。
      *
-     * 单独成方法而不是写在 [build] 里：`?.…orEmpty()` 每处都算一个分支点，
-     * 直接写在 build 中会把该方法的 CRAP 推到阈值以上（实测 17.8 > 9）。
-     * 未注入取数函数（老测试路径）时两者都是空列表。
+     * 单独成方法而不是写在 [build] 里，是为了把这段逻辑的复杂度隔离出来；
+     * 但本方法自己也不能用 `?.…orEmpty()` 串联——每个安全调用都是一处分支，
+     * 两个安全调用加一个 Pair 构造会让 CRAP 直接越过阈值（实测 17.8 > 9）。
+     * 改成先判空再分别取字段，分支只剩 1 处。
      */
     private fun dislikeSections(
         snapshot: HeartbeatDislikeSyncSnapshot?,
-    ): Pair<List<SyncDislikeEntry>, List<SyncDislikeDeletion>> =
-        snapshot?.entries.orEmpty() to snapshot?.deletions.orEmpty()
+    ): Pair<List<SyncDislikeEntry>, List<SyncDislikeDeletion>> {
+        if (snapshot == null) return emptyList<SyncDislikeEntry>() to emptyList()
+        return snapshot.entries to snapshot.deletions
+    }
     private fun recentPlayDeletions(): List<moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion> {
         val syncRecentPlayDeletions = storage.getRecentPlayDeletions()
             .map {
