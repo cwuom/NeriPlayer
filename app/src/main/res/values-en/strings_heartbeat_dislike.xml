@@ -15,13 +15,14 @@
     <string name="heartbeat_dislike_filter_current">Current</string>
 
     <!-- Sort fields and direction -->
-    <string name="heartbeat_dislike_sort_name">Title</string>
-    <string name="heartbeat_dislike_sort_subtitle">Artist</string>
-    <string name="heartbeat_dislike_sort_created">Marked at</string>
-    <string name="heartbeat_dislike_sort_suppress">Skip limit</string>
+    <string name="heartbeat_dislike_sort_name">Name</string>
+    <string name="heartbeat_dislike_sort_created">Added time</string>
     <string name="heartbeat_dislike_sort_ascending">Ascending</string>
     <string name="heartbeat_dislike_sort_descending">Descending</string>
     <string name="heartbeat_dislike_sort_toggle">Flip</string>
+
+    <!-- Kind filter -->
+    <string name="heartbeat_dislike_kind_title">Type</string>
 
     <!-- Global default skip limit -->
     <string name="heartbeat_dislike_default_title">Default skip limit</string>
