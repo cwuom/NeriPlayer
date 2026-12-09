@@ -642,10 +642,10 @@ class SettingsPageTest {
     }
 
     @Test
-    fun neteaseFavoriteSearchOpensPlaybackSetting() {
+    fun neteaseFavoriteSearchOpensAccountSetting() {
         val entries = buildSettingsSearchEntries(settingsStringResources())
         assertTrue(searchSettingsEntries(entries, "网易云红心").any {
-            it.page == SettingsPage.Playback && it.targetId == "setting:favorite_target"
+            it.page == SettingsPage.Accounts && it.targetId == "setting:favorite_target"
         })
     }
 

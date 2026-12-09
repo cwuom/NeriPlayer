@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="favorite_target_title">Heart button destination</string>
-    <string name="favorite_target_description">Choose where the player saves NetEase songs. Other songs are saved locally.</string>
-    <string name="favorite_target_local">Local only</string>
-    <string name="favorite_target_netease">NetEase only</string>
-    <string name="favorite_target_both">Local and NetEase</string>
-    <string name="favorite_target_sync_description">Two-way sync first merges existing favorites, then syncs additions and removals.</string>
-    <string name="favorite_netease_sync_now">Sync now</string>
-    <string name="favorite_netease_sync_in_progress">Syncing favorites</string>
-    <string name="favorite_netease_sync_complete">Favorites synced</string>
-    <string name="favorite_netease_sync_failed">Could not sync NetEase favorites. Check your sign-in and network, then try again.</string>
     <string name="notification_channel_live_lyrics">Live now playing</string>
     <string name="notification_channel_live_lyrics_description">Android Live Update showing the current song, lyrics, progress and playback controls</string>
     <!-- Settings / Playback & Lyrics -->

@@ -46,7 +46,8 @@ abstract class PlaybackSettingsSection protected constructor() {
         key = "favorite_target",
         defaultValue = "LOCAL",
         titleRes = CoreCommonR.string.favorite_target_title,
-        descriptionRes = CoreCommonR.string.favorite_target_description
+        descriptionRes = CoreCommonR.string.favorite_target_description,
+        iconRes = CoreCommonR.drawable.ic_baseline_favorite_24
     )
 
     @AutoSetting(

@@ -16,30 +16,26 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 
-/**
- * 播放记录同步开关跟账号放在一起，未登录的平台只展示不可操作的开关，
- * 避免用户以为已经开始同步。
- */
 @Composable
-internal fun SettingsPlayHistorySyncCard(
+internal fun SettingsPlatformSyncCard(
     neteaseSignedIn: Boolean,
     biliSignedIn: Boolean,
     highlightTargetId: String? = null,
     highlightPulse: Int = 0,
     onHighlightFinished: (() -> Unit)? = null
 ) {
-    SettingsAccountCardSurface(modifier = Modifier.testTag("settingsPlayHistorySyncCard")) {
+    SettingsAccountCardSurface(modifier = Modifier.testTag("settingsPlatformSyncCard")) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = stringResource(CoreCommonR.string.settings_play_history_sync_title),
+                text = stringResource(CoreCommonR.string.settings_cross_platform_sync_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(CoreCommonR.string.settings_play_history_sync_desc),
+                text = stringResource(CoreCommonR.string.settings_cross_platform_sync_desc),
                 modifier = Modifier.padding(bottom = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -54,6 +50,11 @@ internal fun SettingsPlayHistorySyncCard(
             PlayHistorySyncSwitch(
                 setting = AutoSettingsSchema.playback.biliPlayHistorySyncEnabled,
                 signedIn = biliSignedIn,
+                highlightTargetId = highlightTargetId,
+                highlightPulse = highlightPulse,
+                onHighlightFinished = onHighlightFinished
+            )
+            FavoriteTargetSetting(
                 highlightTargetId = highlightTargetId,
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished

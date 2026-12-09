@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.ui.screen.tab.settings.component.playback
+package moe.ouom.neriplayer.ui.screen.tab.settings.auth
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,23 +19,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListI
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 
 @Composable
-internal fun PlaybackBehaviorSettingsIntro(
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
-) {
-    MiuixSettingsSectionIntro(
-        title = stringResource(CoreCommonR.string.settings_playback_section_behavior),
-        description = stringResource(CoreCommonR.string.settings_playback_section_behavior_desc)
-    )
-    FavoriteTargetSetting(highlightTargetId, highlightPulse, onHighlightFinished)
-}
-
-@Composable
-private fun FavoriteTargetSetting(
+internal fun FavoriteTargetSetting(
     highlightTargetId: String?,
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
