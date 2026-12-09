@@ -73,12 +73,16 @@ class NeteasePlaybackResponseFieldTest {
             reason("""{"url":null,"freeTrialPrivilege":{"cannotListenReason":2}}""")
         )
         assertEquals(
-            failure(FailureReason.NO_PERMISSION),
+            purchaseRequired(),
             reason("""{"url":null,"freeTrialPrivilege":{"cannotListenReason":"1"}}""")
         )
         assertEquals(
-            failure(FailureReason.NO_PERMISSION),
+            purchaseRequired(),
             reason("""{"url":"null","freeTrialPrivilege":{"cannotListenReason":null},"fee":8}""")
+        )
+        assertEquals(
+            failure(FailureReason.NO_PERMISSION),
+            reason("""{"url":null,"code":404,"fee":1,"freeTrialPrivilege":{"cannotListenReason":1}}""")
         )
     }
 
@@ -128,4 +132,6 @@ class NeteasePlaybackResponseFieldTest {
     }
 
     private fun failure(reason: FailureReason) = PlaybackResult.Failure(reason)
+
+    private fun purchaseRequired() = PlaybackResult.Failure(FailureReason.NO_PERMISSION, requiresPurchase = true)
 }

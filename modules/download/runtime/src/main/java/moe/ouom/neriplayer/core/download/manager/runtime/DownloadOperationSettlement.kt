@@ -354,11 +354,7 @@ internal class DownloadOperationSettlement(
                 expectedAttemptId = attemptId,
                 expectedLeaseId = acquiredLeaseId,
                 requestGeneration = requestGeneration,
-                failureReason = if (error.previewOnly) {
-                    DownloadFailureReason.PREVIEW_ONLY
-                } else {
-                    DownloadFailureReason.SOURCE_UNAVAILABLE
-                }
+                failureReason = error.failureReason
             )
         }
         if (!settled) {

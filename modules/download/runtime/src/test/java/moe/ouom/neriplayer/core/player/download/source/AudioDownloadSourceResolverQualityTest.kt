@@ -2,10 +2,9 @@ package moe.ouom.neriplayer.core.player.download.source
 
 import moe.ouom.neriplayer.core.player.download.ResolvedDownloadSource
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioDownloadSourceResolverQualityTest {
@@ -89,7 +88,7 @@ class AudioDownloadSourceResolverQualityTest {
                 )
             }
         }
-        assertFalse(error.previewOnly)
+        assertEquals(DownloadFailureReason.SOURCE_UNAVAILABLE, error.failureReason)
     }
 
     @Test
@@ -107,7 +106,7 @@ class AudioDownloadSourceResolverQualityTest {
                 )
             }
         }
-        assertTrue(error.previewOnly)
+        assertEquals(DownloadFailureReason.PREVIEW_ONLY, error.failureReason)
     }
 
     @Test
@@ -122,6 +121,37 @@ class AudioDownloadSourceResolverQualityTest {
                 )
             }
         }
-        assertTrue(error.previewOnly)
+        assertEquals(DownloadFailureReason.PREVIEW_ONLY, error.failureReason)
+    }
+
+    /** #897：会员歌曲对非会员不给地址也不给试听，要提示需要会员，而不是"可能没有版权" */
+    @Test
+    fun `netease vip only song reports a purchase failure instead of a missing license`() {
+        val error = assertThrows(DownloadSourceUnavailableException::class.java) {
+            runBlocking {
+                AudioDownloadSourceResolver.resolveNeteaseWithLookups(
+                    songId = 531786028L,
+                    preferredQuality = "exhigh",
+                    eapiLookup = { _, _ -> AudioDownloadSourceResolver.NeteaseDownloadLookup.RequiresPurchase },
+                    weapiLookup = { _, _ -> AudioDownloadSourceResolver.NeteaseDownloadLookup.ExplicitlyUnavailable }
+                )
+            }
+        }
+        assertEquals(DownloadFailureReason.REQUIRES_PURCHASE, error.failureReason)
+    }
+
+    @Test
+    fun `netease preview clip outranks a purchase refusal`() {
+        val error = assertThrows(DownloadSourceUnavailableException::class.java) {
+            runBlocking {
+                AudioDownloadSourceResolver.resolveNeteaseWithLookups(
+                    songId = 42L,
+                    preferredQuality = "standard",
+                    eapiLookup = { _, _ -> AudioDownloadSourceResolver.NeteaseDownloadLookup.RequiresPurchase },
+                    weapiLookup = { _, _ -> AudioDownloadSourceResolver.NeteaseDownloadLookup.PreviewOnly }
+                )
+            }
+        }
+        assertEquals(DownloadFailureReason.PREVIEW_ONLY, error.failureReason)
     }
 }
