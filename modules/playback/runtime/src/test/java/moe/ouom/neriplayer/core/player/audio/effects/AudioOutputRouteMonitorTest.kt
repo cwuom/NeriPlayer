@@ -57,6 +57,25 @@ class AudioOutputRouteMonitorTest {
     }
 
     @Test
+    fun `speaker stays detected when the device lists an fm output`() {
+        val outputs = arrayOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), device(AudioDeviceInfo.TYPE_FM))
+        val manager = mock(AudioManager::class.java)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(outputs)
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+
+        monitor.start()
+        assertEquals(AudioOutputRoute.SPEAKER, routes.last())
+
+        registeredReceiver(context).onReceive(context, streamDevicesIntent(AudioManager.STREAM_MUSIC, 0x2 or 0x100000))
+        assertEquals(AudioOutputRoute.SPEAKER, routes.last())
+        monitor.stop()
+    }
+
+    @Test
     fun `stream device masks decode in media routing priority`() {
         assertEquals(
             listOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER),
