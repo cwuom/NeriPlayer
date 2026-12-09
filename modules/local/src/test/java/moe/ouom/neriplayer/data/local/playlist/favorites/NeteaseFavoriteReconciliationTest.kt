@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -91,5 +92,34 @@ class NeteaseFavoriteReconciliationTest {
         assertEquals(emptySet<Long>(), retainedPlan.addLocal)
         assertEquals(setOf(42L), remoteRemovedPlan.removeLocal)
         assertEquals(merged, remoteRemovedPlan.removeLocal.flatMap { localMap[it].orEmpty() })
+    }
+
+    @Test
+    fun rechecksLocalStateBeforeEachRemoteRemoval() = runBlocking {
+        var local = emptySet<Long>()
+        val remote = linkedSetOf(42L, 99L)
+        val previouslyShared = linkedSetOf(42L, 99L)
+        val unliked = mutableListOf<Long>()
+
+        applyNeteaseRemoteFavoriteRemovals(
+            candidates = linkedSetOf(42L, 99L),
+            remote = remote,
+            previouslyShared = previouslyShared,
+            isLocallyFavorited = { id -> id in local },
+            removeRemote = { id ->
+                unliked += id
+                if (id == 42L) local = setOf(42L, 99L)
+            }
+        )
+
+        assertEquals(listOf(42L), unliked)
+        assertEquals(setOf(99L), remote)
+        val nextPlan = planNeteaseFavoriteChanges(
+            local = local,
+            remote = remote,
+            previouslyShared = previouslyShared
+        )
+        assertEquals(setOf(42L), nextPlan.addRemote)
+        assertEquals(emptySet<Long>(), nextPlan.removeLocal)
     }
 }

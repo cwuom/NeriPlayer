@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.playlist.favorites
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
@@ -122,12 +124,15 @@ class NeteaseFavoriteSync(
     }
 
     private fun localSongs(repository: LocalPlaylistRepository): Map<Long, List<SongItem>> =
-        localNeteaseFavoriteSongs(FavoritesPlaylist.firstOrNull(repository.playlists.value)?.songs.orEmpty())
+        localSongs(repository.playlists.value)
+
+    private fun localSongs(playlists: List<LocalPlaylist>): Map<Long, List<SongItem>> =
+        localNeteaseFavoriteSongs(FavoritesPlaylist.firstOrNull(playlists)?.songs.orEmpty())
 
     private suspend fun reconcile(current: Snapshot) {
         val repository = requireLocalFavorites()
         val local = localSongs(repository)
-        val shared = settings.sharedNeteaseFavoriteIds(current.account)
+        val shared = settings.sharedNeteaseFavoriteIds(current.account).toMutableSet()
         val changes = planNeteaseFavoriteChanges(local.keys, current.ids, shared)
         val remote = current.ids.toMutableSet()
         val favorites = FavoritesPlaylist.firstOrNull(repository.playlists.value)
@@ -147,23 +152,35 @@ class NeteaseFavoriteSync(
                     changes.removeLocal.flatMap { local[it].orEmpty() }
                 )
             }
-            val latestLocal = localSongs(repository)
+            var observedPlaylists = repository.playlists.value
+            var latestLocal = localSongs(observedPlaylists)
             for (id in changes.addRemote intersect latestLocal.keys) {
                 currentCoroutineContext().ensureActive()
                 current.session.setLiked(id, true)
                 remote.add(id)
             }
-            for (id in changes.removeRemote - latestLocal.keys) {
-                currentCoroutineContext().ensureActive()
-                current.session.setLiked(id, false)
-                remote.remove(id)
-            }
+            applyNeteaseRemoteFavoriteRemovals(
+                candidates = changes.removeRemote,
+                remote = remote,
+                previouslyShared = shared,
+                isLocallyFavorited = { id ->
+                    val playlists = repository.playlists.value
+                    if (playlists !== observedPlaylists) {
+                        observedPlaylists = playlists
+                        latestLocal = localSongs(playlists)
+                    }
+                    id in latestLocal
+                },
+                removeRemote = { id -> current.session.setLiked(id, false) }
+            )
         } finally {
-            if (current.session.isCurrent) {
-                publish(current.copy(ids = remote.toSet()))
-                val localIds = localSongs(repository).keys
-                val confirmed = (shared intersect (localIds + remote)) + (localIds intersect remote)
-                settings.setSharedNeteaseFavoriteIds(current.account, confirmed)
+            withContext(NonCancellable) {
+                if (current.session.isCurrent) {
+                    publish(current.copy(ids = remote.toSet()))
+                    val localIds = localSongs(repository).keys
+                    val confirmed = (shared intersect (localIds + remote)) + (localIds intersect remote)
+                    settings.setSharedNeteaseFavoriteIds(current.account, confirmed)
+                }
             }
         }
         check(allDetailsLoaded) { "NetEase returned an incomplete song list" }

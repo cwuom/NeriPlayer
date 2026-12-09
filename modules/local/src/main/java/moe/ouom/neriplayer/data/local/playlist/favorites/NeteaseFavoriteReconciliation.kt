@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.playlist.favorites
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 
@@ -29,4 +31,22 @@ internal fun planNeteaseFavoriteChanges(
         addRemote = localOnly - previouslyShared,
         removeRemote = remoteOnly intersect previouslyShared
     )
+}
+
+internal suspend fun applyNeteaseRemoteFavoriteRemovals(
+    candidates: Set<Long>,
+    remote: MutableSet<Long>,
+    previouslyShared: MutableSet<Long>,
+    isLocallyFavorited: (Long) -> Boolean,
+    removeRemote: (Long) -> Unit
+) {
+    for (id in candidates) {
+        currentCoroutineContext().ensureActive()
+        if (isLocallyFavorited(id)) continue
+
+        removeRemote(id)
+        remote.remove(id)
+        // A confirmed removal ends the shared membership. A new local favorite can sync back.
+        previouslyShared.remove(id)
+    }
 }
