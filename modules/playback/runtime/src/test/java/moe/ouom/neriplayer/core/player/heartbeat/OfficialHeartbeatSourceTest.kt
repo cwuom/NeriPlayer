@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.player.heartbeat
 
-import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
-import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.core.player.queue.heartbeat.DislikeBlockingRule
+import moe.ouom.neriplayer.core.player.queue.heartbeat.DislikeTarget
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,51 +16,49 @@ class OfficialHeartbeatSourceTest {
 
     @Test
     fun `notifies when the last allowed use reaches the limit`() {
-        val entry = DislikeEntry(
-            key = "netease:1",
-            kind = DislikeKind.SONG,
-            suppressCount = 3,
-            suppressUsed = 2,
-            createdAtMs = 0L,
-        )
+        val rule = rule(suppressCount = 3, suppressUsed = 2)
 
-        assertTrue(shouldNotifySuppressExhausted(entry, retryLimit = 3))
+        assertTrue(shouldNotifySuppressExhausted(rule, retryLimit = 3))
     }
 
     @Test
     fun `does not notify before the last allowed use`() {
-        val entry = DislikeEntry(
-            key = "netease:1",
-            kind = DislikeKind.SONG,
-            suppressCount = 3,
-            suppressUsed = 1,
-            createdAtMs = 0L,
-        )
+        val rule = rule(suppressCount = 3, suppressUsed = 1)
 
-        assertFalse(shouldNotifySuppressExhausted(entry, retryLimit = 3))
+        assertFalse(shouldNotifySuppressExhausted(rule, retryLimit = 3))
     }
 
     @Test
     fun `does not notify for a date-only entry`() {
-        val entry = DislikeEntry(
-            key = "netease:1",
-            kind = DislikeKind.SONG,
-            blockUntilMs = 10_000L,
-            createdAtMs = 0L,
-        )
+        val rule = rule(blockUntilMs = 10_000L)
 
-        assertFalse(shouldNotifySuppressExhausted(entry, retryLimit = 2))
+        assertFalse(shouldNotifySuppressExhausted(rule, retryLimit = 2))
     }
 
     @Test
     fun `notifies for a legacy entry following the global default`() {
-        val entry = DislikeEntry(
-            key = "netease:1",
-            kind = DislikeKind.SONG,
-            suppressUsed = 1,
-            createdAtMs = 0L,
-        )
+        val rule = rule(suppressUsed = 1)
 
-        assertTrue(shouldNotifySuppressExhausted(entry, retryLimit = 2))
+        assertTrue(shouldNotifySuppressExhausted(rule, retryLimit = 2))
     }
+
+    /** 测试替身：只承载提示判定需要的字段。 */
+    private data class TestRule(
+        override val key: String = "netease:1",
+        override val target: DislikeTarget = DislikeTarget.SONG,
+        override val suppressCount: Int? = null,
+        override val suppressUsed: Int = 0,
+        override val blockUntilMs: Long? = null,
+        override val permanent: Boolean = false,
+    ) : DislikeBlockingRule
+
+    private fun rule(
+        suppressCount: Int? = null,
+        suppressUsed: Int = 0,
+        blockUntilMs: Long? = null,
+    ) = TestRule(
+        suppressCount = suppressCount,
+        suppressUsed = suppressUsed,
+        blockUntilMs = blockUntilMs,
+    )
 }
