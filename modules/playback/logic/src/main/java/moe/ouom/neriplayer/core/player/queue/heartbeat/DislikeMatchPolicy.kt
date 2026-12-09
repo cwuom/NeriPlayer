@@ -74,6 +74,18 @@ fun DislikeBlockingRule.effectiveSuppressCount(defaultSuppressCount: Int): Int? 
     suppressCount ?: defaultSuppressCount.takeIf { it > 0 }
 
 /**
+ * 只启用日期拉黑的记录：没有显式抑制次数、但有截止时间。
+ *
+ * 这类记录在 [isBlockingAt] 里只看 `nowMs < blockUntilMs`，完全不参考
+ * `suppressUsed`，因此不能套用「重试用尽即放行」：放行一次之后下次仍会
+ * 判定为拦截，于是每次选歌都先拦再放，日期拉黑等于没设。
+ *
+ * 定义在本模块而不是 runtime：判定语义属于这一层，runtime 只做映射与调度。
+ */
+val DislikeBlockingRule.isDateOnlyPolicy: Boolean
+    get() = suppressCount == null && blockUntilMs != null
+
+/**
  * 找出当前拦截 [song] 的第一条记录；没有则返回 null。
  *
  * 放在 `playback/logic` 而不是 `playback/runtime`：本模块不依赖网络与平台类型，
