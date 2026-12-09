@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.core.player.queue.heartbeat.DislikeTarget
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatNextTrackSelector
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.core.player.queue.heartbeat.effectiveSuppressCount
+import moe.ouom.neriplayer.core.player.queue.heartbeat.isDateOnlyPolicy
 import moe.ouom.neriplayer.core.player.queue.heartbeat.matchBlockingEntry
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.model.SongItem
@@ -244,13 +245,3 @@ internal fun shouldNotifySuppressExhausted(entry: DislikeBlockingRule, retryLimi
         (entry.suppressCount == null && entry.blockUntilMs == null)
     return usesSuppressPolicy && entry.suppressUsed + 1 >= retryLimit
 }
-
-/**
- * 只启用日期拉黑的条目：没有显式抑制次数、但有截止时间。
- *
- * 这类条目在 [isBlockingAt] 里只看 `nowMs < blockUntilMs`，完全不参考
- * `suppressUsed`，所以不能走「重试用尽即放行」那条路：放行一次之后
- * 下次仍会判定为拦截，于是每次切歌都先拦再放，日期拉黑等于没设。
- */
-internal val DislikeBlockingRule.isDateOnlyPolicy: Boolean
-    get() = suppressCount == null && blockUntilMs != null
