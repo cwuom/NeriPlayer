@@ -35,13 +35,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
-import moe.ouom.neriplayer.core.update.AppUpdateNoteSection
 import moe.ouom.neriplayer.core.update.AppUpdateNotes
+import moe.ouom.neriplayer.core.update.AppUpdateNotesMarkdown
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 
-/** 先给出摘要和未列出的条数，完整日志按需展开，长日志不会把操作按钮挤出屏幕 */
+/** 先给出摘要和未列出的条数，完整日志按需展开并按 Markdown 原样渲染，长日志不会把操作按钮挤出屏幕 */
 @Composable
 internal fun AppUpdateReleaseNotes(notes: String) {
     val sections = remember(notes) { AppUpdateNotes.parse(notes) }
@@ -74,9 +74,9 @@ internal fun AppUpdateReleaseNotes(notes: String) {
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                sections.forEach { AppUpdateNoteSectionView(it) }
-            }
+            // 只在展开后解析，收起时不为完整日志付出解析和组合开销
+            val blocks = remember(notes) { AppUpdateNotesMarkdown.parse(notes) }
+            AppUpdateMarkdownNotes(blocks)
         }
         Row(
             modifier = Modifier
@@ -99,21 +99,6 @@ internal fun AppUpdateReleaseNotes(notes: String) {
                 modifier = Modifier.size(18.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun AppUpdateNoteSectionView(section: AppUpdateNoteSection) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (section.title.isNotBlank()) {
-            Text(
-                text = section.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        section.items.forEach { AppUpdateNoteBullet(it.text) }
     }
 }
 
