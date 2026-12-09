@@ -5,13 +5,21 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRouting
+import android.media.AudioTrack
+import android.os.Looper
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 class AudioOutputRouteMonitorTest {
     @Test
@@ -27,7 +35,7 @@ class AudioOutputRouteMonitorTest {
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
         val routes = mutableListOf<AudioOutputRoute>()
-        val monitor = AudioOutputRouteMonitor(context) { routes += it }
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
 
         monitor.start()
         assertEquals(AudioOutputRoute.BLUETOOTH, routes.last())
@@ -70,4 +78,66 @@ class AudioOutputRouteMonitorTest {
             `when`(it.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)).thenReturn(streamType)
             `when`(it.getIntExtra("android.media.EXTRA_VOLUME_STREAM_DEVICES", 0)).thenReturn(devices)
         }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class AudioOutputRouteMonitorPlaybackTest {
+    @Test
+    fun `playing track takes priority over connected devices and follows same-type reroutes`() {
+        fun device(type: Int, name: String) = mock(AudioDeviceInfo::class.java).also {
+            `when`(it.type).thenReturn(type)
+            `when`(it.productName).thenReturn(name)
+        }
+        val speaker = device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone")
+        val buds = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Buds")
+        val car = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car")
+        val manager = mock(AudioManager::class.java)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(speaker, buds, car))
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
+        val outputs = mutableListOf<AudioEffectsOutput>()
+        val monitor = AudioOutputRouteMonitor(context, outputs::add)
+        val track = mock(AudioTrack::class.java)
+        var current = speaker
+        `when`(track.routedDevice).thenAnswer { current }
+
+        monitor.onTrackPlayback(track, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(AudioOutputRoute.SPEAKER, outputs.last().route)
+        val listener = mockingDetails(track).invocations.single { it.method.name == "addOnRoutingChangedListener" }
+            .getArgument<AudioRouting.OnRoutingChangedListener>(0)
+        for (output in listOf(buds, car, buds)) {
+            current = output
+            listener.onRoutingChanged(track)
+            assertEquals("bluetooth:${output.productName}", outputs.last().deviceKey)
+        }
+        for (type in listOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC)) {
+            for (name in listOf("TV", "Projector", "TV", "HDMI", "HDMI_eARC", android.os.Build.MODEL, "")) {
+                current = device(type, name)
+                listener.onRoutingChanged(track)
+                assertEquals(AudioOutputRoute.HDMI, outputs.last().route)
+                val expected = if (name in listOf("TV", "Projector")) "hdmi:$name" else null
+                assertEquals(expected, outputs.last().deviceKey)
+            }
+        }
+        assertEquals(listOf(AudioDeviceInfo.TYPE_HDMI_EARC), audioOutputTypesForStreamDevices(0x40001))
+        val dac = AudioEffectsOutput.fromProductName(AudioOutputRoute.USB, "Buds")
+        monitor.onNativeOutputChanged(dac)
+        assertEquals("usb:Buds", outputs.last().deviceKey)
+        current = speaker
+        listener.onRoutingChanged(track)
+        assertEquals(dac, outputs.last())
+        monitor.onNativeOutputChanged(null)
+        assertEquals(AudioOutputRoute.SPEAKER, outputs.last().route)
+        val count = outputs.size
+        monitor.onTrackPlayback(track, false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(count, outputs.size)
+        verify(track).removeOnRoutingChangedListener(listener)
+        monitor.stop()
+        listener.onRoutingChanged(track)
+        assertEquals(count, outputs.size)
+    }
 }
