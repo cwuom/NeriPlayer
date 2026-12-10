@@ -103,8 +103,13 @@ internal fun AudioOutputRoute.Companion.fromDeviceType(type: Int): AudioOutputRo
  * 蓝牙 > 有线 > USB > HDMI > 其他外接 > 内置扬声器
  */
 internal fun resolveAudioOutputRoute(routedTypes: List<Int>, connectedTypes: Collection<Int>): AudioOutputRoute {
-    routedTypes.firstNotNullOfOrNull { AudioOutputRoute.fromDeviceType(it) }?.let { return it }
-    val connected = connectedTypes.mapNotNull { AudioOutputRoute.fromDeviceType(it) }.toSet()
+    // FM 输出只给收音机用，带收音机芯片的机型会把它常驻在输出列表里，媒体策略不会因此离开扬声器。
+    val routed = routedTypes.filter { it != AudioDeviceInfo.TYPE_FM }.ifEmpty { routedTypes }
+    routed.firstNotNullOfOrNull { AudioOutputRoute.fromDeviceType(it) }?.let { return it }
+    val connected = connectedTypes
+        .filter { it != AudioDeviceInfo.TYPE_FM }
+        .mapNotNull { AudioOutputRoute.fromDeviceType(it) }
+        .toSet()
     return listOf(
         AudioOutputRoute.BLUETOOTH,
         AudioOutputRoute.WIRED,
@@ -220,7 +225,20 @@ internal class AudioOutputRouteMonitor(
         val routedTypes = musicStreamDeviceTypes.filter { it in types }
         val candidates = connected.filter { it.type in routedTypes }
         if (candidates.size == 1) return describeRoutedOutputs(candidates)
-        return AudioEffectsOutput(resolveAudioOutputRoute(routedTypes, types))
+        return AudioEffectsOutput(inferRoute(routedTypes, types))
+    }
+
+    private var lastInferredEvidence: String? = null
+
+    private fun inferRoute(routedTypes: List<Int>, connectedTypes: List<Int>): AudioOutputRoute {
+        val route = resolveAudioOutputRoute(routedTypes, connectedTypes)
+        // 厂商的常驻输出设备无法在开发机复现，推断依据变化时记一笔，方便从用户日志确认。
+        val evidence = "route=$route connected=$connectedTypes stream=$musicStreamDeviceTypes"
+        if (evidence != lastInferredEvidence) {
+            lastInferredEvidence = evidence
+            NPLogger.d("NERI-AudioEffects", "inferred output $evidence")
+        }
+        return route
     }
 
     private fun registerStreamDevicesReceiver() {
