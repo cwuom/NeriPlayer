@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
 import android.media.session.MediaSession
+import android.view.KeyEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.service.car.CarPlaybackBinder
 import moe.ouom.neriplayer.core.player.service.lifecycle.ScreenInteractiveMonitor
 import moe.ouom.neriplayer.core.player.service.presentation.AndroidPlaybackServicePresentationPort
+import moe.ouom.neriplayer.core.player.service.presentation.mediaButtonKeyEvent
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -36,6 +38,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.spy
@@ -72,6 +75,22 @@ class AudioPlayerServiceStartupTest {
         assertTrue(shadow.isLastForegroundNotificationAttached)
         assertFalse(serviceFlag("playerRuntimeReady"))
         assertNotNull(serviceField("playerInitializationJob").get(service))
+    }
+
+    @Test
+    fun `a wake up key reaches the session before the runtime is ready and is not replayed`() = withFixture {
+        val dispatchedKeys = observeMediaButtons()
+        create()
+
+        startWithMediaButton(KeyEvent.KEYCODE_HEADSETHOOK, 1)
+
+        assertFalse(serviceFlag("playerRuntimeReady"))
+        assertEquals(listOf(KeyEvent.KEYCODE_HEADSETHOOK), dispatchedKeys)
+        assertEquals(1, queuedCount("pendingStartCommands"))
+
+        service.drainPendingStartCommands()
+
+        assertEquals(listOf(KeyEvent.KEYCODE_HEADSETHOOK), dispatchedKeys)
     }
 
     @Test
@@ -294,6 +313,13 @@ class AudioPlayerServiceStartupTest {
             AudioPlayerService.createSyncIntent(service, "startup_test"), 0, startId,
         )
 
+        fun startWithMediaButton(keyCode: Int, startId: Int) = service.onStartCommand(
+            Intent(Intent.ACTION_MEDIA_BUTTON)
+                .setClass(service, AudioPlayerService::class.java)
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
+            0, startId,
+        )
+
         fun startForegroundSync(source: String, startId: Int) {
             assertTrue(AudioPlayerService.startSyncService(application, source, forceForeground = true))
             val intent = requireNotNull(shadowOf(application).nextStartedService)
@@ -336,6 +362,17 @@ class AudioPlayerServiceStartupTest {
                 invocation.callRealMethod()
             }.`when`(port).initializeSession(callback)
             serviceField("presentationPortDelegate").set(service, lazy { port })
+        }
+
+        fun observeMediaButtons(): List<Int> {
+            val keyCodes = mutableListOf<Int>()
+            val port = spy(AndroidPlaybackServicePresentationPort(service))
+            doAnswer { invocation ->
+                mediaButtonKeyEvent(invocation.getArgument(0))?.let { keyCodes += it.keyCode }
+                null
+            }.`when`(port).dispatchMediaButtonIntent(any())
+            serviceField("presentationPortDelegate").set(service, lazy { port })
+            return keyCodes
         }
 
         fun assertDeferredRuntime() {

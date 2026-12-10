@@ -136,6 +136,17 @@ class CarMediaSessionCallbackTest {
     }
 
     @Test
+    fun `a double click resolved during player initialization stays a single skip`() {
+        val port = FakePort().apply { ready = false }
+        val callback = CarMediaSessionCallback(port)
+        callback.headsetClicks(2)
+        port.fireClickTimeout()
+        assertTrue(port.calls.isEmpty())
+        port.pending.single().invoke()
+        assertEquals(listOf("next"), port.calls)
+    }
+
+    @Test
     fun `dedicated next key is left to the system handler`() {
         val port = FakePort()
         val callback = CarMediaSessionCallback(port)

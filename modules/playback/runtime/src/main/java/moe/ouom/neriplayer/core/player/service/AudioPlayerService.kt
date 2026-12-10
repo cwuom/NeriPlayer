@@ -73,6 +73,7 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.ViewConfiguration
 import androidx.annotation.DrawableRes
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -609,7 +610,24 @@ class AudioPlayerService : Service() {
             "runtimeReady=$playerRuntimeReady allowRestart=$allowServiceRestart"
     }
 
-    private fun drainPendingStartCommands() {
+    private fun deferStartCommandUntilRuntimeReady(intent: Intent?, flags: Int, startId: Int) {
+        // 会话此时已能直接收到后续按键，首个按键若等到就绪才重放，一次双击会被拆成两次单击
+        dispatchMediaButtonIntent(intent)
+        val deferredIntent = intent?.let {
+            Intent(it).apply {
+                removeExtra(EXTRA_FOREGROUND_START_REQUESTED)
+                removeExtra(Intent.EXTRA_KEY_EVENT)
+            }
+        }
+        pendingStartCommands.addLast(PendingStartCommand(deferredIntent, flags, startId))
+        NPLogger.d(
+            "NERI-APS",
+            "Deferring start command until player runtime is ready: action=${intent?.action} startId=$startId"
+        )
+    }
+
+    @VisibleForTesting
+    internal fun drainPendingStartCommands() {
         if (pendingStartCommands.isEmpty()) return
         val commands = pendingStartCommands.toList()
         pendingStartCommands.clear()
@@ -1308,17 +1326,7 @@ class AudioPlayerService : Service() {
         if (!playerRuntimeReady) startPlaybackService()
         hasReceivedStartCommand = true
         if (!playerRuntimeReady) {
-            pendingStartCommands.addLast(
-                PendingStartCommand(
-                    intent = intent?.let { Intent(it).apply { removeExtra(EXTRA_FOREGROUND_START_REQUESTED) } },
-                    flags = flags,
-                    startId = startId,
-                )
-            )
-            NPLogger.d(
-                "NERI-APS",
-                "Deferring start command until player runtime is ready: action=$action startId=$startId"
-            )
+            deferStartCommandUntilRuntimeReady(intent, flags, startId)
             return if (
                 shouldUseStickyStartModeWhilePlayerRuntimeInitializes(
                     hasExplicitAction = action != null, isMediaButton = action == Intent.ACTION_MEDIA_BUTTON

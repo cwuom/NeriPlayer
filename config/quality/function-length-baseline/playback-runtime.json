@@ -18,7 +18,7 @@
   },
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/AudioPlayerService.kt": {
     "AudioPlayerService.finishPlayerRuntimeSetup()": 332,
-    "AudioPlayerService.onStartCommand(Intent?,Int,Int)": 216
+    "AudioPlayerService.onStartCommand(Intent?,Int,Int)": 206
   },
   "modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/service/lyrics/XiaomiSuperIslandLyricBridge.kt": {
     "XiaomiSuperIslandLyricBridge.buildNotification(SongItem,String,String,Int,Int,XiaomiSuperIslandArtwork?,XiaomiSuperIslandSettings)": 171
