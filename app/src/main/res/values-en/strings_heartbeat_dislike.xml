@@ -1,77 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Search & toolbar -->
-    <string name="heartbeat_dislike_search_hint">Search title or artist</string>
+    <string name="heartbeat_dislike_kind_all">All</string>
+    <string name="heartbeat_dislike_kind_song">Songs</string>
+    <string name="heartbeat_dislike_kind_artist">Artists</string>
+    <string name="heartbeat_dislike_kind_song_single">Song</string>
+    <string name="heartbeat_dislike_kind_artist_single">Artist</string>
+    <string name="heartbeat_dislike_overview_blocking">blocked right now</string>
+    <string name="heartbeat_dislike_status_permanent">Forever</string>
+    <string name="heartbeat_dislike_status_count">By skips</string>
+    <string name="heartbeat_dislike_status_date">Timed</string>
+    <string name="heartbeat_dislike_status_expired">Expired</string>
+    <string name="heartbeat_dislike_default_label">Default for new marks</string>
+    <string name="heartbeat_dislike_default_hint">Applies to songs and artists you mark from now on</string>
+    <string name="heartbeat_dislike_template_permanent">Block forever</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">Search songs or artists</string>
     <string name="heartbeat_dislike_sort">Sort</string>
-    <string name="heartbeat_dislike_selection_enter">Select</string>
-    <string name="heartbeat_dislike_selection_exit">Exit selection</string>
-
-    <!-- Filter menu -->
-    <string name="heartbeat_dislike_filter_all">All</string>
-    <string name="heartbeat_dislike_filter_permanent">Permanent</string>
-    <string name="heartbeat_dislike_filter_suppress">Skip limit</string>
-    <string name="heartbeat_dislike_filter_date">Timed</string>
-    <string name="heartbeat_dislike_filter_expired">Expired</string>
-    <string name="heartbeat_dislike_filter_current">Current</string>
-
-    <!-- Sort fields and direction -->
-    <string name="heartbeat_dislike_sort_name">Name</string>
-    <string name="heartbeat_dislike_sort_created">Added time</string>
-    <string name="heartbeat_dislike_sort_ascending">Ascending</string>
-    <string name="heartbeat_dislike_sort_descending">Descending</string>
-    <string name="heartbeat_dislike_sort_toggle">Flip</string>
-
-    <!-- Kind filter -->
-    <string name="heartbeat_dislike_kind_title">Type</string>
-
-    <!-- Global default skip limit -->
-    <string name="heartbeat_dislike_default_title">Default skip limit</string>
-    <string name="heartbeat_dislike_default_value">%1$d×</string>
-    <string name="heartbeat_dislike_default_desc">Newly marked songs inherit this value. Lowering it moves entries whose used count exceeds the new limit to the Expired tab.</string>
-
-    <!-- Selection bar -->
-    <string name="heartbeat_dislike_selected_count">%1$d selected</string>
+    <string name="heartbeat_dislike_sort_recent">Newest first</string>
+    <string name="heartbeat_dislike_sort_oldest">Oldest first</string>
+    <string name="heartbeat_dislike_sort_name_asc">Name A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">Name Z–A</string>
+    <string name="heartbeat_dislike_select">Select</string>
     <string name="heartbeat_dislike_select_all">Select all</string>
-    <string name="heartbeat_dislike_deselect_all">Deselect all</string>
-    <string name="heartbeat_dislike_remove_selected">Remove</string>
-
-    <!-- Confirmation dialogs -->
-    <string name="heartbeat_dislike_confirm_remove_title">Remove from list</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Remove the %1$d selected entries? They will no longer be filtered.</string>
+    <string name="heartbeat_dislike_deselect_all">Select none</string>
+    <string name="heartbeat_dislike_exit_selection">Exit selection</string>
+    <string name="heartbeat_dislike_batch_edit">Change rule</string>
+    <string name="heartbeat_dislike_remove">Remove</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Heartbeat mode may recommend them again.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Remove</string>
-    <string name="heartbeat_dislike_confirm_default_title">Change default skip limit</string>
-    <string name="heartbeat_dislike_confirm_default_message">%1$d entries already used more skips than the new default. They will move to the Expired tab.</string>
-    <string name="heartbeat_dislike_confirm">Confirm</string>
     <string name="heartbeat_dislike_cancel">Cancel</string>
-
-    <!-- Empty states -->
-    <string name="heartbeat_dislike_empty_query">No entry matches \"%1$s\"</string>
-    <string name="heartbeat_dislike_empty_expired">No expired entries</string>
-    <string name="heartbeat_dislike_empty_default">Nothing marked yet</string>
-    <string name="heartbeat_dislike_empty_hint">Tap \"Don\'t like this song\" in the player overflow menu and it shows up here</string>
-
-    <!-- Detail sheet -->
-    <string name="heartbeat_dislike_policy_suppress">Skip limit</string>
-    <string name="heartbeat_dislike_policy_suppress_value">%1$d×</string>
-    <string name="heartbeat_dislike_policy_suppress_slider">Skip limit %1$d×</string>
-    <string name="heartbeat_dislike_policy_date">Timed block</string>
-    <string name="heartbeat_dislike_policy_date_value">%1$d d</string>
-    <string name="heartbeat_dislike_policy_date_slider">Block for %1$d d</string>
-    <string name="heartbeat_dislike_policy_permanent">Permanent block</string>
-    <string name="heartbeat_dislike_policy_remove">Remove from list</string>
-    <string name="heartbeat_dislike_policy_note">Note: skip limit and timed block release the entry as soon as either one is met; when none is selected, the default policy applies</string>
-
-    <!-- Inline policy labels -->
-    <string name="heartbeat_dislike_label_permanent">Permanent</string>
-    <string name="heartbeat_dislike_label_suppress">Skip %1$d×</string>
-    <string name="heartbeat_dislike_label_block">Block %1$d d</string>
-    <string name="heartbeat_dislike_label_separator"> · </string>
-
-    <!-- Entry kind subtitles -->
-    <string name="heartbeat_dislike_kind_song">Song</string>
-    <string name="heartbeat_dislike_kind_artist">Artist</string>
-    <!-- Detail dialog dismiss action -->
-    <string name="heartbeat_dislike_close">Close</string>
-    <!-- Bulk policy edit action in selection bar -->
-    <string name="heartbeat_dislike_batch_edit">Bulk edit</string>
+    <string name="heartbeat_dislike_empty_title">Nothing here yet</string>
+    <string name="heartbeat_dislike_empty_hint">While playing, open More and tap \"Don\'t like this song\" or \"Don\'t like this artist\". Heartbeat mode will stop recommending it.</string>
+    <string name="heartbeat_dislike_empty_filtered">Nothing matches this filter</string>
+    <string name="heartbeat_dislike_empty_query">No results for \"%1$s\"</string>
+    <string name="heartbeat_dislike_footer">Only used when Heartbeat mode picks songs. Expired items are removed after 2 days.</string>
+    <string name="heartbeat_dislike_artist_subtitle">Artist · all of their songs</string>
+    <string name="heartbeat_dislike_song_subtitle">Song</string>
+    <string name="heartbeat_dislike_unknown_song">Song %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">Artist %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">Forever</string>
+    <string name="heartbeat_dislike_badge_expired">Expired</string>
+    <string name="heartbeat_dislike_badge_days">%1$dd left</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$dd</string>
+    <string name="heartbeat_dislike_badge_count">%1$d/%2$d skips</string>
+    <string name="heartbeat_dislike_section_policy">Rule</string>
+    <string name="heartbeat_dislike_mode_permanent">Forever</string>
+    <string name="heartbeat_dislike_mode_temporary">For a while</string>
+    <string name="heartbeat_dislike_count_title">Lift after skips</string>
+    <string name="heartbeat_dislike_days_title">Lift after days</string>
+    <string name="heartbeat_dislike_both_hint">With both on, whichever runs out first lifts the block.</string>
+    <string name="heartbeat_dislike_decrease">Decrease</string>
+    <string name="heartbeat_dislike_increase">Increase</string>
+    <string name="heartbeat_dislike_policy_reset_note">Saving starts the skip count over.</string>
+    <string name="heartbeat_dislike_save">Save</string>
+    <string name="heartbeat_dislike_default_sheet_title">Default for new marks</string>
+    <string name="heartbeat_dislike_default_sheet_desc">Only affects songs and artists you mark from now on. Existing items keep their rule.</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">Skip counts start over.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">Blocked for good</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Heartbeat mode won\'t recommend it.</string>
+    <string name="heartbeat_dislike_hero_count_title">Skipped %1$d of %2$d times</string>
+    <string name="heartbeat_dislike_hero_count_done">Skips used up. Next time it comes up, it plays and you get a notice.</string>
+    <string name="heartbeat_dislike_hero_date_body">Back in rotation after %1$s</string>
+    <string name="heartbeat_dislike_hero_expired_title">Expired</string>
+    <string name="heartbeat_dislike_hero_both_note">Whichever runs out first lifts the block.</string>
+    <string name="heartbeat_dislike_marked_at">Marked on %1$s</string>
+    <string name="heartbeat_dislike_marked_early">Marked in an earlier version</string>
+    <string name="heartbeat_dislike_artist_picker_title">Which artist?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Heartbeat mode skips every song by the artists you pick.</string>
+    <string name="heartbeat_dislike_artist_picker_done">Done</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="one">Skip %d time</item>
+        <item quantity="other">Skip %d times</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="one">Block %d day</item>
+        <item quantity="other">Block %d days</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="one">Skipped when recommended, %d time</item>
+        <item quantity="other">Skipped when recommended, %d times</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="one">Blocked for %d day, then back in rotation</item>
+        <item quantity="other">Blocked for %d days, then back in rotation</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="one">%d skip</item>
+        <item quantity="other">%d skips</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="one">Remove %d item?</item>
+        <item quantity="other">Remove %d items?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="one">Change the rule for %d item</item>
+        <item quantity="other">Change the rule for %d items</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="one">Apply to %d item</item>
+        <item quantity="other">Apply to %d items</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="one">Back in rotation after %d more skip</item>
+        <item quantity="other">Back in rotation after %d more skips</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="one">Heartbeat mode treats it normally. Removed in %d day</item>
+        <item quantity="other">Heartbeat mode treats it normally. Removed in %d days</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
 </resources>

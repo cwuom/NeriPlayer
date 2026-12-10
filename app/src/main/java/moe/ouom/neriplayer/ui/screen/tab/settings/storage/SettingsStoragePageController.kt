@@ -136,6 +136,21 @@ internal class SettingsStorageDetailsController(
     }
 }
 
+/** 存储详情的刷新时机：打开清理缓存对话框时、进入存储详情页时。 */
+@Composable
+internal fun ObserveSettingsStorageDetails(
+    controller: SettingsStorageDetailsController,
+    showClearCacheDialog: Boolean,
+    activePage: SettingsPage?,
+) {
+    LaunchedEffect(showClearCacheDialog) {
+        if (showClearCacheDialog) controller.requestRefresh()
+    }
+    LaunchedEffect(activePage) {
+        controller.requestIfDetailsPage(activePage)
+    }
+}
+
 @Composable
 internal fun rememberSettingsStorageDetailsController(
     context: Context

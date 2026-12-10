@@ -1,77 +1,113 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 搜索与工具条 -->
-    <string name="heartbeat_dislike_search_hint">搜歌名/歌手</string>
-    <string name="heartbeat_dislike_sort">排序</string>
-    <string name="heartbeat_dislike_selection_enter">多选</string>
-    <string name="heartbeat_dislike_selection_exit">退出多选</string>
-
-    <!-- 分类下拉 -->
-    <string name="heartbeat_dislike_filter_all">全部</string>
-    <string name="heartbeat_dislike_filter_permanent">永久</string>
-    <string name="heartbeat_dislike_filter_suppress">抑制</string>
-    <string name="heartbeat_dislike_filter_date">日期</string>
-    <string name="heartbeat_dislike_filter_expired">失效</string>
-    <string name="heartbeat_dislike_filter_current">当前</string>
-
-    <!-- 排序字段与方向 -->
-    <string name="heartbeat_dislike_sort_name">名称</string>
-    <string name="heartbeat_dislike_sort_created">加入时间</string>
-    <string name="heartbeat_dislike_sort_ascending">升序</string>
-    <string name="heartbeat_dislike_sort_descending">降序</string>
-    <string name="heartbeat_dislike_sort_toggle">切换</string>
-
-    <!-- 类型筛选 -->
-    <string name="heartbeat_dislike_kind_title">类型</string>
-
-    <!-- 全局默认抑制次数 -->
-    <string name="heartbeat_dislike_default_title">默认抑制次数</string>
-    <string name="heartbeat_dislike_default_value">%1$d 次</string>
-    <string name="heartbeat_dislike_default_desc">新标记的歌曲继承该值；调低会让已用次数超标的条目进入失效页</string>
-
-    <!-- 多选操作条 -->
-    <string name="heartbeat_dislike_selected_count">已选 %1$d 条</string>
-    <string name="heartbeat_dislike_select_all">全选</string>
-    <string name="heartbeat_dislike_deselect_all">取消全选</string>
-    <string name="heartbeat_dislike_remove_selected">移出名单</string>
-
-    <!-- 确认对话框 -->
-    <string name="heartbeat_dislike_confirm_remove_title">移出名单</string>
-    <string name="heartbeat_dislike_confirm_remove_message">确认移出选中的 %1$d 条？移出后不再拦截对应歌曲。</string>
-    <string name="heartbeat_dislike_confirm_remove_action">移出</string>
-    <string name="heartbeat_dislike_confirm_default_title">调整默认抑制次数</string>
-    <string name="heartbeat_dislike_confirm_default_message">有 %1$d 条条目的抑制次数已超过新默认值，调整后它们将进入失效页。</string>
-    <string name="heartbeat_dislike_confirm">确认</string>
-    <string name="heartbeat_dislike_cancel">取消</string>
-
-    <!-- 空状态 -->
-    <string name="heartbeat_dislike_empty_query">没有匹配「%1$s」的条目</string>
-    <string name="heartbeat_dislike_empty_expired">没有失效的条目</string>
-    <string name="heartbeat_dislike_empty_default">还没有标记任何歌曲</string>
-    <string name="heartbeat_dislike_empty_hint">在播放页更多菜单点「不喜欢这首歌」就会出现在这里</string>
-
-    <!-- 详情面板 -->
-    <string name="heartbeat_dislike_policy_suppress">抑制次数</string>
-    <string name="heartbeat_dislike_policy_suppress_value">%1$d 次</string>
-    <string name="heartbeat_dislike_policy_suppress_slider">抑制次数 %1$d 次</string>
-    <string name="heartbeat_dislike_policy_date">日期拉黑</string>
-    <string name="heartbeat_dislike_policy_date_value">%1$d 天</string>
-    <string name="heartbeat_dislike_policy_date_slider">拉黑时间 %1$d 天</string>
-    <string name="heartbeat_dislike_policy_permanent">永久拉黑</string>
-    <string name="heartbeat_dislike_policy_remove">移出名单</string>
-    <string name="heartbeat_dislike_policy_note">注：抑制次数和日期拉黑二者命中一个即取消拉黑；均不选择时按默认执行</string>
-
-    <!-- 行内策略标签 -->
-    <string name="heartbeat_dislike_label_permanent">永久拉黑</string>
-    <string name="heartbeat_dislike_label_suppress">抑制%1$d次</string>
-    <string name="heartbeat_dislike_label_block">拉黑%1$d天</string>
-    <string name="heartbeat_dislike_label_separator">·</string>
-
-    <!-- 条目类型副标题 -->
+    <string name="heartbeat_dislike_kind_all">全部</string>
     <string name="heartbeat_dislike_kind_song">歌曲</string>
     <string name="heartbeat_dislike_kind_artist">歌手</string>
-    <!-- 重读弹窗的关闭按钮 -->
-    <string name="heartbeat_dislike_close">关闭</string>
-    <!-- 多选操作条的批量改策略按钮 -->
-    <string name="heartbeat_dislike_batch_edit">批量更改</string>
+    <string name="heartbeat_dislike_kind_song_single">歌曲</string>
+    <string name="heartbeat_dislike_kind_artist_single">歌手</string>
+    <string name="heartbeat_dislike_overview_blocking">项正在屏蔽</string>
+    <string name="heartbeat_dislike_status_permanent">永久</string>
+    <string name="heartbeat_dislike_status_count">计次</string>
+    <string name="heartbeat_dislike_status_date">限时</string>
+    <string name="heartbeat_dislike_status_expired">已失效</string>
+    <string name="heartbeat_dislike_default_label">新标记的默认处理</string>
+    <string name="heartbeat_dislike_default_hint">只影响之后标记的歌曲和歌手</string>
+    <string name="heartbeat_dislike_template_permanent">永久屏蔽</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">搜索歌名或歌手</string>
+    <string name="heartbeat_dislike_sort">排序</string>
+    <string name="heartbeat_dislike_sort_recent">最近标记</string>
+    <string name="heartbeat_dislike_sort_oldest">最早标记</string>
+    <string name="heartbeat_dislike_sort_name_asc">名称 A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">名称 Z–A</string>
+    <string name="heartbeat_dislike_select">选择</string>
+    <string name="heartbeat_dislike_select_all">全选</string>
+    <string name="heartbeat_dislike_deselect_all">全不选</string>
+    <string name="heartbeat_dislike_exit_selection">退出选择</string>
+    <string name="heartbeat_dislike_batch_edit">修改处理方式</string>
+    <string name="heartbeat_dislike_remove">移出名单</string>
+    <string name="heartbeat_dislike_confirm_remove_message">移出后，心动模式可能会重新推荐它们。</string>
+    <string name="heartbeat_dislike_confirm_remove_action">移出</string>
+    <string name="heartbeat_dislike_cancel">取消</string>
+    <string name="heartbeat_dislike_empty_title">名单还是空的</string>
+    <string name="heartbeat_dislike_empty_hint">播放时在「更多」里点「不喜欢这首歌」或「不喜欢这位歌手」，心动模式就不会再推荐。</string>
+    <string name="heartbeat_dislike_empty_filtered">没有符合条件的条目</string>
+    <string name="heartbeat_dislike_empty_query">没有找到「%1$s」</string>
+    <string name="heartbeat_dislike_footer">名单只在心动模式补歌时生效；失效的条目会在 2 天后自动移出。</string>
+    <string name="heartbeat_dislike_artist_subtitle">歌手 · 屏蔽全部作品</string>
+    <string name="heartbeat_dislike_song_subtitle">歌曲</string>
+    <string name="heartbeat_dislike_unknown_song">歌曲 %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">歌手 %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">永久</string>
+    <string name="heartbeat_dislike_badge_expired">已失效</string>
+    <string name="heartbeat_dislike_badge_days">剩 %1$d 天</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d 天</string>
+    <string name="heartbeat_dislike_badge_count">%1$d/%2$d 次</string>
+    <string name="heartbeat_dislike_section_policy">处理方式</string>
+    <string name="heartbeat_dislike_mode_permanent">永久屏蔽</string>
+    <string name="heartbeat_dislike_mode_temporary">暂时屏蔽</string>
+    <string name="heartbeat_dislike_count_title">按次数恢复</string>
+    <string name="heartbeat_dislike_days_title">按天数恢复</string>
+    <string name="heartbeat_dislike_both_hint">两项都开启时，任意一项到期就恢复推荐。</string>
+    <string name="heartbeat_dislike_decrease">减少</string>
+    <string name="heartbeat_dislike_increase">增加</string>
+    <string name="heartbeat_dislike_policy_reset_note">保存后，已跳过的次数会重新计算。</string>
+    <string name="heartbeat_dislike_save">保存</string>
+    <string name="heartbeat_dislike_default_sheet_title">新标记的默认处理</string>
+    <string name="heartbeat_dislike_default_sheet_desc">只影响之后标记的歌曲和歌手，已有条目保持不变。</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">已跳过的次数会重新计算。</string>
+    <string name="heartbeat_dislike_hero_permanent_title">永久屏蔽中</string>
+    <string name="heartbeat_dislike_hero_permanent_body">心动模式不会再推荐它。</string>
+    <string name="heartbeat_dislike_hero_count_title">已跳过 %1$d / %2$d 次</string>
+    <string name="heartbeat_dislike_hero_count_done">次数已用完，下次被推荐时会照常播放并提示你。</string>
+    <string name="heartbeat_dislike_hero_date_body">%1$s 后恢复推荐</string>
+    <string name="heartbeat_dislike_hero_expired_title">已失效</string>
+    <string name="heartbeat_dislike_hero_both_note">任意一项到期就恢复推荐。</string>
+    <string name="heartbeat_dislike_marked_at">标记于 %1$s</string>
+    <string name="heartbeat_dislike_marked_early">在旧版本中标记</string>
+    <string name="heartbeat_dislike_artist_picker_title">不喜欢哪位歌手？</string>
+    <string name="heartbeat_dislike_artist_picker_desc">选中歌手的所有作品都不会被心动模式推荐。</string>
+    <string name="heartbeat_dislike_artist_picker_done">完成</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="other">跳过 %d 次</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="other">屏蔽 %d 天</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="other">被推荐到时跳过，满 %d 次后放行</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="other">屏蔽 %d 天，到期后恢复推荐</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="other">%d 次</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="other">已选 %d 项</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="other">移出 %d 项？</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="other">修改 %d 项的处理方式</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="other">应用到 %d 项</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="other">还剩 %d 天</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="other">再跳过 %d 次后恢复推荐</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="other">心动模式会照常推荐，%d 天后自动移出名单</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="other">%d 项</item>
+    </plurals>
 </resources>

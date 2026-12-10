@@ -93,7 +93,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButto
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.HeartbeatDislikeOverlays
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.heartbeatDetailPageItems
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.rememberHeartbeatDislikePageState
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsGitHubDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsPreferenceDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsWebDavDialogs
@@ -157,6 +159,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.shouldShowSettingsD
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.tab.settings.playback.rememberSettingsQualityPresentation
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.openStorageSystemSettings
+import moe.ouom.neriplayer.ui.screen.tab.settings.storage.ObserveSettingsStorageDetails
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberSettingsStorageDetailsController
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberSettingsStorageSelectionState
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsDownloadsPageItems
@@ -300,13 +303,9 @@ internal fun SettingsScreen(
     )
     val storageDetailsController = rememberSettingsStorageDetailsController(context)
     var isClearingStorageCache by remember { mutableStateOf(false) }
-    LaunchedEffect(storageSelection.showClearCacheDialog) {
-        if (storageSelection.showClearCacheDialog) storageDetailsController.requestRefresh()
-    }
-    LaunchedEffect(activeSettingsPage) {
-        storageDetailsController.requestIfDetailsPage(activeSettingsPage)
-    }
+    ObserveSettingsStorageDetails(storageDetailsController, storageSelection.showClearCacheDialog, activeSettingsPage)
     ObserveSettingsBackupPlaylistCount(activeSettingsPage, context, backupTransfer)
+    val heartbeatDislikeState = rememberHeartbeatDislikePageState(activeSettingsPage == SettingsPage.HeartbeatDislike)
     val homeTopAppBarState = navigation.homeTopAppBarState
     val detailTopAppBarStates = navigation.detailTopAppBarStates
     val detailListStates = navigation.detailListStates
@@ -359,7 +358,7 @@ internal fun SettingsScreen(
 
                     settingsStorageProcessingItem(selectedPage, downloadDirectorySettings)
 
-                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + heartbeatDetailPageItems() + mapOf<SettingsPage, LazyListScope.() -> Unit>(
+                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + heartbeatDetailPageItems(heartbeatDislikeState) + mapOf<SettingsPage, LazyListScope.() -> Unit>(
                         SettingsPage.General to {
                             miuixSettingsSectionCardItem("${selectedPage.name}:content") {
                                 AutoSettingsSwitchItems(
@@ -1214,7 +1213,9 @@ internal fun SettingsScreen(
                     homeContent = settingsHomeContent,
                     detailContent = settingsDetailContent,
                     detailListStates = detailListStates,
-                    detailTopAppBarStates = detailTopAppBarStates
+                    detailTopAppBarStates = detailTopAppBarStates,
+                    // 名单页多选时的操作条与面板画在详情区外层，不随列表滚动
+                    overlay = { HeartbeatDislikeOverlays(heartbeatDislikeState, it == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)) }
                 ) {
                     settingsDetailContent(requestedDetailPage)
                 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -103,7 +104,7 @@ private val settingsCardShape: Shape
     @Composable get() = if (NeriDesign.isClean) NeriDesign.tokens.groupShape else MiuixCardShape
 
 /** Opaque tonal cards on a plain canvas; both styles turn translucent only over a custom background */
-private val settingsCardFallbackColor: Color
+internal val settingsCardFallbackColor: Color
     @Composable get() {
         val overImage = LocalHasCustomBackground.current
         return if (NeriDesign.isClean) {
@@ -131,7 +132,7 @@ private val settingsCardGlassEnabled: Boolean
 private const val MaterialCardOverBackgroundAlpha = 0.82f
 private const val CleanCardOverBackgroundAlpha = 0.66f
 
-private val settingsListSpacing: Dp
+internal val settingsListSpacing: Dp
     @Composable get() = 16.dp
 
 @Composable
@@ -552,17 +553,21 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
     detailContent: (LazyListScope.(SettingsPage) -> Unit)? = null,
     detailListStates: Map<SettingsPage, LazyListState>? = null,
     detailTopAppBarStates: Map<SettingsPage, TopAppBarState>? = null,
+    // 浮在详情页之上、不随列表滚动的内容（例如多选操作条），参数是当前详情页
+    overlay: @Composable BoxScope.(SettingsPage?) -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {
     if (!splitLayout) {
-        MiuixSettingsDetailScaffold(
-            title = title,
-            onBack = onBack,
-            listState = listState,
-            topAppBarState = topAppBarState,
-            modifier = modifier,
-            content = content
-        )
+        Box(modifier = modifier.fillMaxSize()) {
+            MiuixSettingsDetailScaffold(
+                title = title,
+                onBack = onBack,
+                listState = listState,
+                topAppBarState = topAppBarState,
+                content = content
+            )
+            overlay(selectedPage)
+        }
         return
     }
     val isolateAdvancedGlassTransitions = LocalAdvancedGlassController.current.isEnabled
@@ -624,6 +629,7 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
                     }
                 }
             }
+            overlay(selectedPage)
         }
     }
 }
