@@ -60,7 +60,7 @@ class BackupDislikeFieldsTest {
             {
               "version":"2.3",
               "dislikeEntries":[
-                {"key":"artist:逃跑计划","kind":"$DISLIKE_KIND_ARTIST","suppressCount":4,"suppressUsed":2,"permanent":false,"createdAtMs":100,"updatedAtMs":200}
+                {"key":"artist:逃跑计划","kind":"$DISLIKE_KIND_ARTIST","suppressCount":4,"suppressUsed":2,"permanent":false,"createdAtMs":100,"updatedAtMs":200,"title":"逃跑计划","subtitle":"歌手"}
               ],
               "dislikeDeletions":[{"key":"netease:9","kind":"SONG","deletedAt":300}]
             }
@@ -73,10 +73,56 @@ class BackupDislikeFieldsTest {
             assertEquals(4, entry.suppressCount)
             assertEquals(2, entry.suppressUsed)
             assertEquals(200L, entry.updatedAtMs)
+            assertEquals("逃跑计划", entry.title)
+            assertEquals("歌手", entry.subtitle)
 
             val deletion = content.data.dislikeDeletions.orEmpty().single()
             assertEquals("netease:9", deletion.key)
             assertEquals(300L, deletion.deletedAt)
+        }
+    }
+
+    @Test
+    fun `malformed dislike identities are discarded while parsing`() = runBlocking {
+        val json = """
+            {
+              "version":"2.3",
+              "dislikeEntries":[
+                null, {"key":""}, {"key":"  "}, {"key":null},
+                {"key":"netease:1","kind":"OTHER"}, {"key":"netease:2","kind":null},
+                {"key":"netease:3","kind":"SONG"}
+              ],
+              "dislikeDeletions":[
+                null, {"key":""}, {"key":"  "}, {"key":null},
+                {"key":"netease:4","kind":"OTHER"}, {"key":"netease:5","kind":null},
+                {"key":"netease-artist:6","kind":"ARTIST"}
+              ]
+            }
+        """.trimIndent()
+
+        read(json).use { content ->
+            assertEquals(listOf("netease:3"), content.data.dislikeEntries.orEmpty().map { it.key })
+            assertEquals(listOf("netease-artist:6"), content.data.dislikeDeletions.orEmpty().map { it.key })
+        }
+    }
+
+    @Test
+    fun `invalid dislike records do not discard their valid neighbors`() = runBlocking {
+        val json = """
+            {
+              "version":"2.3",
+              "dislikeEntries":[
+                {"key":"first"}, 42, [], {"key":"invalid","suppressCount":{}}, {"key":"last"}
+              ],
+              "dislikeDeletions":[
+                {"key":"old-first"}, false, {"key":"invalid","deletedAt":"invalid"}, {"key":"old-last"}
+              ]
+            }
+        """.trimIndent()
+
+        read(json).use { content ->
+            assertEquals(listOf("first", "last"), content.data.dislikeEntries.orEmpty().map { it.key })
+            assertEquals(listOf("old-first", "old-last"), content.data.dislikeDeletions.orEmpty().map { it.key })
         }
     }
 
@@ -131,6 +177,7 @@ class BackupDislikeFieldsTest {
         val suffix = System.nanoTime() % 1_000_000
         val deletedKey = "t4a$suffix"
         val keptKey = "t4b$suffix"
+        val importedKey = "t4c$suffix"
         val nowMs = System.currentTimeMillis()
         try {
             repository.upsert(
@@ -150,16 +197,6 @@ class BackupDislikeFieldsTest {
                 )
             )
 
-            val json = """
-                {
-                  "version":"2.3",
-                  "playlists":[],
-                  "dislikeEntries":[],
-                  "dislikeDeletions":[{"key":"$deletedKey","kind":"SONG","deletedAt":${nowMs + 60_000}}]
-                }
-            """.trimIndent()
-            `when`(resolver.openInputStream(uri)).thenAnswer { ByteArrayInputStream(json.toByteArray()) }
-
             val manager = BackupManager(
                 context,
                 playlistRepository = { playlists },
@@ -167,19 +204,46 @@ class BackupDislikeFieldsTest {
                 playbackStatsRepository = { stats },
                 storageFactory = { storage },
             )
+            val tombstoneOnly = """
+                {
+                  "version":"2.3",
+                  "playlists":[],
+                  "dislikeEntries":[],
+                  "dislikeDeletions":[{"key":"$deletedKey","kind":"SONG","deletedAt":${nowMs + 60_000}}]
+                }
+            """.trimIndent()
+            `when`(resolver.openInputStream(uri)).thenAnswer { ByteArrayInputStream(tombstoneOnly.toByteArray()) }
+            assertEquals(0, manager.importPlaylists(uri).getOrThrow().dislikeCount)
+            assertEquals(listOf(keptKey), repository.snapshotEntries()
+                .filter { it.key == deletedKey || it.key == keptKey }.map { it.key })
+
+            val json = """
+                {
+                  "version":"2.3",
+                  "playlists":[],
+                  "dislikeEntries":[
+                    null, {"key":"","kind":"SONG"}, {"key":"other","kind":"OTHER"},
+                    {"key":"$importedKey","kind":"ARTIST","title":"Imported Artist","subtitle":"Label","permanent":true}
+                  ],
+                  "dislikeDeletions":[null, {"key":"$deletedKey","kind":"SONG","deletedAt":${nowMs + 60_000}}]
+                }
+            """.trimIndent()
+            `when`(resolver.openInputStream(uri)).thenAnswer { ByteArrayInputStream(json.toByteArray()) }
 
             val result = manager.importPlaylists(uri)
             assertTrue("import failed: ${result.exceptionOrNull()}", result.isSuccess)
+            assertEquals(1, result.getOrThrow().dislikeCount)
 
-            val remaining = repository.snapshotEntries()
-                .filter { it.key == deletedKey || it.key == keptKey }
-                .map { it.key }
-            assertEquals(listOf(keptKey), remaining)
+            val entries = repository.snapshotEntries()
+            val imported = entries.single { it.key == importedKey }
+            assertEquals(DislikeKind.ARTIST, imported.kind)
+            assertEquals("Imported Artist", imported.title)
+            assertEquals("Label", imported.subtitle)
         } finally {
             // 清理本次写入，避免同 JVM 的其他备份测试导出到残留条目
             runCatching {
                 repository.removeRefs(
-                    listOf(deletedKey to DislikeKind.SONG, keptKey to DislikeKind.SONG)
+                    listOf(deletedKey to DislikeKind.SONG, keptKey to DislikeKind.SONG, importedKey to DislikeKind.ARTIST)
                 )
             }
         }

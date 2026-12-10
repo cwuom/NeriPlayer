@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.data.sync.mapping.SyncLocalRestoreMapping
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalApplyHost
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
-import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
 
 internal class AndroidSyncLocalApplyHost(
     appContext: Context,
@@ -127,19 +126,10 @@ internal class AndroidSyncLocalApplyHost(
         return true
     }
 
-    /**
-     * 落地「不喜欢」名单。
-     *
-     * 放在最后一步且不参与 mutationVersion 校验：名单不参与歌单级的并发版本控制，
-     * 合并结果已经是收敛的，直接整份写入即可。写失败也只是下次同步重来一次，
-     * 不会影响歌单、收藏等核心数据的完整性。
-     */
     override suspend fun applyDislikeEntries(data: SyncData) {
         val repo = dislikedSongRepo ?: return
-        repo.applySyncedEntries(
-            entries = data.dislikeEntries.map { it.toDislikeEntry() },
-            deletions = data.dislikeDeletions,
-        )
+        // 名单仓库会在写入事务中与最新本地状态合并，保留同步期间的本地编辑
+        repo.applySyncedEntries(data.dislikeEntries, data.dislikeDeletions)
     }
 
     private companion object {

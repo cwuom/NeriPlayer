@@ -56,7 +56,6 @@ import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
-import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
@@ -392,7 +391,8 @@ class BackupManager internal constructor(
                 skippedCount = skippedCount,
                 mergedCount = mergedCount,
                 totalCount = backupPlaylists.size,
-                backupDate = backupData.exportDate ?: dateFormat.format(Date(backupData.timestamp))
+                backupDate = backupData.exportDate ?: dateFormat.format(Date(backupData.timestamp)),
+                dislikeCount = backupData.dislikeEntries.orEmpty().size,
             )
         )
     }
@@ -471,22 +471,12 @@ class BackupManager internal constructor(
         }
         return candidate
     }
-    /**
-     * 把备份里的「不喜欢」名单写回本地。
-     *
-     * 与同步落地共用 [DislikedSongRepository.applySyncedEntries]：
-     * 两边走同一条写入路径，导回来的名单下次同步不会再被当成新数据重新合并一次。
-     *
-     * 老备份没有这两个字段，orEmpty 后各自为空，调用直接返回，不做任何写入。
-     */
     private suspend fun importDislikeEntries(backupData: BackupData) {
         val entries = backupData.dislikeEntries.orEmpty()
         val deletions = backupData.dislikeDeletions.orEmpty()
+        // 老备份缺少名单时无需打开名单仓库
         if (entries.isEmpty() && deletions.isEmpty()) return
-        backupDislikedSongRepo().applySyncedEntries(
-            entries = entries.map { it.toDislikeEntry() },
-            deletions = deletions,
-        )
+        backupDislikedSongRepo().applySyncedEntries(entries, deletions)
     }
 
     private suspend fun importRecentPlays(
@@ -643,7 +633,8 @@ class BackupManager internal constructor(
         val skippedCount: Int,
         val mergedCount: Int,
         val totalCount: Int,
-        val backupDate: String
+        val backupDate: String,
+        val dislikeCount: Int = 0,
     ) {
         val hasSkipped: Boolean get() = skippedCount > 0
         val hasMerged: Boolean get() = mergedCount > 0

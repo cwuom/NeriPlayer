@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.heartbeat
 
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.model.sync.DISLIKE_MAX_SONG_ENTRIES
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,6 +27,11 @@ class DislikeEntryCodecTest {
                 blockUntilMs = 1_700_000_000_000L,
                 permanent = false,
                 createdAtMs = 1_690_000_000_000L,
+                updatedAtMs = 1_690_000_000_001L,
+                exhaustedAtMs = 1_700_000_000_001L,
+                title = "Title",
+                subtitle = "Artist",
+                coverUrl = "Cover",
             ),
             DislikeEntry(
                 key = "artist:逃跑计划",
@@ -39,14 +45,16 @@ class DislikeEntryCodecTest {
     }
 
     @Test
-    fun `v1 string list migrates to suppress entries when v2 is absent`() {
-        val rawV1 = """["netease:1","  netease:2  ",""]"""
+    fun `v1 string list migrates to permanent entries in original order`() {
+        val rawV1 = """["netease:1","","  netease:2  "]"""
 
         val migrated = decodeDislikeEntries(rawV2 = null, rawV1 = rawV1)
 
         assertEquals(listOf("netease:1", "netease:2"), migrated.map { it.key })
         assertTrue(migrated.all { it.kind == DislikeKind.SONG })
-        assertTrue(migrated.all { it.permanent.not() })
+        assertTrue(migrated.all { it.permanent })
+        assertEquals(listOf(0L, 2L), migrated.map { it.createdAtMs })
+        assertEquals(listOf(0L, 2L), migrated.map { it.updatedAtMs })
     }
 
     @Test
@@ -76,42 +84,42 @@ class DislikeEntryCodecTest {
 
     @Test
     fun `trimming drops the oldest entries and keeps newest`() {
-        val entries = (1..(DEFAULT_DISLIKED_LIMIT + 3)).map { index ->
+        val entries = (1..(DISLIKE_MAX_SONG_ENTRIES + 3)).map { index ->
             DislikeEntry("netease:$index", DislikeKind.SONG, createdAtMs = index.toLong())
         }
 
-        val trimmed = trimDislikeEntries(entries)
+        val trimmed = evictionOf(entries).first
 
-        assertEquals(DEFAULT_DISLIKED_LIMIT, trimmed.size)
+        assertEquals(DISLIKE_MAX_SONG_ENTRIES, trimmed.size)
         assertFalse(trimmed.any { it.key == "netease:1" })
-        assertTrue(trimmed.any { it.key == "netease:${DEFAULT_DISLIKED_LIMIT + 3}" })
+        assertTrue(trimmed.any { it.key == "netease:${DISLIKE_MAX_SONG_ENTRIES + 3}" })
     }
 
     @Test
     fun `trimming leaves list untouched when under limit`() {
         val entries = listOf(DislikeEntry("netease:1", DislikeKind.SONG, createdAtMs = 1L))
 
-        assertEquals(entries, trimDislikeEntries(entries))
+        assertEquals(entries, evictionOf(entries).first)
     }
 
     @Test
     fun `A1 adding N plus one entry evicts oldest keeps newest and leaves others intact`() {
-        val existing = (1..DEFAULT_DISLIKED_LIMIT).map { index ->
+        val existing = (1..DISLIKE_MAX_SONG_ENTRIES).map { index ->
             DislikeEntry("netease:$index", DislikeKind.SONG, createdAtMs = index.toLong())
         }
         val newest = DislikeEntry(
             "netease:new",
             DislikeKind.SONG,
-            createdAtMs = (DEFAULT_DISLIKED_LIMIT + 1).toLong(),
+            createdAtMs = (DISLIKE_MAX_SONG_ENTRIES + 1).toLong(),
         )
         // 与仓库 toggle 中一致的声明顺序：(kept, evicted)
         val (kept, evicted) = evictionOf(existing + newest)
 
-        assertEquals(DEFAULT_DISLIKED_LIMIT, kept.size)
+        assertEquals(DISLIKE_MAX_SONG_ENTRIES, kept.size)
         assertEquals(listOf("netease:1"), evicted.map { it.key })
         assertEquals("netease:new", kept.last().key)
         assertEquals(
-            (2..DEFAULT_DISLIKED_LIMIT).map { "netease:$it" },
+            (2..DISLIKE_MAX_SONG_ENTRIES).map { "netease:$it" },
             kept.dropLast(1).map { it.key },
         )
     }

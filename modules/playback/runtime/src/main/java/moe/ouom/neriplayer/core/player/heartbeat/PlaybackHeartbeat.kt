@@ -2,11 +2,11 @@
 
 package moe.ouom.neriplayer.core.player.heartbeat
 
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.STATE_PERSIST_DEBOUNCE_MS
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatBatchSelection
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatCandidateExhaustionTracker
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatNextTrackCoordinator
@@ -92,8 +93,10 @@ internal class PlaybackHeartbeat(
      */
     private val heartbeatInsertedKeys = LinkedHashSet<String>()
 
-    /** 同一时间只补一批：补完之前切歌触发的补货请求直接跳过，补完后按新的当前歌再检查一次。 */
-    private val heartbeatFillInFlight = AtomicBoolean(false)
+    /** 同一时间只补一批，期间收到的请求合并为一次补货 */
+    private val heartbeatFillLock = Any()
+    private var heartbeatFillInFlight = false
+    private var pendingHeartbeatFillReason: String? = null
 
     /**
      * 心动模式会话代次，每次开关状态变化就 +1。
@@ -316,66 +319,98 @@ internal class PlaybackHeartbeat(
     /**
      * 在当前歌后面补一批心动歌。
      *
-     * 选歌在后台线程，改队列回到主线程；期间开关被切过（代次变了）或用户切走了歌，结果整份丢弃，
-     * 切走的情况再按新的当前歌检查一次。拿不到歌按原有顺序继续播，不打断播放。
+     * 选歌在后台线程，改队列回到主线程；期间开关被切过或用户切走了歌，结果整份丢弃。
+     * 拿不到歌按原有顺序继续播。
      */
     internal fun fillHeartbeatQueueAsync(reason: String) {
         if (!shouldFillHeartbeatQueue()) return
         val selector = heartbeatSelectorHolder ?: return
         val currentSong = nowPlaying.currentSong.value ?: return
-        if (!heartbeatFillInFlight.compareAndSet(false, true)) return
+        synchronized(heartbeatFillLock) {
+            if (heartbeatFillInFlight) {
+                pendingHeartbeatFillReason = reason
+                return
+            }
+            heartbeatFillInFlight = true
+        }
         val anchor = heartbeatKeyOf(currentSong)
         val generation = heartbeatSessionGeneration.get()
         val queue = queueStore.snapshot().playlist.toList()
+        val mainScope = runtimeSession.mainScope
         backgroundIo {
-            val batch = try {
-                selector.selectBatch(currentSong, queue, HEARTBEAT_BATCH_SIZE)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                NPLogger.w(TAG, "补充心动歌失败（reason=$reason），按原队列继续", error)
-                emptyList()
-            } finally {
-                // 在这里就释放补货名额：播放器释放时 mainScope 会被取消，下面的协程可能根本不执行
-                heartbeatFillInFlight.set(false)
+            val batch = selectHeartbeatBatch(selector, reason, currentSong, queue)
+            val inserted = mainScope.async {
+                applyHeartbeatBatch(reason, anchor, generation, batch)
+            }.await() ?: return@backgroundIo
+            recordHeartbeatBatch(selector, currentSong, inserted)
+        }.invokeOnCompletion {
+            // 确认完成前保持补货名额，防止下一批覆盖同一首歌的待确认结果
+            val retry = synchronized(heartbeatFillLock) {
+                heartbeatFillInFlight = false
+                pendingHeartbeatFillReason.also { pendingHeartbeatFillReason = null }
             }
-            runtimeSession.mainScope.launch { applyHeartbeatBatch(reason, anchor, generation, currentSong, batch) }
+            if (retry != null) runtimeSession.mainScope.launch { fillHeartbeatQueueAsync(retry) }
         }
+    }
+
+    private suspend fun selectHeartbeatBatch(
+        selector: HeartbeatNextTrackSelector,
+        reason: String,
+        seedSong: SongItem,
+        queue: List<SongItem>,
+    ): HeartbeatBatchSelection = try {
+        selector.selectBatch(seedSong, queue, HEARTBEAT_BATCH_SIZE)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "补充心动歌失败（reason=$reason），按原队列继续", error)
+        HeartbeatBatchSelection(emptyList())
+    }
+
+    private fun heartbeatBatchRetryReason(anchor: String, generation: Int): String? = when {
+        heartbeatSessionGeneration.get() != generation || heartbeatModeState != HeartbeatMode.ON -> "sessionChanged"
+        heartbeatPendingAnchor() != anchor -> "anchorMoved"
+        else -> null
     }
 
     private fun applyHeartbeatBatch(
         reason: String,
         anchor: String,
         generation: Int,
-        seedSong: SongItem,
-        batch: List<SongItem>,
-    ) {
-        if (heartbeatSessionGeneration.get() != generation || heartbeatModeState != HeartbeatMode.ON) {
-            NPLogger.d(TAG, "补货结果属于已结束的心动会话（reason=$reason），丢弃")
-            // 旧请求占着补货名额时，新会话开启时的那次检查被跳过了，这里替它补一次
-            fillHeartbeatQueueAsync("sessionChanged")
-            return
-        }
-        if (heartbeatPendingAnchor() != anchor) {
-            NPLogger.d(TAG, "补货期间当前歌已变（reason=$reason），按新歌重新检查")
-            fillHeartbeatQueueAsync("anchorMoved")
-            return
+        batch: HeartbeatBatchSelection,
+    ): List<SongItem>? {
+        val retry = heartbeatBatchRetryReason(anchor, generation)
+        if (retry != null) {
+            NPLogger.d(TAG, "补货期间会话或当前歌已变（reason=$reason, retry=$retry），丢弃")
+            return null
         }
         // 请求期间进了一起听（含局域网）房间：队列由房间控制，结果不能插进去
         if (listenTogetherGate.isActive()) {
             NPLogger.d(TAG, "补货期间进入一起听房间（reason=$reason），丢弃")
-            return
+            return null
         }
-        if (batch.isEmpty()) {
-            heartbeatCandidateExhaustion.onNoCandidate(heartbeatKeyOf(seedSong))
+        if (batch.hasOfficialCandidates) {
+            heartbeatCandidateExhaustion.onCandidate()
+        } else {
+            heartbeatCandidateExhaustion.onNoCandidate(anchor)
             NPLogger.d(TAG, "没有可补的心动歌（reason=$reason）")
-            return
         }
-        heartbeatCandidateExhaustion.onCandidate()
-        insertHeartbeatBatch(batch)
+        return if (batch.songs.isEmpty()) emptyList() else insertHeartbeatBatch(batch.songs)
     }
 
-    private fun insertHeartbeatBatch(batch: List<SongItem>) {
+    private suspend fun recordHeartbeatBatch(
+        selector: HeartbeatNextTrackSelector,
+        seedSong: SongItem,
+        batch: List<SongItem>,
+    ) = try {
+        selector.onBatchAccepted(seedSong, batch)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "记录心动补货结果失败", error)
+    }
+
+    private fun insertHeartbeatBatch(batch: List<SongItem>): List<SongItem> {
         val inserted = heartbeatInsertedSnapshot()
         var added = emptyList<SongItem>()
         port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
@@ -383,10 +418,11 @@ internal class PlaybackHeartbeat(
                 ?: return@updateCurrentQueue null
             added = plan.songs
             PlayerQueueSnapshot.from(plan.playlist, snapshot.currentIndex)
-        } ?: return
+        } ?: return emptyList()
         synchronized(heartbeatInsertedKeys) { added.forEach { heartbeatInsertedKeys.add(heartbeatKeyOf(it)) } }
         emitHeartbeatQueueUpdate()
         NPLogger.d(TAG, "补充心动歌 ${added.size} 首，queueSize=${queueStore.snapshot().playlist.size}")
+        return added
     }
 
     /**

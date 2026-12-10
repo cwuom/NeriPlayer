@@ -5,6 +5,10 @@
         <item quantity="one">Successfully imported: %d playlist</item>
         <item quantity="other">Successfully imported: %d playlists</item>
     </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="one">%d dislike-list entry</item>
+        <item quantity="other">%d dislike-list entries</item>
+    </plurals>
     <plurals name="playlist_merge_count">
         <item quantity="one">Smart merged: %d playlist</item>
         <item quantity="other">Smart merged: %d playlists</item>

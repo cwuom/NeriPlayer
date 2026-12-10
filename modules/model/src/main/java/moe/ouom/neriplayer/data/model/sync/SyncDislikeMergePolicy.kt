@@ -1,127 +1,115 @@
 package moe.ouom.neriplayer.data.model.sync
 
-/**
- * 「不喜欢」名单合并策略。
- *
- * 为什么放在 `modules/model` 而不是 `modules/sync` 的 merge 目录：
- * - 合并要用到两侧的原始条目，而本地落地时也要用同一套规则去重，
- *   两处必须完全一致，否则会出现「合并结果和落地结果对不上」
- * - 本模块不依赖网络与存储，纯数据变换，测试直接当普通 JUnit 跑
- *
- * 为什么不用「整份替换」：名单是两台设备各自增删的，整份替换会让一侧
- * 刚加的条目被另一侧的旧快照顶掉。逐条合并才能既不丢新增、又能传播删除。
- */
-object SyncDislikeMergePolicy {
+const val DISLIKE_MAX_SONG_ENTRIES = 1_000
+const val DISLIKE_MAX_ARTIST_ENTRIES = 200
+const val DISLIKE_MAX_DELETIONS = 2_000
 
-    /**
-     * 合并两侧条目。
-     *
-     * 规则按优先级：
-     * 1. 键为空或类型非法的条目直接丢弃，避免脏数据进本地存储
-     * 2. 同一 (key, kind) 取 [SyncDislikeEntry.updatedAtMs] 较新的一方；
-     *    相等时保留本地，减少一次无意义的写盘
-     * 3. `suppressUsed` 取两侧较大值：跳过次数是「已经消耗掉」的事实，
-     *    取小等于让用户白看一遍已经跳过的歌
-     * 4. 墓碑比条目新 → 删除；条目比墓碑新 → 保留（用户重新标记过）
-     *
-     * 墓碑过滤必须在 [pickNewer] 之前：同一身份可能同时带回墓碑前的高
-     * `suppressUsed` 旧版本和墓碑后的新版本，先取较新再裁会把旧版本的次数
-     * 带进来，合并结果与本地落地对不上。
-     */
-    fun merge(
-        local: List<SyncDislikeEntry>,
-        remote: List<SyncDislikeEntry>,
+object SyncDislikeMergePolicy {
+    fun mergeSections(
+        localEntries: List<SyncDislikeEntry>,
+        remoteEntries: List<SyncDislikeEntry>,
         localDeletions: List<SyncDislikeDeletion>,
         remoteDeletions: List<SyncDislikeDeletion>,
-    ): List<SyncDislikeEntry> {
-        // 先合并墓碑再过滤条目：只裁一次墓碑，避免同一份数据被两趟处理
-        val deletions = mergeDeletions(localDeletions, remoteDeletions)
-        return mergeEntries(local = local, remote = remote, deletions = deletions)
-    }
-
-    /**
-     * 逐条合并，并按墓碑裁剪。
-     *
-     * 单独暴露是因为调用方有时已持有合并后的墓碑（例如交由本地落地），
-     * 再裁一次属于重复劳动；重复调用是幂等的。
-     */
-    fun mergeEntries(
-        local: List<SyncDislikeEntry>,
-        remote: List<SyncDislikeEntry>,
-        deletions: List<SyncDislikeDeletion>,
-    ): List<SyncDislikeEntry> {
-        val deletionByKey = deletions.associateBy { it.key to it.kind }
-        return (local + remote)
+    ): SyncDislikeSections {
+        val deletions = reconcileDeletions(localDeletions + remoteDeletions)
+        val inputEntries = localEntries + remoteEntries
+        val merged = inputEntries
             .filter { entry ->
-                entry.key.isNotBlank() && entry.isValidKind() &&
-                    (deletionByKey[entry.key to entry.kind]?.let { entry.updatedAtMs >= it.deletedAt } ?: true)
+                isValidDislikeIdentity(entry.key, entry.kind) &&
+                    deletions[entry.key to entry.kind]?.let { entry.revisionTime >= it.deletedAt } != false
             }
             .groupBy { it.key to it.kind }
-            .map { (identity, group) -> pickNewer(group) }
+            .values.map(::mergeRevisions)
+        val (entries, evicted) = partitionDislikeEntries(
+            merged,
+            SyncDislikeEntry::kind,
+            SyncDislikeEntry::createdAtMs,
+            SyncDislikeEntry::key,
+        )
+        val allDeletions = deletions.values + evicted.map { it.evictionDeletion() }
+        val deletedKeys = allDeletions.mapTo(HashSet()) { it.key to it.kind }
+        val inputKeys = inputEntries.mapTo(HashSet()) { it.key to it.kind }
+        val relevantKeys = deletedKeys.intersect(inputKeys)
+        // 本地应用会用合并结果再次合并当前存储，容量不足时优先保护本地条目的删除
+        val priorityKeys = if (relevantKeys.size <= DISLIKE_MAX_DELETIONS) relevantKeys
+        else localEntries.mapTo(HashSet()) { it.key to it.kind }
+        val boundedDeletions = pruneDislikeDeletions(allDeletions, entries, priorityKeys)
+        return SyncDislikeSections(entries, boundedDeletions)
     }
 
-    /** 同一身份的两份快照取较新者；修改时间相同保留先出现的那份。 */
-    private fun pickNewer(group: List<SyncDislikeEntry>): SyncDislikeEntry {
-        var winner = group.first()
-        for (candidate in group.drop(1)) {
-            if (candidate.updatedAtMs > winner.updatedAtMs) {
-                winner = candidate
-            }
+    private val revisionOrder = compareBy<SyncDislikeEntry>(
+        { it.revisionTime },
+        { it.createdAtMs },
+        { it.permanent },
+        { it.blockUntilMs ?: -1L },
+        { it.suppressCount ?: -1 },
+    )
+        // 缺失值和显式写入的兜底值相同时仍需确定顺序
+        .thenBy { it.blockUntilMs }
+        .thenBy { it.suppressCount }
+        .thenBy { it.updatedAtMs }
+
+    private fun mergeRevisions(group: List<SyncDislikeEntry>): SyncDislikeEntry {
+        val winner = group.maxWith(revisionOrder)
+        val sameRevision = group.filter { it.revisionTime == winner.revisionTime }
+        val samePolicy = sameRevision.filter {
+            it.permanent == winner.permanent &&
+                it.suppressCount == winner.suppressCount &&
+                it.blockUntilMs == winner.blockUntilMs
         }
-        val maxUsed = group.maxOf { it.suppressUsed }
-        // 用最大已用次数覆盖：修改时间只能决定策略字段，跳过次数是独立事实
-        return if (winner.suppressUsed >= maxUsed) winner else winner.copy(suppressUsed = maxUsed)
+        return winner.copy(
+            suppressUsed = samePolicy.maxOf { it.suppressUsed },
+            title = sameRevision.mapNotNull { it.title }.maxOrNull(),
+            subtitle = sameRevision.mapNotNull { it.subtitle }.maxOrNull(),
+        )
     }
-
-    /** 墓碑合并：同一身份取较晚的删除时刻。 */
-    fun mergeDeletions(
-        local: List<SyncDislikeDeletion>,
-        remote: List<SyncDislikeDeletion>,
-    ): List<SyncDislikeDeletion> {
-        val candidates = (local + remote).filter { it.key.isNotBlank() }
-        if (candidates.isEmpty()) return emptyList()
-        return candidates
-            .groupBy { it.key to it.kind }
-            .map { (_, group) -> group.maxBy { it.deletedAt } }
-    }
-
-    /**
-     * 裁剪墓碑：条目已经被重新标记（修改时间晚于删除时刻）时，墓碑已无用。
-     *
-     * 不裁会让墓碑随同步次数线性增长，最终撑大上传体积。
-     */
-    fun pruneResolvedDeletions(
-        deletions: List<SyncDislikeDeletion>,
-        entries: List<SyncDislikeEntry>,
-    ): List<SyncDislikeDeletion> {
-        if (deletions.isEmpty()) return emptyList()
-        val entryByKey = entries.associateBy { it.key to it.kind }
-        return deletions.filterNot { deletion ->
-            val entry = entryByKey[deletion.key to deletion.kind] ?: return@filterNot false
-            entry.updatedAtMs > deletion.deletedAt
-        }
-    }
-
-    /** 只接受协议里声明过的类型名，其余视作脏数据。 */
-    private fun SyncDislikeEntry.isValidKind(): Boolean =
-        kind == DISLIKE_KIND_SONG || kind == DISLIKE_KIND_ARTIST
 }
 
-/** 供测试与调用方直接使用：带墓碑的完整合并。 */
-fun mergeDislikeEntries(
-    local: List<SyncDislikeEntry>,
-    remote: List<SyncDislikeEntry>,
-    deletions: List<SyncDislikeDeletion>,
-): List<SyncDislikeEntry> = SyncDislikeMergePolicy.mergeEntries(local, remote, deletions)
+fun isValidDislikeIdentity(key: String?, kind: String?): Boolean =
+    !key.isNullOrBlank() && (kind == DISLIKE_KIND_SONG || kind == DISLIKE_KIND_ARTIST)
 
-/** 供测试与调用方直接使用：墓碑合并。 */
-fun mergeDislikeDeletions(
-    local: List<SyncDislikeDeletion>,
-    remote: List<SyncDislikeDeletion>,
-): List<SyncDislikeDeletion> = SyncDislikeMergePolicy.mergeDeletions(local, remote)
+/** 按类型与标记时间排序，同时返回保留条目和需要记录墓碑的条目 */
+fun <T> partitionDislikeEntries(
+    entries: Iterable<T>,
+    kind: (T) -> String,
+    createdAtMs: (T) -> Long,
+    key: (T) -> String,
+): Pair<List<T>, List<T>> {
+    val retained = mutableListOf<T>()
+    val evicted = mutableListOf<T>()
+    val sorted = entries.sortedWith(compareBy(kind, createdAtMs, key))
+    for ((entryKind, items) in sorted.groupBy(kind)) {
+        val capacity = if (entryKind == DISLIKE_KIND_ARTIST) DISLIKE_MAX_ARTIST_ENTRIES else DISLIKE_MAX_SONG_ENTRIES
+        val dropped = (items.size - capacity).coerceAtLeast(0)
+        evicted += items.take(dropped)
+        retained += items.drop(dropped)
+    }
+    return retained to evicted
+}
 
-/** 供测试与调用方直接使用：墓碑裁剪。 */
-fun pruneResolvedDislikeDeletions(
+fun SyncDislikeEntry.evictionDeletion(): SyncDislikeDeletion =
+    SyncDislikeDeletion(key, kind, revisionTime.coerceAtMost(Long.MAX_VALUE - 1L) + 1L)
+
+private val SyncDislikeEntry.revisionTime get() = updatedAtMs.takeIf { it > 0L } ?: createdAtMs
+
+fun pruneDislikeDeletions(
     deletions: List<SyncDislikeDeletion>,
     entries: List<SyncDislikeEntry>,
-): List<SyncDislikeDeletion> = SyncDislikeMergePolicy.pruneResolvedDeletions(deletions, entries)
+    priorityKeys: Set<Pair<String, String>> = emptySet(),
+): List<SyncDislikeDeletion> {
+    val latestRevisionByIdentity = entries.groupingBy { it.key to it.kind }
+        .fold(Long.MIN_VALUE) { latest, entry -> maxOf(latest, entry.revisionTime) }
+    return reconcileDeletions(deletions).values
+        .filterNot { deletion ->
+            latestRevisionByIdentity[deletion.key to deletion.kind]?.let { it > deletion.deletedAt } == true
+        }
+        .sortedWith(compareByDescending<SyncDislikeDeletion> { it.key to it.kind in priorityKeys }
+            .thenByDescending { it.deletedAt }.thenBy { it.key }.thenBy { it.kind })
+        .take(DISLIKE_MAX_DELETIONS)
+        .sortedWith(compareBy({ it.kind }, { it.key }))
+}
+
+private fun reconcileDeletions(deletions: List<SyncDislikeDeletion>): Map<Pair<String, String>, SyncDislikeDeletion> =
+    deletions.filter { isValidDislikeIdentity(it.key, it.kind) }
+        .groupBy { it.key to it.kind }
+        .mapValues { (_, group) -> group.maxBy { it.deletedAt } }

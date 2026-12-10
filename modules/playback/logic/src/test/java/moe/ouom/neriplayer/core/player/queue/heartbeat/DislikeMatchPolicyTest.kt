@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.queue.heartbeat
 
+import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,7 +21,7 @@ class DislikeMatchPolicyTest {
         val song = song(id = 1L, name = "夜空中最亮的星", artist = "逃跑计划")
         val entry = rule(identityKeyOf(song), DislikeTarget.SONG)
 
-        assertSame(entry, matchBlockingEntry(listOf(entry), song, nowMs = 0L, defaultSuppressCount = 2))
+        assertSame(entry, matchBlockingEntry(listOf(entry), song, nowMs = 0L))
     }
 
     @Test
@@ -29,7 +30,7 @@ class DislikeMatchPolicyTest {
         val other = song(id = 2L, name = "夜空中最亮的星", artist = "逃跑计划")
         val entry = rule(identityKeyOf(disliked), DislikeTarget.SONG)
 
-        assertNull(matchBlockingEntry(listOf(entry), other, nowMs = 0L, defaultSuppressCount = 2))
+        assertNull(matchBlockingEntry(listOf(entry), other, nowMs = 0L))
     }
 
     @Test
@@ -37,7 +38,7 @@ class DislikeMatchPolicyTest {
         val entry = rule(artistKeyOf(song(id = 9L, name = "任意", artist = "逃跑计划")), DislikeTarget.ARTIST)
         val anotherSong = song(id = 3L, name = "海鸥", artist = "逃跑计划")
 
-        assertSame(entry, matchBlockingEntry(listOf(entry), anotherSong, nowMs = 0L, defaultSuppressCount = 2))
+        assertSame(entry, matchBlockingEntry(listOf(entry), anotherSong, nowMs = 0L))
     }
 
     @Test
@@ -45,7 +46,7 @@ class DislikeMatchPolicyTest {
         val entry = rule(artistKeyOf(song(id = 9L, name = "任意", artist = "逃跑计划")), DislikeTarget.ARTIST)
         val other = song(id = 3L, name = "夜曲", artist = "周杰伦")
 
-        assertNull(matchBlockingEntry(listOf(entry), other, nowMs = 0L, defaultSuppressCount = 2))
+        assertNull(matchBlockingEntry(listOf(entry), other, nowMs = 0L))
     }
 
     @Test
@@ -57,8 +58,8 @@ class DislikeMatchPolicyTest {
         )
         val target = song(id = 3L, name = "海鸥", artist = "逃跑计划")
 
-        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 0L, defaultSuppressCount = 2))
-        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = Long.MAX_VALUE / 4, defaultSuppressCount = 2))
+        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 0L))
+        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = Long.MAX_VALUE / 4))
     }
 
     @Test
@@ -66,7 +67,7 @@ class DislikeMatchPolicyTest {
         val song = song(id = 1L, name = "夜空中最亮的星", artist = "逃跑计划")
         val entry = rule(identityKeyOf(song), DislikeTarget.SONG, blockUntilMs = 1_000L)
 
-        assertNull(matchBlockingEntry(listOf(entry), song, nowMs = 1_000L, defaultSuppressCount = 2))
+        assertNull(matchBlockingEntry(listOf(entry), song, nowMs = 1_000L))
     }
 
     @Test
@@ -75,52 +76,62 @@ class DislikeMatchPolicyTest {
         val artistEntry = rule(artistKeyOf(song), DislikeTarget.ARTIST, permanent = true)
         val songEntry = rule(identityKeyOf(song), DislikeTarget.SONG, permanent = true)
 
-        assertEquals(artistEntry, matchBlockingEntry(listOf(artistEntry, songEntry), song, 0L, defaultSuppressCount = 2))
+        assertEquals(artistEntry, matchBlockingEntry(listOf(artistEntry, songEntry), song, 0L))
     }
 
     @Test
     fun `empty entry list never matches`() {
-        assertNull(matchBlockingEntry(emptyList(), song(1L, "任意", "任意"), nowMs = 0L, defaultSuppressCount = 2))
+        assertNull(matchBlockingEntry(emptyList(), song(1L, "任意", "任意"), nowMs = 0L))
     }
 
     @Test
-    fun `A2 entry without explicit suppress count follows default and matches until used up`() {
+    fun `legacy entry with no strategy continues to block after any number of skips`() {
         val target = song(id = 1L, name = "夜曲", artist = "周杰伦")
-        val entry = rule(identityKeyOf(target), DislikeTarget.SONG, suppressUsed = 1)
+        val entry = rule(identityKeyOf(target), DislikeTarget.SONG, suppressUsed = 50)
 
-        // null 表示跟随全局默认 2：已用 1 次仍拦截
-        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 0L, defaultSuppressCount = 2))
-        // 全局默认 1：已用 1 次即失效
-        assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 0L, defaultSuppressCount = 1))
+        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = Long.MAX_VALUE))
     }
 
     @Test
-    fun `date only entry stays blocking until its deadline regardless of default count`() {
+    fun `date only entry stays blocking until its deadline`() {
         val target = song(id = 1L, name = "夜曲", artist = "周杰伦")
-        val entry = rule(identityKeyOf(target), DislikeTarget.SONG, blockUntilMs = 10_000L)
+        val entry = rule(identityKeyOf(target), DislikeTarget.SONG, suppressUsed = 50, blockUntilMs = 10_000L)
 
-        // 日期未到期：无论全局默认次数是多少都应拦截
-        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 1L, defaultSuppressCount = 2))
-        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 9_999L, defaultSuppressCount = 99))
-        // 到期后放行
-        assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 10_000L, defaultSuppressCount = 2))
+        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 9_999L))
+        assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 10_000L))
+        assertEquals(true, entry.matchesIdentity(target))
     }
 
     @Test
-    fun `isDateOnlyPolicy is true only when date is set without explicit suppress count`() {
+    fun `count only entry stops blocking at the limit`() {
         val target = song(id = 1L, name = "夜曲", artist = "周杰伦")
-        val key = identityKeyOf(target)
+        val entry = rule(identityKeyOf(target), DislikeTarget.SONG, suppressCount = 3, suppressUsed = 2)
 
-        assertEquals(true, rule(key, DislikeTarget.SONG, blockUntilMs = 10_000L).isDateOnlyPolicy)
-        // 显式次数 + 日期：不是纯日期
-        assertEquals(
-            false,
-            rule(key, DislikeTarget.SONG, suppressCount = 3, blockUntilMs = 10_000L).isDateOnlyPolicy,
+        assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = Long.MAX_VALUE))
+        assertNull(matchBlockingEntry(listOf(entry.copy(suppressUsed = 3)), target, nowMs = 0L))
+    }
+
+    @Test
+    fun `artist entry matches each collaborator by id and normalized name`() {
+        val target = song(1L, "Collab", "First / Second").copy(
+            neteaseArtists = listOf(NeteaseArtistSummary(22L, " Second "), NeteaseArtistSummary(11L, "First")),
         )
-        // 只有次数
-        assertEquals(false, rule(key, DislikeTarget.SONG, suppressCount = 3).isDateOnlyPolicy)
-        // 都没有（老条目，跟随全局默认）
-        assertEquals(false, rule(key, DislikeTarget.SONG).isDateOnlyPolicy)
+
+        for (key in listOf("netease-artist:11", "netease-artist:22", "artist:first", "artist:second")) {
+            val entry = rule(key, DislikeTarget.ARTIST)
+            assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 0L))
+        }
+    }
+
+    @Test
+    fun `artist entry falls back to individual slash separated names and accepts the legacy combined key`() {
+        val target = song(1L, "Collab", "  First /  / Second ")
+        val legacyKey = target.artistIdentityKey()
+
+        for (key in listOf("artist:first", "artist:second", legacyKey)) {
+            val entry = rule(key, DislikeTarget.ARTIST)
+            assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 0L))
+        }
     }
 
     @Test
@@ -134,8 +145,13 @@ class DislikeMatchPolicyTest {
             blockUntilMs = 10_000L,
         )
 
-        // 次数已用尽，即使日期未到期也不再拦截
-        assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 1L, defaultSuppressCount = 2))
+        val unused = entry.copy(suppressUsed = 0)
+
+        assertSame(unused, matchBlockingEntry(listOf(unused), target, nowMs = 1L))
+        assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 1L))
+        assertNull(matchBlockingEntry(listOf(unused), target, nowMs = 10_000L))
+        val permanent = entry.copy(permanent = true)
+        assertSame(permanent, matchBlockingEntry(listOf(permanent), target, nowMs = 10_000L))
     }
 
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */

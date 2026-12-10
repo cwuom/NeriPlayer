@@ -95,11 +95,8 @@ class SyncDataMerger(
             local = local.biliVideoSkipRules,
             remote = remote.biliVideoSkipRules
         )
-        val mergedDislikeSections = SyncDislikeMergePolicy.merge(
-            local = local.dislikeEntries,
-            remote = remote.dislikeEntries,
-            localDeletions = local.dislikeDeletions,
-            remoteDeletions = remote.dislikeDeletions,
+        val mergedDislikeSections = SyncDislikeMergePolicy.mergeSections(
+            local.dislikeEntries, remote.dislikeEntries, local.dislikeDeletions, remote.dislikeDeletions,
         )
 
         val mergedData = SyncData(
@@ -124,10 +121,8 @@ class SyncDataMerger(
             localPlaylistPlaybackBuckets = finalizedLocalPlaylistPlaybackStats.buckets,
             biliVideoSkipRules = mergedBiliVideoSkipRules,
             lyricOverrides = mergedLyricOverrides,
-            dislikeEntries = mergedDislikeSections,
-            dislikeDeletions = SyncDislikeMergePolicy.mergeDeletions(
-                local.dislikeDeletions, remote.dislikeDeletions
-            )
+            dislikeEntries = mergedDislikeSections.entries,
+            dislikeDeletions = mergedDislikeSections.deletions,
         )
 
         return SyncMergeResult(
@@ -162,6 +157,9 @@ class SyncDataMerger(
                 stats = localData.localPlaylistPlaybackStats,
                 buckets = localData.localPlaylistPlaybackBuckets
             )
+        val dislikeSections = SyncDislikeMergePolicy.mergeSections(
+            localData.dislikeEntries, emptyList(), localData.dislikeDeletions, emptyList(),
+        )
         return SyncMergeResult(
             mergedData = SyncSongLyricMergePolicy.converge(localData.copy(
                 lastModified = nowMs(),
@@ -172,7 +170,9 @@ class SyncDataMerger(
                 playbackStats = finalizedInitialStats.stats,
                 playbackStatBuckets = finalizedInitialStats.buckets,
                 localPlaylistPlaybackStats = finalizedInitialLocalPlaylistStats.stats,
-                localPlaylistPlaybackBuckets = finalizedInitialLocalPlaylistStats.buckets
+                localPlaylistPlaybackBuckets = finalizedInitialLocalPlaylistStats.buckets,
+                dislikeEntries = dislikeSections.entries,
+                dislikeDeletions = dislikeSections.deletions,
             )),
             syncResult = SyncResult(
                 success = true,

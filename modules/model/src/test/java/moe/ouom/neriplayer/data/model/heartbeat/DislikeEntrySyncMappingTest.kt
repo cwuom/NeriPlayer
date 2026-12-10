@@ -3,13 +3,13 @@ package moe.ouom.neriplayer.data.model.heartbeat
 import moe.ouom.neriplayer.data.model.sync.DISLIKE_KIND_ARTIST
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
  * 本地条目与同步条目互转的测试。
  *
- * 重点覆盖：kind 字符串容错（未知值按歌曲处理）、非法数值清洗、
- * exhaustedAtMs 不外传不落地、updatedAtMs 缺省回退。
+ * 重点覆盖类型容错、显式策略保留、本地专有字段与修改时间回退
  */
 class DislikeEntrySyncMappingTest {
 
@@ -23,6 +23,10 @@ class DislikeEntrySyncMappingTest {
             blockUntilMs = 5_000L,
             createdAtMs = 100L,
             updatedAtMs = 200L,
+            exhaustedAtMs = 150L,
+            title = "song",
+            subtitle = "artist",
+            coverUrl = "cover",
         )
 
         val sync = local.toSyncDislikeEntry()
@@ -33,6 +37,9 @@ class DislikeEntrySyncMappingTest {
         assertEquals(1, sync.suppressUsed)
         assertEquals(5_000L, sync.blockUntilMs)
         assertEquals(200L, sync.updatedAtMs)
+        assertEquals("song", sync.title)
+        assertEquals("artist", sync.subtitle)
+        assertEquals(local.copy(exhaustedAtMs = null, coverUrl = null), sync.toDislikeEntry())
     }
 
     @Test
@@ -54,7 +61,7 @@ class DislikeEntrySyncMappingTest {
     }
 
     @Test
-    fun `toDislikeEntry sanitizes invalid values`() {
+    fun `toDislikeEntry preserves explicit exhausted limits outside the template range`() {
         val sync = SyncDislikeEntry(
             key = "netease:1",
             kind = "SONG",
@@ -67,10 +74,13 @@ class DislikeEntrySyncMappingTest {
 
         val local = sync.toDislikeEntry()
 
-        assertEquals(null, local.suppressCount)
+        assertEquals(0, local.suppressCount)
         assertEquals(0, local.suppressUsed)
-        assertEquals(null, local.blockUntilMs)
+        assertEquals(-5L, local.blockUntilMs)
         assertEquals(100L, local.createdAtMs)
+        assertFalse(local.isBlockingAt(0L))
+        assertFalse(sync.copy(blockUntilMs = null).toDislikeEntry().isBlockingAt(0L))
+        assertFalse(sync.copy(suppressCount = null).toDislikeEntry().isBlockingAt(0L))
     }
 
     @Test

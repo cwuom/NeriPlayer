@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipRule
@@ -327,6 +328,31 @@ class SyncLocalHostTest {
     }
 
     @Test
+    fun `dislike DTOs survive snapshot and apply with display fields and tombstones`() = runTest {
+        val fixture = Fixture()
+        fixture.configureReady()
+        fixture.configureSealedPlaybackCapture()
+        val entries = listOf(SyncDislikeEntry(key = "netease:1", title = "Title", subtitle = "Artist"))
+        val deletions = listOf(SyncDislikeDeletion(key = "netease:2", deletedAt = 25L))
+        val version = 7L
+        `when`(fixture.dislikes.syncSnapshot()).thenReturn(HeartbeatDislikeSyncSnapshot(entries, deletions))
+        `when`(fixture.storage.setDeletionStateIfMutationVersion(version, emptyList(), emptyList())).thenReturn(true)
+        `when`(fixture.playlist.applySyncedPlaylistsIfUnchanged(emptyList(), version)).thenReturn(true)
+        `when`(fixture.favorites.replaceFavoritesFromSyncIfUnchanged(emptyList(), version)).thenReturn(true)
+        `when`(fixture.skip.replaceFromSyncIfUnchanged(emptyList(), version)).thenReturn(true)
+        `when`(fixture.stats.checkCapturedRevision(3L)).thenReturn(true)
+
+        fixture.store.snapshot().use { dataset ->
+            assertEquals(entries, dataset.data.dislikeEntries)
+            assertEquals(deletions, dataset.data.dislikeDeletions)
+            val merged = SyncDataset(dataset.data, dataset.playback, dataset.capturedPlaybackRevision, playbackMatchesCaptured = true)
+            assertTrue(fixture.store.apply(merged, false, version))
+        }
+
+        verify(fixture.dislikes).applySyncedEntries(entries, deletions)
+    }
+
+    @Test
     fun `history eligibility and mutation rejection retain exact repository contracts`() = runTest {
         val fixture = Fixture()
         val remote = SyncRecentPlay(1, SyncSong(id = 1, album = "netease", albumId = 1), playedAt = 20)
@@ -448,6 +474,7 @@ class SyncLocalHostTest {
         val usage = mock(PlaylistUsageRepository::class.java)
         val localStats = mock(LocalPlaylistPlaybackStatsRepository::class.java)
         val skip = mock(BiliVideoSkipRepository::class.java)
+        val dislikes = mock(DislikedSongRepository::class.java)
         val playlists = MutableStateFlow<List<LocalPlaylist>>(emptyList())
         val history = MutableStateFlow<List<PlayedEntry>>(emptyList())
         init {
@@ -481,8 +508,7 @@ class SyncLocalHostTest {
         val store by lazy {
             AndroidSyncLocalDataStore(
                 context, storage, playlist, favorites, playHistory, stats, usage, localStats, skip,
-                // 名单仓库显式 mock：默认值会拿 mock Context 建 DataStore，构造即 NPE
-                mock(DislikedSongRepository::class.java),
+                dislikes,
             ) { context }
         }
         suspend fun configureReady() {

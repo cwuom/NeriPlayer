@@ -131,6 +131,19 @@ class SyncDataChangeDetectorTest {
     }
 
     @Test
+    fun `detects dislike title and subtitle changes without a new policy revision`() {
+        val entry = dislikeEntry(1, suppressUsed = 2)
+        val remote = syncData(dislikeEntries = listOf(entry))
+
+        assertTrue(SyncDataChangeDetector.hasDataChanged(remote, remote.copy(
+            dislikeEntries = listOf(entry.copy(title = "Artist")),
+        )))
+        assertTrue(SyncDataChangeDetector.hasDataChanged(remote, remote.copy(
+            dislikeEntries = listOf(entry.copy(subtitle = "Label")),
+        )))
+    }
+
+    @Test
     fun `detects observed token change in playlist deletion`() {
         val remote = syncData(
             playlistSongDeletions = listOf(

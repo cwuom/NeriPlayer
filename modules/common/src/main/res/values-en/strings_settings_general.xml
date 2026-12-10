@@ -103,7 +103,7 @@
     <string name="settings_heartbeat_section_title">Heartbeat Mode</string>
     <string name="settings_heartbeat_section_desc">Uses NetEase official Heartbeat suggestions (based on your \"Liked Songs\" and the current track). Requires a NetEase Cloud Music login</string>
     <string name="settings_heartbeat_dislike_title">Disliked List</string>
-    <string name="settings_heartbeat_dislike_desc">Manage songs and artists marked in Heartbeat Mode; set a skip limit, a timed block, or a permanent block</string>
+    <string name="settings_heartbeat_dislike_desc">Songs and artists Heartbeat Mode should leave out — block them for good, or for a number of skips or days</string>
     <string name="settings_playback_volume_normalization">Loudness Normalization</string>
     <string name="settings_playback_volume_normalization_desc">Balance loudness per track and remember it; disabled for USB exclusive</string>
     <string name="settings_playback_loudness_max_boost">Maximum Boost</string>

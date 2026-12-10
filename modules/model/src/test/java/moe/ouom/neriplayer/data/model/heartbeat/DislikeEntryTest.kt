@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.model.heartbeat
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,13 +72,32 @@ class DislikeEntryTest {
     }
 
     @Test
-    fun `entry with no policy never blocks`() {
+    fun `entry with no policy always blocks`() {
         val entry = DislikeEntry(
             key = "netease:1",
             kind = DislikeKind.SONG,
             createdAtMs = 0L,
         )
-        assertFalse(entry.isBlockingAt(0L))
+        assertTrue(entry.isBlockingAt(0L))
+        assertTrue(entry.copy(suppressUsed = 10).isBlockingAt(Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `release marker is distinct from the number of skips`() {
+        val entry = DislikeEntry("song", DislikeKind.SONG, suppressCount = 2, suppressUsed = 1)
+        val exhausted = entry.copy(suppressUsed = 2)
+        val announced = entry.copy(suppressUsed = 3)
+        val unlimited = announced.copy(suppressCount = null)
+
+        assertFalse(entry.countExhausted)
+        assertTrue(exhausted.countExhausted)
+        assertFalse(exhausted.releaseAnnounced)
+        assertTrue(announced.countExhausted)
+        assertTrue(announced.releaseAnnounced)
+        assertEquals(2, announced.skippedCount)
+        assertFalse(unlimited.countExhausted)
+        assertFalse(unlimited.releaseAnnounced)
+        assertEquals(3, unlimited.skippedCount)
     }
 
     @Test

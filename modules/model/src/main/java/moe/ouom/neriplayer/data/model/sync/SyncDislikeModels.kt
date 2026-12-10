@@ -28,6 +28,8 @@ data class SyncDislikeEntry(
     val permanent: Boolean = false,
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
+    val title: String? = null,
+    val subtitle: String? = null,
 )
 
 /**
@@ -42,4 +44,9 @@ data class SyncDislikeDeletion(
     val key: String = "",
     val kind: String = DISLIKE_KIND_SONG,
     val deletedAt: Long = 0L,
+)
+
+data class SyncDislikeSections(
+    val entries: List<SyncDislikeEntry>,
+    val deletions: List<SyncDislikeDeletion>,
 )

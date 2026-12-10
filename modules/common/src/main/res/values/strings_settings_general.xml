@@ -103,7 +103,7 @@
     <string name="settings_heartbeat_section_title">心动模式</string>
     <string name="settings_heartbeat_section_desc">使用网易云官方心动模式推荐（基于你的「我喜欢的音乐」与当前播放歌曲），需要先登录网易云</string>
     <string name="settings_heartbeat_dislike_title">不喜欢名单</string>
-    <string name="settings_heartbeat_dislike_desc">管理心动模式里标记过的歌曲与歌手，可设置抑制次数、日期拉黑或永久拉黑</string>
+    <string name="settings_heartbeat_dislike_desc">管理心动模式里不想再听的歌曲和歌手：永久屏蔽，或按次数、天数暂时屏蔽</string>
     <string name="settings_playback_volume_normalization">响度均衡</string>
     <string name="settings_playback_volume_normalization_desc">逐曲自动平衡音量并记住每首歌的响度，USB 独占时不生效</string>
     <string name="settings_playback_loudness_max_boost">最大提升</string>

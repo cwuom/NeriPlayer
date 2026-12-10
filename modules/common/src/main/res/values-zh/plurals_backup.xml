@@ -4,6 +4,9 @@
     <plurals name="playlist_import_count">
         <item quantity="other">成功导入: %d 个歌单</item>
     </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">不喜欢名单 %d 条</item>
+    </plurals>
     <plurals name="playlist_merge_count">
         <item quantity="other">智能合并: %d 个歌单</item>
     </plurals>

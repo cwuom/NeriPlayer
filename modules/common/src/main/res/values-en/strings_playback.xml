@@ -125,7 +125,8 @@
     <string name="heartbeat_room_auto_disabled">Joined Listen Together; heartbeat mode turned off</string>
     <string name="heartbeat_room_cannot_enable">Heartbeat mode is unavailable in a Listen Together room</string>
     <string name="heartbeat_candidates_insufficient">Heartbeat mode has no suggestions right now; continuing with the current queue</string>
-    <string name="heartbeat_dislike_suppress_exhausted">The skip limit for %1$s is used up; it may still be recommended</string>
+    <string name="heartbeat_dislike_released_song">Skipped \"%1$s\" %2$d times — playing it this time</string>
+    <string name="heartbeat_dislike_released_artist">Skipped %1$s %2$d times — playing \"%3$s\" this time</string>
     <string name="heartbeat_mode_content_description">Heartbeat mode</string>
     <string name="heartbeat_dislike_action">Don\'t like this song</string>
     <string name="heartbeat_dislike_marked">Marked as disliked</string>

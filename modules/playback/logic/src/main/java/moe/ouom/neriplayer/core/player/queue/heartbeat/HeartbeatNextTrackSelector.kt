@@ -2,6 +2,10 @@ package moe.ouom.neriplayer.core.player.queue.heartbeat
 
 import moe.ouom.neriplayer.data.model.SongItem
 
+data class HeartbeatBatchSelection(val songs: List<SongItem>, val filteredByDislikes: Boolean = false) {
+    val hasOfficialCandidates: Boolean get() = songs.isNotEmpty() || filteredByDislikes
+}
+
 /**
  * 心动模式「下一首」决策接口。
  *
@@ -14,8 +18,8 @@ import moe.ouom.neriplayer.data.model.SongItem
  * 契约：
  * - 返回 `null` 表示「本次无法给出心动候选」，调用方必须回退到原有播放推进策略，
  *   **不得**把它当作播放失败处理；
- * - 返回的歌曲由调用方负责插入队列并播放，本接口不产生任何副作用；
- * - 实现必须自行处理网络/IO 异常，任何异常都应转换为 `null` 而不是向上抛出。
+ * - 歌曲由调用方插入队列，选歌和确认采用分开；
+ * - 选歌失败返回空结果，协程取消继续传播。
  */
 interface HeartbeatNextTrackSelector {
     /**
@@ -30,14 +34,14 @@ interface HeartbeatNextTrackSelector {
     /**
      * 一次挑最多 [limit] 首心动歌曲，供开启心动模式时整段填进队列。
      *
-     * 返回的歌互不重复，也不与 [currentQueue] 里的歌重复；拿不到时返回空列表。
+     * 返回的歌互不重复，也不与 [currentQueue] 里的歌重复；名单过滤导致的空批次单独标记。
      * 默认实现反复调用 [selectNext]，每选一首就把它当成已在队列里，能批量取的实现应当覆盖。
      */
     suspend fun selectBatch(
         currentSong: SongItem,
         currentQueue: List<SongItem>,
         limit: Int,
-    ): List<SongItem> {
+    ): HeartbeatBatchSelection {
         val picked = ArrayList<SongItem>(limit.coerceAtLeast(0))
         val pickedKeys = HashSet<String>()
         while (picked.size < limit) {
@@ -46,6 +50,9 @@ interface HeartbeatNextTrackSelector {
             if (!pickedKeys.add(HeartbeatSongIdentity.identityKey(next))) break
             picked.add(next)
         }
-        return picked
+        return HeartbeatBatchSelection(picked)
     }
+
+    /** 调用方传入实际插入队列的歌曲，接受空批次时也需要确认 */
+    suspend fun onBatchAccepted(currentSong: SongItem, accepted: List<SongItem>) {}
 }

@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.model.sync.ConflictResolution
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncLogEntry
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
@@ -22,6 +24,33 @@ import org.junit.Test
 
 class SyncDataMergerTest {
     private val merger = SyncDataMerger(TestSyncMergeHost()) { 999L }
+
+    @Test
+    fun `dislike upload trims entries and tombstones and discards superseded deletions`() {
+        val entries = (1L..1001L).map { index ->
+            SyncDislikeEntry(key = "netease:$index", createdAtMs = index, updatedAtMs = index + 10_000L)
+        }
+        val oldDeletions = (1L..2001L).map { index ->
+            SyncDislikeDeletion(key = "old:$index", deletedAt = index)
+        }
+        val superseded = SyncDislikeDeletion(key = "netease:1001", deletedAt = 11_000L)
+        val local = snapshot().copy(dislikeEntries = entries.take(501), dislikeDeletions = oldDeletions)
+        val remote = snapshot().copy(dislikeEntries = entries.drop(501), dislikeDeletions = listOf(superseded))
+
+        val merged = merger.merge(local, remote, 0L).mergedData
+
+        assertEquals(entries.drop(1), merged.dislikeEntries)
+        assertEquals(2000, merged.dislikeDeletions.size)
+        assertTrue(SyncDislikeDeletion(key = "netease:1", deletedAt = 10_002L) in merged.dislikeDeletions)
+        assertFalse(superseded in merged.dislikeDeletions)
+        assertFalse(oldDeletions[0] in merged.dislikeDeletions)
+        assertFalse(oldDeletions[1] in merged.dislikeDeletions)
+        assertTrue(oldDeletions[2] in merged.dislikeDeletions)
+
+        val initial = merger.initial(snapshot().copy(dislikeEntries = entries, dislikeDeletions = oldDeletions + superseded))
+        assertEquals(merged.dislikeEntries, initial.mergedData.dislikeEntries)
+        assertEquals(merged.dislikeDeletions, initial.mergedData.dislikeDeletions)
+    }
 
     @Test
     fun `empty merge keeps the local device identity and uses the injected clock`() {

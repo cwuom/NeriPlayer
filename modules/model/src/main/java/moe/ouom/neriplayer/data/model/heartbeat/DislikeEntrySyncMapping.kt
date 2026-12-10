@@ -25,6 +25,8 @@ fun DislikeEntry.toSyncDislikeEntry(): SyncDislikeEntry = SyncDislikeEntry(
     createdAtMs = createdAtMs,
     // 未记录修改时间的老条目退回标记时间，保证合并时仍能比出新旧
     updatedAtMs = effectiveUpdatedAtMs(),
+    title = title,
+    subtitle = subtitle,
 )
 
 /**
@@ -33,17 +35,18 @@ fun DislikeEntry.toSyncDislikeEntry(): SyncDislikeEntry = SyncDislikeEntry(
  * 未知 `kind` 一律按歌曲处理：宁可少屏蔽一个歌手，也不要因为一条脏数据
  * 让整份名单解析失败。
  *
- * [exhaustedAtMs] 刻意不接收：失效时刻取决于本机播放次数，
- * 用它方设备的值会导致「刚同步完就立刻被判失效」。
+ * [DislikeEntry.exhaustedAtMs] 和 [DislikeEntry.coverUrl] 由本机保留
  */
 fun SyncDislikeEntry.toDislikeEntry(): DislikeEntry = DislikeEntry(
     key = key,
     kind = if (kind == DISLIKE_KIND_ARTIST) DislikeKind.ARTIST else DislikeKind.SONG,
-    suppressCount = suppressCount?.takeIf { it > 0 },
+    suppressCount = suppressCount,
     suppressUsed = suppressUsed.coerceAtLeast(0),
-    blockUntilMs = blockUntilMs?.takeIf { it > 0L },
+    blockUntilMs = blockUntilMs,
     permanent = permanent,
     createdAtMs = createdAtMs,
     exhaustedAtMs = null,
     updatedAtMs = updatedAtMs,
+    title = title,
+    subtitle = subtitle,
 )

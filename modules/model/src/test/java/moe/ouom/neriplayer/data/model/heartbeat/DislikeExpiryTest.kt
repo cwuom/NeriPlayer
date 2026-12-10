@@ -29,7 +29,8 @@ class DislikeExpiryTest {
             permanent = true,
         )
 
-        assertFalse(entry.isExhaustedAt(nowMs = Long.MAX_VALUE / 4, defaultSuppressCount = 2))
+        assertFalse(entry.isExhaustedAt(nowMs = Long.MAX_VALUE / 4))
+        assertNull(entry.expiredSinceMs(nowMs = Long.MAX_VALUE / 4))
     }
 
     @Test
@@ -42,7 +43,8 @@ class DislikeExpiryTest {
             blockUntilMs = 10_000_000L,
         )
 
-        assertTrue(entry.isExhaustedAt(nowMs = 1_000L, defaultSuppressCount = 2))
+        assertTrue(entry.isExhaustedAt(nowMs = 1_000L))
+        assertNull(entry.expiredSinceMs(nowMs = 1_000L))
     }
 
     @Test
@@ -55,7 +57,7 @@ class DislikeExpiryTest {
             blockUntilMs = 1_000L,
         )
 
-        assertTrue(entry.isExhaustedAt(nowMs = 1_000L, defaultSuppressCount = 2))
+        assertTrue(entry.isExhaustedAt(nowMs = 1_000L))
     }
 
     @Test
@@ -68,24 +70,22 @@ class DislikeExpiryTest {
             blockUntilMs = 10_000L,
         )
 
-        assertFalse(entry.isExhaustedAt(nowMs = 1_000L, defaultSuppressCount = 2))
+        assertFalse(entry.isExhaustedAt(nowMs = 1_000L))
     }
 
     @Test
-    fun `entry without policy falls back to default suppress count`() {
+    fun `entry without policy never expires`() {
         val entry = DislikeEntry(key = "a", kind = DislikeKind.SONG, suppressUsed = 1)
 
-        // 默认 2 次，已用 1 次，仍有效
-        assertFalse(entry.isExhaustedAt(nowMs = 0L, defaultSuppressCount = 2))
-        // 默认调到 1 次，已用 1 次，失效
-        assertTrue(entry.isExhaustedAt(nowMs = 0L, defaultSuppressCount = 1))
+        assertFalse(entry.isExhaustedAt(nowMs = 0L))
+        assertFalse(entry.isExhaustedAt(nowMs = Long.MAX_VALUE))
     }
 
     @Test
     fun `exhausted timestamp uses date deadline when only date policy applies`() {
         val entry = DislikeEntry(key = "a", kind = DislikeKind.SONG, blockUntilMs = 5_000L)
 
-        assertEquals(5_000L, entry.expiredSinceMs(nowMs = 9_000L, defaultSuppressCount = 2))
+        assertEquals(5_000L, entry.expiredSinceMs(nowMs = 9_000L))
     }
 
     @Test
@@ -98,7 +98,24 @@ class DislikeExpiryTest {
             exhaustedAtMs = 3_000L,
         )
 
-        assertEquals(3_000L, entry.expiredSinceMs(nowMs = 9_000L, defaultSuppressCount = 2))
+        assertEquals(3_000L, entry.expiredSinceMs(nowMs = 9_000L))
+    }
+
+    @Test
+    fun `earliest expired condition sets the timestamp`() {
+        val entry = DislikeEntry(
+            key = "a",
+            kind = DislikeKind.SONG,
+            suppressCount = 1,
+            suppressUsed = 1,
+            exhaustedAtMs = 3_000L,
+            blockUntilMs = 5_000L,
+        )
+
+        assertEquals(3_000L, entry.expiredSinceMs(nowMs = 4_000L))
+        assertEquals(3_000L, entry.expiredSinceMs(nowMs = 6_000L))
+        assertEquals(5_000L, entry.copy(exhaustedAtMs = 6_000L).expiredSinceMs(nowMs = 7_000L))
+        assertEquals(5_000L, entry.copy(suppressUsed = 0).expiredSinceMs(nowMs = 7_000L))
     }
 
     @Test
@@ -110,25 +127,24 @@ class DislikeExpiryTest {
             suppressUsed = 0,
         )
 
-        assertNull(entry.expiredSinceMs(nowMs = 1_000L, defaultSuppressCount = 2))
+        assertNull(entry.expiredSinceMs(nowMs = 1_000L))
     }
 
     @Test
     fun `automatic purge only removes entries expired for at least grace period`() {
-        val now = 1_000L + 3L * MILLIS_PER_DAY
-        // 刚过期：宽限期还剩很久，不该被清
+        val now = 1_000L + 2L * MILLIS_PER_DAY
+        // 仍处在宽限期内
         val justExpired = DislikeEntry(
             key = "a",
             kind = DislikeKind.SONG,
-            blockUntilMs = now - 1L * 60L * 60L * 1000L,
+            blockUntilMs = 1_001L,
         )
-        // 过期超过 2 天：该被清
+        // 恰好过了宽限期
         val longExpired = DislikeEntry(
             key = "b",
             kind = DislikeKind.SONG,
             blockUntilMs = 1_000L,
         )
-        // 仍然生效：不该被清
         val active = DislikeEntry(
             key = "c",
             kind = DislikeKind.SONG,
@@ -138,7 +154,6 @@ class DislikeExpiryTest {
         val survivors = purgeExpiredEntries(
             entries = listOf(justExpired, longExpired, active),
             nowMs = now,
-            defaultSuppressCount = 2,
         )
 
         assertEquals(setOf("a", "c"), survivors.map { it.key }.toSet())

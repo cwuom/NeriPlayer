@@ -45,7 +45,8 @@ class BackupImportWithoutPlaylistsTest {
         listOf(
             """{"version":"2.3","playlists":[]}""",
             """{"version":"2.2","playlists":null,"recentPlays":[]}""",
-            """{"version":"2.0","timestamp":5}"""
+            """{"version":"2.0","timestamp":5}""",
+            """{"version":"2.3","dislikeEntries":[null,{"key":"","kind":"SONG"}],"dislikeDeletions":[{"key":"bad","kind":"OTHER"}]}""",
         ).forEach { json ->
             `when`(resolver.openInputStream(uri)).thenAnswer { ByteArrayInputStream(json.toByteArray()) }
 

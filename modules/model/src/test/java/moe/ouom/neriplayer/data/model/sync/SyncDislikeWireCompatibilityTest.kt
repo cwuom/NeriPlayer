@@ -8,6 +8,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,7 +50,7 @@ class SyncDislikeWireCompatibilityTest {
     }
 
     @Test
-    fun `dislike entry round trips policy fields`() {
+    fun `dislike entry round trips policy and display fields`() {
         val entry = SyncDislikeEntry(
             key = "artist:逃跑计划",
             kind = "ARTIST",
@@ -59,6 +60,8 @@ class SyncDislikeWireCompatibilityTest {
             permanent = false,
             createdAtMs = 1_600_000_000_000L,
             updatedAtMs = 1_650_000_000_000L,
+            title = "逃跑计划",
+            subtitle = "歌手",
         )
         val data = SyncData(dislikeEntries = listOf(entry))
 
@@ -66,13 +69,51 @@ class SyncDislikeWireCompatibilityTest {
             ProtoBuf.encodeToByteArray(data)
         ).dislikeEntries.single()
 
-        assertEquals(entry.key, decoded.key)
-        assertEquals(entry.kind, decoded.kind)
-        assertEquals(4, decoded.suppressCount)
-        assertEquals(2, decoded.suppressUsed)
-        assertEquals(1_700_000_000_000L, decoded.blockUntilMs)
-        assertEquals(1_650_000_000_000L, decoded.updatedAtMs)
+        assertEquals(entry, decoded)
+
+        val displayFields = ProtoBuf.decodeFromByteArray<DislikeDisplayWireFields>(
+            ProtoBuf.encodeToByteArray(entry)
+        )
+        assertEquals(DislikeDisplayWireFields("逃跑计划", "歌手"), displayFields)
     }
+
+    @Test
+    fun `legacy dislike entry bytes decode with absent display fields`() {
+        val legacy = LegacySyncDislikeEntry("song:1", "ARTIST", 2, 1, 700L, true, 300L, 500L)
+        val decoded = ProtoBuf.decodeFromByteArray<SyncDislikeEntry>(ProtoBuf.encodeToByteArray(legacy))
+
+        assertEquals(legacy.key, decoded.key)
+        assertEquals(legacy.kind, decoded.kind)
+        assertEquals(legacy.suppressCount, decoded.suppressCount)
+        assertEquals(legacy.suppressUsed, decoded.suppressUsed)
+        assertEquals(legacy.blockUntilMs, decoded.blockUntilMs)
+        assertEquals(legacy.permanent, decoded.permanent)
+        assertEquals(legacy.createdAtMs, decoded.createdAtMs)
+        assertEquals(legacy.updatedAtMs, decoded.updatedAtMs)
+        assertNull(decoded.title)
+        assertNull(decoded.subtitle)
+
+        val newPayload = ProtoBuf.encodeToByteArray(decoded.copy(title = "title", subtitle = "subtitle"))
+        assertEquals(legacy, ProtoBuf.decodeFromByteArray<LegacySyncDislikeEntry>(newPayload))
+    }
+
+    @Serializable
+    private data class LegacySyncDislikeEntry(
+        @ProtoNumber(1) val key: String = "",
+        @ProtoNumber(2) val kind: String = DISLIKE_KIND_SONG,
+        @ProtoNumber(3) val suppressCount: Int? = null,
+        @ProtoNumber(4) val suppressUsed: Int = 0,
+        @ProtoNumber(5) val blockUntilMs: Long? = null,
+        @ProtoNumber(6) val permanent: Boolean = false,
+        @ProtoNumber(7) val createdAtMs: Long = 0L,
+        @ProtoNumber(8) val updatedAtMs: Long = 0L,
+    )
+
+    @Serializable
+    private data class DislikeDisplayWireFields(
+        @ProtoNumber(9) val title: String? = null,
+        @ProtoNumber(10) val subtitle: String? = null,
+    )
 
     /** 只声明到编号 19 的历史 schema，用来模拟老版本客户端。 */
     @Serializable
