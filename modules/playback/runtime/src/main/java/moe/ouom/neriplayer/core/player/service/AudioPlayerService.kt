@@ -71,6 +71,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.TypedValue
+import android.view.ViewConfiguration
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
@@ -446,24 +447,45 @@ class AudioPlayerService : Service() {
                 serviceInstanceActive = isServiceInstanceActive,
                 serviceForegroundActive = isServiceForegroundActive,
             )
-            return try {
-                if (startInForeground) {
-                    ContextCompat.startForegroundService(context, intent)
-                } else {
-                    context.startService(intent)
-                }
-                true
-            } catch (error: IllegalStateException) {
-                if (!isServiceStartNotAllowedFailure(error)) {
-                    throw error
-                }
-                NPLogger.w(
-                    "NERI-APS",
-                    "Playback widget action could not start service: action=$action foreground=$startInForeground",
-                    error,
-                )
-                false
+            return startServiceOrLogDeferral(context, intent, startInForeground) {
+                "Playback widget action could not start service: action=$action foreground=$startInForeground"
             }
+        }
+
+        /** 服务已停止时由 [PlaybackMediaButtonReceiver] 转交耳机按键，系统投递时已临时允许前台启动 */
+        fun dispatchMediaButtonFromReceiver(context: Context, mediaButtonIntent: Intent): Boolean {
+            if (PlayerDependencies.presentation.shouldEnterSafeMode(context)) {
+                NPLogger.w("NERI-APS", "Skipping media button in safe mode")
+                return false
+            }
+            val intent = Intent(mediaButtonIntent).apply {
+                setClass(context, AudioPlayerService::class.java)
+                putExtra(EXTRA_START_SOURCE, "media_button_receiver")
+                putExtra(EXTRA_FOREGROUND_START_REQUESTED, true)
+            }
+            return startServiceOrLogDeferral(context, intent, startInForeground = true) {
+                "Media button could not start service"
+            }
+        }
+
+        private fun startServiceOrLogDeferral(
+            context: Context,
+            intent: Intent,
+            startInForeground: Boolean,
+            failureMessage: () -> String,
+        ): Boolean = try {
+            if (startInForeground) {
+                ContextCompat.startForegroundService(context, intent)
+            } else {
+                context.startService(intent)
+            }
+            true
+        } catch (error: IllegalStateException) {
+            if (!isServiceStartNotAllowedFailure(error)) {
+                throw error
+            }
+            NPLogger.w("NERI-APS", failureMessage(), error)
+            false
         }
     }
 
@@ -723,6 +745,16 @@ class AudioPlayerService : Service() {
             updatePlaybackWidget(force = true)
         }
         override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action)
+        // 读取播放快照会触发同步初始化，运行时就绪前按未播放处理，由 onPlay 排队
+        override fun isPlaybackActive() = playerRuntimeReady && presentationOwner.isPlaybackControlPlaying()
+        override fun scheduleMediaButtonClickTimeout(action: () -> Unit): () -> Unit {
+            // 与系统默认双击判定使用同一间隔，单击的响应延迟不变
+            val job = serviceScope.launch {
+                delay(ViewConfiguration.getDoubleTapTimeout().toLong().milliseconds)
+                action()
+            }
+            return { job.cancel() }
+        }
     })
 
     private fun resumeFromMediaSession() {
@@ -1289,7 +1321,7 @@ class AudioPlayerService : Service() {
             )
             return if (
                 shouldUseStickyStartModeWhilePlayerRuntimeInitializes(
-                    hasExplicitAction = action != null
+                    hasExplicitAction = action != null, isMediaButton = action == Intent.ACTION_MEDIA_BUTTON
                 )
             ) {
                 START_STICKY
@@ -1619,6 +1651,7 @@ class AudioPlayerService : Service() {
         cancelPlayerInitializationForDestroy()
         pendingStartCommands.clear()
         pendingPlayerActions.clear()
+        mediaSessionCallback.cancelPendingMediaButtonClicks()
         flushPlaybackStatsSafely("service_destroy", "destroy")
         screenInteractiveMonitor.stop()
         unregisterNoisyReceiverForDestroy()
@@ -1740,6 +1773,7 @@ class AudioPlayerService : Service() {
         pendingStartCommands.clear()
         pendingPlayerActions.clear()
         mediaSessionCallback.cancelPendingPlaybackRequests()
+        mediaSessionCallback.cancelPendingMediaButtonClicks()
         stopForegroundIfStarted("foreground_promotion_failed:$reason")
         isServiceForegroundActive = false
         isServiceInstanceActive = carPlaybackBinding.isBound

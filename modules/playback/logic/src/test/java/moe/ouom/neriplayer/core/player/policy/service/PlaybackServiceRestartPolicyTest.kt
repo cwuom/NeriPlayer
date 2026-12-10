@@ -93,6 +93,16 @@ class PlaybackServiceRestartPolicyTest {
         )
     }
 
+    @Test
+    fun `media button is never redelivered after a process restart`() {
+        assertTrue(
+            shouldUseStickyStartModeWhilePlayerRuntimeInitializes(
+                hasExplicitAction = true,
+                isMediaButton = true,
+            )
+        )
+    }
+
     private fun resolveShouldKeepSticky(
         playerRuntimeReady: Boolean = true,
         hasPlaybackSurfaceContent: Boolean = true,
