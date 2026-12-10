@@ -1,112 +1,111 @@
 # Heartbeat dislike list management / 心动模式「不喜欢」名单管理
 
-> Status: in sync with the `feat/heartbeat-dislike-management` branch implementation (2026-12-08)
 > Issue: [#868](https://github.com/cwuom/NeriPlayer/issues/868)
-> This document records the data contract, matching rules, expiry and purge rules, and the sync/backup boundaries of the dislike list, so maintainers and AI agents can check them before touching this chain.
+> This note covers the data contract, the blocking rule, when skips are counted, expiry, sync and backup. Read it before changing this path.
 
 ## 1. Scope
 
-The heartbeat mode (NetEase daily recommendation) dislike list moves from a plain list of song keys to structured entries carrying policies, and gains a management screen plus sync and backup export.
+The Heartbeat dislike list grows from a list of song keys into entries that carry a rule, with a management page, sync and backup.
 
-- Entry kinds: song `SONG` and artist `ARTIST`, identified by the `(key, kind)` pair.
-- Each entry supports a combination of: skip limit (1–10), date block (1–60 days), permanent block.
-- Skip limit and date block can coexist; hitting either one lifts the block. Permanent block is mutually exclusive with both.
-- Per-kind capacity: 1000 songs and 200 artists, trimmed independently by `createdAtMs`.
+- Entries are songs (`SONG`) or artists (`ARTIST`); identity is `(key, kind)`.
+- Rules: block forever, or block for a while — by skips (1–10), by days (1–90), or both. With both on, whichever runs out first lifts the block.
+- Default behaviour is unchanged: **new marks and entries migrated from older versions are blocked forever**. Users can change the default for new marks on the management page.
+- Limits: 1000 songs and 200 artists, each trimmed oldest-first by mark time.
 
 ## 2. Data contract
 
 | Field | Meaning | Notes |
 | --- | --- | --- |
-| `key` | Entry identity text | `netease:<id>` for songs, `artistIdentityKey()` result for artists |
-| `kind` | `SONG` / `ARTIST` | Together with `key` forms the unique identity |
-| `suppressCount` | Skip limit | null follows the global default |
-| `suppressUsed` | Used skips | Incremented every time a blocked song is released |
-| `blockUntilMs` | Date block deadline | Absolute timestamp, no date-string arithmetic |
-| `permanent` | Permanent block | Exclusive with skip limit and date block |
-| `createdAtMs` | Mark time | Oldest-first eviction uses this |
-| `updatedAtMs` | Policy edit time | Decides which policy fields win during sync merge |
-| `exhaustedAtMs` | Exhaustion time | Local only, drives auto purge after N days; **not synced** |
+| `key` | Identity text | Songs use `HeartbeatSongIdentity.identityKey()` (e.g. `netease:186016`); artists see section 4 |
+| `kind` | `SONG` / `ARTIST` | Part of the identity |
+| `permanent` | Blocked forever | Exclusive with skips and days |
+| `suppressCount` | Skip limit | null means no skip limit |
+| `suppressUsed` | Skips so far | Set to limit + 1 the first time the song is let through, so the notice shows once |
+| `blockUntilMs` | Block end | Absolute timestamp |
+| `createdAtMs` | Mark time | Sorting and trimming; migrated entries carry a small sequence number and show "Marked in an earlier version" |
+| `updatedAtMs` | Last rule change | Decides the winner when merging; counting skips does not touch it |
+| `title` / `subtitle` | Name, artist | Written when marking and synced; older entries are filled in from NetEase song details on the page |
+| `coverUrl` | Cover | Local only, not synced |
+| `exhaustedAtMs` | When the skips ran out | Local only; drives cleanup 2 days after expiry |
 
-Storage keys: `disliked_v2` holds entries, `disliked_deletions_v1` holds deletion tombstones; `disliked_v1` is migrated losslessly to the v2 shape on first read.
+Storage (DataStore `disliked_songs`): `disliked_v2` holds entries, `disliked_deletions_v1` holds tombstones, `disliked_default_policy_v1` holds the default rule. Every v2 write also writes the song keys that are still blocking into `disliked_v1`, so the list keeps working after a downgrade.
 
-Boundaries:
+While downgraded, the old version only edits `disliked_v1`. After upgrading again, `reconcileLegacyDislikes()` compares both copies on read: keys the old version added become permanent entries, keys it removed get tombstones, and expired entries are left alone. If `disliked_v1` is missing or unreadable, v2 wins, because a list cleared by the old version cannot be told apart from an early migration that removed the key.
 
-- `updatedAtMs` decides policy fields only; `suppressUsed` independently takes the larger value of both sides. Neither overwrites the other.
-- `exhaustedAtMs` is computed per device and stays out of the sync payload, so clock skew cannot overwrite it back and forth.
-- Clock rollback briefly revives expired entries (still protected by tombstones from sync revival); clock advance expires healthy entries early. This trade-off is accepted: the list is small and the worst outcome is a few extra recommendations or a two-day delay in purging.
+## 3. Blocking rule
 
-## 3. Matching
-
-Matching is a pure function shared by the selection path and the UI, so the two cannot drift apart.
-
-- `DislikeEntry.isBlockingAt(nowMs, defaultSuppressCount)` is the single exit point.
-- `effectiveSuppressCount` centralises "entry limit or global default"; call sites do not each null-check.
-- Matching order: look up the entry by `(key, kind)` exactly, then evaluate `isBlockingAt`.
-- An exhausted skip limit expires the entry and releases the song; the release path still records one `suppressUsed`.
-
-## 4. Expiry and purge
-
-Expiry (any one condition, permanent entries never expire):
+`DislikeEntry.isBlockingAt(nowMs)` and `DislikeBlockingRule.isBlockingAt(nowMs)` in `playback/logic` must agree:
 
 ```
-expired = !permanent && (
-            suppressUsed >= effectiveSuppressCount
-            or blockUntilMs != null && nowMs >= blockUntilMs
-          )
+permanent                 → blocked
+skip limit and end date   → skips < limit and now < end
+skip limit only           → skips < limit
+end date only             → now < end
+none of the three         → blocked (treated as forever, same as older versions)
 ```
 
-- Five filters: `All` (excludes expired) / `Permanent` / `Suppress` / `Date` / `Expired`.
-- Manual purge: multi-select inside the expired filter, remove from list, second confirmation. No one-tap clear-all.
-- Auto purge: entries expired for 2 days are removed whenever the secondary screen is entered.
+## 4. Artist identity
 
-## 5. Deletions and tombstones
+The `playback-queue` domain may only reference `SongItem`, so artist keys come from `SongItem.dislikeArtistKeys()`:
 
-Every delete path below must write a tombstone. Missing one produces a "revives after sync" defect:
+- With a NetEase artist id: `netease-artist:<id>`, plus `artist:<lowercase name>`.
+- Older data without ids: `artist` is split on `/`, one `artist:<lowercase name>` per artist.
+- The old joined key `artistIdentityKey()` is appended for entries written while the PR was in review.
 
-1. Multi-select "remove from list"
-2. Detail sheet "remove from list" and un-marking from the now-playing menu (toggle cancel branch)
-3. `clear()`
-4. Capacity eviction (the evicted entry gets a tombstone as `toggle` persists)
-5. Auto purge after 2 days of expiry
+A candidate matches when any of its artists matches. "Don't like this artist" on a duet asks which artist to mark, so blocking one artist never blocks the other's songs.
 
-Deletes match by `(key, kind)`. Matching by `key` alone removes the other kind that shares the same text and writes two tombstones, so both devices lose it after sync.
+## 5. When skips are counted (batch refill only)
 
-## 6. Sync
+Production only calls `selectBatch`. One refill counts as one skip, and a discarded prefetch counts as none:
 
-- `SyncData` adds proto numbers 20 `dislikeEntries` and 21 `dislikeDeletions`; numbers 1–19 stay untouched. Old clients ignore 20/21, new clients default them to empty lists when absent.
-- Merge rules:
-  - Present on one side only: merged in.
-  - Same `(key, kind)`, different policy: the newer `updatedAtMs` wins.
-  - Tombstone later than the entry's `updatedAtMs`: delete, no revival.
-  - `suppressUsed` takes the larger value.
-  - Drop versions behind a tombstone *before* picking the newer entry. Reversing the order merges the deleted entry's `suppressUsed` into the re-marked entry and exhausts the new policy immediately.
-- A failed read of the dislike snapshot must abort the current sync round. Swallowing the failure into "empty list" leaves the round with incomplete local state and no way to diagnose it.
+1. `OfficialHeartbeatSource.selectBatch` only decides and never writes: entries blocking by skips go to `rejected`, entries whose skips just ran out and have not been announced go to `released`; both are kept as pending for the anchor song.
+2. `PlaybackHeartbeat.applyHeartbeatBatch` calls `onBatchAccepted` after the session, anchor and listen-together checks pass. Discarded results never call it.
+3. `onBatchAccepted` writes back in one transaction: `rejected` entries get one more skip (and `exhaustedAtMs` when they run out); `released` entries whose song actually entered the queue are set to limit + 1 and show the "skipped N times, playing it this time" notice.
 
-## 7. Backup
+Forever and date-only entries are never counted. `rejected` and `released` carry the revision seen at decision time, so a rule changed mid-refill is never charged for the old result. A batch left empty by the list is flagged `filteredByDislikes` and does not count towards the official source's circuit breaker. When a whole page is filtered out, paging continues (still capped by `MAX_BATCH_ROUNDS`).
 
-- `BackupData` adds `dislikeEntries` / `dislikeDeletions`; the version stays 2.3 so old clients keep reading, relying on unknown-field skipping.
-- Import merges instead of replacing wholesale: local entries missing from the backup survive.
-- A backup containing only dislike data and no playlists is importable.
-- Both collections count toward the backup read memory budget so oversized backups cannot exhaust the heap.
+## 6. Expiry and cleanup
 
-## 8. UI composition
+- Expired means no longer blocking. The page splits entries into four disjoint groups: Forever / By skips / Timed / Expired; entries with both limits are grouped under By skips.
+- Cleanup: 2 days after expiry (`DISLIKE_PURGE_GRACE_MS`), `purgeExpired()` removes the entry and writes a tombstone when the page opens.
+- Changing the rule starts a new revision: skips reset, `exhaustedAtMs` is cleared, `updatedAtMs` moves forward.
 
-- Entry point: settings → playback section; the heartbeat description card becomes a clickable row leading to the secondary screen.
-- Row layout mirrors `PlaylistModernSongRow`; search reuses `SearchTextMatcher.filterAndRank`, sorting reuses `LocalPlaylistSortPolicy`.
-- The secondary screen's inner list runs inside the outer settings `LazyColumn`, so it needs a bounded height (`heightIn`); otherwise it receives an infinite height constraint and crashes during measurement.
-- While the screen is alive, expiry state is recomputed once per minute so a date block expiring mid-session shows up immediately.
-- Search text is held by the ViewModel, so returning to the screen does not restore a stale query.
+## 7. Deletions and tombstones
 
-## 9. Verification
+Every deletion path writes a tombstone; missing one brings entries back after a sync:
 
-- Unit tests cover: entry policies and migration, codec round-trip, match policy, merge policy (including tombstones and counter pollution), wire compatibility (new write / old read, old write / new read), backup field round-trip and import merge, and `(key, kind)` exact deletion.
-- Quality gates: `function_length`, `domain_dependency_budget`, `god_objects`, `module_graph`, `reflection_budget`, `maintainability_score`.
-- Line-limit fixes always extract functions, composables, or data items; existing code is never compressed to fit.
+1. Remove from multi-select, from the detail sheet, and unmarking from the player
+2. `clear()`
+3. Trimming over the limit (same rule when marking locally and when merging)
+4. Cleanup 2 days after expiry
 
-## 10. Known follow-ups
+## 8. Sync
 
-Out of scope for the current branch implementation; they land in separate commits:
+- `SyncData` adds proto fields 20 `dislikeEntries` and 21 `dislikeDeletions`; `SyncDislikeEntry` appends `title` and `subtitle`. The archive schema is not bumped, following #719: older clients ignore both sections and drop them when writing back; newer clients restore them from the local list.
+- `SyncDislikeMergePolicy.mergeSections` is the only merge entry point, shared by the cloud merge and the local apply:
+  - Tombstones keep the latest per `(key, kind)`; entries older than their tombstone are dropped.
+  - The newest revision wins; ties are broken by a fixed total order, so `merge(a, b)` equals `merge(b, a)`.
+  - `suppressUsed` takes the max only among copies of the **same revision with the same rule**, so re-marking or changing the rule never inherits old skips.
+  - Entries over the limit are trimmed with tombstones; tombstones superseded by a newer entry are dropped, and at most 2000 are kept, preferring the ones this merge needs.
+- The local apply keeps this device's `coverUrl`, and `exhaustedAtMs` of the same revision.
 
-- Entry metadata (name / artist / cover) via the same local cache mechanism as ordinary playlists, reusing `PlatformPlaylistCacheRoomStore` and the batch `getSongDetail`, without inventing new sync fields.
-- Global default policy becoming a three-row template.
-- Multi-select bulk policy edit.
+## 9. Backup
+
+- `BackupData` adds `dislikeEntries` / `dislikeDeletions`; the version stays 2.3 and older clients skip unknown fields.
+- Records are parsed one by one; nulls, non-objects, blank keys and unknown kinds are dropped while reading, so import never fails halfway after writing other data.
+- Import merges through the same `applySyncedEntries` as sync, and the import summary lists the number of entries.
+
+## 10. UI
+
+- Entry: Settings → Playback → Heartbeat card → "Disliked List", with the item count on the right.
+- The page is laid out directly in the settings detail `LazyColumn`; every row is its own lazy item, with no nested scrolling.
+- Overview card: Songs / Artists segments, the number blocked right now, a status bar, a legend that doubles as the status filter, and the default for new marks.
+- The detail, default and batch sheets share one editor; the detail sheet only writes on Save, so a stray tap never resets the skip count.
+- Colours and controls follow the UI style through `DislikeStatus.colors()`: Material takes error / primary / tertiary from the current scheme (dynamic colour included) with M3 segmented buttons and filter chips; Clean uses fixed red, indigo and orange with a custom sliding segmented control.
+- Long press starts multi-select with a floating action bar; Back leaves multi-select first.
+- Opening the page fills in missing NetEase song names and covers, 50 per batch, stopping at the first failed batch and cancelling when the page closes.
+
+## 11. Verification
+
+- Unit tests: blocking rule, templates, migration, codec, merge determinism and per-revision skips, trimming tombstones, wire compatibility, skip timing (discarded prefetches are not counted, the release notice shows once), paging, dirty backup records, page grouping, counts and sorting.
+- Quality gates: `function_length`, `domain_dependency_budget`, `god_objects`, `maintainability_score`, and each module's `verifyCrap`.
