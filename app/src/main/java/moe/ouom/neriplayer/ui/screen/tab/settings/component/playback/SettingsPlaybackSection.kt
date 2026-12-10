@@ -86,6 +86,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.LocalSettingsPageNavigator
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.HeartbeatIntroCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 
 @Composable
@@ -543,11 +546,7 @@ internal fun SettingsPlaybackSection(
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             ) {
-                // 心动模式的静态说明：推荐来自网易云官方，需要登录
-                MiuixSettingsSectionIntro(
-                    title = stringResource(CoreCommonR.string.settings_heartbeat_section_title),
-                    description = stringResource(CoreCommonR.string.settings_heartbeat_section_desc)
-                )
+                HeartbeatIntroCard()
             }
         }
     }

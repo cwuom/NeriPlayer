@@ -15,6 +15,8 @@ import moe.ouom.neriplayer.data.sync.mapping.toFavoritePlaylist
 import moe.ouom.neriplayer.data.sync.mapping.SyncLocalRestoreMapping
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalApplyHost
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
 
 internal class AndroidSyncLocalApplyHost(
     appContext: Context,
@@ -25,6 +27,13 @@ internal class AndroidSyncLocalApplyHost(
     private val playlistUsageRepo: PlaylistUsageRepository,
     private val localPlaylistPlaybackStatsRepo: LocalPlaylistPlaybackStatsRepository,
     private val biliVideoSkipRepo: BiliVideoSkipRepository,
+    /**
+     * 名单仓库。
+     *
+     * 给默认值是为了让既有测试的构造调用保持可用：那些测试只关心歌单与统计，
+     * 名单对它们没有意义，传 null 时落地步骤直接跳过。
+     */
+    private val dislikedSongRepo: DislikedSongRepository? = null,
     private val readLocalizedContext: () -> Context = { LanguageManager.applyLanguage(appContext) }
 ) : SyncLocalApplyHost {
     override suspend fun applyPlaylists(data: SyncData, expectedMutationVersion: Long): Boolean {
@@ -116,6 +125,21 @@ internal class AndroidSyncLocalApplyHost(
             return false
         }
         return true
+    }
+
+    /**
+     * 落地「不喜欢」名单。
+     *
+     * 放在最后一步且不参与 mutationVersion 校验：名单不参与歌单级的并发版本控制，
+     * 合并结果已经是收敛的，直接整份写入即可。写失败也只是下次同步重来一次，
+     * 不会影响歌单、收藏等核心数据的完整性。
+     */
+    override suspend fun applyDislikeEntries(data: SyncData) {
+        val repo = dislikedSongRepo ?: return
+        repo.applySyncedEntries(
+            entries = data.dislikeEntries.map { it.toDislikeEntry() },
+            deletions = data.dislikeDeletions,
+        )
     }
 
     private companion object {

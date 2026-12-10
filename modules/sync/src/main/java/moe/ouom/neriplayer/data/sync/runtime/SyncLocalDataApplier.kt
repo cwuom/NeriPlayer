@@ -16,6 +16,10 @@ class SyncLocalDataApplier(private val host: SyncLocalApplyHost) {
         if (!host.applyHistory(data, remoteChanged, expectedMutationVersion)) return false
         if (!applyPlayback()) return false
         host.applyStatistics(data)
-        return host.applyVideoSkipRules(data, expectedMutationVersion)
+        // 名单放在最后：它不依赖前面任何一步的中间状态，失败也不影响已落盘的数据。
+        // 顺序上刻意排在 skip 之后，避免打乱既有各段的调用次序约定
+        if (!host.applyVideoSkipRules(data, expectedMutationVersion)) return false
+        host.applyDislikeEntries(data)
+        return true
     }
 }

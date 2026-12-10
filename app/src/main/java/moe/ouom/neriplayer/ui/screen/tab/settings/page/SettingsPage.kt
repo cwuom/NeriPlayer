@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -172,6 +173,13 @@ internal enum class SettingsPage(
         titleRes = CoreCommonR.string.settings_about,
         descriptionRes = CoreCommonR.string.settings_about_desc,
         icon = Icons.Outlined.Info
+    ),
+
+    /** 心动模式「不喜欢」名单管理页，从播放设置页的心动说明行进入。 */
+    HeartbeatDislike(
+        titleRes = CoreCommonR.string.settings_heartbeat_dislike_title,
+        descriptionRes = CoreCommonR.string.settings_heartbeat_dislike_desc,
+        icon = Icons.Outlined.ThumbDown
     );
 
     constructor(section: AutoSettingsSectionEntry, fallbackIcon: ImageVector) : this(
@@ -237,5 +245,7 @@ internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.FloatingLyricsPosition -> SettingsPage.ExternalLyrics
     // 只从关于页进入，返回时回到关于页而不是设置首页
     SettingsPage.AppUpdate -> SettingsPage.About
+    // 只从播放设置页的心动说明行进入，返回时回到播放设置而不是设置首页
+    SettingsPage.HeartbeatDislike -> SettingsPage.Playback
     else -> null
 }

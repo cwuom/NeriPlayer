@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SYNC_PLAYBACK_PAGE_RECORDS
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSink
@@ -106,6 +108,9 @@ internal class BackupJsonReader(
         "recentPlays" -> data.copy(recentPlays = readMetadataArray(reader, SyncRecentPlay::class.java))
         "legacyLyricCandidates" -> data.copy(legacyLyricCandidates = readMetadataArray(reader, SyncSong::class.java))
         "lyricOverrides" -> data.copy(lyricOverrides = readMetadataArray(reader, SyncSong::class.java))
+        // 老备份没有这两块，读不到就保持 null；老客户端读新备份则走 skipValue 忽略
+        "dislikeEntries" -> data.copy(dislikeEntries = readMetadataArray(reader, SyncDislikeEntry::class.java))
+        "dislikeDeletions" -> data.copy(dislikeDeletions = readMetadataArray(reader, SyncDislikeDeletion::class.java))
         else -> throw IOException("Unknown backup metadata collection")
     }
 
@@ -157,6 +162,14 @@ internal class BackupJsonReader(
     private companion object {
         const val MAX_STATISTICS_PAGE_CHARACTERS = 4L * 1024 * 1024
         val SupportedVersions = setOf("2.0", "2.1", "2.2", "2.3")
-        val MetadataCollections = setOf("playlists", "recentPlays", "legacyLyricCandidates", "lyricOverrides")
+        val MetadataCollections = setOf(
+            "playlists",
+            "recentPlays",
+            "legacyLyricCandidates",
+            "lyricOverrides",
+            // 新增集合必须登记在这里，否则会落到 else 分支抛「未知集合」
+            "dislikeEntries",
+            "dislikeDeletions",
+        )
     }
 }
