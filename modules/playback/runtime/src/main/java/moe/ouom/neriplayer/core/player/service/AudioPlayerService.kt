@@ -163,12 +163,6 @@ private data class UsbExclusiveNativeServiceSignal(
     val lastError: String?
 )
 
-private data class PendingStartCommand(
-    val intent: Intent?,
-    val flags: Int,
-    val startId: Int,
-)
-
 internal const val MEDIA_SESSION_STOP_SOURCE = "media_session_stop"
 internal const val PLAY_SONGS_AND_OPEN_NOW_PLAYING_SOURCE = "play_songs_and_open_now_playing"
 private const val PLAYBACK_STATE_PROGRESS_BUCKET_MS = 2_000L
@@ -312,7 +306,7 @@ class AudioPlayerService : Service() {
         private const val LEGACY_ACTION_HIDE_FLOATING_LYRICS =
             "moe.ouom.neriplayer.action.HIDE_FLOATING_LYRICS"
         const val EXTRA_START_SOURCE = "audio_service_start_source"
-        private const val EXTRA_FOREGROUND_START_REQUESTED = "audio_service_foreground_start_requested"
+        internal const val EXTRA_FOREGROUND_START_REQUESTED = "audio_service_foreground_start_requested"
         internal const val ACTION_BIND_CAR = "moe.ouom.neriplayer.action.BIND_CAR"
 
         internal const val NOTIFICATION_ID = 1
@@ -613,13 +607,7 @@ class AudioPlayerService : Service() {
     private fun deferStartCommandUntilRuntimeReady(intent: Intent?, flags: Int, startId: Int) {
         // 会话此时已能直接收到后续按键，首个按键若等到就绪才重放，一次双击会被拆成两次单击
         dispatchMediaButtonIntent(intent)
-        val deferredIntent = intent?.let {
-            Intent(it).apply {
-                removeExtra(EXTRA_FOREGROUND_START_REQUESTED)
-                removeExtra(Intent.EXTRA_KEY_EVENT)
-            }
-        }
-        pendingStartCommands.addLast(PendingStartCommand(deferredIntent, flags, startId))
+        pendingStartCommands.addLast(PendingStartCommand.withoutHandledExtras(intent, flags, startId))
         NPLogger.d(
             "NERI-APS",
             "Deferring start command until player runtime is ready: action=${intent?.action} startId=$startId"
