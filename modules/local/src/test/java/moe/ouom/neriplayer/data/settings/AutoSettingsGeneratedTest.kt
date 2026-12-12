@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsBackupKeys
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsScopes
@@ -429,6 +430,18 @@ class AutoSettingsGeneratedTest {
         assertEquals(SettingUiType.Custom, playbackFade?.ui)
         assertEquals(SettingAccessMode.KeyOnly, playbackFade?.access)
         assertEquals(CoreCommonR.string.settings_playback_fade_in, playbackFade?.titleRes)
+        val favoriteTargetSetting = AutoSettingsSchema.playback.favoriteTarget
+        val favoriteTargetMetadata =
+            AutoSettingsMetadata.requireSetting(AutoSettingsKeys.FAVORITE_TARGET)
+        assertEquals(favoriteTargetSetting.key, AutoSettingsKeys.FAVORITE_TARGET.name)
+        assertEquals(favoriteTargetSetting.key, favoriteTargetMetadata.keyName)
+        assertEquals(SettingValueType.String, favoriteTargetMetadata.valueType)
+        assertEquals(SettingAccessMode.KeyOnly, favoriteTargetMetadata.access)
+        assertEquals("LOCAL", favoriteTargetSetting.defaultValue)
+        assertEquals(CoreCommonR.string.favorite_target_title, favoriteTargetMetadata.titleRes)
+        assertTrue(
+            AutoSettingsBackupKeys.stringKeys.none { it.name == AutoSettingsKeys.FAVORITE_TARGET.name }
+        )
 
         val highResolutionOutput =
             AutoSettingsMetadata.setting("playback_high_resolution_output_enabled")
@@ -565,8 +578,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(50, settings.size)
-        assertEquals(50, settings.map { it.keyName }.toSet().size)
+        assertEquals(51, settings.size)
+        assertEquals(51, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -580,7 +593,7 @@ class AutoSettingsGeneratedTest {
         assertTrue(settings.any { it.keyName == "bili_play_history_sync_enabled" })
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
-        assertEquals("playback_fade_in", settings.first().keyName)
+        assertEquals("favorite_target", settings.first().keyName)
         assertEquals(
             AutoSettingsSections.playback,
             AutoSettingsMetadata.requireSetting(SettingsKeys.AUDIO_EFFECTS_SETTINGS).section

@@ -137,11 +137,21 @@
     <string name="auth_storage_unavailable_message">Both system secure storage and compatibility encrypted storage are unavailable, so this account cannot be kept after a restart. This sign-in or import has been blocked. Restore device storage and system security services, then try again.</string>
     <string name="auth_storage_save_failed">Cannot save account credentials. Check device storage and system security services, then try again</string>
     <string name="auth_storage_clear_failed">Cannot clear the saved account. Check device storage, then try again</string>
-    <string name="settings_play_history_sync_title">Listening history sync</string>
-    <string name="settings_play_history_sync_desc">Send what you play in NeriPlayer to your platform accounts so their rankings, weekly reports and history stay complete. Off by default</string>
+    <string name="settings_cross_platform_sync_title">Cross-platform sync</string>
+    <string name="settings_cross_platform_sync_desc">Sync your playback history and song favorites with the platform accounts you sign in to.</string>
     <string name="settings_play_history_sync_netease">Sync to NetEase Cloud Music</string>
     <string name="settings_play_history_sync_netease_desc">After 30 seconds or when a song finishes, count it in NetEase listening records and rankings</string>
     <string name="settings_play_history_sync_bili">Sync to Bilibili</string>
     <string name="settings_play_history_sync_bili_desc">Report playback progress so videos appear in your Bilibili watch history; has no effect while the account has history paused</string>
     <string name="settings_play_history_sync_sign_in_required">Sign in to this platform to turn it on</string>
+    <string name="favorite_target_title">NetEase favorites sync</string>
+    <string name="favorite_target_description">Sync favorites and removals for NetEase songs with your NetEase Cloud Music account.</string>
+    <string name="favorite_target_local">Local only</string>
+    <string name="favorite_target_netease">NetEase only</string>
+    <string name="favorite_target_both">Local and NetEase</string>
+    <string name="favorite_target_sync_description">Two-way sync first merges existing favorites, then syncs additions and removals.</string>
+    <string name="favorite_netease_sync_now">Sync now</string>
+    <string name="favorite_netease_sync_in_progress">Syncing favorites</string>
+    <string name="favorite_netease_sync_complete">Favorites synced</string>
+    <string name="favorite_netease_sync_failed">Could not sync NetEase favorites. Check your sign-in and network, then try again.</string>
 </resources>

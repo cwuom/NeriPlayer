@@ -177,6 +177,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 
 ### 🔄 Sync, stats, and backup
 
+- In Settings → Third-party Sign-in → Cross-platform sync → NetEase favorites sync, choose where the player saves NetEase favorites. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
 - **Traffic stats**: split into Wi-Fi, mobile, and roaming.
@@ -457,7 +458,8 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 - No public cloud media distribution service, and no ad, third-party analytics, or crash-reporting SDKs.
 - You choose and own the sync target; personal media data is never collected on a maintainer-controlled platform.
 - Cache, downloads, local playlists, history, playback stats, settings, and auth data are stored on the device.
-- Metadata such as playlists, favorites, history, and playback stats syncs only when you enable GitHub or WebDAV sync.
+- Enabling GitHub or WebDAV sync sends metadata such as playlists, favorites, history, and playback stats to the remote you configure.
+- Choosing NetEase only or Local and NetEase lets the app read your signed-in NetEase account's favorites and send changes to that account.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
 - Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.

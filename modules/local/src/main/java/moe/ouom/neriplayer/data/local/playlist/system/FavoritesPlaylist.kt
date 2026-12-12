@@ -91,21 +91,25 @@ object FavoritesPlaylist {
             .toSyncableRemoteSongOrNull(context)
     }
 
-    private fun neteaseFavoriteSongId(song: SongItem): Long? {
+    fun originalNeteaseSongId(song: SongItem): Long? =
+        neteaseIdFromIdentity(favoriteRemoteIdentity(song))
+
+    /**
+     * 收藏去重和 [matchesSong] 使用的网易云曲目 ID，包含歌词匹配到网易云的本地副本
+     */
+    fun neteaseFavoriteSongId(song: SongItem): Long? {
         // 收藏可关联本地匹配结果，扫描和队列仍保留文件自身身份
-        val remoteIdentity = if (LocalSongSupport.isLocalSong(song, null)) {
-            song.remoteDownloadIdentityOrNull()
-        } else {
-            song.identity()
-        }
-        if (remoteIdentity != null) {
-            return remoteIdentity.id.takeIf {
-                remoteIdentity.album == "netease" && remoteIdentity.mediaUri == null && it > 0L
-            }
-        }
+        val remoteIdentity = favoriteRemoteIdentity(song)
+        if (remoteIdentity != null) return neteaseIdFromIdentity(remoteIdentity)
         if (song.matchedLyricSource != MusicPlatform.CLOUD_MUSIC) return null
         return song.matchedSongId?.toLongOrNull()?.takeIf { it > 0L }
     }
+
+    private fun favoriteRemoteIdentity(song: SongItem): SongIdentity? =
+        if (LocalSongSupport.isLocalSong(song, null)) song.remoteDownloadIdentityOrNull() else song.identity()
+
+    private fun neteaseIdFromIdentity(identity: SongIdentity?): Long? =
+        identity?.takeIf { it.album == "netease" && it.mediaUri == null && it.id > 0L }?.id
 
     fun merge(playlists: List<LocalPlaylist>, context: Context): LocalPlaylist {
         return LocalPlaylist(

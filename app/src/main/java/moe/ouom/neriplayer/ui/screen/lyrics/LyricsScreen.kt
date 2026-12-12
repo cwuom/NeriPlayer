@@ -141,7 +141,8 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
-import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingFavorite
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberLocalOnlyNowPlayingFavorite
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
@@ -197,7 +198,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
-import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import moe.ouom.neriplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
@@ -620,36 +620,16 @@ fun LyricsScreen(
                 }
             }
 
-            // 收藏按钮 (与 NowPlaying 保持一致的逻辑)
-            val playlists by playbackSource.playlistsFlow.collectAsStateWithLifecycle()
-            val localPlaylistsReady by playbackSource.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-            val favoriteSongLookup = rememberFavoriteSongLookup(playlists, context)
-            val isFavoriteComputed = remember(currentSong, favoriteSongLookup) {
-                val song = currentSong
-                song != null && favoriteSongLookup.contains(song)
-            }
-            var favOverride by remember(currentSong) { mutableStateOf<Boolean?>(null) }
-            LaunchedEffect(isFavoriteComputed) {
-                if (favOverride == isFavoriteComputed) {
-                    favOverride = null
-                }
-            }
-            val isFavorite = favOverride ?: isFavoriteComputed
+            // 收藏按钮 (与 NowPlaying 共用收藏目标和状态)
+            val favoriteState = LocalNowPlayingFavorite.current
+                ?: rememberLocalOnlyNowPlayingFavorite(currentSong, playbackSource)
+            val isFavorite = favoriteState.liked
 
             HapticIconButton(
-                onClick = {
-                    val song = currentSong ?: return@HapticIconButton
-                    val willFav = nextFavoriteStateAfterTap(isFavorite)
-                    launchWithLocalSyncWarning(
-                        song = song,
-                        actionLabel = CoreCommonR.string.favorite_add,
-                        warnForLocalSync = shouldConfirmFavoriteSync(song, willFav, context)
-                    ) {
-                        favOverride = willFav
-                        playbackSource.toggleCurrentFavorite()
-                    }
-                },
-                enabled = localPlaylistsReady,
+                onClick = favoriteState.onClick(
+                    currentSong, context, ::launchWithLocalSyncWarning, playbackSource::toggleCurrentFavorite
+                ),
+                enabled = favoriteState.enabled,
                 modifier = Modifier.size(lyricsTopActionButtonSize)
                     .then(
                         if (sharedTransitionScope != null && animatedContentScope != null) {

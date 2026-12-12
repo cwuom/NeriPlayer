@@ -13,11 +13,13 @@ fun parseNeteaseSearchSongs(raw: String): List<SongItem> {
     return parseNeteaseSongArray(songs)
 }
 
-fun parseNeteaseSongDetail(raw: String): SongItem? {
+fun parseNeteaseSongDetail(raw: String): SongItem? = parseNeteaseSongDetails(raw).firstOrNull()
+
+fun parseNeteaseSongDetails(raw: String): List<SongItem> {
     val root = JSONObject(raw)
-    if (root.optInt("code", -1) != 200) return null
-    val songs = root.optJSONArray("songs") ?: return null
-    return parseNeteaseSongArray(songs).firstOrNull()
+    if (root.optInt("code", -1) != 200) return emptyList()
+    val songs = root.optJSONArray("songs") ?: return emptyList()
+    return parseNeteaseSongArray(songs)
 }
 
 private fun parseNeteaseSongArray(songs: JSONArray): List<SongItem> {
