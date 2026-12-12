@@ -93,6 +93,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButto
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.heartbeatDetailPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsGitHubDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsPreferenceDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsWebDavDialogs
@@ -358,7 +359,7 @@ internal fun SettingsScreen(
 
                     settingsStorageProcessingItem(selectedPage, downloadDirectorySettings)
 
-                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + mapOf<SettingsPage, LazyListScope.() -> Unit>(
+                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + heartbeatDetailPageItems() + mapOf<SettingsPage, LazyListScope.() -> Unit>(
                         SettingsPage.General to {
                             miuixSettingsSectionCardItem("${selectedPage.name}:content") {
                                 AutoSettingsSwitchItems(
@@ -924,7 +925,6 @@ internal fun SettingsScreen(
                                 )
                             }
                         },
-
                         SettingsPage.XiaomiSuperIsland to {
                             item(key = "${selectedPage.name}:content") {
                                 XiaomiSuperIslandSettingsPage(

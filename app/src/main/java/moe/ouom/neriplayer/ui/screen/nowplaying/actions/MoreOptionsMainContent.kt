@@ -105,6 +105,7 @@ import moe.ouom.neriplayer.core.download.presentation.isDownloadTaskCancellable
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -201,14 +202,15 @@ internal fun MoreOptionsMainContent(
                     hue = MoreHueViolet,
                     onClick = onOpenEncyclopedia
                 )
+                DislikeArtistAction(originalSong)
             }
+            PlaybackStatsAction(originalSong)
             MoreOptionsItem(
                 title = stringResource(CoreCommonR.string.listen_together_title),
                 icon = Icons.Outlined.Headphones,
                 hue = MoreHueIndigo,
                 onClick = onOpenListenTogether
             )
-            PlaybackStatsAction(originalSong)
         }
         MoreOptionsGroup {
             MetadataAndPlaybackActions(
@@ -704,6 +706,40 @@ private fun DislikeSongAction(song: SongItem) {
         hue = if (isDisliked) MoreHueRed else MoreHueOrange,
         onClick = {
             scope.launch { AppContainer.dislikedSongRepo.toggle(songKey) }
+        }
+    )
+}
+
+/**
+ * 「不喜欢这位歌手」菜单项。
+ *
+ * 与 [DislikeSongAction] 的区别只在身份键的粒度：这里按 [SongItem.artistIdentityKey]
+ * 匹配，一条记录会连带屏蔽该歌手的全部作品，因此上限单独设为 200。
+ * 数据同样只存本地，进入心动模式补歌时统一按策略过滤。
+ */
+@Composable
+private fun DislikeArtistAction(song: SongItem) {
+    val artistKey = remember(song) { song.artistIdentityKey() }
+    val artistName = remember(song) { song.artist }
+    val dislikedKeys by AppContainer.dislikedSongRepo.dislikedKeysFlow
+        .collectAsStateWithLifecycle(initialValue = emptySet())
+    val isDisliked = artistKey in dislikedKeys
+    val scope = rememberCoroutineScope()
+    MoreOptionsItem(
+        title = stringResource(
+            if (isDisliked) {
+                CoreCommonR.string.heartbeat_dislike_artist_marked
+            } else {
+                CoreCommonR.string.heartbeat_dislike_artist_action
+            }
+        ),
+        subtitle = artistName,
+        icon = if (isDisliked) Icons.Filled.ThumbDownFilled else Icons.Outlined.ThumbDownOutlined,
+        hue = if (isDisliked) MoreHueRed else MoreHueOrange,
+        onClick = {
+            scope.launch {
+                AppContainer.dislikedSongRepo.toggle(artistKey, DislikeKind.ARTIST)
+            }
         }
     )
 }

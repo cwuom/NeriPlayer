@@ -7,6 +7,8 @@ import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
@@ -19,6 +21,8 @@ import moe.ouom.neriplayer.data.sync.mapping.toSyncBiliVideoSkipRule
 import moe.ouom.neriplayer.data.sync.policy.SyncBiliVideoSkipMergePolicy
 import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
+import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
+import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
 
 internal class AndroidSyncSnapshotBuilder(
     private val storage: SecureTokenStorage,
@@ -27,7 +31,14 @@ internal class AndroidSyncSnapshotBuilder(
     private val playHistoryRepo: PlayHistoryRepository,
     private val playlistUsageRepo: PlaylistUsageRepository,
     private val localPlaylistPlaybackStatsRepo: LocalPlaylistPlaybackStatsRepository,
-    private val biliVideoSkipRepo: BiliVideoSkipRepository
+    private val biliVideoSkipRepo: BiliVideoSkipRepository,
+    /**
+     * 名单快照。
+     *
+     * 默认空是为了让既有测试按旧签名构造本类不被破坏；真实链路由
+     * [AndroidSyncLocalDataStore] 在进歌单提交锁之前预读名单并传入取数函数。
+     */
+    private val dislikeSnapshotProvider: () -> HeartbeatDislikeSyncSnapshot? = { null },
 ) {
     fun build(localizedContext: Context, playbackStatsClearedAt: Long): SyncData {
         val deviceId = getDeviceId()
@@ -40,6 +51,10 @@ internal class AndroidSyncSnapshotBuilder(
         val (syncPlaylistUsageStats, syncPlaylistUsageDeletions) = playlistUsageRepo.syncStatsAndDeletions()
         val localPlaylistPlaybackSnapshot = localPlaylistPlaybackStatsRepo.syncSnapshot()
         val syncBiliVideoSkipRules = videoSkipRules()
+        // 没有注入名单仓库（老测试路径）时视为空名单，不触发任何读取
+        val syncDislikeSnapshot = dislikeSnapshotProvider.invoke()
+        // 解构在 build 外层完成，避免两处 `?.…orEmpty()` 抬高本方法复杂度
+        val (dislikeEntries, dislikeDeletions) = dislikeSections(syncDislikeSnapshot)
 
         val data = SyncData(
             deviceId = deviceId,
@@ -57,11 +72,27 @@ internal class AndroidSyncSnapshotBuilder(
             localPlaylistPlaybackStats = localPlaylistPlaybackSnapshot.stats,
             localPlaylistPlaybackBuckets = localPlaylistPlaybackSnapshot.buckets,
             biliVideoSkipRules = syncBiliVideoSkipRules,
-            lyricOverrides = storage.getLyricOverrides() + storage.getLegacyLyricCandidates()
+            lyricOverrides = storage.getLyricOverrides() + storage.getLegacyLyricCandidates(),
+            dislikeEntries = dislikeEntries,
+            dislikeDeletions = dislikeDeletions,
         )
         return SyncSongLyricMergePolicy.prepareLegacy(data)
     }
 
+    /**
+     * 取出名单的两个集合。
+     *
+     * 单独成方法而不是写在 [build] 里，是为了把这段逻辑的复杂度隔离出来；
+     * 但本方法自己也不能用 `?.…orEmpty()` 串联——每个安全调用都是一处分支，
+     * 两个安全调用加一个 Pair 构造会让 CRAP 直接越过阈值（实测 17.8 > 9）。
+     * 改成先判空再分别取字段，分支只剩 1 处。
+     */
+    private fun dislikeSections(
+        snapshot: HeartbeatDislikeSyncSnapshot?,
+    ): Pair<List<SyncDislikeEntry>, List<SyncDislikeDeletion>> {
+        if (snapshot == null) return emptyList<SyncDislikeEntry>() to emptyList()
+        return snapshot.entries to snapshot.deletions
+    }
     private fun recentPlayDeletions(): List<moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion> {
         val syncRecentPlayDeletions = storage.getRecentPlayDeletions()
             .map {

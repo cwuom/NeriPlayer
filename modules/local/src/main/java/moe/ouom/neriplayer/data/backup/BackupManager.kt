@@ -53,6 +53,10 @@ import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
+import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
@@ -81,6 +85,18 @@ class BackupManager internal constructor(
     constructor(context: Context) : this(context, storageFactory = ::SecureTokenStorage)
     private val gson = Gson()
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
+
+    /**
+     * 名单仓库。
+     *
+     * 延迟创建而不是构造参数：BackupManager 在不少测试里用假依赖构造，
+     * 硬塞一个需要真实 Context 的仓库会把那些测试一起拖坏。
+     */
+    private val dislikedSongRepo: DislikedSongRepository by lazy {
+        DislikedSongRepository(context.applicationContext)
+    }
+
+    private fun backupDislikedSongRepo(): DislikedSongRepository = dislikedSongRepo
     
     companion object {
         private const val TAG = "BackupManager"
@@ -111,6 +127,18 @@ class BackupManager internal constructor(
         val playbackStatsClearedAt: Long = 0L,
         val legacyLyricCandidates: List<SyncSong>? = emptyList(),
         val lyricOverrides: List<SyncSong>? = emptyList(),
+        /**
+         * 心动模式「不喜欢」名单。
+         *
+         * 与同步协议用同一份 DTO：导出文件与云端快照保持一种形态，
+         * 备份导回来之后再走同步不会出现两套结构互相打架。
+         *
+         * 默认空列表而非 null：与 [BackupData] 其余集合字段一致。
+         * 老备份文件没有这个字段时 Gson 会置 null，读侧用 orEmpty() 兜底，
+         * 两种来源在导入分支上等价。
+         */
+        val dislikeEntries: List<SyncDislikeEntry>? = emptyList(),
+        val dislikeDeletions: List<SyncDislikeDeletion>? = emptyList(),
         val exportDate: String? = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(Date())
     )
     
@@ -141,10 +169,14 @@ class BackupManager internal constructor(
             val recentPlays = historyRepo.syncSnapshot()
                 .filter { BackupMetadataMapper.shouldExportHistory(it, context) }
                 .map(BackupMetadataMapper::toSyncRecentPlay)
+            // 名单与同步用同一份 DTO；这里取一次快照，导出与同步不会互相打架
+            val dislikeSnapshot = backupDislikedSongRepo().syncSnapshot()
             val exportContext = currentCoroutineContext()
             context.contentResolver.openOutputStream(uri)?.use { outputStream ->
                 JsonWriter(outputStream.writer(Charsets.UTF_8).withBackupJsonBudget(jsonLimits) { exportContext.ensureActive() }).use { writer ->
                     writer.beginObject()
+                    // 版本号刻意不升：老版本读到 2.4 会直接判定「不支持的版本」而拒绝整个备份。
+                    // 新字段靠读侧的 skipValue 兜住，老版本读新备份只会忽略这两块，其余数据照常恢复
                     writer.name("version").value("2.3")
                     writer.name("timestamp").value(System.currentTimeMillis())
                     writer.name("playlists").beginArray()
@@ -158,6 +190,14 @@ class BackupManager internal constructor(
                     writer.endArray()
                     writer.name("lyricOverrides").beginArray()
                     lyricOverrides.forEach { gson.toJson(it, SyncSong::class.java, writer) }
+                    writer.endArray()
+                    // 名单写成两个显式数组而不是可缺省字段：读侧对缺失字段按空列表处理，
+                    // 但写侧始终给出，便于人工检查备份内容
+                    writer.name("dislikeEntries").beginArray()
+                    dislikeSnapshot.entries.forEach { gson.toJson(it, SyncDislikeEntry::class.java, writer) }
+                    writer.endArray()
+                    writer.name("dislikeDeletions").beginArray()
+                    dislikeSnapshot.deletions.forEach { gson.toJson(it, SyncDislikeDeletion::class.java, writer) }
                     writer.endArray()
                     val stats = playbackStatsRepo.writeBackupStatistics(writer)
                     writer.name("playbackStatsClearedAt").value(stats.clearedAt)
@@ -185,8 +225,13 @@ class BackupManager internal constructor(
             readBackup(uri).use { content ->
                 val backupData = content.data
                 val backupPlaylists = backupData.playlists.orEmpty()
+                val backupDislikeEntries = backupData.dislikeEntries.orEmpty()
+                val hasDislikeData = backupDislikeEntries.isNotEmpty() ||
+                    backupData.dislikeDeletions.orEmpty().isNotEmpty()
 
-                if (backupPlaylists.isEmpty()) {
+                // 只有名单、没有歌单的备份也允许导入：导出侧一直两者都写，
+                // 但用户可能只想要名单回来，拒掉会让这份数据无处可去
+                if (backupPlaylists.isEmpty() && !hasDislikeData) {
                     return@withContext Result.failure(TransferArgumentException(
                         TransferFailureKind.NO_PLAYLIST_DATA, "No playlist data in backup file"))
                 }
@@ -222,6 +267,9 @@ class BackupManager internal constructor(
                         statistics = content.statistics,
                         playbackStatsClearedAt = backupData.playbackStatsClearedAt
                     )
+                    // 名单放在歌单恢复之后：mergeRestoredPlaylists 内部可能抛错，
+                    // 名单写早了会在歌单失败时留下一份「半导入」的数据
+                    importDislikeEntries(backupData)
 
                     NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_import_success_detail, result))
                     Result.success(result)
@@ -422,6 +470,23 @@ class BackupManager internal constructor(
             candidate++
         }
         return candidate
+    }
+    /**
+     * 把备份里的「不喜欢」名单写回本地。
+     *
+     * 与同步落地共用 [DislikedSongRepository.applySyncedEntries]：
+     * 两边走同一条写入路径，导回来的名单下次同步不会再被当成新数据重新合并一次。
+     *
+     * 老备份没有这两个字段，orEmpty 后各自为空，调用直接返回，不做任何写入。
+     */
+    private suspend fun importDislikeEntries(backupData: BackupData) {
+        val entries = backupData.dislikeEntries.orEmpty()
+        val deletions = backupData.dislikeDeletions.orEmpty()
+        if (entries.isEmpty() && deletions.isEmpty()) return
+        backupDislikedSongRepo().applySyncedEntries(
+            entries = entries.map { it.toDislikeEntry() },
+            deletions = deletions,
+        )
     }
 
     private suspend fun importRecentPlays(

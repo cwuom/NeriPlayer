@@ -125,9 +125,12 @@
     <string name="heartbeat_room_auto_disabled">已加入一起听，心动模式已关闭</string>
     <string name="heartbeat_room_cannot_enable">一起听房间中无法开启心动模式</string>
     <string name="heartbeat_candidates_insufficient">心动模式暂时拿不到推荐，按原队列继续播放</string>
+    <string name="heartbeat_dislike_suppress_exhausted">《%1$s》的抑制次数已用尽，之后仍可能被推荐</string>
     <string name="heartbeat_mode_content_description">心动模式</string>
     <string name="heartbeat_dislike_action">不喜欢这首歌</string>
     <string name="heartbeat_dislike_marked">已标记不喜欢</string>
+    <string name="heartbeat_dislike_artist_action">不喜欢这位歌手</string>
+    <string name="heartbeat_dislike_artist_marked">已标记不喜欢该歌手</string>
 
     <!-- DLNA Lossless Casting -->
     <string name="dlna_section_title">DLNA 无损投送</string>
