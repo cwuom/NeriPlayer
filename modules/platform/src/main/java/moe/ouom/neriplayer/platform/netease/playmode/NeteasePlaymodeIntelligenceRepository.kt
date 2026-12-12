@@ -100,8 +100,8 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
     /**
      * 一次取一批心动推荐，供开启心动模式时整段填进队列。
      *
-     * 接口单次最多给 [BATCH_PAGE_SIZE] 首，所以用上一页最后一首做下一页的起点往后接，
-     * 直到凑够 [limit] 首、某一页没有新歌或请求满 [MAX_BATCH_ROUNDS] 次。
+     * 接口单次最多给 [BATCH_PAGE_SIZE] 首。优先用最近发现的歌曲继续请求，每首歌最多作为一次请求的起点，
+     * 直到凑够 [limit] 首、用完请求起点或达到 [MAX_BATCH_ROUNDS] 次。
      * [accept] 由调用方过滤掉不该进队列的歌（已在队列里、被标记不喜欢），过滤后仍按接口顺序。
      * 与 [fetchNextSong] 一样从不抛异常（取消除外），失败时返回已经拿到的部分。
      */
@@ -131,22 +131,24 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
         picked: LinkedHashMap<Long, SongItem>,
     ) {
         val playlistId = likedPlaylistFor(userId) ?: return
-        // 用 while 而不是 repeat：挂起函数里被 lambda 改写的局部变量会编译成 kotlin.jvm.internal.Ref，
-        // 本包的域依赖白名单不允许引用它
-        var seed = seedSongId
+        val pendingSeeds = arrayListOf(seedSongId)
+        val seenSeeds = linkedSetOf(seedSongId)
         var rounds = 0
-        while (rounds < MAX_BATCH_ROUNDS) {
+        while (rounds < MAX_BATCH_ROUNDS && pendingSeeds.isNotEmpty()) {
+            val seed = pendingSeeds.removeAt(pendingSeeds.lastIndex)
             rounds++
             val page = requestSongs(seed, playlistId, BATCH_PAGE_SIZE) ?: return
-            val fresh = page.filter { it.id != seedSongId && it.id !in picked && accept(it) }
-            for (song in fresh) {
+            for (song in page) {
+                // 已在队列里的歌曲也可以作为下一次请求的起点。
+                if (seenSeeds.add(song.id)) pendingSeeds.add(song.id)
+                if (song.id == seedSongId || song.id in picked || !accept(song)) continue
                 picked[song.id] = song
                 if (picked.size >= limit) return
             }
-            if (fresh.isEmpty()) return
-            seed = page.last().id
         }
-        NPLogger.d(TAG, "心动模式批量取歌达到请求上限: picked=${picked.size}/$limit")
+        if (rounds == MAX_BATCH_ROUNDS) {
+            NPLogger.d(TAG, "心动模式批量取歌达到请求上限: picked=${picked.size}/$limit")
+        }
     }
 
     private suspend fun load(currentSongId: Long, userId: Long): SongItem? {
