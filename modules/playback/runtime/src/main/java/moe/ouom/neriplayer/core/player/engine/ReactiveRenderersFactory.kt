@@ -50,9 +50,11 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
+import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.sink.UsbExclusiveAudioSink
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 
 /**
  * 自定义 RenderersFactory:
@@ -139,6 +141,9 @@ class ReactiveRenderersFactory(
             out[index] = SteadyFeedAudioRenderer(
                 out[index],
                 steadyFeedRequired = { AudioReactive.enabled || outputSink.isPlayingHighRateSystemPcm() },
+                bluetoothPcmOutput = {
+                    outputSink.isPlayingSystemPcm() && AudioEffectsRuntimeState.current().route == AudioOutputRoute.BLUETOOTH
+                },
                 highRateSystemOutput = outputSink::isPlayingHighRateSystemPcm
             )
         }
