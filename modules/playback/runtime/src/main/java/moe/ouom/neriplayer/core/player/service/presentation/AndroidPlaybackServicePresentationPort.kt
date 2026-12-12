@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.service.presentation
 
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
+import moe.ouom.neriplayer.core.player.service.PlaybackMediaButtonReceiver
 import moe.ouom.neriplayer.core.player.service.notification.FLYME_TICKER_ICON_KEY
 import moe.ouom.neriplayer.core.player.service.notification.FLYME_TICKER_ICON_SWITCH_KEY
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
@@ -17,6 +18,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -32,6 +34,7 @@ import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.PendingIntentCompat
 import androidx.core.content.IntentCompat
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -78,6 +81,40 @@ internal fun mediaButtonKeyEvent(intent: Intent?): KeyEvent? {
         KeyEvent::class.java,
     )
 }
+
+/**
+ * 会话创建时先发布可用操作：系统默认按键处理在 PlaybackState 为空时把所有动作视为不可用，
+ * 冷启动初始化期间的切歌、播放键会被直接丢弃。
+ */
+internal fun initialMediaSessionPlaybackState(): PlaybackState = PlaybackState.Builder()
+    .setActions(mediaSessionPlaybackActions())
+    .setState(PlaybackState.STATE_NONE, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+    .build()
+
+/**
+ * 登记媒体按键接收器：会话释放或进程被回收后，系统把耳机按键转发到这里重新拉起播放服务。
+ */
+private fun MediaSession.registerMediaButtonReceiver(context: Context) {
+    val receiver = ComponentName(context, PlaybackMediaButtonReceiver::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        setMediaButtonBroadcastReceiver(receiver)
+        return
+    }
+    @Suppress("DEPRECATION") // API 31 起由 setMediaButtonBroadcastReceiver 取代，低版本只有这个入口
+    setMediaButtonReceiver(mediaButtonReceiverPendingIntent(context, receiver))
+}
+
+/** 系统投递时才填入 EXTRA_KEY_EVENT，必须可变，否则接收器拿不到按键；目标组件已显式指定 */
+internal fun mediaButtonReceiverPendingIntent(context: Context, receiver: ComponentName): PendingIntent =
+    checkNotNull(
+        PendingIntentCompat.getBroadcast(
+            context,
+            0,
+            Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(receiver),
+            0,
+            true,
+        )
+    )
 
 internal interface PlaybackServicePresentationPort {
     fun initializeSession(callback: MediaSession.Callback)
@@ -139,6 +176,8 @@ internal class AndroidPlaybackServicePresentationPort(
         mediaSession = MediaSession(context, "NeriPlayerSession").apply {
             setCallback(callback)
             setPlaybackToLocal(audioAttributes)
+            setPlaybackState(initialMediaSessionPlaybackState())
+            registerMediaButtonReceiver(context)
             isActive = true
         }
     }
