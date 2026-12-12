@@ -1480,15 +1480,7 @@ object AutoSettingsSchema {
         )
     }
 
-    /*
-     * 网络
-     *
-     * 放会影响网络栈启动快照的开关
-     * 这些值可能在进程早期读取, 写入时必须同步 bootstrap snapshot
-     */
-    @AutoSettingsSection(
-        order = 70
-    )
+    @AutoSettingsSection(order = 70)
     object network {
         val metadata = autoSettingsSection(
             titleRes = CoreCommonR.string.settings_network,
@@ -1507,6 +1499,15 @@ object AutoSettingsSchema {
         val bypassProxy = autoSetting(
             titleRes = CoreCommonR.string.settings_bypass_proxy,
             descriptionRes = CoreCommonR.string.settings_bypass_proxy_desc
+        )
+
+        @AutoSetting(order = 40, ui = SettingUiType.Custom)
+        val listeningMcpPort = autoIntSetting(
+            key = "listening_mcp_port",
+            defaultValue = 8765,
+            titleRes = CoreCommonR.string.mcp_title,
+            descriptionRes = CoreCommonR.string.mcp_desc,
+            icon = AutoSettingIcon.Share
         )
 
         @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)

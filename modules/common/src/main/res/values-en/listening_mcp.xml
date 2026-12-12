@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">Local network MCP</string>
+    <string name="mcp_desc">Start the service, then paste the prompt into an AI client on the same local network to look up listening statistics for any date range.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Starting…</string>
+    <string name="mcp_running">Local network MCP is running</string>
+    <string name="mcp_start">Start service</string>
+    <string name="mcp_stop">Stop service</string>
+    <string name="mcp_copy_prompt">Copy prompt</string>
+    <string name="mcp_prompt">Connect to the NeriPlayer MCP service using Streamable HTTP.\nServer URL: %1$s\nRequest header: Authorization: Bearer %2$s\nCall get_listening_stats for the period I ask about (for a rolling window pass a positive integer days, e.g. days=14 for the last 14 days including today) and summarize my listening statistics. Do not include the access token in your reply.</string>
+    <string name="mcp_reset">Reset token</string>
+    <string name="mcp_reset_done">Access token reset</string>
+    <string name="mcp_unavailable">No local network. Check Wi-Fi or hotspot.</string>
+    <string name="mcp_failed">Could not start the service. Check the port or try a different one.</string>
+    <string name="mcp_token_failed">Could not read or save the access token. Try again.</string>
+    <string name="mcp_share">Share via MCP</string>
+</resources>

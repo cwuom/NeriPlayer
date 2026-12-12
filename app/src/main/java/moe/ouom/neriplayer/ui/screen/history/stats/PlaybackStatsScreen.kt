@@ -1,15 +1,18 @@
 package moe.ouom.neriplayer.ui.screen.history.stats
 
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ClearAll
@@ -29,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalConfiguration
+import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpDialog
+import moe.ouom.neriplayer.ui.screen.history.stats.report.ListeningReportAction
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.WeekFields
@@ -38,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.stats.PlaybackStatsSort
@@ -67,6 +73,7 @@ fun PlaybackStatsScreen(
     var selection by rememberSaveable { mutableStateOf(StatsDateFilter()) }
     var showRankings by rememberSaveable { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(StatsSortMode.PLAY_COUNT) }
+    var showMcpDialog by rememberSaveable { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     val queryDay by rememberStatsQueryDay()
     val zone = ZoneId.of(queryDay.key.timeZoneId)
@@ -97,6 +104,9 @@ fun PlaybackStatsScreen(
     // 与下方内容同一组 key，筛选或排序变化时照旧回到新列表顶部
     val rankingListState = key(selection, showRankings, sort) { rememberLazyListState() }
 
+    if (showMcpDialog) {
+        ListeningMcpDialog(AppContainer.settingsRepo, onDismiss = { showMcpDialog = false })
+    }
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
@@ -128,6 +138,8 @@ fun PlaybackStatsScreen(
                     onSortModeChange = { sortMode = it },
                     onBack = onBack,
                     onClearRequest = { showClearDialog = true },
+                    onMcpShare = { showMcpDialog = true },
+                    reportAction = { ListeningReportAction(ListeningReportWindow(selection.period, dates, zone), it) },
                     showSort = showRankings,
                     modifier = Modifier.scrollToTopOnTitleBarTap { rankingListState.scrollToTopForReselect() }
                 )
@@ -171,8 +183,10 @@ internal fun PlaybackStatsTopBar(
     onSortModeChange: (StatsSortMode) -> Unit,
     onBack: () -> Unit,
     onClearRequest: () -> Unit,
+    onMcpShare: () -> Unit,
     showSort: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reportAction: @Composable (Modifier) -> Unit = {}
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -190,11 +204,23 @@ internal fun PlaybackStatsTopBar(
             }
         },
         actions = {
+            // Keep the 48 dp touch targets while bringing adjacent icon centers 4 dp closer.
+            val outerInset = if (showSort) 6.dp else 4.dp
+            val innerInset = if (showSort) 2.dp else 0.dp
+            reportAction(Modifier.offset(x = outerInset))
+            HapticIconButton(onClick = onMcpShare) {
+                Icon(
+                    Icons.Outlined.Share,
+                    contentDescription = stringResource(CoreCommonR.string.mcp_share),
+                    modifier = Modifier.offset(x = innerInset)
+                )
+            }
             if (showSort) Box {
                 HapticIconButton(onClick = { showSortMenu = true }) {
                     Icon(
                         Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = stringResource(sortMode.labelRes)
+                        contentDescription = stringResource(sortMode.labelRes),
+                        modifier = Modifier.offset(x = -innerInset)
                     )
                 }
                 DropdownMenu(
@@ -212,7 +238,8 @@ internal fun PlaybackStatsTopBar(
             HapticIconButton(onClick = onClearRequest) {
                 Icon(
                     Icons.Filled.ClearAll,
-                    contentDescription = stringResource(AppR.string.stats_clear_title)
+                    contentDescription = stringResource(AppR.string.stats_clear_title),
+                    modifier = Modifier.offset(x = -outerInset)
                 )
             }
         }

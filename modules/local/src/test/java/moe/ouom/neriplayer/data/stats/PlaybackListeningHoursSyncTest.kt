@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.Instant
 import java.util.TimeZone
 import kotlinx.coroutines.test.TestScope
@@ -89,6 +92,11 @@ class PlaybackListeningHoursSyncTest {
         assertEquals(2L, insights.activeDays)
         assertEquals(listOf(10_000L, 5_000L, 0L, 0L, 0L, 0L, 0L), insights.weekdayListenMs)
         assertEquals(expectedHours, second.readHourlyListening(all))
+        val report = second.readListeningReport(ListeningReportPeriod(2024, 1).window(LocalDate.of(2024, 1, 2), ZoneOffset.UTC))
+        assertEquals(insights.weekdayListenMs, report.rhythm.weekdayListenMs)
+        assertEquals(expectedHours, report.rhythm.hourlyListenMs)
+        assertEquals(7_500L, report.rhythm.averagePerActiveDayMs)
+        assertEquals(15_000L, report.rhythm.averagePerPlayMs)
         val tuesday = all.copy(range = PlaybackStatsTimeRange(midnight, midnight + 86_400_000))
         assertEquals(5_000L, second.readHourlyListening(tuesday).sum())
         assertEquals(0L, second.readHourlyListening(all.copy(minimumListenMs = 20_000)).sum())
