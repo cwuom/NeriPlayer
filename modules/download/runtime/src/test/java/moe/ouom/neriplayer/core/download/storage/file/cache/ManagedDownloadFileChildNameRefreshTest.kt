@@ -47,11 +47,82 @@ class ManagedDownloadFileChildNameRefreshTest {
     }
 
     @Test
+    fun `a forgotten name does not extend the listing trust window`() {
+        val directory = temporaryFolder.newFolder("music")
+        File(directory, "Song.flac").createNewFile()
+        var now = 0L
+        val cache = ManagedDownloadFileChildNameCache(
+            writeCacheValidateIntervalMs = 60_000L,
+            nowMs = { now }
+        )
+
+        // 触发一次完整列举，快照时间戳记为 0
+        assertEquals("Song (1).flac", cache.reserveUniqueName(directory, "Song.flac"))
+
+        now = 50_000L
+        // 进程外新增文件：只有重新列举才看得到
+        File(directory, "External.flac").createNewFile()
+        cache.forgetName(directory, "Song.flac")
+
+        // 距最初列举已 70s，超过 60s 的有效期，必须重新列举才能拿到正确的续名
+        now = 70_000L
+        assertEquals("External (1).flac", cache.reserveUniqueName(directory, "External.flac"))
+    }
+
+    @Test
+    fun `a failed listing is not cached as an empty directory`() {
+        val directory = temporaryFolder.newFolder("music")
+        File(directory, "Existing.flac").createNewFile()
+        val flakyDirectory = object : File(directory.absolutePath) {
+            var failListing = true
+
+            override fun listFiles(): Array<File>? {
+                return if (failListing) null else super.listFiles()
+            }
+        }
+        val cache = ManagedDownloadFileChildNameCache(writeCacheValidateIntervalMs = 60_000L)
+
+        assertEquals("New.flac", cache.reserveUniqueName(flakyDirectory, "New.flac"))
+
+        // 列举恢复后必须重新读取目录，不能沿用"列举失败"时缓存的空快照
+        flakyDirectory.failListing = false
+        assertEquals(
+            "Existing (1).flac",
+            cache.reserveUniqueName(flakyDirectory, "Existing.flac")
+        )
+    }
+
+    @Test
     fun `a missing directory starts from an empty listing`() {
         val directory = File(temporaryFolder.root, "missing")
         val cache = ManagedDownloadFileChildNameCache(writeCacheValidateIntervalMs = Long.MAX_VALUE)
 
         assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
         assertEquals("Song (1).flac", cache.reserveUniqueName(directory, "Song.flac"))
+    }
+
+    @Test
+    fun `reserved names survive a listing refresh`() {
+        val directory = temporaryFolder.newFolder("music")
+        // 每次都过期，保证两次续名之间真的重新列举了目录
+        val cache = ManagedDownloadFileChildNameCache(writeCacheValidateIntervalMs = Long.MIN_VALUE)
+
+        // 名字还没落盘，磁盘列举看不到它；刷新快照时不能把它丢掉，
+        // 否则两个并发写者会同时拿到 Song.flac
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
+        assertEquals("Song (1).flac", cache.reserveUniqueName(directory, "Song.flac"))
+    }
+
+    @Test
+    fun `a released reservation is not carried across refreshes`() {
+        val directory = temporaryFolder.newFolder("music")
+        val cache = ManagedDownloadFileChildNameCache(writeCacheValidateIntervalMs = Long.MIN_VALUE)
+
+        // 预留后写元数据失败时提交层会 forgetName 释放；释放过的名字不能被带进后续快照，
+        // 否则每次重试都会白白跳过一个后续名
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
+        cache.forgetName(directory, "Song.flac")
+
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
     }
 }
