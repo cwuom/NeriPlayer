@@ -488,7 +488,17 @@ internal class ManagedDownloadStorageAudioCommit(
                 is RootHandle.FileRoot -> treeChildRegistry.reserveUniqueFileChildName(root.dir, availableName)
                 is RootHandle.TreeRoot -> treeChildRegistry.reserveUniqueTreeChildName(context, root.tree, availableName)
             }
-            coreMetadata.writeCollisionPendingMetadata(context, root, finalName, pendingMetadataJson)
+            try {
+                coreMetadata.writeCollisionPendingMetadata(context, root, finalName, pendingMetadataJson)
+            } catch (error: Throwable) {
+                // 预留名还没落成 pending 元数据就失败了, 必须当场释放; 否则这个名字会被
+                // 当成"存活写入者的预留"一直带到后续列举里, 每次重试都白跳一个后缀
+                when (root) {
+                    is RootHandle.FileRoot -> treeChildRegistry.forgetFileChildName(root.dir, finalName)
+                    is RootHandle.TreeRoot -> treeChildRegistry.forgetTreeChildName(root.tree, finalName)
+                }
+                throw error
+            }
             finalName
         }
     }

@@ -100,4 +100,29 @@ class ManagedDownloadFileChildNameRefreshTest {
         assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
         assertEquals("Song (1).flac", cache.reserveUniqueName(directory, "Song.flac"))
     }
+
+    @Test
+    fun `reserved names survive a listing refresh`() {
+        val directory = temporaryFolder.newFolder("music")
+        // 每次都过期，保证两次续名之间真的重新列举了目录
+        val cache = ManagedDownloadFileChildNameCache(writeCacheValidateIntervalMs = Long.MIN_VALUE)
+
+        // 名字还没落盘，磁盘列举看不到它；刷新快照时不能把它丢掉，
+        // 否则两个并发写者会同时拿到 Song.flac
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
+        assertEquals("Song (1).flac", cache.reserveUniqueName(directory, "Song.flac"))
+    }
+
+    @Test
+    fun `a released reservation is not carried across refreshes`() {
+        val directory = temporaryFolder.newFolder("music")
+        val cache = ManagedDownloadFileChildNameCache(writeCacheValidateIntervalMs = Long.MIN_VALUE)
+
+        // 预留后写元数据失败时提交层会 forgetName 释放；释放过的名字不能被带进后续快照，
+        // 否则每次重试都会白白跳过一个后续名
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
+        cache.forgetName(directory, "Song.flac")
+
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
+    }
 }
