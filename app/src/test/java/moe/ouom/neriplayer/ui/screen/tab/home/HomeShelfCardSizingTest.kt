@@ -8,19 +8,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,11 +39,16 @@ import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.size.Dimension
 import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeShelf
+import moe.ouom.neriplayer.ui.theme.CleanDesignTokens
+import moe.ouom.neriplayer.ui.theme.LocalNeriDesign
+import moe.ouom.neriplayer.ui.theme.MaterialDesignTokens
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,33 +63,155 @@ class HomeShelfCardSizingTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    @Config(qualifiers = "w382dp-h834dp-532dpi")
+    fun cleanContinueFitsFourShortcutsAndRestoresTheScrolledColumn() {
+        val entries = (1..HomeContinueEntryLimit).map { continueEntry("Recent $it") }
+        val selected = mutableListOf<UsageEntry>()
+        val state = LazyListState()
+        var visible by mutableStateOf(true)
+        composeRule.setContent {
+            if (visible) {
+                CompositionLocalProvider(LocalNeriDesign provides CleanDesignTokens) {
+                    Box(Modifier.width(334.dp)) {
+                        ContinueSection(entries, emptyMap(), emptyList(), selected::add, state, true)
+                    }
+                }
+            }
+        }
+
+        val first = cardBounds("Recent 1")
+        val second = cardBounds("Recent 2")
+        val third = cardBounds("Recent 3")
+        val fourth = cardBounds("Recent 4")
+        assertEquals(first.left, second.left, 0.5f)
+        assertEquals(first.top, third.top, 0.5f)
+        assertTrue(first.bottom < second.top && first.right < third.left)
+        assertEquals(first.width, fourth.width, 1f)
+        assertEquals(334f * 3.325f, fourth.right - first.left, 2f)
+        assertTrue(fourth.bottom - first.top <= 140f * 3.325f)
+        composeRule.onNodeWithText("Recent 4").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(entries[3]), selected) }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
+        composeRule.runOnIdle { visible = false }
+        composeRule.runOnIdle { visible = true }
+        composeRule.onNodeWithText("Recent 12").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(entries.last(), selected.last()) }
+    }
+
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-532dpi")
+    fun cleanContinueSnapsAtMostOneColumnPerGesture() = assertColumnGestures(clean = true)
+
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-532dpi")
+    fun materialContinueSnapsAtMostOneColumnPerGesture() = assertColumnGestures(clean = false)
+
+    private fun assertColumnGestures(clean: Boolean) {
+        val tokens = if (clean) CleanDesignTokens else MaterialDesignTokens
+        val entries = (1..HomeContinueEntryLimit).map { continueEntry("Recent $it") }
+        val state = LazyListState()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalNeriDesign provides tokens) {
+                Box(Modifier.width(334.44.dp)) {
+                    ContinueSection(entries, emptyMap(), emptyList(), {}, state, true)
+                }
+            }
+        }
+        val shelf = composeRule.onNode(hasScrollToIndexAction())
+        val viewport = shelf.fetchSemanticsNode().boundsInRoot
+        fun drag(distance: Float, duration: Long = 100L) {
+            shelf.performTouchInput {
+                val start = Offset(centerX + distance / 2, centerY)
+                swipe(start, start - Offset(distance, 0f), durationMillis = duration)
+            }
+            composeRule.waitForIdle()
+        }
+        drag(180f)
+        assertEquals(0, state.firstVisibleItemIndex)
+        assertEquals(0, state.firstVisibleItemScrollOffset)
+        drag(950f)
+        val third = cardBounds("Recent 3")
+        val fifth = cardBounds("Recent 5")
+        assertEquals(viewport.left, third.left, 1f)
+        assertEquals(viewport.right, fifth.right, 1f)
+        drag(-160f)
+        assertEquals(viewport.left, cardBounds("Recent 3").left, 1f)
+        drag(500f, duration = 600L)
+        assertEquals(viewport.left, cardBounds("Recent 5").left, 1f)
+        drag(950f)
+        drag(950f)
+        assertEquals(viewport.right, cardBounds("Recent 12").right, 1f)
+        repeat(4) { drag(-950f) }
+        assertEquals(viewport.left, cardBounds("Recent 1").left, 1f)
+        assertEquals(viewport.right, cardBounds("Recent 3").right, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-mdpi")
+    fun cleanContinueKeepsTheRemoveMenuBoundToThePressedEntry() {
+        val original = continueEntry("A")
+        val replacement = continueEntry("B")
+        var entry by mutableStateOf(original)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalNeriDesign provides CleanDesignTokens) {
+                ContinueSection(listOf(entry), emptyMap(), emptyList(), {}, rememberLazyListState(), true)
+            }
+        }
+        val remove = context.getString(CoreCommonR.string.continue_playing_remove)
+        composeRule.onNodeWithText("A").performSemanticsAction(SemanticsActions.OnLongClick)
+        composeRule.onNodeWithText(remove).assertIsDisplayed().assertHasClickAction()
+        composeRule.runOnIdle { entry = replacement }
+        composeRule.onNodeWithText("B").assertIsDisplayed()
+        composeRule.onNodeWithText(remove).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h720dp-mdpi")
+    fun cleanContinueUsesFullWidthOnANarrowPhoneWithLargeText() {
+        val entries = listOf(continueEntry("A long playlist name"), continueEntry("B"))
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalNeriDesign provides CleanDesignTokens,
+                LocalDensity provides Density(1f, fontScale = 1.6f)
+            ) {
+                Box(Modifier.width(272.dp)) {
+                    ContinueSection(entries, emptyMap(), emptyList(), {}, rememberLazyListState(), true)
+                }
+            }
+        }
+        val first = cardBounds(entries.first().name)
+        val second = cardBounds(entries.last().name)
+        assertEquals(272f, first.width, 0.5f)
+        assertTrue(first.bottom < second.top)
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h914dp-420dpi")
-    fun continueCardsMatchRadarCardsOnADefaultDisplaySizePhone() {
-        assertShelvesShareCardWidth(expectedWidthDp = 148f, expectedDensity = 2.625f)
+    fun materialContinueUsesTwoColumnsOnADefaultDisplaySizePhone() {
+        assertShelfGeometry(411, 2, 148f, 2.625f)
     }
 
     @Test
     @Config(qualifiers = "w308dp-h685dp-560dpi")
-    fun continueCardsGrowWithRadarCardsWhenTheDisplaySizeIsEnlarged() {
-        // 旧的槽位算法在这里只有约 116dp，比默认显示大小下的雷达卡还小
-        assertShelvesShareCardWidth(expectedWidthDp = 148f, expectedDensity = 3.5f)
+    fun materialContinueKeepsItsGutterWhenTheDisplaySizeIsEnlarged() {
+        assertShelfGeometry(308, 1, 148f, 3.5f)
     }
 
     @Test
     @Config(qualifiers = "w690dp-h900dp-420dpi")
-    fun foldableInnerScreenKeepsPhoneShelfCardsNextToThePhoneGrid() {
-        assertShelvesShareCardWidth(expectedWidthDp = 148f, expectedDensity = 2.625f)
+    fun foldableInnerScreenFitsFourColumnsAndUsesPhoneRadarCards() {
+        assertShelfGeometry(690, 4, 148f, 2.625f)
     }
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
-    fun tabletWindowsUseTabletShelfCardsInBothSections() {
-        assertShelvesShareCardWidth(expectedWidthDp = 172f, expectedDensity = 2f)
+    fun tabletFitsSixColumnsAndUsesTabletRadarCards() {
+        assertShelfGeometry(1280, 6, 172f, 2f)
     }
 
     @Test
     @Config(qualifiers = "w411dp-h914dp-420dpi")
-    fun continueRowScrollsFreelyAndKeepsItsHoistedPositionAfterLeavingComposition() {
+    fun materialContinueKeepsItsHoistedColumnAfterLeavingComposition() {
         val listState = LazyListState()
         var visible by mutableStateOf(true)
         composeRule.setContent {
@@ -94,15 +229,15 @@ class HomeShelfCardSizingTest {
             }
         }
 
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
         composeRule.runOnIdle {
-            assertEquals("横向列表要能停在任意一张卡片上，而不是按整页对齐", 5, listState.firstVisibleItemIndex)
+            assertEquals("横向列表要能按列对齐", 3, listState.firstVisibleItemIndex)
             visible = false
         }
         composeRule.runOnIdle { visible = true }
-        composeRule.onNodeWithText("Continue 6").assertIsDisplayed()
+        composeRule.onNodeWithText("Continue 7").assertIsDisplayed()
         composeRule.runOnIdle {
-            assertEquals("滚动位置由宿主持有，重新进入首页后不能回到开头", 5, listState.firstVisibleItemIndex)
+            assertEquals("滚动位置由宿主持有，重新进入首页后不能回到开头", 3, listState.firstVisibleItemIndex)
         }
     }
 
@@ -170,8 +305,8 @@ class HomeShelfCardSizingTest {
 
             val covers = listOf(ContinueCover, RadarCover, GridCover, YouTubeCover)
             composeRule.waitUntil(timeoutMillis = 5_000) { recorder.widths.keys.containsAll(covers) }
-            // 3.5x 下 148dp 是 518px、176.5dp 是 618px、150dp 是 525px，旧实现全部固定请求 384px
-            assertEquals(518, recorder.widths[ContinueCover])
+            // 3.5x 下继续播放的 40dp 唱片封套只需要 140px
+            assertEquals(140, recorder.widths[ContinueCover])
             assertEquals(518, recorder.widths[RadarCover])
             assertEquals(618, recorder.widths[GridCover])
             assertEquals(525, recorder.widths[YouTubeCover])
@@ -181,15 +316,16 @@ class HomeShelfCardSizingTest {
         }
     }
 
-    private fun assertShelvesShareCardWidth(expectedWidthDp: Float, expectedDensity: Float) {
+    private fun assertShelfGeometry(screenWidth: Int, columns: Int, radarWidth: Float, expectedDensity: Float) {
+        val contentWidth = screenWidth - if (screenWidth >= 720) 84 else 48
         var density = 0f
         composeRule.setContent {
             val localDensity = LocalDensity.current
             SideEffect { density = localDensity.density }
             MaterialTheme {
-                Column {
+                Column(Modifier.width(contentWidth.dp)) {
                     ContinueSection(
-                        items = listOf(continueEntry("Continue A"), continueEntry("Continue B")),
+                        items = (1..HomeContinueEntryLimit).map { continueEntry("Continue $it") },
                         localPlaylistLookup = emptyMap(),
                         localFilesCoverCandidates = emptyList(),
                         onClick = {},
@@ -209,12 +345,16 @@ class HomeShelfCardSizingTest {
         }
 
         composeRule.runOnIdle { assertEquals("夹具必须使用指定的像素密度", expectedDensity, density, 0.001f) }
-        val continueCard = cardBounds("Continue A")
+        val first = cardBounds("Continue 1")
+        val last = cardBounds("Continue ${columns * 2}")
+        val expectedWidth = (contentWidth - 10f * (columns - 1)) / columns
+        assertEquals(expectedWidth * density, first.width, 1f)
+        assertEquals(contentWidth * density, last.right - first.left, columns.toFloat())
+        assertEquals(10f * density, last.top - first.bottom, 1f)
         val radarCard = cardBounds("Radar A")
-        assertEquals("继续播放和雷达歌单必须是同一张卡宽", radarCard.width, continueCard.width, 0.5f)
-        assertEquals("卡宽要随像素密度等比变化", expectedWidthDp * density, continueCard.width, 1f)
-        assertEquals("两个分区的卡片间距一致", radarCard.left, continueCard.left, 0.5f)
-        assertEquals(cardBounds("Radar B").left, cardBounds("Continue B").left, 0.5f)
+        assertEquals(radarWidth * density, radarCard.width, 1f)
+        assertEquals(first.left, radarCard.left, 0.5f)
+        assertEquals(12f * density, cardBounds("Radar B").left - radarCard.right, 1f)
     }
 
     private fun cardBounds(text: String): Rect = composeRule.onNodeWithText(text)

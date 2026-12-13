@@ -1,21 +1,22 @@
 package moe.ouom.neriplayer.ui.screen.tab.home
 
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -28,17 +29,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
@@ -50,9 +56,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
-import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
-import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.R as AppR
 
 internal const val HomeContinueEntryLimit = 12
@@ -110,9 +114,6 @@ private fun DownloadedSong.hasHomeCover(): Boolean {
 
 private fun String?.hasHomeCoverValue(): Boolean = this?.trim()?.isNotEmpty() == true
 
-/**
- * 和雷达歌单同一套横向卡片：固定卡宽、自由滚动，滚动位置由宿主持有，离开首页再回来仍停在原处
- */
 @Composable
 internal fun ContinueSection(
     items: List<UsageEntry>,
@@ -123,24 +124,91 @@ internal fun ContinueSection(
     offlineMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val cardModifier = Modifier.width(homeShelfCardWidth(currentWindowWidthDp()))
-    LazyRow(
-        state = listState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = HomeShelfContentPadding),
-        horizontalArrangement = Arrangement.spacedBy(HomeShelfCardSpacing)
-    ) {
-        items(items = items, contentType = { HomeContentTypeContinueCard }) { entry ->
-            ContinueSlot(
-                ContinueCardModel(
-                    entry = entry,
-                    localPlaylist = resolveHomeContinuePlaylist(entry, localPlaylistLookup, LocalContext.current),
-                    localFilesCoverCandidates = localFilesCoverCandidates,
-                    offlineMode = offlineMode,
-                    modifier = cardModifier,
-                    onEntryClick = onClick
-                )
+    CompactContinueShelf(items, listState, modifier) { entry, placement ->
+        ContinueSlot(
+            ContinueCardModel(
+                entry = entry,
+                localPlaylist = resolveHomeContinuePlaylist(entry, localPlaylistLookup, LocalContext.current),
+                localFilesCoverCandidates = localFilesCoverCandidates,
+                offlineMode = offlineMode,
+                modifier = placement,
+                onEntryClick = onClick
             )
+        )
+    }
+}
+
+private val CompactCardSpacing = 10.dp
+
+// 只限制本次手势的横向位移，纵向滚动仍交给首页
+private class ContinueColumnScroll(private val state: LazyListState) : NestedScrollConnection {
+    private var dragged = 0f
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        val layout = state.layoutInfo
+        val width = layout.visibleItemsInfo.firstOrNull()?.size ?: return Offset.Zero
+        val stride = (width + layout.mainAxisItemSpacing).toFloat()
+        val next = dragged + available.x
+        return Offset(next - next.coerceIn(-stride, stride), 0f)
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) dragged += consumed.x
+        return Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        // 松手时消耗横向惯性，让列表直接吸附到最近的一列
+        dragged = 0f
+        return Velocity(available.x, 0f)
+    }
+}
+
+@Composable
+private fun CompactContinueShelf(
+    entries: List<UsageEntry>,
+    state: LazyListState,
+    modifier: Modifier,
+    card: @Composable (UsageEntry, Modifier) -> Unit
+) {
+    if (entries.isEmpty()) return
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // 给名称预留随字号增长的空间，屏幕太窄时改用单列
+        val titleSize = MaterialTheme.typography.bodyMedium.fontSize
+        val textWidth = with(LocalDensity.current) { titleSize.toDp() * 4 }
+        val minWidth = HomeRecordInset + textWidth
+        val available = ((maxWidth + CompactCardSpacing) / (minWidth + CompactCardSpacing)).toInt()
+        val columns = available.coerceIn(1, entries.size)
+        val rows = if (entries.size > columns) 2 else 1
+        val groups = remember(entries, rows) { entries.chunked(rows) }
+        val visible = minOf(columns, groups.size)
+        val width = (maxWidth - CompactCardSpacing * (visible - 1)) / visible
+        val columnScroll = remember(state, width) { ContinueColumnScroll(state) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LazyRow(
+                state = state,
+                modifier = Modifier.fillMaxWidth().nestedScroll(columnScroll),
+                horizontalArrangement = Arrangement.spacedBy(CompactCardSpacing),
+                flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start)
+            ) {
+                items(groups, contentType = { HomeContentTypeContinueCard }) { group ->
+                    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(CompactCardSpacing)) {
+                        group.forEach { entry -> card(entry, Modifier.fillMaxWidth()) }
+                    }
+                }
+            }
+            if (groups.size > visible) {
+                HomePagerDots(
+                    pageCount = groups.size - visible + 1,
+                    currentPage = {
+                        // 分数密度下末列对齐时，前一列可能仍占一个像素
+                        if (state.canScrollBackward && !state.canScrollForward) groups.size - visible
+                        else state.firstVisibleItemIndex.coerceAtMost(groups.size - visible)
+                    },
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
         }
     }
 }
@@ -258,11 +326,13 @@ private fun ContinueCardSurface(
     modifier: Modifier
 ) {
     val view = LocalView.current
-    var showMenu by remember { mutableStateOf(false) }
-    Column(
-        modifier = modifier
-            .clip(neriRoundedShape(8.dp))
+    var showMenu by remember(entry.id, entry.source, entry.subtype) { mutableStateOf(false) }
+    val interactions = remember { MutableInteractionSource() }
+    val shape = homeRecordShape()
+    Box(
+        modifier = modifier.clip(shape)
             .combinedClickable(
+                interactionSource = interactions,
                 onClick = onClick,
                 onLongClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -270,8 +340,9 @@ private fun ContinueCardSurface(
                 }
             )
     ) {
-        ContinueCover(displayName, coverUrl, offlineMode)
-        ContinueCardDetails(displayName, entry.trackCount)
+        HomeRecordCard(coverUrl, offlineMode, interactions) {
+            ContinueCardDetails(displayName, entry.trackCount, Modifier.weight(1f))
+        }
         ContinueRemoveMenu(
             expanded = showMenu,
             onDismiss = { showMenu = false },
@@ -284,36 +355,21 @@ private fun ContinueCardSurface(
 }
 
 @Composable
-private fun ContinueCover(displayName: String, coverUrl: String?, offlineMode: Boolean) {
-    AsyncImage(
-        model = fastScrollableImageRequest(
-            context = LocalContext.current,
-            data = coverUrl,
-            sizePx = null,
-            offlineMode = offlineMode
-        ),
-        contentDescription = displayName,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(neriRoundedShape(8.dp))
-    )
-}
-
-@Composable
-private fun ContinueCardDetails(displayName: String, trackCount: Int) {
-    Column(modifier = Modifier.padding(6.dp)) {
+private fun ContinueCardDetails(displayName: String, trackCount: Int, modifier: Modifier) {
+    Column(modifier) {
         Text(
             text = displayName,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleSmall
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = MaterialTheme.typography.titleSmall.fontWeight,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = pluralStringResource(AppR.plurals.home_song_count_format, trackCount, trackCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            overflow = TextOverflow.Ellipsis,
             maxLines = 1
         )
     }

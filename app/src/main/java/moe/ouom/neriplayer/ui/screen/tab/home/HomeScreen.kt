@@ -57,7 +57,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -77,9 +76,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
@@ -329,8 +326,6 @@ fun HomeScreen(
     val gridContentPadding = gridSpec.contentPadding
     val gridSpacing = gridSpec.spacing
     val gridColumns = remember(gridSpec) { gridSpec.columns }
-    // 大标题与卡片左边缘对齐，扣掉 TopAppBar 自带的标题内边距
-    val appBarTitleInset = (pageHorizontalPadding + gridContentPadding - TopAppBarTitleInset).coerceAtLeast(0.dp)
 
     fun toggleHomeSongFavorite(song: SongItem, isFavorite: Boolean) {
         scope.launch {
@@ -395,9 +390,6 @@ fun HomeScreen(
                 .padding(top = if (isTabletDevice) 8.dp else 0.dp)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
         ) {
-            val toolbarColors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent
-            )
             val homeActions: @Composable RowScope.() -> Unit = {
                 if (isInternational) {
                     HapticIconButton(onClick = onOpenLanguageSettings) {
@@ -420,21 +412,14 @@ fun HomeScreen(
                     )
                 }
             }
-            LargeTopAppBar(
-                title = { Text(appBarTitle, modifier = Modifier.padding(start = appBarTitleInset)) },
+            HomeTitleBar(
+                title = appBarTitle,
+                gridSpec = gridSpec,
+                scrollBehavior = scrollBehavior,
+                actions = homeActions,
                 modifier = Modifier.scrollToTopOnTitleBarTap {
                     scrollMainTabToTop(topAppBarState) { gridState.scrollToTopForReselect() }
-                },
-                actions = homeActions, scrollBehavior = scrollBehavior,
-                windowInsets = WindowInsets(0), colors = toolbarColors
-            )
-            HomeGreetingLine(
-                text = rememberHomeGreeting(),
-                collapsedFraction = { topAppBarState.collapsedFraction },
-                modifier = Modifier
-                    .widthIn(max = 1240.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = pageHorizontalPadding + gridContentPadding)
+                }
             )
 
             Box(
@@ -523,7 +508,7 @@ fun HomeScreen(
                         top = gridContentPadding,
                         bottom = gridContentPadding + miniPlayerHeight + 4.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(if (cleanStyle && !isTabletLayout) 10.dp else gridSpacing),
                     horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     modifier = Modifier.fillMaxSize()
                 ) {
