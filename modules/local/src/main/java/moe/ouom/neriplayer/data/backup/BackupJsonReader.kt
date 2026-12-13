@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.data.backup
 
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonElement
 import com.google.gson.JsonParseException
 import com.google.gson.Strictness
+import com.google.gson.TypeAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +18,9 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.isValidDislikeIdentity
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SYNC_PLAYBACK_PAGE_RECORDS
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSink
@@ -106,6 +111,12 @@ internal class BackupJsonReader(
         "recentPlays" -> data.copy(recentPlays = readMetadataArray(reader, SyncRecentPlay::class.java))
         "legacyLyricCandidates" -> data.copy(legacyLyricCandidates = readMetadataArray(reader, SyncSong::class.java))
         "lyricOverrides" -> data.copy(lyricOverrides = readMetadataArray(reader, SyncSong::class.java))
+        "dislikeEntries" -> data.copy(dislikeEntries = readMetadataArray(reader, SyncDislikeEntry::class.java) {
+            isValidDislikeIdentity(it.key, it.kind)
+        })
+        "dislikeDeletions" -> data.copy(dislikeDeletions = readMetadataArray(reader, SyncDislikeDeletion::class.java) {
+            isValidDislikeIdentity(it.key, it.kind)
+        })
         else -> throw IOException("Unknown backup metadata collection")
     }
 
@@ -120,17 +131,38 @@ internal class BackupJsonReader(
         else -> { reader.skipValue(); data }
     }
 
-    private suspend fun <T> readMetadataArray(reader: JsonReader, type: Class<T>): List<T>? {
+    private suspend fun <T> readMetadataArray(
+        reader: JsonReader,
+        type: Class<T>,
+        acceptDislike: ((T) -> Boolean)? = null,
+    ): List<T>? {
         if (reader.peek() == JsonToken.NULL) { reader.nextNull(); return null }
         val records = ArrayList<T>()
         val adapter = gson.getAdapter(type)
         reader.beginArray()
         while (reader.hasNext()) {
             currentCoroutineContext().ensureActive()
-            records.add(adapter.read(reader))
+            if (acceptDislike == null) records.add(adapter.read(reader))
+            else readDislikeRecord(reader, adapter)?.takeIf(acceptDislike)?.let(records::add)
         }
         reader.endArray()
         return records
+    }
+
+    private fun <T> readDislikeRecord(reader: JsonReader, adapter: TypeAdapter<T>): T? {
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+            reader.skipValue()
+            return null
+        }
+        // 先让原读取器完成语法和预算检查，再单独处理当前对象的字段类型
+        val record = gson.getAdapter(JsonElement::class.java).read(reader)
+        return try {
+            adapter.fromJsonTree(record)
+        } catch (_: JsonParseException) {
+            null
+        } catch (_: NumberFormatException) {
+            null
+        }
     }
 
     private suspend fun <T> readArray(reader: JsonReader, type: Class<T>, inputCharacters: () -> Long,
@@ -157,6 +189,14 @@ internal class BackupJsonReader(
     private companion object {
         const val MAX_STATISTICS_PAGE_CHARACTERS = 4L * 1024 * 1024
         val SupportedVersions = setOf("2.0", "2.1", "2.2", "2.3")
-        val MetadataCollections = setOf("playlists", "recentPlays", "legacyLyricCandidates", "lyricOverrides")
+        val MetadataCollections = setOf(
+            "playlists",
+            "recentPlays",
+            "legacyLyricCandidates",
+            "lyricOverrides",
+            // 新增集合必须登记在这里，否则会落到 else 分支抛「未知集合」
+            "dislikeEntries",
+            "dislikeDeletions",
+        )
     }
 }

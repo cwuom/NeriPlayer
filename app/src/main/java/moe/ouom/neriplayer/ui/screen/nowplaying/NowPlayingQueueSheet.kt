@@ -61,6 +61,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.dislikeDisplay
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
@@ -500,7 +502,7 @@ internal fun NowPlayingQueueSheet(
 
     fun toggleQueueSongDislike(song: SongItem) {
         val key = HeartbeatSongIdentity.identityKey(song)
-        screenScope.launch { dislikedSongRepo.toggle(key) }
+        screenScope.launch { dislikedSongRepo.toggle(key, DislikeKind.SONG, song.dislikeDisplay()) }
     }
 
     LaunchedEffect(sourceEntries, queueDisplayRevision) {

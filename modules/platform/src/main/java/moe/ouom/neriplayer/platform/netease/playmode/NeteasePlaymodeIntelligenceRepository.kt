@@ -101,7 +101,7 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
      * 一次取一批心动推荐，供开启心动模式时整段填进队列。
      *
      * 接口单次最多给 [BATCH_PAGE_SIZE] 首，所以用上一页最后一首做下一页的起点往后接，
-     * 直到凑够 [limit] 首、某一页没有新歌或请求满 [MAX_BATCH_ROUNDS] 次。
+     * 直到凑够 [limit] 首、无法推进翻页起点或请求满 [MAX_BATCH_ROUNDS] 次。
      * [accept] 由调用方过滤掉不该进队列的歌（已在队列里、被标记不喜欢），过滤后仍按接口顺序。
      * 与 [fetchNextSong] 一样从不抛异常（取消除外），失败时返回已经拿到的部分。
      */
@@ -138,13 +138,16 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
         while (rounds < MAX_BATCH_ROUNDS) {
             rounds++
             val page = requestSongs(seed, playlistId, BATCH_PAGE_SIZE) ?: return
-            val fresh = page.filter { it.id != seedSongId && it.id !in picked && accept(it) }
-            for (song in fresh) {
+            // accept 会记录跳过次数，凑满后不能再检查页尾的候选
+            for (song in page) {
+                if (song.id == seedSongId || song.id in picked || !accept(song)) continue
                 picked[song.id] = song
                 if (picked.size >= limit) return
             }
-            if (fresh.isEmpty()) return
-            seed = page.last().id
+            if (page.isEmpty()) return
+            val next = page.last().id
+            if (next == seed) return
+            seed = next
         }
         NPLogger.d(TAG, "心动模式批量取歌达到请求上限: picked=${picked.size}/$limit")
     }

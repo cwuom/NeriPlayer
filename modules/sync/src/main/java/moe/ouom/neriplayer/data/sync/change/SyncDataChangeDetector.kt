@@ -11,5 +11,8 @@ object SyncDataChangeDetector {
             SyncHistoryChangeDetector.changed(remote, merged) ||
             !SyncBiliVideoSkipMergePolicy.same(remote.biliVideoSkipRules, merged.biliVideoSkipRules) ||
             SyncStatisticsChangeDetector.playbackChanged(remote, merged) ||
-            SyncStatisticsChangeDetector.playlistUsageChanged(remote, merged)
+            SyncStatisticsChangeDetector.playlistUsageChanged(remote, merged) ||
+            // B1：dislike 条目与墓碑必须参与变化检测，否则合并产生了新条目/新删除时
+            // 上传侧误判「无变化」跳过写入，另一台设备永远收不到更新。
+            SyncDislikeChangeDetector.changed(remote, merged)
 }
