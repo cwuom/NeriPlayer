@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -142,10 +146,27 @@ private val CompactCardSpacing = 10.dp
 
 // 只限制本次手势的横向位移，纵向滚动仍交给首页
 private class ContinueColumnScroll(private val state: LazyListState) : NestedScrollConnection {
+    private var touching = false
     private var dragged = 0f
 
+    // 无障碍滚动也会使用 UserInput，但没有抬手或惯性阶段
+    val modifier = Modifier.nestedScroll(this).pointerInput(this) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            dragged = 0f
+            touching = true
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                touching = false
+            }
+        }
+    }
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (!touching || source != NestedScrollSource.UserInput) return Offset.Zero
         val layout = state.layoutInfo
         val width = layout.visibleItemsInfo.firstOrNull()?.size ?: return Offset.Zero
         val stride = (width + layout.mainAxisItemSpacing).toFloat()
@@ -154,13 +175,12 @@ private class ContinueColumnScroll(private val state: LazyListState) : NestedScr
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput) dragged += consumed.x
+        if (touching && source == NestedScrollSource.UserInput) dragged += consumed.x
         return Offset.Zero
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         // 松手时消耗横向惯性，让列表直接吸附到最近的一列
-        dragged = 0f
         return Velocity(available.x, 0f)
     }
 }
@@ -188,7 +208,7 @@ private fun CompactContinueShelf(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             LazyRow(
                 state = state,
-                modifier = Modifier.fillMaxWidth().nestedScroll(columnScroll),
+                modifier = Modifier.fillMaxWidth().then(columnScroll.modifier),
                 horizontalArrangement = Arrangement.spacedBy(CompactCardSpacing),
                 flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start)
             ) {

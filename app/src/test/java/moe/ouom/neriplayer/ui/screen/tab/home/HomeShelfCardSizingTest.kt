@@ -106,6 +106,39 @@ class HomeShelfCardSizingTest {
     @Config(qualifiers = "w382dp-h834dp-532dpi")
     fun materialContinueSnapsAtMostOneColumnPerGesture() = assertColumnGestures(clean = false)
 
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-mdpi")
+    fun repeatedAccessibilityScrollsCanReachBothEndsOfContinueShelf() {
+        val entries = (1..HomeContinueEntryLimit).map { continueEntry("Recent $it") }
+        val state = LazyListState()
+        composeRule.setContent {
+            Box(Modifier.width(334.dp)) {
+                ContinueSection(entries, emptyMap(), emptyList(), {}, state, true)
+            }
+        }
+        val shelf = composeRule.onNode(hasScrollToIndexAction())
+        val stride = cardBounds("Recent 3").left - cardBounds("Recent 1").left
+        fun scrollByColumn(direction: Int, expectedColumn: Int) {
+            shelf.performSemanticsAction(SemanticsActions.ScrollBy) { it(direction * stride, 0f) }
+            composeRule.waitForIdle()
+            assertEquals(expectedColumn, state.firstVisibleItemIndex)
+        }
+
+        shelf.performTouchInput {
+            down(center)
+            cancel()
+        }
+        for (column in 1..4) scrollByColumn(1, column)
+        composeRule.onNodeWithText("Recent 12").assertIsDisplayed()
+        shelf.performTouchInput {
+            swipe(Offset(16f, centerY), Offset(width - 16f, centerY), durationMillis = 100)
+        }
+        composeRule.waitForIdle()
+        assertEquals(3, state.firstVisibleItemIndex)
+        for (column in 2 downTo 0) scrollByColumn(-1, column)
+        composeRule.onNodeWithText("Recent 1").assertIsDisplayed()
+    }
+
     private fun assertColumnGestures(clean: Boolean) {
         val tokens = if (clean) CleanDesignTokens else MaterialDesignTokens
         val entries = (1..HomeContinueEntryLimit).map { continueEntry("Recent $it") }
