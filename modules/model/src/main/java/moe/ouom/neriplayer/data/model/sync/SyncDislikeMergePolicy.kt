@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.model.sync
 const val DISLIKE_MAX_SONG_ENTRIES = 1_000
 const val DISLIKE_MAX_ARTIST_ENTRIES = 200
 const val DISLIKE_MAX_DELETIONS = 2_000
+private const val MAX_MERGE_DELETIONS = 2 * (DISLIKE_MAX_SONG_ENTRIES + DISLIKE_MAX_ARTIST_ENTRIES)
 
 object SyncDislikeMergePolicy {
     fun mergeSections(
@@ -30,10 +31,7 @@ object SyncDislikeMergePolicy {
         val deletedKeys = allDeletions.mapTo(HashSet()) { it.key to it.kind }
         val inputKeys = inputEntries.mapTo(HashSet()) { it.key to it.kind }
         val relevantKeys = deletedKeys.intersect(inputKeys)
-        // 本地应用会用合并结果再次合并当前存储，容量不足时优先保护本地条目的删除
-        val priorityKeys = if (relevantKeys.size <= DISLIKE_MAX_DELETIONS) relevantKeys
-        else localEntries.mapTo(HashSet()) { it.key to it.kind }
-        val boundedDeletions = pruneDislikeDeletions(allDeletions, entries, priorityKeys)
+        val boundedDeletions = pruneDislikeDeletions(allDeletions, entries, relevantKeys)
         return SyncDislikeSections(entries, boundedDeletions)
     }
 
@@ -105,7 +103,8 @@ fun pruneDislikeDeletions(
         }
         .sortedWith(compareByDescending<SyncDislikeDeletion> { it.key to it.kind in priorityKeys }
             .thenByDescending { it.deletedAt }.thenBy { it.key }.thenBy { it.kind })
-        .take(DISLIKE_MAX_DELETIONS)
+        // 两端落地时都会再合并各自的旧名单，先保留双方需要的墓碑，落盘时再按常规上限裁剪
+        .take(priorityKeys.size.coerceIn(DISLIKE_MAX_DELETIONS, MAX_MERGE_DELETIONS))
         .sortedWith(compareBy({ it.kind }, { it.key }))
 }
 

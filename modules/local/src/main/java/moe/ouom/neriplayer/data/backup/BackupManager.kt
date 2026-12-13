@@ -476,7 +476,7 @@ class BackupManager internal constructor(
         val deletions = backupData.dislikeDeletions.orEmpty()
         // 老备份缺少名单时无需打开名单仓库
         if (entries.isEmpty() && deletions.isEmpty()) return
-        backupDislikedSongRepo().applySyncedEntries(entries, deletions)
+        backupDislikedSongRepo().applySyncedEntries(entries, deletions, fromBackup = true)
     }
 
     private suspend fun importRecentPlays(

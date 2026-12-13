@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.partitionDislikeEntries
 
 private const val TAG = "DislikeCodec"
+private const val LEGACY_SONG_LIMIT = 500
 private val dislikeJson = Json { ignoreUnknownKeys = true }
 
 internal fun encodeDislikeEntries(entries: List<DislikeEntry>): String = dislikeJson.encodeToString(entries)
@@ -41,15 +42,19 @@ internal fun reconcileLegacyDislikes(
     entries: List<DislikeEntry>,
     rawV1: String?,
     nowMs: Long,
+    mirroredAtMs: Long = nowMs,
 ): LegacyDislikeChanges? {
     // 早期 v2 写入会移除 v1，只有可解析的镜像才提供旧版改动的证据
     val legacyKeys = readV1Keys(rawV1)?.mapNotNullTo(LinkedHashSet()) { it.trim().takeIf(String::isNotEmpty) }
         ?: return null
-    val songKeys = entries.asSequence().filter { it.kind == DislikeKind.SONG }.map { it.key }.toSet()
+    val songs = entries.filter { it.kind == DislikeKind.SONG }
+    // 旧版只读前 500 首，按写镜像时的状态还原可见范围，避免中途过期让后面的歌曲被误删
+    val visibleKeys = songs.asSequence().filter { it.isBlockingAt(mirroredAtMs) }
+        .take(LEGACY_SONG_LIMIT).map { it.key }.toSet()
     val (removed, kept) = entries.partition {
-        it.kind == DislikeKind.SONG && it.key !in legacyKeys && it.isBlockingAt(nowMs)
+        it.kind == DislikeKind.SONG && it.key in visibleKeys && it.key !in legacyKeys && it.isBlockingAt(nowMs)
     }
-    val added = legacyKeys - songKeys
+    val added = legacyKeys - songs.map { it.key }.toSet()
     if (removed.isEmpty() && added.isEmpty()) return null
     return LegacyDislikeChanges(
         kept + added.map { DislikeEntry(it, DislikeKind.SONG, permanent = true, createdAtMs = nowMs, updatedAtMs = nowMs) },

@@ -246,6 +246,29 @@ class SyncDislikeMergePolicyTest {
     }
 
     @Test
+    fun `two full lists can delete each other before either side applies the result`() {
+        fun fullList(prefix: String) =
+            (1..DISLIKE_MAX_SONG_ENTRIES).map { entry("$prefix:$it", updatedAt = 100L) } +
+                (1..DISLIKE_MAX_ARTIST_ENTRIES).map { entry("$prefix:$it", DISLIKE_KIND_ARTIST, updatedAt = 100L) }
+
+        val left = fullList("left")
+        val right = fullList("right")
+        val merged = mergeBothWays(
+            left, right,
+            right.map { deletion(it.key, 200L, it.kind) },
+            left.map { deletion(it.key, 200L, it.kind) },
+        )
+
+        assertTrue(merged.entries.isEmpty())
+        assertEquals(left.size + right.size, merged.deletions.size)
+        for (local in listOf(left, right)) {
+            val applied = mergeBothWays(local, merged.entries, remoteDeletions = merged.deletions)
+            assertTrue(applied.entries.isEmpty())
+            assertEquals(DISLIKE_MAX_DELETIONS, applied.deletions.size)
+        }
+    }
+
+    @Test
     fun `tombstones retain the latest two thousand with deterministic ties and encoding order`() {
         val songs = (0..1_999).map { deletion(it.toString().padStart(4, '0'), 200L) }
         val artist = deletion("1999", 200L, DISLIKE_KIND_ARTIST)

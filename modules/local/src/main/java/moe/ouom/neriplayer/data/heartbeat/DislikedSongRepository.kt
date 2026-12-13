@@ -7,11 +7,14 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeDisplay
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
@@ -26,9 +29,12 @@ import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
 import moe.ouom.neriplayer.data.model.sync.evictionDeletion
 import moe.ouom.neriplayer.data.model.sync.pruneDislikeDeletions
+import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
+import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 
 private const val TAG = "DislikedSong"
 private val DislikedKey = stringPreferencesKey("disliked_v1")
+private val DislikedMirrorTime = longPreferencesKey("disliked_v1_mirrored_at")
 private val DislikedKeyV2 = stringPreferencesKey("disliked_v2")
 private val DislikedDeletionKey = stringPreferencesKey("disliked_deletions_v1")
 private val DislikedTemplateKey = stringPreferencesKey("disliked_default_policy_v1")
@@ -41,15 +47,21 @@ private val Context.dislikedSongDataStore by preferencesDataStore(
     },
 )
 
-class DislikedSongRepository internal constructor(private val store: DataStore<Preferences>) {
-    constructor(context: Context) : this(context.applicationContext.dislikedSongDataStore)
+class DislikedSongRepository internal constructor(
+    private val store: DataStore<Preferences>,
+    private val onLocalChange: suspend () -> Unit = {},
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.dislikedSongDataStore,
+        context.applicationContext::scheduleDislikeSync,
+    )
 
     val entriesFlow: Flow<List<DislikeEntry>> = store.data.map { prefs ->
         val entries = prefs.entries()
-        reconcileLegacyDislikes(entries, prefs[DislikedKey], System.currentTimeMillis())?.entries ?: entries
+        prefs.legacyChanges(entries, System.currentTimeMillis())?.entries ?: entries
     }
     val dislikedKeysFlow: Flow<Set<String>> = entriesFlow.map { entries ->
-        entries.mapTo(mutableSetOf()) { it.key }
+        entries.mapNotNullTo(mutableSetOf()) { if (it.kind == DislikeKind.SONG) it.key else null }
     }
     val defaultTemplateFlow: Flow<DislikePolicyTemplate> = store.data.map { it.template() }
 
@@ -189,15 +201,19 @@ class DislikedSongRepository internal constructor(private val store: DataStore<P
         val prefs = store.data.first()
         val nowMs = System.currentTimeMillis()
         val entries = prefs.entries()
-        val legacy = reconcileLegacyDislikes(entries, prefs[DislikedKey], nowMs)
+        val legacy = prefs.legacyChanges(entries, nowMs)
         return HeartbeatDislikeSyncSnapshot(
             (legacy?.entries ?: entries).map { it.toSyncDislikeEntry() },
             prefs.deletions() + tombstonesOf(legacy?.removed.orEmpty(), nowMs),
         )
     }
 
-    suspend fun applySyncedEntries(entries: List<SyncDislikeEntry>, deletions: List<SyncDislikeDeletion>) {
-        editEntries { prefs, local, nowMs ->
+    suspend fun applySyncedEntries(
+        entries: List<SyncDislikeEntry>,
+        deletions: List<SyncDislikeDeletion>,
+        fromBackup: Boolean = false,
+    ) {
+        editEntries(notifySync = fromBackup) { prefs, local, nowMs ->
             val merged = SyncDislikeMergePolicy.mergeSections(
                 local.map { it.toSyncDislikeEntry() }, entries, prefs.deletions(), deletions,
             )
@@ -209,16 +225,25 @@ class DislikedSongRepository internal constructor(private val store: DataStore<P
         }
     }
 
-    private suspend fun editEntries(edit: (MutablePreferences, List<DislikeEntry>, Long) -> Unit) {
+    private suspend fun editEntries(
+        notifySync: Boolean = true,
+        edit: (MutablePreferences, List<DislikeEntry>, Long) -> Unit,
+    ) {
+        var changed = false
         store.edit { prefs ->
+            val oldEntries = prefs[DislikedKeyV2]
+            val oldDeletions = prefs[DislikedDeletionKey]
             val nowMs = System.currentTimeMillis()
             val entries = prefs.entries()
-            val legacy = reconcileLegacyDislikes(entries, prefs[DislikedKey], nowMs)
+            val legacy = prefs.legacyChanges(entries, nowMs)
             val current = if (legacy == null) entries else prefs.writeEntries(
                 legacy.entries, nowMs, prefs.deletions() + tombstonesOf(legacy.removed, nowMs),
             )
             edit(prefs, current, nowMs)
+            changed = oldEntries != prefs[DislikedKeyV2] || oldDeletions != prefs[DislikedDeletionKey]
         }
+        // 模板只在本机使用，远端合并落地也不能再次触发同步
+        if (notifySync && changed) onLocalChange()
     }
 
     private fun MutablePreferences.writeEntries(
@@ -234,6 +259,7 @@ class DislikedSongRepository internal constructor(private val store: DataStore<P
                 kept.map { it.toSyncDislikeEntry() },
             ),
         )
+        this[DislikedMirrorTime] = nowMs
         this[DislikedKey] = encodeDislikedKeys(
             kept.filter { it.kind == DislikeKind.SONG && it.isBlockingAt(nowMs) }.map { it.key },
         )
@@ -246,7 +272,19 @@ data class HeartbeatDislikeSyncSnapshot(
     val deletions: List<SyncDislikeDeletion> = emptyList(),
 )
 
+private suspend fun Context.scheduleDislikeSync() = withContext(Dispatchers.IO) {
+    // 两个后端共用变更版本，每次提交只递增一次
+    runCatching { GitHubSyncWorker.scheduleDelayedSync(this@scheduleDislikeSync, markMutation = true) }
+        .onFailure { NPLogger.w(TAG, "Unable to schedule GitHub sync", it) }
+    runCatching { WebDavSyncWorker.scheduleDelayedSync(this@scheduleDislikeSync) }
+        .onFailure { NPLogger.w(TAG, "Unable to schedule WebDAV sync", it) }
+    Unit
+}
+
 private fun Preferences.entries(): List<DislikeEntry> = decodeDislikeEntries(this[DislikedKeyV2], this[DislikedKey])
+
+private fun Preferences.legacyChanges(entries: List<DislikeEntry>, nowMs: Long) =
+    reconcileLegacyDislikes(entries, this[DislikedKey], nowMs, this[DislikedMirrorTime] ?: nowMs)
 
 private fun Preferences.deletions(): List<SyncDislikeDeletion> = decodeDislikeDeletions(this[DislikedDeletionKey])
 
@@ -272,7 +310,7 @@ private fun restoreLocalFields(
     val entry = synced.toDislikeEntry()
     val local = localByRef[entry.ref]
     return entry.copy(
-        exhaustedAtMs = local?.takeIf { it.effectiveUpdatedAtMs() == synced.updatedAtMs }?.exhaustedAtMs,
+        exhaustedAtMs = local?.takeIf { it.revision == entry.revision }?.exhaustedAtMs,
         coverUrl = local?.coverUrl,
     ).withExhaustionTime(nowMs)
 }

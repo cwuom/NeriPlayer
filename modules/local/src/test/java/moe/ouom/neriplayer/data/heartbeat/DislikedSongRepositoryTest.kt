@@ -64,6 +64,30 @@ class DislikedSongRepositoryTest {
     }
 
     @Test
+    fun `only committed local list changes and restores request automatic sync`() = runTest {
+        withRepository { _, store ->
+            val notifications = mutableListOf<String?>()
+            val repository = DislikedSongRepository(store) {
+                notifications += store.data.first()[entriesKey]
+            }
+            repository.setDefaultTemplate(DislikePolicyTemplate(false, 3))
+            repository.removeRefs(listOf("missing" to DislikeKind.SONG))
+            repository.applySyncedEntries(listOf(SyncDislikeEntry("remote")), emptyList())
+            assertTrue(notifications.isEmpty())
+
+            repository.toggle("song")
+            assertEquals(store.data.first()[entriesKey], notifications.single())
+            val revision = repository.snapshotEntries().single { it.key == "song" }.revision
+            repository.recordBatchOutcome(setOf(revision), emptySet())
+            repository.applyPolicy(listOf("song" to DislikeKind.SONG), DislikePolicyTemplate.DEFAULT)
+            repository.removeRefs(listOf("song" to DislikeKind.SONG))
+            assertEquals(4, notifications.size)
+            repository.applySyncedEntries(listOf(SyncDislikeEntry("restored")), emptyList(), fromBackup = true)
+            assertEquals(5, notifications.size)
+        }
+    }
+
+    @Test
     fun `stale refill cannot spend the skip of a newly saved policy`() = runTest {
         withRepository { repository, _ ->
             val original = song("song").copy(suppressCount = 5, updatedAtMs = 100)
@@ -114,6 +138,52 @@ class DislikedSongRepositoryTest {
 
             repository.applyPolicy(listOf("missing" to DislikeKind.SONG), DislikePolicyTemplate.DEFAULT)
             assertEquals(persisted, store.data.first())
+        }
+    }
+
+    @Test
+    fun `legacy edits cannot delete songs beyond the old readers capacity`() = runTest {
+        withRepository { repository, store ->
+            val songs = (1..501).map { song("netease:$it").copy(createdAtMs = it.toLong()) }
+            store.edit { it[entriesKey] = encodeDislikeEntries(songs) }
+            repository.upsert(songs.first())
+            store.edit { it[mirrorKey] = encodeDislikedKeys(songs.take(500).drop(1).map { song -> song.key }) }
+
+            assertEquals(songs.drop(1), repository.snapshotEntries())
+            assertEquals("netease:1", repository.syncSnapshot().deletions.single().key)
+            repository.setDefaultTemplate(DislikePolicyTemplate.DEFAULT)
+            assertEquals(songs.drop(1), repository.snapshotEntries())
+            assertEquals("netease:1", repository.syncSnapshot().deletions.single().key)
+        }
+    }
+
+    @Test
+    fun `expiry during downgrade does not shift the legacy visibility boundary`() {
+        val songs = (1..501).map { song("netease:$it") }.toMutableList()
+        songs[0] = songs[0].copy(blockUntilMs = 150)
+        val legacy = encodeDislikedKeys(songs.take(500).drop(2).map { it.key })
+
+        val changes = checkNotNull(reconcileLegacyDislikes(songs, legacy, nowMs = 200, mirroredAtMs = 100))
+
+        assertEquals(listOf(songs[1]), changes.removed)
+        assertEquals(songs.first(), changes.entries.first())
+        assertEquals(songs.last(), changes.entries.last())
+    }
+
+    @Test
+    fun `a different policy at the same timestamp discards stale expiry and pending skips`() = runTest {
+        withRepository { repository, _ ->
+            val old = song("song").copy(suppressCount = 1, suppressUsed = 1, exhaustedAtMs = 10, updatedAtMs = 5)
+            repository.upsert(old)
+            val newer = SyncDislikeEntry("song", suppressCount = 2, updatedAtMs = 5)
+            repository.applySyncedEntries(listOf(newer), emptyList())
+            repository.recordBatchOutcome(setOf(old.revision), emptySet())
+
+            val current = repository.snapshotEntries().single()
+            assertEquals(2, current.suppressCount)
+            assertEquals(0, current.suppressUsed)
+            assertNull(current.exhaustedAtMs)
+            assertEquals(current.revision, current.copy(title = "new", suppressUsed = 1).revision)
         }
     }
 
@@ -313,6 +383,7 @@ class DislikedSongRepositoryTest {
 
             repository.removeRefs(listOf("shared" to DislikeKind.SONG, "missing" to DislikeKind.SONG))
             assertEquals(listOf(artist), repository.snapshotEntries())
+            assertTrue(repository.dislikedKeysFlow.first().isEmpty())
             assertEquals("SONG", repository.syncSnapshot().deletions.single().kind)
             assertEquals("[]", store.data.first()[mirrorKey])
 

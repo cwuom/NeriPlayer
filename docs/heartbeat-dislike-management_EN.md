@@ -30,7 +30,7 @@ The Heartbeat dislike list grows from a list of song keys into entries that carr
 
 Storage (DataStore `disliked_songs`): `disliked_v2` holds entries, `disliked_deletions_v1` holds tombstones, `disliked_default_policy_v1` holds the default rule. Every v2 write also writes the song keys that are still blocking into `disliked_v1`, so the list keeps working after a downgrade.
 
-While downgraded, the old version only edits `disliked_v1`. After upgrading again, `reconcileLegacyDislikes()` compares both copies on read: keys the old version added become permanent entries, keys it removed get tombstones, and expired entries are left alone. If `disliked_v1` is missing or unreadable, v2 wins, because a list cleared by the old version cannot be told apart from an early migration that removed the key.
+Older versions read only the first 500 songs in `disliked_v1`. After an upgrade, `reconcileLegacyDislikes()` uses the mirror write time to reconstruct that set. It records deletions only for songs in that set that are still active and missing from the mirror. Songs added in the older version become permanent entries. If the mirror is missing or unreadable, v2 wins.
 
 ## 3. Blocking rule
 
@@ -86,7 +86,8 @@ Every deletion path writes a tombstone; missing one brings entries back after a 
   - Tombstones keep the latest per `(key, kind)`; entries older than their tombstone are dropped.
   - The newest revision wins; ties are broken by a fixed total order, so `merge(a, b)` equals `merge(b, a)`.
   - `suppressUsed` takes the max only among copies of the **same revision with the same rule**, so re-marking or changing the rule never inherits old skips.
-  - Entries over the limit are trimmed with tombstones; tombstones superseded by a newer entry are dropped, and at most 2000 are kept, preferring the ones this merge needs.
+  - Evicted entries leave tombstones. The merge prioritizes tombstones needed by either input and can temporarily retain up to 2,400 when the usual 2,000 would miss deletions. Each device keeps at most 2,000 after applying the result.
+- Local list changes and backup restores schedule a sync after the write succeeds, subject to the GitHub and WebDAV auto-sync settings. Changing only the default template or applying a remote merge does not trigger another sync.
 - The local apply keeps this device's `coverUrl`, and `exhaustedAtMs` of the same revision.
 
 ## 9. Backup

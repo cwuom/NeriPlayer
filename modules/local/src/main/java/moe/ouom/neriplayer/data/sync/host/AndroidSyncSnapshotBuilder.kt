@@ -22,7 +22,6 @@ import moe.ouom.neriplayer.data.sync.policy.SyncBiliVideoSkipMergePolicy
 import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
-import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
 
 internal class AndroidSyncSnapshotBuilder(
     private val storage: SecureTokenStorage,

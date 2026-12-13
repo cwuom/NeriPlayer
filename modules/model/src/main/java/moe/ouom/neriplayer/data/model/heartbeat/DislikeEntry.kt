@@ -8,7 +8,14 @@ enum class DislikeKind {
     ARTIST,
 }
 
-data class DislikeEntryRevision(val key: String, val kind: DislikeKind, val updatedAtMs: Long)
+data class DislikeEntryRevision(
+    val key: String,
+    val kind: DislikeKind,
+    val updatedAtMs: Long,
+    val permanent: Boolean,
+    val suppressCount: Int?,
+    val blockUntilMs: Long?,
+)
 
 @Serializable
 data class DislikeEntry(
@@ -52,7 +59,9 @@ data class DislikeEntry(
     // 旧快照没有修改时间时，用首次标记时间参与合并
     fun effectiveUpdatedAtMs(): Long = updatedAtMs.takeIf { it > 0L } ?: createdAtMs
 
-    val revision: DislikeEntryRevision get() = DislikeEntryRevision(key, kind, effectiveUpdatedAtMs())
+    // 不同设备可能在同一毫秒保存不同策略，计次与编辑草稿都要区分这些修订
+    val revision: DislikeEntryRevision
+        get() = DislikeEntryRevision(key, kind, effectiveUpdatedAtMs(), permanent, suppressCount, blockUntilMs)
 
     fun touched(nowMs: Long = System.currentTimeMillis()): DislikeEntry = copy(updatedAtMs = nowMs)
 }
