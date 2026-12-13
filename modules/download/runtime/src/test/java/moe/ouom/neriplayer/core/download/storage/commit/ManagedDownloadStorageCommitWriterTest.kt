@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementPlan
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
@@ -314,6 +316,33 @@ class ManagedDownloadStorageCommitWriterTest {
                 expectedBackupName = unrelatedBackup.name
             )
         )
+    }
+
+    @Test
+    fun `failed migration copy releases the reserved target for retry`() {
+        val root = tempFolder.newFolder("target")
+        val registry = ManagedDownloadTreeChildRegistry(Long.MIN_VALUE, 0L, 0L) {}
+        val writer = ManagedDownloadStorageCommitWriter(
+            registry, mock(ManagedDownloadTreeDirectories::class.java), "test"
+        )
+        val input = object : InputStream() {
+            override fun read(): Int = throw IOException("interrupted copy")
+        }
+        val failure = runCatching {
+            writer.writeMigrationRootStream(
+                context = mock(Context::class.java),
+                root = ManagedDownloadRootHandle.FileRoot(root),
+                displayName = "song.mp3",
+                mimeType = "audio/mpeg",
+                input = input,
+                sourceEntry = StoredEntry("song.mp3", "/old/song.mp3", "/old/song.mp3", null, 4L, 0L),
+                targetNames = emptySet()
+            )
+        }.exceptionOrNull()
+
+        assertEquals("interrupted copy", failure?.message)
+        assertFalse(File(root, "song.mp3").exists())
+        assertEquals("song.mp3", registry.reserveUniqueFileChildName(root, "song.mp3"))
     }
 
     @Test

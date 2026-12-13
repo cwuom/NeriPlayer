@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -989,13 +990,21 @@ internal class ManagedDownloadStorageCommitWriter(
             return target
         }
         val targetFile = File(root.dir, target.entry.name)
-        val copiedBytes = ManagedDownloadCommitIo.copyFileAtomically(
-            parent = root.dir,
-            targetName = target.entry.name,
-            input = input,
-            bufferSizeBytes = STREAM_COPY_BUFFER_SIZE_BYTES,
-            onProgress = onProgress
-        )
+        val copiedBytes = try {
+            ManagedDownloadCommitIo.copyFileAtomically(
+                parent = root.dir,
+                targetName = target.entry.name,
+                input = input,
+                bufferSizeBytes = STREAM_COPY_BUFFER_SIZE_BYTES,
+                onProgress = onProgress
+            )
+        } finally {
+            if (Files.notExists(targetFile.toPath())) {
+                treeChildRegistry.forgetFileChildName(root.dir, target.entry.name)
+            } else {
+                treeChildRegistry.rememberFileChildName(root.dir, target.entry.name)
+            }
+        }
         val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
             target = targetFile,
             expectedSizeBytes = copiedBytes,
@@ -1271,55 +1280,17 @@ internal class ManagedDownloadStorageCommitWriter(
         onProgress: ((Long) -> Unit)?,
         replacementPlan: ManagedMigrationReplacementPlan?
     ): StoredWriteResult {
-        replacementPlan?.let { plan ->
-            val dir = resolveManagedFileSubdirectory(root.dir, subdirectory)
-            treeDirectories.ensureManagedMediaScanIsolation(subdirectory, dir)
-            return writeFileReplacementStream(
-                root = dir,
-                displayName = displayName,
-                input = input,
-                sourceEntry = sourceEntry,
-                expectedTargetEntry = targetEntry,
-                plan = plan,
-                onProgress = onProgress
-            )
-        }
         val dir = resolveManagedFileSubdirectory(root.dir, subdirectory)
         treeDirectories.ensureManagedMediaScanIsolation(subdirectory, dir)
-        val target = migrationTargetResolver.resolveFileTarget(
-            parent = dir,
+        return writeMigrationFileRootStream(
+            root = ManagedDownloadRootHandle.FileRoot(dir),
             displayName = displayName,
+            input = input,
             sourceEntry = sourceEntry,
             targetNames = targetNames,
-            targetEntry = targetEntry
-        )
-        if (!target.createdNew) {
-            return target
-        }
-        val targetFile = File(dir, target.entry.name)
-        val copiedBytes = ManagedDownloadCommitIo.copyFileAtomically(
-            parent = dir,
-            targetName = target.entry.name,
-            input = input,
-            bufferSizeBytes = STREAM_COPY_BUFFER_SIZE_BYTES,
-            onProgress = onProgress
-        )
-        val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
-            target = targetFile,
-            expectedSizeBytes = copiedBytes,
-            description = target.entry.name
-        )
-        sourceEntry.lastModifiedMs
-            .takeIf { it > 0L }
-            ?.let { lastModifiedMs ->
-                if (!targetFile.setLastModified(lastModifiedMs)) {
-                    throw IOException("无法保留迁移文件修改时间: ${target.entry.name}")
-                }
-            }
-        return StoredWriteResult(
-            entry = ManagedDownloadStoredEntryMapper.fromFile(targetFile).copy(sizeBytes = verifiedSize),
-            createdNew = true,
-            targetContentMatchesSource = true
+            targetEntry = targetEntry,
+            onProgress = onProgress,
+            replacementPlan = replacementPlan
         )
     }
 

@@ -213,6 +213,29 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     }
 
     @Test
+    fun `cancelling pending audio releases only its own root name`() = runTest {
+        val registry = storage.treeChildRegistryForTest()
+        val name = "Cancelled.mp3"
+        val pending = storage.saveAudioFromTemp(
+            context, File(context.cacheDir, "audio.tmp").apply { writeText("audio") },
+            name, "audio/mpeg",
+            pendingMetadataJson = """{"stableKey":"key","operationId":"op","artifactState":"DOWNLOADING"}"""
+        )
+        assertTrue(pending.isPendingAudioWrite)
+        assertEquals(name, pending.logicalName)
+        registry.forgetDeletedReferences(setOf(File(rootDir, ".tmp/$name.npdl_pending.old.pending").absolutePath))
+        assertEquals("Cancelled (1).mp3", registry.reserveUniqueFileChildName(rootDir, name))
+
+        val cleanup = storage.cleanupCancelledPendingDownloadArtifacts(context, "key", "op")
+
+        assertEquals(0, cleanup.failedCount)
+        assertFalse(File(pending.reference).exists())
+        assertFalse(File(rootDir, ".tmp/$name.npmeta.pending.json").exists())
+        assertEquals(name, registry.reserveUniqueFileChildName(rootDir, name))
+        assertEquals("Cancelled (2).mp3", registry.reserveUniqueFileChildName(rootDir, name))
+    }
+
+    @Test
     fun `pending metadata is written to the temporary root and read back`() = runTest {
         val json = """{"stableKey":"1|Album|","name":"Song","operationId":"op-1"}"""
         val pendingAudio = StoredEntry("Song.mp3.npdl_pending.op-1.pending", "/x", "/x", null, 0L, 0L)
