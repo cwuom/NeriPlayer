@@ -187,12 +187,14 @@ internal class AudioDeviceRouteOwner(
         val next = port.readCurrentDevice()
         publish(next)
         val routeChanged = routeChanged(previous, next)
-        val reconfigureSink = routeChanged || usbTopologyChanged
         val state = port.snapshot()
+        val reconfigureSink = shouldReconfigureUsbPolicy(state, routeChanged || usbTopologyChanged)
         val listenerDisconnected = listenerDisconnected(state, previous, next, outputDeviceRemoved, routeChanged)
         if (listenerDisconnected) muteDisconnectedListener()
         if (interceptUsbRoute(state, previous, next, reconfigureSink, usbTopologyChanged)) return
-        applyAndroidRoute(state, previous, next, reconfigureSink, listenerDisconnected)
+        applyAndroidRoute(state, previous, next, reconfigureSink)
+        // 无关设备回调不能提前解除蓝牙断连确认期间的静音
+        if (routeChanged && !listenerDisconnected) reconcilePlaybackAfterRouteChange(state, previous, next)
     }
 
     private fun muteDisconnectedListener() {
@@ -288,22 +290,18 @@ internal class AudioDeviceRouteOwner(
         state: AudioDeviceRouteSnapshot,
         previous: AudioDevice?,
         next: AudioDevice,
-        reconfigureSink: Boolean,
-        listenerDisconnected: Boolean
+        reconfigureSink: Boolean
     ) {
-        configureAndroidRoute(state, reconfigureSink)
+        // 即使不重建 sink，重复应用 USB 策略也会重算 offload 并重置首选设备
+        if (state.usbExclusiveEnabled) {
+            if (reconfigureSink) port.clearForcedSystemFallback()
+            port.applyUsbPolicy(reconfigureSink)
+        }
         port.logSnapshot("device_change")
         NPLogger.d(
             "NERI-PlayerManager",
             "handleDeviceChange(): ${previous?.type}:${previous?.name} -> ${next.type}:${next.name}, isPlaying=${state.isPlaying}"
         )
-        if (listenerDisconnected) return
-        reconcilePlaybackAfterRouteChange(state, previous, next)
-    }
-
-    private fun configureAndroidRoute(state: AudioDeviceRouteSnapshot, reconfigureSink: Boolean) {
-        if (reconfigureSink) port.clearForcedSystemFallback()
-        port.applyUsbPolicy(shouldReconfigureUsbPolicy(state, reconfigureSink))
     }
 
     private fun reconcilePlaybackAfterRouteChange(
