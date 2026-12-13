@@ -37,7 +37,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -420,7 +419,6 @@ internal fun RadarPlaylistStrip(
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = HomeShelfContentPadding),
         horizontalArrangement = Arrangement.spacedBy(HomeShelfCardSpacing)
     ) {
         items(
@@ -689,8 +687,6 @@ internal fun ResponsiveSongPagerList(
     HorizontalPager(
         state = pagerState,
         key = { page -> page },
-        // Material 的榜单卡与分区标题左缘对齐; Clean 是平铺行, 留出与标题文字对齐的缩进
-        contentPadding = PaddingValues(horizontal = if (clean) 8.dp else 0.dp),
         pageSpacing = 12.dp,
         modifier = Modifier.fillMaxWidth()
     ) { page ->

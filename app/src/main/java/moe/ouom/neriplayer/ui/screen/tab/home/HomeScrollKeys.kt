@@ -66,13 +66,12 @@ private val HomeTabletLayoutMinWidth = 720.dp
 internal fun isHomeTabletLayout(windowWidth: Dp): Boolean = windowWidth >= HomeTabletLayoutMinWidth
 
 /**
- * 继续播放和雷达歌单共用的横向卡片宽度。用固定 dp 而不是按行宽切槽位，
+ * 雷达歌单的横向卡片宽度。用固定 dp 而不是按行宽切槽位，
  * 卡片才会随系统显示大小和应用界面缩放等比变化，也不会在槽位数切换处跳变
  */
 internal fun homeShelfCardWidth(windowWidth: Dp): Dp =
     if (isHomeTabletLayout(windowWidth)) 172.dp else 148.dp
 
-internal val HomeShelfContentPadding = 8.dp
 internal val HomeShelfCardSpacing = 12.dp
 
 /** 首页及其"更多"二级页共用的网格尺寸, 保证两处卡片大小与间距一致 */

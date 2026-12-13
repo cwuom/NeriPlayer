@@ -2,12 +2,17 @@ package moe.ouom.neriplayer.ui.screen.tab.home
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -107,6 +113,54 @@ class HomeScreenGridLayoutTest {
     }
 
     @Test
+    fun bothThemesKeepTheExpandedMaterialTitleBelowTheActionsAndCollapseTogether() {
+        var style by mutableStateOf(UiStyle.Material)
+        lateinit var bar: TopAppBarState
+        var refreshes = 0
+        composeRule.setContent {
+            if (contentVisible) {
+                HomeTheme(style) {
+                    Column {
+                        bar = rememberTopAppBarState()
+                        HomeTitleBar(
+                            title = "NeriPlayer",
+                            gridSpec = homeGridSpec(tabletLayout = false, clean = style == UiStyle.Clean),
+                            scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(bar),
+                            actions = { TextButton(onClick = { refreshes++ }) { Text("Refresh") } }
+                        )
+                        Text("First section")
+                    }
+                }
+            }
+        }
+
+        fun bounds(text: String) = composeRule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        fun title() = composeRule.onAllNodesWithText("NeriPlayer").fetchSemanticsNodes()
+            .maxBy { it.boundsInRoot.bottom }.boundsInRoot
+
+        val materialTitle = title()
+        val action = bounds("Refresh")
+        val expanded = bounds("First section").top
+        assertTrue(materialTitle.top > action.bottom)
+        assertEquals(24f, materialTitle.left, 1f)
+        assertTrue(expanded > 140f)
+        composeRule.runOnIdle { style = UiStyle.Clean }
+        assertEquals(materialTitle.left, title().left, 0.5f)
+        assertEquals(materialTitle.bottom, title().bottom, 2f)
+        assertEquals(action.top, bounds("Refresh").top, 1f)
+        assertEquals(expanded, bounds("First section").top, 2f)
+
+        composeRule.runOnIdle { bar.heightOffset = bar.heightOffsetLimit }
+        assertTrue(bounds("First section").top < action.bottom + 40f)
+        composeRule.onNodeWithText("Refresh").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, refreshes)
+            bar.heightOffset = 0f
+        }
+        assertEquals(expanded, bounds("First section").top, 2f)
+    }
+
+    @Test
     fun cleanHomeGridReachesTheScreenBottomUnderTheGestureBar() {
         val playlists = gridPlaylists(count = 12)
         val factory = homeViewModelFactory(playlists)
@@ -122,7 +176,7 @@ class HomeScreenGridLayoutTest {
                 gridState = rememberLazyGridState()
                 // 导航宿主给的底部预留已经包含悬浮底栏和手势条
                 CompositionLocalProvider(LocalMiniPlayerHeight provides BottomChromeReserve) {
-                    CleanHomeTheme {
+                    HomeTheme(UiStyle.Clean) {
                         Box(Modifier.fillMaxSize().testTag(HostTag)) {
                             HomeScreen(
                                 showContinueCard = false,
@@ -191,13 +245,13 @@ class HomeScreenGridLayoutTest {
     }
 
     @Composable
-    private fun CleanHomeTheme(content: @Composable () -> Unit) {
+    private fun HomeTheme(style: UiStyle, content: @Composable () -> Unit) {
         NeriTheme(
             followSystemDark = false,
             forceDark = false,
             dynamicColor = false,
             seedColorHex = "6750A4",
-            uiStyle = UiStyle.Clean,
+            uiStyle = style,
             animateColors = false,
             content = content
         )
@@ -220,7 +274,7 @@ class HomeScreenGridLayoutTest {
                     actualDensity = localDensity.density
                     actualWindowWidthDp = windowSize.width / localDensity.density
                 }
-                CleanHomeTheme {
+                HomeTheme(UiStyle.Clean) {
                     Surface(Modifier.fillMaxSize()) {
                         HomeScreen(
                             showContinueCard = false,
