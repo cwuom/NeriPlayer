@@ -159,7 +159,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.shouldShowSettingsD
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.tab.settings.playback.rememberSettingsQualityPresentation
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.openStorageSystemSettings
-import moe.ouom.neriplayer.ui.screen.tab.settings.storage.ObserveSettingsStorageDetails
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberSettingsStorageDetailsController
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberSettingsStorageSelectionState
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsDownloadsPageItems
@@ -303,12 +302,14 @@ internal fun SettingsScreen(
     )
     val storageDetailsController = rememberSettingsStorageDetailsController(context)
     var isClearingStorageCache by remember { mutableStateOf(false) }
-    ObserveSettingsStorageDetails(storageDetailsController, storageSelection.showClearCacheDialog, activeSettingsPage)
+    LaunchedEffect(storageSelection.showClearCacheDialog) {
+        if (storageSelection.showClearCacheDialog) storageDetailsController.requestRefresh()
+    }
+    LaunchedEffect(activeSettingsPage) {
+        storageDetailsController.requestIfDetailsPage(activeSettingsPage)
+    }
     ObserveSettingsBackupPlaylistCount(activeSettingsPage, context, backupTransfer)
-    val heartbeatDislikeState = rememberHeartbeatDislikePageState(activeSettingsPage == SettingsPage.HeartbeatDislike)
-    val homeTopAppBarState = navigation.homeTopAppBarState
-    val detailTopAppBarStates = navigation.detailTopAppBarStates
-    val detailListStates = navigation.detailListStates
+    val heartbeatDislikeState = rememberHeartbeatDislikePageState(activeSettingsPage)
     val settingsHighlightTargetId by navigation.highlightTargetState
     val settingsHighlightPulse by navigation.highlightPulseState
     val onSettingsHighlightFinished: () -> Unit = navigation::clearHighlight
@@ -343,7 +344,7 @@ internal fun SettingsScreen(
             home = {
                 MiuixSettingsHomeScaffold(
                     listState = listState,
-                    topAppBarState = homeTopAppBarState,
+                    topAppBarState = navigation.homeTopAppBarState,
                     title = settingsHomeTitle,
                     content = settingsHomeContent
                 )
@@ -1202,18 +1203,18 @@ internal fun SettingsScreen(
                 MiuixSettingsResponsiveDetailScaffold(
                     title = stringResource(requestedDetailPage.titleRes),
                     onBack = ::navigateBackFromActiveSettingsPage,
-                    listState = detailListStates.getValue(requestedDetailPage),
-                    topAppBarState = detailTopAppBarStates.getValue(requestedDetailPage),
+                    listState = navigation.detailListStates.getValue(requestedDetailPage),
+                    topAppBarState = navigation.detailTopAppBarStates.getValue(requestedDetailPage),
                     splitLayout = isSettingsSplitLayout,
                     showSplitDetailBackButton = showSplitDetailBackButton,
                     selectedPage = requestedDetailPage,
                     homeListState = listState,
-                    homeTopAppBarState = homeTopAppBarState,
+                    homeTopAppBarState = navigation.homeTopAppBarState,
                     homeTitle = settingsHomeTitle,
                     homeContent = settingsHomeContent,
                     detailContent = settingsDetailContent,
-                    detailListStates = detailListStates,
-                    detailTopAppBarStates = detailTopAppBarStates,
+                    detailListStates = navigation.detailListStates,
+                    detailTopAppBarStates = navigation.detailTopAppBarStates,
                     // 名单页多选时的操作条与面板画在详情区外层，不随列表滚动
                     overlay = { HeartbeatDislikeOverlays(heartbeatDislikeState, it == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)) }
                 ) {

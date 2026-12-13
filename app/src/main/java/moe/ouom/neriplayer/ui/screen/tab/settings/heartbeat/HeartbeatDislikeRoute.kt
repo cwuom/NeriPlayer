@@ -51,7 +51,7 @@ internal class HeartbeatDislikePageState(val viewModel: HeartbeatDislikeViewMode
  * 只有页面处于激活状态时才订阅数据：设置首页和其他子页不需要为这份名单解码 JSON。
  */
 @Composable
-internal fun rememberHeartbeatDislikePageState(active: Boolean): HeartbeatDislikePageState {
+internal fun rememberHeartbeatDislikePageState(activePage: SettingsPage?): HeartbeatDislikePageState {
     val viewModel: HeartbeatDislikeViewModel = viewModel {
         HeartbeatDislikeViewModel(
             repository = AppContainer.dislikedSongRepo,
@@ -59,7 +59,7 @@ internal fun rememberHeartbeatDislikePageState(active: Boolean): HeartbeatDislik
         )
     }
     val state = remember(viewModel) { HeartbeatDislikePageState(viewModel) }
-    if (active) {
+    if (activePage == SettingsPage.HeartbeatDislike) {
         // 切换主标签时设置页可能直接退出组合，不能把旧选择留给下一次批量操作
         DisposableEffect(state) {
             onDispose {
