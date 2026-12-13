@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.recovery
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -129,15 +130,50 @@ class ManagedDownloadLegacyStagingMigrationTest {
     }
 
     @Test
+    fun `a failed legacy listing is reported and keeps the source`() {
+        val legacyDir = tempFolder.newFolder("cache", "download_staging")
+        val source = File(legacyDir, "song.part").apply { writeText("audio") }
+        val unreadable = object : File(legacyDir.absolutePath) {
+            override fun listFiles(): Array<File>? = null
+        }
+
+        val result = ManagedDownloadRecoveryFiles.migrateStagingDirectory(unreadable, tempFolder.newFolder("target"))
+
+        assertEquals(1, result.failedCount)
+        assertEquals("audio", source.readText())
+    }
+
+    @Test
+    fun `copy fallback never follows directory links or deletes their contents`() {
+        val legacy = tempFolder.newFolder("cache", "download_staging")
+        val target = tempFolder.newFolder("files", "download_staging")
+        val operation = File(legacy, "op").apply { mkdirs() }
+        val other = tempFolder.newFolder("other")
+        val unrelated = File(other, "keep").apply { writeText("unrelated") }
+        Files.createSymbolicLink(File(operation, "link").toPath(), other.toPath())
+
+        val result = ManagedDownloadRecoveryFiles.migrateStagingDirectory(legacy, target, renameTo = { _, _ -> false })
+
+        assertEquals(1, result.failedCount)
+        assertEquals("unrelated", unrelated.readText())
+        assertTrue(operation.exists())
+        assertTrue(target.listFiles()!!.isEmpty())
+    }
+
+    @Test
     fun `abandoned migration temporaries are swept by the next pass`() {
         val legacyDir = File(tempFolder.root, "cache/download_staging")
         val targetDir = tempFolder.newFolder("files", "download_staging")
-        val abandoned = File(targetDir, "song.part.0000-abandoned.migrating").apply {
+        val abandoned = File(targetDir, "song.part.12345678-1234-4123-8123-123456789abc.migrating").apply {
             writeText("half copied audio")
             setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L)
         }
-        val inFlight = File(targetDir, "other.part.0000-inflight.migrating").apply {
+        val inFlight = File(targetDir, "other.part.12345678-1234-4123-8123-123456789abc.migrating").apply {
             writeText("copy in progress")
+        }
+        val unrelated = File(targetDir, "other.migrating").apply {
+            writeText("keep")
+            setLastModified(abandoned.lastModified())
         }
 
         ManagedDownloadRecoveryFiles.migrateStagingDirectory(
@@ -149,5 +185,6 @@ class ManagedDownloadLegacyStagingMigrationTest {
         // 进程被杀后残留的半成品必须被清掉，正在进行的副本不能误删
         assertFalse(abandoned.exists())
         assertTrue(inFlight.exists())
+        assertEquals("keep", unrelated.readText())
     }
 }

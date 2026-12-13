@@ -377,6 +377,7 @@ internal class ManagedDownloadStorageAudioCommit(
             treeChildRegistry.forgetFileChildName(root.dir, finalName)
             throw error
         }
+        treeChildRegistry.rememberFileChildName(root.dir, finalName, pendingTarget)
         return audioEntry to finalName
     }
 

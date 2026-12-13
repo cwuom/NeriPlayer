@@ -70,6 +70,23 @@ class ManagedDownloadFileChildNameRefreshTest {
     }
 
     @Test
+    fun `reserving and remembering names do not renew an old listing`() {
+        val directory = temporaryFolder.newFolder("music")
+        var now = 0L
+        val cache = ManagedDownloadFileChildNameCache(60_000L) { now }
+        cache.reserveUniqueName(directory, "A.flac")
+        File(directory, "External.flac").createNewFile()
+
+        now = 50_000L
+        cache.reserveUniqueName(directory, "B.flac")
+        cache.rememberName(directory, "A.flac")
+
+        now = 70_000L
+        assertEquals("External (1).flac", cache.reserveUniqueName(directory, "External.flac"))
+        assertEquals("B (1).flac", cache.reserveUniqueName(directory, "B.flac"))
+    }
+
+    @Test
     fun `a failed listing is not cached as an empty directory`() {
         val directory = temporaryFolder.newFolder("music")
         File(directory, "Existing.flac").createNewFile()
@@ -86,10 +103,49 @@ class ManagedDownloadFileChildNameRefreshTest {
 
         // 列举恢复后必须重新读取目录，不能沿用"列举失败"时缓存的空快照
         flakyDirectory.failListing = false
+        assertEquals("New (1).flac", cache.reserveUniqueName(flakyDirectory, "New.flac"))
         assertEquals(
             "Existing (1).flac",
             cache.reserveUniqueName(flakyDirectory, "Existing.flac")
         )
+    }
+
+    @Test
+    fun `a failed listing still avoids occupied file names on that attempt`() {
+        val directory = object : File(temporaryFolder.newFolder("music").absolutePath) {
+            override fun listFiles(): Array<File>? = null
+        }
+        File(directory, "Song.flac").writeText("existing")
+        File(directory, "Song (1).flac").writeText("another")
+        val cache = ManagedDownloadFileChildNameCache(60_000L)
+
+        assertEquals("Song (2).flac", cache.reserveUniqueName(directory, "Song.flac"))
+        assertEquals("Song (3).flac", cache.reserveUniqueName(directory, "Song.flac"))
+    }
+
+    @Test
+    fun `refresh retains live pending files and retires missing ones`() {
+        val directory = temporaryFolder.newFolder("music")
+        val pending = File(temporaryFolder.newFolder("pending"), "audio").apply { writeText("audio") }
+        val cache = ManagedDownloadFileChildNameCache(Long.MIN_VALUE)
+
+        cache.rememberName(directory, "Song.flac", pending)
+        assertEquals("Song (1).flac", cache.reserveUniqueName(directory, "Song.flac"))
+        check(pending.delete())
+        assertEquals("Song.flac", cache.reserveUniqueName(directory, "Song.flac"))
+    }
+
+    @Test
+    fun `deleting pending audio keeps a published file occupied`() {
+        val directory = temporaryFolder.newFolder("music")
+        val pending = File(temporaryFolder.root, "audio.pending")
+        val cache = ManagedDownloadFileChildNameCache(60_000L)
+        val name = cache.reserveUniqueName(directory, "Song.flac")
+        cache.rememberName(directory, name, pending)
+        File(directory, name).writeText("published")
+        cache.forgetName(directory, name, pending)
+
+        assertEquals("Song (1).flac", cache.reserveUniqueName(directory, name))
     }
 
     @Test

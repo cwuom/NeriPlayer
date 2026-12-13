@@ -7,10 +7,13 @@ import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.core.download.storage.working.ManagedDownloadWorkingStore
+import moe.ouom.neriplayer.core.download.storage.working.ManagedDownloadWorkingStore.MIGRATION_TEMPORARY_SUFFIX
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import java.util.UUID
 import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 import moe.ouom.neriplayer.core.download.PendingResumableDownload
@@ -22,9 +25,6 @@ internal object ManagedDownloadRecoveryFiles {
 
     /** [stagingDir] 会被启动清理与下载恢复各自调用，旧断点迁移必须全局串行 */
     private val stagingMigrationLock = Any()
-
-    /** 复制回退使用的临时副本后缀；进程被杀时只能靠下一次迁移把它扫掉 */
-    private const val MIGRATION_TEMPORARY_SUFFIX = ".migrating"
 
     /** 超过这个时长仍未完成的临时副本视为残留，避免误删其他进程正在复制的副本 */
     private const val STALE_MIGRATION_TEMPORARY_MS = 60L * 60L * 1000L
@@ -282,7 +282,7 @@ internal object ManagedDownloadRecoveryFiles {
         legacyDir: File,
         targetDir: File,
         renameTo: (File, File) -> Boolean = { source, target -> source.renameTo(target) },
-        deleteSource: (File) -> Boolean = { source -> source.deleteRecursively() }
+        deleteSource: (File) -> Boolean = ::deleteMigrationEntry
     ): LegacyStagingMigrationResult = synchronized(stagingMigrationLock) {
         migrateStagingDirectoryLocked(legacyDir, targetDir, renameTo, deleteSource)
     }
@@ -293,10 +293,12 @@ internal object ManagedDownloadRecoveryFiles {
         renameTo: (File, File) -> Boolean,
         deleteSource: (File) -> Boolean
     ): LegacyStagingMigrationResult {
-        // 进程在复制回退期间被杀时，清理分支不会执行，临时副本会一直留在暂存目录里；
-        // 新一轮迁移在锁内先扫掉这些残留，否则它们会永久占着空间
+        if (Files.isSymbolicLink(targetDir.toPath()) || Files.isSymbolicLink(legacyDir.toPath())) {
+            return LegacyStagingMigrationResult(failedCount = 1)
+        }
         sweepAbandonedMigrationTemporaries(targetDir)
-        val legacyEntries = legacyDir.listFiles().orEmpty()
+        if (Files.notExists(legacyDir.toPath())) return LegacyStagingMigrationResult()
+        val legacyEntries = legacyDir.listFiles() ?: return LegacyStagingMigrationResult(failedCount = 1)
         if (legacyEntries.isEmpty()) {
             return LegacyStagingMigrationResult()
         }
@@ -310,7 +312,7 @@ internal object ManagedDownloadRecoveryFiles {
         var failedCount = 0
         legacyEntries.forEach { entry ->
             val target = File(targetDir, entry.name)
-            if (target.exists()) {
+            if (target.exists() || Files.isSymbolicLink(target.toPath())) {
                 skippedCount++
                 return@forEach
             }
@@ -344,36 +346,15 @@ internal object ManagedDownloadRecoveryFiles {
         renameTo: (File, File) -> Boolean,
         deleteSource: (File) -> Boolean
     ): StagingMoveOutcome {
-        if (renameTo(source, target)) {
-            return StagingMoveOutcome.MOVED
-        }
+        if (Files.isSymbolicLink(source.toPath())) return StagingMoveOutcome.FAILED
+        if (renameTo(source, target)) return StagingMoveOutcome.MOVED
+
         val stagingParent = target.parentFile ?: return StagingMoveOutcome.FAILED
         val temporary = File(stagingParent, "${target.name}.${UUID.randomUUID()}$MIGRATION_TEMPORARY_SUFFIX")
         return try {
-            if (source.isDirectory) {
-                source.copyRecursively(temporary, overwrite = false)
-                // 复制会重置修改时间；工作文件与断点元数据超过 7 天会被判过期清理，
-                // 不还原时间等于把已经过期的旧断点洗成新的。
-                copyLastModifiedRecursively(source, temporary)
-            } else {
-                source.copyTo(temporary, overwrite = false)
-                if (temporary.length() != source.length()) {
-                    temporary.delete()
-                    return StagingMoveOutcome.FAILED
-                }
-                temporary.setLastModified(source.lastModified())
-            }
-            if (target.exists()) {
-                // 另一个迁移者已经落地同名目标，保留它的结果，丢弃自己的副本
-                temporary.deleteRecursively()
-                return StagingMoveOutcome.SKIPPED
-            }
-            if (!temporary.renameTo(target)) {
-                temporary.deleteRecursively()
-                return StagingMoveOutcome.FAILED
-            }
-            // deleteRecursively 失败只返回 false，不抛异常；忽略它会让调用方以为迁移完成，
-            // 而旧文件其实还留在 cacheDir
+            copyStagingEntry(source, temporary)
+            if (target.exists() || Files.isSymbolicLink(target.toPath())) return StagingMoveOutcome.SKIPPED
+            if (!temporary.renameTo(target)) return StagingMoveOutcome.FAILED
             if (!deleteSource(source)) {
                 NPLogger.w(TAG, "迁移旧下载断点后未能删除源文件: ${source.absolutePath}")
                 return StagingMoveOutcome.FAILED
@@ -381,36 +362,50 @@ internal object ManagedDownloadRecoveryFiles {
             StagingMoveOutcome.MOVED
         } catch (error: Exception) {
             NPLogger.w(TAG, "迁移旧下载断点失败: ${source.name}: ${error.message}")
-            runCatching { temporary.deleteRecursively() }
             StagingMoveOutcome.FAILED
+        } finally {
+            if (temporary.exists()) cleanMigrationTemporary(temporary)
         }
     }
 
-    /**
-     * 只清理明显陈旧的临时副本：迁移在锁内串行，同进程不会有活的写入者，
-     * 但保留一个时间窗可以避免误删其他进程正在复制的那一份。
-     */
+    private fun copyStagingEntry(source: File, target: File) {
+        if (Files.isSymbolicLink(source.toPath())) throw IOException("暂存目录含符号链接: ${source.name}")
+        val modified = source.lastModified()
+        if (source.isDirectory) {
+            val entries = source.listFiles() ?: throw IOException("无法列举暂存目录: ${source.name}")
+            if (!target.mkdir()) throw IOException("无法创建暂存副本: ${target.name}")
+            entries.forEach { copyStagingEntry(it, File(target, it.name)) }
+        } else {
+            if (!source.isFile) throw IOException("无法读取暂存文件: ${source.name}")
+            source.copyTo(target)
+            if (target.length() != source.length()) throw IOException("暂存副本长度不符: ${source.name}")
+        }
+        // 恢复逻辑依据修改时间判断断点是否过期
+        if (!target.setLastModified(modified)) throw IOException("无法保留暂存文件修改时间: ${source.name}")
+    }
+
     private fun sweepAbandonedMigrationTemporaries(
         targetDir: File,
         nowMs: Long = System.currentTimeMillis()
     ) {
-        val entries = targetDir.listFiles() ?: return
+        val entries = targetDir.listFiles { _, name -> ManagedDownloadWorkingStore.isMigrationTemporary(name) } ?: return
         entries.forEach { entry ->
-            if (!entry.name.endsWith(MIGRATION_TEMPORARY_SUFFIX)) return@forEach
-            if (nowMs - entry.lastModified() < STALE_MIGRATION_TEMPORARY_MS) return@forEach
-            runCatching { entry.deleteRecursively() }
-                .onSuccess { NPLogger.d(TAG, "清理中断迁移残留的临时副本: ${entry.name}") }
+            if (nowMs - entry.lastModified() >= STALE_MIGRATION_TEMPORARY_MS) cleanMigrationTemporary(entry)
         }
     }
 
-    private fun copyLastModifiedRecursively(source: File, target: File) {
-        source.listFiles()?.forEach { child ->
-            val copied = File(target, child.name)
-            if (copied.exists()) {
-                copyLastModifiedRecursively(child, copied)
-            }
+    private fun cleanMigrationTemporary(entry: File) {
+        if (!runCatching { deleteMigrationEntry(entry) }.getOrDefault(false)) {
+            NPLogger.w(TAG, "清理中断迁移残留的临时副本失败: ${entry.name}")
         }
-        target.setLastModified(source.lastModified())
+    }
+
+    private fun deleteMigrationEntry(entry: File): Boolean {
+        if (!Files.isSymbolicLink(entry.toPath()) && entry.isDirectory) {
+            val children = entry.listFiles() ?: return false
+            if (!children.all(::deleteMigrationEntry)) return false
+        }
+        return entry.delete()
     }
 
     private fun roomStore(context: Context): DownloadRecoveryRoomStore {

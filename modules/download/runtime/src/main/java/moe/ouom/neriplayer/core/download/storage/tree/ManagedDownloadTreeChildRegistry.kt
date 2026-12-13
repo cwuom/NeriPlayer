@@ -7,6 +7,8 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.core.download.pendingAudioWriteNames
+import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_TEMPORARY_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.file.cache.ManagedDownloadFileChildNameCache
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.core.download.storage.tree.cache.ManagedDownloadTreeChildCache
@@ -33,8 +35,8 @@ internal class ManagedDownloadTreeChildRegistry(
         return ManagedDownloadTreeChildQuery.queryChildren(context, parent, onTreeQueryFailed)
     }
 
-    fun rememberFileChildName(dir: File, childName: String) {
-        fileChildNameCache.rememberName(dir, childName)
+    fun rememberFileChildName(dir: File, childName: String, pendingFile: File? = null) {
+        fileChildNameCache.rememberName(dir, childName, pendingFile)
     }
 
     fun reserveUniqueFileChildName(dir: File, desiredName: String): String {
@@ -308,7 +310,12 @@ internal class ManagedDownloadTreeChildRegistry(
             .filter { reference -> reference.startsWith("/") }
             .forEach { reference ->
                 val file = File(reference)
-                file.parentFile?.let { parent -> forgetFileChildName(parent, file.name) }
+                val parent = file.parentFile ?: return@forEach
+                forgetFileChildName(parent, file.name)
+                if (parent.name == DOWNLOAD_TEMPORARY_DIR_NAME && pendingAudioWriteNames.isPendingAudioWriteName(file.name)) {
+                    val root = parent.parentFile ?: return@forEach
+                    fileChildNameCache.forgetName(root, pendingAudioWriteNames.logicalAudioName(file.name), file)
+                }
             }
 
         val deletedContentReferences = deletedReferences
