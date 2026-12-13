@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +30,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.dislikeArtistKey
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeDisplay
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 
 /** 标记时一并记下歌名、歌手和封面：名单页离线也能显示，不必再去网易云查。 */
 internal fun SongItem.dislikeDisplay(): DislikeDisplay = DislikeDisplay(
@@ -106,7 +106,7 @@ internal fun DislikeArtistPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.heartbeat_dislike_artist_picker_title)) },
         text = {
-            Column {
+            ScrollableDialogColumn {
                 Text(
                     text = stringResource(R.string.heartbeat_dislike_artist_picker_desc),
                     style = MaterialTheme.typography.bodyMedium,

@@ -117,19 +117,15 @@ internal class HeartbeatDislikeViewModel(
     fun removeSelected() {
         val refs = selection.value
         if (refs.isEmpty()) return
-        viewModelScope.launch {
-            repository.removeRefs(refs)
-            selection.value = emptySet()
-        }
+        clearSelection()
+        viewModelScope.launch { repository.removeRefs(refs) }
     }
 
     fun applyToSelected(template: DislikePolicyTemplate) {
         val refs = selection.value
         if (refs.isEmpty()) return
-        viewModelScope.launch {
-            repository.applyPolicy(refs, template)
-            selection.value = emptySet()
-        }
+        clearSelection()
+        viewModelScope.launch { repository.applyPolicy(refs, template) }
     }
 
     fun applyTo(ref: DislikeRef, template: DislikePolicyTemplate) {

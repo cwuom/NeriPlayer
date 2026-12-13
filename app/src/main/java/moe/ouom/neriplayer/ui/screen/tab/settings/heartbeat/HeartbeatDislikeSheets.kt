@@ -57,8 +57,9 @@ internal fun DislikeDetailSheet(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val original = remember(item.entry) { DislikePolicyDraft.from(item.entry, nowMs) }
-    var draft by remember(item.entry) { mutableStateOf(original) }
+    val revision = item.entry.revision
+    val original = remember(revision) { DislikePolicyDraft.from(item.entry, nowMs) }
+    var draft by remember(revision) { mutableStateOf(original) }
     DislikeSheetScaffold(
         onDismiss = onDismiss,
         actions = {

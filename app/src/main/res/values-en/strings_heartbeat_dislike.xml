@@ -42,7 +42,7 @@
     <string name="heartbeat_dislike_badge_expired">Expired</string>
     <string name="heartbeat_dislike_badge_days">%1$dd left</string>
     <string name="heartbeat_dislike_badge_days_short">%1$dd</string>
-    <string name="heartbeat_dislike_badge_count">%1$d/%2$d skips</string>
+    <string name="heartbeat_dislike_badge_count">Skips %1$d/%2$d</string>
     <string name="heartbeat_dislike_section_policy">Rule</string>
     <string name="heartbeat_dislike_mode_permanent">Forever</string>
     <string name="heartbeat_dislike_mode_temporary">For a while</string>
@@ -58,7 +58,7 @@
     <string name="heartbeat_dislike_batch_sheet_desc">Skip counts start over.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Blocked for good</string>
     <string name="heartbeat_dislike_hero_permanent_body">Heartbeat mode won\'t recommend it.</string>
-    <string name="heartbeat_dislike_hero_count_title">Skipped %1$d of %2$d times</string>
+    <string name="heartbeat_dislike_hero_count_title">Skipped %1$d of %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Skips used up. Next time it comes up, it plays and you get a notice.</string>
     <string name="heartbeat_dislike_hero_date_body">Back in rotation after %1$s</string>
     <string name="heartbeat_dislike_hero_expired_title">Expired</string>

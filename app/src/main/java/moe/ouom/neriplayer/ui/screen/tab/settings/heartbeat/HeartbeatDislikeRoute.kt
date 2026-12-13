@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -58,15 +59,18 @@ internal fun rememberHeartbeatDislikePageState(active: Boolean): HeartbeatDislik
         )
     }
     val state = remember(viewModel) { HeartbeatDislikePageState(viewModel) }
-    LaunchedEffect(viewModel, active) {
-        if (!active) {
-            state.reset()
-            viewModel.onPageHidden()
-            return@LaunchedEffect
+    if (active) {
+        // 切换主标签时设置页可能直接退出组合，不能把旧选择留给下一次批量操作
+        DisposableEffect(state) {
+            onDispose {
+                state.reset()
+                viewModel.onPageHidden()
+            }
         }
-        // 放在这里而不是概览卡片里：卡片滚出屏幕再回来会重新组合，补拉会被反复触发
-        launch { viewModel.onPageShown() }
-        viewModel.uiState.collect { state.ui = it }
+        LaunchedEffect(state) {
+            launch { viewModel.onPageShown() }
+            viewModel.uiState.collect { state.ui = it }
+        }
     }
     return state
 }
