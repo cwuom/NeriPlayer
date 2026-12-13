@@ -138,8 +138,9 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
         while (rounds < MAX_BATCH_ROUNDS) {
             rounds++
             val page = requestSongs(seed, playlistId, BATCH_PAGE_SIZE) ?: return
-            val fresh = page.filter { it.id != seedSongId && it.id !in picked && accept(it) }
-            for (song in fresh) {
+            // accept 会记录跳过次数，凑满后不能再检查页尾的候选
+            for (song in page) {
+                if (song.id == seedSongId || song.id in picked || !accept(song)) continue
                 picked[song.id] = song
                 if (picked.size >= limit) return
             }

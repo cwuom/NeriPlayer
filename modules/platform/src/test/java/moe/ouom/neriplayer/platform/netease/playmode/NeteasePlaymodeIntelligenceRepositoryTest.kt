@@ -365,6 +365,20 @@ class NeteasePlaymodeIntelligenceRepositoryTest {
     }
 
     @Test
+    fun `批量取歌补满后不再对剩余候选执行计次过滤`() = runTest {
+        val api = FakePlaymodeIntelligenceApi(intelligence = { pageJson(listOf(21L, 22L, 23L)) })
+        val checked = mutableListOf<Long>()
+
+        val songs = repository(api).fetchSongBatch(SONG_ID, limit = 1) {
+            checked += it.id
+            it.id == 22L
+        }
+
+        assertEquals(listOf(22L), songs.map { it.id })
+        assertEquals(listOf(21L, 22L), checked)
+    }
+
+    @Test
     fun `批量取歌整页被过滤时用该页末尾继续请求`() = runTest {
         val pages = ArrayDeque(listOf(pageJson(listOf(21L, 22L)), pageJson(listOf(31L))))
         val api = FakePlaymodeIntelligenceApi(intelligence = { pages.removeFirst() })
