@@ -4,10 +4,9 @@ import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,8 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +47,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
@@ -146,27 +146,24 @@ private val CompactCardSpacing = 10.dp
 
 // 只限制本次手势的横向位移，纵向滚动仍交给首页
 private class ContinueColumnScroll(private val state: LazyListState) : NestedScrollConnection {
-    private var touching = false
+    private var dragging = false
     private var dragged = 0f
 
-    // 无障碍滚动也会使用 UserInput，但没有抬手或惯性阶段
-    val modifier = Modifier.nestedScroll(this).pointerInput(this) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            dragged = 0f
-            touching = true
-            try {
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Final)
-                } while (event.changes.any { it.pressed })
-            } finally {
-                touching = false
+    // 跟随列表处理拖动的时机，避免抬手时还有位移排队，也不限制无障碍翻页
+    suspend fun observeDrags() = withContext(Dispatchers.Main.immediate) {
+        state.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    dragged = 0f
+                    dragging = true
+                }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> dragging = false
             }
         }
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (!touching || source != NestedScrollSource.UserInput) return Offset.Zero
+        if (!dragging || source != NestedScrollSource.UserInput) return Offset.Zero
         val layout = state.layoutInfo
         val width = layout.visibleItemsInfo.firstOrNull()?.size ?: return Offset.Zero
         val stride = (width + layout.mainAxisItemSpacing).toFloat()
@@ -175,7 +172,7 @@ private class ContinueColumnScroll(private val state: LazyListState) : NestedScr
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (touching && source == NestedScrollSource.UserInput) dragged += consumed.x
+        if (dragging && source == NestedScrollSource.UserInput) dragged += consumed.x
         return Offset.Zero
     }
 
@@ -204,11 +201,12 @@ private fun CompactContinueShelf(
         val groups = remember(entries, rows) { entries.chunked(rows) }
         val visible = minOf(columns, groups.size)
         val width = (maxWidth - CompactCardSpacing * (visible - 1)) / visible
-        val columnScroll = remember(state, width) { ContinueColumnScroll(state) }
+        val columnScroll = remember(state) { ContinueColumnScroll(state) }
+        LaunchedEffect(columnScroll) { columnScroll.observeDrags() }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             LazyRow(
                 state = state,
-                modifier = Modifier.fillMaxWidth().then(columnScroll.modifier),
+                modifier = Modifier.fillMaxWidth().nestedScroll(columnScroll),
                 horizontalArrangement = Arrangement.spacedBy(CompactCardSpacing),
                 flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start)
             ) {

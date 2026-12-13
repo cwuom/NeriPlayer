@@ -108,6 +108,34 @@ class HomeShelfCardSizingTest {
 
     @Test
     @Config(qualifiers = "w382dp-h834dp-mdpi")
+    fun releasingImmediatelyAfterOneLargeMoveStillStopsAtTheNextColumn() {
+        val entries = (1..HomeContinueEntryLimit).map { continueEntry("Recent $it") }
+        val state = LazyListState()
+        composeRule.setContent {
+            Box(Modifier.width(334.dp)) {
+                ContinueSection(entries, emptyMap(), emptyList(), {}, state, true)
+            }
+        }
+        val shelf = composeRule.onNode(hasScrollToIndexAction())
+        fun flick(forward: Boolean, expectedColumn: Int) {
+            shelf.performTouchInput {
+                val left = Offset(16f, centerY)
+                val right = Offset(width - 16f, centerY)
+                down(if (forward) right else left)
+                moveTo(if (forward) left else right, delayMillis = 1)
+                up()
+            }
+            composeRule.waitForIdle()
+            assertEquals(expectedColumn, state.firstVisibleItemIndex)
+            assertEquals(0, state.firstVisibleItemScrollOffset)
+        }
+        flick(forward = true, expectedColumn = 1)
+        flick(forward = true, expectedColumn = 2)
+        flick(forward = false, expectedColumn = 1)
+    }
+
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-mdpi")
     fun repeatedAccessibilityScrollsCanReachBothEndsOfContinueShelf() {
         val entries = (1..HomeContinueEntryLimit).map { continueEntry("Recent $it") }
         val state = LazyListState()
@@ -126,8 +154,12 @@ class HomeShelfCardSizingTest {
 
         shelf.performTouchInput {
             down(center)
+            moveTo(center - Offset(48f, 0f))
             cancel()
         }
+        composeRule.waitForIdle()
+        assertEquals(0, state.firstVisibleItemIndex)
+        assertEquals(0, state.firstVisibleItemScrollOffset)
         for (column in 1..4) scrollByColumn(1, column)
         composeRule.onNodeWithText("Recent 12").assertIsDisplayed()
         shelf.performTouchInput {
