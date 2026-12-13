@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPowerMode
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsProfile
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
+import moe.ouom.neriplayer.data.model.playback.effects.categoryProfileFor
 import moe.ouom.neriplayer.data.model.playback.effects.SpeakerSize
 import moe.ouom.neriplayer.data.model.playback.effects.effectiveProtectionHz
 import moe.ouom.neriplayer.data.model.playback.pitchToSemitoneOffset
@@ -282,7 +283,7 @@ internal fun AudioEffectsSettings.withPerOutput(enabled: Boolean, route: AudioOu
     val seeded = if (outputProfiles.containsKey(route.storageValue)) {
         outputProfiles
     } else {
-        outputProfiles + (route.storageValue to main)
+        outputProfiles + (route.storageValue to categoryProfileFor(route))
     }
     return copy(perOutputEnabled = true, outputProfiles = seeded)
 }

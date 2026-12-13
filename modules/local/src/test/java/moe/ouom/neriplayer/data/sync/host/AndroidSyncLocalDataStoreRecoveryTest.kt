@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
+import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncData
@@ -182,6 +183,9 @@ class AndroidSyncLocalDataStoreRecoveryTest {
             context, storage, playlists, favorites,
             history, stats, usage, localStats,
             mock(BiliVideoSkipRepository::class.java),
+            // 名单仓库必须显式 mock：默认值 DislikedSongRepository(appContext)
+            // 会拿 mock Context 去建 DataStore，构造即 NPE。
+            mock(DislikedSongRepository::class.java),
             readLocalizedContext = { context }
         )
 

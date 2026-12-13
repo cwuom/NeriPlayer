@@ -64,11 +64,30 @@ internal fun AudioEffectsPresetCategory?.tabLabelRes(): Int = when (this) {
     null -> AppR.string.audio_effects_preset_tab_mine
 }
 
+// 独立的 Audio 标签需要带空格的分隔符，以免截断 Audio-Technica 等品牌名。
+private val usbNamePrefix = Regex(
+    """^(?:USB(?:[\s-]+Audio)?\s*-\s*|Audio(?:\s+-\s*|-\s+))""",
+    RegexOption.IGNORE_CASE
+)
+private val hdmiNamePrefix = Regex("""^HDMI-(?:(?:eARC|ARC|Audio)-)?""", RegexOption.IGNORE_CASE)
+private val bluetoothNamePrefix = Regex("""^(?:Bluetooth(?:-Audio)?|蓝牙)-""", RegexOption.IGNORE_CASE)
+
+internal fun deviceBindingLabel(route: AudioOutputRoute, productName: String): String {
+    val prefix = when (route) {
+        AudioOutputRoute.USB -> usbNamePrefix
+        AudioOutputRoute.HDMI -> hdmiNamePrefix
+        AudioOutputRoute.BLUETOOTH -> bluetoothNamePrefix
+        else -> return productName
+    }
+    return prefix.replaceFirst(productName, "").trim().ifEmpty { productName }
+}
+
 internal fun AudioOutputRoute.labelRes(): Int = when (this) {
     AudioOutputRoute.SPEAKER -> AppR.string.audio_effects_route_speaker
     AudioOutputRoute.WIRED -> AppR.string.audio_effects_route_wired
     AudioOutputRoute.BLUETOOTH -> AppR.string.audio_effects_route_bluetooth
     AudioOutputRoute.USB -> AppR.string.audio_effects_route_usb
+    AudioOutputRoute.HDMI -> AppR.string.audio_effects_route_hdmi
     AudioOutputRoute.OTHER -> AppR.string.audio_effects_route_other
 }
 

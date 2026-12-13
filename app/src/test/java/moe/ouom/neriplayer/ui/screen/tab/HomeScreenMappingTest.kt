@@ -172,7 +172,7 @@ class HomeScreenMappingTest {
     }
 
     @Test
-    fun continueAndRadarShelfCardsKeepAFixedDpWidthOnPhones() {
+    fun radarShelfCardsKeepAFixedDpWidthOnPhones() {
         // 固定 dp 才会随显示大小和界面缩放等比变大；旧的按行宽切槽位在 360dp 手机上只有 106.67dp
         assertEquals(148.dp, homeShelfCardWidth(308.dp))
         assertEquals(148.dp, homeShelfCardWidth(360.dp))

@@ -20,6 +20,8 @@ class HeartbeatNextTrackCoordinator(
     /** 当前歌曲身份键 → 连续失败次数 */
     private val failureCounts = HashMap<String, Int>()
 
+    private var preparedBatchAnchor: String? = null
+
     /** 本次会话内官方源是否已被熔断 */
     @Volatile
     private var officialCircuitOpen: Boolean = false
@@ -41,18 +43,28 @@ class HeartbeatNextTrackCoordinator(
         return official
     }
 
-    /** 与 [selectNext] 同一套熔断规则：官方给出非空批次就原样返回。 */
+    /** 官方给过可用候选时，名单过滤产生的空批次也算请求成功 */
     override suspend fun selectBatch(
         currentSong: SongItem,
         currentQueue: List<SongItem>,
         limit: Int,
-    ): List<SongItem> {
+    ): HeartbeatBatchSelection {
         val generation = sessionGeneration
-        val official = selectFromOfficial(currentSong, generation) { source ->
-            source.selectBatch(currentSong, currentQueue, limit).takeIf { it.isNotEmpty() }
+        val official = selectFromOfficial(currentSong, generation, HeartbeatBatchSelection::hasOfficialCandidates) { source ->
+            source.selectBatch(currentSong, currentQueue, limit)
         }
-        recordOfficialOutcome(currentSong, generation, official != null)
-        return official.orEmpty()
+        synchronized(lock) { preparedBatchAnchor = official?.let { HeartbeatSongIdentity.identityKey(currentSong) } }
+        recordOfficialOutcome(currentSong, generation, official?.hasOfficialCandidates == true)
+        return official ?: HeartbeatBatchSelection(emptyList())
+    }
+
+    override suspend fun onBatchAccepted(currentSong: SongItem, accepted: List<SongItem>) {
+        val anchor = HeartbeatSongIdentity.identityKey(currentSong)
+        synchronized(lock) {
+            if (preparedBatchAnchor != anchor) return
+            preparedBatchAnchor = null
+        }
+        officialSource?.onBatchAccepted(currentSong, accepted)
     }
 
     private fun recordOfficialOutcome(currentSong: SongItem, generation: Int, succeeded: Boolean) {
@@ -75,6 +87,7 @@ class HeartbeatNextTrackCoordinator(
     private suspend fun <T : Any> selectFromOfficial(
         currentSong: SongItem,
         generation: Int,
+        isSuccessful: (T) -> Boolean = { true },
         fetch: suspend (HeartbeatNextTrackSelector) -> T?,
     ): T? {
         val source = officialSource ?: return null
@@ -90,7 +103,7 @@ class HeartbeatNextTrackCoordinator(
             if (error is kotlinx.coroutines.CancellationException) throw error
             null
         }
-        if (result == null) {
+        if (result == null || !isSuccessful(result)) {
             synchronized(lock) {
                 // 期间会话已重置：这次失败属于上一轮，不能算到新会话头上
                 if (generation == sessionGeneration) {

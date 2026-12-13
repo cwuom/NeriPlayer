@@ -50,6 +50,8 @@ internal const val DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE = "NETWORK_UNAVAILABL
 
 internal const val DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE = "DOWNLOAD_SOURCE_PREVIEW_ONLY"
 
+internal const val DOWNLOAD_SOURCE_REQUIRES_PURCHASE_ERROR_CODE = "DOWNLOAD_SOURCE_REQUIRES_PURCHASE"
+
 internal const val DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE = "DOWNLOAD_SOURCE_UNAVAILABLE"
 
 internal fun shouldRebuildDownloadedLibrarySnapshot(recoveredArtifactCount: Int): Boolean {
@@ -502,6 +504,8 @@ internal fun downloadSourceUnavailableErrorCode(reason: DownloadFailureReason): 
     when (reason) {
         DownloadFailureReason.PREVIEW_ONLY ->
             DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE
+        DownloadFailureReason.REQUIRES_PURCHASE ->
+            DOWNLOAD_SOURCE_REQUIRES_PURCHASE_ERROR_CODE
         DownloadFailureReason.SOURCE_UNAVAILABLE ->
             DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE
     }
@@ -510,6 +514,8 @@ internal fun downloadFailureReasonForErrorCode(errorCode: String?): DownloadFail
     when (errorCode?.trim()) {
         DOWNLOAD_SOURCE_PREVIEW_ONLY_ERROR_CODE ->
             DownloadFailureReason.PREVIEW_ONLY
+        DOWNLOAD_SOURCE_REQUIRES_PURCHASE_ERROR_CODE ->
+            DownloadFailureReason.REQUIRES_PURCHASE
         DOWNLOAD_SOURCE_UNAVAILABLE_ERROR_CODE ->
             DownloadFailureReason.SOURCE_UNAVAILABLE
         else -> null

@@ -21,7 +21,8 @@ internal fun pausesForImmediateOutputDisconnect(
 
 internal fun preferredOutputDevice(devices: Array<AudioDeviceInfo>, usbEnabled: Boolean): AudioDeviceInfo? {
     if (usbEnabled) devices.firstOrNull { isUsbOutputType(it.type) }?.let { return it }
-    return devices.firstOrNull { isBluetoothOutputType(it.type) }
+    // 通话用的 SCO 可能先于 A2DP 出现，不能据此认定音乐已经回到耳机
+    return devices.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
         ?: devices.firstOrNull { isWiredOutputType(it.type) }
 }
 

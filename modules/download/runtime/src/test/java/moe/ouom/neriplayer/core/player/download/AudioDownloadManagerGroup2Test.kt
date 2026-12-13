@@ -381,7 +381,24 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
             """{"code": 503, "data": []}"""
         )
 
+        val purchaseRequired = AudioDownloadSourceResolver.parseNeteaseDownloadLookup(
+            """
+                {
+                  "code": 200,
+                  "data": [{
+                    "id": 531786028,
+                    "url": null,
+                    "code": 200,
+                    "fee": 1,
+                    "freeTrialPrivilege": { "cannotListenReason": 1 }
+                  }]
+                }
+            """.trimIndent(),
+            expectedSongId = 531786028L
+        )
+
         assertEquals(AudioDownloadSourceResolver.NeteaseDownloadLookup.ExplicitlyUnavailable, unavailable)
+        assertEquals(AudioDownloadSourceResolver.NeteaseDownloadLookup.RequiresPurchase, purchaseRequired)
         assertEquals(AudioDownloadSourceResolver.NeteaseDownloadLookup.Missing, missing)
         assertFalse(
             AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(

@@ -543,6 +543,8 @@ dependencies {
     implementation(libs.reorderable)
     implementation(libs.sh.calvin.reorderable)
     implementation(libs.gson)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.gfm.strikethrough)
 
     implementation(libs.androidx.media)
 

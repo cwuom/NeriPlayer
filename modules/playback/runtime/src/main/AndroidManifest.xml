@@ -59,6 +59,14 @@
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true" />
+        <!-- 会话登记的媒体按键接收器：服务停止后由它把耳机按键转给 AudioPlayerService，投递方是系统进程所以不导出 -->
+        <receiver
+            android:name="moe.ouom.neriplayer.core.player.service.PlaybackMediaButtonReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <service
             android:name="moe.ouom.neriplayer.core.player.service.AudioPlayerService"
             android:exported="false"

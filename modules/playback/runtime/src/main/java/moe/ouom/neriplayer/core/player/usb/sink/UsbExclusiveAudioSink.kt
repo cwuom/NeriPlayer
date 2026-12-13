@@ -114,10 +114,11 @@ internal class UsbExclusiveAudioSink(
 
     fun isNativeOutputActive(): Boolean = usingNative
 
+    fun isPlayingSystemPcm(): Boolean =
+        playing && fallbackConfigured && !usingNative && configuredFormat?.sampleMimeType == MimeTypes.AUDIO_RAW
+
     fun isPlayingHighRateSystemPcm(): Boolean =
-        playing && fallbackConfigured && !usingNative &&
-            configuredFormat?.sampleMimeType == MimeTypes.AUDIO_RAW &&
-            sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ
+        isPlayingSystemPcm() && sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ
 
     private var fallbackConfigured = false
     private var configuredFormat: Format? = null

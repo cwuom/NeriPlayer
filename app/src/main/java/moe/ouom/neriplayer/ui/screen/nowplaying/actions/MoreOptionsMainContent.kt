@@ -105,6 +105,7 @@ import moe.ouom.neriplayer.core.download.presentation.isDownloadTaskCancellable
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -201,6 +202,7 @@ internal fun MoreOptionsMainContent(
                     hue = MoreHueViolet,
                     onClick = onOpenEncyclopedia
                 )
+                DislikeArtistAction(originalSong)
             }
             MoreOptionsItem(
                 title = stringResource(CoreCommonR.string.listen_together_title),
@@ -703,9 +705,48 @@ private fun DislikeSongAction(song: SongItem) {
         icon = if (isDisliked) Icons.Filled.ThumbDownFilled else Icons.Outlined.ThumbDownOutlined,
         hue = if (isDisliked) MoreHueRed else MoreHueOrange,
         onClick = {
-            scope.launch { AppContainer.dislikedSongRepo.toggle(songKey) }
+            scope.launch {
+                AppContainer.dislikedSongRepo.toggle(songKey, DislikeKind.SONG, song.dislikeDisplay())
+            }
         }
     )
+}
+
+/**
+ * 「不喜欢这位歌手」菜单项。
+ *
+ * 一位歌手时直接切换；合唱曲弹出选择框逐位勾选，免得拉黑一位连带另一位的全部作品。
+ */
+@Composable
+private fun DislikeArtistAction(song: SongItem) {
+    val choices = remember(song) { song.dislikeArtistChoices() }
+    if (choices.isEmpty()) return
+    val artistKeys by rememberDislikedArtistKeys()
+    val disliked = choices.filter { it.isMarked(artistKeys) }
+    val scope = rememberCoroutineScope()
+    var showPicker by remember { mutableStateOf(false) }
+    val toggle: (DislikeArtistChoice) -> Unit = { choice -> scope.launch { toggleArtistDislike(choice, artistKeys) } }
+    MoreOptionsItem(
+        title = stringResource(
+            if (disliked.isNotEmpty()) {
+                CoreCommonR.string.heartbeat_dislike_artist_marked
+            } else {
+                CoreCommonR.string.heartbeat_dislike_artist_action
+            }
+        ),
+        subtitle = (disliked.ifEmpty { choices }).joinToString(" / ") { it.name },
+        icon = if (disliked.isNotEmpty()) Icons.Filled.ThumbDownFilled else Icons.Outlined.ThumbDownOutlined,
+        hue = if (disliked.isNotEmpty()) MoreHueRed else MoreHueOrange,
+        onClick = { if (choices.size == 1) toggle(choices.single()) else showPicker = true }
+    )
+    if (showPicker) {
+        DislikeArtistPickerDialog(
+            choices = choices,
+            artistKeys = artistKeys,
+            onToggle = toggle,
+            onDismiss = { showPicker = false },
+        )
+    }
 }
 
 @Composable

@@ -98,6 +98,20 @@ class AudioDeviceRoutePolicyTest {
     }
 
     @Test
+    fun `call audio cannot mask the media route during Bluetooth reconnects`() {
+        val sco = output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+        val a2dp = output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        val hearingAid = output(AudioDeviceInfo.TYPE_HEARING_AID)
+        val wired = output(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val speaker = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+
+        assertEquals(a2dp, preferredOutputDevice(arrayOf(speaker, sco, a2dp), false))
+        assertEquals(hearingAid, preferredOutputDevice(arrayOf(sco, hearingAid), false))
+        assertEquals(wired, preferredOutputDevice(arrayOf(sco, wired), false))
+        assertNull(preferredOutputDevice(arrayOf(speaker, sco), false))
+    }
+
+    @Test
     fun `USB interruption resumes only on an exclusive USB route with playback intent`() {
         val state = playing.copy(usbExclusiveEnabled = true, interruptedUsbPlayback = true)
         val usb = AudioDeviceInfo.TYPE_USB_DEVICE

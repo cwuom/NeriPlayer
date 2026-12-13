@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeContext
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
@@ -30,8 +31,8 @@ internal class AudioEffectsOwner(
 ) {
     private val mutableSettings = MutableStateFlow(AudioEffectsSettings())
     val settings: StateFlow<AudioEffectsSettings> = mutableSettings.asStateFlow()
-    private val mutableRoute = MutableStateFlow(AudioOutputRoute.SPEAKER)
-    val route: StateFlow<AudioOutputRoute> = mutableRoute.asStateFlow()
+    private val mutableOutput = MutableStateFlow(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
+    val output = mutableOutput.asStateFlow()
     private var persistJob: Job? = null
     private var dspActive: Boolean? = null
 
@@ -66,9 +67,9 @@ internal class AudioEffectsOwner(
         publish("stored")
     }
 
-    fun onRouteChanged(route: AudioOutputRoute) {
-        if (route == mutableRoute.value) return
-        mutableRoute.value = route
+    fun onRouteChanged(output: AudioEffectsOutput) {
+        if (output == mutableOutput.value) return
+        mutableOutput.value = output
         publish("route")
     }
 
@@ -76,8 +77,9 @@ internal class AudioEffectsOwner(
 
     private fun publish(reason: String) {
         val current = mutableSettings.value
-        val route = mutableRoute.value
-        val resolution = current.resolveDsp(AudioEffectsRuntimeContext(route = route))
+        val output = mutableOutput.value
+        val route = output.route
+        val resolution = current.resolveDsp(AudioEffectsRuntimeContext(route = route, deviceKey = output.deviceKey))
         publisher.publish(
             resolution = resolution,
             usbNativeAllowed = current.applyInUsbExclusive && !port.usbBitPerfect(),

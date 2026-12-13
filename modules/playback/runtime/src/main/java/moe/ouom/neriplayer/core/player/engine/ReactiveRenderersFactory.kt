@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.player.audio.processing.StereoBalanceAudioProces
 import moe.ouom.neriplayer.core.player.audio.loudness.ReplayGainTagAudioSink
 import moe.ouom.neriplayer.core.player.audio.processing.VolumeNormalizationAudioProcessor
 import android.content.Context
+import android.media.AudioTrack
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -49,9 +50,11 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
+import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.sink.UsbExclusiveAudioSink
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 
 /**
  * 自定义 RenderersFactory:
@@ -60,7 +63,10 @@ import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
  *   或像 c2.qti.alac.sw.decoder 那样声明支持却在送入数据时解码失败
  */
 @UnstableApi
-class ReactiveRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+class ReactiveRenderersFactory(
+    context: Context,
+    private val onTrackPlayback: ((AudioTrack, Boolean) -> Unit)? = null
+) : DefaultRenderersFactory(context) {
     private var forceFfmpegPcm16Output = true
     private lateinit var usbExclusiveAudioSink: UsbExclusiveAudioSink
 
@@ -135,6 +141,9 @@ class ReactiveRenderersFactory(context: Context) : DefaultRenderersFactory(conte
             out[index] = SteadyFeedAudioRenderer(
                 out[index],
                 steadyFeedRequired = { AudioReactive.enabled || outputSink.isPlayingHighRateSystemPcm() },
+                bluetoothPcmOutput = {
+                    outputSink.isPlayingSystemPcm() && AudioEffectsRuntimeState.current().route == AudioOutputRoute.BLUETOOTH
+                },
                 highRateSystemOutput = outputSink::isPlayingHighRateSystemPcm
             )
         }
@@ -153,7 +162,7 @@ class ReactiveRenderersFactory(context: Context) : DefaultRenderersFactory(conte
             .setAudioTrackBufferSizeProvider(SystemAudioTrackBufferSizeProvider)
             .build()
         val fallbackSink = DefaultAudioSink.Builder(context)
-            .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider))
+            .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider, onTrackPlayback))
             .setAudioProcessors(arrayOf<AudioProcessor>(volumeNormalization, balance, tee))
             .setEnableFloatOutput(enableFloatOutput)
             // 优先使用 Media3 的音频处理链, 避免部分设备在极低倍速下

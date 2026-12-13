@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
@@ -23,7 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 internal class DownloadSourceUnavailableException(
     message: String,
-    val previewOnly: Boolean = false
+    val failureReason: DownloadFailureReason = DownloadFailureReason.SOURCE_UNAVAILABLE
 ) : IOException(message)
 
 /** 将临时失败交给持久下载队列，保留工作文件和已有恢复预算 */
@@ -63,6 +64,7 @@ internal object AudioDownloadSourceResolver {
         ) : NeteaseDownloadLookup
 
         data object ExplicitlyUnavailable : NeteaseDownloadLookup
+        data object RequiresPurchase : NeteaseDownloadLookup
         data object PreviewOnly : NeteaseDownloadLookup
         data object Missing : NeteaseDownloadLookup
     }
@@ -113,14 +115,17 @@ internal object AudioDownloadSourceResolver {
     }
 
     private fun throwIfNeteaseSourceRefused(songId: Long, refusals: Set<NeteaseDownloadLookup>) {
-        val previewOnly = NeteaseDownloadLookup.PreviewOnly in refusals
-        if (previewOnly || NeteaseDownloadLookup.ExplicitlyUnavailable in refusals) {
-            throw DownloadSourceUnavailableException(
-                "netease download source is explicitly unavailable: " +
-                    "songId=$songId, previewOnly=$previewOnly",
-                previewOnly = previewOnly
-            )
+        // 试听片段说明账号能换来完整音源，优先于付费提示；付费又比笼统的无版权更具体
+        val reason = when {
+            NeteaseDownloadLookup.PreviewOnly in refusals -> DownloadFailureReason.PREVIEW_ONLY
+            NeteaseDownloadLookup.RequiresPurchase in refusals -> DownloadFailureReason.REQUIRES_PURCHASE
+            NeteaseDownloadLookup.ExplicitlyUnavailable in refusals -> DownloadFailureReason.SOURCE_UNAVAILABLE
+            else -> return
         }
+        throw DownloadSourceUnavailableException(
+            "netease download source is explicitly unavailable: songId=$songId, reason=$reason",
+            failureReason = reason
+        )
     }
 
     private fun logNeteaseQualityFallback(songId: Long, preferred: String, resolved: String) {
@@ -180,10 +185,11 @@ internal object AudioDownloadSourceResolver {
             }
 
             is NeteasePlaybackResponseParser.PlaybackResult.Failure -> {
-                if (parsed.reason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION) {
-                    NeteaseDownloadLookup.ExplicitlyUnavailable
-                } else {
-                    NeteaseDownloadLookup.Missing
+                when {
+                    parsed.reason != NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION ->
+                        NeteaseDownloadLookup.Missing
+                    parsed.requiresPurchase -> NeteaseDownloadLookup.RequiresPurchase
+                    else -> NeteaseDownloadLookup.ExplicitlyUnavailable
                 }
             }
 

@@ -100,8 +100,8 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
     /**
      * 一次取一批心动推荐，供开启心动模式时整段填进队列。
      *
-     * 接口单次最多给 [BATCH_PAGE_SIZE] 首。优先用最近发现的歌曲继续请求，每首歌最多作为一次请求的起点，
-     * 直到凑够 [limit] 首、用完请求起点或达到 [MAX_BATCH_ROUNDS] 次。
+     * 接口单次最多给 [BATCH_PAGE_SIZE] 首，优先用最近发现的歌曲继续请求，每首歌最多作为一次起点
+     * 凑够 [limit] 首、用完待选起点或请求满 [MAX_BATCH_ROUNDS] 次就停止
      * [accept] 由调用方过滤掉不该进队列的歌（已在队列里、被标记不喜欢），过滤后仍按接口顺序。
      * 与 [fetchNextSong] 一样从不抛异常（取消除外），失败时返回已经拿到的部分。
      */
@@ -133,22 +133,24 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
         val playlistId = likedPlaylistFor(userId) ?: return
         val pendingSeeds = arrayListOf(seedSongId)
         val seenSeeds = linkedSetOf(seedSongId)
+        // 用 while 而不是 repeat：挂起函数里被 lambda 改写的局部变量会编译成 kotlin.jvm.internal.Ref，
+        // 本包的域依赖白名单不允许引用它
         var rounds = 0
-        while (rounds < MAX_BATCH_ROUNDS && pendingSeeds.isNotEmpty()) {
+        while (rounds < MAX_BATCH_ROUNDS) {
+            if (pendingSeeds.isEmpty()) return
             val seed = pendingSeeds.removeAt(pendingSeeds.lastIndex)
             rounds++
             val page = requestSongs(seed, playlistId, BATCH_PAGE_SIZE) ?: return
+            // accept 会记录跳过次数，凑满后不能再检查页尾的候选
             for (song in page) {
-                // 已在队列里的歌曲也可以作为下一次请求的起点。
+                // 被过滤的歌曲也能作为请求起点，遇到重复页或空页时可回退到更早的起点
                 if (seenSeeds.add(song.id)) pendingSeeds.add(song.id)
                 if (song.id == seedSongId || song.id in picked || !accept(song)) continue
                 picked[song.id] = song
                 if (picked.size >= limit) return
             }
         }
-        if (rounds == MAX_BATCH_ROUNDS) {
-            NPLogger.d(TAG, "心动模式批量取歌达到请求上限: picked=${picked.size}/$limit")
-        }
+        NPLogger.d(TAG, "心动模式批量取歌达到请求上限: picked=${picked.size}/$limit")
     }
 
     private suspend fun load(currentSongId: Long, userId: Long): SongItem? {
@@ -207,7 +209,7 @@ class NeteasePlaymodeIntelligenceRepository internal constructor(
                 NPLogger.d(TAG, "心动模式原始响应(Failure): ${raw.take(800)}")
                 null
             }
-            // 剩下的只有 Empty：已登录但没有推荐，批量取歌据此停止翻页，不算失败。
+            // 空页不算失败，批量取歌仍可尝试其他起点
             // 不写成穷尽分支：编译器会补 NoWhenBranchMatchedException 兜底，
             // 域依赖白名单不允许本包引用 kotlin.NoWhenBranchMatchedException。
             else -> emptyList()

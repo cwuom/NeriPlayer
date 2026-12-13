@@ -221,6 +221,7 @@ class BackupRestoreViewModel internal constructor(
                     listOf(importResult.skippedCount)))
             }
             add(UiText.Resource(CoreCommonR.string.playlist_backup_date, listOf(importResult.backupDate)))
+            if (importResult.dislikeCount > 0) add(UiText.Plural(CoreCommonR.plurals.heartbeat_dislike_import_count, importResult.dislikeCount, listOf(importResult.dislikeCount)))
         })
 
         fun importFailed(message: Any?): UiText =
