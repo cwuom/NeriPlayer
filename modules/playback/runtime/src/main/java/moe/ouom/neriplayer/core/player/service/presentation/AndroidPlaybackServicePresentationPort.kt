@@ -32,6 +32,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.PendingIntentCompat
@@ -167,7 +168,7 @@ internal class AndroidPlaybackServicePresentationPort(
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
-    private var mediaSession: MediaSession? = null
+    @VisibleForTesting internal var mediaSession: MediaSession? = null
     private val notificationGeneration = UUID.randomUUID().toString()
     private var notificationSequence = 0L
     private var lastNotificationPublicationToken: String? = null

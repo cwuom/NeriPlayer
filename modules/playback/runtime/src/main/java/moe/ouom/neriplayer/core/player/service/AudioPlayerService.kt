@@ -313,15 +313,15 @@ class AudioPlayerService : Service() {
         internal const val CHANNEL_ID = "neriplayer_playback_channel"
         private const val SYNC_START_DEDUPE_WINDOW_MS = 1500L
         @Volatile
-        private var lastSuccessfulSyncStartElapsedRealtime: Long = 0L
+        @VisibleForTesting internal var lastSuccessfulSyncStartElapsedRealtime: Long = 0L
         @Volatile
-        private var lastSuccessfulSyncStartSource: String? = null
+        @VisibleForTesting internal var lastSuccessfulSyncStartSource: String? = null
         @Volatile
-        private var isServiceInstanceActive: Boolean = false
+        @VisibleForTesting internal var isServiceInstanceActive: Boolean = false
         @Volatile
-        private var isServiceForegroundActive: Boolean = false
+        @VisibleForTesting internal var isServiceForegroundActive: Boolean = false
         @Volatile
-        private var activeServiceInstance: AudioPlayerService? = null
+        @VisibleForTesting internal var activeServiceInstance: AudioPlayerService? = null
 
         fun isReadyForPassiveLocalPlaybackSync(): Boolean {
             return isServiceInstanceActive && isServiceForegroundActive
@@ -487,7 +487,7 @@ class AudioPlayerService : Service() {
     private val playerHost: PlaybackServicePlayerHost = PlayerManagerPlaybackServiceHostPort
     private lateinit var becomingNoisyReceiver: BroadcastReceiver
 
-    private val serviceScope = CoroutineScope(
+    @VisibleForTesting internal val serviceScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, throwable ->
             NPLogger.e("NERI-AudioService", "Uncaught coroutine exception in serviceScope", throwable)
         }
@@ -516,7 +516,7 @@ class AudioPlayerService : Service() {
         host = UsbKeepAliveHost(),
         playerHost = PlayerManagerDlnaSessionHostPort,
     )
-    private val artworkOwnerDelegate = lazy {
+    @VisibleForTesting internal val artworkOwnerDelegate = lazy {
         PlaybackArtworkOwner(
             resolver = PlaybackCoverSourceResolver(AndroidPlaybackCoverSources(applicationContext)),
             loader = CoilPlaybackArtworkBitmapLoader(applicationContext),
@@ -527,9 +527,9 @@ class AudioPlayerService : Service() {
         )
     }
     private val artworkOwner: PlaybackArtworkOwner get() = artworkOwnerDelegate.value
-    private val presentationPortDelegate = lazy { AndroidPlaybackServicePresentationPort(this) }
+    @VisibleForTesting internal var presentationPortDelegate = lazy { AndroidPlaybackServicePresentationPort(this) }
     private val presentationPort: AndroidPlaybackServicePresentationPort get() = presentationPortDelegate.value
-    private val presentationOwnerDelegate = lazy {
+    @VisibleForTesting internal var presentationOwnerDelegate = lazy {
         PlaybackServicePresentationOwner(
             source = AndroidPlaybackServicePresentationSource(this, playerHost),
             port = presentationPort,
@@ -553,27 +553,27 @@ class AudioPlayerService : Service() {
         updateNotification()
     }
 
-    private var allowServiceRestart = true
-    private var hasReceivedStartCommand = false
-    private var isForegroundStarted = false
+    @VisibleForTesting internal var allowServiceRestart = true
+    @VisibleForTesting internal var hasReceivedStartCommand = false
+    @VisibleForTesting internal var isForegroundStarted = false
     private var statusBarLyricState = resolveStatusBarLyricNotificationState(
         enabled = false,
         line = null,
     )
     private var floatingLyricsEnabledForNotification = false
     private var screenInteractive = true
-    private val screenInteractiveMonitor = ScreenInteractiveMonitor(this, ::onScreenInteractiveChanged)
+    @VisibleForTesting internal val screenInteractiveMonitor = ScreenInteractiveMonitor(this, ::onScreenInteractiveChanged)
     private var usbDeviceAttachHandlingEnabled = true
-    private var playerInitializationJob: Job? = null
-    private var playerRuntimeReady = false
+    @VisibleForTesting internal var playerInitializationJob: Job? = null
+    @VisibleForTesting internal var playerRuntimeReady = false
     private val carPlaybackBinding = CarPlaybackBindingOwner {
         presentationOwner.sessionOrNull()?.sessionToken
     }
-    private var keepPlayerRuntimeAfterServiceStop = false
-    private val pendingStartCommands = ArrayDeque<PendingStartCommand>()
-    private val pendingPlayerActions = ArrayDeque<() -> Unit>()
-    private var latestStartId = 0
-    private val idleShutdownCoordinator = PlaybackServiceIdleShutdownCoordinator(
+    @VisibleForTesting internal var keepPlayerRuntimeAfterServiceStop = false
+    @VisibleForTesting internal val pendingStartCommands = ArrayDeque<PendingStartCommand>()
+    @VisibleForTesting internal val pendingPlayerActions = ArrayDeque<() -> Unit>()
+    @VisibleForTesting internal var latestStartId = 0
+    @VisibleForTesting internal val idleShutdownCoordinator = PlaybackServiceIdleShutdownCoordinator(
         scope = serviceScope,
         delayMs = PlaybackServiceIdleShutdownPreference.delayMs(
             DEFAULT_PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES
@@ -661,7 +661,7 @@ class AudioPlayerService : Service() {
         stopServiceKeepingPlayerRuntime(scheduledStartId, "idle_timeout")
     }
 
-    private fun stopServiceForUnavailableRestoredSource(startId: Int) {
+    @VisibleForTesting internal fun stopServiceForUnavailableRestoredSource(startId: Int) {
         if (startId != latestStartId || !isEligibleForIdleShutdown()) return
         stopServiceKeepingPlayerRuntime(startId, "restored_source_unavailable")
     }
@@ -716,7 +716,7 @@ class AudioPlayerService : Service() {
         usbKeepAliveOwner.requestBackgroundForegroundReassert(reason)
     }
 
-    private val mediaSessionCallback = CarMediaSessionCallback(object : CarMediaSessionControlPort {
+    @VisibleForTesting internal val mediaSessionCallback = CarMediaSessionCallback(object : CarMediaSessionControlPort {
         override fun runWhenReady(source: String, action: () -> Unit) = runWhenPlayerRuntimeReady(source, action)
         override fun runWhenLibraryReady(source: String, action: () -> Unit) = runWhenPlayerRuntimeReady(source) {
             serviceScope.launch {
@@ -811,7 +811,7 @@ class AudioPlayerService : Service() {
         updateAll()
     }
 
-    private fun updateCarQueue() {
+    @VisibleForTesting internal fun updateCarQueue() {
         // 没有会话时不用下发队列
         if (presentationOwner.sessionOrNull() == null) return
         val queue = playerHost.currentQueueSnapshot()
@@ -930,7 +930,7 @@ class AudioPlayerService : Service() {
         }
     }
 
-    private fun finishPlayerRuntimeSetup() {
+    @VisibleForTesting internal fun finishPlayerRuntimeSetup() {
         if (playerRuntimeReady) return
         playerRuntimeReady = true
         carPlaybackBinding.markRuntimeReady(true)
@@ -1572,7 +1572,7 @@ class AudioPlayerService : Service() {
         )
     }
 
-    private fun onScreenInteractiveChanged(interactive: Boolean) {
+    @VisibleForTesting internal fun onScreenInteractiveChanged(interactive: Boolean) {
         screenInteractive = interactive
         LyriconManager.setScreenInteractive(interactive)
         dlnaKeepAliveController.onScreenInteractiveChanged(interactive)
@@ -1668,7 +1668,7 @@ class AudioPlayerService : Service() {
         dlnaKeepAliveController.close()
     }
 
-    private fun unregisterNoisyReceiverForDestroy() {
+    @VisibleForTesting internal fun unregisterNoisyReceiverForDestroy() {
         if (!this::becomingNoisyReceiver.isInitialized) return
         unregisterInitializedNoisyReceiver()
     }
@@ -1682,11 +1682,11 @@ class AudioPlayerService : Service() {
         if (artworkOwnerDelegate.isInitialized()) artworkOwner.close()
     }
 
-    private fun releaseMediaSessionForDestroy() {
+    @VisibleForTesting internal fun releaseMediaSessionForDestroy() {
         if (presentationOwnerDelegate.isInitialized()) presentationOwner.releaseSessionForDestroy()
     }
 
-    private fun releasePlayerRuntimeAfterServiceStop(preservePlaybackForRestart: Boolean) {
+    @VisibleForTesting internal fun releasePlayerRuntimeAfterServiceStop(preservePlaybackForRestart: Boolean) {
         if (keepPlayerRuntimeAfterServiceStop) {
             NPLogger.i("NERI-APS", "Keeping player runtime after service shutdown")
             return

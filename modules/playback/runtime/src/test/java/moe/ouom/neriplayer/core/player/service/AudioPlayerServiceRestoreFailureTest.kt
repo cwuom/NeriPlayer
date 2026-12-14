@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.player.service
 import android.app.Application
 import android.app.Notification
 import androidx.media3.common.Player
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -63,15 +62,15 @@ class AudioPlayerServiceRestoreFailureTest {
         assertTrue(shadow.isForegroundStopped)
         assertTrue(shadow.notificationShouldRemoved)
         assertFalse(shadow.isLastForegroundNotificationAttached)
-        assertFalse(serviceFlag("allowServiceRestart"))
-        assertFalse(serviceFlag("hasReceivedStartCommand"))
-        assertFalse(serviceFlag("isForegroundStarted"))
+        assertFalse(service.allowServiceRestart)
+        assertFalse(service.hasReceivedStartCommand)
+        assertFalse(service.isForegroundStarted)
         assertFalse(AudioPlayerService.isForegroundActiveForDiagnostics())
-        assertTrue(serviceFlag("keepPlayerRuntimeAfterServiceStop"))
+        assertTrue(service.keepPlayerRuntimeAfterServiceStop)
         assertTrue(scheduledIdleJob?.isCancelled == true)
         assertNull(idleJob())
 
-        invokeService("releasePlayerRuntimeAfterServiceStop", false)
+        service.releasePlayerRuntimeAfterServiceStop(false)
 
         assertTrue(manager.initialized)
         assertPendingProgressUnchanged()
@@ -80,7 +79,7 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `a newer service start protects its foreground notification from a late restore failure`() = withFixture {
-        setServiceField("latestStartId", StartId + 1)
+        service.latestStartId = StartId + 1
 
         stopUnavailableSource()
 
@@ -149,7 +148,7 @@ class AudioPlayerServiceRestoreFailureTest {
 
     @Test
     fun `a service already returned to binding only is not stopped by a late restore failure`() = withFixture {
-        setServiceField("hasReceivedStartCommand", false)
+        service.hasReceivedStartCommand = false
 
         stopUnavailableSource()
 
@@ -228,8 +227,7 @@ class AudioPlayerServiceRestoreFailureTest {
         private val previousPauseJob = manager.playbackVolume.pendingPauseJobForTest
         private val previousSleepTimer = manager.sleepTimerManager
         private val previousEnvironment: PlayerEnvironment?
-        private val foregroundField = serviceField("isServiceForegroundActive")
-        private val previousForegroundActive = foregroundField.getBoolean(null)
+        private val previousForegroundActive = AudioPlayerService.isServiceForegroundActive
         private val application: Application = RuntimeEnvironment.getApplication()
         val session = MutableStateFlow(ListenTogetherSessionState())
         val persistedResumeIntent = mutableListOf<Boolean>()
@@ -241,7 +239,7 @@ class AudioPlayerServiceRestoreFailureTest {
         private val previousNativeState = nativeState.value
         val service = Robolectric.buildService(AudioPlayerService::class.java).get()
         val shadow = shadowOf(service)
-        val idleShutdown = serviceField("idleShutdownCoordinator").get(service) as PlaybackServiceIdleShutdownCoordinator
+        val idleShutdown = service.idleShutdownCoordinator
         private val song = SongItem(
             id = 551L, name = "Unavailable restored source", artist = "Artist", album = "Album", albumId = 0L,
             durationMs = 180_000L, coverUrl = null, localFilePath = "/missing/restored-source.mp3"
@@ -274,34 +272,19 @@ class AudioPlayerServiceRestoreFailureTest {
 
             service.startForeground(1, Notification.Builder(application, "restore-test")
                 .setSmallIcon(android.R.drawable.ic_media_play).build())
-            setServiceField("playerRuntimeReady", true)
-            setServiceField("hasReceivedStartCommand", true)
-            setServiceField("isForegroundStarted", true)
-            setServiceField("latestStartId", StartId)
-            foregroundField.setBoolean(null, true)
+            service.playerRuntimeReady = true
+            service.hasReceivedStartCommand = true
+            service.isForegroundStarted = true
+            service.latestStartId = StartId
+            AudioPlayerService.isServiceForegroundActive = true
         }
 
-        fun stopUnavailableSource() = invokeService("stopServiceForUnavailableRestoredSource", StartId)
+        fun stopUnavailableSource() = service.stopServiceForUnavailableRestoredSource(StartId)
 
         fun removeTask() {
             service.onTaskRemoved(null)
             scope.runCurrent()
         }
-
-        fun invokeService(name: String, argument: Any) {
-            val type = when (argument) {
-                is Int -> Int::class.javaPrimitiveType
-                is Boolean -> Boolean::class.javaPrimitiveType
-                else -> error("Unsupported service method argument")
-            }
-            AudioPlayerService::class.java.getDeclaredMethod(name, type).apply {
-                isAccessible = true
-            }.invoke(service, argument)
-        }
-
-        fun setServiceField(name: String, value: Any) = serviceField(name).set(service, value)
-
-        fun serviceFlag(name: String): Boolean = serviceField(name).getBoolean(service)
 
         fun idleJob(): Job? = PlaybackServiceIdleShutdownCoordinator::class.java
             .getDeclaredField("shutdownJob").apply { isAccessible = true }.get(idleShutdown) as Job?
@@ -315,11 +298,11 @@ class AudioPlayerServiceRestoreFailureTest {
             assertFalse(shadow.isStoppedBySelf)
             assertFalse(shadow.isForegroundStopped)
             assertTrue(shadow.isLastForegroundNotificationAttached)
-            assertTrue(serviceFlag("allowServiceRestart"))
-            assertEquals(receivedStart, serviceFlag("hasReceivedStartCommand"))
-            assertTrue(serviceFlag("isForegroundStarted"))
+            assertTrue(service.allowServiceRestart)
+            assertEquals(receivedStart, service.hasReceivedStartCommand)
+            assertTrue(service.isForegroundStarted)
             assertTrue(AudioPlayerService.isForegroundActiveForDiagnostics())
-            assertFalse(serviceFlag("keepPlayerRuntimeAfterServiceStop"))
+            assertFalse(service.keepPlayerRuntimeAfterServiceStop)
         }
 
         fun assertPendingProgressUnchanged() {
@@ -331,7 +314,7 @@ class AudioPlayerServiceRestoreFailureTest {
         }
 
         override fun close() {
-            (serviceField("serviceScope").get(service) as CoroutineScope).cancel()
+            service.serviceScope.cancel()
             if (manager.playbackAttempt.playJob !== previousPlayJob) manager.playbackAttempt.playJob?.cancel()
             manager.sleepTimerManager.cancel(notifyStateChanged = false)
             manager.runtimeSession.installForTest(sleepTimerManager = previousSleepTimer)
@@ -347,7 +330,7 @@ class AudioPlayerServiceRestoreFailureTest {
             manager.engine.installForTest(initialized = previousInitialized, application = previousApplication)
             PlayerDependencies.replaceForTest(previousEnvironment)
             nativeState.value = previousNativeState
-            foregroundField.setBoolean(null, previousForegroundActive)
+            AudioPlayerService.isServiceForegroundActive = previousForegroundActive
             when (previousRestore) {
                 RestoredPlaybackState.None -> manager.playbackResume.clearRestored()
                 is RestoredPlaybackState.Paused -> manager.playbackResume.setRestored(previousRestore.positionMs, false)
@@ -359,9 +342,5 @@ class AudioPlayerServiceRestoreFailureTest {
     private companion object {
         const val StartId = 41
         const val PositionMs = 12_345L
-
-        fun serviceField(name: String) = AudioPlayerService::class.java.getDeclaredField(name).apply {
-            isAccessible = true
-        }
     }
 }

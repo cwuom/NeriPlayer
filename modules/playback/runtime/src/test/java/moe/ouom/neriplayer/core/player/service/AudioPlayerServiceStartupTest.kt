@@ -7,7 +7,6 @@ import android.content.SharedPreferences
 import android.media.session.MediaSession
 import android.view.KeyEvent
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -24,7 +23,6 @@ import moe.ouom.neriplayer.core.player.host.PlayerEnvironment
 import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.service.car.CarPlaybackBinder
-import moe.ouom.neriplayer.core.player.service.lifecycle.ScreenInteractiveMonitor
 import moe.ouom.neriplayer.core.player.service.presentation.AndroidPlaybackServicePresentationPort
 import moe.ouom.neriplayer.core.player.service.presentation.mediaButtonKeyEvent
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
@@ -73,8 +71,8 @@ class AudioPlayerServiceStartupTest {
 
         assertNotNull(session())
         assertTrue(shadow.isLastForegroundNotificationAttached)
-        assertFalse(serviceFlag("playerRuntimeReady"))
-        assertNotNull(serviceField("playerInitializationJob").get(service))
+        assertFalse(service.playerRuntimeReady)
+        assertNotNull(service.playerInitializationJob)
     }
 
     @Test
@@ -84,9 +82,9 @@ class AudioPlayerServiceStartupTest {
 
         startWithMediaButton(KeyEvent.KEYCODE_HEADSETHOOK, 1)
 
-        assertFalse(serviceFlag("playerRuntimeReady"))
+        assertFalse(service.playerRuntimeReady)
         assertEquals(listOf(KeyEvent.KEYCODE_HEADSETHOOK), dispatchedKeys)
-        assertEquals(1, queuedCount("pendingStartCommands"))
+        assertEquals(1, service.pendingStartCommands.size)
 
         service.drainPendingStartCommands()
 
@@ -103,7 +101,7 @@ class AudioPlayerServiceStartupTest {
         assertEquals(session()?.sessionToken, binding.sessionToken)
         assertFalse(binding.runtimeReady.value)
         assertFalse(shadow.isLastForegroundNotificationAttached)
-        assertFalse(serviceFlag("hasReceivedStartCommand"))
+        assertFalse(service.hasReceivedStartCommand)
         assertFalse(AudioPlayerService.isForegroundActiveForDiagnostics())
     }
 
@@ -181,20 +179,20 @@ class AudioPlayerServiceStartupTest {
         create()
         start(1)
         var pendingActionExecuted = false
-        queuePlayerAction { pendingActionExecuted = true }
-        assertEquals(1, queuedCount("pendingStartCommands"))
+        service.pendingPlayerActions.addLast { pendingActionExecuted = true }
+        assertEquals(1, service.pendingStartCommands.size)
         assertTrue(shadow.isLastForegroundNotificationAttached)
 
         awaitInitialization()
 
         assertTrue(shadow.isStoppedBySelf)
         assertFalse(shadow.isLastForegroundNotificationAttached)
-        assertFalse(serviceFlag("allowServiceRestart"))
-        assertFalse(serviceFlag("hasReceivedStartCommand"))
+        assertFalse(service.allowServiceRestart)
+        assertFalse(service.hasReceivedStartCommand)
         assertFalse(AudioPlayerService.isInstanceActiveForDiagnostics())
         assertFalse(AudioPlayerService.isForegroundActiveForDiagnostics())
-        assertEquals(0, queuedCount("pendingStartCommands"))
-        assertEquals(0, queuedCount("pendingPlayerActions"))
+        assertEquals(0, service.pendingStartCommands.size)
+        assertEquals(0, service.pendingPlayerActions.size)
         assertFalse(pendingActionExecuted)
         assertFalse(PlayerManager.initialized)
     }
@@ -207,34 +205,34 @@ class AudioPlayerServiceStartupTest {
         val token = requireNotNull(binding.sessionToken)
         start(1)
         var pendingActionExecuted = false
-        queuePlayerAction { pendingActionExecuted = true }
+        service.pendingPlayerActions.addLast { pendingActionExecuted = true }
 
         val failedInitialization = awaitInitialization()
 
         assertTrue(shadow.isStoppedBySelf)
         assertFalse(shadow.isLastForegroundNotificationAttached)
-        assertFalse(serviceFlag("allowServiceRestart"))
-        assertFalse(serviceFlag("hasReceivedStartCommand"))
+        assertFalse(service.allowServiceRestart)
+        assertFalse(service.hasReceivedStartCommand)
         assertTrue(AudioPlayerService.isInstanceActiveForDiagnostics())
         assertFalse(binding.runtimeReady.value)
         assertEquals(token, session()?.sessionToken)
         assertEquals(token, binding.sessionToken)
-        assertEquals(0, queuedCount("pendingStartCommands"))
-        assertEquals(0, queuedCount("pendingPlayerActions"))
+        assertEquals(0, service.pendingStartCommands.size)
+        assertEquals(0, service.pendingPlayerActions.size)
         assertFalse(pendingActionExecuted)
 
         failPreferencesWith(null)
         start(2)
 
-        val retryInitialization = requireNotNull(initializationJob())
+        val retryInitialization = requireNotNull(service.playerInitializationJob)
         assertNotSame(failedInitialization, retryInitialization)
         assertTrue(retryInitialization.isActive)
         assertTrue(shadow.isLastForegroundNotificationAttached)
-        assertTrue(serviceFlag("allowServiceRestart"))
-        assertTrue(serviceFlag("hasReceivedStartCommand"))
+        assertTrue(service.allowServiceRestart)
+        assertTrue(service.hasReceivedStartCommand)
         assertEquals(token, binding.sessionToken)
         assertFalse(binding.runtimeReady.value)
-        assertEquals(1, queuedCount("pendingStartCommands"))
+        assertEquals(1, service.pendingStartCommands.size)
     }
 
     @Test
@@ -243,18 +241,18 @@ class AudioPlayerServiceStartupTest {
         create()
         start(1)
         var pendingActionExecuted = false
-        queuePlayerAction { pendingActionExecuted = true }
+        service.pendingPlayerActions.addLast { pendingActionExecuted = true }
 
         val cancelledInitialization = awaitInitialization()
 
         assertTrue(cancelledInitialization.isCancelled)
         assertFalse(shadow.isStoppedBySelf)
         assertTrue(shadow.isLastForegroundNotificationAttached)
-        assertTrue(serviceFlag("allowServiceRestart"))
-        assertTrue(serviceFlag("hasReceivedStartCommand"))
+        assertTrue(service.allowServiceRestart)
+        assertTrue(service.hasReceivedStartCommand)
         assertTrue(AudioPlayerService.isForegroundActiveForDiagnostics())
-        assertEquals(1, queuedCount("pendingStartCommands"))
-        assertEquals(1, queuedCount("pendingPlayerActions"))
+        assertEquals(1, service.pendingStartCommands.size)
+        assertEquals(1, service.pendingPlayerActions.size)
         assertFalse(pendingActionExecuted)
         assertFalse(PlayerManager.initialized)
     }
@@ -274,9 +272,11 @@ class AudioPlayerServiceStartupTest {
         private val previousApplication = PlayerManager.engine.applicationForTest
         private val previousInitialized = PlayerManager.initialized
         private val previousInitializationInProgress = PlayerManager.initializationInProgress
-        private val companionFields = listOf("isServiceInstanceActive", "isServiceForegroundActive", "activeServiceInstance",
-            "lastSuccessfulSyncStartElapsedRealtime", "lastSuccessfulSyncStartSource")
-            .associateWith { serviceField(it).get(null) }
+        private val previousInstanceActive = AudioPlayerService.isServiceInstanceActive
+        private val previousForegroundActive = AudioPlayerService.isServiceForegroundActive
+        private val previousActiveInstance = AudioPlayerService.activeServiceInstance
+        private val previousSyncStartElapsedRealtime = AudioPlayerService.lastSuccessfulSyncStartElapsedRealtime
+        private val previousSyncStartSource = AudioPlayerService.lastSuccessfulSyncStartSource
         private val controller: org.robolectric.android.controller.ServiceController<AudioPlayerService>
         val service: AudioPlayerService
         val shadow get() = shadowOf(service)
@@ -334,34 +334,25 @@ class AudioPlayerServiceStartupTest {
             (application as PlaybackPreferenceFailureApplication).preferenceFailure = error
         }
 
-        fun initializationJob() = serviceField("playerInitializationJob").get(service) as Job?
-
         suspend fun awaitInitialization(): Job {
-            val job = requireNotNull(initializationJob())
+            val job = requireNotNull(service.playerInitializationJob)
             job.join()
             return job
         }
 
-        fun queuePlayerAction(action: () -> Unit) {
-            val queue = serviceField("pendingPlayerActions").get(service)
-            queue.javaClass.getMethod("addLast", Any::class.java).invoke(queue, action)
-        }
-
-        fun queuedCount(name: String) = (serviceField(name).get(service) as Collection<*>).size
-
         fun session(): MediaSession? {
-            val port = serviceField("presentationPortDelegate").get(service) as Lazy<*>
-            return if (port.isInitialized()) (port.value as AndroidPlaybackServicePresentationPort).sessionOrNull() else null
+            val port = service.presentationPortDelegate
+            return if (port.isInitialized()) port.value.sessionOrNull() else null
         }
 
         fun observeSessionInitialization(onInitialize: () -> Unit) {
             val port = spy(AndroidPlaybackServicePresentationPort(service))
-            val callback = serviceField("mediaSessionCallback").get(service) as MediaSession.Callback
+            val callback = service.mediaSessionCallback
             doAnswer { invocation ->
                 onInitialize()
                 invocation.callRealMethod()
             }.`when`(port).initializeSession(callback)
-            serviceField("presentationPortDelegate").set(service, lazy { port })
+            service.presentationPortDelegate = lazy { port }
         }
 
         fun observeMediaButtons(): List<Int> {
@@ -371,27 +362,29 @@ class AudioPlayerServiceStartupTest {
                 mediaButtonKeyEvent(invocation.getArgument(0))?.let { keyCodes += it.keyCode }
                 null
             }.`when`(port).dispatchMediaButtonIntent(any())
-            serviceField("presentationPortDelegate").set(service, lazy { port })
+            service.presentationPortDelegate = lazy { port }
             return keyCodes
         }
 
         fun assertDeferredRuntime() {
             assertNull(session())
-            assertFalse((serviceField("presentationOwnerDelegate").get(service) as Lazy<*>).isInitialized())
-            assertFalse((serviceField("artworkOwnerDelegate").get(service) as Lazy<*>).isInitialized())
-            assertFalse(serviceFlag("playerRuntimeReady"))
-            assertNull(serviceField("playerInitializationJob").get(service))
+            assertFalse(service.presentationOwnerDelegate.isInitialized())
+            assertFalse(service.artworkOwnerDelegate.isInitialized())
+            assertFalse(service.playerRuntimeReady)
+            assertNull(service.playerInitializationJob)
             assertFalse(PlayerManager.initialized)
         }
 
-        fun serviceFlag(name: String) = serviceField(name).getBoolean(service)
-
         override fun close() {
-            (serviceField("serviceScope").get(service) as CoroutineScope).cancel()
-            (serviceField("screenInteractiveMonitor").get(service) as ScreenInteractiveMonitor).stop()
+            service.serviceScope.cancel()
+            service.screenInteractiveMonitor.stop()
             session()?.release()
             if (shadow.isLastForegroundNotificationAttached) service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
-            companionFields.forEach { (name, value) -> serviceField(name).set(null, value) }
+            AudioPlayerService.isServiceInstanceActive = previousInstanceActive
+            AudioPlayerService.isServiceForegroundActive = previousForegroundActive
+            AudioPlayerService.activeServiceInstance = previousActiveInstance
+            AudioPlayerService.lastSuccessfulSyncStartElapsedRealtime = previousSyncStartElapsedRealtime
+            AudioPlayerService.lastSuccessfulSyncStartSource = previousSyncStartSource
             PlayerManager.engine.installForTest(
                 initialized = previousInitialized,
                 initializationInProgress = previousInitializationInProgress,
@@ -399,12 +392,6 @@ class AudioPlayerServiceStartupTest {
             )
             PlayerDependencies.replaceForTest(previousEnvironment)
             failPreferencesWith(null)
-        }
-    }
-
-    private companion object {
-        fun serviceField(name: String) = AudioPlayerService::class.java.getDeclaredField(name).apply {
-            isAccessible = true
         }
     }
 }
