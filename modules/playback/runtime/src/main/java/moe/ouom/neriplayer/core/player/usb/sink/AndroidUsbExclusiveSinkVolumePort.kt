@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import androidx.media3.exoplayer.audio.AudioSink
+import moe.ouom.neriplayer.core.player.audio.processing.PlaybackVolumeBalanceState
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -16,6 +17,12 @@ internal class AndroidUsbExclusiveSinkVolumePort(
 
     override fun setNativeBitPerfect(handle: Long, enabled: Boolean) {
         UsbExclusiveNativeBridge.setPlayerBitPerfect(handle, enabled)
+    }
+
+    override fun channelBalance(): Float = PlaybackVolumeBalanceState.current()
+
+    override fun setNativeChannelBalance(handle: Long, balance: Float) {
+        UsbExclusiveNativeBridge.setPlayerBalance(handle, balance)
     }
 
     override fun setNativeVolume(handle: Long, volume: Float) {

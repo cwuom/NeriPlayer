@@ -26,6 +26,15 @@ struct PcmInputFormat {
     int encoding = 0;
 };
 
+// 双声道各自的线性增益；居中时两侧都是 1
+struct ChannelBalanceGains {
+    float left = 1.0f;
+    float right = 1.0f;
+};
+
+// 与上层 StereoBalanceAudioProcessor 同一公式：向右偏衰减左声道，向左偏衰减右声道
+[[nodiscard]] ChannelBalanceGains channelBalanceGains(float balance);
+
 struct PcmPipelineConfig {
     PcmOutputFormat output;
     PcmInputFormat input;
@@ -60,6 +69,7 @@ struct PcmPipelineSnapshot {
     float lastChannel1OutputPeak = 0.0f;
     float targetGain = 1.0f;
     float appliedGain = 1.0f;
+    float channelBalance = 0.0f;
 };
 
 class PcmPipeline final {
@@ -80,6 +90,8 @@ public:
     void resetCounters();
     void addDroppedFrames(int64_t frames);
     void setTargetGain(float gain);
+    // -1 只出左声道，1 只出右声道；只作用于双声道输出，比特完美时不生效
+    void setChannelBalance(float balance);
     // 比特完美：单位增益原样透传，增益为 0 时硬静音，不做任何斜坡和淡入淡出
     void setBitPerfect(bool enabled);
     [[nodiscard]] bool bitPerfect() const;
@@ -124,6 +136,11 @@ private:
     size_t writeRingLocked(const uint8_t* input, size_t bytes);
     size_t readRingLocked(uint8_t* output, size_t bytes);
     void applyGain(uint8_t* output, size_t bytes);
+    void retargetGainRamps();
+    [[nodiscard]] bool gainRampsAtUnity(float applied) const;
+    void advanceBalanceRamp();
+    void scaleFrame(uint8_t* frame, float applied) const;
+    [[nodiscard]] ChannelBalanceGains balanceTargetForOutput() const;
     bool applyBitPerfectGain(uint8_t* output, size_t bytes);
     void fadeOutTrailingFrames(uint8_t* output, size_t bytes) const;
     void markSilentOutputLocked();
@@ -168,6 +185,11 @@ private:
     std::atomic<bool> bitPerfect_ { false };
     float gainRampTarget_ = 1.0f;
     int gainRampFramesRemaining_ = 0;
+    std::atomic<float> channelBalance_ { 0.0f };
+    // 以下三个只在持有 lock_ 的输出路径里读写
+    ChannelBalanceGains appliedBalance_;
+    ChannelBalanceGains balanceRampTarget_;
+    int balanceRampFramesRemaining_ = 0;
     int transportStartRampFramesTotal_ = 0;
     std::atomic<int> transportStartRampFramesRemaining_ { 0 };
 };
