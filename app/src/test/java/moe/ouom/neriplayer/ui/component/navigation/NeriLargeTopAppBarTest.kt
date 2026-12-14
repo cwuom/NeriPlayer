@@ -85,5 +85,15 @@ class NeriLargeTopAppBarTest {
             car = false
         }
         assertEquals(TopAppBarDefaults.LargeAppBarExpandedHeight, barHeight())
+        composeRule.runOnIdle { state.heightOffset = state.heightOffsetLimit }
+        assertEquals(TopAppBarDefaults.LargeAppBarCollapsedHeight, barHeight())
+        composeRule.runOnIdle { car = true }
+        assertEquals(48.dp, barHeight())
+        composeRule.runOnIdle { state.heightOffset += 1f }
+        assertEquals(49.dp, barHeight())
+        composeRule.runOnIdle { state.heightOffset = state.heightOffsetLimit / 2 }
+        assertEquals(72.dp, barHeight())
+        composeRule.runOnIdle { car = false }
+        composeRule.runOnIdle { assertEquals(0.5f, state.collapsedFraction, 0.01f) }
     }
 }
