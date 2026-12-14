@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -248,6 +249,13 @@ internal fun verticalEdgeFadeBrush(edge: Float): Brush {
     )
 }
 
+/** 当前行索引只在跨行时变化，读取它的作用域不会随每个播放位置 tick 失效 */
+@Composable
+private fun rememberCurrentLyricLineIndex(lines: List<LyricEntry>, timeMs: State<Long>, offsetMs: Long): State<Int> =
+    remember(lines, offsetMs) {
+        derivedStateOf { findCurrentLineIndex(lines, (timeMs.value + offsetMs).coerceAtLeast(0L)) }
+    }
+
 internal fun resolveLyricEdgeFadeHeight(isEmbedded: Boolean): Dp {
     return if (isEmbedded) 56.dp else 72.dp
 }
@@ -311,10 +319,10 @@ fun SyncedLyricsView(
         resolveLyricScrollSessionKey(playbackSessionKey, lyrics)
     }
 
-    val lineSelectionTimeMs = (currentTimeMs + lyricOffsetMs).coerceAtLeast(0L)
-    val currentIndex = remember(displayLyrics, lineSelectionTimeMs) {
-        findCurrentLineIndex(displayLyrics, lineSelectionTimeMs)
-    }
+    // 播放位置每个 tick 都在变，只让当前行索引和激活行读取它；
+    // 列表内容 lambda 不再捕获原始时间，整列歌词就不会跟着每个 tick 重建和重组
+    val latestTimeMs = rememberUpdatedState(currentTimeMs)
+    val currentIndex by rememberCurrentLyricLineIndex(displayLyrics, latestTimeMs, lyricOffsetMs)
     val listState = remember(lyricScrollSessionKey, stableEmbeddedViewport) {
         LazyListState(
             firstVisibleItemIndex = resolveInitialLyricScrollIndex(
@@ -588,7 +596,7 @@ fun SyncedLyricsView(
                                 SyncedLyricsActiveLine(
                                     line = line,
                                     parallelParagraphReveal = bilingualDisplayEnabled,
-                                    currentTimeMs = currentTimeMs,
+                                    currentTimeMs = latestTimeMs.value,
                                     activeColor = textColor,
                                     inactiveColor = textColor.copy(alpha = 0.5f),
                                     fontSize = fontSize,

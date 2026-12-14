@@ -431,8 +431,6 @@ object PlayerManager {
         playbackRuntimeWatchdog,
         PlayerManagerPlaybackCandidatePort
     )
-    val audioLevelFlow get() = AudioReactive.level
-    val beatImpulseFlow get() = AudioReactive.beat
 
     val biliRepo by lazy { PlayerDependencies.repositories.biliPlaybackRepository }
     val biliClient by lazy { PlayerDependencies.repositories.biliClient }

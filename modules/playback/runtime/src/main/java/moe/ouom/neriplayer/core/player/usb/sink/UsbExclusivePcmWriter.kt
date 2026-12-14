@@ -192,9 +192,8 @@ internal class UsbExclusivePcmWriter(
     ): Int {
         val layout = floatFrameLayout(size, state, format) ?: return 0
         val scratch = scratchForBytes(layout.convertedSize) ?: return 0
-        val summary = convertFloatSamples(buffer, size, layout.sourceFrames, state.channelCount, format, scratch)
-            ?: return 0
-        logFloatConversionIfNeeded(format, summary, nativeVolume)
+        if (!convertFloatSamples(buffer, size, layout.sourceFrames * state.channelCount, format, scratch)) return 0
+        logFloatConversionIfNeeded(format, buffer, size, nativeVolume)
         publishNativeVolume(nativeVolume)
         val writtenConverted = port.write(state.handle, scratch, 0, layout.convertedSize, nativeVolume)
         if (writtenConverted <= 0) return 0
@@ -213,62 +212,67 @@ internal class UsbExclusivePcmWriter(
         return FloatFrameLayout(sourceFrames, targetFrameBytes, sourceFrames * targetFrameBytes)
     }
 
+    /** 逐样本只做取值、限幅和取整；峰值统计只在首次日志时单独扫一遍 */
     private fun convertFloatSamples(
         buffer: ByteBuffer,
         size: Int,
-        sourceFrames: Int,
-        channelCount: Int,
+        samples: Int,
         format: PreparedUsbInputPcmFormat,
         scratch: ByteBuffer,
-    ): FloatConversionSummary? {
-        val duplicate = buffer.duplicate()
-        duplicate.limit(duplicate.position() + size)
-        duplicate.order(ByteOrder.LITTLE_ENDIAN)
+    ): Boolean {
+        val bits = convertedPcmBits(format.encoding) ?: return false
+        val source = littleEndianView(buffer, size)
         scratch.clear()
         scratch.order(ByteOrder.LITTLE_ENDIAN)
-        var peak = 0f
-        var firstSample: Float? = null
-        repeat(sourceFrames) {
-            repeat(channelCount) {
-                val scaled = usbExclusiveFloatSampleForNativePipeline(duplicate.float)
-                if (firstSample == null) firstSample = scaled
-                peak = max(peak, abs(scaled))
-                if (!putConvertedFloat(scratch, scaled, format.encoding)) return null
-            }
+        repeat(samples) {
+            val scaled = usbExclusiveFloatSampleForNativePipeline(source.float)
+            putPcmInt(scratch, usbExclusiveFloatToPcmInt(scaled, bits), bits)
         }
         scratch.flip()
-        return FloatConversionSummary(peak, firstSample ?: 0f)
+        return true
     }
 
-    private fun putConvertedFloat(output: ByteBuffer, sample: Float, encoding: Int): Boolean = when (encoding) {
-        C.ENCODING_PCM_16BIT -> {
-            output.putShort(usbExclusiveFloatToPcmInt(sample, 16).toShort())
-            true
+    private fun littleEndianView(buffer: ByteBuffer, size: Int): ByteBuffer {
+        val view = buffer.duplicate()
+        view.limit(view.position() + size)
+        return view.order(ByteOrder.LITTLE_ENDIAN)
+    }
+
+    private fun convertedPcmBits(encoding: Int): Int? = when (encoding) {
+        C.ENCODING_PCM_16BIT -> 16
+        C.ENCODING_PCM_24BIT -> 24
+        C.ENCODING_PCM_32BIT -> 32
+        else -> null
+    }
+
+    private fun putPcmInt(output: ByteBuffer, value: Int, bits: Int) {
+        when (bits) {
+            16 -> output.putShort(value.toShort())
+            24 -> {
+                output.putShort(value.toShort())
+                output.put((value shr 16).toByte())
+            }
+            else -> output.putInt(value)
         }
-        C.ENCODING_PCM_24BIT -> {
-            val value = usbExclusiveFloatToPcmInt(sample, 24)
-            output.put((value and 0xFF).toByte())
-            output.put(((value shr 8) and 0xFF).toByte())
-            output.put(((value shr 16) and 0xFF).toByte())
-            true
-        }
-        C.ENCODING_PCM_32BIT -> {
-            output.putInt(usbExclusiveFloatToPcmInt(sample, 32))
-            true
-        }
-        else -> false
     }
 
     private fun logFloatConversionIfNeeded(
         format: PreparedUsbInputPcmFormat,
-        summary: FloatConversionSummary,
+        buffer: ByteBuffer,
+        size: Int,
         nativeVolume: Float,
     ) {
         if (softwareFloatConversionLogged) return
         softwareFloatConversionLogged = true
+        val samples = littleEndianView(buffer, size).asFloatBuffer()
+        var peak = 0f
+        for (index in 0 until samples.limit()) {
+            peak = max(peak, abs(usbExclusiveFloatSampleForNativePipeline(samples[index])))
+        }
+        val firstSample = usbExclusiveFloatSampleForNativePipeline(samples[0])
         NPLogger.i("NERI-UsbExclusive", "software float usb conversion armed: preparedEncoding=" +
             "${format.encoding} preparedBytes=${format.bytesPerSample} output=${port.outputFormat()} " +
-            "inputPeak=${summary.peak} firstSample=${summary.firstSample} nativeVolume=$nativeVolume")
+            "inputPeak=$peak firstSample=$firstSample nativeVolume=$nativeVolume")
     }
 
     private fun writeCopied(buffer: ByteBuffer, size: Int, volume: Float, handle: Long): Int {
@@ -470,8 +474,6 @@ internal class UsbExclusivePcmWriter(
             .onFailure { NPLogger.w("NERI-UsbExclusive", "USB writer thread priority setup failed", it) }
         audioThreadPriorityConfigured.set(true)
     }
-
-    private data class FloatConversionSummary(val peak: Float, val firstSample: Float)
 
     private data class FloatFrameLayout(
         val sourceFrames: Int,

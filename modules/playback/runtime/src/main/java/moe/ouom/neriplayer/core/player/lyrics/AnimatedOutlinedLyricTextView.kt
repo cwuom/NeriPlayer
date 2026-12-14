@@ -35,6 +35,11 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
     private val linearInterpolator = LinearInterpolator()
 
     private var lyricText = ""
+
+    // 文本或样式变化时才重新测量；滚动和揭示动画每帧 onDraw 只读缓存，不再 measureText 和分配 FontMetrics
+    private var cachedTextWidth = Float.NaN
+    private val cachedFontMetrics = Paint.FontMetrics()
+    private var fontMetricsValid = false
     private var revealProgress = 1f
     private var alignmentFactor = 0.5f
     private var targetAlignmentFactor = 0.5f
@@ -75,6 +80,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
             return
         }
         lyricText = nextText
+        cachedTextWidth = Float.NaN
         wrappedLayout = null
         stopScroll(resetOffset = true)
         requestLayout()
@@ -126,6 +132,8 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         fillPaint.color = nextStyle.textColor
         fillPaint.textSize = nextStyle.textSizePx
         fillPaint.typeface = typeface
+        cachedTextWidth = Float.NaN
+        fontMetricsValid = false
         baseFillPaint.color = nextStyle.textColor
         baseFillPaint.textSize = nextStyle.textSizePx
         baseFillPaint.typeface = typeface
@@ -267,7 +275,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
     }
 
     fun preferredMeasuredHeightPx(): Int {
-        val fontMetrics = fillPaint.fontMetrics
+        val fontMetrics = lyricFontMetrics()
         val textHeight = fontMetrics.descent - fontMetrics.ascent
         return ceil(textHeight + outlinePaint.strokeWidth + paddingTop + paddingBottom)
             .toInt()
@@ -278,8 +286,8 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
             measureWrappedText(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        val textWidth = fillPaint.measureText(lyricText).takeIf { it > 0f } ?: 1f
-        val fontMetrics = fillPaint.fontMetrics
+        val textWidth = lyricTextWidth().takeIf { it > 0f } ?: 1f
+        val fontMetrics = lyricFontMetrics()
         val textHeight = fontMetrics.descent - fontMetrics.ascent
         val desiredWidth = ceil(textWidth + outlinePaint.strokeWidth * 2f + paddingLeft + paddingRight)
             .toInt()
@@ -307,7 +315,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         val contentLeft = paddingLeft + outlineWidth
         val contentRight = width - paddingRight - outlineWidth
         val contentWidth = (contentRight - contentLeft).coerceAtLeast(1f)
-        val fullTextWidth = fillPaint.measureText(lyricText)
+        val fullTextWidth = lyricTextWidth()
         val overflow = (fullTextWidth - contentWidth).coerceAtLeast(0f)
         val edgeMaskProgress = resolveEdgeMaskProgress(
             scrollOffsetPx = scrollOffset,
@@ -320,7 +328,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         } else {
             contentLeft - scrollOffset
         }
-        val fontMetrics = fillPaint.fontMetrics
+        val fontMetrics = lyricFontMetrics()
         val contentHeight = (height - paddingTop - paddingBottom).coerceAtLeast(1)
         val textHeight = fontMetrics.descent - fontMetrics.ascent
         val baseline = paddingTop + (contentHeight - textHeight) / 2f - fontMetrics.ascent
@@ -337,7 +345,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
 
     private fun measureWrappedText(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val effectPadding = paddingLeft + paddingRight + ceil(outlinePaint.strokeWidth * 2f).toInt()
-        val desiredWidth = ceil(fillPaint.measureText(lyricText)).toInt() + effectPadding
+        val desiredWidth = ceil(lyricTextWidth()).toInt() + effectPadding
         val measuredWidth = resolveSize(desiredWidth, widthMeasureSpec)
         val contentWidth = (measuredWidth - effectPadding).coerceAtLeast(1)
         if (wrappedLayout == null || wrappedContentWidth != contentWidth) {
@@ -475,18 +483,31 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         }
     }
 
+    private fun lyricTextWidth(): Float {
+        if (cachedTextWidth.isNaN()) cachedTextWidth = fillPaint.measureText(lyricText)
+        return cachedTextWidth
+    }
+
+    private fun lyricFontMetrics(): Paint.FontMetrics {
+        if (!fontMetricsValid) {
+            fillPaint.getFontMetrics(cachedFontMetrics)
+            fontMetricsValid = true
+        }
+        return cachedFontMetrics
+    }
+
     private fun startScrollIfNeeded() {
         if (wrapLongLines || !playbackActive || !screenOn || width <= 0 || lyricText.isBlank()) {
             return
         }
         val contentWidth = (width - paddingLeft - paddingRight - outlinePaint.strokeWidth * 2f)
             .coerceAtLeast(1f)
-        val overflow = (fillPaint.measureText(lyricText) - contentWidth).coerceAtLeast(0f)
+        val overflow = (lyricTextWidth() - contentWidth).coerceAtLeast(0f)
         if (!shouldStartScroll(
                 playbackActive = playbackActive,
                 viewWidthPx = width,
                 contentWidthPx = contentWidth,
-                textWidthPx = fillPaint.measureText(lyricText),
+                textWidthPx = lyricTextWidth(),
                 thresholdPx = dp(MIN_SCROLL_OVERFLOW_DP).toFloat()
             )
         ) {

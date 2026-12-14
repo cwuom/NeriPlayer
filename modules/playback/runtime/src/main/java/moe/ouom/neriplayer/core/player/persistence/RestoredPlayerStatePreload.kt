@@ -82,16 +82,6 @@ private fun buildRestoredStateSnapshot(
 ): RestoredPlayerStateSnapshot? {
     return runCatching {
         val playlist = data.playlist.map { persistedSong -> persistedSong.toSongItem() }
-        val currentlyUnreadableLocalCount = playlist.count { song ->
-            LocalSongSupport.isLocalSong(song, app) &&
-                !LocalPlaybackMediaResolver.isRestorableSong(song, app)
-        }
-        if (currentlyUnreadableLocalCount > 0) {
-            NPLogger.w(
-                "NERI-PlayerManager",
-                "restoreState: keeping $currentlyUnreadableLocalCount local songs even though they are not readable yet"
-            )
-        }
         val preferredSong = data.playlist.getOrNull(data.index)?.toSongItem()
         val currentIndex = when {
             playlist.isEmpty() -> -1
@@ -104,6 +94,11 @@ private fun buildRestoredStateSnapshot(
             else -> 0
         }
         val currentSong = playlist.getOrNull(currentIndex)
+        // 只探测马上要准备的那一首：逐首打开文件或查 URI 授权会随队列长度变慢，而恢复可能在主线程上等待
+        if (currentSong != null && LocalSongSupport.isLocalSong(currentSong, app) &&
+            !LocalPlaybackMediaResolver.isRestorableSong(currentSong, app)) {
+            NPLogger.w("NERI-PlayerManager", "restoreState: keeping the current local song even though it is not readable yet")
+        }
         val currentMediaUrl = if (currentSong == null) {
             null
         } else {

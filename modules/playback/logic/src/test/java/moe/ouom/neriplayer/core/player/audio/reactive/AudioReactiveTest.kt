@@ -63,6 +63,36 @@ class AudioReactiveTest {
     }
 
     @Test
+    fun `beat peak survives decay until the renderer takes it once`() {
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        reactive.enabled = true
+        reactive.handlePcmBuffer(pcm16(Short.MAX_VALUE, Short.MAX_VALUE), 1f, START_NS)
+        reactive.handlePcmBuffer(pcm16(0, 0), 1f, START_NS + FRAME_NS * 5)
+
+        assertTrue(reactive.beat.value < 0.75f)
+        assertEquals(1f, reactive.takeBeatPeak(), 0f)
+        assertEquals(0f, reactive.takeBeatPeak(), 0f)
+
+        reactive.handlePcmBuffer(pcm16(0, 0), 1f, START_NS + FRAME_NS * 6)
+        assertEquals(reactive.beat.value, reactive.takeBeatPeak(), 0f)
+    }
+
+    @Test
+    fun `flush and disable clear a pending beat peak`() {
+        val reactive = AudioReactiveController()
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        reactive.enabled = true
+        reactive.handlePcmBuffer(pcm16(Short.MAX_VALUE, Short.MAX_VALUE), 1f, START_NS)
+        reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        assertEquals(0f, reactive.takeBeatPeak(), 0f)
+
+        reactive.handlePcmBuffer(pcm16(Short.MAX_VALUE, Short.MAX_VALUE), 1f, START_NS)
+        reactive.enabled = false
+        assertEquals(0f, reactive.takeBeatPeak(), 0f)
+    }
+
+    @Test
     fun `disabled reactive ignores incoming pcm`() {
         val reactive = AudioReactiveController()
         reactive.teeSink.flush(44_100, 1, C.ENCODING_PCM_16BIT)

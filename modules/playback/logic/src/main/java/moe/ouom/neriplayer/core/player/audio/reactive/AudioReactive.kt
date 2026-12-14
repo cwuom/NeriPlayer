@@ -25,7 +25,6 @@ package moe.ouom.neriplayer.core.player.audio.reactive
  * Updated: 2025/8/16
  */
 
-
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +40,7 @@ object AudioReactive {
     val level: StateFlow<Float> get() = controller.level
     val beat: StateFlow<Float> get() = controller.beat
     val teeSink: TeeAudioProcessor.AudioBufferSink get() = controller.teeSink
+    fun takeBeatPeak(): Float = controller.takeBeatPeak()
 
     fun setEnabled(value: Boolean) { controller.enabled = value }
 
