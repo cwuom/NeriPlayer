@@ -120,7 +120,6 @@ import moe.ouom.neriplayer.util.search.playlistSearchValues
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
@@ -213,9 +212,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     var showExportAllSheet by remember { mutableStateOf(false) }
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsState()
-    val favoriteSongLookup = remember(allPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
-    }
+    val favoriteSongLookup = rememberFavoriteSongLookup(allPlaylists, context)
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsState()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)

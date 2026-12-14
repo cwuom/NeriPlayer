@@ -30,13 +30,22 @@ internal class FavoriteSongLookup(songs: List<SongItem>) {
     }
 }
 
-/** 收藏歌单变化时才重建索引，换歌和逐行判断只做查询，不再逐首扫描整个收藏 */
 @Composable
 internal fun rememberFavoriteSongLookup(
     playlists: List<LocalPlaylist>,
     context: Context
-): FavoriteSongLookup = remember(playlists, context) {
-    FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
+): FavoriteSongLookup = rememberLazyFavoriteSongLookup(playlists, context).value
+
+@Composable
+internal fun rememberLazyFavoriteSongLookup(
+    playlists: List<LocalPlaylist>,
+    context: Context
+): Lazy<FavoriteSongLookup> {
+    val favorites = remember(playlists, context) { FavoritesPlaylist.firstOrNull(playlists, context) }
+    // 其它歌单的编辑不影响收藏，按需读取的页面也无需在首屏提前构建索引
+    return remember(favorites) {
+        lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup(favorites?.songs.orEmpty()) }
+    }
 }
 
 private fun favoriteCandidateIds(song: SongItem): Set<Long> = buildSet {
