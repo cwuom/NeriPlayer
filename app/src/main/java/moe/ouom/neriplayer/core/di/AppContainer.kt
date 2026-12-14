@@ -452,6 +452,12 @@ object AppContainer {
         }
     }
 
+    internal val neteaseFavoriteSync by lazy {
+        moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
+            LocalPlaylistRepository.getInstance(application)
+        }
+    }
+
     val biliClient by lazy { BiliClient(biliCookieRepo, client = sharedOkHttpClient) }
 
     /** 歌曲百科仓库；数据源为网易云，其它来源返回 NotSupported。 */
@@ -697,7 +703,12 @@ object AppContainer {
         neteaseCookieRepo.cookieFlow
             .onEach { cookies ->
                 neteaseCookieRepo.withCurrentCookiesIfMatches(cookies) { currentCookies ->
+                    val favoriteSession = neteaseClient.openFavoriteSession()
                     neteaseClient.setPersistedCookies(currentCookies)
+                    neteaseFavoriteSync.invalidateAccount()
+                    if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
+                        scope.launch { neteaseFavoriteSync.refresh() }
+                    }
                 }
             }
             .launchIn(scope)

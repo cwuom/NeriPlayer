@@ -34,6 +34,21 @@ class UsbExclusiveOpenGateDiagnosticsTest {
     }
 
     @Test
+    fun `an unwrapped open error stays a failure after its cooldown expires`() {
+        val raw = "claim_interface_failed:iface=1:LIBUSB_ERROR_BUSY"
+        assertEquals(raw, usbExclusiveOpenFailure(raw))
+        assertEquals(raw, usbExclusiveOpenFailure("native_open_deferred:$raw remainingMs=17000"))
+        listOf(
+            "native_open_deferred:route_jitter remainingMs=1200",
+            "route_jitter",
+            "playback_parameters_require_system_processor",
+            "usb_exclusive_disabled",
+            " ",
+            null
+        ).forEach { reason -> assertNull(reason, usbExclusiveOpenFailure(reason)) }
+    }
+
+    @Test
     fun `cooldowns that only wait for usb to settle are not failures`() {
         listOf(
             "native_open_deferred:route_jitter remainingMs=1200",
