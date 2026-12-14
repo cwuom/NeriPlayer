@@ -189,11 +189,14 @@ internal class AndroidPlaybackServicePresentationPort(
 
     override fun releaseSessionAfterForegroundFailure(reason: String) {
         val session = mediaSession ?: return
+        // 置空后服务存活时的下一次启动会新建会话，不会继续把控制挂在已释放的会话上
+        mediaSession = null
         releaseSessionSafely(session, "media session release failed after FGS failure reason=$reason")
     }
 
     override fun releaseSessionForDestroy() {
         val session = mediaSession ?: return
+        mediaSession = null
         releaseSessionSafely(session, "media session release failed")
     }
 
@@ -271,8 +274,9 @@ internal class AndroidPlaybackServicePresentationPort(
         PlayerDependencies.presentation.publishWidgetProgress(context, state)
     }
 
+    // 会话释放后仍可能有排队的元数据、队列或状态更新到达，跳过即可，不能因此崩溃
     override fun setMetadata(metadata: MediaMetadata) {
-        requireSession().setMetadata(metadata)
+        mediaSession?.setMetadata(metadata)
     }
 
     override fun setQueue(
@@ -281,7 +285,7 @@ internal class AndroidPlaybackServicePresentationPort(
         currentItemTitleOverride: String?,
         currentItemSubtitleOverride: String?,
     ) {
-        requireSession().setQueue(
+        mediaSession?.setQueue(
             carMediaSessionQueue(
                 context = context,
                 songs = songs,
@@ -298,12 +302,13 @@ internal class AndroidPlaybackServicePresentationPort(
         CarArtworkProvider.publish(context, song, bitmap, source)?.toString()
 
     override fun setPlaybackState(state: PlaybackState) {
-        requireSession().setPlaybackState(state)
+        mediaSession?.setPlaybackState(state)
     }
 
     override fun dispatchMediaButtonIntent(intent: Intent?) {
         val keyEvent = mediaButtonKeyEvent(intent) ?: return
-        requireSession().controller.dispatchMediaButtonEvent(keyEvent)
+        val session = mediaSession ?: return
+        session.controller.dispatchMediaButtonEvent(keyEvent)
     }
 
     override fun elapsedRealtime(): Long = SystemClock.elapsedRealtime()
@@ -324,8 +329,6 @@ internal class AndroidPlaybackServicePresentationPort(
         session.isActive = false
         session.release()
     }
-
-    private fun requireSession(): MediaSession = checkNotNull(mediaSession)
 
     override fun sessionIdentity(): Any? = mediaSession
 
@@ -369,7 +372,7 @@ internal class AndroidPlaybackServicePresentationPort(
             .setOngoing(true)
             .setStyle(
                 Notification.MediaStyle()
-                    .setMediaSession(requireSession().sessionToken)
+                    .apply { mediaSession?.let { setMediaSession(it.sessionToken) } }
                     .setShowActionsInCompactView(0, 1, 2),
             )
             .applyForegroundServiceBehavior()

@@ -1808,6 +1808,8 @@ class AudioPlayerService : Service() {
         // 仍有车机绑定时 stopSelf 不会销毁服务，保留会话和观察任务以便重试
         if (carPlaybackBinding.isBound) return
         serviceScope.coroutineContext.cancelChildren()
+        // 收集器已取消、会话即将释放：服务若因更新的启动而存活，下一次启动要重新走完整的运行时准备
+        playerRuntimeReady = false
         releaseMediaSessionAfterForegroundFailure(reason)
         clearCarQueueIdentityCache()
         releasePlayerAfterForegroundFailure(reason, preservePlayerRuntime)

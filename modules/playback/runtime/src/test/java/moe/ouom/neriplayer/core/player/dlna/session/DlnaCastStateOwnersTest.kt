@@ -84,6 +84,19 @@ class DlnaCastStateOwnersTest {
     }
 
     @Test
+    fun `a pending track seek is read once and only for its own generation`() {
+        val seek = DlnaSeekState()
+
+        assertNull(seek.pendingTrackSeekFor(1L))
+        seek.deferTrackSeek(9_000L, 2L)
+
+        assertNull("another track's seek is not applied", seek.pendingTrackSeekFor(1L))
+        assertEquals(9_000L, seek.pendingTrackSeekFor(2L))
+        seek.clearPendingTrackSeek()
+        assertNull(seek.pendingTrackSeekFor(2L))
+    }
+
+    @Test
     fun `pending seek consumption keeps the latest requested seek intact`() {
         val seek = DlnaSeekState()
 

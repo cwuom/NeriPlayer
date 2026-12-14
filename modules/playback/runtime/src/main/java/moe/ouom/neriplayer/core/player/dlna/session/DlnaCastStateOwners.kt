@@ -212,6 +212,10 @@ internal class DlnaSeekState {
         pendingTrackSeekGen = generation
     }
 
+    /** 只读一次字段：判空后再用 !! 取值，中间可能被另一条线程清空 */
+    fun pendingTrackSeekFor(generation: Long): Long? =
+        pendingTrackSeekMs?.takeIf { pendingTrackSeekGen == generation }
+
     fun clearPendingTrackSeek() {
         pendingTrackSeekMs = null
         pendingTrackSeekGen = -1L

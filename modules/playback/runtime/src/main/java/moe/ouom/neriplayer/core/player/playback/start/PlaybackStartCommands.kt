@@ -55,7 +55,7 @@ internal class PlaybackStartCommands(
         localPlaylistId: Long? = null
     ) {
         lifecycle.ensureInitialized()
-        check(initialized) { "Call PlayerManager.initialize(application) first." }
+        if (!playerReadyForCommand()) return
         if (songs.isEmpty()) {
             NPLogger.w("NERI-Player", "playPlaylist called with EMPTY list")
             return
@@ -116,7 +116,7 @@ internal class PlaybackStartCommands(
         coverUrl: String
     ) {
         lifecycle.ensureInitialized()
-        check(initialized) { "Call PlayerManager.initialize(application) first." }
+        if (!playerReadyForCommand()) return
         val songs = videoInfo.pages.map { page -> buildBiliPartSong(page, videoInfo, coverUrl) }
         NPLogger.d(
             "NERI-PlayerManager",
@@ -127,13 +127,20 @@ internal class PlaybackStartCommands(
 
     fun playBiliVideoAsAudioImpl(videos: List<BiliVideoItem>, startIndex: Int) {
         lifecycle.ensureInitialized()
-        check(initialized) { "Call PlayerManager.initialize(application) first." }
+        if (!playerReadyForCommand()) return
         if (videos.isEmpty()) {
             NPLogger.w("NERI-Player", "playBiliVideoAsAudio called with EMPTY list")
             return
         }
         val songs = videos.map { it.toSongItem() }
         playPlaylistImpl(songs, startIndex)
+    }
+
+    /** 播放器初始化失败或回滚后仍未就绪时，点击只记日志，不能在主线程抛异常让应用崩溃 */
+    private fun playerReadyForCommand(): Boolean {
+        if (initialized) return true
+        NPLogger.w("NERI-Player", "playback command ignored: player is not initialized")
+        return false
     }
 
     fun playFromQueueImpl(
