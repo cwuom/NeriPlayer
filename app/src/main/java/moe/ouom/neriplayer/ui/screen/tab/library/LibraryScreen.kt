@@ -46,7 +46,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
+import moe.ouom.neriplayer.ui.component.navigation.useCompactCarHeader
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
@@ -63,7 +64,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -478,6 +478,7 @@ fun LibraryScreen(
     val windowWidthDp = currentWindowWidthDp()
     val isTabletLayout = windowWidthDp >= 720.dp
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 0.dp
+    val headerGap = if (useCompactCarHeader()) 0.dp else 12.dp
 
     LibraryPagerTabSync(pagerState, tabOrder, initialTab, onTabChange)
 
@@ -488,14 +489,10 @@ fun LibraryScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LargeTopAppBar(
+        NeriLargeTopAppBar(
             title = { Text(stringResource(CoreCommonR.string.library_title)) },
             modifier = Modifier.scrollToTopOnTitleBarTap(scrollLibraryToTop),
             scrollBehavior = scrollBehavior,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent
-            ),
             actions = {
                 HapticIconButton(onClick = onOpenStats) {
                     Icon(
@@ -520,7 +517,7 @@ fun LibraryScreen(
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier
                 // 底部不留外边距，列表要延伸到手势条下方
-                .padding(start = pageHorizontalPadding, end = pageHorizontalPadding, top = 12.dp)
+                .padding(start = pageHorizontalPadding, end = pageHorizontalPadding, top = headerGap)
                 .widthIn(max = 1180.dp)
                 .fillMaxWidth()
                 .weight(1f)

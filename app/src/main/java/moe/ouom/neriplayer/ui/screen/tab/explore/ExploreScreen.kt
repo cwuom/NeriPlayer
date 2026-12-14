@@ -108,7 +108,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -820,14 +820,10 @@ fun ExploreScreen(
             )
         },
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
                 modifier = Modifier.scrollToTopOnTitleBarTap(scrollExploreToTop),
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
@@ -1524,13 +1520,9 @@ private fun ExploreOfflineContent(topAppBarState: TopAppBarState) {
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
