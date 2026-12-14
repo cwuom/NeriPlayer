@@ -48,9 +48,13 @@
       "kotlinx.coroutines.flow.*",
       "androidx.media3.common.*",
       "androidx.media3.exoplayer.audio.TeeAudioProcessor",
-      "androidx.media3.exoplayer.audio.TeeAudioProcessor$AudioBufferSink"
+      "androidx.media3.exoplayer.audio.TeeAudioProcessor$AudioBufferSink",
+      "java.util.concurrent.atomic.AtomicInteger"
     ],
-    "bridges": {}
+    "bridges": {},
+    "reasons": {
+      "java.util.concurrent.atomic.AtomicInteger": "音频线程写入、渲染线程取走的节拍峰值需要无锁交换，不能在音频回调里加锁"
+    }
   },
   {
     "name": "playback-queue",

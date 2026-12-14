@@ -89,6 +89,15 @@ internal class AudioReactiveController {
 
     fun takeBeatPeak(): Float = Float.fromBits(beatPeakBits.getAndSet(0))
 
+    /** 音频线程只抬高峰值，渲染线程取走后清零；非负 float 的位模式与数值同序，可以直接比较 */
+    private fun holdBeatPeak(value: Float) {
+        val next = value.toRawBits()
+        while (true) {
+            val held = beatPeakBits.get()
+            if (next <= held || beatPeakBits.compareAndSet(held, next)) return
+        }
+    }
+
     val teeSink = object : TeeAudioProcessor.AudioBufferSink {
         override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
             this@AudioReactiveController.sampleRate = sampleRateHz
@@ -184,7 +193,7 @@ internal class AudioReactiveController {
 
     private fun publishBeat(value: Float) {
         _beat.value = value
-        beatPeakBits.accumulateAndGet(value.toRawBits()) { held, next -> if (next > held) next else held }
+        holdBeatPeak(value)
     }
 
     private fun resetBeat() {
