@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.baselineprofile
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.SystemClock
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
@@ -113,10 +114,8 @@ internal fun MacrobenchmarkScope.openBenchmarkPlaylist() {
     // 切标签动画期间点击可能落空，等界面空闲后再点，仍未打开就重试一次
     repeat(PLAYLIST_OPEN_ATTEMPTS) {
         device.waitForIdle()
-        val playlist = device.wait(Until.findObject(By.text(BENCHMARK_PLAYLIST_NAME)), UI_TIMEOUT_MS)
-            ?: error("benchmark playlist not listed")
-        playlist.click()
-        if (awaitTrackRows().size >= MIN_LISTED_TRACKS) {
+        clickBenchmarkPlaylist()
+        if (awaitTrackRows(prepareViewport = true).size >= MIN_LISTED_TRACKS) {
             device.waitForIdle()
             return
         }
@@ -154,21 +153,79 @@ private val benchmarkTrackTitle: Pattern = Pattern.compile("track-\\d{4}")
 // 歌单首屏至少露出这么多行才算打开；迷你播放器最多再贡献一个同名文本
 private const val MIN_LISTED_TRACKS = 5
 private const val ROW_POLL_INTERVAL_MS = 200L
+private const val MAX_REVEAL_SCROLLS = 2
+private const val REVEAL_ROWS_STEPS = 100
 
-/** 轮询到首屏行数足够或超时（未预编译时 2000 首歌单首开明显更慢），按从上到下排序返回。 */
-private fun MacrobenchmarkScope.awaitTrackRows(): List<UiObject2> {
+// 切页动画还没结束时，界面可能已经空闲，等歌单或列表的位置稳定再操作
+private fun MacrobenchmarkScope.clickBenchmarkPlaylist() {
     val deadline = SystemClock.uptimeMillis() + UI_TIMEOUT_MS
-    var rows = emptyList<UiObject2>()
+    var previous: Rect? = null
+    var scrollsLeft = MAX_REVEAL_SCROLLS
     while (SystemClock.uptimeMillis() < deadline) {
-        rows = try {
-            device.findObjects(By.text(benchmarkTrackTitle)).sortedBy { it.visibleBounds.top }
+        try {
+            val row = device.findObject(By.text(BENCHMARK_PLAYLIST_NAME))
+            // 短屏下歌单可能被迷你播放器挡住，选较高的列表以避开横向标签栏
+            val bounds = row?.visibleBounds ?: device.findObjects(By.scrollable(true))
+                .map { it.visibleBounds }.maxByOrNull { it.height() }
+            if (bounds != null && bounds == previous) {
+                if (row != null) {
+                    row.click()
+                    return
+                }
+                // 首次滑动有时只收起大标题
+                if (scrollsLeft > 0) {
+                    scrollsLeft--
+                    revealRows(bounds)
+                }
+            }
+            previous = bounds
         } catch (_: StaleObjectException) {
-            emptyList()
+            // 恢复队列时列表可能重新创建，仍在本次等待期限内重新定位
+            previous = null
         }
-        if (rows.size >= MIN_LISTED_TRACKS) return rows
         Thread.sleep(ROW_POLL_INTERVAL_MS)
     }
-    return rows
+    error("benchmark playlist not listed")
+}
+
+// 在列表中间滑动，避开上下操作栏
+private fun MacrobenchmarkScope.revealRows(bounds: Rect) {
+    val x = bounds.centerX()
+    val y = bounds.centerY()
+    device.swipe(x, y, x, y - bounds.height() / 3, REVEAL_ROWS_STEPS)
+    device.waitForIdle()
+}
+
+// 合成曲名都占一行，高度不一说明有标题被遮住，迷你播放器里的同名文本也不能点击
+private fun MacrobenchmarkScope.hasPlaylistTargets(rows: List<UiObject2>): Boolean {
+    val targets = rows.take(MIN_LISTED_TRACKS - 1)
+    if (targets.map { it.visibleBounds.height() }.distinct().size != 1) return false
+    val tracks = device.findObjects(By.text(benchmarkTrackTitle).hasAncestor(By.scrollable(true)))
+    return targets.all { it in tracks }
+}
+
+/** 轮询到首屏行数足够或超时（未预编译时 2000 首歌单首开明显更慢），按从上到下排序返回。 */
+private fun MacrobenchmarkScope.awaitTrackRows(prepareViewport: Boolean = false): List<UiObject2> {
+    val deadline = SystemClock.uptimeMillis() + UI_TIMEOUT_MS
+    var scrollsLeft = if (prepareViewport) MAX_REVEAL_SCROLLS else 0
+    var rows = emptyList<UiObject2>()
+    while (SystemClock.uptimeMillis() < deadline) {
+        try {
+            rows = device.findObjects(By.text(benchmarkTrackTitle)).sortedBy { it.visibleBounds.top }
+            if (rows.size >= MIN_LISTED_TRACKS && (!prepareViewport || hasPlaylistTargets(rows))) return rows
+            if (scrollsLeft > 0 && rows.isNotEmpty()) {
+                val list = device.findObject(By.scrollable(true).hasDescendant(By.text(benchmarkTrackTitle)))
+                if (list != null) {
+                    scrollsLeft--
+                    revealRows(list.visibleBounds)
+                }
+            }
+        } catch (_: StaleObjectException) {
+            rows = emptyList()
+        }
+        Thread.sleep(ROW_POLL_INTERVAL_MS)
+    }
+    return if (prepareViewport) emptyList() else rows
 }
 
 // 播放页标题栏的收藏按钮只在播放页出现；循环按钮平板横屏的迷你播放器上也有，返回后仍可见，不能用来判断开合
