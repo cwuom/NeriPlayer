@@ -26,6 +26,14 @@ class UsbReattachAvailabilityTest {
     }
 
     @Test
+    fun `disabled routing already proves the selected dac is permitted`() {
+        // 诊断里排在前面的可能是另一台未授权的音频设备
+        val availability = diagnostics(routingAbsent = true, hostPermission = false).toReattachAvailability()
+
+        assertEquals(UsbReattachAvailability(false, true, true), availability)
+    }
+
+    @Test
     fun `no output and no host report nothing available`() {
         val availability = diagnostics(canRequestPermission = true).toReattachAvailability()
 
