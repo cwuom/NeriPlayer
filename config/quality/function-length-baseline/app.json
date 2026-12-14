@@ -68,7 +68,7 @@
     "NowPlayingQueueSheet(List<PlayerQueueDisplayItem>,Int,Boolean,Boolean,()->Unit,(()->Unit)?)": 464
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt": {
-    "NowPlayingScreen(()->Unit,(()->Unit)?,Boolean,(Boolean)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(PlaylistSummary)->Unit,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,List<String>,String?,(()->Unit)?)": 1422
+    "NowPlayingScreen(()->Unit,(()->Unit)?,Boolean,(Boolean)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(PlaylistSummary)->Unit,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,List<String>,String?,(()->Unit)?)": 1412
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/actions/BiliVideoSkipIntervalsContent.kt": {
     "BiliVideoSkipIntervalsContent(String,Any,suspend()->List<BiliVideoSkipTargetOption>,()->Unit,Modifier,BiliVideoSkipTarget?,Long?,BiliVideoSkipTarget?,Boolean,(()->Unit)?,((Long)->Unit)?)": 527

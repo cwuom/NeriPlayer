@@ -186,6 +186,7 @@ import moe.ouom.neriplayer.util.platform.AMBIENT_REFRESH_RATE_IDLE_MS
 import moe.ouom.neriplayer.util.platform.applyPreferredHighRefreshRate
 import moe.ouom.neriplayer.util.platform.isAmbientRefreshRateIdle
 import moe.ouom.neriplayer.util.platform.isCarUiMode
+import moe.ouom.neriplayer.util.platform.orientationPolicySmallestWidthDp
 import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
@@ -1334,9 +1335,11 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
 
     private fun applyNowPlayingOrientation() {
         // 临时方向优先，否则手机竖屏锁会在转屏后的配置回调里把它改回去
-        val config = resources.configuration
         val orientation = resolveActivityOrientation(
-            policyOrientation = nowPlayingOrientationState.requestedOrientation(config.smallestScreenWidthDp, config.uiMode),
+            policyOrientation = nowPlayingOrientationState.requestedOrientation(
+                orientationPolicySmallestWidthDp(),
+                resources.configuration.uiMode
+            ),
             temporaryOrientation = temporaryOrientation
         )
         if (requestedOrientation != orientation) requestedOrientation = orientation
@@ -1421,6 +1424,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             return
         }
         AppContainer.listenTogetherSessionManager.onApplicationForegrounded()
+        lifecycleScope.launch { AppContainer.neteaseFavoriteSync.refresh() }
         startPendingExternalAudioServiceIfNeeded()
     }
 

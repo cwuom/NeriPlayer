@@ -3,11 +3,15 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import android.content.Context
+import android.hardware.usb.UsbManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.audio.AudioSink
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -32,6 +36,7 @@ import org.mockito.Mockito.`when`
 
 class UsbExclusiveAudioSinkFallbackTest {
     private val fallbackSink = mock(AudioSink::class.java)
+    private val originalOutput = PlayerManager.playerPreferences.output
     private val sinkRouteOwner = mock(UsbSinkRouteOwner::class.java)
     private lateinit var originalSinkRouteOwner: UsbSinkRouteOwner
     private lateinit var originalTransitionOwner: UsbRouteTransitionOwner
@@ -49,7 +54,7 @@ class UsbExclusiveAudioSinkFallbackTest {
             usbSinkRouteOwner = originalSinkRouteOwner,
             usbRouteTransitionOwner = originalTransitionOwner
         )
-        PlayerManager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = false) }
+        PlayerManager.playerPreferences.updateOutput { originalOutput }
         PlayerManager.markUsbExclusivePlaybackPreparing(false, "test_reset")
         UsbExclusiveAudioPathTracker.updateRequested(enabled = false)
         UsbExclusiveAudioPathTracker.clearForcedSystemFallback()
@@ -229,6 +234,63 @@ class UsbExclusiveAudioSinkFallbackTest {
     }
 
     @Test
+    fun `mixed playback without a DAC negotiates system PCM and finishes preparing`() {
+        val sink = mixedSinkWithoutDac()
+        val format = rawPcmFormat()
+        `when`(fallbackSink.supportsFormat(format)).thenReturn(true)
+        `when`(fallbackSink.getFormatSupport(format)).thenReturn(AudioSink.SINK_FORMAT_SUPPORTED_WITH_TRANSCODING)
+        PlayerManager.markUsbExclusivePlaybackPreparing(true, "playback_start")
+
+        assertTrue(sink.supportsFormat(format))
+        assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_WITH_TRANSCODING, sink.getFormatSupport(format))
+        sink.play()
+        sink.configure(format, 0, null)
+        val pcm = ByteBuffer.allocateDirect(4)
+        `when`(fallbackSink.handleBuffer(pcm, 0L, 1)).thenReturn(true)
+
+        verify(fallbackSink).configure(format, 0, null)
+        verify(fallbackSink).play()
+        assertTrue(sink.handleBuffer(pcm, 0L, 1))
+        assertTrue(sink.isPlayingSystemPcm())
+        assertFalse(PlayerManager.usbExclusivePlaybackPreparingFlow.value)
+    }
+
+    @Test
+    fun `mixed playback does not advertise PCM the system cannot play without a DAC`() {
+        val sink = mixedSinkWithoutDac()
+        assertFalse(sink.supportsFormat(rawPcmFormat()))
+        assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(rawPcmFormat()))
+    }
+
+    @Test
+    fun `disabling mixed playback blocks further system writes in exclusive mode`() {
+        val sink = mixedSinkWithoutDac()
+        sink.configure(rawPcmFormat(), 0, null)
+        sink.play()
+        verify(fallbackSink).play()
+        PlayerManager.playerPreferences.updateOutput { it.copy(allowMixedPlaybackEnabled = false) }
+
+        val pcm = ByteBuffer.allocateDirect(4)
+        assertFalse(sink.handleBuffer(pcm, 0L, 1))
+        verify(fallbackSink, never()).handleBuffer(pcm, 0L, 1)
+    }
+
+    @Test
+    fun `mixed playback never redirects a detached DAC to the system speaker`() {
+        val sink = mixedSinkWithoutDac()
+        UsbExclusiveAudioPathTracker.forceSystemFallback("usb_device_detached")
+        `when`(fallbackSink.supportsFormat(rawPcmFormat())).thenReturn(true)
+
+        assertFalse(sink.supportsFormat(rawPcmFormat()))
+        sink.configure(rawPcmFormat(), 0, null)
+        sink.play()
+
+        verify(fallbackSink, never()).configure(any(), eq(0), any())
+        verify(fallbackSink, never()).play()
+        assertEquals("usb_device_detached", UsbExclusiveAudioPathTracker.state.value.fallbackReason)
+    }
+
+    @Test
     fun `system output rejects pcm the fallback cannot play`() {
         `when`(fallbackSink.supportsFormat(rawPcmFormat())).thenReturn(false)
         val sink = createSink()
@@ -240,6 +302,25 @@ class UsbExclusiveAudioSinkFallbackTest {
         mockingDetails(sinkRouteOwner).invocations
             .filter { it.method.name == "schedule" }
             .map { "${it.arguments[0]}:allowWhilePlaying=${it.arguments[1]}" }
+
+    private fun mixedSinkWithoutDac(): UsbExclusiveAudioSink {
+        PlayerManager.playerPreferences.updateOutput {
+            it.copy(usbExclusivePlaybackEnabled = true, allowMixedPlaybackEnabled = true)
+        }
+        UsbExclusiveAudioPathTracker.updateRequested(enabled = true)
+        val context = mock(Context::class.java)
+        val usbManager = mock(UsbManager::class.java)
+        val audioManager = mock(AudioManager::class.java)
+        val bluetooth = mock(AudioDeviceInfo::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(Context.USB_SERVICE)).thenReturn(usbManager)
+        `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(audioManager)
+        `when`(usbManager.deviceList).thenReturn(hashMapOf())
+        `when`(bluetooth.type).thenReturn(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(bluetooth.isSink).thenReturn(true)
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(bluetooth))
+        return UsbExclusiveAudioSink(context, fallbackSink, observeSystemVolume = false)
+    }
 
     private fun createSink(): UsbExclusiveAudioSink {
         val context = mock(Context::class.java)

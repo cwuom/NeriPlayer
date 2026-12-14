@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.usb.device
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -92,6 +93,44 @@ class UsbExclusivePermittedDeviceAccessTest {
 
         `when`(usbManager.deviceList).thenThrow(IllegalStateException("usb service died"))
         assertNull(openPermittedUsbAudioDevice(context(usbManager)))
+    }
+
+    @Test
+    fun `only a confirmed absence of both USB hosts and outputs allows mixed system audio`() {
+        attach()
+        val audioManager = audioManager(audioOutput(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Speaker"))
+        val context = context(usbManager, audioManager)
+        assertTrue(hasNoUsbAudioDevice(context))
+
+        attach(usbDevice("/dev/bus/usb/001/002", "Locked DAC", streamingInterface()))
+        assertFalse(hasNoUsbAudioDevice(context))
+
+        attach()
+        val output = audioOutput(4, AudioDeviceInfo.TYPE_USB_HEADSET, "USB headset")
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(output))
+        assertFalse(hasNoUsbAudioDevice(context))
+    }
+
+    @Test
+    fun `a missing USB service only confirms absence on devices without USB host support`() {
+        val context = context(usbService = null, audioService = audioManager())
+        val packages = mock(PackageManager::class.java)
+        `when`(context.packageManager).thenReturn(packages)
+        `when`(packages.hasSystemFeature(PackageManager.FEATURE_USB_HOST)).thenReturn(true)
+        assertFalse(hasNoUsbAudioDevice(context))
+        `when`(packages.hasSystemFeature(PackageManager.FEATURE_USB_HOST)).thenReturn(false)
+        assertTrue(hasNoUsbAudioDevice(context))
+    }
+
+    @Test
+    fun `failed device queries do not authorize mixed system output`() {
+        val audioManager = audioManager()
+        val context = context(usbManager, audioManager)
+        `when`(usbManager.deviceList).thenThrow(IllegalStateException("usb service died"))
+        assertFalse(hasNoUsbAudioDevice(context))
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+            .thenThrow(IllegalStateException("audio server died"))
+        assertFalse(hasNoUsbAudioDevice(context))
     }
 
     @Test
