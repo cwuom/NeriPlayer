@@ -149,7 +149,9 @@ internal class FilePlaybackStatsPendingStore(
     private fun readCursor(): Cursor {
         val file = cursorFile()
         rejectSymlink(file)
-        if (!file.exists()) {
+        // 断电或进程被杀后可能留下空游标，它和缺失一样没有可信内容
+        // 没有帧时等同全新日志，可以安全重建；还有帧就继续拒绝，避免重复或丢失计数
+        if (!file.exists() || file.length() == 0L) {
             Files.newDirectoryStream(directory.toPath(), "*.delta").use {
                 if (it.iterator().hasNext()) throw IOException("Playback journal frames have no trusted cursor")
             }
