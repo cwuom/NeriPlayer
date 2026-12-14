@@ -43,6 +43,16 @@ internal fun usbExclusiveDeferredOpenFailure(reason: String?): String? {
     return cause.takeIf { it.usbExclusiveErrorCode() in OPEN_FAILURE_CODES }
 }
 
+/**
+ * 回退原因或原生错误里的真实打开失败：冷却包着的先解包，未包装的原始错误直接按错误码判断。
+ * 冷却到期后原始错误还在，设置页不能因为冷却消失就退回"系统回退"
+ */
+internal fun usbExclusiveOpenFailure(reason: String?): String? {
+    val normalized = reason?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (normalized.startsWith(DEFERRED_OPEN_PREFIX)) return usbExclusiveDeferredOpenFailure(normalized)
+    return normalized.takeIf { it.usbExclusiveErrorCode() in OPEN_FAILURE_CODES }
+}
+
 /** native 失败后停播时给用户的提示，按真实原因挑文案，不再一律说"USB 传输暂不可用" */
 @StringRes
 internal fun usbExclusiveNativeFailureMessageResId(reason: String): Int {
