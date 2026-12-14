@@ -39,6 +39,7 @@ private val NowPlayingCompactLandscapeHeight = 520.dp
 private val NowPlayingExpandedPlayerPaneMaxWidth = 500.dp
 private val NowPlayingCompactPlayerPaneMaxWidth = 340.dp
 private val NowPlayingPhoneLandscapeMinimumContentHeight = 240.dp
+internal val NowPlayingShortPortraitHeight = 480.dp
 private val NowPlayingTabletPortraitFixedContentReserve = 480.dp
 private val NowPlayingTabletPortraitCoverMaxSize = 336.dp
 internal val NowPlayingTabletPortraitContentMaxWidth = 560.dp
@@ -605,51 +606,56 @@ private fun NowPlayingWideLyricPane(
     }
 }
 
-/**
- * 手机竖屏先量顶栏、封面下方的歌名到播放键和底部工具栏, 封面在原有尺寸和剩余高度之间取小;
- * 按顺序测量的 Column 在偏矮的竖屏上会让封面占满高度, 最后测量的工具栏被压成没有图标的空底座
- */
+// 普通竖屏为歌词保留中间区域，紧凑和沉浸模式把这部分高度让给封面
 @Composable
-internal fun NowPlayingPhonePortraitLayout(
+internal fun NowPlayingPortraitLayout(
     modifier: Modifier,
     beforeCoverSpacing: Dp,
     topBar: @Composable () -> Unit,
     cover: @Composable () -> Unit,
     leadingContent: @Composable ColumnScope.() -> Unit,
-    middleContent: @Composable ColumnScope.() -> Unit,
+    middleContent: (@Composable ColumnScope.() -> Unit)? = null,
     trailingContent: @Composable ColumnScope.() -> Unit
 ) {
     val viewport = currentNowPlayingCoverViewport()
+    val fillCover = middleContent == null
+    val scroll = rememberScrollState()
     Layout(
-        modifier = modifier.testTag("nowPlayingPhonePortraitLayout"),
+        modifier = modifier
+            .testTag(if (fillCover) "nowPlayingImmersivePortraitLayout" else "nowPlayingPhonePortraitLayout")
+            .fillMaxSize()
+            .verticalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE),
         content = {
             Box { topBar() }
-            Box(Modifier.testTag("nowPlayingPhonePortraitCover")) { cover() }
+            Box(Modifier.testTag(if (fillCover) "nowPlayingImmersiveCover" else "nowPlayingPhonePortraitCover")) {
+                cover()
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally, content = leadingContent)
-            Column(horizontalAlignment = Alignment.CenterHorizontally, content = middleContent)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { middleContent?.invoke(this) }
             Column(horizontalAlignment = Alignment.CenterHorizontally, content = trailingContent)
         }
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val childConstraints = Constraints(maxWidth = width)
         val (topBarMeasurable, coverMeasurable, leadingMeasurable, middleMeasurable, trailingMeasurable) =
             measurables
         val topBarPlaceable = topBarMeasurable.measure(childConstraints)
         val leadingPlaceable = leadingMeasurable.measure(childConstraints)
         val trailingPlaceable = trailingMeasurable.measure(childConstraints)
-        val coverTop = topBarPlaceable.height + beforeCoverSpacing.roundToPx()
-        val coverAvailableHeight = (height - coverTop).coerceAtLeast(0)
-        val coverBudget = (coverAvailableHeight - leadingPlaceable.height - trailingPlaceable.height)
-            .coerceAtLeast(0)
-        // 高度充足时保持原来按顶栏以下高度算出的边长, 只有放不下时才收进剩余预算
-        val preferredCoverSize = resolveNowPlayingCoverSize(
-            viewport.wideLandscape, viewport.landscape, viewport.windowWidth,
-            width.toDp(), coverAvailableHeight.toDp()
-        ).roundToPx()
-        val coverPlaceable = coverMeasurable.measure(
-            childConstraints.copy(maxHeight = minOf(preferredCoverSize, coverBudget))
-        )
+        // fillMaxSize 在滚动容器外固定视窗下限，控件本身也放不下时才需要滚动
+        val fixedHeight = topBarPlaceable.height + leadingPlaceable.height + trailingPlaceable.height
+        val height = maxOf(constraints.minHeight, fixedHeight)
+        val spacing = minOf(beforeCoverSpacing.roundToPx(), height - fixedHeight)
+        val coverTop = topBarPlaceable.height + spacing
+        val coverBudget = height - fixedHeight - spacing
+        val maxCoverHeight = if (fillCover) coverBudget else {
+            val preferredSize = resolveNowPlayingCoverSize(
+                viewport.wideLandscape, viewport.landscape, viewport.windowWidth,
+                width.toDp(), (height - coverTop).toDp()
+            )
+            minOf(preferredSize.roundToPx(), coverBudget)
+        }
+        val coverPlaceable = coverMeasurable.measure(childConstraints.copy(maxHeight = maxCoverHeight))
         // 歌词和置底留白共享剩余高度, 和原来 Column 的权重分配一致
         val middleHeight = (coverBudget - coverPlaceable.height).coerceAtLeast(0)
         val middlePlaceable = middleMeasurable.measure(

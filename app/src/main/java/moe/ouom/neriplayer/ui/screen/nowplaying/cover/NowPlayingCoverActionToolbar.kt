@@ -124,7 +124,8 @@ private fun toolbarHorizontalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
 private fun toolbarPortraitHorizontalInset(compactPortrait: Boolean): Dp =
     if (compactPortrait) 4.dp else 16.dp
 
-private fun toolbarVerticalInset(wideLandscape: Boolean): Dp = if (wideLandscape) 0.dp else 8.dp
+private fun toolbarVerticalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
+    if (spec.wideLandscape || spec.compactHeight) 0.dp else 8.dp
 
 private fun toolbarBottomInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
     if (spec.wideLandscape) 0.dp else toolbarPortraitBottomInset(spec.docked)
@@ -185,7 +186,7 @@ internal fun NowPlayingCoverActionToolbar(
             )
             .padding(
                 horizontal = toolbarHorizontalInset(spec),
-                vertical = toolbarVerticalInset(spec.wideLandscape)
+                vertical = toolbarVerticalInset(spec)
             )
             .padding(bottom = toolbarBottomInset(spec)),
         horizontalAlignment = Alignment.CenterHorizontally

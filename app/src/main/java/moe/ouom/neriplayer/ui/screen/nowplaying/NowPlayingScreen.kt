@@ -49,7 +49,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -91,7 +90,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -412,47 +410,6 @@ internal fun hasPublishedManagedDownload(
 
 internal fun hasCachedLocalDownload(song: SongItem): Boolean {
     return hasPublishedManagedDownload(song)
-}
-
-@Composable
-private fun NowPlayingImmersivePortraitLayout(
-    modifier: Modifier,
-    beforeCoverSpacing: Dp,
-    topBar: @Composable () -> Unit,
-    cover: @Composable () -> Unit,
-    leadingContent: @Composable ColumnScope.() -> Unit,
-    trailingContent: @Composable ColumnScope.() -> Unit
-) {
-    Layout(
-        modifier = modifier.testTag("nowPlayingImmersivePortraitLayout"),
-        content = {
-            Box { topBar() }
-            Box(Modifier.testTag("nowPlayingImmersiveCover")) { cover() }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, content = leadingContent)
-            Column(horizontalAlignment = Alignment.CenterHorizontally, content = trailingContent)
-        }
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val (topBarMeasurable, coverMeasurable, leadingMeasurable, trailingMeasurable) = measurables
-        val topBarPlaceable = topBarMeasurable.measure(childConstraints)
-        val leadingPlaceable = leadingMeasurable.measure(childConstraints)
-        val trailingPlaceable = trailingMeasurable.measure(childConstraints)
-        val coverTop = topBarPlaceable.height + beforeCoverSpacing.roundToPx()
-        // 先为真实文字和操作区留足高度，再让封面使用剩余空间
-        val coverHeight = (height - coverTop - leadingPlaceable.height -
-            trailingPlaceable.height).coerceAtLeast(0)
-        val coverPlaceable = coverMeasurable.measure(childConstraints.copy(maxHeight = coverHeight))
-        layout(width, height) {
-            topBarPlaceable.placeRelative((width - topBarPlaceable.width) / 2, 0)
-            coverPlaceable.placeRelative((width - coverPlaceable.width) / 2, coverTop)
-            leadingPlaceable.placeRelative((width - leadingPlaceable.width) / 2,
-                coverTop + coverPlaceable.height)
-            trailingPlaceable.placeRelative((width - trailingPlaceable.width) / 2,
-                height - trailingPlaceable.height)
-        }
-    }
 }
 
 @OptIn(
@@ -1658,7 +1615,7 @@ fun NowPlayingScreen(
                                 )
                                 // 竖屏平板只有沉浸模式会走到这里, 底部工具栏和控件之间留出呼吸空间
                                 if (tabletPortrait) Spacer(Modifier.height(NowPlayingTabletImmersiveToolbarSpacing))
-                                coverToolbar(false)
+                                coverToolbar(useCompactPortraitLayout && windowHeightDp <= NowPlayingShortPortraitHeight)
                             }
 
                             // 手机竖屏保留原来的控件顺序和封面歌词
@@ -1747,7 +1704,7 @@ fun NowPlayingScreen(
                                 }
                             } else if (immersiveMode || useCompactPortraitLayout) {
                                 val immersiveLayout: @Composable (Modifier) -> Unit = { modifier ->
-                                    NowPlayingImmersivePortraitLayout(
+                                    NowPlayingPortraitLayout(
                                         modifier = modifier,
                                         beforeCoverSpacing = coverPagePresentation.beforeCoverSpacing,
                                         topBar = coverTopBar,
@@ -1769,7 +1726,7 @@ fun NowPlayingScreen(
                                     immersiveLayout(contentModifier)
                                 }
                             } else {
-                                NowPlayingPhonePortraitLayout(
+                                NowPlayingPortraitLayout(
                                     modifier = contentModifier,
                                     beforeCoverSpacing = coverPagePresentation.beforeCoverSpacing,
                                     topBar = coverTopBar,
