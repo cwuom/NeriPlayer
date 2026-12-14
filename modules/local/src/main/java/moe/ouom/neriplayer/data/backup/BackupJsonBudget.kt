@@ -203,7 +203,7 @@ private class BackupJsonBudget(private val limits: BackupJsonLimits) {
         const val MAX_ROOT_FIELDS = 65_536L
         const val MAX_ROOT_NAME_CHARACTERS = 16L * 1024 * 1024
         val METADATA_FIELDS = setOf("version", "timestamp", "playlists", "recentPlays", "playbackStatsClearedAt",
-            "legacyLyricCandidates", "lyricOverrides", "exportDate")
+            "legacyLyricCandidates", "lyricOverrides", "dislikeEntries", "dislikeDeletions", "exportDate")
         val STATISTICS_FIELDS = setOf("playbackStats", "playbackStatBuckets")
     }
 }

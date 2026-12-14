@@ -32,7 +32,11 @@ data class SyncData(
     @ProtoNumber(16) val localPlaylistPlaybackBuckets: List<SyncLocalPlaylistPlaybackBucket> = emptyList(),
     @ProtoNumber(17) val biliVideoSkipRules: List<SyncBiliVideoSkipRule> = emptyList(),
     @ProtoNumber(18) val lyricOverrides: List<SyncSong> = emptyList(),
-    @ProtoNumber(19) val playlistUsageDeletions: List<SyncPlaylistUsageDeletion> = emptyList()
+    @ProtoNumber(19) val playlistUsageDeletions: List<SyncPlaylistUsageDeletion> = emptyList(),
+    // 编号 20、21 为「不喜欢」名单新增，1~19 保持原位不动：
+    // 老客户端读到不认识的编号直接忽略，新客户端读到缺失编号取默认空列表
+    @ProtoNumber(20) val dislikeEntries: List<SyncDislikeEntry> = emptyList(),
+    @ProtoNumber(21) val dislikeDeletions: List<SyncDislikeDeletion> = emptyList()
 )
 
 @Serializable

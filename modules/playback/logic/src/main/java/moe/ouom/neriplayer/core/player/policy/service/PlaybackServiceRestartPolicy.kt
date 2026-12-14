@@ -11,9 +11,11 @@ fun shouldKeepPlaybackServiceSticky(
     return hasResumableQueue || foregroundPlaybackRequired || listenTogetherSessionActive
 }
 
+/** 媒体按键是一次性操作，若由系统保留重投，进程重启后旧按键会和新按键一起执行 */
 fun shouldUseStickyStartModeWhilePlayerRuntimeInitializes(
     hasExplicitAction: Boolean,
-): Boolean = !hasExplicitAction
+    isMediaButton: Boolean = false,
+): Boolean = !hasExplicitAction || isMediaButton
 
 /**
  * 前台提升失败时是否应保留 PlayerManager 运行时

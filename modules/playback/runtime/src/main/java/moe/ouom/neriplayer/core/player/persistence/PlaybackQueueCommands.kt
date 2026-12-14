@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
@@ -31,6 +32,8 @@ internal class PlaybackQueueCommands(
     private val playbackAttempt: PlaybackAttemptOwner,
     private val heartbeat: PlaybackHeartbeat,
     private val persistence: PlayerStatePersistence,
+    // 改队列后下一首可能换了，预取要跟着重新对准，否则切到下一首时是冷启动
+    private val genericUrlPrefetch: GenericUrlPrefetchOwner,
     private val port: PlaybackQueueCommandsPort
 ) {
     internal fun currentQueueDisplaySnapshotImpl(): PlayerQueueDisplayState {
@@ -168,6 +171,7 @@ internal class PlaybackQueueCommands(
             "moveQueueItem(): from=$fromIndex, to=$toIndex, queueSize=${updatedQueue.playlist.size}, oldIndex=$oldIndex, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
         )
         emitQueueUpdateCommand()
+        genericUrlPrefetch.retargetNextTrack()
 
         persistence.scheduleStatePersist(debounceMs = 0L)
     }
@@ -233,6 +237,7 @@ internal class PlaybackQueueCommands(
         }
         port.setCurrentSongForPlayback(queueStore.snapshot().playlist.getOrNull(queueStore.snapshot().currentIndex))
         emitQueueUpdateCommand()
+        genericUrlPrefetch.retargetNextTrack()
         persistence.scheduleStatePersist(debounceMs = 0L)
     }
 
@@ -311,6 +316,7 @@ internal class PlaybackQueueCommands(
             currentIndex = updatedQueue.currentIndex,
             positionMs = playbackStatus.positionMs.value
         )
+        genericUrlPrefetch.retargetNextTrack()
 
         persistence.scheduleStatePersist(debounceMs = 0L)
         return true
@@ -369,6 +375,7 @@ internal class PlaybackQueueCommands(
             "${placement.logName}(): song=${song.name}/${song.id}, existingIndex=$existingIndex, insertIndex=$insertedIndex, queueSize=${updatedQueue.playlist.size}, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
         )
         emitQueueUpdateCommand()
+        genericUrlPrefetch.retargetNextTrack()
         persistence.scheduleStatePersist(debounceMs = 0L)
     }
 
@@ -401,6 +408,8 @@ internal class PlaybackQueueCommands(
         )
         if (queue.isEmpty()) {
             port.stopPlaybackPreservingQueue(clearMediaUrl = true)
+        } else {
+            genericUrlPrefetch.retargetNextTrack()
         }
 
         persistence.scheduleStatePersist(debounceMs = 0L)

@@ -185,6 +185,7 @@ import moe.ouom.neriplayer.util.platform.applyOnePlusHighDensityDisplayCorrectio
 import moe.ouom.neriplayer.util.platform.AMBIENT_REFRESH_RATE_IDLE_MS
 import moe.ouom.neriplayer.util.platform.applyPreferredHighRefreshRate
 import moe.ouom.neriplayer.util.platform.isAmbientRefreshRateIdle
+import moe.ouom.neriplayer.util.platform.orientationPolicySmallestWidthDp
 import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
@@ -331,7 +332,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private val refreshRateCheck = Runnable { updateWindowRefreshRate() }
 
     override fun attachBaseContext(newBase: Context) {
-        val localizedContext = LanguageManager.applyLanguage(newBase)
+        val localizedContext = LanguageManager.applyLanguage(newBase, refreshPlatformLocales = true)
         super.attachBaseContext(applyOnePlusHighDensityDisplayCorrection(localizedContext))
     }
 
@@ -1134,6 +1135,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
         var appGlobalDialogVisible by remember { mutableStateOf(true) }
+        var appUpdatePromptAllowed by remember { mutableStateOf(false) }
         val reduceRefreshUnderPressure =
             rememberSystemPowerPressure().reduceOptionalEffects
         LaunchedEffect(reduceRefreshUnderPressure) {
@@ -1178,7 +1180,11 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             },
             canShowGlobalDialogs = externalStartupDialogsAvailable &&
                 appGlobalDialogVisible,
-            onLanguageChanged = onLanguageChanged
+            onLanguageChanged = onLanguageChanged,
+            // 更新提醒出现在应用就绪之后，放进应用主题才能用上用户的主题色和界面风格
+            themedOverlay = {
+                StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
+            }
         )
         val startupDialogsAvailable = externalStartupDialogsAvailable &&
             !appGlobalDialogVisible
@@ -1192,10 +1198,9 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             canShowDialog = startupDialogsAvailable &&
                 !debugBuildWarningPending && !previewThemePromptPending
         )
-        StartupAppUpdatePrompt(
-            canShowDialog = startupDialogsAvailable &&
-                !debugBuildWarningPending && !previewThemePromptPending
-        )
+        val appUpdatePromptReady = startupDialogsAvailable &&
+            !debugBuildWarningPending && !previewThemePromptPending
+        SideEffect { appUpdatePromptAllowed = appUpdatePromptReady }
     }
 
     /** 一起听会话变化时同步状态提示，房间结束后清理邀请缓存，房间通知按版本去重后提示 */
@@ -1329,7 +1334,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         // 临时方向优先，否则手机竖屏锁会在转屏后的配置回调里把它改回去
         val orientation = resolveActivityOrientation(
             policyOrientation = nowPlayingOrientationState.requestedOrientation(
-                resources.configuration.smallestScreenWidthDp
+                orientationPolicySmallestWidthDp()
             ),
             temporaryOrientation = temporaryOrientation
         )
@@ -1415,6 +1420,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             return
         }
         AppContainer.listenTogetherSessionManager.onApplicationForegrounded()
+        lifecycleScope.launch { AppContainer.neteaseFavoriteSync.refresh() }
         startPendingExternalAudioServiceIfNeeded()
     }
 

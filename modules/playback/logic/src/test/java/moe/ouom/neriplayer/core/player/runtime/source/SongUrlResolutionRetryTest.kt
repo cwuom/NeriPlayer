@@ -1,11 +1,19 @@
 package moe.ouom.neriplayer.core.player.runtime.source
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SongUrlResolutionRetryTest {
     @Test
     fun `resolution retries five times before succeeding`() = runBlocking {
@@ -41,6 +49,59 @@ class SongUrlResolutionRetryTest {
 
         assertEquals(1, attempts)
         assertSame(SongUrlResult.RequiresLogin, result)
+    }
+
+    @Test
+    fun `a failure that should not be retried resolves once without waiting`() = runTest {
+        var attempts = 0
+
+        val result = retrySongUrlResolution(shouldRetry = { false }) {
+            attempts += 1
+            SongUrlResult.Failure
+        }
+
+        assertSame(SongUrlResult.Failure, result)
+        assertEquals(1, attempts)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `transient failures keep the full backoff`() = runTest {
+        var attempts = 0
+
+        retrySongUrlResolution {
+            attempts += 1
+            SongUrlResult.Failure
+        }
+
+        assertEquals(SONG_URL_RESOLUTION_RETRY_COUNT + 1, attempts)
+        assertEquals(3_750L, currentTime)
+    }
+
+    @Test
+    fun `the retry budget follows the reported failure kind`() {
+        val budget = SongUrlRetryBudget()
+        assertNull(budget.lastFailureKind)
+        assertTrue("unreported failures keep the full budget", budget.allowsRetry(SONG_URL_RESOLUTION_RETRY_COUNT))
+        assertFalse(budget.allowsRetry(SONG_URL_RESOLUTION_RETRY_COUNT + 1))
+
+        assertFalse(budget.recordFailure(SongUrlFailureKind.DEFINITIVE, retryNumber = 1))
+        assertSame(SongUrlFailureKind.DEFINITIVE, budget.lastFailureKind)
+
+        assertTrue(budget.recordFailure(SongUrlFailureKind.UNCONFIRMED, retryNumber = 1))
+        assertFalse(budget.recordFailure(SongUrlFailureKind.UNCONFIRMED, retryNumber = 2))
+
+        assertTrue(budget.recordFailure(SongUrlFailureKind.TRANSIENT, retryNumber = SONG_URL_RESOLUTION_RETRY_COUNT))
+        assertFalse(budget.recordFailure(SongUrlFailureKind.TRANSIENT, retryNumber = SONG_URL_RESOLUTION_RETRY_COUNT + 1))
+    }
+
+    @Test
+    fun `a smaller budget caps every failure kind`() {
+        val budget = SongUrlRetryBudget(maxRetries = 1)
+
+        assertTrue(budget.recordFailure(SongUrlFailureKind.TRANSIENT, retryNumber = 1))
+        assertFalse(budget.recordFailure(SongUrlFailureKind.TRANSIENT, retryNumber = 2))
+        assertThrows(IllegalArgumentException::class.java) { SongUrlRetryBudget(maxRetries = -1) }
     }
 
     @Test

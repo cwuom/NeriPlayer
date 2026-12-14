@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.playback.start.PlaybackCommandGuardPort
 import moe.ouom.neriplayer.core.player.playback.start.PlaybackLifecyclePort
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStart
 import moe.ouom.neriplayer.core.player.playback.start.emitPlaybackCommand
+import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
@@ -60,7 +61,8 @@ internal class PlaybackQueueNavigation(
     private val statePersistenceWriter: PlaybackStateWriter,
     private val lifecycle: PlaybackLifecyclePort,
     private val commandGuard: PlaybackCommandGuardPort,
-    private val songPublication: PlaybackSongPublicationPort
+    private val songPublication: PlaybackSongPublicationPort,
+    private val genericUrlPrefetch: GenericUrlPrefetchOwner
 ) {
     private val currentPlaylist get() = queueStore.snapshot().playlist
     private val currentIndex get() = queueStore.snapshot().currentIndex
@@ -572,6 +574,7 @@ internal class PlaybackQueueNavigation(
         )
         updateQueueShuffleMode(enabled, commandSource)
         player.shuffleModeEnabled = enabled
+        genericUrlPrefetch.retargetNextTrack()
         moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.invalidateQueuedNext()
         statePersistence.scheduleStatePersist()
         eventChannels.emitPlaybackCommand(

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.download.transfer
 
 import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -120,6 +121,49 @@ internal object AudioDownloadTransferPolicy {
 
     internal fun hasStrongResponseEtag(headers: Map<String, List<String>>): Boolean {
         return responseHeaderValue(headers, "ETag")?.let(::isStrongEtag) == true
+    }
+
+    /**
+     * googlevideo 的媒体响应从不带 ETag，但签名直链里的 lmt 和 clen 已经钉住了媒体版本和长度，
+     * 带这两个参数的直链可以把多个 Range 响应拼成一个文件
+     */
+    internal fun signedGoogleVideoTotalBytes(requestUrl: String): Long? {
+        if (!YouTubeGoogleVideoRangeSupport.shouldUseChunkedRangeForDownload(requestUrl)) {
+            return null
+        }
+        queryParameter(requestUrl, "lmt")?.toLongOrNull()?.takeIf { it > 0L } ?: return null
+        return queryParameter(requestUrl, "clen")?.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    /** 已有前缀能否续传：强 ETag，或同一媒体版本的 googlevideo 签名直链 */
+    internal fun hasResumeValidator(
+        requestUrl: String,
+        fingerprint: WorkingResumeFingerprint?
+    ): Boolean {
+        if (!resolveResumeValidatorHeader(fingerprint).isNullOrBlank()) {
+            return true
+        }
+        return fingerprint != null && isSameSignedGoogleVideoVersion(fingerprint, requestUrl)
+    }
+
+    private fun isSameSignedGoogleVideoVersion(
+        fingerprint: WorkingResumeFingerprint,
+        requestUrl: String
+    ): Boolean {
+        val recordedUrl = fingerprint.sourceUrl?.trim()?.takeIf(String::isNotBlank) ?: return false
+        val total = signedGoogleVideoTotalBytes(requestUrl) ?: return false
+        return signedGoogleVideoTotalBytes(recordedUrl) == total &&
+            fingerprint.expectedContentLength == total &&
+            GOOGLE_VIDEO_VERSION_KEYS.all { key ->
+                queryParameter(recordedUrl, key) == queryParameter(requestUrl, key)
+            }
+    }
+
+    private fun queryParameter(url: String, name: String): String? {
+        val rawQuery = runCatching { java.net.URI(url).rawQuery }.getOrNull() ?: return null
+        return rawQuery.split('&').firstNotNullOfOrNull { part ->
+            part.takeIf { it.substringBefore('=') == name }?.substringAfter('=', "")
+        }?.takeIf(String::isNotBlank)
     }
 
     internal fun buildSingleResponseRequest(request: Request): Request {
@@ -310,6 +354,12 @@ internal object AudioDownloadTransferPolicy {
         }?.value?.firstOrNull()?.takeIf(String::isNotBlank)
     }
 
+    /** 续传重置删除工作文件时会顺带删掉空的 operation 暂存目录，重新打开前要补回 */
+    internal fun openWorkingFileOutput(destFile: File, append: Boolean): FileOutputStream {
+        destFile.parentFile?.mkdirs()
+        return FileOutputStream(destFile, append)
+    }
+
     internal fun updateWorkingResumeFingerprint(
         destFile: File,
         requestUrl: String,
@@ -474,11 +524,20 @@ internal object AudioDownloadTransferPolicy {
         return isRefreshableYouTubeDownloadStatusCode(statusCode)
     }
 
-    // 403 表示服务端拒绝该直链: WEB_REMIX web-GVS 直链在脏 IP 下即便带 pot 也常被 403
-    // (同一直链能 range 播放却下不了) ; 据此让下载重试改走不需 pot 的 HLS 兜底
     internal fun isForbiddenYouTubeDownloadFailure(error: Throwable): Boolean {
         return extractYouTubeDownloadHttpStatus(error) == 403
     }
+
+    /**
+     * 403 之后要不要放弃所有直链改走 HLS
+     *
+     * 被拒的流已经交回解析端时, 只是那个 client 往后排, 其余不需要 token 的直链还能用;
+     * 交不回去 (不知道是哪条流) 或同一次下载已经被拒过一次, 才整体退到 HLS
+     */
+    internal fun shouldAvoidYouTubeDirectAfterForbidden(
+        rejectionReported: Boolean,
+        rejectedBefore: Boolean
+    ): Boolean = !rejectionReported || rejectedBefore
 
     private fun extractYouTubeDownloadHttpStatus(error: Throwable): Int? {
         if (error is java.util.concurrent.CancellationException) {
@@ -539,6 +598,9 @@ internal object AudioDownloadTransferPolicy {
 internal const val DOWNLOAD_READ_BUFFER_BYTES = 64L * 1024L
 
 internal const val YOUTUBE_DOWNLOAD_PREFERRED_CHUNK_SIZE_BYTES = 4L * 1024L * 1024L
+
+/** 判定 googlevideo 签名直链是否同一媒体版本的字段，其余字段随每次解析变化 */
+private val GOOGLE_VIDEO_VERSION_KEYS = listOf("itag", "lmt", "clen")
 
 internal const val MAX_HLS_PLAYLIST_BYTES = 1L * 1024L * 1024L
 

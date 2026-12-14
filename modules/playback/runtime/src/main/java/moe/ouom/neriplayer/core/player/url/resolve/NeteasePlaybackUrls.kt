@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.player.network.isPlaybackNetworkUsable
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.core.player.resolver.netease.NeteaseFallbackResolver
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
 import moe.ouom.neriplayer.data.model.SongItem
@@ -28,6 +29,7 @@ import moe.ouom.neriplayer.core.player.url.buildListenTogetherNeteaseQualityGrou
 import moe.ouom.neriplayer.core.player.url.buildNeteaseQualityCandidates
 import moe.ouom.neriplayer.core.player.url.buildNeteaseSuccessResult
 import moe.ouom.neriplayer.core.player.url.decorateListenTogetherStreamUrl
+import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.sanitizeNeteasePlaybackLogSummary
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQuality
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQualityAfterLogin
@@ -48,7 +50,8 @@ internal class NeteasePlaybackUrls(
         allowLocalFallback: Boolean = true,
         allowPreviewFallback: Boolean = true,
         allowAutoBiliFallback: Boolean = true,
-        deferAutoBiliAlternates: Boolean = false
+        deferAutoBiliAlternates: Boolean = false,
+        retryFollows: (SongUrlFailureKind) -> Boolean = { false }
     ): SongUrlResult = withContext(Dispatchers.IO) {
         try {
             val effectiveQuality = trafficAwarePlaybackQuality.effectiveNeteaseQuality()
@@ -124,19 +127,13 @@ internal class NeteasePlaybackUrls(
                 }
             }
 
+            var searchedAutoBiliSource = false
             if (previewFallback != null ||
                 lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
             ) {
-                if (allowLocalFallback) {
-                    neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)?.let {
-                        return@withContext it
-                    }
-                }
-                if (allowAutoBiliFallback) {
-                    neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)?.let {
-                        return@withContext it
-                    }
-                }
+                resolveNeteaseAlternateSource(song, allowLocalFallback, allowAutoBiliFallback, deferAutoBiliAlternates)
+                    ?.let { return@withContext it }
+                searchedAutoBiliSource = allowAutoBiliFallback && neteaseFallbackResolver.isAutoBiliSourceEnabled()
             }
 
             if (allowPreviewFallback) {
@@ -147,14 +144,12 @@ internal class NeteasePlaybackUrls(
                 return@withContext SongUrlResult.RequiresLogin
             }
 
-            if (!suppressError) {
-                reportNeteaseResolutionFailure(lastFailureReason, sideEffects)
-            }
-            SongUrlResult.Failure
+            finishNeteaseFailure(lastFailureReason, suppressError, sideEffects, retryFollows, searchedAutoBiliSource)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             NPLogger.e("NERI-PlayerManager", "Failed to get url", e)
-            if (!suppressError && isPlaybackNetworkUsable(engine.application)) {
+            val retrying = retryFollows(SongUrlFailureKind.TRANSIENT)
+            if (!suppressError && !retrying && isPlaybackNetworkUsable(engine.application)) {
                 sideEffects.emitError {
                     events.postPlayerEvent(
                         PlayerEvent.ShowError(
@@ -168,6 +163,53 @@ internal class NeteasePlaybackUrls(
             }
             SongUrlResult.Failure
         }
+    }
+
+    /** 无版权或只有试听片段时，先找本地匹配，再按设置找 B 站替代音源 */
+    private suspend fun resolveNeteaseAlternateSource(
+        song: SongItem,
+        allowLocalFallback: Boolean,
+        allowAutoBiliFallback: Boolean,
+        deferAutoBiliAlternates: Boolean
+    ): SongUrlResult? {
+        if (allowLocalFallback) {
+            neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)?.let { return it }
+        }
+        if (!allowAutoBiliFallback) return null
+        return neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)
+    }
+
+    /** 预取刚确认服务端拒绝时沿用它的结论，提示和本轮解析失败时一致 */
+    internal fun reportDefinitiveFailure(
+        suppressError: Boolean,
+        sideEffects: RefreshResolverSideEffects
+    ): SongUrlResult = finishNeteaseFailure(
+        lastFailureReason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION,
+        suppressError = suppressError,
+        sideEffects = sideEffects,
+        retryFollows = { false }
+    )
+
+    /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
+    private fun finishNeteaseFailure(
+        lastFailureReason: NeteasePlaybackResponseParser.FailureReason?,
+        suppressError: Boolean,
+        sideEffects: RefreshResolverSideEffects,
+        retryFollows: (SongUrlFailureKind) -> Boolean,
+        searchedAutoBiliSource: Boolean = false
+    ): SongUrlResult {
+        val serverKind = neteaseFailureKind(lastFailureReason)
+        // 网易云的拒绝是确定的，但 B 站换源靠搜索和网络，没找到可能只是一时失败，给换源留一次机会
+        val kind = if (serverKind == SongUrlFailureKind.DEFINITIVE && searchedAutoBiliSource) {
+            SongUrlFailureKind.UNCONFIRMED
+        } else {
+            serverKind
+        }
+        val retrying = retryFollows(kind)
+        if (!suppressError && !retrying) {
+            reportNeteaseResolutionFailure(lastFailureReason, sideEffects)
+        }
+        return SongUrlResult.Failure
     }
 
     private fun buildNeteaseResolutionSuccess(

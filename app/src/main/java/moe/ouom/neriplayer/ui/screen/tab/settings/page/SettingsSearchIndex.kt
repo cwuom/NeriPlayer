@@ -105,7 +105,7 @@ internal fun searchSettingsEntries(
 
 internal fun AutoSettingInfo.settingsPage(): SettingsPage? {
     if (keyName == "lan_listen_nudge_ms") return SettingsPage.ListenTogether
-    if (keyName in PlayHistorySyncSettingKeys) return SettingsPage.Accounts
+    if (keyName in PlatformSyncSettingKeys) return SettingsPage.Accounts
     if (keyName in LyricAppearanceSettingKeys) {
         return SettingsPage.Lyrics
     }
@@ -249,7 +249,10 @@ internal fun settingsSearchScrollAnchor(
             itemIndex = 1 + backupCardIndex(targetId)
         )
         SettingsPage.Personalization -> SettingsSearchScrollAnchor(
-            itemIndex = 1 + personalizationCardIndex(targetId).coerceIn(0, 1)
+            itemIndex = 1 + when (targetId) {
+                PersonalizationLibraryTabOrderTarget -> 2
+                else -> personalizationCardIndex(targetId).coerceIn(0, 1)
+            }
         )
         else -> SettingsSearchScrollAnchor(itemIndex = 1)
     }
@@ -331,7 +334,8 @@ private fun motionCardIndex(targetId: String): Int {
 }
 
 // 开关渲染在账号页的平台卡片下，不在播放设置页
-private val PlayHistorySyncSettingKeys = setOf(
+private val PlatformSyncSettingKeys = setOf(
+    "favorite_target",
     "netease_play_history_sync_enabled",
     "bili_play_history_sync_enabled",
     "server_play_history_sync_enabled"
@@ -351,6 +355,8 @@ private val BackgroundImageHiddenSearchTargets = setOf(
     "setting:background_image_blur",
     "setting:background_image_alpha"
 )
+
+private const val PersonalizationLibraryTabOrderTarget = "setting:library_tab_order"
 
 private fun personalizationCardIndex(targetId: String): Int {
     return when (targetId) {

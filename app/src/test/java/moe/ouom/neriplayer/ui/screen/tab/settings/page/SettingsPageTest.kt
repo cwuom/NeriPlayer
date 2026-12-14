@@ -353,6 +353,13 @@ class SettingsPageTest {
             ).itemIndex
         )
         assertEquals(
+            3,
+            settingsSearchScrollAnchor(
+                page = SettingsPage.Personalization,
+                targetId = "setting:library_tab_order"
+            ).itemIndex
+        )
+        assertEquals(
             1,
             settingsSearchScrollAnchor(
                 page = SettingsPage.NowPlaying,
@@ -636,6 +643,14 @@ class SettingsPageTest {
                 it.targetId == "setting:dynamic_island_lyrics_enabled"
             }
         )
+    }
+
+    @Test
+    fun neteaseFavoriteSearchOpensAccountSetting() {
+        val entries = buildSettingsSearchEntries(settingsStringResources())
+        assertTrue(searchSettingsEntries(entries, "网易云红心").any {
+            it.page == SettingsPage.Accounts && it.targetId == "setting:favorite_target"
+        })
     }
 
     @Test

@@ -214,6 +214,8 @@ data class ExploreUiState(
     val searchKeyword: String = "",
     val searchDisplayQuery: String = "",
     val selectedSearchSource: SearchSource = SearchSource.NETEASE,
+    // 首个浏览默认来源应用前, selectedSearchSource 只是构造时的临时值, 国际版随后会切走
+    val browseSourceSettled: Boolean = false,
     val selectedNeteaseSearchType: NeteaseExploreSearchType = NeteaseExploreSearchType.SONG,
     val selectedBilibiliSearchType: BilibiliExploreSearchType = BilibiliExploreSearchType.SONG,
     val selectedYouTubeMusicSearchType: YouTubeExploreSearchType = YouTubeExploreSearchType.SONG,
@@ -429,6 +431,9 @@ class ExploreViewModel @JvmOverloads constructor(
         browseDefault = source
         if (searchQuery.isBlank() && (previous == null || _uiState.value.selectedSearchSource == previous)) {
             setSearchSource(source)
+        }
+        if (!_uiState.value.browseSourceSettled) {
+            _uiState.value = _uiState.value.copy(browseSourceSettled = true)
         }
     }
 
@@ -825,10 +830,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 updateSearchStateIfCurrent(requestVersion, SearchSource.NETEASE) {
                     it.copy(
                         searching = false,
-                        searchError = feedbackText(
-                            CoreCommonR.string.error_netease_search,
-                            e.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message)
-                        ),
+                        searchError = searchErrorMessage(SearchSource.NETEASE, e),
                         searchResults = emptyList(),
                         searchItems = emptyList(),
                         searchHasMore = false,
@@ -1409,7 +1411,7 @@ class ExploreViewModel @JvmOverloads constructor(
     private fun searchErrorMessage(source: SearchSource, error: Exception): UiText {
         val fallback = error.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message)
         return when (source) {
-            SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, fallback)
+            SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, neteaseSearchFailureReason(error))
             SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, fallback)
             SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, fallback)
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, fallback)

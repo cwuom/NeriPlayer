@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveDiagnosticsSnapshot
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
+import java.util.Locale
 
 @Composable
 internal fun resolveUsbStatus(
@@ -171,11 +172,15 @@ private fun isUsbExclusiveWaitingReason(reason: String?): Boolean {
 }
 
 internal fun Int.formatSampleRate(): String {
-    return if (this % 1_000 == 0) {
-        "${this / 1_000} kHz"
-    } else {
-        "${this / 1_000}.${(this % 1_000) / 100} kHz"
-    }
+    if (this <= 0) return "0 Hz"
+    if (this < 1_000) return "$this Hz"
+    if (this % 1_000 == 0) return "${this / 1_000} kHz"
+    // 亚 kHz 部分不能整百截断: 22050/11025 这类速率的余数是 50/25,
+    // 原来的 (this % 1_000) / 100 会把它们显示成 22.0 kHz / 11.0 kHz
+    val khz = String.format(Locale.US, "%.3f", this / 1_000.0)
+        .trimEnd('0')
+        .trimEnd('.')
+    return "$khz kHz"
 }
 
 internal fun Int.audioEncodingLabel(): String {

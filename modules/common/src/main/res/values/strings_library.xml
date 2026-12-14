@@ -41,6 +41,8 @@
     <string name="library_favorite_search_empty">没有找到匹配的收藏</string>
     <string name="library_favorite_search_empty_hint">试试输入名称、来源、歌手或歌曲名称</string>
     <string name="library_tab_local">本地</string>
+    <string name="library_tab_move_earlier">前移</string>
+    <string name="library_tab_move_later">后移</string>
     <string name="library_tab_favorite">收藏</string>
     <string name="library_tab_netease">网易云</string>
     <string name="library_tab_netease_album">网易云 - 专辑</string>

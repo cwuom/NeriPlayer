@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReference
 import moe.ouom.neriplayer.core.player.download.playback.shouldPreserveWorkingArtifactsAfterCancellation
 import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPublisher
 import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressStore
+import moe.ouom.neriplayer.core.player.download.source.AudioDownloadSourceResolver
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsResumeStore
@@ -502,7 +503,7 @@ internal class AudioDownloadAttemptFailure(
         if (isYouTubeMusic && AudioDownloadTransferPolicy.shouldRefreshYouTubeDownloadSourceOnFailure(error)) {
             state.forceRefreshYouTubeSource = true
             if (AudioDownloadTransferPolicy.isForbiddenYouTubeDownloadFailure(error)) {
-                state.avoidYouTubeDirectSource = true
+                handleForbiddenYouTubeSource(song, state)
             }
         }
         NPLogger.w(
@@ -522,5 +523,23 @@ internal class AudioDownloadAttemptFailure(
         )
         state.attemptNumber++
         return DownloadAttemptFailureAction.RETRY
+    }
+
+    private fun handleForbiddenYouTubeSource(song: SongItem, state: DownloadExecutionAttemptState) {
+        val rejectedUrl = state.activeYouTubeSourceUrl
+        val reported = rejectedUrl != null && runCatching {
+            AudioDownloadSourceResolver.reportRejectedYouTubeMusicSource(song, rejectedUrl)
+        }.onFailure {
+            NPLogger.w(AUDIO_DOWNLOAD_TAG, "上报被拒的 YouTube 来源失败: ${song.name}", it)
+        }.getOrDefault(false)
+        if (
+            AudioDownloadTransferPolicy.shouldAvoidYouTubeDirectAfterForbidden(
+                rejectionReported = reported,
+                rejectedBefore = state.youTubeSourceRejectedBefore
+            )
+        ) {
+            state.avoidYouTubeDirectSource = true
+        }
+        state.youTubeSourceRejectedBefore = true
     }
 }

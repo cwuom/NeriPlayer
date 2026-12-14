@@ -387,6 +387,35 @@ class PlayerManagerQueueRemovalTest {
         }
     }
 
+    @Test
+    fun `solo queue edits and shuffle retarget the next track prefetch`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val prefetch = manager.genericUrlPrefetch
+            try {
+                manager.queueCommands.moveQueueItemImpl(2, 1)
+                assertEquals("moved", manager.computeCacheKey(songs[2]), prefetch.inFlightKey)
+
+                manager.queueCommands.removeQueueItemImpl(1)
+                assertEquals("removed", manager.computeCacheKey(songs[1]), prefetch.inFlightKey)
+
+                manager.queueCommands.addToQueueNextImpl(song(4))
+                assertEquals("inserted", manager.computeCacheKey(song(4)), prefetch.inFlightKey)
+
+                assertTrue(manager.queueCommands.reorderQueueImpl(listOf(songs[0], songs[1], song(4)), 0))
+                assertEquals("reordered", manager.computeCacheKey(songs[1]), prefetch.inFlightKey)
+
+                // 洗牌后下一首可能碰巧不变，先清空预取槽，才能看出是否重新对准
+                prefetch.cancel("test_before_shuffle")
+                manager.setShuffle(true)
+                val shuffledNext = manager.currentPlaylist[manager.currentIndex + 1]
+                assertEquals("shuffled", manager.computeCacheKey(shuffledNext), prefetch.inFlightKey)
+            } finally {
+                prefetch.release()
+            }
+        }
+    }
+
     private fun withQueue(
         songs: List<SongItem>,
         currentIndex: Int,

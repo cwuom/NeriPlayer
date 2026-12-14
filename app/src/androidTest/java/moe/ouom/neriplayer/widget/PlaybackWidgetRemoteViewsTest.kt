@@ -120,6 +120,44 @@ class PlaybackWidgetRemoteViewsTest {
     }
 
     @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 31)
+    fun honorHostGetsOneRemoteViewsWithoutAndroid12Actions() {
+        val provider = ComponentName(context, NeriPlayerPlaybackWidgetProvider::class.java)
+        val info = AppWidgetManager.getInstance(context).installedProviders.first { it.provider == provider }
+        val previous = PlaybackWidgetHostCompat.replaceHonorHostForTest(true)
+        try {
+            assertFalse(usesResponsivePlaybackWidgetRemoteViews())
+            instrumentation.runOnMainSync {
+                val sizes = listOf(PlaybackWidgetSize(250, 110), PlaybackWidgetSize(344, 180))
+                val host = AppWidgetHostView(context).apply {
+                    setAppWidget(424243, info)
+                    setPadding(0, 0, 0, 0)
+                }
+                host.updateAppWidget(parcelled(PlaybackWidgetUpdater.buildRemoteViewsForSizes(
+                    context, R.layout.widget_playback_4x2, PlaybackWidgetState.idle(context),
+                    buildPlaybackWidgetVisuals(null), sizes)))
+                host.measure(View.MeasureSpec.makeMeasureSpec(dp(context, 344), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(context, 180), View.MeasureSpec.EXACTLY))
+                host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+
+                val root = host.findViewById<ViewGroup>(R.id.widget_root)
+                assertTrue("Host fell back to its error view", root != null)
+                // a single RemoteViews stays on the first layout instead of switching to the expanded card
+                assertEquals(View.GONE, root.findViewById<View>(R.id.widget_status).visibility)
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT,
+                    root.findViewById<View>(R.id.widget_main_content).layoutParams.height)
+                assertEquals(1f, root.findViewById<View>(R.id.widget_play_pause_touch).alpha)
+
+                parcelled(PlaybackWidgetUpdater.buildPlaybackWidgetProgressRemoteViews(
+                    context, R.layout.widget_playback_4x2, state(75_000))).reapply(context, root)
+                assertEquals(416, root.findViewById<ProgressBar>(R.id.widget_progress).progress)
+            }
+        } finally {
+            PlaybackWidgetHostCompat.replaceHonorHostForTest(previous)
+        }
+    }
+
+    @Test
     fun everyShapeAppliesAfterParcelRoundTripAndReappliesWithoutHostErrors() {
         val shapes = listOf(
             R.layout.widget_playback_4x1 to PlaybackWidgetSize(250, 56),

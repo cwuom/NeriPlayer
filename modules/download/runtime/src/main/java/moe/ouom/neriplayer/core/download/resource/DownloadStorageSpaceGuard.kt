@@ -247,6 +247,9 @@ internal class DownloadStorageSpaceGuard(
         val requiredReservedBytes = safeAdd(state.reservedBytes, additionalBytes)
         val requiredBytes = safeAdd(requiredReservedBytes, minimumFreeBytes)
         if (state.isCoveredBySpareProbe(requiredBytes, nanoTime())) return
+        // 探测根取自最近一次预留，可能是别的 operation 结束后已删除的暂存目录；
+        // 同一卷上仍存在的上级目录可用空间相同
+        state.probeRoot = resolveExistingRoot(state.probeRoot)
         val probe = readUsableSpace(state.probeRoot)
         if (!probe.known) {
             throw DownloadStorageSpaceException(

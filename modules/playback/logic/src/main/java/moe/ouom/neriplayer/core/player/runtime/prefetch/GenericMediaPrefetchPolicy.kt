@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.core.player.runtime.prefetch
 
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
+/** 预取只是投机：瞬时失败再试一次就够了，没拿到的交给起播的完整重试，不跑长退避 */
+const val GENERIC_URL_PREFETCH_RETRY_COUNT = 1
+
 fun resolveGenericUrlPrefetchTtlMs(
     currentTrackDurationMs: Long,
     defaultTtlMs: Long = GENERIC_URL_PREFETCH_TTL_MS,

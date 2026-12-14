@@ -64,6 +64,9 @@ internal class YouTubePlaybackUrls(
             val requireDirect = resolveYouTubeRequireDirect(youtubeRecoveryStrategy, requireDirectOverride)
             // 首播保留用户选择; 出错恢复或 DLNA 投送时切到兼容性更高的 m4a 直链
             val preferM4a = youtubeRecoveryStrategy?.preferM4a ?: preferM4aOverride
+            youtubeRecoveryStrategy?.rejectedStreamUrl?.let { rejectedUrl ->
+                youtubeMusicPlaybackRepository().reportRejectedStream(videoId, rejectedUrl)
+            }
             val resolvedPlayableAudio = youtubeMusicPlaybackRepository().getBestPlayableAudio(
                 videoId = videoId,
                 preferredQualityOverride = preferredQuality,
@@ -82,6 +85,10 @@ internal class YouTubePlaybackUrls(
                     "NERI-PlayerManager",
                     "Resolved YouTube Music stream: videoId=$videoId, quality=$preferredQuality, recovery=${youtubeRecoveryStrategy != null}, preferM4a=$preferM4a, type=${resolvedPlayableAudio.streamType}, mime=${resolvedPlayableAudio.mimeType}, contentLength=${resolvedPlayableAudio.contentLength}, elapsedMs=${System.currentTimeMillis() - resolveStartedAtMs}"
                 )
+                // DLNA 由渲染器自己拉流，恢复和一起听分享也不会马上在本机打开这条直链
+                if (!requireDirectOverride && youtubeRecoveryStrategy == null) {
+                    youtubeMusicPlaybackRepository().warmStreamConnection(resolvedPlayableAudio)
+                }
                 SongUrlResult.Success(
                     url = resolvedPlayableAudio.url,
                     durationMs = resolvedPlayableAudio.durationMs.takeIf { it > 0L },

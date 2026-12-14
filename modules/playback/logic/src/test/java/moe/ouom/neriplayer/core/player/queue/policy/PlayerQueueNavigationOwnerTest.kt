@@ -54,10 +54,17 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals(QueueNavigationStep(0, true), PlayerQueueNavigationOwner.nextStep(3, 2, QueueRepeatMode.OFF, true))
         assertNull(PlayerQueueNavigationOwner.nextStep(3, 2, QueueRepeatMode.OFF, false))
         assertNull(PlayerQueueNavigationOwner.nextStep(0, -1, QueueRepeatMode.ALL, true))
+        // 单曲循环只影响自动续播: 手动下一首在队尾要回到开头, 且不重排队列
+        assertEquals(QueueNavigationStep(1), PlayerQueueNavigationOwner.nextStep(3, 0, QueueRepeatMode.ONE, false))
+        assertEquals(QueueNavigationStep(0), PlayerQueueNavigationOwner.nextStep(3, 2, QueueRepeatMode.ONE, false))
+        assertEquals(QueueNavigationStep(0), PlayerQueueNavigationOwner.nextStep(1, 0, QueueRepeatMode.ONE, false))
         assertEquals(1, PlayerQueueNavigationOwner.previousIndex(3, 2, QueueRepeatMode.OFF))
         assertEquals(2, PlayerQueueNavigationOwner.previousIndex(3, 0, QueueRepeatMode.ALL))
         assertNull(PlayerQueueNavigationOwner.previousIndex(3, 0, QueueRepeatMode.OFF))
         assertNull(PlayerQueueNavigationOwner.previousIndex(0, -1, QueueRepeatMode.ALL))
+        assertEquals(0, PlayerQueueNavigationOwner.previousIndex(3, 1, QueueRepeatMode.ONE))
+        assertEquals(2, PlayerQueueNavigationOwner.previousIndex(3, 0, QueueRepeatMode.ONE))
+        assertNull(PlayerQueueNavigationOwner.previousIndex(0, -1, QueueRepeatMode.ONE))
         assertTrue(PlayerQueueNavigationOwner.shouldUseTransitionFade(true, true, false))
         assertTrue(PlayerQueueNavigationOwner.shouldUseTransitionFade(true, false, true))
         assertFalse(PlayerQueueNavigationOwner.shouldUseTransitionFade(true, false, false))
@@ -103,6 +110,33 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals(0, shuffled?.currentIndex)
         assertNull(PlayerQueueNavigationOwner.sequentialShuffle(PlayerQueueSnapshot.EMPTY))
         assertNull(PlayerQueueNavigationOwner.sequentialShuffle(queue(listOf(first), 0)))
+    }
+
+    @Test
+    fun `the prefetch target after a shuffle is the next queued song`() {
+        val shuffled = requireNotNull(
+            PlayerQueueNavigationOwner.sequentialShuffle(queue(listOf(first, second, third), 1)) { it.reverse() }
+        )
+        val prefetchIndex = PlayerQueueNavigationOwner.prefetchNextIndex(
+            shuffled.playlist.size, shuffled.currentIndex, QueueRepeatMode.OFF, shuffleEnabled = true
+        )
+
+        assertEquals(shuffled.currentIndex + 1, prefetchIndex)
+        assertEquals(
+            PlayerQueueNavigationOwner.nextStep(shuffled.playlist.size, shuffled.currentIndex, QueueRepeatMode.OFF, false)?.index,
+            prefetchIndex
+        )
+    }
+
+    @Test
+    fun `the prefetch target never guesses a reshuffled wrap or a repeated song`() {
+        assertEquals(0, PlayerQueueNavigationOwner.prefetchNextIndex(3, 2, QueueRepeatMode.ALL, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(3, 2, QueueRepeatMode.ALL, shuffleEnabled = true))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(3, 2, QueueRepeatMode.OFF, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(3, 0, QueueRepeatMode.ONE, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(1, 0, QueueRepeatMode.ALL, shuffleEnabled = false))
+        assertNull(PlayerQueueNavigationOwner.prefetchNextIndex(0, -1, QueueRepeatMode.ALL, shuffleEnabled = false))
+        assertEquals(0, PlayerQueueNavigationOwner.prefetchNextIndex(3, -1, QueueRepeatMode.OFF, shuffleEnabled = true))
     }
 
     @Test

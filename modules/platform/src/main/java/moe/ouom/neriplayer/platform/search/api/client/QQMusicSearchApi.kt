@@ -23,10 +23,11 @@ package moe.ouom.neriplayer.platform.search.api.client
  * Created: 2025/8/17
  */
 
-import android.annotation.SuppressLint
 import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.platform.search.api.NativeLyricSearchApi
@@ -34,56 +35,80 @@ import moe.ouom.neriplayer.platform.search.api.codec.decodeQQMusicLyricPayload
 import moe.ouom.neriplayer.platform.search.api.codec.stripUntranslatedPlaceholderLines
 import moe.ouom.neriplayer.data.model.qqmusic.search.QQMusicDetailResponse
 import moe.ouom.neriplayer.data.model.qqmusic.search.QQMusicLyricContainer
-import moe.ouom.neriplayer.data.model.qqmusic.search.QQMusicSearchResponse
 import moe.ouom.neriplayer.data.model.qqmusic.search.QQMusicSongMetadata
 import moe.ouom.neriplayer.data.model.qqmusic.search.QQMusicTrackInfo
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongDetails
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.network.http.awaitResponse
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+
+/**
+ * 全部请求以 y.qq.com 网页身份发出；搜索先走 musicu，失败或为空时回退旧版 CGI
+ */
 class QQMusicSearchApi(
     private val client: OkHttpClient,
-    private val debugLogging: Boolean = false
+    private val debugLogging: Boolean = false,
+    private val retryBackoffMs: Long = DEFAULT_RETRY_BACKOFF_MS
 ) : NativeLyricSearchApi {
 
     companion object {
         private const val TAG = "QQMusicSearchApi"
         private const val DEBUG_JSON_PREVIEW_MAX_CHARS = 512
+        private const val SEARCH_PAGE_SIZE = 20
+        private const val MAX_RETRIES = 2
+        private const val DEFAULT_RETRY_BACKOFF_MS = 500L
+        private const val MUSICU_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
+        private const val LEGACY_SEARCH_URL = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
+        private const val WEB_ORIGIN = "https://y.qq.com"
+        private const val WEB_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun search(keyword: String, page: Int): List<SongSearchInfo> {
+        val query = keyword.trim()
+        if (query.isEmpty()) return emptyList()
+        val pageNumber = page.coerceAtLeast(1)
         return withContext(Dispatchers.IO) {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp".toHttpUrl().newBuilder()
-                .addQueryParameter("format", "json")
-                .addQueryParameter("n", "20")
-                .addQueryParameter("p", page.toString())
-                .addQueryParameter("w", keyword)
-                .addQueryParameter("cr", "1")
-                .addQueryParameter("g_tk", "5381")
-                .build()
-
-            val responseJson = executeRequest(url.toString()) as String
-            val searchResult = json.decodeFromString<QQMusicSearchResponse>(responseJson)
-
-            searchResult.data?.song?.list?.map { song ->
-                SongSearchInfo(
-                    id = song.songMid,
-                    songName = song.songName,
-                    singer = song.singer.joinToString("/") { it.name },
-                    duration = formatDuration(song.interval),
-                    source = MusicPlatform.QQ_MUSIC,
-                    albumName = song.albumName,
-                    coverUrl = song.albumMid?.let { "https://y.qq.com/music/photo_new/T002R800x800M000$it.jpg" }
-                )
-            } ?: emptyList()
+            searchQQMusicWithFallback(
+                backends = listOf(
+                    { searchMusicu(query, pageNumber) },
+                    { searchLegacy(query, pageNumber) }
+                ),
+                onBackendFailure = { index, error ->
+                    NPLogger.w(TAG, "QQ search backend $index failed: ${error.javaClass.simpleName} ${error.message}")
+                }
+            )
         }
+    }
+
+    private suspend fun searchMusicu(query: String, page: Int): List<SongSearchInfo> {
+        val param = JSONObject()
+            .put("query", query)
+            .put("search_type", 0)
+            .put("num_per_page", SEARCH_PAGE_SIZE)
+            .put("page_num", page)
+        val url = musicuUrl("req", "music.search.SearchCgiService", "DoSearchForQQMusicMobile", param)
+        return parseQQMusicuSearchSongs(parseQQMusicJson(executeText(url)))
+    }
+
+    private suspend fun searchLegacy(query: String, page: Int): List<SongSearchInfo> {
+        val url = LEGACY_SEARCH_URL.toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("n", SEARCH_PAGE_SIZE.toString())
+            .addQueryParameter("p", page.toString())
+            .addQueryParameter("w", query)
+            .addQueryParameter("cr", "1")
+            .addQueryParameter("g_tk", "5381")
+            .build()
+        return parseQQMusicLegacySearchSongs(parseQQMusicJson(executeText(url)))
     }
 
     override suspend fun getSongInfo(id: String): SongDetails = getNativeSongInfo(id)
@@ -108,21 +133,16 @@ class QQMusicSearchApi(
     }
 
     private suspend fun fetchSongData(id: String): QQMusicTrackInfo {
-        val detailRequestData = JSONObject().put(
-            "songinfo", JSONObject()
-                .put("method", "get_song_detail_yqq")
-                .put("module", "music.pf_song_detail_svr")
-                .put("param", JSONObject().put("song_mid", id))
-        ).toString()
-
-        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl().newBuilder()
-            .addQueryParameter("data", detailRequestData)
-            .build()
-
-        val responseJson = executeRequest(url.toString()) as String
+        val url = musicuUrl(
+            "songinfo",
+            "music.pf_song_detail_svr",
+            "get_song_detail_yqq",
+            JSONObject().put("song_mid", id)
+        )
+        val responseJson = executeText(url)
         logDetailResponse(label = url.encodedPath, responseJson = responseJson)
 
-        val songInfoJson = JSONObject(responseJson).optJSONObject("songinfo")?.toString()
+        val songInfoJson = parseQQMusicJson(responseJson).optJSONObject("songinfo")?.toString()
             ?: throw IOException("响应中找不到 songinfo 字段")
 
         return json.decodeFromString<QQMusicDetailResponse>(songInfoJson).data?.trackInfo
@@ -157,30 +177,19 @@ class QQMusicSearchApi(
 
     suspend fun getNativeLyrics(songMid: String): Pair<String?, String?> {
         return try {
-            val lyricRequestData = JSONObject().put(
-                "req", JSONObject()
-                    .put("method", "GetPlayLyricInfo")
-                    .put("module", "music.musichallSong.PlayLyricInfo")
-                    .put(
-                        "param", JSONObject()
-                            .put("songMID", songMid)
-                            // 不显式点名要翻译, 接口只回一个空的 trans
-                            .put("trans", 1)
-                            .put("qrc", 0)
-                            .put("crypt", 0)
-                    )
-            ).toString()
+            val url = musicuUrl(
+                "req",
+                "music.musichallSong.PlayLyricInfo",
+                "GetPlayLyricInfo",
+                JSONObject()
+                    .put("songMID", songMid)
+                    // 不显式点名要翻译, 接口只回一个空的 trans
+                    .put("trans", 1)
+                    .put("qrc", 0)
+                    .put("crypt", 0)
+            )
 
-            val url = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl().newBuilder()
-                .addQueryParameter("format", "json")
-                .addQueryParameter("data", lyricRequestData)
-                .build()
-
-            val request = Request.Builder().url(url)
-                .header("Referer", "https://y.qq.com")
-                .build()
-
-            val responseJson = executeRequest(request) as String
+            val responseJson = parseQQMusicJson(executeText(url)).toString()
             val envelope = json.decodeFromString<QQMusicLyricContainer>(responseJson).req
             if (envelope == null || envelope.code != 0) {
                 if (envelope != null) {
@@ -209,25 +218,44 @@ class QQMusicSearchApi(
         }
     }
 
-    @Throws(IOException::class)
-    private suspend fun executeRequest(url: String, asBytes: Boolean = false): Any {
-        val request = Request.Builder().url(url).build()
-        return executeRequest(request, asBytes)
-    }
+    private fun musicuUrl(key: String, module: String, method: String, param: JSONObject): HttpUrl =
+        MUSICU_URL.toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("data", buildQQMusicuPayload(key, module, method, param))
+            .build()
 
+    /** 网络抖动与 5xx 退避重试；429、其他 4xx 与内容错误重试也不会变好 */
     @Throws(IOException::class)
-    private suspend fun executeRequest(request: Request, asBytes: Boolean = false): Any {
-        return client.newCall(request).awaitResponse { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body
-            if (asBytes) body.bytes() else body.string()
+    private suspend fun executeText(url: HttpUrl): String {
+        var attempt = 0
+        while (true) {
+            try {
+                return client.newCall(webRequest(url)).awaitResponse { response ->
+                    if (!response.isSuccessful) throw QQMusicHttpException(response.code)
+                    response.body.string()
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IOException) {
+                val retryable = error !is QQMusicHttpException || error.isRetryable
+                if (!retryable || attempt >= MAX_RETRIES) throw error
+                attempt += 1
+                delay(retryDelayMs(attempt))
+            }
         }
     }
 
-    @SuppressLint("DefaultLocale")
-    private fun formatDuration(seconds: Long): String {
-        val minutes = seconds / 60
-        val remainingSeconds = seconds % 60
-        return String.format("%d:%02d", minutes, remainingSeconds)
+    private fun retryDelayMs(attempt: Int): Long {
+        val base = retryBackoffMs * (1L shl (attempt - 1))
+        return (base * (0.5 + Random.nextDouble())).toLong()
     }
+
+    private fun webRequest(url: HttpUrl): Request = Request.Builder()
+        .url(url)
+        .header("User-Agent", WEB_USER_AGENT)
+        .header("Referer", "$WEB_ORIGIN/")
+        .header("Origin", WEB_ORIGIN)
+        .header("Accept", "application/json, text/plain, */*")
+        .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+        .build()
 }

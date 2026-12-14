@@ -200,6 +200,8 @@ internal class PlaybackServicePresentationOwner(
 
     fun dispatchMediaButtonIntent(intent: Intent?) = port.dispatchMediaButtonIntent(intent)
 
+    fun isPlaybackControlPlaying(): Boolean = servicePlaybackControlPlaying(source.playback())
+
     fun invalidateMetadataSnapshot() {
         lastMetadataSnapshot = null
     }

@@ -100,6 +100,21 @@ class LanRoomQueueEdgesTest {
         assertTrue(edit(queue(emptyList()), LanQueueEdit("STEP", placement = "next")).pause)
     }
 
+    @Test fun manualStepsWrapInRepeatOneLikeTheLocalQueue() {
+        val queue = queue(listOf(1, 2, 3), 2)
+        edit(queue, LanQueueEdit("MODE", repeatMode = 1))
+        val next = edit(queue, LanQueueEdit("STEP", placement = "next"))
+        assertFalse(next.pause)
+        assertTrue(next.play)
+        assertEquals("netease:1", selected(queue)?.track?.stableKey)
+        assertEquals(selected(queue), queue.nextAfterEnd())
+        assertFalse(edit(queue, LanQueueEdit("STEP", placement = "previous")).pause)
+        assertEquals("netease:3", selected(queue)?.track?.stableKey)
+        edit(queue, LanQueueEdit("MODE", repeatMode = 0))
+        assertTrue(edit(queue, LanQueueEdit("STEP", placement = "next")).pause)
+        assertEquals("netease:3", selected(queue)?.track?.stableKey)
+    }
+
     @Test fun movePlacementsAndMissingAnchorsNeverChangeTheSelectedEntry() {
         val queue = queue(listOf(1, 2, 3), 1)
         val ids = queue.state!!.entries.map { it.id }

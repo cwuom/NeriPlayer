@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -78,6 +79,34 @@ class YouTubeAuthAutoRefreshManagerTest {
     }
 
     @Test
+    fun `a healthy session still rotates on schedule without a forced refresh`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        withRotationManager(rotationRequests = requests) { manager, saved, _ ->
+            val result = manager.refreshIfNeeded(reason = "synthetic api call", force = false)
+
+            assertEquals("rotated", result.reason)
+            assertEquals("synthetic-rotated", saved().cookies["__Secure-1PSIDTS"])
+            // youtube.com 的会话 cookie 只认自己账号域的轮换端点, 发到 accounts.google.com 一律 401
+            assertEquals("https://accounts.youtube.com/RotateCookies", requests.single().url.toString())
+            assertEquals("https://accounts.youtube.com", requests.single().header("Origin"))
+        }
+    }
+
+    @Test
+    fun `a healthy session between rotations skips the request and never opens a WebView`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        withRotationManager(rotationRequests = requests) { manager, _, _ ->
+            manager.refreshIfNeeded(reason = "synthetic first call", force = false)
+
+            val result = manager.refreshIfNeeded(reason = "synthetic second call", force = false)
+
+            assertEquals("auth_valid", result.reason)
+            assertFalse(result.attempted)
+            assertEquals(1, requests.size)
+        }
+    }
+
+    @Test
     fun `rotation update programming errors are not treated as storage failures`() = runBlocking {
         assertUpdateFailureEscapes(IllegalStateException("synthetic update bug"))
     }
@@ -119,6 +148,7 @@ class YouTubeAuthAutoRefreshManagerTest {
     private suspend fun withRotationManager(
         updateFailure: Exception? = null,
         replaceAuthDuringRotation: ((YouTubeAuthBundle) -> YouTubeAuthBundle)? = null,
+        rotationRequests: MutableList<Request>? = null,
         block: suspend (YouTubeAuthAutoRefreshManager, () -> YouTubeAuthBundle, YouTubeAuthBundle) -> Unit
     ) {
         val context = mock(Context::class.java)
@@ -130,6 +160,7 @@ class YouTubeAuthAutoRefreshManagerTest {
         val store = RefreshTestAuthStore(initial, updateFailure)
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             assertEquals("/RotateCookies", chain.request().url.encodedPath)
+            rotationRequests?.add(chain.request())
             replaceAuthDuringRotation?.let { replace -> store.replaceAuth(replace(store.captureAuthSnapshot().auth)) }
             Response.Builder()
                 .request(chain.request())

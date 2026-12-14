@@ -207,7 +207,9 @@ internal class HomeSectionLoadCoordinator(
 data class HomeSectionState<T>(
     val items: List<T> = emptyList(),
     val loading: Boolean = false,
-    val error: UiText? = null
+    val error: UiText? = null,
+    /** 整块连同标题都不渲染；error 照常保留，否则会被当成未加载而反复重试 */
+    val hidden: Boolean = false
 )
 
 /** 首页 B 站版权音乐榜模块状态（榜单类型、期数与曲目始终同源） */
@@ -1092,7 +1094,7 @@ class HomeViewModel @JvmOverloads constructor(
                 NPLogger.e(TAG, "$name failed: source=$source", result.throwable)
                 HomeNeteaseSongSectionState(
                     source = source,
-                    section = HomeSectionState(error = buildHomeErrorText(result.throwable))
+                    section = homeNeteaseFailureSection(result.throwable, hasRecommendLogin)
                 )
             }
         }
@@ -1140,7 +1142,7 @@ class HomeViewModel @JvmOverloads constructor(
                 NPLogger.e(TAG, "refreshRecommend failed: source=$source", result.throwable)
                 HomeNeteasePlaylistSectionState(
                     source = source,
-                    section = HomeSectionState(error = buildHomeErrorText(result.throwable))
+                    section = homeNeteaseFailureSection(result.throwable, hasRecommendLogin)
                 )
             }
         }

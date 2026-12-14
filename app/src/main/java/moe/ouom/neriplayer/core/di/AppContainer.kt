@@ -72,6 +72,8 @@ import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YouTubeCatalogSource
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileClient
 import moe.ouom.neriplayer.platform.youtube.repository.YouTubeMusicPlaybackRepository
+import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
+import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor
 import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstrapCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -120,6 +122,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeStreamRequ
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeInnertubeHost
+import moe.ouom.neriplayer.platform.youtube.api.transport.shouldApplyYouTubeRequestAuth
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureDisabledException
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -371,6 +374,9 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
+                if (!shouldApplyYouTubeRequestAuth(host)) {
+                    return@addInterceptor chain.proceed(request)
+                }
 
                 val authSnapshot = youtubeAuthRepo.captureAuthSnapshot()
                 val auth = authSnapshot.auth
@@ -425,6 +431,12 @@ object AppContainer {
                 }
                 response
             }
+            // 放在鉴权之后：请求头仍按原直链生成，只把分块请求改发到已知的跳转目标
+            .addInterceptor(
+                RedirectTargetReuseInterceptor(
+                    shouldReuse = { url -> YouTubeGoogleVideoRangeSupport.shouldUseChunkedRange(url.toString()) }
+                )
+            )
         configureSharedOkHttpClient(clientBuilder).build()
     }
 
@@ -437,6 +449,12 @@ object AppContainer {
             neteaseCookieRepo.withCurrentCookies { cookies ->
                 client.setPersistedCookies(cookies)
             }
+        }
+    }
+
+    internal val neteaseFavoriteSync by lazy {
+        moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
+            LocalPlaylistRepository.getInstance(application)
         }
     }
 
@@ -685,7 +703,12 @@ object AppContainer {
         neteaseCookieRepo.cookieFlow
             .onEach { cookies ->
                 neteaseCookieRepo.withCurrentCookiesIfMatches(cookies) { currentCookies ->
+                    val favoriteSession = neteaseClient.openFavoriteSession()
                     neteaseClient.setPersistedCookies(currentCookies)
+                    neteaseFavoriteSync.invalidateAccount()
+                    if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
+                        scope.launch { neteaseFavoriteSync.refresh() }
+                    }
                 }
             }
             .launchIn(scope)

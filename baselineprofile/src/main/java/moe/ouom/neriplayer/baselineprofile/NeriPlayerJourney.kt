@@ -2,11 +2,14 @@ package moe.ouom.neriplayer.baselineprofile
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.util.Locale
 import java.util.regex.Pattern
@@ -73,6 +76,16 @@ internal fun MacrobenchmarkScope.waitForOnboarding() {
     device.waitForIdle()
 }
 
+/**
+ * 清掉被测应用的数据，回到刚安装的状态。点歌 fixture 留下的大歌单和 2000 首播放队列会在每次冷启动时恢复，
+ * 同一次 instrumentation 里后跑的启动、切页旅程要先清掉，测到的工作量才和单独运行时一致。
+ */
+internal fun clearTargetAppData() {
+    val output = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        .executeShellCommand("pm clear $targetPackage")
+    check("Success" in output) { "pm clear failed: ${output.trim()}" }
+}
+
 /** 依次进入每个底部标签并上下滑动，覆盖首屏后最常走的列表与切页路径。 */
 internal fun MacrobenchmarkScope.browseMainTabs() {
     navigationLabels.forEach { label ->
@@ -83,6 +96,92 @@ internal fun MacrobenchmarkScope.browseMainTabs() {
         fling(Direction.DOWN)
         fling(Direction.UP)
     }
+}
+
+/** 生成 benchmark 歌单（2000 首本地歌、8 张大封面、逐行歌词），已存在时复用。 */
+internal fun MacrobenchmarkScope.preparePlaybackFixture() {
+    val command = "am broadcast -a $PLAYBACK_FIXTURE_ACTION -n $targetPackage/$FIXTURE_RECEIVER"
+    val output = device.executeShellCommand(command)
+    check("result=-1" in output) { "playback fixture failed: ${output.trim()}" }
+}
+
+/** 从媒体库进入 benchmark 歌单，返回前首屏歌曲已可见。 */
+internal fun MacrobenchmarkScope.openBenchmarkPlaylist() {
+    val library = device.findObject(By.desc(navigationLabels[2]))
+        ?: error("library tab not found")
+    library.click()
+    // 切标签动画期间点击可能落空，等界面空闲后再点，仍未打开就重试一次
+    repeat(PLAYLIST_OPEN_ATTEMPTS) {
+        device.waitForIdle()
+        val playlist = device.wait(Until.findObject(By.text(BENCHMARK_PLAYLIST_NAME)), UI_TIMEOUT_MS)
+            ?: error("benchmark playlist not listed")
+        playlist.click()
+        if (awaitTrackRows().size >= MIN_LISTED_TRACKS) {
+            device.waitForIdle()
+            return
+        }
+    }
+    error("benchmark playlist did not open")
+}
+
+/** 点首屏第 [index] 首可见的歌并等播放页展开，再返回歌单；歌单排序可由用户更改，不按曲名定位。 */
+internal fun MacrobenchmarkScope.playSongAndOpenNowPlaying(index: Int) {
+    // 返回动画结束前只露出部分行，等界面空闲后再取
+    device.waitForIdle()
+    val rows = awaitTrackRows()
+    check(rows.size >= MIN_LISTED_TRACKS) { "only ${rows.size} benchmark tracks visible" }
+    // 迷你播放器也显示曲名且在最下方，只点最上面几行
+    rows[index % (MIN_LISTED_TRACKS - 1)].click()
+    check(device.wait(Until.hasObject(By.desc(nowPlayingFavoriteLabel)), UI_TIMEOUT_MS)) {
+        "now playing did not open"
+    }
+    // 留出展开动画、封面取色和歌词首帧的时间，这段帧都计入测量
+    Thread.sleep(NOW_PLAYING_SETTLE_MS)
+    device.pressBack()
+    check(device.wait(Until.gone(By.desc(nowPlayingFavoriteLabel)), UI_TIMEOUT_MS)) {
+        "now playing did not close"
+    }
+    device.waitForIdle()
+}
+
+private const val PLAYBACK_FIXTURE_ACTION = "moe.ouom.neriplayer.benchmark.PREPARE_PLAYBACK"
+private const val BENCHMARK_PLAYLIST_NAME = "NeriBench"
+private const val NOW_PLAYING_SETTLE_MS = 1_500L
+private const val PLAYLIST_OPEN_ATTEMPTS = 2
+
+private val benchmarkTrackTitle: Pattern = Pattern.compile("track-\\d{4}")
+
+// 歌单首屏至少露出这么多行才算打开；迷你播放器最多再贡献一个同名文本
+private const val MIN_LISTED_TRACKS = 5
+private const val ROW_POLL_INTERVAL_MS = 200L
+
+/** 轮询到首屏行数足够或超时（未预编译时 2000 首歌单首开明显更慢），按从上到下排序返回。 */
+private fun MacrobenchmarkScope.awaitTrackRows(): List<UiObject2> {
+    val deadline = SystemClock.uptimeMillis() + UI_TIMEOUT_MS
+    var rows = emptyList<UiObject2>()
+    while (SystemClock.uptimeMillis() < deadline) {
+        rows = try {
+            device.findObjects(By.text(benchmarkTrackTitle)).sortedBy { it.visibleBounds.top }
+        } catch (_: StaleObjectException) {
+            emptyList()
+        }
+        if (rows.size >= MIN_LISTED_TRACKS) return rows
+        Thread.sleep(ROW_POLL_INTERVAL_MS)
+    }
+    return rows
+}
+
+// 播放页标题栏的收藏按钮只在播放页出现；循环按钮平板横屏的迷你播放器上也有，返回后仍可见，不能用来判断开合
+private val nowPlayingFavoriteLabel: Pattern by lazy {
+    val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
+    val packageContext = instrumentationContext.createPackageContext(targetPackage, 0)
+    val labels = listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).flatMap { locale ->
+        val localized = packageContext.createConfigurationContext(
+            Configuration(packageContext.resources.configuration).apply { setLocale(locale) }
+        )
+        listOf("nowplaying_favorite", "nowplaying_favorited").map { localized.string(it) }
+    }.distinct()
+    Pattern.compile(labels.joinToString("|") { Pattern.quote(it) })
 }
 
 private fun MacrobenchmarkScope.fling(direction: Direction) {

@@ -27,6 +27,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
 | [Kotlin helpers](docs/kotlin-helpers_EN.md) | Usage and boundaries of helpers for request generations, units, player reads, and coroutine results. |
 | [Music server API](docs/music-server-api.md) | **Preview feature, not sufficiently tested.** HTTP endpoints, authentication, source identity, and cache contracts (Chinese). |
+| [Heartbeat dislike list](docs/heartbeat-dislike-management_EN.md) | Data contract, matching, expiry and purge, sync and backup boundaries of the dislike list. |
 | [Quality gates](tools_pub/quality/README_EN.md) | Scope, commands, and verification limits of the CRAP, source ownership, and dependency checks. |
 | [Native source licensing](modules/native/src/main/cpp/README.md) | Alternative-license scope of NeriPlayer-owned native source, third-party exclusions, and the dual-license statement for external contributions. |
 | [Native USB host gate](modules/native/src/main/cpp/tests/usb/config/host-gate-contract.md) | USB host gate, CI coverage, and real-device verification boundary. |
@@ -641,7 +642,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - Listening history sync (`core/player/report`):
   - NetEase and Bilibili each have a switch, off by default, shown on the accounts page rather than playback settings.
   - It only observes `currentSongFlow`, `isPlayingFlow`, and `playbackPositionFlow`; do not add report calls inside the playback core.
-  - NetEase uses the clientlog eapi endpoint as `os=osx`; the old weapi weblog returns success but is dropped server side, so do not switch back.
+  - NetEase uploads desktop-client NCBL logs (`_plv` / `_pld`, Zstandard frame) named after the phone (`Settings.Global.DEVICE_NAME`, or maker + model when unset), with a device ID derived from the login and that name, so one account on two phones shows two devices and renaming the phone starts a new one. A test-account run on 2026-12-05 showed the old eapi weblog (`os=osx`, random device ID) listed as an unknown device in the full listening device history and missing from the weekly ranking, and the web weapi weblog listed as web and also missing from the weekly ranking, so do not switch back to either (#858).
   - Bilibili heartbeats use the same parameters as PiliPlus and are skipped while the account has history paused.
   - Failed reports are only logged, never retried, and must not be treated as an expired login.
 - 32-bit high-resolution system output keeps the high-precision pipeline of regular system output and bypasses loudness normalization, channel balance, audio visualization, and in-app speed. When changing it, check the settings copy and tests together.
@@ -907,7 +908,7 @@ Verification commands:
 #### 15. Modify home-screen widgets, launcher shortcuts, or global feedback
 
 1. The widget entry is `widget/PlaybackWidgetProviders.kt`, and state and color extraction are in `PlaybackWidgetState.kt` and `PlaybackWidgetVisuals.kt`.
-2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent.
+2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews.
 3. Playback actions end up in `AudioPlayerService`. A new action needs a check of foreground-service start policy, MediaSession state refresh, and feedback when there is no song or it is buffering.
 4. Launcher shortcuts are mapped by `navigation/LauncherShortcuts.kt`. When adding one, update `res/xml/shortcuts.xml`, localized strings, and `LauncherShortcutsTest`.
 5. Global Snackbars go through `AppFeedback` / `ViewSnackbar`. Pages do not each hold a SnackbarHost that cannot show across overlays.

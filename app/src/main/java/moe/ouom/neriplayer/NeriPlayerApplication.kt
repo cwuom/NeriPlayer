@@ -125,7 +125,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         DeviceLocale.refresh(this)
-        LanguageManager.applyLanguage(this)
+        LanguageManager.applyLanguage(this, refreshPlatformLocales = true)
         if (AppProcessClassifier.isMainProcess(
                 currentProcessName = getProcessName(),
                 configuredMainProcessName = applicationInfo.processName,

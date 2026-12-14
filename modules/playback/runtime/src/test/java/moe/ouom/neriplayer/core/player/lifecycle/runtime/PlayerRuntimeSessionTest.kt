@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
+import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbExclusiveLivenessOwner
 import moe.ouom.neriplayer.core.player.usb.recovery.UsbExclusiveLivenessPort
@@ -189,10 +190,10 @@ class PlayerRuntimeSessionTest {
     fun `audio output monitor is replaced on start and cleared on stop`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
 
-        session.startAudioOutputRouteMonitor(app) {}
+        session.startAudioOutputRouteMonitor(AudioOutputRouteMonitor(app) {})
         val first = session.audioOutputRouteMonitor
         assertNotNull(first)
-        session.startAudioOutputRouteMonitor(app) {}
+        session.startAudioOutputRouteMonitor(AudioOutputRouteMonitor(app) {})
         assertNotSame(first, session.audioOutputRouteMonitor)
 
         session.stopAudioOutputRouteMonitor()

@@ -1,12 +1,14 @@
 package moe.ouom.neriplayer.core.player.service.car
 
 import android.os.Bundle
+import android.view.KeyEvent
 import moe.ouom.neriplayer.core.player.service.car.library.CarLibrarySnapshot
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaIds
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,6 +120,55 @@ class CarMediaSessionCallbackTest {
         assertEquals(listOf("media_session_pause:false", "resume"), port.calls)
     }
 
+    @Test
+    fun `wired headset clicks map to toggle next and previous`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+        callback.headsetClicks(1)
+        port.fireClickTimeout()
+        port.playing = true
+        callback.headsetClicks(1)
+        port.fireClickTimeout()
+        callback.headsetClicks(2)
+        port.fireClickTimeout()
+        callback.headsetClicks(3)
+        assertEquals(listOf("resume", "media_session_pause:false", "next", "previous"), port.calls)
+    }
+
+    @Test
+    fun `a double click resolved during player initialization stays a single skip`() {
+        val port = FakePort().apply { ready = false }
+        val callback = CarMediaSessionCallback(port)
+        callback.headsetClicks(2)
+        port.fireClickTimeout()
+        assertTrue(port.calls.isEmpty())
+        port.pending.single().invoke()
+        assertEquals(listOf("next"), port.calls)
+    }
+
+    @Test
+    fun `dedicated next key is left to the system handler`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+        assertFalse(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.ACTION_DOWN, 0))
+        assertTrue(port.calls.isEmpty())
+    }
+
+    @Test
+    fun `cancelled headset clicks never reach the player`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+        callback.headsetClicks(2)
+        callback.cancelPendingMediaButtonClicks()
+        assertTrue(port.clickTimeouts.isEmpty())
+        assertTrue(port.calls.isEmpty())
+    }
+
+    private fun CarMediaSessionCallback.headsetClicks(count: Int) = repeat(count) {
+        assertTrue(handleMediaButtonKey(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.ACTION_DOWN, 0))
+        assertTrue(handleMediaButtonKey(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.ACTION_UP, 0))
+    }
+
     private class FakePort : CarMediaSessionControlPort {
         var songs = listOf(song(1))
         var ready = true
@@ -141,6 +192,14 @@ class CarMediaSessionCallbackTest {
         override fun previous() { calls += "previous" }
         override fun seek(positionMs: Long) { calls += "seek:$positionMs" }
         override fun customAction(action: String, extras: Bundle?) { calls += action }
+        var playing = false
+        val clickTimeouts = mutableListOf<() -> Unit>()
+        override fun isPlaybackActive() = playing
+        override fun scheduleMediaButtonClickTimeout(action: () -> Unit): () -> Unit {
+            clickTimeouts += action
+            return { clickTimeouts.remove(action) }
+        }
+        fun fireClickTimeout() = clickTimeouts.removeAt(0).invoke()
     }
 
     companion object {

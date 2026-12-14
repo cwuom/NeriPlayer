@@ -80,6 +80,26 @@ class ManagedDownloadWorkingStoreTest {
     }
 
     @Test
+    fun `migration copies are invisible to recovery cancellation and staging cleanup`() {
+        val staging = tempFolder.newFolder("download_staging")
+        val copying = File(staging, "op.12345678-1234-4123-8123-123456789abc.migrating").apply { mkdirs() }
+        val target = song(42L)
+        val partial = workingFile(copying, target.stableKey(), "Song.m4a").apply { writeText("half") }
+        assertTrue(ManagedDownloadWorkingStore.saveWorkingResumeMetadata(partial, target, "op"))
+        val orphan = workingFile(copying, "orphan", "Orphan.m4a").apply { writeText("copying") }
+
+        assertTrue(ManagedDownloadWorkingStore.listPendingResumableDownloadsInDirectory(staging).isEmpty())
+        assertTrue(
+            ManagedDownloadWorkingStore.deletePendingWorkingDownloadArtifactsInDirectory(
+                staging, setOf(target.stableKey())
+            ).isEmpty()
+        )
+        ManagedDownloadWorkingStore.cleanupStagingFilesInDirectory(staging)
+        assertEquals("half", partial.readText())
+        assertEquals("copying", orphan.readText())
+    }
+
+    @Test
     fun `staging cleanup leaves missing empty and unknown-only staging roots untouched`() {
         val missing = File(tempFolder.root, "missing/download_staging")
         val empty = tempFolder.newFolder("empty", "download_staging")

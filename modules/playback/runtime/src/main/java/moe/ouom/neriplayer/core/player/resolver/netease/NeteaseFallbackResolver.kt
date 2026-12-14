@@ -29,12 +29,14 @@ internal class NeteaseFallbackResolver(
     private val downloads: () -> PlayerDownloadAccess,
     private val port: NeteaseFallbackResolverPort
 ) {
+    fun isAutoBiliSourceEnabled(): Boolean = playerPreferences.quality.neteaseAutoSourceSwitchEnabled
+
     suspend fun tryResolveNeteaseAutoBiliSource(
         song: SongItem,
         deferAlternates: Boolean = false,
         failedCandidate: String? = null
     ): SongUrlResult.Success? {
-        if (!playerPreferences.quality.neteaseAutoSourceSwitchEnabled) return null
+        if (!isAutoBiliSourceEnabled()) return null
 
         val queries = buildNeteaseAutoSourceQueries(song)
         if (queries.isEmpty()) return null

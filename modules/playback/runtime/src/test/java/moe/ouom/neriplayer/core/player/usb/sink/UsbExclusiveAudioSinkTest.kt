@@ -124,11 +124,13 @@ class UsbExclusiveAudioSinkTest {
         sink.play()
 
         verify(fallbackSink, never()).play()
+        assertFalse(sink.isPlayingSystemPcm())
 
         sink.configure(format, 0, null)
 
         verify(fallbackSink).configure(format, 0, null)
         verify(fallbackSink).play()
+        assertTrue(sink.isPlayingSystemPcm())
     }
 
     @Test
@@ -141,6 +143,7 @@ class UsbExclusiveAudioSinkTest {
         val steadyRenderer = SteadyFeedAudioRenderer(
             renderer,
             steadyFeedRequired = { sink.isPlayingHighRateSystemPcm() },
+            bluetoothPcmOutput = { false },
             highRateSystemOutput = { false }
         )
         val highRateFormat = rawPcmFormat().buildUpon().setSampleRate(192_000).build()
@@ -161,6 +164,41 @@ class UsbExclusiveAudioSinkTest {
         sink.play()
         sink.configure(rawPcmFormat(), 0, null)
         assertEquals(dynamicDelayUs, steadyRenderer.getDurationToProgressUs(0L, 0L))
+    }
+
+    @Test
+    fun `Bluetooth PCM caps long background waits only while playing on the system route`() {
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+        val sink = createSink(mock(AudioSink::class.java))
+        val renderer = mock(Renderer::class.java)
+        `when`(renderer.getDurationToProgressUs(0L, 0L)).thenReturn(500_000L)
+        var bluetooth = true
+        var visualizer = false
+        val output = SteadyFeedAudioRenderer(
+            renderer,
+            steadyFeedRequired = { visualizer || sink.isPlayingHighRateSystemPcm() },
+            bluetoothPcmOutput = { bluetooth && sink.isPlayingSystemPcm() },
+            highRateSystemOutput = sink::isPlayingHighRateSystemPcm
+        )
+
+        sink.configure(rawPcmFormat(), 0, null)
+        assertEquals(500_000L, output.getDurationToProgressUs(0L, 0L))
+        sink.play()
+        visualizer = true
+        assertEquals(Renderer.DEFAULT_DURATION_TO_PROGRESS_US, output.getDurationToProgressUs(0L, 0L))
+        visualizer = false
+        assertEquals(125_000L, output.getDurationToProgressUs(0L, 0L))
+        bluetooth = false
+        assertEquals(500_000L, output.getDurationToProgressUs(0L, 0L))
+        bluetooth = true
+        `when`(renderer.getDurationToProgressUs(0L, 0L)).thenReturn(40_000L)
+        assertEquals(40_000L, output.getDurationToProgressUs(0L, 0L))
+
+        val encoded = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AC3)
+            .setSampleRate(48_000).setChannelCount(2).build()
+        sink.configure(encoded, 0, null)
+        `when`(renderer.getDurationToProgressUs(0L, 0L)).thenReturn(500_000L)
+        assertEquals(500_000L, output.getDurationToProgressUs(0L, 0L))
     }
 
     @Test

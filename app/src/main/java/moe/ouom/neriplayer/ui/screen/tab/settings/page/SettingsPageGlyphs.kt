@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Translate
@@ -68,6 +69,7 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.AudioQuality -> SettingsPageGlyph(Icons.Rounded.HighQuality, Orange)
     SettingsPage.AudioEffects -> SettingsPageGlyph(Icons.Rounded.GraphicEq, Pink)
     SettingsPage.PlaybackSource -> SettingsPageGlyph(Icons.AutoMirrored.Rounded.AltRoute, Teal)
+    SettingsPage.HeartbeatDislike -> SettingsPageGlyph(Icons.Rounded.ThumbDown, Pink)
     SettingsPage.UsbExclusive -> SettingsPageGlyph(Icons.Rounded.Usb, Green)
     SettingsPage.Theme -> SettingsPageGlyph(Icons.Rounded.Palette, Purple)
     SettingsPage.NowPlaying -> SettingsPageGlyph(Icons.Rounded.Album, Pink)

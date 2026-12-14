@@ -90,9 +90,9 @@ import moe.ouom.neriplayer.data.model.playback.PreferredQualityKeys
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundConfig
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
-import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
@@ -385,8 +385,8 @@ object PlayerManager {
 
     val audioEffectsSettingsFlow: StateFlow<AudioEffectsSettings>
         get() = audioEffectsOwner.settings
-    val audioOutputRouteFlow: StateFlow<AudioOutputRoute>
-        get() = audioEffectsOwner.route
+    val audioEffectsOutputFlow: StateFlow<AudioEffectsOutput>
+        get() = audioEffectsOwner.output
     val audioEffectsStatsFlow: StateFlow<AudioEffectsRuntimeStats>
         get() = AudioEffectsRuntimeState.stats
 
@@ -494,7 +494,7 @@ object PlayerManager {
     private val dlnaPlaybackOwner = PlayerManagerPersistenceWiring.createDlnaPlaybackBridge(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence)
     internal val dlnaPlayback get() = dlnaPlaybackOwner
     private val seek = PlayerManagerPersistenceWiring.createPlaybackSeek(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence, dlnaPlayback)
-    private val queueCommandsOwner = PlayerManagerPersistenceWiring.createPlaybackQueueCommands(engine, nowPlaying, queueStore, queueEdits, playbackStatus, playbackResume, playbackAttempt, heartbeat, statePersistence)
+    private val queueCommandsOwner = PlayerManagerPersistenceWiring.createPlaybackQueueCommands(engine, nowPlaying, queueStore, queueEdits, playbackStatus, playbackResume, playbackAttempt, heartbeat, statePersistence, genericUrlPrefetch)
     internal val queueCommands get() = queueCommandsOwner
     private val outputSettingsOwner = PlayerManagerPersistenceWiring.createOutputSettingsObservers(engine, runtimeSession, playerPreferences)
     internal val outputSettings get() = outputSettingsOwner
@@ -563,7 +563,7 @@ object PlayerManager {
     private val queueNavigationOwner = PlayerManagerPlaybackWiring.createPlaybackQueueNavigation(
         engine, runtimeSession, nowPlaying, playbackFade, queueStore, playbackStatus, playbackAttempt,
         statePersistence, playbackProgressOwner, listenTogetherGate, heartbeat, managedStart, songPlaybackStart,
-        playbackTransport, eventChannels, statePersistenceWriter,
+        playbackTransport, eventChannels, statePersistenceWriter, genericUrlPrefetch,
     )
     internal val playbackStartCommands get() = playbackStartCommandsOwner
     private val playbackStartCommandsOwner = PlayerManagerPlaybackWiring.createPlaybackStartCommands(

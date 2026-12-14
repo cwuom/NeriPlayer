@@ -100,8 +100,9 @@ internal fun SettingsLoginExpandedContent(
         request = SettingsAccountProfileRequest(netease.hasSavedCookies, netease.health.savedAt, neteaseAuthorization.identity),
         isActive = isActive
     ) { loadNeteaseAccountProfile(neteaseAuthorization) }
-    val youtubeProfile = rememberSettingsAccountProfile(
-        request = SettingsAccountProfileRequest(youtube.hasSavedAuth, youtubeAuthorization.savedAt, youtubeAuthorization.identity),
+    // 续期只改时间戳, 资料按账号会话身份读取, 不随 savedAt 重读
+    val youtubeProfile = rememberSettingsAccountProfileLoad(
+        request = SettingsAccountProfileRequest(youtube.hasSavedAuth, 0L, youtubeAuthorization.identity),
         isActive = isActive && youtubeEnabled
     ) { loadYouTubeAccountProfile(youtubeAuthorization) }
 
@@ -137,7 +138,8 @@ internal fun SettingsLoginExpandedContent(
                     authorizationComplete = hasValidYouTubeAuthHealth(youtube.health.state),
                     savedAtLabel = accountSavedAtText(youtube.health.savedAt),
                     profile = youtubeProfile.profile,
-                    profileLoading = youtubeProfile.loading
+                    profileLoading = youtubeProfile.loading,
+                    profileSignedOut = youtubeProfile.signedOut
                 )
             ),
             onLogin = controller.actions::openPlatformLogin,
@@ -146,7 +148,7 @@ internal fun SettingsLoginExpandedContent(
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished
         )
-        SettingsPlayHistorySyncCard(
+        SettingsPlatformSyncCard(
             neteaseSignedIn = netease.hasSavedCookies,
             biliSignedIn = bili.hasSavedCookies,
             serverConfigured = serverConfigured,

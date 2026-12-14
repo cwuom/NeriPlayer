@@ -27,6 +27,7 @@
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
+| [心动模式不喜欢名单](docs/heartbeat-dislike-management.md) | 名单的数据契约、策略判定、失效清理、同步与备份边界。 |
 | [质量门禁](tools_pub/quality/README.md) | CRAP、模块归属、依赖边界检查的范围、命令和验证限制。 |
 | [Native 源码授权](modules/native/src/main/cpp/README.md) | Native 自有源码的替代授权范围、第三方排除项和外部贡献的双授权声明。 |
 | [Native USB host 门禁](modules/native/src/main/cpp/tests/usb/config/host-gate-contract.md) | USB host 门禁、CI 覆盖与真实设备验证边界。 |
@@ -641,7 +642,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - 播放记录同步（`core/player/report`）：
   - 网易云与 Bilibili 各有一个开关，默认关闭，开关在账号页而不在播放设置页。
   - 只观察 `currentSongFlow`、`isPlayingFlow`、`playbackPositionFlow`，不在播放核心里加上报调用点。
-  - 网易云走 clientlog eapi 并以 `os=osx` 身份上报；旧的 weapi weblog 会返回成功但被服务端丢弃，不要改回去。
+  - 网易云按桌面客户端的 NCBL 加密日志（`_plv` / `_pld`，Zstd 帧）上传，设备名取本机名称（`Settings.Global.DEVICE_NAME`，没有时为厂商 + 型号），设备 ID 由登录态和设备名派生，同一账号登录在两台手机上各算一台设备，改设备名后算新设备。2026-12-05 用小号实测：旧的 eapi weblog（`os=osx`、随机设备 ID）在「完整听歌设备记录」里显示为未知设备且不进周排行，网页端 weapi weblog 显示为网页、同样不进周排行，不要改回这两种（#858）。
   - Bilibili 心跳参数与 PiliPlus 一致，账号暂停历史记录时不上报。
   - 上报失败只记日志，不重试，也不能当作登录失效处理。
 - 32-bit 高解析系统输出优先保留普通系统输出的高精度管线，并旁路响度均衡、声道平衡、音频可视化和应用内倍速。改动时同步确认设置文案和测试。
@@ -907,7 +908,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 15. 修改桌面小组件、启动器快捷方式或全局反馈
 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
-2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。
+2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
 4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。

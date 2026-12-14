@@ -13,7 +13,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.SizeF
@@ -58,6 +57,7 @@ internal object PlaybackWidgetUpdater {
     private var lastArtworkInput: Bitmap? = null
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
+    private val installedWidgetIdCache = InstalledWidgetIdCache()
 
     private data class WidgetProvider(
         val provider: Class<out NeriPlayerBaseWidgetProvider>,
@@ -103,7 +103,7 @@ internal object PlaybackWidgetUpdater {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         try {
             widgetProviders.filter { isPlaybackWidgetWithProgress(it.layoutRes) }.forEach { widget ->
-                appWidgetManager.getAppWidgetIds(ComponentName(context, widget.provider)).forEach { id ->
+                installedWidgetIds(context, appWidgetManager, widget.provider).forEach { id ->
                     val sizes = playbackWidgetSizeVariantsFromOptions(
                         appWidgetManager.getAppWidgetOptions(id), hasProgress = true,
                     )
@@ -115,7 +115,7 @@ internal object PlaybackWidgetUpdater {
                             transparent = widget.transparent,
                         )
                     } else {
-                        val size = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val size = if (usesResponsivePlaybackWidgetRemoteViews()) {
                             playbackWidgetContentSize(sizes.first(), hasProgress = true)
                         } else sizes.first()
                         val views = buildPlaybackWidgetProgressRemoteViews(
@@ -154,8 +154,18 @@ internal object PlaybackWidgetUpdater {
     internal fun hasInstalledWidgets(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         return widgetProviders.any { widget ->
-            appWidgetManager.getAppWidgetIds(ComponentName(context, widget.provider)).isNotEmpty()
+            installedWidgetIds(context, appWidgetManager, widget.provider).isNotEmpty()
         }
+    }
+
+    internal fun invalidateInstalledWidgetIds(provider: Class<*>) = installedWidgetIdCache.invalidate(provider)
+
+    private fun installedWidgetIds(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        provider: Class<*>,
+    ): IntArray = installedWidgetIdCache.ids(provider) {
+        appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
     }
 
     private fun updateAllInstalledWidgets(
@@ -179,7 +189,7 @@ internal object PlaybackWidgetUpdater {
         visuals: PlaybackWidgetVisuals,
         transparent: Boolean,
     ) {
-        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
+        val ids = installedWidgetIds(context, appWidgetManager, provider)
         updateWidgets(
             context = context,
             appWidgetManager = appWidgetManager,
@@ -275,7 +285,7 @@ internal object PlaybackWidgetUpdater {
         includeBitmapPayload: Boolean = true,
         transparent: Boolean = false,
     ): RemoteViews {
-        val contentSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val contentSize = if (usesResponsivePlaybackWidgetRemoteViews()) {
             playbackWidgetContentSize(size, isPlaybackWidgetWithProgress(layoutRes),
                 isStrip = layoutRes == R.layout.widget_playback_4x1)
         } else size
@@ -565,8 +575,8 @@ internal object PlaybackWidgetUpdater {
         sizes: List<PlaybackWidgetSize>,
         build: (PlaybackWidgetSize) -> RemoteViews,
     ): RemoteViews {
-        if (sizes.size == 1) return build(sizes.first())
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (sizes.size == 1 || PlaybackWidgetHostCompat.usesSingleRemoteViews) return build(sizes.first())
+        if (!usesResponsivePlaybackWidgetRemoteViews()) {
             return RemoteViews(build(sizes.last()), build(sizes.first()))
         }
         return RemoteViews(sizes.associate { size ->
@@ -704,7 +714,7 @@ internal object PlaybackWidgetUpdater {
         widthDp: Int?,
         heightDp: Int?,
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (!usesResponsivePlaybackWidgetRemoteViews()) {
             return
         }
         widthDp?.let {
@@ -760,7 +770,7 @@ internal object PlaybackWidgetUpdater {
         enabled: Boolean,
     ) {
         views.setBoolean(viewId, "setEnabled", enabled)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (usesResponsivePlaybackWidgetRemoteViews()) {
             views.setFloat(viewId, "setAlpha", if (enabled) 1f else 0.5f)
         }
     }

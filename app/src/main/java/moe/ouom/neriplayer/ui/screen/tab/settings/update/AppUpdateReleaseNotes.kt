@@ -29,22 +29,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
-import moe.ouom.neriplayer.core.update.AppUpdateNoteSection
 import moe.ouom.neriplayer.core.update.AppUpdateNotes
+import moe.ouom.neriplayer.core.update.AppUpdateNotesMarkdown
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 
-/** 先给出各分节标题，完整日志按需展开，长日志不会把操作按钮挤出屏幕 */
+/** 先给出摘要和未列出的条数，完整日志按需展开并按 Markdown 原样渲染，长日志不会把操作按钮挤出屏幕 */
 @Composable
 internal fun AppUpdateReleaseNotes(notes: String) {
     val sections = remember(notes) { AppUpdateNotes.parse(notes) }
-    val headlines = remember(sections) { AppUpdateNotes.headlines(sections) }
+    val summary = remember(sections) { AppUpdateNotes.summarize(sections) }
     if (sections.isEmpty()) return
     var expanded by rememberSaveable(notes) { mutableStateOf(false) }
 
@@ -57,16 +58,25 @@ internal fun AppUpdateReleaseNotes(notes: String) {
             color = MaterialTheme.colorScheme.onSurface
         )
         if (!expanded) {
-            headlines.forEach { AppUpdateNoteBullet(it) }
+            summary.lines.forEach { AppUpdateNoteBullet(it) }
+            if (summary.hiddenCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.app_update_notes_more, summary.hiddenCount, summary.hiddenCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 与圆点（5dp）加间距（10dp）后的正文对齐
+                    modifier = Modifier.padding(start = 15.dp)
+                )
+            }
         }
         AnimatedVisibility(
             visible = expanded,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                sections.forEach { AppUpdateNoteSectionView(it) }
-            }
+            // 只在展开后解析，收起时不为完整日志付出解析和组合开销
+            val blocks = remember(notes) { AppUpdateNotesMarkdown.parse(notes) }
+            AppUpdateMarkdownNotes(blocks)
         }
         Row(
             modifier = Modifier
@@ -93,22 +103,7 @@ internal fun AppUpdateReleaseNotes(notes: String) {
 }
 
 @Composable
-private fun AppUpdateNoteSectionView(section: AppUpdateNoteSection) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (section.title.isNotBlank()) {
-            Text(
-                text = section.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        section.items.forEach { AppUpdateNoteBullet(it) }
-    }
-}
-
-@Composable
-internal fun AppUpdateNoteBullet(text: String) {
+private fun AppUpdateNoteBullet(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             modifier = Modifier

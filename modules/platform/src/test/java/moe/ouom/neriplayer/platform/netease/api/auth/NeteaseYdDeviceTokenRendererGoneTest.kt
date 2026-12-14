@@ -51,7 +51,7 @@ class NeteaseYdDeviceTokenRendererGoneTest {
             WebView(context).also(created::add)
         }
         CookieManager.getInstance().setCookie(TOKEN_PAGE_URL, "sDeviceId=device-1")
-        val call = async { provider.getSnapshot(forComment = true) }
+        val call = async { provider.getSnapshot(watchmanBusinessId = "comment-business") }
         runCurrent()
         val webView = created.single()
         val client = shadowOf(webView).webViewClient

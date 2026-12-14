@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player
 
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
+import moe.ouom.neriplayer.common.device.deviceDisplayName
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlaybackBehaviorSettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerPlaybackBehaviorSettingsPort
 import moe.ouom.neriplayer.core.player.lyrics.LyricOffsetEditor
@@ -87,6 +88,7 @@ internal object PlayerManagerLeafWiring {
         AppPlatformPlayHistoryPort(
             { PlayerDependencies.repositories.neteaseClient },
             { PlayerDependencies.repositories.biliClient },
+            { deviceDisplayName(PlayerManager.application) },
             { PlayerDependencies.repositories.subsonicRepository }
         )
     )

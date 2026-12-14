@@ -23,7 +23,11 @@ object NeteasePlaybackResponseParser {
 
         object RequiresLogin : PlaybackResult()
 
-        data class Failure(val reason: FailureReason = FailureReason.UNKNOWN) : PlaybackResult()
+        /** [requiresPurchase] 区分会员/付费歌曲和无版权，二者都归为 NO_PERMISSION，但给用户的提示不同 */
+        data class Failure(
+            val reason: FailureReason = FailureReason.UNKNOWN,
+            val requiresPurchase: Boolean = false
+        ) : PlaybackResult()
     }
 
     enum class Notice {
@@ -53,7 +57,7 @@ object NeteasePlaybackResponseParser {
                 val data = extractDataObject(root)
                     ?: return PlaybackResult.Failure(FailureReason.NO_PLAY_URL)
                 val url = data.optCleanString("url")
-                    ?: return PlaybackResult.Failure(classifyFailure(data))
+                    ?: return classifyFailure(data)
                 val notice = if (isPreviewClip(data, originalDurationMs)) {
                     Notice.PREVIEW_CLIP
                 } else {
@@ -91,15 +95,17 @@ object NeteasePlaybackResponseParser {
         )
     }
 
-    private fun classifyFailure(data: JSONObject): FailureReason {
+    private fun classifyFailure(data: JSONObject): PlaybackResult.Failure {
         val dataCode: Int = data.optInt("code", -1)
         val cannotListenReason: Int? = data.optJSONObject("freeTrialPrivilege")
             ?.optIntOrNull("cannotListenReason")
         val fee: Int = data.optInt("fee", 0)
 
         return when {
-            dataCode == 404 || cannotListenReason == 1 || fee > 0 -> FailureReason.NO_PERMISSION
-            else -> FailureReason.NO_PLAY_URL
+            dataCode == 404 -> PlaybackResult.Failure(FailureReason.NO_PERMISSION)
+            cannotListenReason == 1 || fee > 0 ->
+                PlaybackResult.Failure(FailureReason.NO_PERMISSION, requiresPurchase = true)
+            else -> PlaybackResult.Failure(FailureReason.NO_PLAY_URL)
         }
     }
 

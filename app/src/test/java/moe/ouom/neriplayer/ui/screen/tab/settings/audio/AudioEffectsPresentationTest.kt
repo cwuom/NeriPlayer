@@ -17,6 +17,29 @@ import moe.ouom.neriplayer.R as AppR
 
 class AudioEffectsPresentationTest {
     @Test
+    fun `binding title omits only a leading output prefix and keeps hyphenated model names`() {
+        assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-ECHO"))
+        assertEquals("ECHO-Pro", deviceBindingLabel(AudioOutputRoute.USB, "usb-audio-ECHO-Pro"))
+        assertEquals("ECHO", deviceBindingLabel(AudioOutputRoute.USB, "USB-ECHO"))
+        assertEquals("TV-Pro", deviceBindingLabel(AudioOutputRoute.HDMI, "HDMI-ARC-TV-Pro"))
+        assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "Bluetooth-WH-1000XM5"))
+        assertEquals("WH-1000XM5", deviceBindingLabel(AudioOutputRoute.BLUETOOTH, "WH-1000XM5"))
+        assertEquals("USB-Audio-", deviceBindingLabel(AudioOutputRoute.USB, "USB-Audio-"))
+    }
+
+    @Test
+    fun `USB binding title strips spaced audio prefixes without splitting the model`() {
+        val route = AudioOutputRoute.USB
+        assertEquals("ECHO-B", deviceBindingLabel(route, "USB-Audio - ECHO-B"))
+        assertEquals("ECHO-B", deviceBindingLabel(route, "Audio - ECHO-B"))
+        assertEquals("ECHO", deviceBindingLabel(route, "USB - Audio - ECHO"))
+        assertEquals("ECHO", deviceBindingLabel(route, "USB Audio - ECHO"))
+        assertEquals("Audio-Technica AT-2020", deviceBindingLabel(route, "Audio-Technica AT-2020"))
+        assertEquals("Audio-Technica AT-2020", deviceBindingLabel(route, "USB-Audio - Audio-Technica AT-2020"))
+        assertEquals("Audio - ", deviceBindingLabel(route, "Audio - "))
+    }
+
+    @Test
     fun `every built in preset has a display name`() {
         AudioEffectsBuiltInPresets.forEach { preset ->
             assertNotNull(preset.id, audioEffectsPresetNameRes(preset.id))
@@ -50,6 +73,12 @@ class AudioEffectsPresentationTest {
     @Test
     fun `values are formatted for humans`() {
         assertEquals("44.1 kHz", formatSampleRateKhz(44_100))
+        assertEquals("48 kHz", formatSampleRateKhz(48_000))
+        // 旧实现把 22050/11025 压成 "22 kHz"/"11 kHz", 丢掉真实的亚 kHz 部分
+        assertEquals("22.05 kHz", formatSampleRateKhz(22_050))
+        assertEquals("11.025 kHz", formatSampleRateKhz(11_025))
+        assertEquals("500 Hz", formatSampleRateKhz(500))
+        assertEquals("0 Hz", formatSampleRateKhz(0))
         assertEquals("<0.1%", formatCpuLoad(0.05f))
         assertEquals("+3.5 dB", formatSignedDb(3.46f))
         assertEquals("-2.0 dB", formatSignedDb(-2f))

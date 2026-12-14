@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 
 internal class FavoriteSongLookup(songs: List<SongItem>) {
     private val identities = SongIdentityLookup(songs)
@@ -23,6 +27,15 @@ internal class FavoriteSongLookup(songs: List<SongItem>) {
             candidatesById[id]?.any { FavoritesPlaylist.matchesSong(it, song) } == true
         }
     }
+}
+
+/** 收藏歌单变化时才重建索引，换歌和逐行判断只做查询，不再逐首扫描整个收藏 */
+@Composable
+internal fun rememberFavoriteSongLookup(
+    playlists: List<LocalPlaylist>,
+    context: Context
+): FavoriteSongLookup = remember(playlists, context) {
+    FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
 }
 
 private fun favoriteCandidateIds(song: SongItem): Set<Long> = buildSet {
