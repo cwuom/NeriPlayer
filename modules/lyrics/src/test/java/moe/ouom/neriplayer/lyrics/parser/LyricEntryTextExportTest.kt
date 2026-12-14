@@ -45,6 +45,44 @@ class LyricEntryTextExportTest {
     }
 
     @Test
+    fun `empty word spans keep their timestamps and the last word takes the remainder`() {
+        val line = timed.copy(words = listOf(
+            WordTiming(0, 1, -2), WordTiming(1, 2, 1), WordTiming(2, 3, 0), WordTiming(3, 4, 1)
+        ))
+        assertEquals(
+            "[1000,1000](0,1,0)(1,1,0)a(2,1,0)(3,1,0)bcd",
+            listOf(line).toEditableLyricsText()
+        )
+    }
+
+    @Test
+    fun `oversized word length cannot overflow after a nonempty prefix`() {
+        val line = timed.copy(words = listOf(
+            WordTiming(0, 1, 2), WordTiming(1, 2, Int.MAX_VALUE), WordTiming(2, 3, 1)
+        ))
+        assertEquals("[1000,1000](0,1,0)ab(1,1,0)cd(2,1,0)", listOf(line).toEditableLyricsText())
+    }
+
+    @Test
+    fun `export visits each timing once for a long karaoke line`() {
+        val count = 2_048
+        var visits = 0
+        val words = object : AbstractList<WordTiming>() {
+            override val size = count
+
+            override fun get(index: Int): WordTiming {
+                visits++
+                return WordTiming(index.toLong(), index + 1L, 1)
+            }
+        }
+        val line = timed.copy(text = "a".repeat(count), words = words)
+        val result = listOf(line).toEditableLyricsText()
+
+        assertEquals(count, result.count { it == 'a' })
+        assertEquals(count, visits)
+    }
+
+    @Test
     fun `editor initial text falls back from preferred to displayed lyrics`() {
         fun initialText(
             matchedLyric: String? = null,
