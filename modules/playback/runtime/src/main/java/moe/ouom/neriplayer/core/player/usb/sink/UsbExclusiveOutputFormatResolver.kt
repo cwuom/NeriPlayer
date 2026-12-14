@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbExclusiveDeviceSelectionOutcome
+import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
 import moe.ouom.neriplayer.core.player.usb.device.selectUsbExclusiveDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBitDepthMode
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
@@ -131,14 +132,14 @@ internal object UsbExclusiveOutputFormatResolver {
         ) { device -> device.matchesUsbExclusiveDeviceKey(effectiveDeviceKey) }
         val output = when (selection.outcome) {
             UsbExclusiveDeviceSelectionOutcome.SELECTED ->
-                selection.device ?: return failure("no_selected_system_usb_audio_output")
+                selection.device?.let(::ReportedUsbOutput)
             UsbExclusiveDeviceSelectionOutcome.AMBIGUOUS ->
                 return failure("ambiguous_multiple_system_usb_audio_outputs")
             UsbExclusiveDeviceSelectionOutcome.NONE ->
-                return failure("no_selected_system_usb_audio_output")
-        }
+                routingAbsentOutput(context, representativeOutputs, effectiveDeviceKey)
+        } ?: return failure("no_selected_system_usb_audio_output")
 
-        val reportedRates = output.sampleRates.filter { it > 0 }
+        val reportedRates = output.sampleRates
         val sampleRateCandidates = nativeSampleRateCandidates(
             preferences = preferences,
             inputSampleRate = inputSampleRate,
@@ -154,7 +155,7 @@ internal object UsbExclusiveOutputFormatResolver {
                 "bit_depth_unsupported:requested=$sourceBitDepth native=16,24,32"
             )
 
-        val reportedChannels = output.channelCounts.filter { it > 0 }
+        val reportedChannels = output.channelCounts
         val resolvedChannels = preferences.resolveChannelCount(
             sourceChannelCount = inputChannelCount,
             supportedChannelCounts = reportedChannels
@@ -189,6 +190,24 @@ internal object UsbExclusiveOutputFormatResolver {
                     UsbExclusiveUnsupportedFormatPolicy.CLOSEST_SUPPORTED
             )
         )
+    }
+
+    /** 系统报告的 DAC 能力；停用 USB 音频转接时没有这份报告，交给 native 按描述符逐个校验 */
+    private class ReportedUsbOutput(val sampleRates: List<Int>, val channelCounts: List<Int>) {
+        constructor(device: AudioDeviceInfo) : this(
+            sampleRates = device.sampleRates.filter { it > 0 },
+            channelCounts = device.channelCounts.filter { it > 0 }
+        )
+    }
+
+    private fun routingAbsentOutput(
+        context: Context,
+        systemUsbOutputs: List<AudioDeviceInfo>,
+        deviceKey: String
+    ): ReportedUsbOutput? {
+        if (systemUsbOutputs.isNotEmpty()) return null
+        if (!isSystemUsbAudioRoutingAbsent(context, deviceKey)) return null
+        return ReportedUsbOutput(sampleRates = standardUsbAudioSampleRates, channelCounts = emptyList())
     }
 
     private fun failure(error: String): UsbOutputFormatResolution {
@@ -506,4 +525,9 @@ internal object UsbExclusiveOutputFormatResolver {
     }
 
     private val nativePcmBitDepths = listOf(16, 24, 32)
+
+    // 兼容回退的候选速率；native 打开时按 DAC 描述符逐个校验，不支持的会被跳过
+    private val standardUsbAudioSampleRates = listOf(
+        44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000
+    )
 }

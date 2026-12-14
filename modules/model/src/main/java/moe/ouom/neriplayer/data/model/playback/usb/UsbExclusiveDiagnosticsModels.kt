@@ -55,7 +55,9 @@ data class UsbExclusiveDiagnosticsSnapshot(
     val inputFormat: String,
     val requestedOutputFormat: String,
     val requestedPlaybackParameters: String,
-    val requestedVolume: Float
+    val requestedVolume: Float,
+    /** 系统没有为已授权的 DAC 发布任何 USB 音频设备，通常是开发者选项"停用 USB 音频转接" */
+    val systemUsbAudioRoutingAbsent: Boolean = false
 ) {
     val hasUsbAudioOutput: Boolean get() = audioOutputs.any { it.isUsbOutput }
     val hasUsbHostAudioDevice: Boolean get() = usbHostDevices.any { it.hasAudioInterface }
@@ -66,6 +68,7 @@ data class UsbExclusiveDiagnosticsSnapshot(
         appendLine("USB Exclusive Diagnostics")
         appendLine("systemRoute=$systemRouteSummary")
         appendLine("systemRouteLimitation=$systemRouteLimitation")
+        appendLine("systemUsbAudioRoutingAbsent=$systemUsbAudioRoutingAbsent")
         appendLine("nativeExclusive=$nativeExclusiveSummary")
         appendLine("nativeSource=$nativeExclusiveSource")
         appendLine("nativeRuntime=$nativeExclusiveRuntime")

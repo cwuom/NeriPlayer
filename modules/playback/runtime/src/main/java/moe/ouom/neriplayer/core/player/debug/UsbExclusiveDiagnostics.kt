@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveWakeLock
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKeyMatchesLabel
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
+import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
@@ -86,13 +87,13 @@ object UsbExclusiveDiagnostics {
             it.hasAudioInterface &&
                 (selectedDeviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || it.deviceKey == selectedDeviceKey)
         }
-        val systemRouteSummary = if (selectedUsbOutput != null && usbExclusiveEnabled) {
-            "SYSTEM_USB_AUDIO_ROUTE"
-        } else if (usbExclusiveEnabled) {
-            "WAITING_FOR_USB_AUDIO_OUTPUT"
-        } else {
-            "DISABLED"
-        }
+        val systemUsbAudioRoutingAbsent = usbAudioOutputs.isEmpty() &&
+            isSystemUsbAudioRoutingAbsent(appContext, selectedDeviceKey)
+        val systemRouteSummary = usbExclusiveSystemRouteSummary(
+            usbExclusiveEnabled = usbExclusiveEnabled,
+            selectedUsbOutputAvailable = selectedUsbOutput != null,
+            systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent
+        )
         val nativeExclusiveSummary = when {
             nativeState.streaming -> "NATIVE_EXCLUSIVE_STREAMING"
             nativeState.opened -> "NATIVE_EXCLUSIVE_OPENED"
@@ -155,7 +156,8 @@ object UsbExclusiveDiagnostics {
             inputFormat = pathState.inputFormat,
             requestedOutputFormat = nativeState.requestedOutputFormat,
             requestedPlaybackParameters = pathState.requestedPlaybackParameters,
-            requestedVolume = pathState.requestedVolume
+            requestedVolume = pathState.requestedVolume,
+            systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent
         )
     }
 

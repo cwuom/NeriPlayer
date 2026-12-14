@@ -64,19 +64,8 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         return player.playWhenReady to player.isPlaying
     }
 
-    override fun reattachAvailability(): UsbReattachAvailability {
-        val diagnostics = UsbExclusiveDiagnostics.snapshot(PlayerManager.application)
-        return UsbReattachAvailability(
-            canRequestPermission = diagnostics.canRequestPermission,
-            selectedOutputAvailable = diagnostics.selectedUsbOutput != null,
-            selectedHostPermissionGranted = selectedHostPermissionGranted(diagnostics)
-        )
-    }
-
-    private fun selectedHostPermissionGranted(diagnostics: UsbExclusiveDiagnosticsSnapshot): Boolean {
-        val selectedDevice = diagnostics.selectedUsbHostDevice ?: return false
-        return selectedDevice.hasPermission
-    }
+    override fun reattachAvailability(): UsbReattachAvailability =
+        UsbExclusiveDiagnostics.snapshot(PlayerManager.application).toReattachAvailability()
 
     override fun requestPermission(reason: String) {
         UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(PlayerManager.application, reason)
@@ -115,3 +104,11 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         )
     }
 }
+
+/** 停用 USB 音频转接时系统不会再发布 DAC 输出，重新插入后以已授权的 host 设备为准 */
+internal fun UsbExclusiveDiagnosticsSnapshot.toReattachAvailability(): UsbReattachAvailability =
+    UsbReattachAvailability(
+        canRequestPermission = canRequestPermission,
+        selectedOutputAvailable = selectedUsbOutput != null || systemUsbAudioRoutingAbsent,
+        selectedHostPermissionGranted = selectedUsbHostDevice?.hasPermission == true
+    )

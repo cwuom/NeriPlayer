@@ -1,6 +1,11 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import android.content.Context
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
+import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.media3.common.C
@@ -27,6 +32,24 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
 
         assertEquals("audio_manager_unavailable", resolve(noAudioManager).error)
         assertEquals("no_selected_system_usb_audio_output", resolve(bluetoothOnly).error)
+    }
+
+    @Test
+    fun `a permitted dac without a system usb route resolves from standard rates`() {
+        val context = routingDisabledContext()
+
+        val resolved = resolve(context).format!!
+
+        assertEquals(headsetDescription, resolved.description)
+        assertEquals(2, resolved.channelCount)
+        assertEquals(
+            listOf(88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000),
+            resolved.alternativeSampleRates
+        )
+        assertEquals(
+            "no_selected_system_usb_audio_output",
+            resolve(context, "usb:4660:22136:other_dac").error
+        )
     }
 
     @Test
@@ -138,6 +161,38 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
         inputEncoding = C.ENCODING_PCM_16BIT,
         resolvedDeviceKey = deviceKey
     )
+
+    private fun routingDisabledContext(): Context {
+        val speaker = output(id = 2, type = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, productName = "Speaker")
+        val audioManager = mock(AudioManager::class.java)
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(speaker))
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL)).thenReturn(arrayOf(speaker))
+        val endpoint = mock(UsbEndpoint::class.java).also {
+            `when`(it.direction).thenReturn(UsbConstants.USB_DIR_OUT)
+            `when`(it.type).thenReturn(UsbConstants.USB_ENDPOINT_XFER_ISOC)
+        }
+        val streaming = mock(UsbInterface::class.java).also {
+            `when`(it.interfaceClass).thenReturn(UsbConstants.USB_CLASS_AUDIO)
+            `when`(it.interfaceSubclass).thenReturn(0x02)
+            `when`(it.endpointCount).thenReturn(1)
+            `when`(it.getEndpoint(0)).thenReturn(endpoint)
+        }
+        val dac = mock(UsbDevice::class.java).also {
+            `when`(it.deviceName).thenReturn("/dev/bus/usb/001/002")
+            `when`(it.productName).thenReturn("DAC One")
+            `when`(it.vendorId).thenReturn(0x1234)
+            `when`(it.productId).thenReturn(0x5678)
+            `when`(it.interfaceCount).thenReturn(1)
+            `when`(it.getInterface(0)).thenReturn(streaming)
+        }
+        val usbManager = mock(UsbManager::class.java)
+        `when`(usbManager.deviceList).thenReturn(hashMapOf("/dev/bus/usb/001/002" to dac))
+        `when`(usbManager.hasPermission(dac)).thenReturn(true)
+        return mock(Context::class.java).also {
+            `when`(it.getSystemService(Context.AUDIO_SERVICE)).thenReturn(audioManager)
+            `when`(it.getSystemService(Context.USB_SERVICE)).thenReturn(usbManager)
+        }
+    }
 
     private fun contextWith(vararg outputs: AudioDeviceInfo): Context {
         val audioManager = mock(AudioManager::class.java)
