@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "usb/control/usb_sample_rate_readback.h"
+#include "usb/exclusive/usb_exclusive_bus_speed_probe.h"
 #include "usb/exclusive/usb_streaming_interface_lifecycle.h"
 #include "usb/feedback/usb_feedback_rate_math.h"
 
@@ -1100,7 +1101,10 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         }
 #endif
 
-        handle->device.usbSpeed = libusb_get_device_speed(libusb_get_device(handle->device.devh));
+        const UsbBusSpeedResolution busSpeed = probeUsbBusSpeed(handle->device.devh);
+        handle->device.usbSpeed = busSpeed.speed;
+        handle->device.usbSpeedSource = busSpeed.source;
+        LOGI("nativeOpen usb speed=%d source=%s", busSpeed.speed, busSpeed.source);
         StreamingAltSelection selection;
         std::string selectionFailure;
         if (!findStreamingAlt(

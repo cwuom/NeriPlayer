@@ -67,6 +67,8 @@ struct UsbDeviceState {
     int feedbackEndpointInterval = 0;
     neri::usb::uac2::Uac2FeedbackTimingProfile feedbackTimingProfile;
     int usbSpeed = LIBUSB_SPEED_UNKNOWN;
+    // libusb、bcd_usb、iso_endpoint、device_qualifier 或 unknown，排查旧内核速度推断用
+    std::string usbSpeedSource = "unknown";
     uint16_t vendorId = 0;
     uint16_t productId = 0;
     uint16_t deviceRelease = 0;
