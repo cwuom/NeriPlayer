@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.LocaleList
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -14,6 +16,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
@@ -165,6 +168,36 @@ class LibraryLocalSearchMatchingTest {
 
         assertEquals(listOf(netease, bili), filterFavoritePlaylists(listOf(netease, bili), " "))
         assertEquals(listOf(bili), filterFavoritePlaylists(listOf(netease, bili), "bgm"))
+    }
+
+    @Test
+    fun `a cancelled search stops within a single large playlist`() {
+        val job = Job()
+        var reads = 0
+        val songs = object : AbstractList<SongItem>() {
+            override val size = 10_000
+
+            override fun get(index: Int): SongItem {
+                reads++
+                if (index == 3) job.cancel()
+                return song("Track", "Artist", "Album")
+            }
+        }
+
+        assertThrows(CancellationException::class.java) {
+            filterFavoritePlaylists(listOf(favorite(source = "bili", songs = songs)), "missing", job)
+        }
+        assertEquals(4, reads)
+    }
+
+    @Test
+    fun `matches follow the current drag order and distinguish equal ids from different sources`() {
+        val first = favorite(source = "netease")
+        val second = favorite(source = "bili")
+        val other = favorite(source = "youtubeMusic")
+        val matches = PlaylistMatches(setOf(favoriteKey(first), favoriteKey(second)))
+
+        assertEquals(listOf(second, first), matches.inDisplayOrder(listOf(second, other, first), ::favoriteKey))
     }
 
     private fun favorite(

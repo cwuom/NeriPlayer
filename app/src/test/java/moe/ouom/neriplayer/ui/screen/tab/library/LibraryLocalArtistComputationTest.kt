@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -69,6 +72,79 @@ class LibraryLocalArtistComputationTest {
         composeRule.runOnIdle {
             assertEquals("recreating the playlist page must not rebuild hidden artists", 0, songs.reads.get())
         }
+    }
+
+    @Test
+    fun `playlist search scans songs off main and discards matches on query and source changes`() {
+        val songs = CountingSongs(mutableListOf(song(1L, "Alpha"), song(2L, "Beta")))
+        var playlists by mutableStateOf(playlistsWithOffscreenSongs(songs))
+        composeRule.setContent {
+            MaterialTheme {
+                LocalPlaylistList(
+                    playlists = playlists,
+                    listState = rememberLazyListState(),
+                    onCreate = {},
+                    onClick = {},
+                    onArtistClick = {},
+                    offlineMode = true
+                )
+            }
+        }
+        val search = composeRule.onNode(hasSetTextAction())
+        val noMatches = application.getString(CoreCommonR.string.library_local_search_empty)
+        fun awaitText(label: String) {
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
+        search.performTextReplacement("missing metadata")
+        awaitText(noMatches)
+        assertTrue(songs.reads.get() >= 2)
+        assertEquals(0, songs.mainThreadReads.get())
+        search.performTextReplacement(" beta ")
+        awaitText("Offscreen library")
+        composeRule.runOnIdle {
+            playlists = playlistsWithOffscreenSongs(mutableListOf(song(3L, "Gamma")))
+        }
+        awaitText(noMatches)
+        composeRule.onNodeWithText("Offscreen library").assertDoesNotExist()
+        search.performTextReplacement("gamma")
+        awaitText("Offscreen library")
+        search.performTextReplacement("")
+        awaitText("Playlist 0")
+    }
+
+    @Test
+    fun `a superseded playlist search cannot publish after the new result`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        var query by mutableStateOf("first")
+        val titles = listOf("first", "second")
+        composeRule.setContent {
+            val matches = rememberPlaylistMatches(titles, query) { term, job ->
+                if (term == "first") {
+                    job.invokeOnCompletion { finished.countDown() }
+                    started.countDown()
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                setOf(term)
+            }
+            Text(matches.inDisplayOrder(titles) { it }.joinToString())
+        }
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) { started.count == 0L }
+            composeRule.runOnIdle { query = "second" }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasText("second")).fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            release.countDown()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { finished.count == 0L }
+        composeRule.onNodeWithText("second").assertExists()
+        composeRule.onNodeWithText("first").assertDoesNotExist()
     }
 
     @Test

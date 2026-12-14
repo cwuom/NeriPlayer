@@ -66,7 +66,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_YOUTUBE_ARTIST
@@ -315,42 +318,28 @@ internal fun sortLocalArtists(
 }
 
 internal fun LocalArtistSummary.matchesLocalArtistSearch(query: String): Boolean {
-    return queryMatches(query, name) ||
-        songs.any { song ->
-            queryMatches(
-                query,
-                song.displayName(),
-                song.displayArtist(),
-                song.album,
-                song.localFileName
-            )
-        }
+    return queryMatches(query, name) || songs.anySongMatches(query.trim(), job = null)
 }
 
-internal fun LocalPlaylist.matchesLocalPlaylistSearch(query: String, context: Context): Boolean {
+internal fun LocalPlaylist.matchesLocalPlaylistSearch(query: String, context: Context, job: Job? = null): Boolean {
     if (query.isBlank()) return true
+    job?.ensureActive()
     val displayName = SystemLocalPlaylists.resolve(id, name, context)?.currentName ?: name
     return queryMatches(query, id, name, displayName, songs.size) ||
-        songs.any { song ->
-            queryMatches(
-                query,
-                song.displayName(),
-                song.displayArtist(),
-                song.album,
-                song.localFileName
-            )
-        }
+        songs.anySongMatches(query.trim(), job)
 }
 
 internal fun filterFavoritePlaylists(
     favorites: List<FavoritePlaylist>,
-    query: String
+    query: String,
+    job: Job? = null
 ): List<FavoritePlaylist> {
     if (query.isBlank()) return favorites
-    return favorites.filter { favorite -> favorite.matchesFavoriteSearch(query) }
+    return favorites.filter { favorite -> favorite.matchesFavoriteSearch(query, job) }
 }
 
-internal fun FavoritePlaylist.matchesFavoriteSearch(query: String): Boolean {
+internal fun FavoritePlaylist.matchesFavoriteSearch(query: String, job: Job? = null): Boolean {
+    job?.ensureActive()
     return queryMatches(
         query,
         id,
@@ -361,15 +350,16 @@ internal fun FavoritePlaylist.matchesFavoriteSearch(query: String): Boolean {
         playlistId,
         trackCount,
         favoriteSourceSearchAliases(source)
-    ) || songs.any { song ->
-        queryMatches(
-            query,
-            song.displayName(),
-            song.displayArtist(),
-            song.album,
-            song.localFileName
-        )
-    }
+    ) || songs.anySongMatches(query.trim(), job)
+}
+
+private fun List<SongItem>.anySongMatches(term: String, job: Job?): Boolean = any { song ->
+    // 一个本地歌单可能包含整个曲库，输入变化时也要能在歌单内停止
+    job?.ensureActive()
+    song.displayName().contains(term, ignoreCase = true) ||
+        song.displayArtist().contains(term, ignoreCase = true) ||
+        song.album.contains(term, ignoreCase = true) ||
+        song.localFileName?.contains(term, ignoreCase = true) == true
 }
 
 internal fun favoriteSourceSearchAliases(source: String): List<String> {

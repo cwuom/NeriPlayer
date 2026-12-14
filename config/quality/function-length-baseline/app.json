@@ -131,7 +131,7 @@
     "FavoritePlaylistList(LazyListState,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliPlaylist)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,Boolean,FollowedArtistImportViewModel)": 585
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenLocalContent.kt": {
-    "LocalPlaylistList(List<LocalPlaylist>,LazyListState,(String)->Unit,(LocalPlaylist)->Unit,(LocalArtistSummary)->Unit,(Long,String)->Unit,(List<Long>)->Unit,(List<Long>)->Unit,Boolean)": 780
+    "LocalPlaylistList(List<LocalPlaylist>,LazyListState,(String)->Unit,(LocalPlaylist)->Unit,(LocalArtistSummary)->Unit,(Long,String)->Unit,(List<Long>)->Unit,(List<Long>)->Unit,Boolean)": 773
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenRemotePlaylistContent.kt": {
     "YouTubeMusicPlaylistList(List<YouTubeMusicPlaylist>,String?,LazyListState,(YouTubeMusicPlaylist)->Unit,()->Unit,Boolean)": 228
