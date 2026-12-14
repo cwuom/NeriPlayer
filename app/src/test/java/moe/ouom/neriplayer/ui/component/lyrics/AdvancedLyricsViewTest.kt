@@ -19,6 +19,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.BlendMode
 
 class AdvancedLyricsViewTest {
+    @Test
+    fun `timed text skips empty spans and clamps overflow without dropping the remaining characters`() {
+        val entry = LyricEntry(
+            text = "开场\uD834\uDD1E尾声",
+            startTimeMs = 0,
+            endTimeMs = 500,
+            words = listOf(
+                WordTiming(0, 100, 2),
+                WordTiming(100, 200, -1),
+                WordTiming(200, 300, 2),
+                WordTiming(300, 250, Int.MAX_VALUE),
+                WordTiming(400, 500, 1)
+            )
+        )
+        val lyrics = buildAdvancedSyncedLyrics(null, null, listOf(entry), emptyList())
+        val line = lyrics.lines.single() as KaraokeLine.MainKaraokeLine
+
+        assertEquals(listOf("开场", "\uD834\uDD1E", "尾声"), line.syllables.map { it.content })
+        assertEquals(listOf(0, 200, 300), line.syllables.map { it.start })
+        assertEquals(listOf(100, 300, 300), line.syllables.map { it.end })
+    }
 
     private val embeddedTranslationTtml = """
         <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
