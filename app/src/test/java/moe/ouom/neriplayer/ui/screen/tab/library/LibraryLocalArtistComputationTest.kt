@@ -92,11 +92,6 @@ class LibraryLocalArtistComputationTest {
         }
         val search = composeRule.onNode(hasSetTextAction())
         val noMatches = application.getString(CoreCommonR.string.library_local_search_empty)
-        fun awaitText(label: String) {
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
-            }
-        }
 
         search.performTextReplacement("missing metadata")
         awaitText(noMatches)
@@ -113,6 +108,38 @@ class LibraryLocalArtistComputationTest {
         awaitText("Offscreen library")
         search.performTextReplacement("")
         awaitText("Playlist 0")
+    }
+
+    @Test
+    fun `typing keeps the last visible rows until the next playlist search is ready`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val titles = listOf("alpha", "beta")
+        var query by mutableStateOf("")
+        composeRule.setContent {
+            val matches = rememberPlaylistMatches(titles, query) { term, _ ->
+                if (term == "beta") {
+                    started.countDown()
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                setOf(term)
+            }
+            Text(matches.inDisplayOrder(titles) { it }.joinToString())
+        }
+        composeRule.onNodeWithText("alpha, beta").assertExists()
+        composeRule.runOnIdle { query = "alpha" }
+        awaitText("alpha")
+        try {
+            composeRule.runOnIdle { query = "beta" }
+            composeRule.waitForIdle()
+            assertTrue("second search did not start", started.await(5, TimeUnit.SECONDS))
+            composeRule.onNodeWithText("alpha").assertExists()
+        } finally {
+            release.countDown()
+        }
+        awaitText("beta")
+        composeRule.runOnIdle { query = "" }
+        composeRule.onNodeWithText("alpha, beta").assertExists()
     }
 
     @Test
@@ -136,9 +163,7 @@ class LibraryLocalArtistComputationTest {
         try {
             composeRule.waitUntil(timeoutMillis = 5_000) { started.count == 0L }
             composeRule.runOnIdle { query = "second" }
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasText("second")).fetchSemanticsNodes().isNotEmpty()
-            }
+            awaitText("second")
         } finally {
             release.countDown()
         }
@@ -199,6 +224,12 @@ class LibraryLocalArtistComputationTest {
             readsAfterRefresh,
             refreshedSongs.reads.get()
         )
+    }
+
+    private fun awaitText(label: String) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun playlistsWithOffscreenSongs(songs: MutableList<SongItem>): List<LocalPlaylist> =
