@@ -39,7 +39,7 @@ private val NowPlayingCompactLandscapeHeight = 520.dp
 private val NowPlayingExpandedPlayerPaneMaxWidth = 500.dp
 private val NowPlayingCompactPlayerPaneMaxWidth = 340.dp
 private val NowPlayingPhoneLandscapeMinimumContentHeight = 240.dp
-internal val NowPlayingShortPortraitHeight = 480.dp
+private val NowPlayingShortPortraitHeight = 480.dp
 private val NowPlayingTabletPortraitFixedContentReserve = 480.dp
 private val NowPlayingTabletPortraitCoverMaxSize = 336.dp
 internal val NowPlayingTabletPortraitContentMaxWidth = 560.dp
@@ -56,6 +56,13 @@ private val NowPlayingExpandedBottomGap = 8.dp
 private const val NOW_PLAYING_EXPANDED_CONTROLS_SPACER_WEIGHT = 0.12f
 private const val NOW_PLAYING_TABLET_LANDSCAPE_COVER_WIDTH_FRACTION = 0.72f
 private const val NOW_PLAYING_EXPANDED_TABLET_COVER_WIDTH_FRACTION = 0.88f
+
+internal fun shouldUseShortPortraitToolbar(compactPortrait: Boolean, windowHeight: Dp): Boolean =
+    compactPortrait && windowHeight <= NowPlayingShortPortraitHeight
+
+// 首次测量前 maxValue 为 Int.MAX_VALUE，此时不能让滚动容器抢走播放器手势
+internal fun hasMeasuredPortraitOverflow(maxScrollPx: Int): Boolean =
+    maxScrollPx in 1 until Int.MAX_VALUE
 
 internal fun isNowPlayingPhoneLandscape(
     isLandscape: Boolean,
@@ -624,7 +631,7 @@ internal fun NowPlayingPortraitLayout(
         modifier = modifier
             .testTag(if (fillCover) "nowPlayingImmersivePortraitLayout" else "nowPlayingPhonePortraitLayout")
             .fillMaxSize()
-            .verticalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE),
+            .verticalScroll(scroll, enabled = hasMeasuredPortraitOverflow(scroll.maxValue)),
         content = {
             Box { topBar() }
             Box(Modifier.testTag(if (fillCover) "nowPlayingImmersiveCover" else "nowPlayingPhonePortraitCover")) {
