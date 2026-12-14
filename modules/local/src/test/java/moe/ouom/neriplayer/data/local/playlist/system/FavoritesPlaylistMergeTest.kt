@@ -65,6 +65,7 @@ class FavoritesPlaylistMergeTest {
             assertEquals(local.identity(), retained.identity())
             assertEquals(local.localFilePath, retained.localFilePath)
             assertEquals(remote.coverUrl, retained.coverUrl)
+            assertEquals(42L, FavoritesPlaylist.neteaseFavoriteSongId(retained))
         }
     }
 
