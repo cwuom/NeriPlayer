@@ -279,19 +279,13 @@ internal fun LocalPlaylistList(
     val localFilesPlaylist = playlists.firstOrNull { LocalFilesPlaylist.isSystemPlaylist(it, context) }
 
     val showingLocalPlaylists = selectedLocalCategory == LOCAL_CATEGORY_PLAYLIST
-    val displayedFavoritesPlaylist = favoritesPlaylist
-        ?.takeIf { playlist ->
-            showingLocalPlaylists && playlist.matchesLocalPlaylistSearch(localSearchQuery, context)
-        }
-    val displayedLocalFilesPlaylist = localFilesPlaylist
-        ?.takeIf { playlist ->
-            showingLocalPlaylists && playlist.matchesLocalPlaylistSearch(localSearchQuery, context)
-        }
+    val playlistQuery = if (showingLocalPlaylists) localSearchQuery else ""
+    val matches = rememberLocalPlaylistMatches(playlists, playlistQuery)
+    val displayedFavoritesPlaylist = favoritesPlaylist?.takeIf { showingLocalPlaylists && it.id in matches }
+    val displayedLocalFilesPlaylist = localFilesPlaylist?.takeIf { showingLocalPlaylists && it.id in matches }
     val displayedPlaylists = if (showingLocalPlaylists) {
-        reorderablePlaylists.filter { playlist -> playlist.matchesLocalPlaylistSearch(localSearchQuery, context) }
-    } else {
-        emptyList()
-    }
+        matches.inDisplayOrder(reorderablePlaylists.toList()) { it.id }
+    } else emptyList()
     val hasPlaylistSearchMatches =
         displayedFavoritesPlaylist != null ||
             displayedPlaylists.isNotEmpty() ||
@@ -594,7 +588,7 @@ internal fun LocalPlaylistList(
             }
         }
 
-        if (localSearchQuery.isNotBlank() && !hasPlaylistSearchMatches) {
+        if (localSearchQuery.isNotBlank() && !matches.pending && !hasPlaylistSearchMatches) {
             item(key = "local_playlist_search_empty") {
                 LibrarySearchEmptyCard(
                     titleResId = CoreCommonR.string.library_local_search_empty,

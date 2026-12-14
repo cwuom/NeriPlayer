@@ -192,9 +192,10 @@ internal fun FavoritePlaylistList(
     val hotPlaylistResult = if (isHotCategory) rememberHotPlaylists(hotPlaylistRetry) else null
     val hotPlaylists = hotPlaylistResult?.getOrNull()
 
-    fun favoriteKey(favorite: FavoritePlaylist): String {
-        return "${favorite.source}:${favorite.id}"
+    val matches = rememberPlaylistMatches(visibleFavorites, favoriteSearchQuery) { term, job ->
+        filterFavoritePlaylists(visibleFavorites, term, job).mapTo(mutableSetOf(), ::favoriteKey)
     }
+    val displayedFavorites = matches.inDisplayOrder(reorderableFavorites.toList(), ::favoriteKey)
 
     fun exitEditMode() {
         sortMode = false
@@ -245,7 +246,7 @@ internal fun FavoritePlaylistList(
             if (sortMode) {
                 scope.launch {
                     favoriteRepo.reorderFavorites(
-                        reorderableFavorites.map { "${it.source}:${it.id}" }
+                        reorderableFavorites.map(::favoriteKey)
                     )
                 }
             }
@@ -261,7 +262,6 @@ internal fun FavoritePlaylistList(
             .fillMaxSize()
             .reorderable(reorderState)
     ) {
-        val displayedFavorites = filterFavoritePlaylists(reorderableFavorites, favoriteSearchQuery)
         item(key = "favorite_category_tabs") {
             LibrarySecondaryTabs(
                 labels = listOf(
@@ -438,7 +438,7 @@ internal fun FavoritePlaylistList(
                     }
                 }
             }
-        } else if (displayedFavorites.isEmpty()) {
+        } else if (!matches.pending && displayedFavorites.isEmpty()) {
             item {
                 Card(
                     shape = cardShape,
