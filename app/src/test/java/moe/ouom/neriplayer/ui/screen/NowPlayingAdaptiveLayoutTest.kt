@@ -71,6 +71,25 @@ class NowPlayingAdaptiveLayoutTest {
     }
 
     @Test
+    fun `phone landscape fits the remaining height after system bars and player padding`() {
+        for (height in listOf(208.dp, 216.dp, 239.dp)) {
+            val phone = resolveNowPlayingWideLayoutSpec(528.dp, height, phoneLandscape = true)
+            assertEquals(height, phone.contentHeight)
+            assertFalse(phone.scrollEnabled)
+        }
+    }
+
+    @Test
+    fun `phone landscape preserves the scroll range for large text and shorter windows`() {
+        val large = resolveNowPlayingWideLayoutSpec(528.dp, 216.dp, phoneLandscape = true, fontScale = 1.5f)
+        val short = resolveNowPlayingWideLayoutSpec(528.dp, 207.dp, phoneLandscape = true)
+        for (spec in listOf(large, short)) {
+            assertEquals(240.dp, spec.contentHeight)
+            assertTrue(spec.scrollEnabled)
+        }
+    }
+
+    @Test
     fun `expanded player balances section gaps while short landscape preserves its top gap`() {
         listOf(800.dp, 480.dp).forEach { height ->
             val spec = resolveNowPlayingWideLayoutSpec(1280.dp, height)

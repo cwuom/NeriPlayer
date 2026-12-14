@@ -3,9 +3,8 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -17,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -152,8 +152,10 @@ internal fun NowPlayingWideLyrics(
                 content, preferences, presentation, viewport, playback,
                 lowPowerRendering, actions, onSeekTo
             )
+        } else if (presentation.coverMode == NowPlayingWideLyricsMode.NO_LYRICS) {
+            NowPlayingEmptyWideLyrics(maxHeight)
         } else {
-            NowPlayingCoverWideLyrics(
+            NowPlayingPopulatedCoverLyrics(
                 content, preferences, presentation, viewport, playback, actions, onSeekTo
             )
         }
@@ -201,25 +203,6 @@ private fun NowPlayingFullWideLyrics(
             viewport.topFadeLength, viewport.bottomFadeLength, presentation.bottomContentInset
         )
     )
-}
-
-@Composable
-private fun NowPlayingCoverWideLyrics(
-    content: NowPlayingWideLyricsContent,
-    preferences: NowPlayingWideLyricsPreferences,
-    presentation: NowPlayingWideLyricsPresentation,
-    viewport: NowPlayingWideLyricViewport,
-    playback: NowPlayingSyncedLyricPlayback,
-    actions: NowPlayingSyncedLyricActions,
-    onSeekTo: (Long) -> Unit
-) {
-    if (presentation.coverMode == NowPlayingWideLyricsMode.NO_LYRICS) {
-        NowPlayingEmptyWideLyrics()
-    } else {
-        NowPlayingPopulatedCoverLyrics(
-            content, preferences, presentation, viewport, playback, actions, onSeekTo
-        )
-    }
 }
 
 @Composable
@@ -298,24 +281,36 @@ private fun NowPlayingAdvancedWideLyrics(
 }
 
 @Composable
-private fun NowPlayingEmptyWideLyrics() {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+private fun NowPlayingEmptyWideLyrics(availableHeight: Dp) {
+    val iconSize = 36.dp
+    val spacing = 12.dp
+    val style = MaterialTheme.typography.titleMedium
+    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
+    val content: @Composable () -> Unit = {
         Icon(
             imageVector = Icons.Outlined.LibraryMusic,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(iconSize)
         )
-        Spacer(Modifier.height(12.dp))
         Text(
             text = stringResource(CoreCommonR.string.lyrics_no_lyrics),
-            style = MaterialTheme.typography.titleMedium,
+            style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+    }
+    if (availableHeight < iconSize + spacing + lineHeight) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) { content() }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) { content() }
     }
 }

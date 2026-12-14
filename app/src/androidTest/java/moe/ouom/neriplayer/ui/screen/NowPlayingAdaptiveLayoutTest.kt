@@ -206,6 +206,18 @@ class NowPlayingAdaptiveLayoutTest {
     }
 
     @Test
+    fun shortPhoneAfterInsets_showsTheFullTransportAndToolbarWithoutScrolling() {
+        // 560 x 280 的窗口扣掉系统栏和播放页边距后，留给两栏的是 528 x 216
+        renderLayout(528.dp, 216.dp, NowPlayingControlPlacement.LOWER, smallestScreenWidthDp = 280)
+
+        assertControlsFit(bounds("viewport"))
+        assertPhoneLandscapeArrangement(36.dp)
+        assertEquals(logicalPixels(48.dp), bounds("controls").height, 1f)
+        assertEquals(logicalPixels(58.dp), bounds("toolbar").height, 1f)
+        assertSquareCover()
+    }
+
+    @Test
     fun narrowPhone560x280_largeTextDoesNotPushControlsOutsideTheRightPane() {
         renderLayout(
             560.dp, 280.dp, NowPlayingControlPlacement.LOWER,

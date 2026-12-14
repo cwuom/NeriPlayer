@@ -45,6 +45,8 @@ import kotlin.math.max
 private const val TranslationAlignmentToleranceMs = 450L
 private const val FocusedLyricVisualCompensationRatio = 0.42f
 private val FocusedLyricMaskSafePadding = 24.dp
+// 歌词组件在普通逐行文本的上下各留 12dp
+private val AdvancedLyricLinePadding = 12.dp
 
 @Composable
 fun AdvancedLyricsView(
@@ -140,17 +142,19 @@ fun AdvancedLyricsView(
 
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
-        val focusedLineVisualCompensation = with(density) {
-            normalTextStyle.lineHeight.toDp() * FocusedLyricVisualCompensationRatio
-        }
-        val effectiveOffset = resolvePlayedLyricViewportOffset(
+        val lineHeight = with(density) { normalTextStyle.lineHeight.toDp() }
+        val preferredOffset = resolvePlayedLyricViewportOffset(
             viewportHeight = maxHeight,
             keepAliveZone = keepAliveZone,
             minimumOffset = offset,
             playedLyricViewportFraction = playedLyricViewportFraction,
-            focusedLineVisualCompensation = focusedLineVisualCompensation,
+            focusedLineVisualCompensation = lineHeight * FocusedLyricVisualCompensationRatio,
             topFadeLength = topFadeLength
         )
+        // 预排区允许向上移动行内留白，但传给列表的总边距不能为负
+        val effectiveOffset = fitFocusedLyricOffset(
+            preferredOffset, maxHeight, lineHeight, AdvancedLyricLinePadding
+        ).coerceAtLeast(-keepAliveZone)
 
         CompositionLocalProvider(LocalTextStyle provides translationTextStyle) {
             KaraokeLyricsView(

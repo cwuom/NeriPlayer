@@ -401,7 +401,8 @@ fun SyncedLyricsView(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        val centerPad = maxHeight / 2.5f
+        val density = LocalDensity.current
+        val centerPad = density.syncedLyricCenterPadding(maxHeight, centerPadding, fontSize)
         val maxTextWidth = (maxWidth - 48.dp).coerceAtLeast(0.dp)
         val embeddedOverflowPadding = resolveEmbeddedLyricHorizontalOverflowPadding(
             maxTextWidth = maxTextWidth,
@@ -413,8 +414,6 @@ fun SyncedLyricsView(
         )
         val constrainedTextWidth = (maxTextWidth - embeddedOverflowPadding * 2)
             .coerceAtLeast(0.dp)
-        val density = LocalDensity.current
-
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = centerPad, bottom = centerPad),
