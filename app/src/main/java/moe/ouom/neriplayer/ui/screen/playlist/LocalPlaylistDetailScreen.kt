@@ -130,7 +130,6 @@ import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongIdentity
-import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.data.model.stableKey
@@ -148,6 +147,8 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalMetadataProcessingState
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
+import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -181,27 +182,6 @@ import moe.ouom.neriplayer.ui.i18n.asString
 internal enum class LocalFilesSongTab {
     MANUALLY_ADDED,
     DOWNLOADED
-}
-
-internal class SongIdentityLookup(songs: List<SongItem>) {
-    private val identities = HashSet<SongIdentity>(songs.size)
-    private val localSourceKeys = HashSet<String>()
-
-    init {
-        songs.forEach { song ->
-            identities += song.identity()
-            if (song.isLocalSong()) {
-                localSourceKeys += LocalSongSupport.localDuplicateKeys(song)
-            }
-        }
-    }
-
-    fun contains(song: SongItem): Boolean {
-        if (identities.isEmpty() && localSourceKeys.isEmpty()) return false
-        if (song.identity() in identities) return true
-        if (!song.isLocalSong() || localSourceKeys.isEmpty()) return false
-        return LocalSongSupport.localDuplicateKeys(song).any(localSourceKeys::contains)
-    }
 }
 
 internal fun localFilesSongsForTab(
@@ -1323,10 +1303,8 @@ fun LocalPlaylistDetailScreen(
 
             // 当前播放 & FAB
             val currentSong by PlayerManager.currentSongFlow.collectAsState()
-            val currentSongLookup = remember(currentSong) {
-                SongIdentityLookup(listOfNotNull(currentSong))
-            }
-            val currentIndexInDisplay = rememberPlayingSongIndex(displayedSongs, currentSong)
+            val currentSongLookup = rememberPlayingSongLookup(currentSong)
+            val currentIndexInDisplay = currentSongLookup.rememberFirstIndexIn(displayedSongs)
             val selectedSongsForAction by remember(tabSongs, selectedKeysState.value) {
                 derivedStateOf {
                     selectedSongsInSourceOrder(tabSongs, selectedKeysState.value)

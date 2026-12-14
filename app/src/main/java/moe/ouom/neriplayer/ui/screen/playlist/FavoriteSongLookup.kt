@@ -7,10 +7,11 @@ import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 
 internal class FavoriteSongLookup(songs: List<SongItem>) {
-    private val identities = SongIdentityLookup(songs)
+    private val identities = SongIdentityLookup.forSongs(songs)
     private val candidatesById = HashMap<Long, MutableList<SongItem>>()
 
     init {
