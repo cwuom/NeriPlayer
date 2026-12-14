@@ -1136,12 +1136,8 @@ class PlaylistUsagePersistenceTest {
         return AndroidSyncSnapshotBuilder(storage, playlists, favorites, history, usage, localStats, skip).build(context, 0L)
     }
 
-    private fun realStorage(preferences: RamDiskPreferences): SecureTokenStorage {
-        val constructor = SecureTokenStorage::class.java.getDeclaredConstructor(
-            SharedPreferences::class.java, File::class.java, Function1::class.java
-        )
-        return constructor.newInstance(preferences.preferences, null, null)
-    }
+    private fun realStorage(preferences: RamDiskPreferences): SecureTokenStorage =
+        SecureTokenStorage.forTest(preferences.preferences)
 
     private class RamDiskPreferences(initial: Map<String, Any> = mapOf("device_id" to "usage-fixture-device")) {
         private val values = initial.toMutableMap()

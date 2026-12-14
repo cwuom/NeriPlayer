@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lan
 
+import androidx.annotation.VisibleForTesting
 import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
@@ -79,6 +80,15 @@ internal class LanMedia3AudioEngine(
     )
     private var armedPlayback: ArmedPlayback? = null
     private var prerollOutputUsed = false
+
+    @VisibleForTesting
+    internal val outputTimingForTest: LanRoomOutputTiming get() = timing
+
+    @VisibleForTesting
+    internal fun markPrerollOutputUsedForTest() {
+        prerollOutputUsed = true
+    }
+
     private var committedOutputGeneration: Long? = null
     private var reportedErrorGeneration = Long.MIN_VALUE
     private var sleepMuted = false
