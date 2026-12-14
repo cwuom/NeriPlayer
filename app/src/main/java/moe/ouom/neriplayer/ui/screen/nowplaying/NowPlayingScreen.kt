@@ -126,7 +126,6 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
-import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -207,7 +206,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricOf
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
-import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import moe.ouom.neriplayer.ui.screen.playback.resolveListenTogetherProgressSeekEnabled
 import moe.ouom.neriplayer.util.media.saveCoverToPictures
 import kotlin.time.Duration.Companion.milliseconds
@@ -645,19 +643,12 @@ fun NowPlayingScreen(
         )
     }
 
-    // 点击即切换, 回流后撤销覆盖
-    var favOverride by remember(currentSong) { mutableStateOf<Boolean?>(null) }
-    val favoriteSongLookup = rememberFavoriteSongLookup(playlists, context)
-    val isFavoriteComputed = remember(currentSong, favoriteSongLookup) {
-        val song = currentSong ?: return@remember false
-        favoriteSongLookup.contains(song)
+    val snackbarHostState = remember { SnackbarHostState() }
+    val favorite = rememberNowPlayingFavorite(
+        currentSong, playlists, localPlaylistsReady, playbackSource.secondaryActionsEnabled
+    ) {
+        snackbarHostState.showNeriSnackbar(composeResources.getString(CoreCommonR.string.favorite_netease_sync_failed))
     }
-    LaunchedEffect(isFavoriteComputed) {
-        if (favOverride == isFavoriteComputed) {
-            favOverride = null
-        }
-    }
-    val isFavorite = favOverride ?: isFavoriteComputed
 
     val queue by playbackSource.currentQueueFlow.collectAsStateWithLifecycle()
     val queueDisplayRevision by playbackSource.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
@@ -685,8 +676,6 @@ fun NowPlayingScreen(
         }
     }
 
-    // Snackbar状态
-    val snackbarHostState = remember { SnackbarHostState() }
     var detailSong by remember { mutableStateOf<SongItem?>(null) }
     var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingSyncConfirmLabel by remember { mutableIntStateOf(CoreCommonR.string.favorite_add) }
@@ -1018,7 +1007,6 @@ fun NowPlayingScreen(
     }
 
     // 当仓库回流或歌曲切换时, 撤销本地乐观覆盖, 用真实状态对齐
-    LaunchedEffect(playlists, currentSong?.id) { favOverride = null }
 
     fun launchWithLocalSyncWarning(
         song: SongItem?,
@@ -1127,7 +1115,8 @@ fun NowPlayingScreen(
     NowPlayingLyricsSharedMotion(lyricsPredictiveBackPreviewActive) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-            LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation
+            LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
+            LocalNowPlayingFavorite provides favorite
         ) {
             // 歌词页和宽屏歌词共用一个可拖动的转场，返回手势按进度淡回播放页
             val lyricsTransition = rememberHostPredictiveBackTransition(
@@ -1433,20 +1422,9 @@ fun NowPlayingScreen(
 
                             val coverCommentAvailable = commentSource != null
                             val coverLyricsAvailable = lyrics.isNotEmpty()
-                            val onFavoriteCover: () -> Unit = {
-                                val song = currentSong
-                                if (song != null) {
-                                    val willFav = nextFavoriteStateAfterTap(isFavorite)
-                                    launchWithLocalSyncWarning(
-                                        song = song,
-                                        actionLabel = CoreCommonR.string.favorite_add,
-                                        warnForLocalSync = shouldConfirmFavoriteSync(song, willFav, context)
-                                    ) {
-                                        favOverride = willFav
-                                        playbackSource.toggleCurrentFavorite()
-                                    }
-                                }
-                            }
+                            val onFavoriteCover = favorite.onClick(
+                                currentSong, context, ::launchWithLocalSyncWarning, playbackSource::toggleCurrentFavorite
+                            )
                             val onCoverPreviewUnavailable: () -> Unit = {
                                 screenScope.launch {
                                     snackbarHostState.showNeriSnackbar(
@@ -1488,8 +1466,8 @@ fun NowPlayingScreen(
 
                             val coverTopBar: @Composable () -> Unit = {
                                 NowPlayingCoverTopBar(
-                                    isFavorite = isFavorite,
-                                    favoriteEnabled = localPlaylistsReady,
+                                    isFavorite = favorite.liked,
+                                    favoriteEnabled = favorite.enabled,
                                     commentAvailable = coverCommentAvailable,
                                     height = nowPlayingTopBarHeight,
                                     buttonSize = nowPlayingTopActionButtonSize,
@@ -1526,8 +1504,8 @@ fun NowPlayingScreen(
                                     val actionIconSize = (nowPlayingTopActionIconSize *
                                         (actionButtonSize.value / nowPlayingTopActionButtonSize.value)).coerceAtLeast(18.dp)
                                     NowPlayingCoverTopActions(
-                                        isFavorite = isFavorite,
-                                        favoriteEnabled = localPlaylistsReady,
+                                        isFavorite = favorite.liked,
+                                        favoriteEnabled = favorite.enabled,
                                         commentAvailable = coverCommentAvailable,
                                         buttonSize = actionButtonSize,
                                         iconSize = actionIconSize,
