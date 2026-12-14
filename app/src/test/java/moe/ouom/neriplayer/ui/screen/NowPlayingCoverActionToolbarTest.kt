@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarLayo
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarPreferredPadding
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarRowArrangement
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarRowVerticalPadding
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarVerticalInset
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarDescription
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingLyricsToolbarAction
@@ -160,6 +161,10 @@ class NowPlayingCoverActionToolbarTest {
 
     @Test
     fun `toolbar padding preserves compact and docked layouts`() {
+        assertEquals(8.dp, toolbarVerticalInset(spec()))
+        assertEquals(8.dp, toolbarVerticalInset(spec(compact = true)))
+        assertEquals(0.dp, toolbarVerticalInset(spec(compact = true).copy(compactHeight = true)))
+        assertEquals(0.dp, toolbarVerticalInset(spec(wide = true)))
         assertEquals(0.dp, toolbarPreferredPadding(spec(compact = true)))
         assertEquals(6.dp, toolbarPreferredPadding(spec()))
         assertEquals(18.dp, toolbarPreferredPadding(spec(docked = true)))
