@@ -145,7 +145,7 @@ internal fun SettingsLoginExpandedContent(
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished
         )
-        SettingsPlayHistorySyncCard(
+        SettingsPlatformSyncCard(
             neteaseSignedIn = netease.hasSavedCookies,
             biliSignedIn = bili.hasSavedCookies,
             highlightTargetId = highlightTargetId,
