@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.navigation
 
+import android.content.res.Configuration
 import androidx.compose.material3.LocalTextStyle
 import moe.ouom.neriplayer.ui.component.navigation.cleanSelectedTabIcon
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
@@ -54,15 +55,23 @@ import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.resolveBottomBarLayoutInsets
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
+import moe.ouom.neriplayer.util.platform.isCarUiMode
 
 internal val AppNavigationRailWidth = 96.dp
 private val AppNavigationRailMinWindowWidth = 840.dp
+private val CarNavigationRailMinWindowWidth = AppNavigationRailWidth + 320.dp
 
 internal fun shouldUseAppNavigationRail(
     smallestScreenWidthDp: Int,
-    availableWidth: Dp
-): Boolean = smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP &&
-    availableWidth >= AppNavigationRailMinWindowWidth
+    availableWidth: Dp,
+    uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL,
+    availableHeight: Dp = Dp.Infinity
+): Boolean = if (isCarUiMode(uiMode) && availableWidth > availableHeight) {
+    // 横屏车机把底栏让给列表，侧栏旁至少要放得下一列小屏手机的内容
+    availableWidth >= CarNavigationRailMinWindowWidth
+} else {
+    smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP && availableWidth >= AppNavigationRailMinWindowWidth
+}
 
 internal fun resolveAppNavigationLayoutInsets(
     useNavigationRail: Boolean,

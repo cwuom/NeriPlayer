@@ -40,15 +40,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -69,15 +67,12 @@ internal fun HomeTitleBar(
 ) {
     val state = scrollBehavior.state
     val inset = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
-    LargeTopAppBar(
+    NeriLargeTopAppBar(
         title = { Text(title, modifier = Modifier.padding(start = (inset - TopAppBarTitleInset).coerceAtLeast(0.dp))) },
         modifier = modifier,
         actions = actions,
         scrollBehavior = scrollBehavior,
-        windowInsets = WindowInsets(0),
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent
-        )
+        windowInsets = WindowInsets(0)
     )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         HomeGreetingLine(

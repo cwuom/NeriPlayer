@@ -37,7 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -179,7 +179,7 @@ internal fun MiuixSettingsHomeScaffold(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = {
                     // large top app bars compose both title slots, but only one is visible
                     val isExpandedTitleSlot = LocalTextStyle.current.fontSize.value > 24f
@@ -197,11 +197,7 @@ internal fun MiuixSettingsHomeScaffold(
                 modifier = Modifier.scrollToTopOnTitleBarTap {
                     scrollMainTabToTop(topAppBarState) { listState.scrollToTopForReselect() }
                 },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
@@ -488,7 +484,7 @@ internal fun MiuixSettingsDetailScaffold(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(title) },
                 navigationIcon = {
                     if (showBackButton) {
@@ -503,11 +499,7 @@ internal fun MiuixSettingsDetailScaffold(
                 modifier = Modifier.scrollToTopOnTitleBarTap {
                     scrollMainTabToTop(topAppBarState) { listState.scrollToTopForReselect() }
                 },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->

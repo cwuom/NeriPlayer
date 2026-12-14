@@ -170,7 +170,9 @@ internal fun AppNavigationScaffold(
     CompositionLocalProvider(LocalMiniPlayerHeight provides reservedMiniPlayerHeight) {
         AppFeedbackHostEffect(snackbarHostState)
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val useNavigationRail = shouldUseAppNavigationRail(configuration.smallestScreenWidthDp, maxWidth)
+            val useNavigationRail = shouldUseAppNavigationRail(
+                configuration.smallestScreenWidthDp, maxWidth, configuration.uiMode, maxHeight
+            )
             Scaffold(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,

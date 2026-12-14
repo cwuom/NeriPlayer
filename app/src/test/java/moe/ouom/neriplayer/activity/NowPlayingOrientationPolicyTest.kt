@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.activity
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -48,6 +49,17 @@ class NowPlayingOrientationPolicyTest {
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, state.requestedOrientation(600))
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, state.requestedOrientation(800))
         }
+    }
+
+    @Test
+    fun shortCarDisplaysFollowTheSystemEvenAfterAPhonePortraitRequest() {
+        val carMode = Configuration.UI_MODE_TYPE_CAR or Configuration.UI_MODE_NIGHT_YES
+        val open = NowPlayingOrientationState().onPlayerOpenChanged(true)
+        for (state in listOf(NowPlayingOrientationState(), open, open.returnToPortrait())) {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, state.requestedOrientation(320, carMode))
+        }
+        val normalMode = Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_YES
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, open.returnToPortrait().requestedOrientation(320, normalMode))
     }
 
     @Test
