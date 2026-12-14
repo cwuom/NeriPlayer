@@ -324,10 +324,10 @@ internal class SongMetadataSearch(
                 PlayerLyricsProvider.getNeteaseRomanizedLyrics(id, neteaseClient(), lyricsCaches.netease)
             }
         )
-        report(SongMetadataApplyStage.PREPARING_COVER)
+        if (options.applySongInfo) report(SongMetadataApplyStage.PREPARING_COVER)
         val base = latestManualMetadataSong(originalSong)
         val isLocal = LocalSongSupport.isLocalSong(base, engine.application)
-        val cover = details.coverUrl?.takeIf(String::isNotBlank)?.let { reference ->
+        val cover = details.coverUrl?.takeIf { options.applySongInfo && it.isNotBlank() }?.let { reference ->
             if (isLocal && CustomSongCoverStorage.isRemoteReference(reference)) {
                 CustomSongCoverStorage.persistManuallySelectedRemoteCover(engine.application, reference)
                     ?: return false
@@ -356,10 +356,11 @@ internal class SongMetadataSearch(
                     lyrics = lyrics,
                     useCustomOverride = local || downloads().getLocalPlaybackUri(engine.application, latest) != null,
                     lyricRevision = if (lyrics.hasUpdates) localRepo().nextUserLyricSyncRevision(latest) else latest.lyricSyncRevision,
-                    captureMatchedOriginals = !local && lyrics.hasUpdates
+                    captureMatchedOriginals = !local && lyrics.hasUpdates,
+                    applySongInfo = options.applySongInfo
                 )
                 if (local) {
-                    val coverReference = updated.customCoverUrl ?: cover
+                    val coverReference = if (options.applySongInfo) updated.customCoverUrl ?: cover else null
                     val outcome = if (options.writeLocalMetadata) {
                         assetWriter.writeLocalEditableMetadata(
                             song = updated,

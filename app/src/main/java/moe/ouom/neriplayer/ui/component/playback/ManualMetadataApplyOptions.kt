@@ -60,9 +60,12 @@ internal fun defaultMetadataLyricSources(
     }
 )
 
+private val SongMetadataApplyOptions.selectsLyricContent: Boolean
+    get() = originalLyrics || translatedLyrics || romanizedLyrics
+
+/** 选了歌词内容就必须有来源；什么都不选时没有可应用的内容 */
 internal fun canApplyManualMetadataSelection(options: SongMetadataApplyOptions): Boolean =
-    !(options.originalLyrics || options.translatedLyrics || options.romanizedLyrics) ||
-        options.lyricSources.isNotEmpty()
+    if (options.selectsLyricContent) options.lyricSources.isNotEmpty() else options.applySongInfo
 
 @Composable
 internal fun ManualMetadataApplyOptionsDialog(
@@ -73,7 +76,8 @@ internal fun ManualMetadataApplyOptionsDialog(
     onApply: (SongMetadataApplyOptions) -> Unit
 ) {
     var options by remember(selectedSong.id, selectedSong.source) {
-        mutableStateOf(initialOptions.copy(writeLocalMetadata = isLocalSong))
+        // 流媒体歌曲的歌名、歌手和封面来自平台，跳转也按原歌手；默认只换歌词，避免显示和跳转对不上
+        mutableStateOf(initialOptions.copy(writeLocalMetadata = isLocalSong, applySongInfo = isLocalSong))
     }
     val canApply = canApplyManualMetadataSelection(options)
     DensityScaledAlertDialog(
@@ -108,7 +112,10 @@ internal fun ManualMetadataApplyOptionsDialog(
                     ManualMetadataApplyOptionsContent(options) { options = it }
                     if (!canApply) {
                         Text(
-                            stringResource(CoreCommonR.string.lyrics_match_no_source_selected),
+                            stringResource(
+                                if (options.selectsLyricContent) CoreCommonR.string.lyrics_match_no_source_selected
+                                else AppR.string.metadata_apply_nothing_selected
+                            ),
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -168,6 +175,12 @@ private fun ManualMetadataApplyOptionsContent(
     onChange: (SongMetadataApplyOptions) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(NeriDesign.tokens.sectionSpacing)) {
+        ManualMetadataSwitchRow(
+            checked = options.applySongInfo,
+            onCheckedChange = { onChange(options.copy(applySongInfo = it)) },
+            label = stringResource(AppR.string.metadata_apply_song_info),
+            testTag = "metadata-apply-song-info"
+        )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(AppR.string.metadata_apply_lyric_sources), style = MaterialTheme.typography.labelLarge)
             EditableLyricMatchSource.entries.chunked(2).forEach { sources ->
@@ -215,25 +228,32 @@ private fun ManualMetadataApplyOptionsContent(
                     )
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(options.preferWordTimed, role = Role.Switch) {
-                        onChange(options.copy(preferWordTimed = it))
-                    }.testTag("metadata-prefer-word-timed"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(CoreCommonR.string.settings_prefer_word_timed_lyrics),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                MiuixSettingsSwitch(
-                    checked = options.preferWordTimed,
-                    onCheckedChange = null
-                )
-            }
+            ManualMetadataSwitchRow(
+                checked = options.preferWordTimed,
+                onCheckedChange = { onChange(options.copy(preferWordTimed = it)) },
+                label = stringResource(CoreCommonR.string.settings_prefer_word_timed_lyrics),
+                testTag = "metadata-prefer-word-timed"
+            )
         }
+    }
+}
+
+@Composable
+private fun ManualMetadataSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    label: String,
+    testTag: String
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        MiuixSettingsSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

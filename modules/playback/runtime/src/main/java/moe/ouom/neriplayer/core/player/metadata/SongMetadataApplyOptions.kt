@@ -9,7 +9,9 @@ data class SongMetadataApplyOptions(
     val translatedLyrics: Boolean = true,
     val romanizedLyrics: Boolean = true,
     val preferWordTimed: Boolean = true,
-    val writeLocalMetadata: Boolean = false
+    val writeLocalMetadata: Boolean = false,
+    // 关闭时只换歌词：歌名、歌手、封面和用户自定义覆盖都保持原样，也不获取或写入封面
+    val applySongInfo: Boolean = true
 ) {
     internal val fetchesLyrics: Boolean
         get() = lyricSources.isNotEmpty() && (originalLyrics || translatedLyrics || romanizedLyrics)
