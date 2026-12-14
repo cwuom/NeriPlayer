@@ -94,7 +94,10 @@ class UsbExclusiveAudioSinkTest {
         }
     }
 
-    private fun createSink(fallbackSink: AudioSink): UsbExclusiveAudioSink {
+    private fun createSink(
+        fallbackSink: AudioSink,
+        pcmWritePort: UsbExclusivePcmWritePort = AndroidUsbExclusivePcmWritePort
+    ): UsbExclusiveAudioSink {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(null)
@@ -102,6 +105,7 @@ class UsbExclusiveAudioSinkTest {
             context = context,
             fallbackSink = fallbackSink,
             observeSystemVolume = false,
+            pcmWritePort = pcmWritePort,
             nativeUsbAudioDeviceAvailable = { true }
         )
     }
@@ -154,9 +158,9 @@ class UsbExclusiveAudioSinkTest {
         sink.play()
         assertEquals(Renderer.DEFAULT_DURATION_TO_PROGRESS_US, steadyRenderer.getDurationToProgressUs(0L, 0L))
 
-        setPrivateField(sink, "usingNative", true)
+        sink.attachNativeOutputForTest(0L)
         assertEquals(dynamicDelayUs, steadyRenderer.getDurationToProgressUs(0L, 0L))
-        setPrivateField(sink, "usingNative", false)
+        sink.detachNativeOutputForTest()
 
         sink.pause()
         assertEquals(dynamicDelayUs, steadyRenderer.getDurationToProgressUs(0L, 0L))
@@ -309,17 +313,12 @@ class UsbExclusiveAudioSinkTest {
             nativeUsbAudioDeviceAvailable = { false }
         )
 
-        val record = UsbExclusiveAudioSink::class.java.getDeclaredMethod(
-            "recordBenignNativeBackpressure",
-            java.lang.Long.TYPE, Integer.TYPE, Integer.TYPE, String::class.java
-        ).apply { isAccessible = true }
-        record.invoke(sink, 1_000L, 8, 0, backpressureReport(4))
-        val attempts = UsbExclusiveAudioSink::class.java
-            .getDeclaredField("nativeBackpressureSoftRestartAttempts")
-            .apply { isAccessible = true }
-        attempts.setInt(sink, 1)
-        record.invoke(sink, 1_500L, 8, 0, backpressureReport(5))
-        assertEquals(0, attempts.getInt(sink))
+        sink.observeBenignBackpressureForTest(1_000L, 8, 0, backpressureReport(4))
+        val budget = sink.backpressureRestartBudgetForTest
+        assertTrue(budget.tryAcquire(nowMs = 10_000L))
+        assertEquals(1, budget.attempts)
+        sink.observeBenignBackpressureForTest(1_500L, 8, 0, backpressureReport(5))
+        assertEquals(0, budget.attempts)
     }
 
     @Test
@@ -327,16 +326,15 @@ class UsbExclusiveAudioSinkTest {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(null)
+        val port = mock(UsbExclusivePcmWritePort::class.java)
         val sink = UsbExclusiveAudioSink(
             context = context,
             fallbackSink = mock(AudioSink::class.java),
             observeSystemVolume = false,
+            pcmWritePort = port,
             nativeUsbAudioDeviceAvailable = { true }
         )
-        val port = mock(UsbExclusivePcmWritePort::class.java)
-        setPrivateField(sink, "pcmWriter", UsbExclusivePcmWriter(port) {})
-        setPrivateField(sink, "usingNative", true)
-        setPrivateField(sink, "nativeHandle", 7L)
+        sink.attachNativeOutputForTest(7L)
 
         sink.playToEndOfStream()
 
@@ -345,13 +343,11 @@ class UsbExclusiveAudioSinkTest {
 
     @Test
     fun `native end of stream remains unfinished until the resampler tail is accepted`() {
-        val sink = createSink(mock(AudioSink::class.java))
         val port = mock(UsbExclusivePcmWritePort::class.java)
+        val sink = createSink(mock(AudioSink::class.java), port)
         val handle = UsbExclusiveSessionController.state.value.handle + 1L
         `when`(port.drainInputEnd(handle)).thenReturn(false, false, true, false)
-        setPrivateField(sink, "pcmWriter", UsbExclusivePcmWriter(port) {})
-        setPrivateField(sink, "usingNative", true)
-        setPrivateField(sink, "nativeHandle", handle)
+        sink.attachNativeOutputForTest(handle)
 
         sink.playToEndOfStream()
 
@@ -367,10 +363,6 @@ class UsbExclusiveAudioSinkTest {
         sink.playToEndOfStream()
         assertTrue(sink.isEnded())
         verify(port, times(3)).drainInputEnd(handle)
-    }
-
-    private fun setPrivateField(target: Any, name: String, value: Any) {
-        UsbExclusiveAudioSink::class.java.getDeclaredField(name).apply { isAccessible = true }.set(target, value)
     }
 
     private fun backpressureReport(completedTransfers: Int): String =

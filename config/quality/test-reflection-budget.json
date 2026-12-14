@@ -2,5 +2,5 @@
   "app": 36,
   "modules/download/runtime": 3,
   "modules/local": 3,
-  "modules/playback/runtime": 25
+  "modules/playback/runtime": 22
 }
