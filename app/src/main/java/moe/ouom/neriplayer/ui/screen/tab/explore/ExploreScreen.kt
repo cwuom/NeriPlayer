@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
@@ -501,9 +501,7 @@ fun ExploreScreen(
     val localPlaylistsReady by repo.initializationReadyFlow.collectAsStateWithLifecycle(
         initialValue = false
     )
-    val favoriteSongLookup = remember(allLocalPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allLocalPlaylists, context)?.songs.orEmpty())
-    }
+    val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
     val favoriteKeys = remember(favorites) {
