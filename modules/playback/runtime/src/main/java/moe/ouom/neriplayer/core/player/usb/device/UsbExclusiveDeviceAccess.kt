@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.usb.device
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -11,6 +12,18 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 
 private const val TAG = "UsbExclusiveDeviceAccess"
+
+// 没有授权或选中的 DAC 暂不可用时，不能把已连接的设备当作不存在
+internal fun hasNoUsbAudioDevice(context: Context): Boolean = runCatching {
+    val app = context.applicationContext
+    val audio = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+    if (audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.isSink && it.isUsbExclusiveOutput() }) {
+        return false
+    }
+    val usb = app.getSystemService(Context.USB_SERVICE) as? UsbManager
+        ?: return !app.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
+    usb.deviceList.values.none { it.hasAudioStreamingInterface() }
+}.getOrDefault(false)
 
 internal fun hasPermittedUsbAudioOutput(
     context: Context,

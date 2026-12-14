@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.core.player.policy.usb.shouldSuppressSystemFallbackFo
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveRunningQueueTargetMs
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
+import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -73,6 +74,7 @@ internal class UsbExclusiveAudioSink(
     }
 ) : ForwardingAudioSink(fallbackSink) {
     private companion object {
+        const val MIXED_SYSTEM_OUTPUT = "mixed_without_usb"
         const val PARAMETER_EPSILON = 0.0001f
         const val NATIVE_TRANSIENT_FAILOVER_REOPEN_COOLDOWN_MS = 8_000L
         const val NATIVE_TRANSPORT_FAILOVER_REOPEN_COOLDOWN_MS = 8_000L
@@ -181,32 +183,28 @@ internal class UsbExclusiveAudioSink(
 
     override fun supportsFormat(format: Format): Boolean {
         if (format.requiresPcmDecoding()) return false
-        if (
-            host.usbExclusivePlaybackEnabled &&
-            isUsbNativePcmFormat(format) &&
-            !nativeUsbAudioDeviceAvailable()
-        ) {
-            return false
-        }
-        return fallbackSink.supportsFormat(format) ||
-            (host.usbExclusivePlaybackEnabled && isUsbNativePcmFormat(format))
+        if (requiresNativePcmOutput(format)) return nativeUsbAudioDeviceAvailable()
+        return fallbackSink.supportsFormat(format)
     }
 
     override fun getFormatSupport(format: Format): Int {
         if (format.requiresPcmDecoding()) return AudioSink.SINK_FORMAT_UNSUPPORTED
-        if (
-            host.usbExclusivePlaybackEnabled &&
-            isUsbNativePcmFormat(format) &&
-            !nativeUsbAudioDeviceAvailable()
-        ) {
-            return AudioSink.SINK_FORMAT_UNSUPPORTED
-        }
-        val fallbackSupport = fallbackSink.getFormatSupport(format)
-        return if (host.usbExclusivePlaybackEnabled && isUsbNativePcmFormat(format)) {
-            max(fallbackSupport, AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY)
-        } else {
-            fallbackSupport
-        }
+        if (!requiresNativePcmOutput(format)) return fallbackSink.getFormatSupport(format)
+        if (!nativeUsbAudioDeviceAvailable()) return AudioSink.SINK_FORMAT_UNSUPPORTED
+        return AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+    }
+
+    private fun requiresNativePcmOutput(format: Format): Boolean =
+        host.usbExclusivePlaybackEnabled && isUsbNativePcmFormat(format) && !useMixedSystemOutput()
+
+    // 混音允许无 DAC 起播，选轨和配置必须走同一路径，否则播放时钟会在没有音轨时继续走
+    private fun useMixedSystemOutput(): Boolean {
+        if (!host.allowMixedPlaybackEnabled) return false
+        if (usingNative || suppressSystemFallbackPlayback) return false
+        if (UsbExclusiveAudioPathTracker.forcedSystemFallbackReason() != null) return false
+        if (UsbExclusiveSessionController.state.value.opened) return false
+        if (UsbExclusiveSessionController.playerPcmOpenGateReason() != null) return false
+        return hasNoUsbAudioDevice(context)
     }
 
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport {
@@ -910,6 +908,9 @@ internal class UsbExclusiveAudioSink(
             inputFormat = inputFormatDescription(inputFormat)
         )
         UsbExclusiveAudioPathTracker.updatePlaying(playing, usingNative = false)
+        if (fallbackReason == MIXED_SYSTEM_OUTPUT) {
+            host.markUsbExclusivePlaybackPreparing(false, MIXED_SYSTEM_OUTPUT)
+        }
         host.applyAudioFocusPolicy()
         NPLogger.d(
             "NERI-UsbExclusive",
@@ -971,6 +972,7 @@ internal class UsbExclusiveAudioSink(
         outputChannels: IntArray?
     ): String? {
         UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let { return it }
+        if (host.usbExclusivePlaybackEnabled && useMixedSystemOutput()) return MIXED_SYSTEM_OUTPUT
         if (!isUsbNativePcmFormat(inputFormat)) return "unsupported_input_format"
         if (outputChannels != null) return "channel_mapping_requires_system_processor"
         if (!hasDefaultPlaybackParameters(playbackParameters)) {
@@ -1845,6 +1847,9 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun shouldHoldSystemFallbackForNativeFailure(reason: String): Boolean {
+        if (reason == MIXED_SYSTEM_OUTPUT) {
+            return host.usbExclusivePlaybackEnabled && !host.allowMixedPlaybackEnabled
+        }
         return shouldSuppressSystemFallbackForUsbExclusiveFailure(
             usbExclusivePlaybackEnabled = host.usbExclusivePlaybackEnabled,
             reason = reason
