@@ -61,6 +61,21 @@ class NowPlayingBlurPreloadSubscriptionTest {
     }
 
     @Test
+    fun missingSongOrNonRemoteCoverSkipsLookupEvenWithAPopulatedQueue() {
+        val songs = object : AbstractList<SongItem>() {
+            override val size = 2_000
+            override fun get(index: Int): SongItem = error("Unexpected queue read at $index")
+        }
+        composeRule.setContent {
+            val missing = rememberBlurNeighbors(songs, null, RemoteCover)
+            val local = rememberBlurNeighbors(songs, song(123), "content://covers/123")
+            val empty = rememberBlurNeighbors(emptyList(), song(123), RemoteCover)
+            Text("neighbors=${missing?.size},${local?.size},${empty?.size}")
+        }
+        composeRule.onNodeWithText("neighbors=0,0,0").assertExists()
+    }
+
+    @Test
     fun replacingAQueueCancelsItsScanAndNeverPublishesAnOldNeighbor() {
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)

@@ -159,20 +159,30 @@ private fun rememberNowPlayingBlurPreloadRequest(
     return nowPlayingBlurPreloadRequest(input.frame, covers)
 }
 
+private data class BlurNeighborLookup(
+    val queue: List<SongItem>,
+    val currentSong: SongItem?,
+    val coverUrl: String?
+) {
+    val enabled: Boolean
+        get() = queue.isNotEmpty() && currentSong != null && isRemoteImageSource(coverUrl)
+
+    suspend fun resolve(): List<SongItem> = withContext(Dispatchers.Default) {
+        nowPlayingBlurNeighborSongs(queue, currentSong, coverUrl, coroutineContext.job)
+    }
+}
+
 @Composable
 internal fun rememberBlurNeighbors(
     queue: List<SongItem>,
     currentSong: SongItem?,
     coverUrl: String?
 ): List<SongItem>? {
-    if (queue.isEmpty() || currentSong == null || !isRemoteImageSource(coverUrl)) return emptyList()
+    val lookup = BlurNeighborLookup(queue, currentSong, coverUrl)
+    if (!lookup.enabled) return emptyList()
     // 队列发布时已有独立快照，预取查找不应阻塞当前封面的首帧
-    val neighbors = remember(queue, currentSong, coverUrl) { mutableStateOf<List<SongItem>?>(null) }
-    LaunchedEffect(neighbors) {
-        neighbors.value = withContext(Dispatchers.Default) {
-            nowPlayingBlurNeighborSongs(queue, currentSong, coverUrl, coroutineContext.job)
-        }
-    }
+    val neighbors = remember(lookup) { mutableStateOf<List<SongItem>?>(null) }
+    LaunchedEffect(neighbors) { neighbors.value = lookup.resolve() }
     return neighbors.value
 }
 
