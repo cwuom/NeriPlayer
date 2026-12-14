@@ -79,6 +79,8 @@ bool shouldStopTransferSubmission(const UsbExclusiveHandle* handle);
 const char* sourceName(StreamSource source);
 bool feedbackTransfersOutstanding(const UsbExclusiveHandle* handle);
 bool streamTransfersOutstanding(const UsbExclusiveHandle* handle);
+// 传输数组、事件线程或反馈传输集任一尚未回收
+bool streamResourcesPending(const UsbExclusiveHandle* handle);
 void freeTransfers(UsbExclusiveHandle* handle);
 bool startStreamingSafely(UsbExclusiveHandle* handle, StreamSource source) noexcept;
 bool stopStreamingInternal(UsbExclusiveHandle* handle);

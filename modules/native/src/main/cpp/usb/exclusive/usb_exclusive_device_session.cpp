@@ -664,6 +664,14 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
         return false;
     }
+    // 事件循环因停顿或错误自行退出时 running 已是 false，但等时传输、事件线程和反馈 URB
+    // 可能还没回收；先走完整停止流程，再切换接口和传输计划
+    if (streamResourcesPending(handle) && !stopStreamingInternal(handle)) {
+        if (error != nullptr) {
+            *error = "reconfigure_stream_not_drained";
+        }
+        return false;
+    }
     if (sampleRate <= 0 || channelCount <= 0 || bitsPerSample <= 0 || subslotBytes <= 0 ||
         bitsPerSample > subslotBytes * 8) {
         if (error != nullptr) {

@@ -204,6 +204,13 @@ bool feedbackTransferSetActive(const UsbExclusiveHandle* handle) {
         neri::usb::feedback::FeedbackInTransferSetState::Empty;
 }
 
+bool streamResourcesPending(const UsbExclusiveHandle* handle) {
+    return handle != nullptr &&
+        (!handle->transfer.transfers.empty() ||
+            handle->transfer.eventThread.joinable() ||
+            feedbackTransferSetActive(handle));
+}
+
 bool configureExplicitFeedbackRuntime(
     UsbExclusiveHandle* handle,
     std::string* error
@@ -1409,8 +1416,7 @@ bool stopStreamingInternal(UsbExclusiveHandle* handle) {
         return true;
     }
     const bool wasRunning = handle->transfer.running.exchange(false);
-    if (!wasRunning && handle->transfer.transfers.empty() &&
-        !handle->transfer.eventThread.joinable() && !feedbackTransferSetActive(handle)) {
+    if (!wasRunning && !streamResourcesPending(handle)) {
         return parkStreamingAlternate(handle, "stream_stop_idle");
     }
 

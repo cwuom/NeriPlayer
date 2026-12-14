@@ -194,6 +194,11 @@ void sortAudioClaimPlan(
     );
 }
 
+bool isUac1AudioControlHeader(const unsigned char* header) {
+    const int bcdAdc = header[3] | (header[4] << 8);
+    return bcdAdc < 0x0200;
+}
+
 bool buildAudioFunctionClaimPlan(
     const libusb_config_descriptor* config,
     int selectedStreamingInterface,
@@ -229,9 +234,12 @@ bool buildAudioFunctionClaimPlan(
                 if (descriptorLength < 3 || descriptorLength > remaining) {
                     break;
                 }
+                // 只有 UAC1 头描述符带 baInterfaceNr 列表；UAC2 头的第 7 字节是 wTotalLength
+                // 高位，接口归属由 IAD 描述，交给后面的单 AC 兜底
                 if (cursor[1] == kUsbDescriptorTypeClassSpecificInterface &&
                     cursor[2] == kUsbAudioControlHeaderSubtype &&
-                    descriptorLength >= 8) {
+                    descriptorLength >= 8 &&
+                    isUac1AudioControlHeader(cursor)) {
                     const int collectionCount = cursor[7];
                     if (descriptorLength >= 8 + collectionCount) {
                         bool containsSelected = false;
