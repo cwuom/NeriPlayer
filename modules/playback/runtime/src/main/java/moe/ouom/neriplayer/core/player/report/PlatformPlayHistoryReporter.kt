@@ -105,9 +105,10 @@ internal class PlatformPlayHistoryReporter(
     private fun dispatchServer(event: PlatformPlayReportEvent) {
         val target = platformPlayHistoryTarget(event.song) as? PlatformPlayHistoryTarget.Server ?: return
         if (!shouldScrobbleServer(event)) return
-        val playedAtMs = nowEpochMs()
+        // 服务端会把 time 原样转发给 Last.fm / ListenBrainz，两者都要求开始收听的时刻，按实际收听时长倒推
+        val startedAtMs = serverScrobbleStartedAtMs(nowEpochMs(), event.listenedMs)
         report(PlayHistoryPlatform.SERVER) {
-            port.scrobbleServer(ref = target.ref, timeMs = playedAtMs)
+            port.scrobbleServer(ref = target.ref, timeMs = startedAtMs)
         }
     }
 
@@ -179,6 +180,9 @@ private enum class PlayHistoryPlatform(val logName: String) {
         SERVER -> flags.server
     }
 }
+
+internal fun serverScrobbleStartedAtMs(nowEpochMs: Long, listenedMs: Long): Long =
+    (nowEpochMs - listenedMs.coerceAtLeast(0L)).coerceAtLeast(1L)
 
 /** 播放完毕按 B 站约定上报 -1，下次打开视频不会停在片尾 */
 internal fun biliPlayedSeconds(event: PlatformPlayReportEvent): Long =

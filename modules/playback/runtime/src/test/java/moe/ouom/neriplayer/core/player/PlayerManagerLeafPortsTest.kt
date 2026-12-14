@@ -51,8 +51,10 @@ import moe.ouom.neriplayer.core.player.url.PlayerManagerStoragePermissionEventsP
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -246,6 +248,23 @@ class PlayerManagerLeafPortsTest {
         // 挂起函数的续体参数每次都不同，直接看实际调用的前五个参数
         val call = mockingDetails(netease).invocations.single { it.method.name == "scrobbleSongCancellable" }
         assertEquals(listOf<Any>(186016L, 200L, 269L, true, "一加 15"), call.arguments.take(5))
+    }
+
+    @Test
+    fun `server scrobbles go to the injected subsonic repository`() = runTest {
+        val repository = mock(SubsonicRepository::class.java)
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-42")
+        val netease = { mock(NeteaseClient::class.java) }
+        val bili = { mock(BiliClient::class.java) }
+
+        AppPlatformPlayHistoryPort(netease, bili, { "一加 15" }, { repository })
+            .scrobbleServer(ref, timeMs = 1_765_000_000_000L)
+        // 宿主没有注入音乐服务器仓库时静默跳过
+        AppPlatformPlayHistoryPort(netease, bili, { "一加 15" }, { null })
+            .scrobbleServer(ref, timeMs = 1_765_000_000_000L)
+
+        val call = mockingDetails(repository).invocations.single { it.method.name == "scrobble" }
+        assertEquals(listOf<Any>(ref, 1_765_000_000_000L, true), call.arguments.take(3))
     }
 
     @Test

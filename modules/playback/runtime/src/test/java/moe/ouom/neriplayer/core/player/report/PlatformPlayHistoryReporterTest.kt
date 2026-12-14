@@ -217,7 +217,7 @@ class PlatformPlayHistoryReporterTest {
     }
 
     @Test
-    fun `server listen over thirty seconds is scrobbled once with epoch timestamp`() = runTest {
+    fun `server listen over thirty seconds is scrobbled once with the listen start timestamp`() = runTest {
         val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-1")
         val reporter = reporter(PlayHistorySyncFlags(server = true))
         play(reporter, server(ref), listenMs = 45_000)
@@ -225,8 +225,16 @@ class PlatformPlayHistoryReporterTest {
         reporter.onPlayerState(netease(2L), playing = true, positionMs = 0L)
         drain()
 
-        assertEquals(listOf(ref to 1_765_000_045_000L), port.serverScrobbles)
+        // Subsonic 的 time 是开始收听的时刻，切歌时的墙钟减去实际听过的 45 秒
+        assertEquals(listOf(ref to 1_765_000_000_000L), port.serverScrobbles)
         assertTrue(port.scrobbles.isEmpty())
+    }
+
+    @Test
+    fun `server scrobble start time never goes before the epoch`() {
+        assertEquals(1_765_000_000_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, listenedMs = 45_000L))
+        assertEquals(1_765_000_045_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, listenedMs = -1L))
+        assertEquals(1L, serverScrobbleStartedAtMs(10_000L, listenedMs = 60_000L))
     }
 
     @Test
