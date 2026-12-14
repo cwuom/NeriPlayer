@@ -41,6 +41,8 @@ internal fun rememberLocalPlaylistMatches(
     }
 }
 
+private class CompletedSearch<K>(val term: String, val keys: Set<K>)
+
 @Composable
 internal fun <K> rememberPlaylistMatches(
     playlists: List<*>,
@@ -50,18 +52,17 @@ internal fun <K> rememberPlaylistMatches(
     val term = query.trim()
     if (term.isEmpty()) return PlaylistMatches()
 
-    // 每次查询独立持有结果，切换关键词、语言或曲库时不展示旧结果
+    // 连续输入时保留上一批可见行，避免列表闪空，切换语言或曲库时重新计算
     val locales = LocalConfiguration.current.locales
-    val result = remember(playlists, term, locales) {
-        mutableStateOf(PlaylistMatches<K>(emptySet(), pending = true))
-    }
-    LaunchedEffect(result) {
+    val result = remember(playlists, locales) { mutableStateOf<CompletedSearch<K>?>(null) }
+    LaunchedEffect(result, term) {
         // 只在后台读曲库快照，拖动中的列表顺序由界面在主线程应用
         result.value = withContext(Dispatchers.Default) {
-            PlaylistMatches(findKeys(term, coroutineContext.job))
+            CompletedSearch(term, findKeys(term, coroutineContext.job))
         }
     }
-    return result.value
+    val completed = result.value
+    return PlaylistMatches(completed?.keys, pending = completed?.term != term)
 }
 
 internal fun favoriteKey(favorite: FavoritePlaylist): String = "${favorite.source}:${favorite.id}"
