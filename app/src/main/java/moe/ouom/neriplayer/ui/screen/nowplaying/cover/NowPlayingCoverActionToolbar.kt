@@ -124,7 +124,7 @@ private fun toolbarHorizontalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
 private fun toolbarPortraitHorizontalInset(compactPortrait: Boolean): Dp =
     if (compactPortrait) 4.dp else 16.dp
 
-private fun toolbarVerticalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
+internal fun toolbarVerticalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
     if (spec.wideLandscape || spec.compactHeight) 0.dp else 8.dp
 
 private fun toolbarBottomInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =

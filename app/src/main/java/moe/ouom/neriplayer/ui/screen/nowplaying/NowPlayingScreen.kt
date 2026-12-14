@@ -1615,7 +1615,7 @@ fun NowPlayingScreen(
                                 )
                                 // 竖屏平板只有沉浸模式会走到这里, 底部工具栏和控件之间留出呼吸空间
                                 if (tabletPortrait) Spacer(Modifier.height(NowPlayingTabletImmersiveToolbarSpacing))
-                                coverToolbar(useCompactPortraitLayout && windowHeightDp <= NowPlayingShortPortraitHeight)
+                                coverToolbar(shouldUseShortPortraitToolbar(useCompactPortraitLayout, windowHeightDp))
                             }
 
                             // 手机竖屏保留原来的控件顺序和封面歌词
