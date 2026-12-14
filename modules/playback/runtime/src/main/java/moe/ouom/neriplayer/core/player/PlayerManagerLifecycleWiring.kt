@@ -102,7 +102,7 @@ internal object PlayerManagerLifecycleWiring {
         ),
         settingsObservers = PlayerSettingsObservers(
             engine, session, externalLyricOutput, lyricSettings, playHistory, cacheAndQualitySettings,
-            playbackBehaviorSettings, soundSettings, outputSettings, lyricPersistence
+            playbackBehaviorSettings, soundSettings, outputSettings, lyricPersistence, queue.playlistFlow
         ),
         audioEffectsOwner = audioEffects,
         dlnaPlayback = dlnaPlayback,
