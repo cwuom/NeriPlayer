@@ -57,7 +57,11 @@ data class UsbExclusiveDiagnosticsSnapshot(
     val requestedPlaybackParameters: String,
     val requestedVolume: Float,
     /** 系统没有为已授权的 DAC 发布任何 USB 音频设备，通常是开发者选项"停用 USB 音频转接" */
-    val systemUsbAudioRoutingAbsent: Boolean = false
+    val systemUsbAudioRoutingAbsent: Boolean = false,
+    /** 此刻仍在生效的打开冷却；fallbackReason 里的冷却字符串过期后不会自己清掉 */
+    val nativeOpenGateReason: String? = null,
+    /** 冷却包着的真实打开失败，例如认领接口失败或没有兼容格式；它不会因为等待而消失 */
+    val nativeOpenFailureCause: String? = null
 ) {
     val hasUsbAudioOutput: Boolean get() = audioOutputs.any { it.isUsbOutput }
     val hasUsbHostAudioDevice: Boolean get() = usbHostDevices.any { it.hasAudioInterface }
@@ -74,6 +78,8 @@ data class UsbExclusiveDiagnosticsSnapshot(
         appendLine("nativeRuntime=$nativeExclusiveRuntime")
         appendLine("nativeStreaming=$nativeExclusiveStreaming")
         appendLine("nativeError=${nativeExclusiveError ?: "none"}")
+        appendLine("nativeOpenGate=${nativeOpenGateReason ?: "none"}")
+        appendLine("nativeOpenFailure=${nativeOpenFailureCause ?: "none"}")
         appendLine(
             "service: instance=$audioServiceInstanceActive foreground=$audioServiceForegroundActive " +
                 "wakeLock=$usbWakeLockHeld"
