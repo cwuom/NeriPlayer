@@ -28,6 +28,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
@@ -155,6 +156,39 @@ class NowPlayingPortraitImmersiveLayoutTest {
     @Test
     fun tallPortraitImmersiveCoverKeepsItsActionsReachable() =
         assertActionsReachable(height = 800, fontScale = 1f, placement = NowPlayingControlPlacement.LOWER)
+
+    @Test
+    fun smallPhoneKeepsBothControlRowsSeparateWithoutScrolling() =
+        assertActionsReachable(height = 400, fontScale = 1f, placement = NowPlayingControlPlacement.LOWER,
+            width = 300, style = UiStyle.Material, immersive = false)
+
+    @Test
+    fun tinyWindowWithLargeTextCanScrollBetweenNavigationAndActions() =
+        UiFailureDiagnostics.onFailure("now-playing-tiny-portrait") {
+            runBlocking {
+                SettingsRepository(composeRule.activity.applicationContext).apply {
+                    setNowPlayingImmersiveMode(true)
+                    setPlaybackControlLayoutPreferences(PlaybackControlLayoutPreferences(
+                        nowPlayingPlacement = NowPlayingControlPlacement.BOTTOM_WITH_PROGRESS,
+                        nowPlayingSize = PlaybackControlSize.LARGE))
+                }
+            }
+            render(width = 300, height = 340, fontScale = 2f, style = UiStyle.Clean)
+            val viewport = composeRule.onNodeWithTag(ViewportTag, useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val queue = button(CoreCommonR.string.playlist_queue)
+            val previous = button(CoreCommonR.string.player_previous)
+            val back = button(CoreCommonR.string.action_back)
+            assertFullyVisible(back, viewport)
+            queue.performScrollTo()
+            assertFullyVisible(queue, viewport)
+            assertFullyVisible(previous, viewport)
+            assertTrue(previous.getUnclippedBoundsInRoot().bottom <= queue.getUnclippedBoundsInRoot().top)
+            back.performScrollTo()
+            assertFullyVisible(back, viewport)
+            back.performTouchInput { click() }
+            composeRule.runOnIdle { assertEquals(1, backCallbacks) }
+        }
 
     @Test
     fun compactPortraitImmersiveCoverKeepsLargeControlsReachable() =
