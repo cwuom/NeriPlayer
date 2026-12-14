@@ -50,10 +50,11 @@ import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
+import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernPlaybackActions
-import moe.ouom.neriplayer.ui.screen.playlist.SongIdentityLookup
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
@@ -114,8 +115,6 @@ fun ServerAlbumDetailScreen(
     val snackbar = remember { SnackbarHostState() }
     var selectionMode by remember(location) { mutableStateOf(false) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
-    val selectedSongs = allSongs.filter { it.stableKey() in selectedKeys }
-    val visibleKeys = songs.map { it.stableKey() }.toSet()
     var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     var showDownloads by remember { mutableStateOf(false) }
     var busyFavorites by remember { mutableStateOf(emptySet<String>()) }
@@ -125,13 +124,13 @@ fun ServerAlbumDetailScreen(
     val favorites = remember(playlists, context) {
         FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
     }
-    val current = remember(currentSong) { SongIdentityLookup(listOfNotNull(currentSong)) }
-    val queueIndices = remember(allSongs) { allSongs.mapIndexed { index, song -> song.stableKey() to index }.toMap() }
-    val playingIndex = songs.indexOfFirst { current.contains(it) }
+    val current = rememberPlayingSongLookup(currentSong)
+    val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }
+    val playingIndex = current.rememberFirstIndexIn(songs)
     fun locatePlaying() {
         scope.launch { listState.animateScrollToItem(playingIndex + 2) }
     }
-    LaunchedEffect(allSongs) { selectedKeys = selectedKeys.intersect(allSongs.map { it.stableKey() }.toSet()) }
+    LaunchedEffect(albumIndex) { selectedKeys = selectedKeys.intersect(albumIndex.queueIndices.keys) }
     fun exitSelection() { selectionMode = false; selectedKeys = emptySet() }
     fun toggleSelection(song: SongItem) {
         val key = song.stableKey()
@@ -179,9 +178,7 @@ fun ServerAlbumDetailScreen(
         } else onBack()
     }
     BackHandler(selectionMode || showSearch, onBack = ::back)
-    val duration = if (allSongs.any { it.durationMs <= 0 }) stringResource(CoreCommonR.string.local_playlist_duration_loading)
-        else formatTotalDuration(context, allSongs.sumOf { it.durationMs })
-    val albumSummary = stringResource(CoreCommonR.string.local_artist_total_duration, duration, allSongs.size)
+    val albumSummary = serverAlbumSummary(albumIndex.durationMs, allSongs.size)
     PlaylistModernDetailFrame(
         header = PlaylistModernDetailHeader(
             key = location, headerKey = "server-album-header:$location", title = album.name,
@@ -206,6 +203,8 @@ fun ServerAlbumDetailScreen(
             )
         },
         selectionActions = {
+            val selectedSongs = remember(albumIndex, selectedKeys) { albumIndex.selectedSongs(selectedKeys) }
+            val visibleKeys = remember(albumIndex, songs) { albumIndex.visibleKeys(songs) }
             HapticIconButton(onClick = { download(selectedSongs); exitSelection() }, enabled = selectedSongs.isNotEmpty()) {
                 Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.cd_download_selected))
             }
@@ -237,7 +236,7 @@ fun ServerAlbumDetailScreen(
                     current.contains(song), playing, key in downloadedKeys, presenceVersion,
                     onClick = {
                         if (selectionMode) toggleSelection(song)
-                        else queueIndices[key]?.let { onSongClick(allSongs, it) }
+                        else albumIndex.queueIndices[key]?.let { onSongClick(allSongs, it) }
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
                     onToggleSelection = { toggleSelection(song) }
@@ -267,6 +266,13 @@ fun ServerAlbumDetailScreen(
             }
         }
     )
+}
+
+@Composable
+private fun serverAlbumSummary(durationMs: Long?, count: Int): String {
+    val duration = durationMs?.let { formatTotalDuration(LocalContext.current, it) }
+        ?: stringResource(CoreCommonR.string.local_playlist_duration_loading)
+    return stringResource(CoreCommonR.string.local_artist_total_duration, duration, count)
 }
 
 internal fun serverAlbumDetailKey(album: ServerAlbum): String =

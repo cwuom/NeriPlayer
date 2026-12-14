@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.ui.playback.visual
 
+import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
-
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.screen.playlist.indexOfPlayingSong
+import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
 import moe.ouom.neriplayer.util.media.isRemoteImageSource
 
 /**
@@ -37,10 +37,11 @@ internal data class NowPlayingCoverAssetRefresh(
 internal fun nowPlayingBlurNeighborSongs(
     queue: List<SongItem>,
     currentSong: SongItem?,
-    coverUrl: String?
+    coverUrl: String?,
+    job: Job? = null
 ): List<SongItem> {
     if (currentSong == null || !isRemoteImageSource(coverUrl)) return emptyList()
-    val currentIndex = indexOfPlayingSong(queue, currentSong)
+    val currentIndex = SongIdentityLookup.forSong(currentSong).firstIndexIn(queue, job)
     if (currentIndex < 0) return emptyList()
     return listOfNotNull(
         queue.getOrNull(currentIndex - 1),

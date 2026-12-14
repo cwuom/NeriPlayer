@@ -92,7 +92,7 @@
     "LocalScanPreviewScreen(Boolean,LocalAudioScanProgress,List<SongItem>,String,(String)->Unit,Boolean,((Boolean)->Unit)?,Boolean,((Boolean)->Unit)?,Set<String>,Boolean,((Boolean)->Unit)?,Set<String>,Set<String>,Set<String>,(Set<String>)->Unit,SnackbarHostState,()->Unit,()->Unit,(()->Unit)?,String?,((Int)->String)?,String?,String?,String?,Boolean)": 466
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/LocalPlaylistDetailScreen.kt": {
-    "LocalPlaylistDetailScreen(Long,()->Unit,()->Unit,(List<SongItem>,Int)->Unit,Boolean,(VideoBasicInfo,Int,String)->Unit)": 1462
+    "LocalPlaylistDetailScreen(Long,()->Unit,()->Unit,(List<SongItem>,Int)->Unit,Boolean,(VideoBasicInfo,Int,String)->Unit)": 1459
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/NeteaseCloudScreen.kt": {
     "NeteaseCloudScreen(()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 469
