@@ -53,6 +53,29 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun `a mono source on a dac without reported channels tries stereo before mono`() {
+        val resolved = resolve(routingDisabledContext(), inputChannelCount = 1).format!!
+
+        assertEquals(2, resolved.channelCount)
+        assertEquals(listOf(1), resolved.alternativeChannelCounts)
+        val candidates = UsbExclusiveOutputFormatResolver.openCandidates(resolved)
+        assertEquals("a stereo-only DAC opens first, a mono-only DAC right after",
+            listOf(2 to 44_100, 1 to 44_100), candidates.take(2).map { it.channelCount to it.sampleRate })
+        assertEquals(candidates.size, candidates.map { it.description }.distinct().size)
+    }
+
+    @Test
+    fun `reported channel counts keep a single channel candidate`() {
+        val reported = contextWith(output(id = 7, type = AudioDeviceInfo.TYPE_USB_DEVICE, productName = "DAC"))
+
+        val resolved = resolve(reported, inputChannelCount = 1).format!!
+
+        assertEquals(2, resolved.channelCount)
+        assertEquals(emptyList<Int>(), resolved.alternativeChannelCounts)
+        assertEquals(setOf(2), UsbExclusiveOutputFormatResolver.openCandidates(resolved).map { it.channelCount }.toSet())
+    }
+
+    @Test
     fun `explicit device keys select the exactly matching usb output`() {
         val context = contextWith(
             output(id = 1, type = AudioDeviceInfo.TYPE_USB_DEVICE, productName = "FiiO K7", sampleRates = intArrayOf(96_000)),
@@ -154,10 +177,14 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
         assertFalse(UsbExclusiveOutputFormatResolver.canReuseEquivalentOutput("garbage", current))
     }
 
-    private fun resolve(context: Context, deviceKey: String? = null) = UsbExclusiveOutputFormatResolver.resolve(
+    private fun resolve(
+        context: Context,
+        deviceKey: String? = null,
+        inputChannelCount: Int = 2
+    ) = UsbExclusiveOutputFormatResolver.resolve(
         context = context,
         inputSampleRate = 44_100,
-        inputChannelCount = 2,
+        inputChannelCount = inputChannelCount,
         inputEncoding = C.ENCODING_PCM_16BIT,
         resolvedDeviceKey = deviceKey
     )

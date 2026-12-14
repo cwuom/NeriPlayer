@@ -642,6 +642,14 @@ class SettingsPageTest {
     }
 
     @Test
+    fun neteaseFavoriteSearchOpensAccountSetting() {
+        val entries = buildSettingsSearchEntries(settingsStringResources())
+        assertTrue(searchSettingsEntries(entries, "网易云红心").any {
+            it.page == SettingsPage.Accounts && it.targetId == "setting:favorite_target"
+        })
+    }
+
+    @Test
     fun internationalAndDomesticSearchExposeOnlyTheirOwnHomeEditor() {
         val resources = settingsStringResources()
         val domestic = buildSettingsSearchEntries(resources, internationalEnabled = false)

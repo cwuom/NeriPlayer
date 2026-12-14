@@ -161,7 +161,7 @@ object UsbExclusiveDiagnostics {
             systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent,
             nativeOpenGateReason = liveOpenGateReason,
             nativeOpenFailureCause = listOf(pathState.fallbackReason, nativeState.lastError, liveOpenGateReason)
-                .firstNotNullOfOrNull(::usbExclusiveDeferredOpenFailure)
+                .firstNotNullOfOrNull(::usbExclusiveOpenFailure)
         )
     }
 

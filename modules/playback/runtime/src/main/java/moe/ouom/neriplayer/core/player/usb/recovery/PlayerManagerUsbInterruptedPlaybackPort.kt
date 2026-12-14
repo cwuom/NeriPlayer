@@ -110,5 +110,6 @@ internal fun UsbExclusiveDiagnosticsSnapshot.toReattachAvailability(): UsbReatta
     UsbReattachAvailability(
         canRequestPermission = canRequestPermission,
         selectedOutputAvailable = selectedUsbOutput != null || systemUsbAudioRoutingAbsent,
-        selectedHostPermissionGranted = selectedUsbHostDevice?.hasPermission == true
+        // 路由缺失的判定本身只认已授权的 DAC；诊断里的首个音频设备可能是另一台未授权的
+        selectedHostPermissionGranted = systemUsbAudioRoutingAbsent || selectedUsbHostDevice?.hasPermission == true
     )
