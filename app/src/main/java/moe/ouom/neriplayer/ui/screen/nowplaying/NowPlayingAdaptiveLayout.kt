@@ -21,10 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -38,6 +40,8 @@ import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 private val NowPlayingCompactLandscapeHeight = 520.dp
 private val NowPlayingExpandedPlayerPaneMaxWidth = 500.dp
 private val NowPlayingCompactPlayerPaneMaxWidth = 340.dp
+// 紧凑横屏给顶栏 56dp、进度和控件 112dp、两段间距 8dp 和一行歌词 32dp
+private val NowPlayingPhoneLandscapeFittedHeight = 208.dp
 private val NowPlayingPhoneLandscapeMinimumContentHeight = 240.dp
 private val NowPlayingShortPortraitHeight = 480.dp
 private val NowPlayingTabletPortraitFixedContentReserve = 480.dp
@@ -147,10 +151,11 @@ internal data class NowPlayingWideLayoutSpec(
 internal fun resolveNowPlayingWideLayoutSpec(
     availableWidth: Dp,
     availableHeight: Dp,
-    phoneLandscape: Boolean = false
+    phoneLandscape: Boolean = false,
+    fontScale: Float = 1f
 ): NowPlayingWideLayoutSpec {
     val compactHeight = phoneLandscape || availableHeight < NowPlayingCompactLandscapeHeight
-    val contentHeight = nowPlayingWideContentHeight(availableHeight, phoneLandscape)
+    val contentHeight = nowPlayingWideContentHeight(availableHeight, phoneLandscape, fontScale)
     val controlAreaOffset = nowPlayingWideControlAreaOffset(phoneLandscape, compactHeight)
     return NowPlayingWideLayoutSpec(
         compactHeight = compactHeight,
@@ -169,8 +174,16 @@ internal fun resolveNowPlayingWideLayoutSpec(
     )
 }
 
-private fun nowPlayingWideContentHeight(availableHeight: Dp, phoneLandscape: Boolean): Dp =
-    if (phoneLandscape) maxOf(availableHeight, NowPlayingPhoneLandscapeMinimumContentHeight) else availableHeight
+private fun nowPlayingWideContentHeight(availableHeight: Dp, phoneLandscape: Boolean, fontScale: Float): Dp {
+    if (!phoneLandscape) return availableHeight
+    // 默认字号下，标题和底栏之间还能放下一行歌词时，不让滚动容器把播放键推到屏外
+    val minimum = if (fontScale > 1f) {
+        NowPlayingPhoneLandscapeMinimumContentHeight
+    } else {
+        NowPlayingPhoneLandscapeFittedHeight
+    }
+    return if (availableHeight >= minimum) availableHeight else NowPlayingPhoneLandscapeMinimumContentHeight
+}
 
 private fun nowPlayingWideControlAreaOffset(phoneLandscape: Boolean, compactHeight: Boolean): Dp = when {
     phoneLandscape -> 0.dp
@@ -338,7 +351,7 @@ internal fun NowPlayingWideLayout(
     phoneTopActions: @Composable () -> Unit
 ) {
     BoxWithConstraints(modifier.testTag("nowPlayingWideLayout")) {
-        val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape)
+        val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape, LocalDensity.current.fontScale)
         if (phoneLandscape) {
             NowPlayingPhoneLandscape(
                 spec, topBar, cover, identity, phoneTopActions,
@@ -500,7 +513,8 @@ private fun NowPlayingPhoneLandscape(
                 horizontalAlignment = Alignment.Start
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().testTag("nowPlayingPhoneHeader"),
+                    // 预排到可视区外的歌词行不能遮住标题栏按钮的无障碍区域
+                    modifier = Modifier.fillMaxWidth().zIndex(1f).testTag("nowPlayingPhoneHeader"),
                     verticalAlignment = Alignment.Top
                 ) {
                     Box(Modifier.weight(1f).padding(end = 8.dp)) { identity(true) }
