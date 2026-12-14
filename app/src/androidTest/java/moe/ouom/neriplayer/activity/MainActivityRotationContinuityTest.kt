@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.PreviewThemePromptRepository
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.testing.SavedPlaybackQueue
 import moe.ouom.neriplayer.testutil.EmulatorOfflineNetworkFixture
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.MediaBrowserIsolationRule
@@ -104,7 +105,7 @@ class MainActivityRotationContinuityTest {
         val savedSettings = runBlocking { context.dataStore.data.first() }
         val savedWarning = runBlocking { context.debugBuildWarningDataStore.data.first() }
         val savedCaches = CacheNames.map { SavedCache.read(context, it) }
-        val savedQueue = runBlocking { SavedQueue.read(context) }
+        val savedQueue = runBlocking { SavedPlaybackQueue.read(context, UiTimeoutMs) }
         val savedMotion = NeriMotionStyle.clean
         val automation = instrumentation.uiAutomation
         val savedRotation = Settings.System.getInt(context.contentResolver,
@@ -137,7 +138,7 @@ class MainActivityRotationContinuityTest {
                 settings.setNowPlayingCoverBlurBackgroundEnabled(false)
                 settings.setNowPlayingImmersiveMode(false)
                 // 暂停恢复避免播放统计影响方向回归
-                QueueFiles.forEach { name ->
+                savedQueue.legacy.keys.forEach { name ->
                     val file = File(context.filesDir, name)
                     check(!file.exists() || file.delete())
                 }
@@ -366,30 +367,6 @@ class MainActivityRotationContinuityTest {
 
     private fun queueStore() = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
 
-    private data class SavedQueue(
-        val roomPrimary: Boolean,
-        val state: PersistedState?,
-        val legacyFiles: Map<String, ByteArray?>
-    ) {
-        suspend fun restore(context: Context) {
-            val store = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
-            if (roomPrimary && state != null) store.replaceSnapshot(state) else store.clear()
-            legacyFiles.forEach { (name, bytes) ->
-                val file = File(context.filesDir, name)
-                if (bytes != null) file.writeBytes(bytes) else check(!file.exists() || file.delete())
-            }
-            if (!roomPrimary) store.markLegacyJsonPrimary(System.currentTimeMillis())
-        }
-
-        companion object {
-            suspend fun read(context: Context): SavedQueue {
-                val store = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
-                return SavedQueue(store.isRoomPrimary(), store.readIfRoomPrimary(),
-                    QueueFiles.associateWith { File(context.filesDir, it).takeIf(File::exists)?.readBytes() })
-            }
-        }
-    }
-
     private data class SavedCache(val name: String, val values: Map<String, Any>) {
         fun restore(context: Context) {
             val preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -445,7 +422,6 @@ class MainActivityRotationContinuityTest {
         const val WidePlayerTag = "nowPlayingWideLayout"
         val DetailTag = settingsPageTransitionSceneTag(SettingsPage.Lyrics)
         val HomeTag = settingsPageTransitionSceneTag(null)
-        val QueueFiles = listOf("last_playlist.json", "last_playback_state.json")
         val CacheNames = listOf("startup_progress_cache", "theme_snapshot_cache", "playback_snapshot_cache")
     }
 }
