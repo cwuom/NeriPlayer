@@ -86,7 +86,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -122,6 +124,7 @@ import moe.ouom.neriplayer.data.model.settings.home.encodeHomeSectionOrder
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeSectionHidden
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeSectionOrder
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
+import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.data.settings.playback.toAudioEffectsSettings
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
@@ -137,6 +140,8 @@ private val LYRICS_CONTROL_SIZE =
     intPreferencesKey("lyrics_control_size")
 private val XIAOMI_SUPER_ISLAND_SETTINGS =
     stringPreferencesKey("xiaomi_super_island_settings")
+private val FAVORITE_SYNC_ACCOUNT = longPreferencesKey("favorite_sync_netease_account")
+private val FAVORITE_SYNC_SHARED_IDS = stringSetPreferencesKey("favorite_sync_netease_shared_ids")
 
 class SettingsRepository(private val context: Context) {
     private val autoSettingsRepository = AutoSettingsRepository(context)
@@ -167,6 +172,32 @@ class SettingsRepository(private val context: Context) {
 
     val uiStyleFlow: Flow<UiStyle> =
         dataStoreSettingFlow { UiStyle.fromStorage(it[SettingsKeys.UI_STYLE]) }
+
+    val favoriteTargetFlow: Flow<FavoriteTarget> =
+        dataStoreSettingFlow { FavoriteTarget.fromStorage(it[AutoSettingsKeys.FAVORITE_TARGET]) }
+
+    suspend fun setFavoriteTarget(target: FavoriteTarget) {
+        context.dataStore.edit { preferences ->
+            if (FavoriteTarget.fromStorage(preferences[AutoSettingsKeys.FAVORITE_TARGET]) == target) return@edit
+            preferences[AutoSettingsKeys.FAVORITE_TARGET] = target.name
+            preferences.remove(FAVORITE_SYNC_ACCOUNT)
+            preferences.remove(FAVORITE_SYNC_SHARED_IDS)
+        }
+    }
+
+    suspend fun sharedNeteaseFavoriteIds(accountId: Long): Set<Long> {
+        val preferences = context.dataStore.data.first()
+        if (preferences[FAVORITE_SYNC_ACCOUNT] != accountId) return emptySet()
+        return preferences[FAVORITE_SYNC_SHARED_IDS].orEmpty().mapNotNullTo(mutableSetOf()) { it.toLongOrNull() }
+    }
+
+    suspend fun setSharedNeteaseFavoriteIds(accountId: Long, ids: Set<Long>) {
+        context.dataStore.edit { preferences ->
+            if (FavoriteTarget.fromStorage(preferences[AutoSettingsKeys.FAVORITE_TARGET]) != FavoriteTarget.BOTH) return@edit
+            preferences[FAVORITE_SYNC_ACCOUNT] = accountId
+            preferences[FAVORITE_SYNC_SHARED_IDS] = ids.mapTo(mutableSetOf()) { it.toString() }
+        }
+    }
 
     val liquidGlassEnabledFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.LIQUID_GLASS_ENABLED] ?: true }

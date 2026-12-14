@@ -105,7 +105,7 @@ internal fun searchSettingsEntries(
 
 internal fun AutoSettingInfo.settingsPage(): SettingsPage? {
     if (keyName == "lan_listen_nudge_ms") return SettingsPage.ListenTogether
-    if (keyName in PlayHistorySyncSettingKeys) return SettingsPage.Accounts
+    if (keyName in PlatformSyncSettingKeys) return SettingsPage.Accounts
     if (keyName in LyricAppearanceSettingKeys) {
         return SettingsPage.Lyrics
     }
@@ -334,7 +334,8 @@ private fun motionCardIndex(targetId: String): Int {
 }
 
 // 开关渲染在账号页的平台卡片下，不在播放设置页
-private val PlayHistorySyncSettingKeys = setOf(
+private val PlatformSyncSettingKeys = setOf(
+    "favorite_target",
     "netease_play_history_sync_enabled",
     "bili_play_history_sync_enabled"
 )
