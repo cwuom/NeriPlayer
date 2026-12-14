@@ -193,15 +193,19 @@ private fun LyricEntry.toYrcText(): String {
     }
 }
 
+fun interface TimedWordAction {
+    fun accept(word: WordTiming, start: Int, endExclusive: Int)
+}
+
 // 保留空词的时间标记，最后一个词接收未分配的文本，渲染和导出共用相同的 UTF-16 边界
-inline fun LyricEntry.forEachTimedWord(action: (word: WordTiming, start: Int, endExclusive: Int) -> Unit) {
+fun LyricEntry.forEachTimedWord(action: TimedWordAction) {
     val timings = words.orEmpty()
     var cursor = 0
     timings.forEachIndexed { index, word ->
         val remaining = text.length - cursor
         val length = if (index == timings.lastIndex) remaining else word.charCount.coerceIn(0, remaining)
         val endExclusive = cursor + length
-        action(word, cursor, endExclusive)
+        action.accept(word, cursor, endExclusive)
         cursor = endExclusive
     }
 }
