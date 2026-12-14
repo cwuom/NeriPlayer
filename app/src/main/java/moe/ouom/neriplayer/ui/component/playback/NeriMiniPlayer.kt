@@ -109,7 +109,6 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
-import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import kotlin.math.abs
 import kotlin.math.exp
@@ -861,15 +860,7 @@ fun NeriMiniPlayer(
                                 minVisualFontSizeSp = MINI_PLAYER_ARTIST_MIN_VISUAL_FONT_SIZE_SP,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            AutoSizingMiniPlayerText(
-                                text = "${formatDuration(tabletControls.positionMs.coerceAtLeast(0L))} / " +
-                                    formatDuration(tabletControls.durationMs.coerceAtLeast(0L)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = miniContentColor.copy(alpha = 0.65f),
-                                maxLineHeightDp = 12f,
-                                minVisualFontSizeSp = 9f,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            TabletMiniPlayerTime(tabletControls, miniContentColor.copy(alpha = 0.65f))
                         }
                     },
                     playPauseIcon = {

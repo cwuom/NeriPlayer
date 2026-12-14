@@ -52,7 +52,7 @@ class NeriTabletMiniPlayerProgressRenderTest {
                         TabletMiniPlayerContent(
                             controls = MiniPlayerTabletControls(
                                 trackKey = "track",
-                                positionMs = position.value,
+                                positionMs = { position.value },
                                 durationMs = 120_000L,
                                 seekEnabled = true,
                                 shuffleEnabled = false,

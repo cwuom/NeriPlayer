@@ -2,9 +2,11 @@ package moe.ouom.neriplayer.ui.component.playback
 
 import android.content.Context
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,7 +41,7 @@ class NeriMiniPlayerComposeTest {
 
     private fun tabletControls(seekEnabled: Boolean = true) = MiniPlayerTabletControls(
         trackKey = "track",
-        positionMs = 60_000L,
+        positionMs = { 60_000L },
         durationMs = 180_000L,
         seekEnabled = seekEnabled,
         shuffleEnabled = true,
@@ -151,6 +153,20 @@ class NeriMiniPlayerComposeTest {
         composeRule.onNodeWithTag("miniPlayerNext").performClick()
 
         assertEquals(listOf("previous", "next"), events)
+    }
+
+    @Test
+    @Config(qualifiers = "sw800dp-w1280dp-h800dp")
+    fun `tablet time follows whole seconds while accessibility tracks subsecond progress and seeks`() {
+        val position = mutableLongStateOf(60_000L)
+        setPlayer(width = 1_000.dp, tabletControls = tabletControls().copy(positionMs = { position.longValue }))
+        val progress = composeRule.onNodeWithTag("miniPlayerProgress")
+        listOf(60_900L to "01:00", 61_000L to "01:01", 5_100L to "00:05").forEach { (millis, label) ->
+            composeRule.runOnIdle { position.longValue = millis }
+            composeRule.onNodeWithText("$label / 03:00").assertExists()
+            val range = progress.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            assertEquals(millis / 180_000f, range.current, 0.00001f)
+        }
     }
 
     @Test
