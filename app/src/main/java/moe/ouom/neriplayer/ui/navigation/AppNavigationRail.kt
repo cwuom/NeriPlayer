@@ -61,6 +61,10 @@ internal val AppNavigationRailWidth = 96.dp
 private val AppNavigationRailMinWindowWidth = 840.dp
 private val CarNavigationRailMinWindowWidth = AppNavigationRailWidth + 320.dp
 
+// 在选择侧栏前消费剩余的水平安全区，侧栏内部不会再扣一次
+internal fun Modifier.carNavigationInsets(uiMode: Int, safeDrawing: WindowInsets): Modifier =
+    if (isCarUiMode(uiMode)) windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Horizontal)) else this
+
 internal fun shouldUseAppNavigationRail(
     smallestScreenWidthDp: Int,
     availableWidth: Dp,
