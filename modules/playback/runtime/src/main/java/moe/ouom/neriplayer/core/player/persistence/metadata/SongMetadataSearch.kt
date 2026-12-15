@@ -366,7 +366,8 @@ internal class SongMetadataSearch(
                             song = updated,
                             coverReference = coverReference,
                             writeCover = coverReference != null,
-                            writeLyrics = lyrics.hasUpdates
+                            writeLyrics = lyrics.hasUpdates,
+                            writeSongInfo = options.applySongInfo
                         )
                     } else {
                         val saved = assetWriter.resolveLocalSidecarWriteSong(updated)?.let { writable ->

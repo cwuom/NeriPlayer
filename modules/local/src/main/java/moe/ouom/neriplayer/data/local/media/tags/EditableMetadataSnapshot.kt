@@ -10,5 +10,7 @@ internal data class EditableMetadataSnapshot(
     val sourceStableKey: String,
     val writesLyrics: Boolean,
     val clearsMissingLyrics: Boolean,
-    val requiredEmbeddedPropertyKeys: Set<String>
+    val requiredEmbeddedPropertyKeys: Set<String>,
+    /** false 时 TITLE、ARTIST 沿用文件原值，读回也不按应用内显示名校验 */
+    val writesSongInfo: Boolean = true
 )
