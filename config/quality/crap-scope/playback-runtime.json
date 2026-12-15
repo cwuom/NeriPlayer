@@ -23,6 +23,8 @@
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionOpenGate.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionResources.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionReusePolicy.kt",
+    "moe/ouom/neriplayer/core/player/usb/session/UsbExclusivePlayerPcmProgress.kt",
+    "moe/ouom/neriplayer/core/player/usb/session/UsbPlayerFocusMute.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionStateProjection.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSelectedDeviceKeyPort.kt",
     "moe/ouom/neriplayer/core/player/media/LocalPlaybackMediaResolver.kt",
