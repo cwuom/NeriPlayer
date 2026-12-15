@@ -57,10 +57,11 @@ internal fun resolveEditableMediaExtension(song: SongItem, sourceUri: Uri): Stri
 internal fun shouldUseTransactionalStagedWriteImpl(sourceUri: Uri): Boolean =
     shouldUseTransactionalStagedWriteImpl(sourceUri.scheme, sourceUri.path)
 
+/** [title]、[artist] 为 null 时保留文件里原有的值（含多值和缺失），只改其余字段 */
 internal fun applyEditableMetadataImpl(
     propertyMap: PropertyMap,
-    title: String,
-    artist: String,
+    title: String?,
+    artist: String?,
     lyrics: String?,
     translatedLyrics: String?,
     romanizedLyrics: String? = null,
@@ -72,8 +73,8 @@ internal fun applyEditableMetadataImpl(
     propertyMap.forEach { (key, values) ->
         updated[key] = values.copyOf()
     }
-    putTagValue(updated, "TITLE", title)
-    putTagValue(updated, "ARTIST", artist)
+    title?.let { putTagValue(updated, "TITLE", it) }
+    artist?.let { putTagValue(updated, "ARTIST", it) }
     sourceStableKey
         ?.trim()
         ?.takeIf(String::isNotBlank)
@@ -94,8 +95,8 @@ internal fun applyEditableMetadataImpl(
 
 internal fun hasExpectedEditableMetadataImpl(
     propertyMap: PropertyMap,
-    title: String,
-    artist: String,
+    title: String?,
+    artist: String?,
     lyrics: String?,
     translatedLyrics: String?,
     romanizedLyrics: String? = null,
@@ -105,8 +106,8 @@ internal fun hasExpectedEditableMetadataImpl(
     verifyMissingLyrics: Boolean = false,
     sourceStableKey: String? = null
 ): Boolean {
-    return hasExpectedTagValue(propertyMap, "TITLE", title) &&
-        hasExpectedTagValue(propertyMap, "ARTIST", artist) &&
+    return (title == null || hasExpectedTagValue(propertyMap, "TITLE", title)) &&
+        (artist == null || hasExpectedTagValue(propertyMap, "ARTIST", artist)) &&
         (!verifyStandardLyrics || hasExpectedStandardLyrics(
             propertyMap = propertyMap,
             audioExtension = audioExtension,
@@ -276,8 +277,8 @@ internal fun verifyEditableMetadataReadback(
             } else {
                 hasExpectedEditableMetadataImpl(
                     propertyMap = propertyMap,
-                    title = song.displayName(),
-                    artist = song.displayArtist(),
+                    title = song.displayName().takeIf { metadataSnapshot.writesSongInfo },
+                    artist = song.displayArtist().takeIf { metadataSnapshot.writesSongInfo },
                     lyrics = if (metadataSnapshot.writesLyrics) {
                         song.matchedLyric ?: song.originalLyric
                     } else {

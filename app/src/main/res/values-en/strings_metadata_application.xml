@@ -4,6 +4,8 @@
     <string name="metadata_apply_lyric_sources">Lyric sources</string>
     <string name="metadata_apply_lyric_content">Lyric content</string>
     <string name="metadata_apply_romanized">Romanization</string>
+    <string name="metadata_apply_song_info">Also apply title, artist and artwork</string>
+    <string name="metadata_apply_nothing_selected">Select lyric content or song info to apply</string>
     <string name="metadata_apply_destination">Save to</string>
     <string name="metadata_apply_destination_file">Audio file</string>
     <string name="metadata_apply_destination_app">App only</string>

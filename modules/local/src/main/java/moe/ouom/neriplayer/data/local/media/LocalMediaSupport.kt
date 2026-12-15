@@ -146,9 +146,11 @@ object LocalMediaSupport {
         embeddedPropertyMapOverride: PropertyMap? = null,
         requiredEmbeddedPropertyKeys: Set<String> = emptySet(),
         persistCompanionSidecars: Boolean = true,
-        embeddedPropertyPlanFactory: ((PropertyMap) -> EmbeddedMetadataPropertyPlan)? = null
+        embeddedPropertyPlanFactory: ((PropertyMap) -> EmbeddedMetadataPropertyPlan)? = null,
+        /** false 时只回写歌词和封面，文件里的标题、艺人保持原样 */
+        writeSongInfo: Boolean = true
     ): LocalMediaMetadataWriteOutcome =
-        metadataWriter.writeEditableMetadata(context, song, coverReference, writeCover, writeLyrics, embeddedPropertyMapOverride, requiredEmbeddedPropertyKeys, persistCompanionSidecars, embeddedPropertyPlanFactory)
+        metadataWriter.writeEditableMetadata(context, song, coverReference, writeCover, writeLyrics, embeddedPropertyMapOverride, requiredEmbeddedPropertyKeys, persistCompanionSidecars, embeddedPropertyPlanFactory, writeSongInfo)
 
     suspend fun writeLocalLyricsSidecars(
         context: Context,
@@ -167,10 +169,8 @@ object LocalMediaSupport {
     /**
      * 检查歌词侧载是否被外部删除，编辑器保存时需要据此重建文件
      */
-    fun needsLyricSidecarRepair(
-        context: Context,
-        song: SongItem
-    ): Boolean = lyricsReader.needsLyricSidecarRepair(context, song)
+    fun needsLyricSidecarRepair(context: Context, song: SongItem): Boolean =
+        lyricsReader.needsLyricSidecarRepair(context, song)
 
     suspend fun writeLocalCoverSidecar(
         context: Context,

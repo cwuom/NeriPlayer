@@ -259,11 +259,11 @@ internal class LocalSongAssetWriter(
     }
 
     @Volatile
-    private var writeOverrideForTest: ((SongItem, String?, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome)? = null
+    private var writeOverrideForTest: ((SongItem, String?, Boolean, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome)? = null
 
     @VisibleForTesting
-    fun replaceWriteForTest(write: ((SongItem, String?, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome)?)
-        : ((SongItem, String?, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome)? =
+    fun replaceWriteForTest(write: ((SongItem, String?, Boolean, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome)?)
+        : ((SongItem, String?, Boolean, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome)? =
         writeOverrideForTest.also { writeOverrideForTest = write }
 
     internal suspend fun writeLocalEditableMetadata(
@@ -271,13 +271,17 @@ internal class LocalSongAssetWriter(
         coverReference: String? = song.customCoverUrl,
         writeCover: Boolean = coverReference != null,
         writeLyrics: Boolean = false,
+        /** false 时保留音频文件里已有的标题和艺人，只写歌词和封面 */
+        writeSongInfo: Boolean = true,
         inspectEmbeddedLyrics: (Context, SongItem) -> LocalLyricsScanMetadata? = LocalMediaSupport::inspectEmbeddedLyrics,
         writeMetadata: suspend (Context, SongItem, String?, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome =
             { context, target, cover, updateCover, updateLyrics ->
-                LocalMediaSupport.writeEditableMetadata(context, target, cover, updateCover, updateLyrics)
+                LocalMediaSupport.writeEditableMetadata(
+                    context, target, cover, updateCover, updateLyrics, writeSongInfo = writeSongInfo
+                )
             }
     ): LocalMediaMetadataWriteOutcome {
-        writeOverrideForTest?.let { return it(song, coverReference, writeCover, writeLyrics) }
+        writeOverrideForTest?.let { return it(song, coverReference, writeCover, writeLyrics, writeSongInfo) }
         val writableSong = resolveLocalSidecarWriteSong(song)
             ?.takeIf { LocalSongSupport.isLocalSong(it, engine.application) }
             ?: return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
