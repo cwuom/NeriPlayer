@@ -14,6 +14,8 @@ import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -72,6 +74,9 @@ internal class PlaybackMediaCacheOwner(
         if (maxCacheSize == 0L) return@withLock null
         val previousFailure = lastFailureAt
         if (previousFailure != null && nowMs() - previousFailure < RETRY_DELAY_MS) return@withLock null
+        // 调用方都在 IO 或 loader 线程：先等同进程旧 owner 的后台释放，再准备和打开同一目录
+        val handoffComplete = awaitDeferredReleases()
+        if (closed) return@withLock null
         val primary = try {
             directory.value
         } catch (error: Exception) {
@@ -82,7 +87,12 @@ internal class PlaybackMediaCacheOwner(
             open(primary)
         } catch (error: Exception) {
             if (SimpleCache.isCacheFolderLocked(primary)) {
-                failed(error, "media cache is locked; retaining data and retrying on a later request")
+                if (handoffComplete) {
+                    failed(error, "media cache is locked; retaining data and retrying on a later request")
+                } else {
+                    // 内部交接还没完成，不算失败、不进退避：下一次请求直接重试
+                    NPLogger.w("NERI-PlayerCache", "previous media cache owner is still releasing; retrying on the next request", error)
+                }
                 return@withLock null
             }
             NPLogger.w("NERI-PlayerCache", "media cache unavailable; preserving it and opening the recovery store", error)
@@ -148,7 +158,27 @@ internal class PlaybackMediaCacheOwner(
         }
         // 打开还在进行：交给后台线程排在它后面释放，调用方（通常是主线程的 onDestroy）不再等
         NPLogger.w("NERI-PlayerCache", "media cache is still opening; releasing it after the open finishes")
-        Thread({ lock.withLock { releaseLocked() } }, "NeriMediaCacheRelease").apply { isDaemon = true }.start()
+        val handoff = CountDownLatch(1)
+        deferredReleases += handoff
+        Thread({
+            try {
+                lock.withLock { releaseLocked() }
+            } finally {
+                deferredReleases -= handoff
+                handoff.countDown()
+            }
+        }, "NeriMediaCacheRelease").apply { isDaemon = true }.start()
+    }
+
+    /** 返回 false 表示等待超时或被中断，旧 owner 可能仍占着目录 */
+    private fun awaitDeferredReleases(): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HANDOFF_WAIT_MS)
+        return try {
+            deferredReleases.all { pending -> pending.await(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
     }
 
     private fun releaseLocked() {
@@ -193,8 +223,13 @@ internal class PlaybackMediaCacheOwner(
     }
 
     private companion object {
+        /** 后台释放尚未完成的旧 owner；进程内只有一个播放缓存目录，替换的 owner 打开前等它们全部结束 */
+        val deferredReleases: MutableSet<CountDownLatch> = ConcurrentHashMap.newKeySet()
+
         /** 正常释放只需要几毫秒；超过这个时间说明打开还在扫描索引 */
         const val CLOSE_WAIT_MS = 200L
+        /** 旧 owner 的打开最多扫描几秒索引；超时后本次不用缓存，也不进入失败退避 */
+        const val HANDOFF_WAIT_MS = 5_000L
         const val RETRY_DELAY_MS = 10_000L
         const val USER_DATA_RESERVE_BYTES = 256L * 1024L * 1024L
     }

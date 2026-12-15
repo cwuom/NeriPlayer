@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.presentation
 
 import android.graphics.Bitmap
 import android.media.MediaMetadata
+import android.media.session.MediaSession
 import android.media.AudioDeviceInfo
 import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -230,6 +231,25 @@ class PlaybackServiceMetadataPublicationTest {
 
         assertEquals(3, port.attempts)
         assertEquals(emptyList<MediaMetadata>(), port.published)
+    }
+
+    @Test
+    fun `a rebuilt session receives unchanged metadata again`() = runTest {
+        val port = RecordingPort(rejectBitmaps = false)
+        val owner = owner(port, FakeSource(), artworkFor("content://covers/a.jpg"))
+        owner.updateMetadata()
+        owner.updateMetadata()
+        assertEquals(1, port.attempts)
+
+        owner.releaseSessionAfterForegroundFailure("test")
+        // 没有会话期间晚到的更新会重新记下快照
+        owner.updateMetadata()
+        assertEquals(2, port.attempts)
+        owner.initializeSession(object : MediaSession.Callback() {})
+        owner.updateMetadata()
+
+        assertEquals("the new session gets the current song", 3, port.attempts)
+        assertEquals("Song", port.published.last().getString(MediaMetadata.METADATA_KEY_TITLE))
     }
 
     private fun kotlinx.coroutines.test.TestScope.owner(

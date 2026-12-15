@@ -485,7 +485,7 @@ class AudioPlayerService : Service() {
     }
 
     private val playerHost: PlaybackServicePlayerHost = PlayerManagerPlaybackServiceHostPort
-    private lateinit var becomingNoisyReceiver: BroadcastReceiver
+    private var becomingNoisyReceiver: BroadcastReceiver? = null
 
     @VisibleForTesting internal val serviceScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, throwable ->
@@ -1181,7 +1181,7 @@ class AudioPlayerService : Service() {
                     }
                 }
         }
-        becomingNoisyReceiver = object : BroadcastReceiver() {
+        val noisyReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
                     AudioManager.ACTION_AUDIO_BECOMING_NOISY -> {
@@ -1248,7 +1248,7 @@ class AudioPlayerService : Service() {
                     }
                 }
             }
-        }
+        }.also { becomingNoisyReceiver = it }
         val noisyIntentFilter = IntentFilter().apply {
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -1256,13 +1256,13 @@ class AudioPlayerService : Service() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(
-                becomingNoisyReceiver,
+                noisyReceiver,
                 noisyIntentFilter,
                 RECEIVER_NOT_EXPORTED
             )
         } else {
             @Suppress("DEPRECATION")
-            registerReceiver(becomingNoisyReceiver, noisyIntentFilter)
+            registerReceiver(noisyReceiver, noisyIntentFilter)
         }
 
         updateMetadata()
@@ -1668,13 +1668,11 @@ class AudioPlayerService : Service() {
         dlnaKeepAliveController.close()
     }
 
+    /** 销毁和前台失败清理都会调用；只注销一次，运行时重新准备时再注册新的接收器 */
     @VisibleForTesting internal fun unregisterNoisyReceiverForDestroy() {
-        if (!this::becomingNoisyReceiver.isInitialized) return
-        unregisterInitializedNoisyReceiver()
-    }
-
-    private fun unregisterInitializedNoisyReceiver() {
-        runCatching { unregisterReceiver(becomingNoisyReceiver) }
+        val receiver = becomingNoisyReceiver ?: return
+        becomingNoisyReceiver = null
+        runCatching { unregisterReceiver(receiver) }
             .onFailure { NPLogger.w("NERI-APS", "unregisterReceiver failed during destroy", it) }
     }
 
@@ -1800,7 +1798,7 @@ class AudioPlayerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun releaseServiceResourcesAfterForegroundFailure(
+    @VisibleForTesting internal fun releaseServiceResourcesAfterForegroundFailure(
         reason: String,
         preservePlayerRuntime: Boolean
     ) {
@@ -1809,6 +1807,7 @@ class AudioPlayerService : Service() {
         if (carPlaybackBinding.isBound) return
         serviceScope.coroutineContext.cancelChildren()
         // 收集器已取消、会话即将释放：服务若因更新的启动而存活，下一次启动要重新走完整的运行时准备
+        unregisterNoisyReceiverForDestroy()
         playerRuntimeReady = false
         releaseMediaSessionAfterForegroundFailure(reason)
         clearCarQueueIdentityCache()
