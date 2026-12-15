@@ -32,7 +32,8 @@ internal class PlayerSettingsObservers(
     private val soundSettingsObservers: SoundSettingsObservers,
     private val outputSettings: OutputSettingsObservers,
     private val lyricPersistence: SongLyricPersistence,
-    private val queueFlow: StateFlow<List<SongItem>>
+    private val queueFlow: StateFlow<List<SongItem>>,
+    private val playlistStarts: StateFlow<Long>
 ) {
     fun observePlaybackSettings() {
         externalLyricOutput.attachLiveSurfaces()
@@ -60,7 +61,7 @@ internal class PlayerSettingsObservers(
         runtimeSession.ioScope.launch {
             try {
                 val storage = SecureTokenStorage(engine.application)
-                committedLyricOverrideTriggers(storage.lyricOverridesVersion, queueFlow).collect {
+                committedLyricOverrideTriggers(storage.lyricOverridesVersion, queueFlow, playlistStarts).collect {
                     try {
                         lyricPersistence.applyCommittedLyricOverrides(storage)
                     } catch (error: CancellationException) {
@@ -80,12 +81,15 @@ internal class PlayerSettingsObservers(
 
 /**
  * 用户编辑过的歌词保存在覆盖存储里，但从搜索、在线歌单或推荐新开的队列只带平台数据；
- * 覆盖版本变化或队列加入新歌时都要重新投影。只比较身份集合，投影歌词本身和重排不会再次触发
+ * 覆盖版本变化或队列加入新歌时都要重新投影。只比较身份集合，投影歌词本身和重排不会再次触发。
+ * 重播同一张歌单时身份集合不变，但歌曲对象已换成不带歌词的平台数据，所以新队列启动单独触发
  */
 internal fun committedLyricOverrideTriggers(
     overridesVersion: Flow<Long>,
-    queue: Flow<List<SongItem>>
+    queue: Flow<List<SongItem>>,
+    playlistStarts: Flow<Long>
 ): Flow<Unit> = combine(
     overridesVersion,
-    queue.map { songs -> playbackLyricIdentityKeys(current = null, active = songs, shuffle = null) }.distinctUntilChanged()
-) { _, _ -> }
+    queue.map { songs -> playbackLyricIdentityKeys(current = null, active = songs, shuffle = null) }.distinctUntilChanged(),
+    playlistStarts
+) { _, _, _ -> }
