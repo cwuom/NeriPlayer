@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,7 +80,8 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
                 onClick = {
                     if (address != null) ListeningMcpService.stop(context) else validPort?.let { value ->
                         scope.launch {
-                            repository.setSetting(setting, value)
+                            // 端口没存上只影响下次的默认值，本次照常启动
+                            try { repository.setSetting(setting, value) } catch (_: IOException) {}
                             ListeningMcpService.start(context, value)
                         }
                     }
