@@ -257,11 +257,7 @@ internal class DlnaTrackCasting(
         progress.clearLastPlayingSample()
         progress.observeTransportState(DlnaTransportState.TRANSITIONING)
 
-        val initialPreviewPosMs = if (seek.pendingTrackSeekGen == gen && seek.pendingTrackSeekMs != null) {
-            seek.pendingTrackSeekMs!!.coerceAtLeast(0L)
-        } else {
-            startPositionMs.coerceAtLeast(0L)
-        }
+        val initialPreviewPosMs = (seek.pendingTrackSeekFor(gen) ?: startPositionMs).coerceAtLeast(0L)
         session.updateCastState {
             it.copy(
                 currentGenerationId = gen,
@@ -419,13 +415,9 @@ internal class DlnaTrackCasting(
             if (isStale()) return
             progress.markTrackUriLoaded(gen)
             seekSeqAtUriLoaded = seek.seekSequence
-            effectiveStartPosMs = if (seek.pendingTrackSeekGen == gen && seek.pendingTrackSeekMs != null) {
-                val target = seek.pendingTrackSeekMs!!
-                seek.clearPendingTrackSeek()
-                target
-            } else {
-                startPositionMs
-            }.coerceAtLeast(0L)
+            effectiveStartPosMs = (
+                seek.pendingTrackSeekFor(gen)?.also { seek.clearPendingTrackSeek() } ?: startPositionMs
+            ).coerceAtLeast(0L)
 
             session.updateCastState {
                 it.copy(
@@ -501,11 +493,11 @@ internal class DlnaTrackCasting(
         synchronized(session.sessionStateLock) {
             seekSeqBeforeDelay = seek.seekSequence
             seekOccurredDuringPlay = seekSeqBeforeDelay != seekSeqAtUriLoaded
+            val pendingAfterPlay = seek.pendingTrackSeekFor(gen)
             postPlaySeekMs = when {
-                seek.pendingTrackSeekGen == gen && seek.pendingTrackSeekMs != null -> {
-                    val latest = seek.pendingTrackSeekMs!!
+                pendingAfterPlay != null -> {
                     seek.clearPendingTrackSeek()
-                    latest.coerceAtLeast(0L)
+                    pendingAfterPlay.coerceAtLeast(0L)
                 }
                 seekOccurredDuringPlay &&
                     seek.latestRequestedSeekGen == gen &&
@@ -522,10 +514,11 @@ internal class DlnaTrackCasting(
             if (isStale()) return
             var targetToSendAfterDelay: Long? = null
             synchronized(session.sessionStateLock) {
+                val pendingAfterDelay = seek.pendingTrackSeekFor(gen)
                 if (seek.seekSequence == seekSeqBeforeDelay) {
                     targetToSendAfterDelay = postPlaySeekMs
-                } else if (seek.pendingTrackSeekGen == gen && seek.pendingTrackSeekMs != null) {
-                    val updatedTarget = seek.pendingTrackSeekMs!!.coerceAtLeast(0L)
+                } else if (pendingAfterDelay != null) {
+                    val updatedTarget = pendingAfterDelay.coerceAtLeast(0L)
                     targetToSendAfterDelay = updatedTarget
                     seek.clearPendingTrackSeek()
                     publishedPosMs = updatedTarget

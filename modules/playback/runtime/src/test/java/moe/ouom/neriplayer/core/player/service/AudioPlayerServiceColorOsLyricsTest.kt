@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.service
 
 import android.app.Application
+import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,6 +109,32 @@ class AudioPlayerServiceColorOsLyricsTest {
         }
     }
 
+    @Test
+    fun `foreground failure cleanup unregisters the noisy receiver before setup runs again`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            Fixture(backgroundScope).use { fixture ->
+                val before = noisyReceivers()
+                fixture.start()
+                runCurrent()
+                assertEquals(before + 1, noisyReceivers())
+
+                fixture.failForegroundPromotion()
+                assertEquals(before, noisyReceivers())
+
+                fixture.start()
+                runCurrent()
+                assertEquals("a retried setup keeps one registration", before + 1, noisyReceivers())
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun noisyReceivers(): Int = shadowOf(RuntimeEnvironment.getApplication())
+        .getReceiversForIntent(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        .size
+
     private class Fixture(scope: CoroutineScope) : AutoCloseable {
         private val previousSong = PlayerManager.currentSongFlow.value
         private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
@@ -162,6 +192,9 @@ class AudioPlayerServiceColorOsLyricsTest {
         }
 
         fun screenInteractive(interactive: Boolean) = service.onScreenInteractiveChanged(interactive)
+
+        fun failForegroundPromotion() =
+            service.releaseServiceResourcesAfterForegroundFailure("test", preservePlayerRuntime = true)
 
         override fun close() {
             service.serviceScope.cancel()

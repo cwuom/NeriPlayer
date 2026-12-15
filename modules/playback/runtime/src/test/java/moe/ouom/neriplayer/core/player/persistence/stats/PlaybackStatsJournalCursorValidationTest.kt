@@ -25,6 +25,24 @@ class PlaybackStatsJournalCursorValidationTest {
     }
 
     @Test
+    fun `an empty cursor left by a lost write is rebuilt when no frames remain`() {
+        val directory = openedJournal()
+        cursorFile(directory).writeText("")
+
+        FilePlaybackStatsPendingStore(directory).use { store -> assertNull(store.first()) }
+        FilePlaybackStatsPendingStore(directory).use { store -> assertNull(store.first()) }
+    }
+
+    @Test
+    fun `an empty cursor next to frames stays untrusted`() {
+        val directory = openedJournal()
+        cursorFile(directory).writeText("")
+        File(directory, "0.delta").writeText("frame")
+
+        assertEquals("Playback journal frames have no trusted cursor", firstFailure(directory))
+    }
+
+    @Test
     fun `oversized cursor is rejected before parsing`() {
         val directory = openedJournal()
         cursorFile(directory).writeText(" ".repeat(4097))

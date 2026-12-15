@@ -43,6 +43,7 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -647,6 +648,7 @@ object AppContainer {
         warmLocalPlaylistRepository()
         warmBiliVideoSkipRepository()
         warmCoverUrlMapper()
+        warmBiliCookieRepository()
         startCookieObserver()
         startYouTubeAuthObserver()
         startSettingsObserver()
@@ -676,6 +678,14 @@ object AppContainer {
         }
     }
 
+    /** 播放引擎在主线程初始化时会用到它，先在 IO 上把加密存储打开 */
+    private fun warmBiliCookieRepository() {
+        scope.launch {
+            runCatching { biliCookieRepo }
+                .onFailure { error -> NPLogger.e("AppContainer", "Failed to preload Bili cookies", error) }
+        }
+    }
+
     private fun warmCoverUrlMapper() {
         scope.launch {
             runCatching {
@@ -699,7 +709,9 @@ object AppContainer {
         )
     }
 
-    private fun startCookieObserver() {
+    // 账号仓库首次构造要打开 Keystore 加密存储，可能还要读旧 DataStore；
+    // 在 IO 协程里取 Flow，构造就不会落在 Application.onCreate 的主线程上
+    private fun startCookieObserver() = scope.launch {
         neteaseCookieRepo.cookieFlow
             .onEach { cookies ->
                 neteaseCookieRepo.withCurrentCookiesIfMatches(cookies) { currentCookies ->
@@ -711,10 +723,10 @@ object AppContainer {
                     }
                 }
             }
-            .launchIn(scope)
+            .collect()
     }
 
-    internal fun startYouTubeRotationScheduling() {
+    internal fun startYouTubeRotationScheduling() = scope.launch {
         combine(settingsRepo.youtubeEnabledFlow, youtubeAuthRepo.authFlow) { enabled, auth ->
             enabled && hasYouTubeRotationPrerequisites(auth.cookies)
         }.distinctUntilChanged()
@@ -722,10 +734,10 @@ object AppContainer {
                 if (eligible) YouTubeAuthRotationWorker.schedulePeriodicRotation(application)
                 else YouTubeAuthRotationWorker.cancelPeriodicRotation(application)
             }
-            .launchIn(scope)
+            .collect()
     }
 
-    private fun startYouTubeAuthObserver() {
+    private fun startYouTubeAuthObserver() = scope.launch {
         youtubeAuthRepo.authFlow
             .drop(1)
             .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
@@ -745,7 +757,7 @@ object AppContainer {
                     warmBootstrapAsync = youtubeMusicPlaybackRepository::warmBootstrapAsync
                 )
             }
-            .launchIn(scope)
+            .collect()
     }
 
     /**

@@ -2,10 +2,13 @@ package moe.ouom.neriplayer.core.player.lifecycle.runtime
 
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackSoundOwner
@@ -234,8 +237,12 @@ internal class PlayerRuntimeSession(
     }
 
     private companion object {
-        fun newIoScope() = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        fun newMainScope() = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        // SupervisorJob 只隔离兄弟协程，未捕获的异常仍会交给线程的崩溃处理器，播放器里的收集器不能因此杀掉进程
+        val uncaughtExceptionLogger = CoroutineExceptionHandler { context, error ->
+            NPLogger.e("NERI-PlayerManager", "Uncaught coroutine exception in ${context[CoroutineName]?.name ?: "player scope"}", error)
+        }
+        fun newIoScope() = CoroutineScope(Dispatchers.IO + SupervisorJob() + uncaughtExceptionLogger)
+        fun newMainScope() = CoroutineScope(Dispatchers.Main + SupervisorJob() + uncaughtExceptionLogger)
     }
 }
 

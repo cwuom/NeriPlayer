@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_LEFT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_RIGHT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
@@ -285,11 +286,20 @@ internal class FloatingLyricsOverlayController {
         secondNextLyricTextView = secondNext
         title.setPlaybackActive(playbackActive)
         translation.setPlaybackActive(playbackActive)
-        rootView = root
-        layoutParams = buildLayoutParams().also { params ->
-            applyStoredPosition(params)
-            manager.addView(root, params)
+        val params = buildLayoutParams().also(::applyStoredPosition)
+        val added = runCatching { manager.addView(root, params) }
+            .onFailure { NPLogger.w("NERI-FloatingLyrics", "floating lyrics overlay could not be added", it) }
+            .isSuccess
+        if (!added) {
+            // 权限被收回或系统拒绝窗口时保持未显示状态，下次同步再试
+            lyricTextView = null
+            translationTextView = null
+            nextLyricTextView = null
+            secondNextLyricTextView = null
+            return
         }
+        rootView = root
+        layoutParams = params
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams {
