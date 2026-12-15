@@ -1155,7 +1155,7 @@ fun ExploreScreen(
                                             CreatorSearchRow(
                                                 title = item.creator.title,
                                                 subtitle = item.creator.subtitle.ifBlank {
-                                                    stringResource(CoreCommonR.string.explore_search_type_creator)
+                                                    stringResource(CoreCommonR.string.explore_creator_result_subtitle_fallback)
                                                 },
                                                 coverUrl = item.creator.coverUrl,
                                                 offlineMode = offlineMode,

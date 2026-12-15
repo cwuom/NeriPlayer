@@ -21,6 +21,7 @@
     <string name="explore_search_type_artist">Artists</string>
     <string name="explore_search_type_video">Videos</string>
     <string name="explore_search_type_creator">Creators</string>
+    <string name="explore_creator_result_subtitle_fallback">Creators</string>
     <string name="explore_tab_youtube">YouTube</string>
     <string name="explore_tab_links">Links</string>
     <string name="explore_link_input_label">Link or share text</string>
