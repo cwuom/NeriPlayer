@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.local.media.normalizeLocalAlbumIdentity
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.local.media.tags.TagLibMetadata
 import moe.ouom.neriplayer.data.local.media.tags.extractYear
+import moe.ouom.neriplayer.data.local.media.tags.neteaseSongIdFromClientKey
 import moe.ouom.neriplayer.data.local.media.tags.takeMeaningfulLocalMetadata
 import android.content.ContentResolver
 import android.content.Context
@@ -84,6 +85,17 @@ private fun Map<String, Array<String>>.firstValueIgnoringKeyCase(key: String): S
     return values?.firstOrNull()
 }
 
+/** 官方客户端把标识写在备注里，MP3 是 COMMENT，FLAC 是 DESCRIPTION */
+private fun Map<String, Array<String>>?.readNeteaseClientSongId(): Long? {
+    val propertyMap = this ?: return null
+    return propertyMap.entries.asSequence()
+        .filter { (key, _) -> NETEASE_CLIENT_KEY_TAGS.any { key.startsWith(it, ignoreCase = true) } }
+        .flatMap { (_, values) -> values.asSequence() }
+        .firstNotNullOfOrNull(::neteaseSongIdFromClientKey)
+}
+
+private val NETEASE_CLIENT_KEY_TAGS = listOf("COMMENT", "DESCRIPTION")
+
 private fun cleanTagValue(raw: String?): String? {
     return raw?.replace(BOM_CHAR.toString(), "")?.trim(NUL_CHAR, ' ')?.takeIf { it.isNotBlank() }
 }
@@ -91,6 +103,7 @@ private fun cleanTagValue(raw: String?): String? {
 internal fun Map<String, Array<String>>?.readNeriSourceStableKey(): String? {
     readFirstValue("NERI_STABLE_KEY", "NERI STABLE KEY")
         ?.let { return it }
+    readNeteaseClientSongId()?.let { return "$it|netease|" }
 
     return readFirstValue("COMMENT")?.let { comment ->
         runCatching {

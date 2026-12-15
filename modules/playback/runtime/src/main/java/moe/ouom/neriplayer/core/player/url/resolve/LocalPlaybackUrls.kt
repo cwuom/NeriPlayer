@@ -10,9 +10,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.media.LocalPlaybackMediaResolver
 import moe.ouom.neriplayer.core.player.policy.audio.mergeLocalPlaybackAudioInfoWithRemoteQuality
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
@@ -40,7 +42,8 @@ internal class LocalPlaybackUrls(
     private val nowPlaying: NowPlayingStateOwner,
     private val currentMedia: CurrentPlaybackMediaOwner,
     private val storagePermissionEvents: StoragePermissionEvents,
-    private val events: PlaybackUrlEventsPort
+    private val events: PlaybackUrlEventsPort,
+    private val libraryCopy: (SongItem) -> SongItem? = { null }
 ) {
     internal suspend fun resolvePermittedLocalPlaybackWithRetry(
         song: SongItem,
@@ -82,7 +85,7 @@ internal class LocalPlaybackUrls(
         val localResolution = resolveIndexedLocalPlaybackWithRetry(context, song)
         val localReference = when (localResolution) {
             is LocalPlaybackReferenceResolution.Playable -> localResolution.reference
-            LocalPlaybackReferenceResolution.NotIndexed -> return null
+            LocalPlaybackReferenceResolution.NotIndexed -> libraryCopyReference(song) ?: return null
             LocalPlaybackReferenceResolution.Missing -> {
                 NPLogger.w(
                     "NERI-PlayerManager",
@@ -92,7 +95,7 @@ internal class LocalPlaybackUrls(
                 sideEffects.scanLocalFiles {
                     downloads().scanLocalFiles(context, forceRefresh = true)
                 }
-                return null
+                libraryCopyReference(song) ?: return null
             }
             is LocalPlaybackReferenceResolution.PermissionLost ->
                 return storagePermissionEvents.reportIndexedPermissionLost(song, localResolution.evidence, sideEffects)
@@ -142,6 +145,28 @@ internal class LocalPlaybackUrls(
                     ?.takeIf { nowPlaying.currentSong.value?.sameIdentityAs(song) == true }
             )
         )
+    }
+
+    /**
+     * 下载目录里没有这首歌时，再看本地音乐库里有没有它的副本。
+     * 副本读不到就当作没有，照常走在线音源，不提示错误
+     */
+    private suspend fun libraryCopyReference(song: SongItem): String? {
+        val copy = libraryCopy(song) ?: return null
+        val sourceContext = LocalPlaybackMediaResolver.sourceContext(copy, engine.application)
+        val resolution = downloads().resolvePermittedLocalPlayback(
+            context = engine.application,
+            song = copy,
+            rawLocalReference = sourceContext?.reference,
+            sourceContext = sourceContext
+        )
+        val reference = (resolution as? LocalPlaybackReferenceResolution.Playable)?.reference
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "checkLocalCache: local library copy for song=${song.name}: " +
+                "result=${resolution.javaClass.simpleName}, reference=${playbackLogReference(reference)}"
+        )
+        return reference?.let { LocalPlaybackMediaResolver.playableUrl(it) ?: it }
     }
 
     private suspend fun resolveIndexedLocalPlaybackWithRetry(

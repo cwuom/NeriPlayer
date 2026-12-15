@@ -41,6 +41,8 @@ import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.NeteaseLocalCopyIndex
 
 internal object PlayerManagerUrlWiring {
     fun createPlaybackMediaItems(
@@ -110,9 +112,10 @@ internal object PlayerManagerUrlWiring {
         serverPlayback: ServerPlayback,
         sources: PlatformPlaybackUrls
     ): SongUrlResolver {
+        val libraryCopies = NeteaseLocalCopyIndex.of { LocalPlaylistRepository.getInstance(engine.application) }
         val localPlayback = LocalPlaybackUrls(
             engine, { PlayerDependencies.downloads }, nowPlaying, currentMedia,
-            storagePermissionEvents, PlayerManagerPlaybackUrlEventsPort
+            storagePermissionEvents, PlayerManagerPlaybackUrlEventsPort, libraryCopies::find
         )
         return SongUrlResolver(
             engine = engine,

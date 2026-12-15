@@ -47,6 +47,20 @@ class PlatformPlayHistoryReporterTest {
     }
 
     @Test
+    fun `local file tagged as a netease song is scrobbled to that song`() = runTest {
+        val reporter = reporter(PlayHistorySyncFlags(netease = true, bili = true))
+        val tagged = localFile("/music/tagged.flac").copy(sourceStableKey = "347230|netease|")
+        play(reporter, tagged, listenMs = 95_000)
+        play(reporter, localFile("/music/untagged.flac"), listenMs = 95_000)
+        play(reporter, localFile("/music/video.m4a").copy(sourceStableKey = "170001|bilibili|"), listenMs = 95_000)
+        reporter.onPlayerState(null, playing = false, positionMs = 0L)
+        drain()
+
+        assertEquals(listOf(347230L to 95L), port.scrobbles)
+        assertTrue(port.biliReports.isEmpty())
+    }
+
+    @Test
     fun `short skips and disabled switches never reach netease`() = runTest {
         val enabled = reporter(PlayHistorySyncFlags(netease = true))
         play(enabled, netease(1L), listenMs = 12_000)
@@ -242,6 +256,12 @@ class PlatformPlayHistoryReporterTest {
     private fun netease(id: Long) = SongItem(
         id = id, name = "n$id", artist = "a", album = "Netease", albumId = 0L,
         durationMs = 240_000L, coverUrl = null, channelId = "netease"
+    )
+
+    private fun localFile(path: String) = SongItem(
+        id = path.hashCode().toLong(), name = path.substringAfterLast('/'), artist = "a", album = "__local_files__",
+        albumId = 0L, durationMs = 240_000L, coverUrl = null, mediaUri = path, localFilePath = path,
+        channelId = "local", audioId = path.hashCode().toString()
     )
 
     private fun bili(durationMs: Long = 240_000L) = SongItem(

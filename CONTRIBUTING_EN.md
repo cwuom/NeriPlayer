@@ -572,6 +572,11 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 - NetEase playback automatically tries lower qualities when the current one is unavailable.
 - Bilibili and local-audio fallbacks are off by default. Once the user enables them in onboarding or settings, they are tried when a track is restricted, has no playable result, or returns only a preview.
+- A local copy of a NetEase song is used before the online source, with no switch (#907):
+  - `LocalPlaybackUrls.checkLocalCache` checks the download index first, then `NeteaseLocalCopyIndex` (local files in local playlists whose `sourceStableKey` is `<song id>|netease|`, with the Local Files playlist taking priority).
+  - Matching is exact, by source tag only. Fuzzy matching on title, artist, and duration belongs to the opt-in local-audio fallback and must not move onto this path, or the wrong version could play even when the online source works.
+  - A copy that cannot be read (file deleted, grant lost) counts as no copy: the online source is used and no error is shown.
+  - The source tag comes from two places: `NERI_STABLE_KEY`, written by NeriPlayer when downloading, and the `musicId` decoded during scanning from the official client's `163 key(Don't modify):` comment (`NeteaseClientSongKey.kt`; only `music:` songs, not `dj:` podcast episodes).
 - The NetEase playlist detail cache serves fast display and failure fallback on the playlist detail page. Album details always refresh live.
 - Local "My Favorite Music" can sync recognizable NetEase songs to NetEase Liked Songs. It requires NetEase login and skips unsupported or existing songs.
 - The streaming cache uses `SimpleCache`.
@@ -644,6 +649,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - It only observes `currentSongFlow`, `isPlayingFlow`, and `playbackPositionFlow`; do not add report calls inside the playback core.
   - NetEase uploads desktop-client NCBL logs (`_plv` / `_pld`, Zstandard frame) named after the phone (`Settings.Global.DEVICE_NAME`, or maker + model when unset), with a device ID derived from the login and that name, so one account on two phones shows two devices and renaming the phone starts a new one. A test-account run on 2026-12-05 showed the old eapi weblog (`os=osx`, random device ID) listed as an unknown device in the full listening device history and missing from the weekly ranking, and the web weapi weblog listed as web and also missing from the weekly ranking, so do not switch back to either (#858).
   - Bilibili heartbeats use the same parameters as PiliPlus and are skipped while the account has history paused.
+  - The report target follows the song's identity, not the audio actually played: an online NetEase song that plays from a local copy is still that song, and a local file tagged with a NetEase source (`neteaseSongIdOfLocalCopyOrNull`) is reported to the matching song when played directly. Local files without a source tag are never reported.
   - Failed reports are only logged, never retried, and must not be treated as an expired login.
 - 32-bit high-resolution system output keeps the high-precision pipeline of regular system output and bypasses loudness normalization, channel balance, audio visualization, and in-app speed. When changing it, check the settings copy and tests together.
 - Local scans first return quick metadata, then a background task fills in title, artist, album, and cover. The first scan result is not the final form.

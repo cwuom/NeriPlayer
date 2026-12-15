@@ -572,6 +572,11 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 - 网易云播放在当前音质不可用时自动尝试更低音质。
 - Bilibili 和本地音频兜底默认关闭，用户在引导或设置中开启后，才会在无权限、无可用播放结果或仅返回试听片段时尝试。
+- 网易云歌曲的本地副本优先于在线音源，没有开关（#907）：
+  - `LocalPlaybackUrls.checkLocalCache` 先查下载目录索引，未命中再查 `NeteaseLocalCopyIndex`（本地歌单里 `sourceStableKey` 为 `<歌曲 id>|netease|` 的本地文件，「本地文件」歌单优先）。
+  - 只按来源标记精确匹配。歌名、歌手、时长的模糊匹配只属于默认关闭的本地音频兜底，不能挪到这条优先路径上，否则在线音源正常时也可能播错版本。
+  - 副本读不到（文件已删、授权丢失）时当作没有副本，照常走在线音源，不提示错误。
+  - 来源标记有两个出处：NeriPlayer 下载时写入的 `NERI_STABLE_KEY`，以及扫描时从官方客户端备注里的 `163 key(Don't modify):` 解出的 `musicId`（`NeteaseClientSongKey.kt`，只处理 `music:` 歌曲，不处理 `dj:` 电台节目）。
 - 网易云歌单详情缓存用于歌单详情页快速展示和失败回退，专辑详情保持实时刷新。
 - 本地「我喜欢的音乐」可将可识别的网易云歌曲同步到网易云我喜欢的音乐，依赖网易云登录态，并跳过不支持或已存在的歌曲。
 - 流媒体缓存使用 `SimpleCache`。
@@ -644,6 +649,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 只观察 `currentSongFlow`、`isPlayingFlow`、`playbackPositionFlow`，不在播放核心里加上报调用点。
   - 网易云按桌面客户端的 NCBL 加密日志（`_plv` / `_pld`，Zstd 帧）上传，设备名取本机名称（`Settings.Global.DEVICE_NAME`，没有时为厂商 + 型号），设备 ID 由登录态和设备名派生，同一账号登录在两台手机上各算一台设备，改设备名后算新设备。2026-12-05 用小号实测：旧的 eapi weblog（`os=osx`、随机设备 ID）在「完整听歌设备记录」里显示为未知设备且不进周排行，网页端 weapi weblog 显示为网页、同样不进周排行，不要改回这两种（#858）。
   - Bilibili 心跳参数与 PiliPlus 一致，账号暂停历史记录时不上报。
+  - 上报目标按歌曲身份判定，与实际音源无关：在线网易云歌曲命中本地副本时仍是那首歌；直接播放带网易云来源标记的本地文件（`neteaseSongIdOfLocalCopyOrNull`）也记到对应歌曲上。没有来源标记的本地文件不上报。
   - 上报失败只记日志，不重试，也不能当作登录失效处理。
 - 32-bit 高解析系统输出优先保留普通系统输出的高精度管线，并旁路响度均衡、声道平衡、音频可视化和应用内倍速。改动时同步确认设置文案和测试。
 - 本地扫描先返回快速元数据，再由后台任务补全歌曲名、歌手、专辑和封面，首次扫描结果不是最终形态。

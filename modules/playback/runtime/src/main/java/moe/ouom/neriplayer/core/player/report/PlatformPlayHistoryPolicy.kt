@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.report
 
 import moe.ouom.neriplayer.core.player.runtime.report.PlatformPlayReportEvent
+import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
 import moe.ouom.neriplayer.platform.comments.resolveCommentSource
@@ -22,9 +23,11 @@ internal sealed interface PlatformPlayHistoryTarget {
 
 /**
  * 复用评论来源的平台判定：网易云歌曲即使音频回退到其他来源，也只记到网易云这首歌上。
+ * 本地音乐库里带网易云来源标记的文件没有评论来源，但听的仍是那首歌，同样记到它上面。
  */
 internal fun platformPlayHistoryTarget(song: SongItem): PlatformPlayHistoryTarget? {
-    val source = resolveCommentSource(song) ?: return null
+    val source = resolveCommentSource(song)
+        ?: return song.neteaseSongIdOfLocalCopyOrNull()?.let(PlatformPlayHistoryTarget::Netease)
     return when (source.platform) {
         CommentPlatform.NETEASE -> PlatformPlayHistoryTarget.Netease(source.resourceId)
         CommentPlatform.BILIBILI -> PlatformPlayHistoryTarget.Bili

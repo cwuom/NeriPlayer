@@ -449,6 +449,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 
 - Long-audio position memory never overrides a start position you set, and is not itself written back to third-party platform history.
 - Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes, listed under this phone's name (such as OnePlus 15); Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
+- When a NetEase song is played, its downloaded file or the matching file in the local music library is used before the online source, so no playback URL is requested, and the listen still counts toward that song. The local library recognizes songs by the source tag inside the file: the tag NeriPlayer writes when downloading, and the song identifier that the official NetEase client leaves in its MP3 / FLAC downloads. A matching title alone is not enough. Playing those files straight from the local library counts toward the same song too.
 - Bilibili SponsorBlock queries a public API and is disabled in Listen Together rooms.
 
 ---
